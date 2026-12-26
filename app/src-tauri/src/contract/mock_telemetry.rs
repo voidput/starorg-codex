@@ -894,7 +894,12 @@ impl TelemetryBackend for MockBackend {
 
     fn telemetry_alerts(&self) -> CmdResult<TelemetryAlerts> {
         let a = self.tele().alerts.clone();
-        Ok(crate::telemetry::alerts_view(&self.telemetry, &a))
+        // As a shipped build, whatever this one has: the samples stay one file.
+        Ok(crate::telemetry::alerts_view_with(
+            &self.telemetry,
+            &a,
+            true,
+        ))
     }
 
     fn telemetry_alerts_configure(
@@ -918,7 +923,12 @@ impl TelemetryBackend for MockBackend {
             t.alerts = a.clone();
         }
         self.telemetry.set_alerts(&a);
-        Ok(crate::telemetry::alerts_view(&self.telemetry, &a))
+        // As a shipped build, whatever this one has: the samples stay one file.
+        Ok(crate::telemetry::alerts_view_with(
+            &self.telemetry,
+            &a,
+            true,
+        ))
     }
 
     fn telemetry_alert_test(&self, req: TelemetryAlertTestRequest) -> CmdResult<TelemetryAlert> {

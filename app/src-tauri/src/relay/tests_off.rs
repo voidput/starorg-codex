@@ -146,6 +146,7 @@ fn off_over_a_ready_setup() -> Off {
             room: "alpha".into(),
             member_name: None,
             groups: Selection::none().with(Group::Ship),
+            team: true,
         },
         password: Some(PASSWORD.into()),
     })
@@ -343,6 +344,23 @@ impl PublisherPort for AsksSignIn {
     fn frames_sent(&self) -> u64 {
         0
     }
+    fn team(&self) -> Team {
+        Team::default()
+    }
+    fn team_changed(&mut self) -> bool {
+        true
+    }
+    fn team_pulses(&self) -> Pulses {
+        Pulses {
+            downs: 1,
+            deads: 1,
+            helps: 1,
+        }
+    }
+    fn set_help(&self, _: Option<HelpCall>) {}
+    fn help_ready(&self) -> bool {
+        true
+    }
 }
 
 #[test]
@@ -359,7 +377,9 @@ fn the_watcher_starts_no_renewal_thread_without_the_relay() {
             room: "alpha".into(),
             door: Door::Password(Secret::new(PASSWORD.to_string())),
             member: None,
+            mode: Mode::PublishReceive,
         },
+        told: Pulses::default(),
         relay: relay.clone(),
         port: Box::new(AsksSignIn),
         token,

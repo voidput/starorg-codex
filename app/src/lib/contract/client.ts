@@ -36,6 +36,7 @@ const DISPLAY_EVENT = 'telemetry-display';
 const RELAY_EVENT = 'relay';
 /** Event name of "a join link is waiting" (relay.ts has it too). */
 const RELAY_LINK_EVENT = 'relay-link';
+const RELAY_TEAM_EVENT = 'relay-team';
 /** Event name of "an open link arrived" (open.ts has it too). */
 const OPEN_LINK_EVENT = 'open-link';
 /** Event name of LAN view's pairing requests and device changes (lan.ts has it too). */
@@ -407,6 +408,8 @@ export const COMMANDS = [
   'relay_accept_join',
   'relay_pending_link',
   'relay_dismiss_link',
+  'relay_team',
+  'relay_need_help',
   'open_pending_link',
   'lan_status',
   'lan_configure',
@@ -501,6 +504,8 @@ export interface Transport {
   onRelay(cb: (e: RelayEvent) => void): Promise<() => void>;
   /** Subscribe to "a join link is waiting" (no payload; fetch it with `relay_pending_link`). */
   onRelayLink(cb: () => void): Promise<() => void>;
+  /** The team changed: ask with `relayApi.team()`. */
+  onRelayTeam(cb: () => void): Promise<() => void>;
   /** Subscribe to "an open link arrived" (`starorg-codex://open/...`; also fetch `open_pending_link` on mount). */
   onOpenLink(cb: (l: OpenLink) => void): Promise<() => void>;
   /** Subscribe to LAN view's pairing requests and device changes (never in a build without it). */
@@ -568,6 +573,9 @@ async function tauriTransport(): Promise<Transport> {
     },
     async onRelayLink(cb) {
       return listen<null>(RELAY_LINK_EVENT, () => cb());
+    },
+    async onRelayTeam(cb) {
+      return listen<null>(RELAY_TEAM_EVENT, () => cb());
     },
     async onOpenLink(cb) {
       return listen<OpenLink>(OPEN_LINK_EVENT, (ev) => cb(ev.payload));
@@ -809,6 +817,7 @@ export const api = {
   onRelay: async (cb: (e: RelayEvent) => void) => (await getTransport()).onRelay(cb),
   /** A `starorg-codex://relay/join` link reached the app: fetch it with `relayApi.pendingLink()`. */
   onRelayLink: async (cb: () => void) => (await getTransport()).onRelayLink(cb),
+  onRelayTeam: async (cb: () => void) => (await getTransport()).onRelayTeam(cb),
   /** A `starorg-codex://open/<screen>?q=` link reached the app (also fetch `openApi.pendingLink()` on mount). */
   onOpenLink: async (cb: (l: OpenLink) => void) => (await getTransport()).onOpenLink(cb),
   /** LAN view: a device asks to pair, or the device list changed (read `lanApi.status()` again). */

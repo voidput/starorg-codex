@@ -27,6 +27,7 @@ fn settings(enabled: bool, groups: RelayGroups) -> RelaySettings {
         room: "alpha".into(),
         member_name: Some("Test Pilot".into()),
         groups,
+        team: false,
     }
 }
 
@@ -157,6 +158,10 @@ pub(super) fn relay_samples() -> Vec<(&'static str, Value)> {
         ("relay_pending_link", json!(pending)),
         ("relay_pending_link_none", json!(pending_none)),
         ("relay_dismiss_link", json!(e.relay_dismiss_link().unwrap())),
+        ("relay_team_event", json!(RELAY_TEAM_EVENT)),
+        ("relay_team", json!(super::mock_relay::sample_team())),
+        ("relay_team_off", json!(d.relay_team().unwrap())),
+        ("relay_need_help", json!(super::mock_relay::sample_team())),
         (
             "relay_event_unreachable",
             json!(RelayEvent {
@@ -390,8 +395,10 @@ fn ts_mirror_lists_every_variant_and_command() {
     assert_eq!(listed, RELAY_COMMAND_NAMES);
     assert!(ts.contains(&format!("RELAY_EVENT = '{RELAY_EVENT}'")));
     assert!(ts.contains(&format!("RELAY_LINK_EVENT = '{RELAY_LINK_EVENT}'")));
+    assert!(ts.contains(&format!("RELAY_TEAM_EVENT = '{RELAY_TEAM_EVENT}'")));
     let client = std::fs::read_to_string(app_src().join("client.ts")).unwrap();
     assert!(client.contains(&format!("RELAY_LINK_EVENT = '{RELAY_LINK_EVENT}'")));
+    assert!(client.contains(&format!("RELAY_TEAM_EVENT = '{RELAY_TEAM_EVENT}'")));
 }
 
 #[test]
@@ -480,4 +487,60 @@ fn the_mock_follows_the_build_switch() {
         MockBackend::default().relay_status().unwrap().available,
         crate::relay::RELAY_AVAILABLE
     );
+}
+
+/// The mock's team covers what a row can be (docs/plans/specs/relay-party-fleet.md, section 11).
+#[test]
+fn the_sample_team_covers_every_row_and_life_state() {
+    let t = json!(super::mock_relay::sample_team());
+    let of = |k: &str| {
+        t["members"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter_map(|m| m[k].as_str().map(str::to_string))
+            .collect::<std::collections::BTreeSet<_>>()
+    };
+    assert_eq!(
+        of("row").into_iter().collect::<Vec<_>>(),
+        ["foot", "left", "not_shared", "ship", "stale", "waiting"]
+    );
+    assert_eq!(
+        of("life").into_iter().collect::<Vec<_>>(),
+        ["dead", "down", "downed"]
+    );
+    assert_eq!(t["target"]["status"], "hostile");
+    assert_eq!(t["link"], "live");
+    // Off: empty.
+    let b = MockBackend::default().with_relay_available(true);
+    let off = json!(b.relay_team().unwrap());
+    assert_eq!((&off["link"], &off["members"]), (&json!("off"), &json!([])));
+    let mut on = settings(false, RelayGroups::none());
+    on.team = true;
+    save(&b, on, None);
+    assert_eq!(json!(b.relay_team().unwrap())["count"], 9);
+}
+
+/// `relay_team` and `relay_need_help` are for the app's own windows only.
+#[test]
+fn only_two_windows_may_ask() {
+    let read = |p: &str| {
+        std::fs::read_to_string(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(p)).unwrap()
+    };
+    let display: Value = serde_json::from_str(&read("display-commands.json")).unwrap();
+    let display = display["commands"].as_array().unwrap();
+    for c in ["relay_team", "relay_need_help"] {
+        assert!(display.contains(&json!(c)), "{c}");
+        assert!(!crate::lan::project::REMOTE_SERVED.contains(&c), "{c}");
+        assert!(crate::lan::project::remote_not_served().contains(&c), "{c}");
+        for p in ["src/bridge.rs", "src/overlay.rs", "src/lan.rs"] {
+            assert!(!read(p).contains(c), "{c} in {p}");
+        }
+    }
+    // No other relay command for a display window.
+    let relay = display
+        .iter()
+        .filter(|c| RELAY_COMMAND_NAMES.contains(&c.as_str().unwrap_or("")))
+        .count();
+    assert_eq!(relay, 2);
 }

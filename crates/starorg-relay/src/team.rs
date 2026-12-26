@@ -20,7 +20,8 @@ use std::borrow::Cow;
 use std::collections::VecDeque;
 use std::fmt;
 use std::time::Duration;
-use tokio::time::Instant;
+/// The clock a [`Book`] is told of (a test's can be paused).
+pub use tokio::time::Instant;
 
 /// Most members held (the relay's own limit for a room).
 pub const HELD_MAX: usize = 64;

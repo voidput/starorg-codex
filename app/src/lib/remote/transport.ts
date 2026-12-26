@@ -403,6 +403,9 @@ export function createRemoteTransport(o: RemoteOptions): RemoteTransport {
     async onRelayLink() {
       return () => {};
     },
+    async onRelayTeam() {
+      return () => {};
+    },
     async onOpenLink() {
       return () => {};
     },
@@ -440,6 +443,7 @@ export function unpairedTransport(): Transport {
     onTelemetryAlerts: none,
     onRelay: none,
     onRelayLink: none,
+    onRelayTeam: none,
     onOpenLink: none,
     onLan: none,
     onPlugins: none,

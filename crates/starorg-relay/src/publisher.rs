@@ -255,6 +255,14 @@ impl HelpCall {
         }
     }
 
+    pub fn place(&self) -> Option<&str> {
+        self.signals.as_ref()?["zone"]["text"].as_str()
+    }
+
+    pub fn system(&self) -> Option<&str> {
+        self.session.as_ref()?["system"].as_str()
+    }
+
     fn data(&self, left: Duration) -> Value {
         let ttl = left.as_secs().clamp(HELP_TTL_MIN_S, HELP_TTL_S);
         help_data(self.signals.as_ref(), self.session.as_ref(), ttl)

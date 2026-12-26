@@ -264,6 +264,20 @@ pub fn run() {
                     let _ = handle.emit(contract::relay::RELAY_EVENT, e);
                 },
             ));
+            // See my team: the window is told that something changed and asks for it; what
+            // happened to a teammate is an alert of this PC's windows only.
+            let handle = app.handle().clone();
+            b.relay_host()
+                .set_team_emitter(std::sync::Arc::new(move || {
+                    let _ = handle.emit(contract::relay::RELAY_TEAM_EVENT, ());
+                }));
+            let weak = std::sync::Arc::downgrade(&b);
+            b.relay_host()
+                .set_on_teammate(std::sync::Arc::new(move |kind| {
+                    if let Some(b) = weak.upgrade() {
+                        b.telemetry_host().team_alert(kind);
+                    }
+                }));
             b.relay_host().sync_telemetry_on(|| b.relay_telemetry_on());
             // Sharing left on in 1.x: off, and the window asks (reads config.toml only).
             b.relay_host().settle_update();

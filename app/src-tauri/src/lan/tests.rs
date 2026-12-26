@@ -3504,6 +3504,7 @@ fn served_of(hidden: bool) -> Value {
             pc_sound: false,
             stream_plan: None,
             sound_only: false,
+            local_only: false,
         })
         .collect();
     let batch = frame_batch(

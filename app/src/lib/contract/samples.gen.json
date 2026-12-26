@@ -39353,7 +39353,9 @@
           "frame:actor.vitals.heart_rate",
           "frame:actor.state.crew_role",
           "frame:actor.state.operator_mode",
-          "frame:actor.environment.breathable_atmosphere"
+          "frame:actor.environment.breathable_atmosphere",
+          "frame:actor.life.state",
+          "frame:actor.life.age_s"
         ],
         "group": "pilot",
         "on": false,
@@ -39433,7 +39435,8 @@
         "ship": false
       },
       "member_name": null,
-      "room": "alpha"
+      "room": "alpha",
+      "team": false
     },
     "sign_in": {
       "checking": false,
@@ -39443,6 +39446,11 @@
       "name": null,
       "signed_in": false,
       "token_relay": null
+    },
+    "team": {
+      "link": "off",
+      "mode": "off",
+      "on": false
     },
     "telemetry_on": false,
     "was_on": false
@@ -39483,7 +39491,9 @@
           "frame:actor.vitals.heart_rate",
           "frame:actor.state.crew_role",
           "frame:actor.state.operator_mode",
-          "frame:actor.environment.breathable_atmosphere"
+          "frame:actor.environment.breathable_atmosphere",
+          "frame:actor.life.state",
+          "frame:actor.life.age_s"
         ],
         "group": "pilot",
         "on": false,
@@ -39563,7 +39573,8 @@
         "ship": true
       },
       "member_name": "Test Pilot",
-      "room": "alpha"
+      "room": "alpha",
+      "team": false
     },
     "sign_in": {
       "checking": false,
@@ -39573,6 +39584,11 @@
       "name": "Test Pilot",
       "signed_in": true,
       "token_relay": "https://relay.example.org"
+    },
+    "team": {
+      "link": "off",
+      "mode": "off",
+      "on": false
     },
     "telemetry_on": false,
     "was_on": false
@@ -39597,6 +39613,312 @@
     }
   },
   "relay_link_event": "relay-link",
+  "relay_need_help": {
+    "count": 9,
+    "fleet": [
+      0,
+      1,
+      2,
+      4,
+      3,
+      5,
+      6,
+      8,
+      7,
+      9
+    ],
+    "help": {
+      "left_s": null,
+      "place": "Area18",
+      "ready": true,
+      "system": "Stanton"
+    },
+    "link": "live",
+    "me": "Test Pilot",
+    "members": [
+      {
+        "armistice": false,
+        "fuel_h": null,
+        "fuel_q": null,
+        "health": 0.0,
+        "help": null,
+        "host": false,
+        "hull": null,
+        "life": "down",
+        "life_age_s": 9,
+        "me": false,
+        "name": "Ibis",
+        "oxygen": 1.0,
+        "place": "Daymar",
+        "row": "foot",
+        "shared": {
+          "flight": false,
+          "location": true,
+          "pilot": true,
+          "ship": true
+        },
+        "shield": null,
+        "ship": null,
+        "ship_class": null,
+        "stale_s": null,
+        "system": "Stanton"
+      },
+      {
+        "armistice": false,
+        "fuel_h": null,
+        "fuel_q": null,
+        "health": 0.0,
+        "help": {
+          "age_s": 20,
+          "left_s": 100,
+          "place": "Daymar",
+          "system": "Stanton"
+        },
+        "host": false,
+        "hull": null,
+        "life": "downed",
+        "life_age_s": 42,
+        "me": false,
+        "name": "Mara",
+        "oxygen": 1.0,
+        "place": "Daymar",
+        "row": "foot",
+        "shared": {
+          "flight": false,
+          "location": true,
+          "pilot": true,
+          "ship": true
+        },
+        "shield": null,
+        "ship": null,
+        "ship_class": null,
+        "stale_s": null,
+        "system": "Stanton"
+      },
+      {
+        "armistice": false,
+        "fuel_h": null,
+        "fuel_q": null,
+        "health": 0.0,
+        "help": null,
+        "host": false,
+        "hull": null,
+        "life": "dead",
+        "life_age_s": 75,
+        "me": false,
+        "name": "Orin",
+        "oxygen": 1.0,
+        "place": "Daymar",
+        "row": "foot",
+        "shared": {
+          "flight": false,
+          "location": true,
+          "pilot": true,
+          "ship": true
+        },
+        "shield": null,
+        "ship": null,
+        "ship_class": null,
+        "stale_s": null,
+        "system": "Stanton"
+      },
+      {
+        "armistice": false,
+        "fuel_h": 0.800000011920929,
+        "fuel_q": 0.550000011920929,
+        "health": 1.0,
+        "help": null,
+        "host": false,
+        "hull": 0.8700000047683716,
+        "life": null,
+        "life_age_s": null,
+        "me": true,
+        "name": "Test Pilot",
+        "oxygen": 1.0,
+        "place": "Area18",
+        "row": "ship",
+        "shared": {
+          "flight": false,
+          "location": true,
+          "pilot": true,
+          "ship": true
+        },
+        "shield": 1.0,
+        "ship": "RSI Perseus",
+        "ship_class": "RSI_Perseus",
+        "stale_s": null,
+        "system": "Stanton"
+      },
+      {
+        "armistice": false,
+        "fuel_h": 0.800000011920929,
+        "fuel_q": 0.550000011920929,
+        "health": 1.0,
+        "help": null,
+        "host": true,
+        "hull": 0.2199999988079071,
+        "life": null,
+        "life_age_s": null,
+        "me": false,
+        "name": "Juno",
+        "oxygen": 1.0,
+        "place": "Area18",
+        "row": "ship",
+        "shared": {
+          "flight": false,
+          "location": true,
+          "pilot": true,
+          "ship": true
+        },
+        "shield": 0.0,
+        "ship": "Aegis Gladius",
+        "ship_class": "AEGS_Gladius",
+        "stale_s": null,
+        "system": "Stanton"
+      },
+      {
+        "armistice": false,
+        "fuel_h": null,
+        "fuel_q": null,
+        "health": 0.6399999856948853,
+        "help": null,
+        "host": false,
+        "hull": null,
+        "life": null,
+        "life_age_s": null,
+        "me": false,
+        "name": "Pax",
+        "oxygen": 1.0,
+        "place": "Lorville",
+        "row": "foot",
+        "shared": {
+          "flight": false,
+          "location": true,
+          "pilot": true,
+          "ship": true
+        },
+        "shield": null,
+        "ship": null,
+        "ship_class": null,
+        "stale_s": null,
+        "system": "Stanton"
+      },
+      {
+        "armistice": null,
+        "fuel_h": null,
+        "fuel_q": null,
+        "health": null,
+        "help": null,
+        "host": false,
+        "hull": null,
+        "life": null,
+        "life_age_s": null,
+        "me": false,
+        "name": "Quill",
+        "oxygen": null,
+        "place": null,
+        "row": "not_shared",
+        "shared": {
+          "flight": false,
+          "location": true,
+          "pilot": false,
+          "ship": false
+        },
+        "shield": null,
+        "ship": null,
+        "ship_class": null,
+        "stale_s": null,
+        "system": null
+      },
+      {
+        "armistice": null,
+        "fuel_h": null,
+        "fuel_q": null,
+        "health": null,
+        "help": null,
+        "host": false,
+        "hull": null,
+        "life": null,
+        "life_age_s": null,
+        "me": false,
+        "name": "Sable",
+        "oxygen": null,
+        "place": null,
+        "row": "stale",
+        "shared": {
+          "flight": false,
+          "location": true,
+          "pilot": true,
+          "ship": true
+        },
+        "shield": null,
+        "ship": null,
+        "ship_class": null,
+        "stale_s": 42,
+        "system": null
+      },
+      {
+        "armistice": null,
+        "fuel_h": null,
+        "fuel_q": null,
+        "health": null,
+        "help": null,
+        "host": false,
+        "hull": null,
+        "life": null,
+        "life_age_s": null,
+        "me": false,
+        "name": "Tamsin",
+        "oxygen": null,
+        "place": null,
+        "row": "waiting",
+        "shared": {
+          "flight": false,
+          "location": false,
+          "pilot": false,
+          "ship": false
+        },
+        "shield": null,
+        "ship": null,
+        "ship_class": null,
+        "stale_s": null,
+        "system": null
+      },
+      {
+        "armistice": null,
+        "fuel_h": null,
+        "fuel_q": null,
+        "health": null,
+        "help": null,
+        "host": false,
+        "hull": null,
+        "life": null,
+        "life_age_s": null,
+        "me": false,
+        "name": "Vesper",
+        "oxygen": null,
+        "place": null,
+        "row": "left",
+        "shared": {
+          "flight": false,
+          "location": false,
+          "pilot": false,
+          "ship": false
+        },
+        "shield": null,
+        "ship": null,
+        "ship_class": null,
+        "stale_s": null,
+        "system": null
+      }
+    ],
+    "target": {
+      "age_s": 130,
+      "by": "Juno",
+      "id": "Example_Target",
+      "status": "hostile"
+    }
+  },
   "relay_parse_link": {
     "join": {
       "has_invite": true,
@@ -39657,7 +39979,9 @@
           "frame:actor.vitals.heart_rate",
           "frame:actor.state.crew_role",
           "frame:actor.state.operator_mode",
-          "frame:actor.environment.breathable_atmosphere"
+          "frame:actor.environment.breathable_atmosphere",
+          "frame:actor.life.state",
+          "frame:actor.life.age_s"
         ],
         "group": "pilot",
         "on": false,
@@ -39737,7 +40061,8 @@
         "ship": false
       },
       "member_name": "Test Pilot",
-      "room": "alpha"
+      "room": "alpha",
+      "team": false
     },
     "sign_in": {
       "checking": false,
@@ -39747,6 +40072,11 @@
       "name": "Test Pilot",
       "signed_in": true,
       "token_relay": "https://relay.example.org"
+    },
+    "team": {
+      "link": "off",
+      "mode": "off",
+      "on": false
     },
     "telemetry_on": false,
     "was_on": false
@@ -39805,7 +40135,9 @@
           "frame:actor.vitals.heart_rate",
           "frame:actor.state.crew_role",
           "frame:actor.state.operator_mode",
-          "frame:actor.environment.breathable_atmosphere"
+          "frame:actor.environment.breathable_atmosphere",
+          "frame:actor.life.state",
+          "frame:actor.life.age_s"
         ],
         "group": "pilot",
         "on": false,
@@ -39885,7 +40217,8 @@
         "ship": true
       },
       "member_name": "Test Pilot",
-      "room": "alpha"
+      "room": "alpha",
+      "team": false
     },
     "sign_in": {
       "checking": false,
@@ -39895,6 +40228,11 @@
       "name": "Test Pilot",
       "signed_in": true,
       "token_relay": "https://relay.example.org"
+    },
+    "team": {
+      "link": "off",
+      "mode": "off",
+      "on": false
     },
     "telemetry_on": false,
     "was_on": false
@@ -39935,7 +40273,9 @@
           "frame:actor.vitals.heart_rate",
           "frame:actor.state.crew_role",
           "frame:actor.state.operator_mode",
-          "frame:actor.environment.breathable_atmosphere"
+          "frame:actor.environment.breathable_atmosphere",
+          "frame:actor.life.state",
+          "frame:actor.life.age_s"
         ],
         "group": "pilot",
         "on": false,
@@ -40015,7 +40355,8 @@
         "ship": true
       },
       "member_name": "Test Pilot",
-      "room": "alpha"
+      "room": "alpha",
+      "team": false
     },
     "sign_in": {
       "checking": false,
@@ -40025,6 +40366,11 @@
       "name": "Test Pilot",
       "signed_in": true,
       "token_relay": "https://relay.example.org"
+    },
+    "team": {
+      "link": "off",
+      "mode": "off",
+      "on": false
     },
     "telemetry_on": false,
     "was_on": false
@@ -40069,7 +40415,9 @@
           "frame:actor.vitals.heart_rate",
           "frame:actor.state.crew_role",
           "frame:actor.state.operator_mode",
-          "frame:actor.environment.breathable_atmosphere"
+          "frame:actor.environment.breathable_atmosphere",
+          "frame:actor.life.state",
+          "frame:actor.life.age_s"
         ],
         "group": "pilot",
         "on": false,
@@ -40149,7 +40497,8 @@
         "ship": false
       },
       "member_name": "Test Pilot",
-      "room": "alpha"
+      "room": "alpha",
+      "team": false
     },
     "sign_in": {
       "checking": false,
@@ -40159,6 +40508,11 @@
       "name": null,
       "signed_in": false,
       "token_relay": null
+    },
+    "team": {
+      "link": "off",
+      "mode": "off",
+      "on": false
     },
     "telemetry_on": false,
     "was_on": false
@@ -40203,7 +40557,9 @@
           "frame:actor.vitals.heart_rate",
           "frame:actor.state.crew_role",
           "frame:actor.state.operator_mode",
-          "frame:actor.environment.breathable_atmosphere"
+          "frame:actor.environment.breathable_atmosphere",
+          "frame:actor.life.state",
+          "frame:actor.life.age_s"
         ],
         "group": "pilot",
         "on": false,
@@ -40283,7 +40639,8 @@
         "ship": false
       },
       "member_name": null,
-      "room": ""
+      "room": "",
+      "team": false
     },
     "sign_in": {
       "checking": false,
@@ -40293,6 +40650,11 @@
       "name": null,
       "signed_in": false,
       "token_relay": null
+    },
+    "team": {
+      "link": "off",
+      "mode": "off",
+      "on": false
     },
     "telemetry_on": false,
     "was_on": false
@@ -40325,7 +40687,8 @@
         "ship": false
       },
       "member_name": null,
-      "room": ""
+      "room": "",
+      "team": false
     },
     "sign_in": {
       "checking": false,
@@ -40335,6 +40698,11 @@
       "name": null,
       "signed_in": false,
       "token_relay": null
+    },
+    "team": {
+      "link": "off",
+      "mode": "off",
+      "on": false
     },
     "telemetry_on": false,
     "was_on": false
@@ -40372,7 +40740,9 @@
           "frame:actor.vitals.heart_rate",
           "frame:actor.state.crew_role",
           "frame:actor.state.operator_mode",
-          "frame:actor.environment.breathable_atmosphere"
+          "frame:actor.environment.breathable_atmosphere",
+          "frame:actor.life.state",
+          "frame:actor.life.age_s"
         ],
         "group": "pilot",
         "on": false,
@@ -40493,7 +40863,8 @@
         "ship": true
       },
       "member_name": "Test Pilot",
-      "room": "alpha"
+      "room": "alpha",
+      "team": false
     },
     "sign_in": {
       "checking": false,
@@ -40503,6 +40874,11 @@
       "name": "Test Pilot",
       "signed_in": true,
       "token_relay": "https://relay.example.org"
+    },
+    "team": {
+      "link": "off",
+      "mode": "off",
+      "on": false
     },
     "telemetry_on": true,
     "was_on": false
@@ -40535,7 +40911,8 @@
         "ship": false
       },
       "member_name": null,
-      "room": ""
+      "room": "",
+      "team": false
     },
     "sign_in": {
       "checking": false,
@@ -40546,8 +40923,334 @@
       "signed_in": false,
       "token_relay": null
     },
+    "team": {
+      "link": "off",
+      "mode": "off",
+      "on": false
+    },
     "telemetry_on": false,
     "was_on": false
+  },
+  "relay_team": {
+    "count": 9,
+    "fleet": [
+      0,
+      1,
+      2,
+      4,
+      3,
+      5,
+      6,
+      8,
+      7,
+      9
+    ],
+    "help": {
+      "left_s": null,
+      "place": "Area18",
+      "ready": true,
+      "system": "Stanton"
+    },
+    "link": "live",
+    "me": "Test Pilot",
+    "members": [
+      {
+        "armistice": false,
+        "fuel_h": null,
+        "fuel_q": null,
+        "health": 0.0,
+        "help": null,
+        "host": false,
+        "hull": null,
+        "life": "down",
+        "life_age_s": 9,
+        "me": false,
+        "name": "Ibis",
+        "oxygen": 1.0,
+        "place": "Daymar",
+        "row": "foot",
+        "shared": {
+          "flight": false,
+          "location": true,
+          "pilot": true,
+          "ship": true
+        },
+        "shield": null,
+        "ship": null,
+        "ship_class": null,
+        "stale_s": null,
+        "system": "Stanton"
+      },
+      {
+        "armistice": false,
+        "fuel_h": null,
+        "fuel_q": null,
+        "health": 0.0,
+        "help": {
+          "age_s": 20,
+          "left_s": 100,
+          "place": "Daymar",
+          "system": "Stanton"
+        },
+        "host": false,
+        "hull": null,
+        "life": "downed",
+        "life_age_s": 42,
+        "me": false,
+        "name": "Mara",
+        "oxygen": 1.0,
+        "place": "Daymar",
+        "row": "foot",
+        "shared": {
+          "flight": false,
+          "location": true,
+          "pilot": true,
+          "ship": true
+        },
+        "shield": null,
+        "ship": null,
+        "ship_class": null,
+        "stale_s": null,
+        "system": "Stanton"
+      },
+      {
+        "armistice": false,
+        "fuel_h": null,
+        "fuel_q": null,
+        "health": 0.0,
+        "help": null,
+        "host": false,
+        "hull": null,
+        "life": "dead",
+        "life_age_s": 75,
+        "me": false,
+        "name": "Orin",
+        "oxygen": 1.0,
+        "place": "Daymar",
+        "row": "foot",
+        "shared": {
+          "flight": false,
+          "location": true,
+          "pilot": true,
+          "ship": true
+        },
+        "shield": null,
+        "ship": null,
+        "ship_class": null,
+        "stale_s": null,
+        "system": "Stanton"
+      },
+      {
+        "armistice": false,
+        "fuel_h": 0.800000011920929,
+        "fuel_q": 0.550000011920929,
+        "health": 1.0,
+        "help": null,
+        "host": false,
+        "hull": 0.8700000047683716,
+        "life": null,
+        "life_age_s": null,
+        "me": true,
+        "name": "Test Pilot",
+        "oxygen": 1.0,
+        "place": "Area18",
+        "row": "ship",
+        "shared": {
+          "flight": false,
+          "location": true,
+          "pilot": true,
+          "ship": true
+        },
+        "shield": 1.0,
+        "ship": "RSI Perseus",
+        "ship_class": "RSI_Perseus",
+        "stale_s": null,
+        "system": "Stanton"
+      },
+      {
+        "armistice": false,
+        "fuel_h": 0.800000011920929,
+        "fuel_q": 0.550000011920929,
+        "health": 1.0,
+        "help": null,
+        "host": true,
+        "hull": 0.2199999988079071,
+        "life": null,
+        "life_age_s": null,
+        "me": false,
+        "name": "Juno",
+        "oxygen": 1.0,
+        "place": "Area18",
+        "row": "ship",
+        "shared": {
+          "flight": false,
+          "location": true,
+          "pilot": true,
+          "ship": true
+        },
+        "shield": 0.0,
+        "ship": "Aegis Gladius",
+        "ship_class": "AEGS_Gladius",
+        "stale_s": null,
+        "system": "Stanton"
+      },
+      {
+        "armistice": false,
+        "fuel_h": null,
+        "fuel_q": null,
+        "health": 0.6399999856948853,
+        "help": null,
+        "host": false,
+        "hull": null,
+        "life": null,
+        "life_age_s": null,
+        "me": false,
+        "name": "Pax",
+        "oxygen": 1.0,
+        "place": "Lorville",
+        "row": "foot",
+        "shared": {
+          "flight": false,
+          "location": true,
+          "pilot": true,
+          "ship": true
+        },
+        "shield": null,
+        "ship": null,
+        "ship_class": null,
+        "stale_s": null,
+        "system": "Stanton"
+      },
+      {
+        "armistice": null,
+        "fuel_h": null,
+        "fuel_q": null,
+        "health": null,
+        "help": null,
+        "host": false,
+        "hull": null,
+        "life": null,
+        "life_age_s": null,
+        "me": false,
+        "name": "Quill",
+        "oxygen": null,
+        "place": null,
+        "row": "not_shared",
+        "shared": {
+          "flight": false,
+          "location": true,
+          "pilot": false,
+          "ship": false
+        },
+        "shield": null,
+        "ship": null,
+        "ship_class": null,
+        "stale_s": null,
+        "system": null
+      },
+      {
+        "armistice": null,
+        "fuel_h": null,
+        "fuel_q": null,
+        "health": null,
+        "help": null,
+        "host": false,
+        "hull": null,
+        "life": null,
+        "life_age_s": null,
+        "me": false,
+        "name": "Sable",
+        "oxygen": null,
+        "place": null,
+        "row": "stale",
+        "shared": {
+          "flight": false,
+          "location": true,
+          "pilot": true,
+          "ship": true
+        },
+        "shield": null,
+        "ship": null,
+        "ship_class": null,
+        "stale_s": 42,
+        "system": null
+      },
+      {
+        "armistice": null,
+        "fuel_h": null,
+        "fuel_q": null,
+        "health": null,
+        "help": null,
+        "host": false,
+        "hull": null,
+        "life": null,
+        "life_age_s": null,
+        "me": false,
+        "name": "Tamsin",
+        "oxygen": null,
+        "place": null,
+        "row": "waiting",
+        "shared": {
+          "flight": false,
+          "location": false,
+          "pilot": false,
+          "ship": false
+        },
+        "shield": null,
+        "ship": null,
+        "ship_class": null,
+        "stale_s": null,
+        "system": null
+      },
+      {
+        "armistice": null,
+        "fuel_h": null,
+        "fuel_q": null,
+        "health": null,
+        "help": null,
+        "host": false,
+        "hull": null,
+        "life": null,
+        "life_age_s": null,
+        "me": false,
+        "name": "Vesper",
+        "oxygen": null,
+        "place": null,
+        "row": "left",
+        "shared": {
+          "flight": false,
+          "location": false,
+          "pilot": false,
+          "ship": false
+        },
+        "shield": null,
+        "ship": null,
+        "ship_class": null,
+        "stale_s": null,
+        "system": null
+      }
+    ],
+    "target": {
+      "age_s": 130,
+      "by": "Juno",
+      "id": "Example_Target",
+      "status": "hostile"
+    }
+  },
+  "relay_team_event": "relay-team",
+  "relay_team_off": {
+    "count": 0,
+    "fleet": [],
+    "help": {
+      "left_s": null,
+      "place": null,
+      "ready": false,
+      "system": null
+    },
+    "link": "off",
+    "me": null,
+    "members": [],
+    "target": null
   },
   "remove_changes": {
     "backup": null,
@@ -41349,7 +42052,9 @@
           "frame:actor.vitals.heart_rate",
           "frame:actor.state.crew_role",
           "frame:actor.state.operator_mode",
-          "frame:actor.environment.breathable_atmosphere"
+          "frame:actor.environment.breathable_atmosphere",
+          "frame:actor.life.state",
+          "frame:actor.life.age_s"
         ],
         "group": "pilot",
         "on": false,
@@ -41429,7 +42134,8 @@
         "ship": true
       },
       "member_name": "Test Pilot",
-      "room": "alpha"
+      "room": "alpha",
+      "team": false
     },
     "sign_in": {
       "checking": false,
@@ -41439,6 +42145,11 @@
       "name": null,
       "signed_in": false,
       "token_relay": null
+    },
+    "team": {
+      "link": "off",
+      "mode": "off",
+      "on": false
     },
     "telemetry_on": false,
     "was_on": false
@@ -53442,6 +54153,75 @@
         "threshold": 160.0,
         "unit": "value",
         "verified": false
+      },
+      {
+        "cooldown_s": 10.0,
+        "debounce_s": 0.0,
+        "default_cooldown_s": 10.0,
+        "default_enabled": true,
+        "default_rearm": null,
+        "default_threshold": null,
+        "description": "Relay: a teammate goes down or is incapacitated (needs See my team)",
+        "enabled": true,
+        "id": "team_down",
+        "kind": "event",
+        "message": "Teammate down",
+        "op": null,
+        "path": null,
+        "rearm": null,
+        "scope": "any",
+        "severity": "critical",
+        "sound": "critical",
+        "speech": "Teammate down",
+        "threshold": null,
+        "unit": null,
+        "verified": false
+      },
+      {
+        "cooldown_s": 10.0,
+        "debounce_s": 0.0,
+        "default_cooldown_s": 10.0,
+        "default_enabled": true,
+        "default_rearm": null,
+        "default_threshold": null,
+        "description": "Relay: a teammate died, by the game's own event (needs See my team)",
+        "enabled": true,
+        "id": "team_dead",
+        "kind": "event",
+        "message": "Teammate dead",
+        "op": null,
+        "path": null,
+        "rearm": null,
+        "scope": "any",
+        "severity": "info",
+        "sound": null,
+        "speech": null,
+        "threshold": null,
+        "unit": null,
+        "verified": false
+      },
+      {
+        "cooldown_s": 10.0,
+        "debounce_s": 0.0,
+        "default_cooldown_s": 10.0,
+        "default_enabled": true,
+        "default_rearm": null,
+        "default_threshold": null,
+        "description": "Relay: a teammate pressed Need help (needs See my team)",
+        "enabled": true,
+        "id": "team_help",
+        "kind": "event",
+        "message": "A teammate needs help",
+        "op": null,
+        "path": null,
+        "rearm": null,
+        "scope": "any",
+        "severity": "warn",
+        "sound": "warn",
+        "speech": "A teammate needs help",
+        "threshold": null,
+        "unit": null,
+        "verified": false
       }
     ],
     "settings": {
@@ -54829,6 +55609,75 @@
         "speech": "Heart rate high",
         "threshold": 160.0,
         "unit": "value",
+        "verified": false
+      },
+      {
+        "cooldown_s": 10.0,
+        "debounce_s": 0.0,
+        "default_cooldown_s": 10.0,
+        "default_enabled": true,
+        "default_rearm": null,
+        "default_threshold": null,
+        "description": "Relay: a teammate goes down or is incapacitated (needs See my team)",
+        "enabled": true,
+        "id": "team_down",
+        "kind": "event",
+        "message": "Teammate down",
+        "op": null,
+        "path": null,
+        "rearm": null,
+        "scope": "any",
+        "severity": "critical",
+        "sound": "critical",
+        "speech": "Teammate down",
+        "threshold": null,
+        "unit": null,
+        "verified": false
+      },
+      {
+        "cooldown_s": 10.0,
+        "debounce_s": 0.0,
+        "default_cooldown_s": 10.0,
+        "default_enabled": true,
+        "default_rearm": null,
+        "default_threshold": null,
+        "description": "Relay: a teammate died, by the game's own event (needs See my team)",
+        "enabled": true,
+        "id": "team_dead",
+        "kind": "event",
+        "message": "Teammate dead",
+        "op": null,
+        "path": null,
+        "rearm": null,
+        "scope": "any",
+        "severity": "info",
+        "sound": null,
+        "speech": null,
+        "threshold": null,
+        "unit": null,
+        "verified": false
+      },
+      {
+        "cooldown_s": 10.0,
+        "debounce_s": 0.0,
+        "default_cooldown_s": 10.0,
+        "default_enabled": true,
+        "default_rearm": null,
+        "default_threshold": null,
+        "description": "Relay: a teammate pressed Need help (needs See my team)",
+        "enabled": true,
+        "id": "team_help",
+        "kind": "event",
+        "message": "A teammate needs help",
+        "op": null,
+        "path": null,
+        "rearm": null,
+        "scope": "any",
+        "severity": "warn",
+        "sound": "warn",
+        "speech": "A teammate needs help",
+        "threshold": null,
+        "unit": null,
         "verified": false
       }
     ],
@@ -56239,6 +57088,75 @@
         "speech": "Heart rate high",
         "threshold": 160.0,
         "unit": "value",
+        "verified": false
+      },
+      {
+        "cooldown_s": 10.0,
+        "debounce_s": 0.0,
+        "default_cooldown_s": 10.0,
+        "default_enabled": true,
+        "default_rearm": null,
+        "default_threshold": null,
+        "description": "Relay: a teammate goes down or is incapacitated (needs See my team)",
+        "enabled": true,
+        "id": "team_down",
+        "kind": "event",
+        "message": "Teammate down",
+        "op": null,
+        "path": null,
+        "rearm": null,
+        "scope": "any",
+        "severity": "critical",
+        "sound": "critical",
+        "speech": "Teammate down",
+        "threshold": null,
+        "unit": null,
+        "verified": false
+      },
+      {
+        "cooldown_s": 10.0,
+        "debounce_s": 0.0,
+        "default_cooldown_s": 10.0,
+        "default_enabled": true,
+        "default_rearm": null,
+        "default_threshold": null,
+        "description": "Relay: a teammate died, by the game's own event (needs See my team)",
+        "enabled": true,
+        "id": "team_dead",
+        "kind": "event",
+        "message": "Teammate dead",
+        "op": null,
+        "path": null,
+        "rearm": null,
+        "scope": "any",
+        "severity": "info",
+        "sound": null,
+        "speech": null,
+        "threshold": null,
+        "unit": null,
+        "verified": false
+      },
+      {
+        "cooldown_s": 10.0,
+        "debounce_s": 0.0,
+        "default_cooldown_s": 10.0,
+        "default_enabled": true,
+        "default_rearm": null,
+        "default_threshold": null,
+        "description": "Relay: a teammate pressed Need help (needs See my team)",
+        "enabled": true,
+        "id": "team_help",
+        "kind": "event",
+        "message": "A teammate needs help",
+        "op": null,
+        "path": null,
+        "rearm": null,
+        "scope": "any",
+        "severity": "warn",
+        "sound": "warn",
+        "speech": "A teammate needs help",
+        "threshold": null,
+        "unit": null,
         "verified": false
       }
     ],

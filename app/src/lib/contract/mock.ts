@@ -187,6 +187,7 @@ const SAMPLES = samples as unknown as {
   relay_status_sharing?: T.RelayStatus;
   /** Absent from samples written before the relay switch (a build without the relay). */
   relay_status_unavailable?: T.RelayStatus;
+  relay_team?: T.RelayTeam;
   /** Absent from samples written before LAN view. */
   lan_status_unavailable?: T.LanStatus;
   lan_status?: T.LanStatus;
@@ -1166,7 +1167,7 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
   // `&relay=on`: on, nothing set up.
   // `&relay=unavailable`: a build without the relay (no relay control anywhere).
   const relay = createRelayMock(
-    { status: SAMPLES.relay_status, sharing: SAMPLES.relay_status_sharing, unavailable: SAMPLES.relay_status_unavailable, demo: params.get('relay'), pluginOff: !params.get('relay') || params.get('relay') === 'off', pendingLink: params.get('relaylink') === '1' ? DEMO_JOIN_LINK : null },
+    { status: SAMPLES.relay_status, team: SAMPLES.relay_team, sharing: SAMPLES.relay_status_sharing, unavailable: SAMPLES.relay_status_unavailable, demo: params.get('relay'), pluginOff: !params.get('relay') || params.get('relay') === 'off', pendingLink: params.get('relaylink') === '1' ? DEMO_JOIN_LINK : null },
     {
       fail: (c, m) => fail(c, m),
       log: (m) => addLog('info', null, null, m),
@@ -2501,6 +2502,9 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
     },
     async onRelayLink(cb) {
       return relay.onRelayLink(cb);
+    },
+    async onRelayTeam(cb) {
+      return relay.onRelayTeam(cb);
     },
     // A link cannot reach the browser mock: no event ever (`?screen=` opens a screen instead).
     async onOpenLink() {

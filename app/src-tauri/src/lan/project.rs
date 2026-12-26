@@ -262,11 +262,20 @@ pub fn remote_event(e: &TelemetryEvent, maker_auto: bool) -> Value {
         "status": e.status.as_ref().map(remote_link),
         "frame": frame,
         "replay": full.get("replay").filter(|r| !r.is_null()).map(remote_replay),
-        "alerts": full.get("alerts").cloned().unwrap_or_else(|| json!([])),
+        "alerts": remote_alerts(&full),
         "gamelog": full.get("gamelog").filter(|g| !g.is_null()).map(remote_gamelog),
         "context": full.get("context").cloned().unwrap_or(Value::Null),
         "maker": remote_maker(&full, maker_auto),
     })
+}
+
+/// The alerts of an event, without those about a teammate (they never leave this PC).
+fn remote_alerts(full: &Value) -> Value {
+    let mut a = full.get("alerts").cloned().unwrap_or_else(|| json!([]));
+    if let Some(l) = a.as_array_mut() {
+        l.retain(|a| a["local_only"] != json!(true));
+    }
+    a
 }
 
 /// `telemetry_status` as a paired device gets it: the switches the pages read, the channels

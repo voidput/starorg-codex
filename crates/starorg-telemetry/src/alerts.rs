@@ -272,6 +272,10 @@ pub struct Alert {
     /// as an alert by the bridge. The engine never sets it.
     #[serde(default)]
     pub sound_only: bool,
+    /// About a teammate ([`team_rules`]): for this PC's own windows only, never the bridge, the
+    /// signals, the stream overlay or a paired device. The engine never sets it.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub local_only: bool,
 }
 
 #[derive(Deserialize)]
@@ -341,6 +345,7 @@ pub fn event_sound(kind: &str, text: &str, at_ms: u64, test: bool) -> Alert {
         pc_sound: false,
         stream_plan: None,
         sound_only: true,
+        local_only: false,
     }
 }
 
@@ -358,6 +363,22 @@ pub fn defaults() -> Vec<Rule> {
     serde_json::from_str::<RulesFile>(DEFAULT_RULES)
         .expect("data/alerts.default.json parses (tested)")
         .rules
+}
+
+/// The rules about a relay's teammates, a list of their own (see its `$comment`): their alerts
+/// are [`Alert::local_only`].
+pub const TEAM_RULES: &str = include_str!("../data/alerts.team.json");
+
+/// [`TEAM_RULES`], parsed. Their events are [`EventInput::team`].
+pub fn team_rules() -> Vec<Rule> {
+    serde_json::from_str::<RulesFile>(TEAM_RULES)
+        .expect("data/alerts.team.json parses (tested)")
+        .rules
+}
+
+/// Whether `id` is a rule about teammates.
+pub fn is_team_rule(id: &str) -> bool {
+    matches!(id, "team_down" | "team_dead" | "team_help")
 }
 
 fn finite(x: f64, what: &str) -> Result<f64, String> {
@@ -748,6 +769,7 @@ fn alert(
         pc_sound: false,
         stream_plan: None,
         sound_only: false,
+        local_only: false,
     }
 }
 
@@ -974,6 +996,15 @@ impl EventInput {
             kind,
             t_s: ev.t_ms.map(|t| t as f64 / 1000.0),
             fields,
+        }
+    }
+
+    /// Something about a teammate, seen now: its kind only, never who, what or where.
+    pub fn team(kind: &'static str) -> Self {
+        Self {
+            kind: kind.into(),
+            t_s: None,
+            fields: Map::new(),
         }
     }
 

@@ -21,6 +21,10 @@ export const RELAY_EVENT = 'relay';
  *  `relayApi.pendingLink()` and open the confirm dialog. */
 export const RELAY_LINK_EVENT = 'relay-link';
 
+/** Event name of "the team changed" (no payload, at most five times a second): ask with
+ *  `relayApi.team()`. */
+export const RELAY_TEAM_EVENT = 'relay-team';
+
 export type RelayGroup = 'ship' | 'pilot' | 'flight' | 'location' | 'crime' | 'contract';
 
 /** The data group switches (every one off by default). */
@@ -43,6 +47,8 @@ export interface RelaySettings {
   /** null: the sign-in's name. */
   member_name: string | null;
   groups: RelayGroups;
+  /** See my team: receive the room's teammates (off by default, apart from sharing). */
+  team: boolean;
 }
 
 export interface RelaySettingsRequest {
@@ -136,6 +142,79 @@ export interface RelayStatus {
   /** null before any live data. */
   preview: RelayPreview | null;
   never_sent: string[];
+  /** See my team; never a count or a name. */
+  team: RelayTeamStatus;
+}
+
+export type RelayTeamLink = 'off' | 'connecting' | 'live' | 'lost' | 'unsupported';
+
+export interface RelayTeamStatus {
+  on: boolean;
+  /** What the connection is for: `view` only receives, `pub_recv` shares and receives. */
+  mode: 'off' | 'view' | 'pub_recv';
+  /** `unsupported`: this relay cannot send to a connection that shares. */
+  link: RelayTeamLink;
+}
+
+/** A teammate's row: `not_shared` neither ship nor pilot data, `waiting` nothing yet, `stale` 15 s without a word, `left` gone for less than a minute. */
+export type RelayTeamRow = 'ship' | 'foot' | 'not_shared' | 'waiting' | 'stale' | 'left';
+/** `downed` and `dead` by the game's own word; `down`: health reads 0 and the game did not say which. */
+export type RelayLife = 'downed' | 'down' | 'dead';
+
+/** A call for help still running, by the relay's clock. */
+export interface RelayHelp {
+  age_s: number;
+  left_s: number;
+  place: string | null;
+  system: string | null;
+}
+
+/** One teammate. null is "not known" or "not shared", never 0; hull, shield, fuel, health and oxygen are 0 to 1. Names and places are other people's text: draw them as text only. */
+export interface RelayTeamMember {
+  name: string;
+  me: boolean;
+  host: boolean;
+  row: RelayTeamRow;
+  life: RelayLife | null;
+  life_age_s: number | null;
+  stale_s: number | null;
+  shared: { ship: boolean; pilot: boolean; flight: boolean; location: boolean };
+  ship_class: string | null;
+  ship: string | null;
+  hull: number | null;
+  shield: number | null;
+  fuel_h: number | null;
+  fuel_q: number | null;
+  health: number | null;
+  oxygen: number | null;
+  place: string | null;
+  system: string | null;
+  armistice: boolean | null;
+  help: RelayHelp | null;
+}
+
+/** The room's priority target. */
+export interface RelayTeamTarget {
+  id: string;
+  status: 'hostile' | 'friendly' | 'priority' | 'neutral' | null;
+  by: string | null;
+  age_s: number;
+}
+
+/** `relay_team`: teammate data, in memory only. Never store, log or send it on. Ages are seconds at the moment of the answer. */
+export interface RelayTeam {
+  link: RelayTeamLink;
+  /** The own name in the room; null while only receiving. */
+  me: string | null;
+  /** Members in the room, 64 at most. */
+  count: number;
+  /** At most 12, in party order. */
+  members: RelayTeamMember[];
+  /** Indexes into `members`, in fleet order (worst hull first). */
+  fleet: number[];
+  target: RelayTeamTarget | null;
+  /** The Need help key: whether a press would go out now, the seconds the own call still runs, and the names it carries. */
+  help: { ready: boolean; left_s: number | null; place: string | null; system: string | null };
 }
 
 /** Payload of `RELAY_EVENT`. */
@@ -203,6 +282,8 @@ export interface RelayCommandMap {
   relay_accept_join: [{ req: RelayLinkRequest }, RelayStatus];
   relay_pending_link: [Record<string, never>, RelayPendingLink | null];
   relay_dismiss_link: [Record<string, never>, null];
+  relay_team: [Record<string, never>, RelayTeam];
+  relay_need_help: [{ req: { on: boolean } }, RelayTeam];
 }
 
 /** Same order as `RELAY_COMMAND_NAMES` in contract/relay.rs (a Rust test compares them). */
@@ -218,6 +299,8 @@ export const RELAY_COMMANDS = [
   'relay_accept_join',
   'relay_pending_link',
   'relay_dismiss_link',
+  'relay_team',
+  'relay_need_help',
 ] as const satisfies readonly (keyof RelayCommandMap)[];
 
 const none = {} as Record<string, never>;
@@ -242,4 +325,8 @@ export const relayApi = {
   pendingLink: () => call('relay_pending_link', none),
   /** Forget a waiting link without fetching it. */
   dismissLink: () => call('relay_dismiss_link', none),
+  /** The teammates now; empty while See my team is off. */
+  team: () => call('relay_team', none),
+  /** Only from the user's own press: call for help (your place by name goes to the room), or take it back. */
+  needHelp: (on: boolean) => call('relay_need_help', { req: { on } }),
 };

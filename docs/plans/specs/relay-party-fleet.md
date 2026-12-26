@@ -107,10 +107,10 @@ Per connection, in the pump, only in the two receiving modes:
 | State | Enters on | Does |
 |---|---|---|
 | `Connecting`, `Waiting` | as today | nothing received is kept |
-| `Welcomed` | `welcome` | Keeps `name` (own member name, the publishing modes only). Team link is `connecting`. A `welcome` whose `caps` lack `recv`: link is `unsupported`, nothing more is parsed. |
+| `Welcomed` | `welcome` | Keeps `name` (own member name, the publishing modes only). Team link is `connecting`. A `welcome` whose `caps` lack `recv`: link is `unsupported`, nothing more is parsed. Only `PublishReceive` looks at `caps`: a view always receives. |
 | `Live` | first `snap` | The picture is replaced. Link is `live`. |
 | `Lost` | the socket ends | The picture is kept, link is `lost`. Rows go stale by the clock. The next `snap` replaces all of it. |
-| gone | the `Publisher` is stopped or dropped | The picture is cleared before the drop returns. |
+| gone | the `Publisher` is stopped or dropped, or the relay turned it away (kicked, refused, replaced) | The picture is cleared before the drop returns, or before the state is told. |
 
 Ops while `Live`:
 
@@ -126,7 +126,7 @@ Ops while `Live`:
 An op before the connection's first `snap` is dropped.
 
 **Clock.** The relay clock is estimated as `snap.now` plus the local monotonic time since that
-`snap` arrived. A `state.ts` may move it forward by at most 5 s. Ages (stale, life, help,
+`snap` arrived. All `state.ts` together may move it forward by at most 5 s per `snap`. Ages (stale, life, help,
 target) are relay time against this estimate, never the PC's wall clock.
 
 **Stale.** A member whose newest `frame` is older than 15 s (three missed heartbeats), or who
@@ -168,7 +168,7 @@ pub struct Team {
     pub members: Vec<Member>,      // at most 12, party order
     pub fleet: Vec<u8>,            // indexes into `members`, fleet order
     pub target: Option<Target>,
-    pub pulses: Pulses,            // downs, deads, helps: counters that only go up
+    // Pulses (downs, deads, helps: counters that only go up) are asked for apart: no window gets them.
 }
 pub struct Member {
     pub name: String,
@@ -190,7 +190,7 @@ pub struct Member {
     pub place: Option<String>,
     pub system: Option<String>,
     pub armistice: Option<bool>,
-    pub help: Option<Help>,        // age_s, left_s, place
+    pub help: Option<Help>,        // age_s, left_s, place, system
 }
 pub struct Target { pub id: String, pub status: Option<TargetStatus>,
                     pub by: Option<String>, pub age_s: u32 }
@@ -198,8 +198,8 @@ pub struct Target { pub id: String, pub status: Option<TargetStatus>,
 
 | Field | Read from | Rule (else the field is `None`) |
 |---|---|---|
-| member name | the map key, `state.member` | relay label rule, invisible format characters removed (`is_hidden_format`), not empty after that; else the member is dropped |
-| `shared` | `frame.shared` | array of at most 8 strings; only `ship`, `pilot`, `flight`, `location` count |
+| member name | the map key, `state.member` | relay label rule, each invisible format character shown as U+FFFD (removing it would let two names look the same); else the member is dropped |
+| `shared` | `frame.shared` | array of at most 8 strings; only `ship`, `pilot`, `flight`, `location` count. No `shared` at all (an older app) reads as everything shared |
 | `ship_class` | `frame.vehicle.state.class_name` | ASCII without spaces, 64 bytes, entity suffix stripped |
 | `ship` | `signals.own_ship.display` | text, 48 characters, no control or format characters; used only while the frame has a vehicle |
 | `hull`, `shield`, `fuel_*` | `vehicle.state.health`, `.shields.level`, `.flight.instruments.*_fuel` | finite, -0.001 to 1.001, clamped to 0..=1 |
@@ -216,7 +216,7 @@ One kind's `data` larger than 16 KiB is dropped (ours is a few hundred bytes).
 
 **Row state**, first match: `Left` (in the "left" list), `Stale`, `Waiting` (no `frame` yet),
 `Ship` (ship shared and the frame has a vehicle), `Foot` (ship shared, no vehicle; or ship not
-shared and pilot shared), `NotShared`.
+shared and pilot shared), `NotShared`. A stale or left row carries no old values, only its name.
 
 **A destroyed ship never keeps its hull.** Each `frame` replaces the last one whole, so a frame
 without a vehicle has no hull, no shield and no ship name: the row reads On foot, a life state,
@@ -225,7 +225,7 @@ or stale. `own_ship.display` from Game.log outlives the ship and is ignored with
 **Receiver's own fallback.** A member with pilot shared, `health` at 0 and no `life` field (an
 older app) reads `Down`, with the time since this PC first saw it.
 
-**Order.** Party: downed and down, then dead, then own row, then by name. Fleet: downed and
+**Order.** Party: downed and down, then dead, then own row, then by name; who left comes last. Fleet: downed and
 down, dead, then in a ship by hull (lowest first, unknown hull last), on foot, not shared,
 stale, left. The 12 shown are the first 12 of the party order, so nobody who is down drops off
 the end.
@@ -254,9 +254,10 @@ one in the current build.
 pub enum Life { Ok, Down, Downed, Dead }
 pub struct LifeTracker { /* state, since */ }
 impl LifeTracker {
-    pub fn frame(&mut self, f: &LifeFrame, now_s: f64) -> Life;   // actor, health, events
-    pub fn log(&mut self, ev: LifeLog, now_s: f64) -> Life;       // Spawned, Respawned
+    pub fn frame(&mut self, frame: &Value, now_s: f64) -> Life;   // actor, health, events
+    pub fn spawned(&mut self);                                     // Game.log Spawned, Respawned
     pub fn reset(&mut self);                                       // the stream ended
+    pub fn life(&self) -> Life;
     pub fn age_s(&self, now_s: f64) -> Option<u32>;
 }
 ```
@@ -281,8 +282,8 @@ impl LifeTracker {
   every recording.
 
 The tracker lives in the relay host's state, is fed from `RelayFeed::Frame` (the raw frame:
-`actor.vitals.health`, `events[].type`) and a new `RelayFeed::Spawn` from the Game.log reader's
-`Spawned` and `Respawned` events, and is reset at `RelayFeed::Ended`. It runs whether sharing
+`actor.vitals.health`, `events[].type`) and a new `RelayFeed::Spawned` from the Game.log reader's
+`Spawned` and `Respawned` events (30 s old at most, so a log read from its start clears nothing), and is reset at `RelayFeed::Ended`. It runs whether sharing
 is on or not, so sharing started while down sends the right state.
 
 ### 6.3 On the wire
@@ -296,7 +297,9 @@ f(Pilot, &["actor", "life", "state"], Enum),   // "downed" | "down" | "dead"; ab
 f(Pilot, &["actor", "life", "age_s"], Num),    // whole seconds since it began
 ```
 
-- Sent only with the **pilot** group on. It shows in the group's field list, in the preview of
+- Sent only with the **pilot** group on **and See my team on**: with the switch off, sharing sends
+  exactly what it sent before this feature. Such a member's health of 0 still reads DOWN at the
+  others (section 5). It shows in the group's field list, in the preview of
   the next frame and on the privacy page without more code (`Group::fields`).
 - **Never sent:** the killer, a weapon, a place, a cause, a damage type. No table names them.
 - The sender holds the state and sends it with every frame (once a second while it lasts, at
@@ -318,8 +321,10 @@ f(Pilot, &["actor", "life", "age_s"], Num),    // whole seconds since it began
 | `team_help` | a teammate presses Need help | "A teammate needs help" | warn |
 
 - Each has its own switch in the alert settings, under "Team (relay)". They are in
-  `crates/starorg-telemetry/data/alerts.default.json` as event rules (`team_down`, `team_dead`,
-  `team_help`), `verified: false`, cooldown 10 s.
+  `crates/starorg-telemetry/data/alerts.team.json` as event rules (`team_down`, `team_dead`,
+  `team_help`), `verified: false`, cooldown 10 s, with an engine of their own. In
+  `alerts.default.json` every reader of the rules (signals, bridge, overlay, packs) would have
+  learned them. A build without the relay does not list them.
 - The words are fixed. **No name, ship or place goes into an alert**: the panel shows who.
 - Only a change seen live fires (a `state` op). What a `snap` already holds never fires, as
   with every other rule ("never on what holds when a stream starts"). Own row never fires.
@@ -359,15 +364,17 @@ No `team.*` signal exists in 2.2.
 
 The feed:
 
-- The crate publishes `Arc<Team>` on a `watch` channel, at most four times a second.
-- `RelayHost` keeps the latest and emits the event `relay-team` **with no payload**.
+- The crate keeps the picture and counts its changes on a `watch` channel. The `Team` is built
+  when it is asked for, so ages are right and no second copy waits anywhere.
+- `RelayHost` looks for a change every 200 ms, keeps no copy, and emits the event `relay-team`
+  **with no payload**: at most five times a second, and at every stop.
 - A window that may draw the team calls `relay_team` and gets the contract type below.
   Ages are seconds at the moment of the answer; the page counts on from there.
 
 ## 8. Privacy class and how each sink refuses it
 
 Class: **teammate data**. It is other people's data. It is held in RAM only: the crate's
-picture, the host's copy, the page state of a window that draws it.
+picture (the host keeps no copy) and the page state of a window that draws it.
 
 | Sink | How it refuses by default |
 |---|---|
@@ -375,7 +382,7 @@ picture, the host's copy, the page state of a window that draws it.
 | Diagnostics report | `relay_status` gains `team: { on, mode, link }`: no count, no member. `relay_team` is not part of the report. |
 | Recordings, replay | The recorder reads the game stream. The team feed is not on it. |
 | Signal bus, rules, plugins, lights | No team signal exists. |
-| LAN view (paired devices) | `relay_team` is not a LAN route. `lan/screens.rs` takes the four kinds out of a screen it sends; the device draws "Not shown on this device". |
+| LAN view (paired devices) | `relay_team` is not a LAN route. `lan/screens.rs` sends the four kinds as their place alone (`kind`, `at`), no option and no label; the device draws "Not shown on this device". |
 | Telemetry bridge, `/v2` | No route. `relay_team` is not in the bridge's lists. |
 | MCP server, CLI | They do not link `starorg-relay` (existing rule) and have no tool for it. A cockpit draft may place the parts; it never reads their data. |
 | Stream overlay (OBS) | `panel_overlay.rs` drops the four kinds unless that source has `teammates: true` (off by default, like `crime_stat`). Off: the part draws nothing and the editor says why. On: that source's stream, and only it, carries the projected team. |
@@ -408,7 +415,8 @@ pub -> {"op":"state","kind":"help","data":{}}        cancel, or the time is up
   **No coordinates, ever**: no table reads any.
 - Time to live 120 s. The receiver counts it from the relay's own `ts`, so a wrong clock or a
   sender that never clears cannot keep it up. The relay drops the kind at `bye`.
-- At most one call every 10 s. `Kind::Help` is the fourth kind (`Limits::usable` then needs 4).
+- At most one call every 10 s; taking it back is always allowed. `Kind::Help` is the fourth kind.
+  A relay that allows only three kinds a member still works: the key is off there.
 - Receivers: the Need help part, a mark on the member's row, and the `team_help` alert.
 
 ## 10. Config keys
@@ -421,7 +429,9 @@ pub -> {"op":"state","kind":"help","data":{}}        cancel, or the time is up
 
 `[relay] team` changes only through `update_relay_prefs`. A join link never sets it. Turning the
 plugin off keeps it and stops the connection. Sign out turns sharing off as today and leaves
-`team` set; with no sign-in nothing connects.
+`team` set; with no sign-in nothing connects. It is turned off when the relay's address changes
+and when a join link for another relay or room is accepted: nobody comes online in a new room by
+a switch set for the old one.
 
 ## 11. App commands and contract types
 
@@ -432,11 +442,11 @@ plugin off keeps it and stops the connection. Sign out turns sharing off as toda
 | `RelaySettings.team: bool` | saved by `set_relay_settings` |
 | `RelayStatus.team: RelayTeamStatus` | `{ on, mode: "off" \| "view" \| "pub_recv", link: "off" \| "connecting" \| "live" \| "lost" \| "unsupported" }` |
 | `RelayPublisher` `connected.members` | still `null` (no count in the status) |
-| command `relay_team` | answers `RelayTeam` (the model of section 5, snake case; `life`: `"downed" \| "down" \| "dead" \| null`; `row`: `"ship" \| "foot" \| "not_shared" \| "waiting" \| "stale" \| "left"`). Empty when off. Main window and display windows only. |
-| command `relay_need_help { on: bool }` | the press; refused without a publishing connection, or within 10 s of the last one |
+| command `relay_team` | answers `RelayTeam` (the model of section 5, snake case; `life`: `"downed" \| "down" \| "dead" \| null`; `row`: `"ship" \| "foot" \| "not_shared" \| "waiting" \| "stale" \| "left"`). Empty when off. Also `help: { ready, left_s, place, system }` for the key: whether a press would go out, the time left on the own call, and the names it carries. Main window and display windows only. |
+| command `relay_need_help { on: bool }` | the press; refused without a publishing connection, or within 10 s of the last one. Answers `RelayTeam` |
 | event `relay-team` | no payload |
 | `RELAY_COMMAND_NAMES`, `display-commands.json` | gain the two commands |
-| mock (`contract/mock_relay.rs`, `mock-relay.ts`) | a made-up team of 8 covering every row and life state |
+| mock (`contract/mock_relay.rs`, `mock-relay.ts`) | a made-up team of nine in the room and one just gone, covering every row and life state |
 
 ## 12. The four parts in the panel designer
 
@@ -551,7 +561,7 @@ dead, stale and not shared. Look at them, improve them, list the files in the re
 3. `starorg-core`: `RelayPrefs.team`.
 4. `app/src-tauri`: `relay.rs` (mode, `RunKey`, the tracker, `actor.life` into the frame, the
    team copy, pulses to alerts, `relay_team`, `relay_need_help`, `relay-team`), `telemetry.rs`
-   (`RelayFeed::Spawn`, `local_only` at each alert sink), `contract/relay.rs`, the mock,
+   (`RelayFeed::Spawned`, `local_only` at each alert sink), `contract/relay.rs`, the mock,
    `display-commands.json`, `plugins/relay` (a state for seeing the team), `lan/screens.rs` and
    `designer/panel_overlay.rs` dropping the four kinds.
 5. `app/src/lib/contract/relay.ts` and `mock-relay.ts` (types and fixtures only).

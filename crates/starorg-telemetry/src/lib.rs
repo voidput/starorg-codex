@@ -38,6 +38,7 @@ pub mod gamelog;
 pub mod guns;
 pub mod history;
 pub mod json;
+pub mod life;
 pub mod live;
 pub mod mock;
 pub mod publish;
