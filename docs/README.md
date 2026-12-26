@@ -82,6 +82,7 @@ updated: 2026-12-23
 - [2.1 missions show their place and open the Lab map](plans/specs/mission-places.md)
 - [2.x plugin repo structure: built-ins, third-party repos and the plugin index](plans/specs/v2-plugin-repo-structure.md)
 - [2.2 overlay designer: whole stream overlays, built like cockpits](plans/specs/overlay-designer.md)
+- [2.2 game overlay: one of your overlays over the running game](plans/specs/game-overlay.md)
 - [2.1 cockpit designs over MCP: let Claude draft and edit them](plans/specs/mcp-cockpit-designs.md)
 - [2.x panel designer: user-made panels, looks and overlays](plans/specs/v2-panel-designer.md)
 - [2.x content packs: user-added sounds, looks, panels and layouts](plans/specs/v2-content-packs.md)

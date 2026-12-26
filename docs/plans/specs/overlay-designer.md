@@ -2,7 +2,7 @@
 title: "2.2 overlay designer: whole stream overlays, built like cockpits"
 tags: [docs, plans, specs]
 status: active
-updated: 2026-12-25
+updated: 2026-12-26
 ---
 
 # 2.2 overlay designer: whole stream overlays, built like cockpits
@@ -101,7 +101,7 @@ both kinds use one draft folder and one card.
 ## Open questions, answered with the recommendation (2026-12-25, for the owner to confirm)
 
 1. Pictures of the player's own (a logo)? **Not in this release**: files would be a new thing to serve and share.
-2. A click-through window over the game itself? **Not here**: a step of its own, [the window over the game](nav-game-overlay.md#the-window-over-the-game). See [what a second host needs](#what-a-second-host-needs).
+2. A click-through window over the game itself? **Not here**: a step of its own, [the game overlay](game-overlay.md). See [what a second host needs](#what-a-second-host-needs).
 
 Settled while building, where the text above left room:
 
@@ -119,27 +119,26 @@ Settled while building, where the text above left room:
 
 ## What a second host needs
 
-The window over the game should show the same designs. Checked 2026-12-25; nothing of it is built.
+The window over the game shows the same designs: [the game overlay](game-overlay.md) (#179). Its
+window is built; the rest is planned there. What this spec's code gives it and what it changes:
 
 **Free of OBS already.** The document names no host. Reading it, what a page is told, page logic and
-which parts show are pure Rust (`designer/overlay_design.rs`). The page is a plain web page with an event
-stream; any browser view on this PC can open `/d/<slot>`. Its stream comes in through `StreamDeps`, so
-another transport fits `openDesignStream`.
+which parts show are pure Rust (`designer/overlay_design.rs`). The stream comes in through
+`StreamDeps` and `designPage`, so another transport fits.
 
-**Tied to the stream overlay today:**
-
-| What | Where | What the window needs |
+| Tied to the stream overlay | Where | The game overlay's answer |
 |---|---|---|
-| Served only while the **Stream overlay** switch is on | `overlay.rs` `sync` | A reason of its own to listen, or its own transport |
-| The page takes its design from its address | `DesignOverlayApp.svelte` (`location.pathname`) | The slot and the stream handed in, if it does not load the address |
-| Drawn at the canvas's exact pixels, from the upper left | `.dov` in `DesignOverlayApp.svelte` | A scale to the game's window: other resolutions, screen scaling |
-| CrimeStat and sound are one switch per design, for every host | `crime_stat`, `sound` | A choice per host. With sound on, two hosts play each alert twice, and the editor's warning does not know of it |
-| Sound starts by itself, which OBS allows | `unlock()` on the page | The window's autoplay setting |
-| Four pages a design, eight in all, shared with OBS | `STREAMS_PER_ID`, `MAX_STREAMS` | A place kept for the window |
-| Every open page counts as an OBS page in the status and for **Test alert** | `overlay.rs` `status`, `alert_pages` | To be counted apart |
-| One page state per design | `Follow` by slot in `overlay/designs.rs` | Nothing: both hosts show the same page |
+| Served only while the **Stream overlay** switch is on | `overlay.rs` `sync` | Its own transport (Tauri events), its own switch |
+| The page takes its design from its address | `DesignOverlayApp.svelte` | A page of its own; the drawing becomes one component for both |
+| Drawn at the canvas's exact pixels, from the upper left | `.dov` | Places and one scale worked out in Rust, sent as `place` |
+| CrimeStat and sound are one switch per design | `crime_stat`, `sound` | CrimeStat is the window's own setting; no sound there at all |
+| Team parts are in no design | `read`, `serve` | `serve` takes them when the host says so; only that window does |
+| Four pages a design, eight in all; every page counts as an OBS page | `STREAMS_PER_ID`, `MAX_STREAMS`, `status` | Not a page of the server: not counted |
+| The per-page step lives in the server's pump | `overlay/designs.rs` `pump` | Moved into one type both hosts call |
+| One page state per design | `Follow` by slot | Each host keeps its own |
 
-Which designs the window shows, and its show/hide key, are settings of the window, not of the design.
+Which design the window shows, and how it is shown and hidden, are settings of the window, not of
+the design.
 
 ## What is built
 
