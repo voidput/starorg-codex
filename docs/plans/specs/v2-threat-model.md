@@ -412,7 +412,7 @@ owning spec at the end. "2.0" or "P4"/"P5" says when the rule must hold.
   bits, one store, spent by install or cancel), changes no setting and no gate; every stored
   file is checked against its SHA-256 on every read; a pack id is never a name, and only ids
   reach the diagnostics report. Pack sounds play on the PC only: LAN view and the stream
-  overlay get no pack bytes and play the severity tone, as for an own file. The store's own
+  overlay get no pack bytes and play the severity tone. The store's own
   names are never a pack id, it deletes only folders holding its own marker for that very
   place, and it never follows a link; an older pack's `LINES.md` text is never spoken or
   sent on; the preview names the settings that name the pack's id already; an exported sound
