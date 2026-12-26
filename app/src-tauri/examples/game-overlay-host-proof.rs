@@ -4,8 +4,8 @@
 //! here, and the page a small stand-in that paints what it was sent. Reads one command per line and
 //! answers each with one line on stdout. Not part of the app.
 //!
-//! `game on|off` | `set JSON` | `status` | `preview` | `retry` | `rule on|off` | `monitors` | `quit`; started as
-//! `--overlay toggle` it is a second launch, as from a key.
+//! `game on|off` | `set JSON` | `status` | `preview` | `retry` | `rule on|off` | `monitors` |
+//! `pixel X Y` (what the page drew there, in the window) | `quit`; started as `--overlay toggle` it is a second launch, as from a key.
 
 use serde_json::{Value, json};
 use starorg_codex_app::contract::cockpit::{CockpitBackend, CockpitLayoutsSave};
@@ -121,6 +121,41 @@ fn answer(b: &BackendState, line: &str) -> Result<Value, String> {
     st.map(|s| json!(s)).map_err(|e| e.message)
 }
 
+/// The colour the window itself draws at `x y`: a KWin without a graphics card takes no picture.
+#[cfg(target_os = "linux")]
+fn pixel(app: &tauri::AppHandle, at: &str) -> Result<Value, String> {
+    use gtk::{cairo, prelude::*};
+    use tauri::Manager;
+    let (x, y) = at
+        .split_once(' ')
+        .and_then(|(x, y)| Some((x.parse::<f64>().ok()?, y.parse::<f64>().ok()?)))
+        .ok_or("pixel X Y")?;
+    let window = app.get_webview_window("game-overlay").ok_or("no window")?;
+    let (tx, rx) = std::sync::mpsc::channel();
+    let draw = move || -> Result<Value, String> {
+        let w = window.gtk_window().map_err(|e| e.to_string())?;
+        let mut to =
+            cairo::ImageSurface::create(cairo::Format::ARgb32, 1, 1).map_err(|e| e.to_string())?;
+        {
+            let cr = cairo::Context::new(&to).map_err(|e| e.to_string())?;
+            cr.translate(-x, -y);
+            w.draw(&cr);
+        }
+        let px = to.data().map_err(|e| e.to_string())?;
+        Ok(json!([px[2], px[1], px[0]]))
+    };
+    app.run_on_main_thread(move || {
+        let _ = tx.send(draw());
+    })
+    .map_err(|e| e.to_string())?;
+    rx.recv().map_err(|e| e.to_string())?
+}
+
+#[cfg(not(target_os = "linux"))]
+fn pixel(_: &tauri::AppHandle, _: &str) -> Result<Value, String> {
+    Err("Linux only".into())
+}
+
 fn main() {
     let mut context = tauri::generate_context!();
     let config = context.config_mut();
@@ -161,7 +196,11 @@ fn main() {
                 println!("ok {}", json!(monitors_now(&handle).monitors));
                 continue;
             }
-            match answer(&backend, &line) {
+            let got = match line.strip_prefix("pixel ") {
+                Some(at) => pixel(&handle, at),
+                None => answer(&backend, &line),
+            };
+            match got {
                 Ok(v) => println!("ok {v}"),
                 Err(e) => println!("err {e}"),
             }

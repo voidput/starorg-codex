@@ -18,6 +18,11 @@ stops, hide and show by a second launch, a page that is killed, another monitor,
     cargo build -p starorg-codex-app --example game-overlay-host-proof --features mock-backend
     python3 scripts/game-overlay-proof.py host --lib DIR
 
+Without a graphics card in reach (/dev/dri hidden, the safe way beside a running desktop) KWin
+composes without GL: its own screenshots crash it, and a window is asked for one picture and no
+more. Then `layer-shell` and `kwin-rule` skip what needs a picture of the screen and move the
+window while it is hidden. `host` asks the window what it drew, with or without a card.
+
 DIR holds libgtk-layer-shell.so.0 when the system has none. Needs KWin 6, python-dbus,
 python-gobject (GTK 3) and Pillow. Rendering is on the CPU.
 """
@@ -42,6 +47,7 @@ SIZE = (1640, 692)  # each nested screen in logical px, 21:9
 SOCKET = "wayland-overlay-proof"
 TITLE = "StarOrg Codex game overlay"
 GAME = "stand-in for the game"
+CARD = os.path.exists("/dev/dri")  # a graphics card in reach
 failures = []
 
 
@@ -219,6 +225,9 @@ class Kwin:
         return self.ask("workspace.activeWindow ? workspace.activeWindow.caption : ''")
 
     def shot(self, path):
+        if not CARD:
+            print("SKIP  a picture of the screen: no graphics card in reach", flush=True)
+            return None
         import dbus
         from PIL import Image
 
@@ -229,7 +238,7 @@ class Kwin:
             with os.fdopen(r, "rb") as f:
                 chunks.append(f.read())
 
-        t = threading.Thread(target=pump)
+        t = threading.Thread(target=pump, daemon=True)
         t.start()
         meta = self.bus.get_object("org.kde.KWin", "/org/kde/KWin/ScreenShot2").CaptureWorkspace(
             {}, dbus.types.UnixFd(w), dbus_interface="org.kde.KWin.ScreenShot2"
@@ -441,10 +450,12 @@ def prove(args, runtime, started):
 
     image = kwin.shot(args.shot)
     # The page's pink corner and its box are over the game; the rest of the page is clear.
-    corner = image.getpixel((SIZE[0] - 20, SIZE[1] - 20))
-    check("the page is drawn over the game", corner == (255, 48, 128), corner)
-    clear = image.getpixel((SIZE[0] // 24, SIZE[1] - 60))
-    check("the rest of it is clear", max(abs(a - b) for a, b in zip(clear, (26, 56, 41))) <= 2, clear)
+    if image:
+        corner = image.getpixel((SIZE[0] - 20, SIZE[1] - 20))
+        check("the page is drawn over the game", corner == (255, 48, 128), corner)
+        clear = image.getpixel((SIZE[0] // 24, SIZE[1] - 60))
+        check("the rest of it is clear", max(abs(a - b) for a, b in zip(clear, (26, 56, 41))) <= 2,
+              clear)  # fmt: skip
 
     under.lines.clear()
     for at in ((60, 60), (1, 1), (SIZE[0] - 20, SIZE[1] - 20)):
@@ -464,10 +475,16 @@ def prove(args, runtime, started):
     regions = input_regions(log)
     check("wire: the input region is empty", regions == ["empty"], regions)
 
+    # Without a graphics card this KWin asks no window for a second picture, so nothing changes
+    # while shown. The host hides, places and shows; so does this then.
+    if not CARD:
+        app.tell("hide")
     app.tell("place 300 100 640 360")
+    if not CARD:
+        app.tell("show")
     time.sleep(1.5)
     now = overlay()
-    check("it moves and shrinks while shown", [now[k] for k in "xywh"] == [300, 100, 640, 360],
+    check("it moves and shrinks" + " while shown" * CARD, [now[k] for k in "xywh"] == [300, 100, 640, 360],
           [now[k] for k in "xywh"])  # fmt: skip
     if args.shot:
         kwin.shot(str(Path(args.shot).with_suffix("")) + "-placed.png")
@@ -619,12 +636,21 @@ def prove_host(args, runtime, started):
     print("      status: " + json.dumps(ask("status")))
     if not seen:
         return check("KWin has the window", False)
-    image = kwin.shot(args.shot)
+    if args.shot:
+        kwin.shot(args.shot)
+
+    def drawn(x, y):
+        """The colour the window draws at this point of the screen."""
+        w = overlay()
+        return w and ask(f"pixel {x - w['x']} {y - w['y']}")
+
     # 1920 x 1080 on 1640 x 692: 0.6407, so 1230 wide with 205 free at each side. The parts are at
     # 205 and at 205 + 861, 69 from the top; the stand-in page paints 60 px of each.
-    spots = [image.getpixel((x, 100)) for x in (235, 1096)]
+    spots = [drawn(x, 100) for x in (235, 1096)]
     check("its page got the design, the place, the values and the team, and not the settings",
-          spots == [(250, 200, 150)] * 2, spots)  # fmt: skip
+          spots == [[250, 200, 150]] * 2, spots)  # fmt: skip
+    clear = drawn(700, 100)
+    check("between them it is clear", clear == [0, 0, 0], clear)
     if args.lib:
         check("the window is the box around the parts",
               [seen[k] for k in "xywh"] == [196, 61, 1248, 224], [seen[k] for k in "xywh"])  # fmt: skip
@@ -682,8 +708,8 @@ def prove_host(args, runtime, started):
     check("a preview needs no game and no switch", st.get("preview_left_s") == 20, st)
     until("it shows", is_on("preview"))
     time.sleep(1)
-    spot = kwin.shot(None).getpixel((235, 100))
-    check("with made-up values", spot == (250, 100, 150), spot)
+    spot = drawn(235, 100)
+    check("with made-up values", spot == [250, 100, 150], spot)
     until("and goes by itself", lambda: ask("status")["state"] == "off" and not pages(), 25)
     if not args.lib:
         check("the rule comes out", ask("rule off")["rule_installed"] is False)
