@@ -90,7 +90,7 @@ updated: 2026-12-23
 - [Radial wheel element and wheel pack (2.1)](plans/specs/radial-wheel.md)
 - [On-foot HUD panel pack (already shipped as the On foot design)](plans/specs/on-foot-hud.md)
 - [Ops calendar on StarOrg (2.3)](plans/specs/ops-calendar.md)
-- [Party fleet on the relay (2.3)](plans/specs/relay-party-fleet.md)
+- [Party and fleet view on the relay (2.2)](plans/specs/relay-party-fleet.md)
 - [Mining auto-read: scanner and refinery screens (2.3 spec)](plans/specs/mining-auto-read.md)
 - [Ship deck map opened from a key (2.2 spike, 2.3)](plans/specs/ship-deck-map.md)
 - Decisions: [Tauri + Svelte UI](decisions/tauri-svelte-ui.md) · [StarBreaker as a library](decisions/starbreaker-as-library.md) · [Own patch format](decisions/own-patch-format.md) · [Rename to starorg-codex (0.3.0)](decisions/rename-to-starorg-codex.md) · [HID library for device lights](decisions/hid-library.md)
