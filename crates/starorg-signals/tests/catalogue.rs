@@ -240,6 +240,17 @@ fn version_3_adds_81_plain_log_signals() {
 }
 
 #[test]
+fn version_5_adds_30_navigation_signals_and_none_is_plain() {
+    let added: Vec<_> = signals().iter().filter(|d| d.since == 5).collect();
+    assert_eq!(added.len(), 30);
+    for d in signals().iter().filter(|d| d.family == Family::Nav) {
+        assert_eq!((d.class, d.since), (Class::Identity, 5), "{}", d.id);
+    }
+    // So no wildcard takes them.
+    assert!(Selector::parse(&["nav.*"]).map_or(true, |s| s.ids().is_empty()));
+}
+
+#[test]
 fn version_4_adds_two_plain_alerts() {
     let added: Vec<_> = signals()
         .iter()

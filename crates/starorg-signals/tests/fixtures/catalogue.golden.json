@@ -2573,7 +2573,277 @@
       "retired": null,
       "since": 4,
       "verified": true
+    },
+    {
+      "class": "identity",
+      "id": "nav.quality",
+      "kind": "state:none|fix|estimate|poor",
+      "needs_ship": false,
+      "retired": null,
+      "since": 5,
+      "verified": false
+    },
+    {
+      "class": "identity",
+      "id": "nav.step",
+      "kind": "state:pick|locate|travel|fly|again|arrived",
+      "needs_ship": false,
+      "retired": null,
+      "since": 5,
+      "verified": false
+    },
+    {
+      "class": "identity",
+      "id": "nav.dest",
+      "kind": "text:80",
+      "needs_ship": false,
+      "retired": null,
+      "since": 5,
+      "verified": false
+    },
+    {
+      "class": "identity",
+      "id": "nav.dest.body",
+      "kind": "text:40",
+      "needs_ship": false,
+      "retired": null,
+      "since": 5,
+      "verified": false
+    },
+    {
+      "class": "identity",
+      "id": "nav.distance",
+      "kind": "number:m:0:-:1",
+      "needs_ship": false,
+      "retired": null,
+      "since": 5,
+      "verified": false
+    },
+    {
+      "class": "identity",
+      "id": "nav.bearing",
+      "kind": "number:deg:0:360:1",
+      "needs_ship": false,
+      "retired": null,
+      "since": 5,
+      "verified": false
+    },
+    {
+      "class": "identity",
+      "id": "nav.turn",
+      "kind": "number:deg:-180:180:1",
+      "needs_ship": false,
+      "retired": null,
+      "since": 5,
+      "verified": false
+    },
+    {
+      "class": "identity",
+      "id": "nav.eta",
+      "kind": "number:s:0:-:1",
+      "needs_ship": false,
+      "retired": null,
+      "since": 5,
+      "verified": false
+    },
+    {
+      "class": "identity",
+      "id": "nav.altitude_diff",
+      "kind": "number:m:-:-:1",
+      "needs_ship": false,
+      "retired": null,
+      "since": 5,
+      "verified": false
+    },
+    {
+      "class": "identity",
+      "id": "nav.fix_age",
+      "kind": "number:s:0:-:1",
+      "needs_ship": false,
+      "retired": null,
+      "since": 5,
+      "verified": false
+    },
+    {
+      "class": "identity",
+      "id": "nav.heading",
+      "kind": "number:deg:0:360:1",
+      "needs_ship": false,
+      "retired": null,
+      "since": 5,
+      "verified": false
+    },
+    {
+      "class": "identity",
+      "id": "nav.speed",
+      "kind": "number:m/s:0:-:1",
+      "needs_ship": false,
+      "retired": null,
+      "since": 5,
+      "verified": false
+    },
+    {
+      "class": "identity",
+      "id": "nav.near1.name",
+      "kind": "text:64",
+      "needs_ship": false,
+      "retired": null,
+      "since": 5,
+      "verified": false
+    },
+    {
+      "class": "identity",
+      "id": "nav.near1.distance",
+      "kind": "number:m:0:-:1",
+      "needs_ship": false,
+      "retired": null,
+      "since": 5,
+      "verified": false
+    },
+    {
+      "class": "identity",
+      "id": "nav.near1.bearing",
+      "kind": "number:deg:0:360:1",
+      "needs_ship": false,
+      "retired": null,
+      "since": 5,
+      "verified": false
+    },
+    {
+      "class": "identity",
+      "id": "nav.near2.name",
+      "kind": "text:64",
+      "needs_ship": false,
+      "retired": null,
+      "since": 5,
+      "verified": false
+    },
+    {
+      "class": "identity",
+      "id": "nav.near2.distance",
+      "kind": "number:m:0:-:1",
+      "needs_ship": false,
+      "retired": null,
+      "since": 5,
+      "verified": false
+    },
+    {
+      "class": "identity",
+      "id": "nav.near2.bearing",
+      "kind": "number:deg:0:360:1",
+      "needs_ship": false,
+      "retired": null,
+      "since": 5,
+      "verified": false
+    },
+    {
+      "class": "identity",
+      "id": "nav.near3.name",
+      "kind": "text:64",
+      "needs_ship": false,
+      "retired": null,
+      "since": 5,
+      "verified": false
+    },
+    {
+      "class": "identity",
+      "id": "nav.near3.distance",
+      "kind": "number:m:0:-:1",
+      "needs_ship": false,
+      "retired": null,
+      "since": 5,
+      "verified": false
+    },
+    {
+      "class": "identity",
+      "id": "nav.near3.bearing",
+      "kind": "number:deg:0:360:1",
+      "needs_ship": false,
+      "retired": null,
+      "since": 5,
+      "verified": false
+    },
+    {
+      "class": "identity",
+      "id": "nav.near4.name",
+      "kind": "text:64",
+      "needs_ship": false,
+      "retired": null,
+      "since": 5,
+      "verified": false
+    },
+    {
+      "class": "identity",
+      "id": "nav.near4.distance",
+      "kind": "number:m:0:-:1",
+      "needs_ship": false,
+      "retired": null,
+      "since": 5,
+      "verified": false
+    },
+    {
+      "class": "identity",
+      "id": "nav.near4.bearing",
+      "kind": "number:deg:0:360:1",
+      "needs_ship": false,
+      "retired": null,
+      "since": 5,
+      "verified": false
+    },
+    {
+      "class": "identity",
+      "id": "nav.near5.name",
+      "kind": "text:64",
+      "needs_ship": false,
+      "retired": null,
+      "since": 5,
+      "verified": false
+    },
+    {
+      "class": "identity",
+      "id": "nav.near5.distance",
+      "kind": "number:m:0:-:1",
+      "needs_ship": false,
+      "retired": null,
+      "since": 5,
+      "verified": false
+    },
+    {
+      "class": "identity",
+      "id": "nav.near5.bearing",
+      "kind": "number:deg:0:360:1",
+      "needs_ship": false,
+      "retired": null,
+      "since": 5,
+      "verified": false
+    },
+    {
+      "class": "identity",
+      "id": "nav.near6.name",
+      "kind": "text:64",
+      "needs_ship": false,
+      "retired": null,
+      "since": 5,
+      "verified": false
+    },
+    {
+      "class": "identity",
+      "id": "nav.near6.distance",
+      "kind": "number:m:0:-:1",
+      "needs_ship": false,
+      "retired": null,
+      "since": 5,
+      "verified": false
+    },
+    {
+      "class": "identity",
+      "id": "nav.near6.bearing",
+      "kind": "number:deg:0:360:1",
+      "needs_ship": false,
+      "retired": null,
+      "since": 5,
+      "verified": false
     }
   ],
-  "version": 4
+  "version": 5
 }
