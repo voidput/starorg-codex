@@ -55,6 +55,11 @@ pub const DEFAULT_SIZE: (f64, f64) = (1920.0, 540.0);
 pub const MIN_SIZE: (f64, f64) = (640.0, 240.0);
 pub const MAX_SIZE: (f64, f64) = (7680.0, 4320.0);
 const MAIN_LABEL: &str = "main";
+/// Whether a tap or click on a display makes it the active window. Not on Windows: the game lets
+/// go of the mouse when it stops being the active window, so a tap on the touch panel left the
+/// cursor on that screen. There the window is built `WS_EX_NOACTIVATE`; it keeps its taskbar
+/// button, which (like opening it by hand) still gives it the keyboard.
+const TAP_TAKES_FOCUS: bool = !cfg!(windows);
 
 /// One display window: 1 to [`Slot::COUNT`]. A number outside that never becomes a slot, so no
 /// command can name another window.
@@ -919,6 +924,7 @@ pub fn open<R: tauri::Runtime>(
         .min_inner_size(MIN_SIZE.0, MIN_SIZE.1)
         .additional_browser_args(WEBVIEW_BROWSER_ARGS)
         .focused(false)
+        .focusable(TAP_TAKES_FOCUS)
         .fullscreen(plan.fullscreen && cover.is_none())
         .visible(true);
         b = match plan.position {
@@ -945,6 +951,7 @@ pub fn open<R: tauri::Runtime>(
     .inner_size(p.width, p.height)
     .min_inner_size(MIN_SIZE.0, MIN_SIZE.1)
     .additional_browser_args(WEBVIEW_BROWSER_ARGS)
+    .focusable(TAP_TAKES_FOCUS)
     .visible(false);
     if p.position.is_none() {
         b = b.center();
