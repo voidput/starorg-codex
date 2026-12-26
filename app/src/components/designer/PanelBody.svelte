@@ -30,7 +30,7 @@
   import type { ChartHistory } from '@/lib/designer/instruments';
   import { FACE_WIDTH, MIN_WORD_PX, SIZE_FACTOR, labelSize, namesTight, wordPx, textWidth } from '@/lib/designer/fit';
   import type { RuleValues } from '@/lib/designer/rules';
-  import { SILENT_SHORT, readSignal, toneFor, whySilent, type Reading } from '@/lib/designer/values';
+  import { SILENT_SHORT, neverShown, readSignal, toneFor, whySilent, type Reading } from '@/lib/designer/values';
   import { cn } from '@/lib/utils';
   import ReadoutElement from './elements/ReadoutElement.svelte';
   import TextElement from './elements/TextElement.svelte';
@@ -43,6 +43,8 @@
   import ShieldElement from './elements/ShieldElement.svelte';
   import TimerElement from './elements/TimerElement.svelte';
   import GunsElement from './elements/GunsElement.svelte';
+  import NavStripElement from './elements/NavStripElement.svelte';
+  import NavRadarElement from './elements/NavRadarElement.svelte';
   import ListElement from './elements/ListElement.svelte';
   import FrameElement from './elements/FrameElement.svelte';
   import PlaceholderElement from './elements/PlaceholderElement.svelte';
@@ -152,7 +154,7 @@
     if (!('signal' in e) || !e.signal) return { r: { t: 'na' }, def: undefined, wrong: false };
     const def = signalDef(e.signal);
     const kind = e.kind === 'lamp' ? 'lamp_item' : e.kind;
-    return { r: readSignal(values, e.signal), def, wrong: !!def && !def.identity && !accepts(kind, def) };
+    return { r: readSignal(values, e.signal), def, wrong: !!def && !neverShown(def) && !accepts(kind, def) };
   }
   /** Why nothing here can be read, said once for the panel; null while anything is there. */
   const silent = $derived.by(() => {
@@ -164,8 +166,8 @@
   });
   /** That line as far as it fits beside the title: whole, short, or for screen readers only. */
   const note = $derived.by(() => {
-    // A message says it itself.
-    if (!silent || shown.every((e) => e.kind === 'banner')) return null;
+    // A message says it itself, and so do the navigation parts.
+    if (!silent || shown.every((e) => e.kind === 'banner' || e.kind === 'nav_strip' || e.kind === 'nav_radar')) return null;
     const used = textWidth(title.length, labelPx, true) * wide;
     const room = w - used - 16 - (stale ? 70 * scale : 0);
     return [silent, SILENT_SHORT[silent] ?? silent].find((t) => textWidth(t.length, 11) * wide <= room) ?? '';
@@ -249,6 +251,10 @@
             <ListElement el={e} r={b.r} wrong={b.wrong} {now} />
           {:else if e.kind === 'guns'}
             <GunsElement el={e} {values} labelPx={typeOf(e).label} />
+          {:else if e.kind === 'nav_strip'}
+            <NavStripElement {values} labelPx={typeOf(e).label} valuePx={typeOf(e).value} wide={cellWide} />
+          {:else if e.kind === 'nav_radar'}
+            <NavRadarElement {values} labelPx={typeOf(e).label} wide={cellWide} />
           {:else if e.kind === 'button'}
             {#if button}{@render button(e, { values, rule, now, pressable: pressable && !preview, preview, px: labelPx * 1.05, wide: cellWide })}{:else}<LampFace label={e.label ?? 'Button'} icon={e.icon} r={e.state ? readSignal(values, e.state) : { t: 'na' }} def={e.state ? signalDef(e.state) : undefined} tone={null} />{/if}
           {:else if e.kind === 'toggle' || e.kind === 'selector' || e.kind === 'stepper' || e.kind === 'page' || e.kind === 'sounds' || e.kind === 'map' || e.kind === 'wheel'}

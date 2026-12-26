@@ -105,7 +105,7 @@ test('every shared bad example is noticed by the import (the first check in Rust
 
 test('the guide offers no identity signal, and names every dangerous action', () => {
   const g = guide() as { signals: Record<string, string>; identity: string[]; uses: Record<string, string[]>; dangerous: string[] };
-  for (const s of SIGNALS) assert.equal(Object.hasOwn(g.signals, s.id), !s.identity && s.retired === null, s.id);
+  for (const s of SIGNALS) assert.equal(Object.hasOwn(g.signals, s.id), (!s.identity || s.family === 'nav') && s.retired === null, s.id);
   for (const id of g.identity) for (const [use, ids] of Object.entries(g.uses)) assert.ok(!ids.includes(id), `${use} ${id}`);
   assert.deepEqual(g.dangerous, [...DANGEROUS_ACTIONS]);
 });

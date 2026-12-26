@@ -176,7 +176,14 @@ export const LOOK_SAMPLE_PANELS: readonly { panel: Panel; at: [number, number, n
     ]),
   },
   {
-    at: [0, 10, 24, 2],
+    at: [0, 10, 24, 3],
+    panel: panel('Navigation', [24, 3], [
+      { kind: 'nav_strip', at: [0, 0, 16, 24] },
+      { kind: 'nav_radar', at: [16, 0, 8, 24] },
+    ]),
+  },
+  {
+    at: [0, 13, 24, 2],
     panel: panel('Controls', [24, 2], [
       { kind: 'toggle', at: [0, 0, 5, 24], when: { signal: 'control.lights', is: 'ON' }, on: 'v_lights_on', off: 'v_lights_off', label: 'Lights' },
       { kind: 'selector', at: [5, 0, 8, 24], items: [{ label: 'SCM', action: 'v_master_mode_set_scm', when: { signal: 'control.master_mode', is: 'SCM' } }, { label: 'NAV', action: 'v_master_mode_set_nav', when: { signal: 'control.master_mode', is: 'NAV' } }] },

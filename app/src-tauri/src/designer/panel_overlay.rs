@@ -377,10 +377,39 @@ fn element(o: &Map<String, Json>, at: [i64; 4], depth: usize, cx: &mut Ctx) -> O
     let mut out = Map::new();
     out.insert("at".into(), json!(at));
     let known = [
-        "readout", "text", "bar", "gauge", "tape", "compass", "lamp", "lamps", "shield", "spark",
-        "timer", "list", "button", "stack", "frame", "levels", "dial", "steps", "progress",
-        "chart", "banner", "clock", "ship", "toggle", "selector", "stepper", "page", "guns",
-        "sounds", "map", "wheel",
+        "readout",
+        "text",
+        "bar",
+        "gauge",
+        "tape",
+        "compass",
+        "lamp",
+        "lamps",
+        "shield",
+        "spark",
+        "timer",
+        "list",
+        "button",
+        "stack",
+        "frame",
+        "levels",
+        "dial",
+        "steps",
+        "progress",
+        "chart",
+        "banner",
+        "clock",
+        "ship",
+        "toggle",
+        "selector",
+        "stepper",
+        "page",
+        "guns",
+        "sounds",
+        "map",
+        "wheel",
+        "nav_strip",
+        "nav_radar",
     ];
     if !known.contains(&kind) {
         // The wanted name as the TS side reads it (a short lower-case word), else "?".
@@ -502,8 +531,9 @@ fn element(o: &Map<String, Json>, at: [i64; 4], depth: usize, cx: &mut Ctx) -> O
             }
         }
         // Pages are the window's: an overlay shows one panel. The alert sounds are the app's.
-        // Where the contract is never reaches a stream, nor does a key that hints at it.
-        "page" | "sounds" | "map" => return None,
+        // Where the contract is never reaches a stream, nor does a key that hints at it; nor does
+        // where the player is, or a part made to show it.
+        "page" | "sounds" | "map" | "nav_strip" | "nav_radar" => return None,
         "levels" => {
             let mut items = Vec::new();
             for io in objects(o, "items") {
@@ -1495,6 +1525,46 @@ mod tests {
         ] {
             assert!(p.signals.contains(id), "{id}");
         }
+    }
+
+    /// Whatever a panel binds, a stream's list of signals has none of `nav.*`.
+    #[test]
+    fn where_the_player_is_reaches_no_stream() {
+        let near = json!({"signal": "nav.step", "is": "arrived"});
+        let p = project_panel(&panel(json!([
+            {"kind": "nav_strip", "at": [0, 0, 12, 6], "size": "l", "show": {"signal": "ship.speed", "above": 1}},
+            {"kind": "nav_radar", "at": [12, 0, 12, 6]},
+            {"kind": "readout", "at": [0, 6, 6, 6], "signal": "nav.distance"},
+            {"kind": "bar", "at": [6, 6, 6, 6], "signal": "nav.bearing"},
+            {"kind": "timer", "at": [12, 6, 6, 6], "signal": "nav.eta"},
+            {"kind": "list", "at": [18, 6, 6, 6], "signal": "nav.near1.name"},
+            {"kind": "dial", "at": [0, 12, 6, 6], "signal": "ship.speed", "peak": "nav.speed"},
+            {"kind": "banner", "at": [6, 12, 6, 6], "items": [{"when": near, "text": "There"}]},
+            {"kind": "text", "at": [12, 12, 6, 6], "text": "x", "show": near},
+            {"kind": "stack", "at": [0, 18, 24, 6], "cases": [
+                {"when": near, "elements": [{"kind": "nav_strip", "at": [0, 18, 24, 6]}]}
+            ]}
+        ])))
+        .unwrap();
+        let text = p.panel.to_string();
+        assert!(
+            !text.contains("nav_strip") && !text.contains("nav_radar"),
+            "{text}"
+        );
+        assert!(
+            p.signals.iter().all(|id| !id.starts_with("nav.")),
+            "{:?}",
+            p.signals
+        );
+        for crime_stat in [false, true] {
+            let ids = served_ids(&p, PanelPrivacy { crime_stat });
+            assert!(!ids.is_empty() && ids.iter().all(|id| !id.starts_with("nav.")));
+        }
+        assert!(
+            SignalId::all()
+                .filter(|id| id.as_str().starts_with("nav."))
+                .all(|id| id.def().class == Class::Identity)
+        );
     }
 
     #[test]

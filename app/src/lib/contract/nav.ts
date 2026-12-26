@@ -163,7 +163,7 @@ export interface NavCommandMap {
   nav_daylight: [{ req: NavDaylightRequest }, NavDaylight];
   nav_read: [{ req: { text: string; body: string } }, NavSpot];
   nav_way: [{ req: { body: string; from: [number, number, number]; to: [number, number, number] } }, NavWay];
-  nav_live: [undefined, NavLive];
+  nav_live: [Record<string, never>, NavLive];
   nav_go: [{ req: { dest: NavDest | null } }, NavLive];
   nav_fix: [{ req: { text: string; body: string } }, NavLive];
   nav_here: [{ req: NavDest }, NavLive];
@@ -178,7 +178,7 @@ export const navApi = {
   /** `text`: a place link or a `/showlocation` line; `body`: the one on show. */
   read: (text: string, body: string) => call('nav_read', { req: { text, body } }),
   way: (from: NavSpot, to: NavSpot) => call('nav_way', { req: { body: to.body, from: from.loc, to: to.loc } }),
-  live: () => call('nav_live'),
+  live: () => call('nav_live', {} as Record<string, never>),
   /** Guide to this spot; null ends it. */
   go: (dest: NavDest | null) => call('nav_go', { req: { dest } }),
   /** A pasted `/showlocation` line as the player's position. */

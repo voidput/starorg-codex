@@ -1,6 +1,6 @@
 /**
  * Navigation in the in-browser mock. No JSON import here, so node can load it. Off; `&nav=on` turns
- * the plugin on. Two answers from the Rust samples: Nyx I's regions, and its guild halls for every
+ * the plugin on, `&nav=shown` with the position on the cockpit too. Two answers from the Rust samples: Nyx I's regions, and its guild halls for every
  * other choice. Any place link reads as one region, any `x: y: z:` line as one position. The guidance
  * stands still: a destination and a line give the sample's way.
  */
@@ -16,7 +16,7 @@ export interface NavSamples {
 }
 
 export function createNavMock(s: NavSamples, param: string | null, fail: (code: 'invalid', message: string) => never) {
-  let on = param === 'on';
+  let on = param === 'on' || param === 'shown';
   let dest: NavDest | null = null;
   let here = false;
   let corrections: NavLive['corrections'] = [];

@@ -257,6 +257,8 @@
         <div class="grid gap-1">{@render field(`${uid}-rows`, 'Rows', '1 to 12')}<Input id="{uid}-rows" type="number" min="1" max="12" disabled={readonly} value={el.rows ?? ''} onchange={(e) => onpatch({ rows: e.currentTarget.value === '' ? undefined : int(e.currentTarget.value, 1, 12, 4) })} /></div>
       {:else if el.kind === 'guns'}
         <div class="grid gap-1">{@render field(`${uid}-rows`, 'Rows', '1 to 8, empty: as many as fit')}<Input id="{uid}-rows" type="number" min="1" max="8" disabled={readonly} value={el.rows ?? ''} onchange={(e) => onpatch({ rows: e.currentTarget.value === '' ? undefined : int(e.currentTarget.value, 1, 8, 4) })} /></div>
+      {:else if el.kind === 'nav_strip' || el.kind === 'nav_radar'}
+        <p class="text-muted-foreground text-[11.5px]">Shows where you are and where you go, from the plugin Navigation. It reads "Position is hidden" until you turn on Navigation and allow this screen in Settings > Add-ons > Navigation. A stream overlay never gets it.</p>
       {:else if el.kind === 'button'}
         <div class="grid gap-1">
           <span class="text-[12px] font-medium" id="{uid}-act-l">Action</span>

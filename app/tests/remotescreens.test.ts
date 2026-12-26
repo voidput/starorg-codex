@@ -49,7 +49,8 @@ test('an open design asks for the signals it reads, its page logic included', ()
     const ids = signalsForDesign(b.design, {});
     assert.ok(ids.length <= 320, `${b.design.id}: the PC takes 320 ids at most`);
     // A ready-made screen made for a phone would show holes where a device gets no value.
-    for (const id of ids) assert.ok(!signalDef(id)?.identity, `${b.design.id} reads ${id}`);
+    // Navigation is about where the player is: hidden, and it says so, until they allow it.
+    for (const id of ids) assert.ok(id.startsWith('nav.') || !signalDef(id)?.identity, `${b.design.id} reads ${id}`);
     if (b.design.made_for === 'touch' && ids.some(heldFromDevices)) console.log(`${b.design.id}: NO DATA on a device for ${ids.filter(heldFromDevices).join(', ')}`);
   }
 });

@@ -59,6 +59,7 @@ export const FULL: Rect = [0, 0, PANEL_GRID, PANEL_GRID];
 export const PALETTE_GROUPS: readonly { label: string; kinds: readonly ElementKind[] }[] = [
   { label: 'Values', kinds: ['readout', 'bar', 'gauge', 'tape', 'compass', 'lamp', 'lamps', 'timer', 'list', 'guns'] },
   { label: 'Instruments', kinds: ['levels', 'dial', 'steps', 'progress', 'chart', 'spark', 'banner', 'ship', 'shield', 'clock'] },
+  { label: 'Navigation', kinds: ['nav_strip', 'nav_radar'] },
   { label: 'Controls', kinds: ['button', 'toggle', 'selector', 'stepper', 'wheel', 'page', 'sounds', 'map'] },
   { label: 'Words and logic', kinds: ['text', 'frame', 'stack'] },
 ];
@@ -96,6 +97,8 @@ export const KIND_LABEL: Readonly<Record<ElementKind | 'placeholder', string>> =
   sounds: 'Alert sounds',
   map: 'Contract on the map',
   wheel: 'Wheel',
+  nav_strip: 'Heading strip',
+  nav_radar: 'Planet radar',
   placeholder: 'Newer element',
 };
 
@@ -131,6 +134,8 @@ export const KIND_HINT: Readonly<Record<ElementKind, string>> = {
   sounds: 'On, Critical only or Off for the alert sounds',
   map: 'Opens the tracked contract\'s place on StarOrg Lab\'s map',
   wheel: 'Two to twelve actions round a ring: emotes, ship keys',
+  nav_strip: 'Which way to turn to your destination, how far and how long',
+  nav_radar: 'Your destination and the places around you',
 };
 
 /** Size a new element takes on the inner grid, `[w, h]`. */
@@ -164,6 +169,8 @@ export const DEFAULT_SIZE: Readonly<Record<ElementKind, [number, number]>> = {
   stepper: [16, 7],
   page: [8, 6], sounds: [24, 8], map: [12, 8],
   wheel: [12, 24],
+  nav_strip: [24, 12],
+  nav_radar: [16, 24],
 };
 
 /** Kinds that need a signal (`signal`) to be kept on save. */
@@ -264,6 +271,8 @@ export function newElement(kind: ElementKind, at: Rect, signal?: string): Elemen
     case 'frame':
       return { kind, at, edge: 'bottom' };
     case 'guns':
+    case 'nav_strip':
+    case 'nav_radar':
       return { kind, at };
     case 'button':
       return { kind, at, action: '' };

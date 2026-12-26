@@ -42,6 +42,7 @@ import { RULE_MAX_DEPTH, RULE_MAX_LEAVES, RULE_MAX_TEXT } from '../src/lib/desig
 import { INPUT_KINDS, SHAPES, SHAPE_RATIO, TOUCH_MIN_PX } from '../src/lib/designer/shapes.ts';
 import { FILE_MAX_BYTES, MAX_FILE_LOOKS, MAX_FILE_PANELS, SHARE_FORMAT, SHARE_VERSION, buildPreview, exportDesign, exportLook, exportPanel, readShareText, type ShareFile } from '../src/lib/designer/share.ts';
 import { SIGNALS } from '../src/lib/designer/signals.ts';
+import { neverShown } from '../src/lib/designer/values.ts';
 import { ACTION_WORDS, humanName } from '../src/lib/telemetry.ts';
 
 // ---- Field tables ---------------------------------------------------------------------------------
@@ -142,6 +143,8 @@ export const ELEMENTS: Record<ElementKind, { about: string; fields: Fields }> = 
   sounds: { about: 'On, Critical only or Off for the alert sounds of the player\'s PC. Sends nothing to the game.', fields: { label } },
   map: { about: 'Opens the tracked contract\'s place on StarOrg Lab\'s map, in the browser of the player\'s PC. Never names the place; sends nothing to the game.', fields: { label } },
   guns: { about: 'The seat\'s guns by name with their state.', fields: { rows: int(1, 8) } },
+  nav_strip: { about: 'Which way to turn to the destination of the Navigation page, with distance, time and height. Hidden until the player shows their position there; never on a stream.', fields: {} },
+  nav_radar: { about: 'The destination and the places around the player on a radar. Hidden like nav_strip.', fields: {} },
 };
 
 /** The fields every element has. */
@@ -417,9 +420,9 @@ export function guide(): Record<string, unknown> {
     },
     elements: Object.fromEntries(ELEMENT_KINDS.map((k) => [k, { about: ELEMENTS[k].about, ...(SIZED_KINDS.includes(k) ? { sized: true } : {}), fields: ELEMENTS[k].fields }])),
     families: Object.fromEntries([...new Set(SIGNALS.map((s) => s.family))].filter((f) => f !== 'identity').map((f) => [f, FAMILY_LABEL[f]])),
-    signals: Object.fromEntries(usable.filter((s) => !s.identity).map((s) => [s.id, `${signalWords(s.id)} (${kindWords(s)})`])),
-    identity: SIGNALS.filter((s) => s.identity).map((s) => s.id),
-    uses: Object.fromEntries(USES.map((u) => [u, usable.filter((s) => !s.identity && accepts(u, s)).map((s) => s.id)])),
+    signals: Object.fromEntries(usable.filter((s) => !neverShown(s)).map((s) => [s.id, `${signalWords(s.id)} (${kindWords(s)})`])),
+    identity: SIGNALS.filter(neverShown).map((s) => s.id),
+    uses: Object.fromEntries(USES.map((u) => [u, usable.filter((s) => !neverShown(s) && accepts(u, s)).map((s) => s.id)])),
     actions: Object.fromEntries(knownActions().map((a) => [a, humanName(a)])),
     dangerous: DANGEROUS_ACTIONS,
     icons: ICONS,
