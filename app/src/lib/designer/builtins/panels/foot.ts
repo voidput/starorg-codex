@@ -4,7 +4,7 @@
  * say, a large version; `size` marks the value the panel is about; `shapes` rearranges it where
  * the default would squeeze. Read-only data; one author at a time owns this file.
  */
-import type { BarEl, ButtonEl, GaugeEl, IconName, LampItem, LampsEl, ReadoutEl } from '../../panel.ts';
+import type { BarEl, ButtonEl, GaugeEl, IconName, LampItem, LampsEl, ReadoutEl, Rect } from '../../panel.ts';
 import { panels } from '../_panels.ts';
 
 // The limits of the alert rules for the body (alerts.default.json), so a colour and an alert agree.
@@ -17,6 +17,17 @@ const health = { kind: 'gauge', signal: 'actor.health', label: 'Health', sweep: 
 const oxygen = { kind: 'gauge', signal: 'actor.oxygen', label: 'Oxygen', sweep: 270, tones: LOW } satisfies Omit<GaugeEl, 'at'>;
 const food = { kind: 'bar', signal: 'actor.food', label: 'Food', tones: HUNGRY } satisfies Omit<BarEl, 'at'>;
 const drink = { kind: 'bar', signal: 'actor.drink', label: 'Drink', tones: HUNGRY } satisfies Omit<BarEl, 'at'>;
+/**
+ * Food and water, small, the name beside the percent ("FOOD 82%"): a readout in a short row puts
+ * its label beside the value. A dash when the game has not said; the colour and its word only at
+ * the alert rules' limits (HUNGRY).
+ */
+const smallFood = { kind: 'readout', signal: 'actor.food', label: 'Food', format: 'percent', tones: HUNGRY } satisfies Omit<ReadoutEl, 'at'>;
+const smallWater = { kind: 'readout', signal: 'actor.drink', label: 'Water', format: 'percent', tones: HUNGRY } satisfies Omit<ReadoutEl, 'at'>;
+const foodAndWater = (food: Rect, water: Rect): ReadoutEl[] => [
+  { ...smallFood, at: food },
+  { ...smallWater, at: water },
+];
 
 const air = { kind: 'readout', signal: 'actor.environment.breathable', label: 'Air', map: { true: 'Good', false: 'None' }, tones: [{ is: false, tone: 'warn' }] } satisfies Omit<ReadoutEl, 'at'>;
 const outside = { kind: 'readout', signal: 'actor.environment.temperature', label: 'Outside', format: 'int' } satisfies Omit<ReadoutEl, 'at'>;
@@ -65,24 +76,27 @@ export default panels({
       elements: [
         { ...health, at: [0, 0, 8, 24] },
         { ...oxygen, at: [8, 0, 8, 24] },
-        { ...pulse, size: 'l', at: [17, 1, 7, 12] },
-        { ...body, at: [17, 14, 7, 9] },
+        { ...pulse, size: 'l', at: [17, 0, 7, 9] },
+        { ...body, at: [17, 9, 7, 7] },
+        ...foodAndWater([17, 16, 7, 4], [17, 20, 7, 4]),
       ],
       shapes: {
         tall: {
           elements: [
             { ...health, at: [0, 0, 12, 12] },
             { ...oxygen, at: [12, 0, 12, 12] },
-            { ...pulse, size: 'l', at: [1, 13, 22, 6] },
-            { ...body, at: [1, 19, 22, 5] },
+            { ...pulse, size: 'l', at: [1, 12, 22, 5] },
+            { ...body, at: [1, 17, 22, 3] },
+            ...foodAndWater([1, 20, 22, 2], [1, 22, 22, 2]),
           ],
         },
         column: {
           elements: [
             { ...health, at: [0, 0, 24, 8] },
             { ...oxygen, at: [0, 8, 24, 8] },
-            { ...pulse, size: 'l', at: [2, 16, 20, 4] },
-            { ...body, at: [2, 20, 20, 4] },
+            { ...pulse, size: 'l', at: [2, 16, 20, 3] },
+            { ...body, at: [2, 19, 20, 3] },
+            ...foodAndWater([2, 22, 20, 1], [2, 23, 20, 1]),
           ],
         },
       },

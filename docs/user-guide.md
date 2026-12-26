@@ -2706,6 +2706,11 @@ Party, called target, fleet and need help parts show your teammates here, which 
 Need help shows the calls of others; it has no button. Buttons on a panel are lamps, and an
 overlay makes no sound here.
 
+The ready-made **Vitals** panel shows food and water too, small, beside health, oxygen, pulse and
+body temperature ("FOOD 82%", "WATER 64%"; a dash while the game has not said). They turn amber under
+25 % and red under 10 %, with the Food low and Drink low alerts. (**Vitals, large** has them as
+bars.) Anywhere, a readout in a low, wide row puts its name beside the number instead of above it.
+
 #### Arrange on screen
 
 **Arrange on screen** (on an overlay's card, in the overlay editor and on the Game overlay page)

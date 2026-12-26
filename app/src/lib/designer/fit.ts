@@ -109,6 +109,11 @@ export interface ReadoutFitIn {
   wide?: number;
   /** The look's variant: `row` puts the label beside the value. */
   row: boolean;
+  /**
+   * The label beside the value because the row is too short to have it above (ReadoutElement): as
+   * `row`, and the label may be as tall as the line, not 30 % of the cell.
+   */
+  beside?: boolean;
 }
 
 /** The tone word's size beside a label of `labelPx`. */
@@ -143,7 +148,7 @@ export function readoutFit(i: ReadoutFitIn): ReadoutFit {
   const labelW = (lpx: number) => (i.label ? textWidth(i.label.length, lpx, true) : 0);
   // The label's size follows its cell as the CSS does: 30 % of the height at most, shrunk to the
   // width (in a row, to half of it), 11 px at least.
-  let labelPx = i.label ? wordPx(i.label.length, i.row ? w / 2 : w, Math.max(9.5, Math.min(i.labelPx, h * 0.3))) : i.labelPx;
+  let labelPx = i.label ? wordPx(i.label.length, i.row ? w / 2 : w, Math.max(9.5, Math.min(i.labelPx, h * (i.beside ? 0.7 : 0.3)))) : i.labelPx;
 
   // A name goes to 9.5 px before a figure stands there without one.
   if (i.label && !i.row && labelW(labelPx) > w) labelPx = Math.max(9.5, Math.floor((w / textWidth(i.label.length, 1, true)) * 10) / 10);
