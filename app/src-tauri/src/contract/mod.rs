@@ -266,6 +266,22 @@ pub trait Backend:
     fn get_settings(&self) -> CmdResult<Settings>;
     fn save_settings(&self, req: Settings) -> CmdResult<Settings>;
 
+    /// Developer mode, the Developer tools plugin's switch (`settings.advanced.developer_mode`).
+    fn developer_mode(&self) -> bool {
+        self.get_settings().is_ok_and(|s| s.advanced.developer_mode)
+    }
+
+    /// Switch Developer mode through `save_settings`, as Settings did in 1.x (off stops the
+    /// explorer and asset workers).
+    fn set_developer_mode(&self, on: bool) -> CmdResult<()> {
+        let mut s = self.get_settings()?;
+        if s.advanced.developer_mode != on {
+            s.advanced.developer_mode = on;
+            self.save_settings(s)?;
+        }
+        Ok(())
+    }
+
     fn list_characters(&self, req: ChannelRef) -> CmdResult<CharactersView>;
     fn set_active_character(&self, req: SetActiveCharacter) -> CmdResult<CharactersView>;
     fn owned_blueprints(&self, req: CharacterRequest) -> CmdResult<Vec<OwnedBlueprint>>;
@@ -828,6 +844,7 @@ macro_rules! contract_handler {
             $crate::contract::plugins::plugin_set_enabled,
             $crate::contract::plugins::plugin_retry,
             $crate::contract::plugins::plugins_audit,
+            $crate::contract::plugins::plugin_set_option,
             $crate::contract::devices::devices_list,
             $crate::contract::devices::device_outputs,
             $crate::contract::devices::device_bindings,
@@ -1134,6 +1151,7 @@ pub const COMMAND_NAMES: &[&str] = &[
     "plugin_set_enabled",
     "plugin_retry",
     "plugins_audit",
+    "plugin_set_option",
     "devices_list",
     "device_outputs",
     "device_bindings",

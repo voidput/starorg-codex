@@ -24,7 +24,7 @@
     root,
     blocked = null,
     queued = false,
-    devOn = false,
+    internal = false,
     onaction,
     onpreview,
     onremove,
@@ -35,7 +35,7 @@
     blocked?: string | null;
     /** "Apply when game closes" is queued for this channel. */
     queued?: boolean;
-    devOn?: boolean;
+    internal?: boolean;
     onaction: (a: BoxAction) => void;
     onpreview: () => void;
     onremove: () => void;
@@ -67,7 +67,7 @@
     <ApplyStatusPill channel={ch} />
   </div>
 
-  <ActionBox {boxes} {blocked} {devOn} {onaction} class="mx-5 mb-4" />
+  <ActionBox {boxes} {blocked} {internal} {onaction} class="mx-5 mb-4" />
 
   <dl class="grid grid-cols-[max-content_minmax(0,1fr)] items-center gap-x-6 gap-y-2 border-t px-5 py-4">
     <dt class="text-muted-foreground">Game build</dt>
@@ -103,7 +103,7 @@
       <PathText path={root} class="flex-1 text-[12px] leading-relaxed" />
       <Button variant="ghost" size="icon-sm" class="shrink-0" title="Copy folder" aria-label="Copy folder" onclick={copyPath}><Copy aria-hidden="true" /></Button>
     </div>
-    {#if devOn}
+    {#if internal}
       <p class="text-muted-foreground mt-1.5 text-[11.5px]">Game build id: <span class="mono">{fullBuild(ch.build)}</span>{#if ch.applied_build}{' · '}applied: <span class="mono">{fullBuild(ch.applied_build)}</span>{/if}</p>
     {/if}
   </details>

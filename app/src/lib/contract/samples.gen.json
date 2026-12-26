@@ -20995,7 +20995,7 @@
   "export_diagnostics": {
     "file_name": "starorg-codex-diagnostics-20261114-213005.txt",
     "redacted": 5,
-    "text": "StarOrg Codex diagnostics\n\n## Installs\n[ok] Install found by LUG Helper config (~/Games/star-citizen/drive_c/Program Files/Roberts Space Industries/StarCitizen)\n[info] Second install found by Lutris game entry (/mnt/library/sc-test/drive_c/Program Files/Roberts Space Industries/StarCitizen)\n\n## Paths\n[ok] LIVE/Data/Localization/english is writable\n[info] LIVE/USER.cfg is a symlink (-> ~/Games/star-citizen/shared/USER.cfg)\n\n## Other tools\n[warn] Smart Citizen stamp in LIVE global.ini (Frontend_PU_Version)\n[warn] Empty Data/languages.ini (0 bytes) (Use the launcher's Verify files to restore it.)\n\n## Graphics\n[info] NVIDIA on Wayland (KDE): explicit sync disabled for the window\n\n## Plugins\napi 1\ntools.starorg.telemetry: waiting (pick_channel), switch on; audit: granted 13\ntools.starorg.bridge: waiting for tools.starorg.telemetry, switch on; audit: granted 4\ntools.starorg.mcp: off, switch off\ntools.starorg.relay: off, switch off\ntools.starorg.joysticks: off, switch off\ntools.starorg.nav: off, switch off\ncom.example.overlay: failed, switch on; audit: failed 1, granted 3, stopped 1\ncom.example.lights: unavailable, switch off\ncom.example.clock: running, switch on; audit: started 1\ncom.example.panel: running, switch on; audit: started 1\n\n## Devices\nswitch on, available\n\n## Recent log\n2026-11-14T21:30:05Z info Pushed 11 owned blueprints to StarOrg (Synthetic Org)\n2026-11-14T21:30:05Z info Pulled from StarOrg (Synthetic Org): 2 added, 1 already known\n2026-11-14T21:30:05Z info Fleet import: 4 hulls, 0 unmatched, 1 ambiguous\n2026-11-14T21:30:05Z info Fleet import: 4 hulls, 1 unmatched, 1 ambiguous\n2026-11-14T21:30:05Z info Fleet import (dry run): 4 hulls, 1 unmatched, 1 ambiguous\n2026-11-14T21:30:05Z info Added patch Sample label fix\n2026-11-14T21:30:05Z warn Applied: 15155 strings changed, 1 warning(s)\n2026-11-14T21:30:05Z warn Applied: 15155 strings changed, 1 warning(s)\n2026-11-14T21:30:05Z info Set up LIVE, HOTFIX (skipped: PTU)\n2026-11-14T21:30:05Z info Found 2 installs: LUG Helper config, Lutris game entry\n\n## Characters\n<character> (geid <geid>) active on LIVE\nStarOrg user: <starorg-user>\n"
+    "text": "StarOrg Codex diagnostics\n\n## Installs\n[ok] Install found by LUG Helper config (~/Games/star-citizen/drive_c/Program Files/Roberts Space Industries/StarCitizen)\n[info] Second install found by Lutris game entry (/mnt/library/sc-test/drive_c/Program Files/Roberts Space Industries/StarCitizen)\n\n## Paths\n[ok] LIVE/Data/Localization/english is writable\n[info] LIVE/USER.cfg is a symlink (-> ~/Games/star-citizen/shared/USER.cfg)\n\n## Other tools\n[warn] Smart Citizen stamp in LIVE global.ini (Frontend_PU_Version)\n[warn] Empty Data/languages.ini (0 bytes) (Use the launcher's Verify files to restore it.)\n\n## Graphics\n[info] NVIDIA on Wayland (KDE): explicit sync disabled for the window\n\n## Plugins\napi 1\ntools.starorg.telemetry: waiting (pick_channel), switch on; audit: granted 13\ntools.starorg.bridge: waiting for tools.starorg.telemetry, switch on; audit: granted 4\ntools.starorg.mcp: off, switch off\ntools.starorg.relay: off, switch off\ntools.starorg.joysticks: off, switch off\ntools.starorg.nav: off, switch off\ntools.starorg.devtools: off, switch off\ncom.example.overlay: failed, switch on; audit: failed 1, granted 3, stopped 1\ncom.example.lights: unavailable, switch off\ncom.example.clock: running, switch on; audit: started 1\ncom.example.panel: running, switch on; audit: started 1\n\n## Devices\nswitch on, available\n\n## Recent log\n2026-11-14T21:30:05Z info Pushed 11 owned blueprints to StarOrg (Synthetic Org)\n2026-11-14T21:30:05Z info Pulled from StarOrg (Synthetic Org): 2 added, 1 already known\n2026-11-14T21:30:05Z info Fleet import: 4 hulls, 0 unmatched, 1 ambiguous\n2026-11-14T21:30:05Z info Fleet import: 4 hulls, 1 unmatched, 1 ambiguous\n2026-11-14T21:30:05Z info Fleet import (dry run): 4 hulls, 1 unmatched, 1 ambiguous\n2026-11-14T21:30:05Z info Added patch Sample label fix\n2026-11-14T21:30:05Z warn Applied: 15155 strings changed, 1 warning(s)\n2026-11-14T21:30:05Z warn Applied: 15155 strings changed, 1 warning(s)\n2026-11-14T21:30:05Z info Set up LIVE, HOTFIX (skipped: PTU)\n2026-11-14T21:30:05Z info Found 2 installs: LUG Helper config, Lutris game entry\n\n## Characters\n<character> (geid <geid>) active on LIVE\nStarOrg user: <starorg-user>\n"
   },
   "export_user_patch": {
     "file_name": "user-sample-label-fix.patch.toml",
@@ -22215,6 +22215,7 @@
       "maker_accent": "default",
       "palette": "void",
       "reduce_effects": true,
+      "show_internal_names": false,
       "theme": "dark",
       "ui_scale": 100
     },
@@ -32820,6 +32821,7 @@
         "name": "Live telemetry",
         "note": "The telemetry line is removed from USER.cfg.",
         "optional": [],
+        "options": [],
         "requires": [],
         "session_only": false,
         "setup": "telemetry",
@@ -32887,6 +32889,7 @@
         "name": "Telemetry bridge",
         "note": null,
         "optional": [],
+        "options": [],
         "requires": [
           {
             "id": "tools.starorg.telemetry",
@@ -32946,6 +32949,7 @@
         "name": "Local MCP server",
         "note": null,
         "optional": [],
+        "options": [],
         "requires": [],
         "session_only": true,
         "setup": "mcp-server",
@@ -32970,6 +32974,7 @@
         "name": "Telemetry relay",
         "note": null,
         "optional": [],
+        "options": [],
         "requires": [
           {
             "id": "tools.starorg.telemetry",
@@ -32999,6 +33004,7 @@
         "name": "Joystick slots",
         "note": null,
         "optional": [],
+        "options": [],
         "requires": [],
         "session_only": false,
         "setup": null,
@@ -33023,6 +33029,45 @@
         "name": "Navigation",
         "note": null,
         "optional": [],
+        "options": [],
+        "requires": [],
+        "session_only": false,
+        "setup": null,
+        "state": {
+          "state": "off"
+        },
+        "tier": "Built-in",
+        "used_by": [],
+        "version": "1.0.0"
+      },
+      {
+        "activity": null,
+        "description": "Adds Explorer, Datasets, Diff and Files to the sidebar, and shows developer settings. Read only.",
+        "enabled": false,
+        "experimental": true,
+        "grants": [],
+        "held_by": [],
+        "id": "tools.starorg.devtools",
+        "kinds": [
+          "server"
+        ],
+        "name": "Developer tools",
+        "note": null,
+        "optional": [],
+        "options": [
+          {
+            "help": "Export model… in the Explorer and Export .glb in the model view: GLB, STL and 3MF files through StarBreaker's exporter. A Full export can use up to about 11 GB of memory.",
+            "key": "model_exports",
+            "label": "Model exports",
+            "on": false
+          },
+          {
+            "help": "Export sounds… in the Explorer's Sounds and audio trigger panels: .ogg, .wav and .opus files, optionally with the .wem.",
+            "key": "sound_exports",
+            "label": "Sound exports",
+            "on": false
+          }
+        ],
         "requires": [],
         "session_only": false,
         "setup": null,
@@ -33066,6 +33111,7 @@
         "name": "Example overlay",
         "note": null,
         "optional": [],
+        "options": [],
         "requires": [],
         "session_only": false,
         "setup": null,
@@ -33091,6 +33137,7 @@
         "name": "Example lights",
         "note": null,
         "optional": [],
+        "options": [],
         "requires": [],
         "session_only": false,
         "setup": null,
@@ -33119,6 +33166,7 @@
         "name": "Example clock",
         "note": null,
         "optional": [],
+        "options": [],
         "requires": [],
         "session_only": false,
         "setup": null,
@@ -33148,6 +33196,20 @@
         "name": "Example panel",
         "note": null,
         "optional": [],
+        "options": [
+          {
+            "help": null,
+            "key": "compact",
+            "label": "Compact",
+            "on": false
+          },
+          {
+            "help": "Ticks every second instead of every minute.",
+            "key": "seconds",
+            "label": "Show seconds",
+            "on": true
+          }
+        ],
         "requires": [
           {
             "id": "com.example.clock",
@@ -33263,6 +33325,7 @@
           "name": "Live telemetry",
           "note": "The telemetry line is removed from USER.cfg.",
           "optional": [],
+          "options": [],
           "requires": [],
           "session_only": false,
           "setup": "telemetry",
@@ -33330,6 +33393,7 @@
           "name": "Telemetry bridge",
           "note": null,
           "optional": [],
+          "options": [],
           "requires": [
             {
               "id": "tools.starorg.telemetry",
@@ -33389,6 +33453,7 @@
           "name": "Local MCP server",
           "note": null,
           "optional": [],
+          "options": [],
           "requires": [],
           "session_only": true,
           "setup": "mcp-server",
@@ -33413,6 +33478,7 @@
           "name": "Telemetry relay",
           "note": null,
           "optional": [],
+          "options": [],
           "requires": [
             {
               "id": "tools.starorg.telemetry",
@@ -33442,6 +33508,7 @@
           "name": "Joystick slots",
           "note": null,
           "optional": [],
+          "options": [],
           "requires": [],
           "session_only": false,
           "setup": null,
@@ -33466,6 +33533,45 @@
           "name": "Navigation",
           "note": null,
           "optional": [],
+          "options": [],
+          "requires": [],
+          "session_only": false,
+          "setup": null,
+          "state": {
+            "state": "off"
+          },
+          "tier": "Built-in",
+          "used_by": [],
+          "version": "1.0.0"
+        },
+        {
+          "activity": null,
+          "description": "Adds Explorer, Datasets, Diff and Files to the sidebar, and shows developer settings. Read only.",
+          "enabled": false,
+          "experimental": true,
+          "grants": [],
+          "held_by": [],
+          "id": "tools.starorg.devtools",
+          "kinds": [
+            "server"
+          ],
+          "name": "Developer tools",
+          "note": null,
+          "optional": [],
+          "options": [
+            {
+              "help": "Export model… in the Explorer and Export .glb in the model view: GLB, STL and 3MF files through StarBreaker's exporter. A Full export can use up to about 11 GB of memory.",
+              "key": "model_exports",
+              "label": "Model exports",
+              "on": false
+            },
+            {
+              "help": "Export sounds… in the Explorer's Sounds and audio trigger panels: .ogg, .wav and .opus files, optionally with the .wem.",
+              "key": "sound_exports",
+              "label": "Sound exports",
+              "on": false
+            }
+          ],
           "requires": [],
           "session_only": false,
           "setup": null,
@@ -33509,6 +33615,7 @@
           "name": "Example overlay",
           "note": null,
           "optional": [],
+          "options": [],
           "requires": [],
           "session_only": false,
           "setup": null,
@@ -33534,6 +33641,7 @@
           "name": "Example lights",
           "note": null,
           "optional": [],
+          "options": [],
           "requires": [],
           "session_only": false,
           "setup": null,
@@ -33562,6 +33670,7 @@
           "name": "Example clock",
           "note": null,
           "optional": [],
+          "options": [],
           "requires": [],
           "session_only": false,
           "setup": null,
@@ -33591,6 +33700,20 @@
           "name": "Example panel",
           "note": null,
           "optional": [],
+          "options": [
+            {
+              "help": null,
+              "key": "compact",
+              "label": "Compact",
+              "on": false
+            },
+            {
+              "help": "Ticks every second instead of every minute.",
+              "key": "seconds",
+              "label": "Show seconds",
+              "on": true
+            }
+          ],
           "requires": [
             {
               "id": "com.example.clock",
@@ -33711,6 +33834,7 @@
           "name": "Live telemetry",
           "note": "The telemetry line is removed from USER.cfg.",
           "optional": [],
+          "options": [],
           "requires": [],
           "session_only": false,
           "setup": "telemetry",
@@ -33778,6 +33902,7 @@
           "name": "Telemetry bridge",
           "note": null,
           "optional": [],
+          "options": [],
           "requires": [
             {
               "id": "tools.starorg.telemetry",
@@ -33818,6 +33943,7 @@
           "name": "Local MCP server",
           "note": null,
           "optional": [],
+          "options": [],
           "requires": [],
           "session_only": true,
           "setup": "mcp-server",
@@ -33842,6 +33968,7 @@
           "name": "Telemetry relay",
           "note": null,
           "optional": [],
+          "options": [],
           "requires": [
             {
               "id": "tools.starorg.telemetry",
@@ -33871,6 +33998,7 @@
           "name": "Joystick slots",
           "note": null,
           "optional": [],
+          "options": [],
           "requires": [],
           "session_only": false,
           "setup": null,
@@ -33895,6 +34023,45 @@
           "name": "Navigation",
           "note": null,
           "optional": [],
+          "options": [],
+          "requires": [],
+          "session_only": false,
+          "setup": null,
+          "state": {
+            "state": "off"
+          },
+          "tier": "Built-in",
+          "used_by": [],
+          "version": "1.0.0"
+        },
+        {
+          "activity": null,
+          "description": "Adds Explorer, Datasets, Diff and Files to the sidebar, and shows developer settings. Read only.",
+          "enabled": false,
+          "experimental": true,
+          "grants": [],
+          "held_by": [],
+          "id": "tools.starorg.devtools",
+          "kinds": [
+            "server"
+          ],
+          "name": "Developer tools",
+          "note": null,
+          "optional": [],
+          "options": [
+            {
+              "help": "Export model… in the Explorer and Export .glb in the model view: GLB, STL and 3MF files through StarBreaker's exporter. A Full export can use up to about 11 GB of memory.",
+              "key": "model_exports",
+              "label": "Model exports",
+              "on": false
+            },
+            {
+              "help": "Export sounds… in the Explorer's Sounds and audio trigger panels: .ogg, .wav and .opus files, optionally with the .wem.",
+              "key": "sound_exports",
+              "label": "Sound exports",
+              "on": false
+            }
+          ],
           "requires": [],
           "session_only": false,
           "setup": null,
@@ -33938,6 +34105,7 @@
           "name": "Example overlay",
           "note": null,
           "optional": [],
+          "options": [],
           "requires": [],
           "session_only": false,
           "setup": null,
@@ -33963,6 +34131,7 @@
           "name": "Example lights",
           "note": null,
           "optional": [],
+          "options": [],
           "requires": [],
           "session_only": false,
           "setup": null,
@@ -33991,6 +34160,7 @@
           "name": "Example clock",
           "note": null,
           "optional": [],
+          "options": [],
           "requires": [],
           "session_only": false,
           "setup": null,
@@ -34020,6 +34190,20 @@
           "name": "Example panel",
           "note": null,
           "optional": [],
+          "options": [
+            {
+              "help": null,
+              "key": "compact",
+              "label": "Compact",
+              "on": false
+            },
+            {
+              "help": "Ticks every second instead of every minute.",
+              "key": "seconds",
+              "label": "Show seconds",
+              "on": true
+            }
+          ],
           "requires": [
             {
               "id": "com.example.clock",
@@ -34145,6 +34329,7 @@
           "name": "Live telemetry",
           "note": "The telemetry line is removed from USER.cfg.",
           "optional": [],
+          "options": [],
           "requires": [],
           "session_only": false,
           "setup": "telemetry",
@@ -34212,6 +34397,7 @@
           "name": "Telemetry bridge",
           "note": null,
           "optional": [],
+          "options": [],
           "requires": [
             {
               "id": "tools.starorg.telemetry",
@@ -34252,6 +34438,7 @@
           "name": "Local MCP server",
           "note": null,
           "optional": [],
+          "options": [],
           "requires": [],
           "session_only": true,
           "setup": "mcp-server",
@@ -34276,6 +34463,7 @@
           "name": "Telemetry relay",
           "note": null,
           "optional": [],
+          "options": [],
           "requires": [
             {
               "id": "tools.starorg.telemetry",
@@ -34305,6 +34493,7 @@
           "name": "Joystick slots",
           "note": null,
           "optional": [],
+          "options": [],
           "requires": [],
           "session_only": false,
           "setup": null,
@@ -34329,6 +34518,45 @@
           "name": "Navigation",
           "note": null,
           "optional": [],
+          "options": [],
+          "requires": [],
+          "session_only": false,
+          "setup": null,
+          "state": {
+            "state": "off"
+          },
+          "tier": "Built-in",
+          "used_by": [],
+          "version": "1.0.0"
+        },
+        {
+          "activity": null,
+          "description": "Adds Explorer, Datasets, Diff and Files to the sidebar, and shows developer settings. Read only.",
+          "enabled": false,
+          "experimental": true,
+          "grants": [],
+          "held_by": [],
+          "id": "tools.starorg.devtools",
+          "kinds": [
+            "server"
+          ],
+          "name": "Developer tools",
+          "note": null,
+          "optional": [],
+          "options": [
+            {
+              "help": "Export model… in the Explorer and Export .glb in the model view: GLB, STL and 3MF files through StarBreaker's exporter. A Full export can use up to about 11 GB of memory.",
+              "key": "model_exports",
+              "label": "Model exports",
+              "on": false
+            },
+            {
+              "help": "Export sounds… in the Explorer's Sounds and audio trigger panels: .ogg, .wav and .opus files, optionally with the .wem.",
+              "key": "sound_exports",
+              "label": "Sound exports",
+              "on": false
+            }
+          ],
           "requires": [],
           "session_only": false,
           "setup": null,
@@ -34372,6 +34600,7 @@
           "name": "Example overlay",
           "note": null,
           "optional": [],
+          "options": [],
           "requires": [],
           "session_only": false,
           "setup": null,
@@ -34397,6 +34626,7 @@
           "name": "Example lights",
           "note": null,
           "optional": [],
+          "options": [],
           "requires": [],
           "session_only": false,
           "setup": null,
@@ -34425,6 +34655,7 @@
           "name": "Example clock",
           "note": null,
           "optional": [],
+          "options": [],
           "requires": [],
           "session_only": false,
           "setup": null,
@@ -34454,6 +34685,20 @@
           "name": "Example panel",
           "note": null,
           "optional": [],
+          "options": [
+            {
+              "help": null,
+              "key": "compact",
+              "label": "Compact",
+              "on": false
+            },
+            {
+              "help": "Ticks every second instead of every minute.",
+              "key": "seconds",
+              "label": "Show seconds",
+              "on": true
+            }
+          ],
           "requires": [
             {
               "id": "com.example.clock",
@@ -34574,6 +34819,7 @@
           "name": "Live telemetry",
           "note": "The telemetry line is removed from USER.cfg.",
           "optional": [],
+          "options": [],
           "requires": [],
           "session_only": false,
           "setup": "telemetry",
@@ -34641,6 +34887,7 @@
           "name": "Telemetry bridge",
           "note": null,
           "optional": [],
+          "options": [],
           "requires": [
             {
               "id": "tools.starorg.telemetry",
@@ -34681,6 +34928,7 @@
           "name": "Local MCP server",
           "note": null,
           "optional": [],
+          "options": [],
           "requires": [],
           "session_only": true,
           "setup": "mcp-server",
@@ -34705,6 +34953,7 @@
           "name": "Telemetry relay",
           "note": null,
           "optional": [],
+          "options": [],
           "requires": [
             {
               "id": "tools.starorg.telemetry",
@@ -34734,6 +34983,7 @@
           "name": "Joystick slots",
           "note": null,
           "optional": [],
+          "options": [],
           "requires": [],
           "session_only": false,
           "setup": null,
@@ -34758,6 +35008,45 @@
           "name": "Navigation",
           "note": null,
           "optional": [],
+          "options": [],
+          "requires": [],
+          "session_only": false,
+          "setup": null,
+          "state": {
+            "state": "off"
+          },
+          "tier": "Built-in",
+          "used_by": [],
+          "version": "1.0.0"
+        },
+        {
+          "activity": null,
+          "description": "Adds Explorer, Datasets, Diff and Files to the sidebar, and shows developer settings. Read only.",
+          "enabled": false,
+          "experimental": true,
+          "grants": [],
+          "held_by": [],
+          "id": "tools.starorg.devtools",
+          "kinds": [
+            "server"
+          ],
+          "name": "Developer tools",
+          "note": null,
+          "optional": [],
+          "options": [
+            {
+              "help": "Export model… in the Explorer and Export .glb in the model view: GLB, STL and 3MF files through StarBreaker's exporter. A Full export can use up to about 11 GB of memory.",
+              "key": "model_exports",
+              "label": "Model exports",
+              "on": false
+            },
+            {
+              "help": "Export sounds… in the Explorer's Sounds and audio trigger panels: .ogg, .wav and .opus files, optionally with the .wem.",
+              "key": "sound_exports",
+              "label": "Sound exports",
+              "on": false
+            }
+          ],
           "requires": [],
           "session_only": false,
           "setup": null,
@@ -34801,6 +35090,7 @@
           "name": "Example overlay",
           "note": null,
           "optional": [],
+          "options": [],
           "requires": [],
           "session_only": false,
           "setup": null,
@@ -34826,6 +35116,7 @@
           "name": "Example lights",
           "note": null,
           "optional": [],
+          "options": [],
           "requires": [],
           "session_only": false,
           "setup": null,
@@ -34854,6 +35145,7 @@
           "name": "Example clock",
           "note": null,
           "optional": [],
+          "options": [],
           "requires": [],
           "session_only": false,
           "setup": null,
@@ -34883,6 +35175,20 @@
           "name": "Example panel",
           "note": null,
           "optional": [],
+          "options": [
+            {
+              "help": null,
+              "key": "compact",
+              "label": "Compact",
+              "on": false
+            },
+            {
+              "help": "Ticks every second instead of every minute.",
+              "key": "seconds",
+              "label": "Show seconds",
+              "on": true
+            }
+          ],
           "requires": [
             {
               "id": "com.example.clock",
@@ -34904,6 +35210,509 @@
     "outcome": "refused",
     "pauses": [],
     "setup": null
+  },
+  "plugin_set_option": {
+    "api": "1",
+    "error": null,
+    "plugins": [
+      {
+        "activity": null,
+        "description": "Reads live data from the game on this PC and fills the app's signals.",
+        "enabled": true,
+        "experimental": true,
+        "grants": [
+          {
+            "capability": "publish",
+            "in_use": false,
+            "origin": "implicit",
+            "scope": "control.*"
+          },
+          {
+            "capability": "publish",
+            "in_use": false,
+            "origin": "implicit",
+            "scope": "ship.*"
+          },
+          {
+            "capability": "publish",
+            "in_use": false,
+            "origin": "implicit",
+            "scope": "alert.*"
+          },
+          {
+            "capability": "publish",
+            "in_use": false,
+            "origin": "implicit",
+            "scope": "mission.*"
+          },
+          {
+            "capability": "publish",
+            "in_use": false,
+            "origin": "implicit",
+            "scope": "game.*"
+          },
+          {
+            "capability": "publish",
+            "in_use": false,
+            "origin": "implicit",
+            "scope": "identity.*"
+          },
+          {
+            "capability": "trusted",
+            "in_use": false,
+            "origin": "implicit",
+            "scope": "install"
+          },
+          {
+            "capability": "trusted",
+            "in_use": false,
+            "origin": "implicit",
+            "scope": "user-cfg"
+          },
+          {
+            "capability": "trusted",
+            "in_use": false,
+            "origin": "implicit",
+            "scope": "game-log"
+          },
+          {
+            "capability": "trusted",
+            "in_use": false,
+            "origin": "implicit",
+            "scope": "game-exe"
+          },
+          {
+            "capability": "trusted",
+            "in_use": false,
+            "origin": "implicit",
+            "scope": "game-port"
+          },
+          {
+            "capability": "trusted",
+            "in_use": false,
+            "origin": "implicit",
+            "scope": "app-data"
+          },
+          {
+            "capability": "trusted",
+            "in_use": false,
+            "origin": "implicit",
+            "scope": "game-data"
+          }
+        ],
+        "held_by": [],
+        "id": "tools.starorg.telemetry",
+        "kinds": [
+          "provider"
+        ],
+        "name": "Live telemetry",
+        "note": "The telemetry line is removed from USER.cfg.",
+        "optional": [],
+        "options": [],
+        "requires": [],
+        "session_only": false,
+        "setup": "telemetry",
+        "state": {
+          "cause": {
+            "kind": "own",
+            "reason": {
+              "code": "pick_channel",
+              "fix": "telemetry",
+              "text": "pick a channel"
+            }
+          },
+          "state": "waiting"
+        },
+        "tier": "Built-in",
+        "used_by": [
+          {
+            "id": "tools.starorg.bridge",
+            "name": "Telemetry bridge"
+          },
+          {
+            "id": "tools.starorg.relay",
+            "name": "Telemetry relay"
+          }
+        ],
+        "version": "2.0.0"
+      },
+      {
+        "activity": null,
+        "description": "Serves Live telemetry to programs on this PC over a local port.",
+        "enabled": true,
+        "experimental": true,
+        "grants": [
+          {
+            "capability": "frames",
+            "in_use": false,
+            "origin": "implicit",
+            "scope": "bridge-v1"
+          },
+          {
+            "capability": "trusted",
+            "in_use": false,
+            "origin": "implicit",
+            "scope": "listen-loopback"
+          },
+          {
+            "capability": "trusted",
+            "in_use": false,
+            "origin": "implicit",
+            "scope": "press"
+          },
+          {
+            "capability": "trusted",
+            "in_use": false,
+            "origin": "implicit",
+            "scope": "services"
+          }
+        ],
+        "held_by": [],
+        "id": "tools.starorg.bridge",
+        "kinds": [
+          "sink",
+          "server"
+        ],
+        "name": "Telemetry bridge",
+        "note": null,
+        "optional": [],
+        "options": [],
+        "requires": [
+          {
+            "id": "tools.starorg.telemetry",
+            "name": "Live telemetry"
+          }
+        ],
+        "session_only": false,
+        "setup": "telemetry-bridge",
+        "state": {
+          "cause": {
+            "id": "tools.starorg.telemetry",
+            "kind": "provider",
+            "name": "Live telemetry",
+            "reason": {
+              "code": "pick_channel",
+              "fix": "telemetry",
+              "text": "pick a channel"
+            },
+            "state": "waiting"
+          },
+          "state": "waiting"
+        },
+        "tier": "Built-in",
+        "used_by": [],
+        "version": "1.0.0"
+      },
+      {
+        "activity": null,
+        "description": "Lets an AI assistant on this PC ask read-only questions about your game data.",
+        "enabled": true,
+        "experimental": true,
+        "grants": [
+          {
+            "capability": "trusted",
+            "in_use": true,
+            "origin": "implicit",
+            "scope": "listen-loopback"
+          },
+          {
+            "capability": "trusted",
+            "in_use": true,
+            "origin": "implicit",
+            "scope": "game-data"
+          },
+          {
+            "capability": "trusted",
+            "in_use": true,
+            "origin": "implicit",
+            "scope": "app-data"
+          }
+        ],
+        "held_by": [],
+        "id": "tools.starorg.mcp",
+        "kinds": [
+          "server"
+        ],
+        "name": "Local MCP server",
+        "note": null,
+        "optional": [],
+        "options": [],
+        "requires": [],
+        "session_only": true,
+        "setup": "mcp-server",
+        "state": {
+          "state": "running"
+        },
+        "tier": "Built-in",
+        "used_by": [],
+        "version": "1.0.0"
+      },
+      {
+        "activity": null,
+        "description": "Sends the live data you choose off this PC, to the relay address you enter. Nothing is sent until you start it.",
+        "enabled": false,
+        "experimental": true,
+        "grants": [],
+        "held_by": [],
+        "id": "tools.starorg.relay",
+        "kinds": [
+          "sink"
+        ],
+        "name": "Telemetry relay",
+        "note": null,
+        "optional": [],
+        "options": [],
+        "requires": [
+          {
+            "id": "tools.starorg.telemetry",
+            "name": "Live telemetry"
+          }
+        ],
+        "session_only": false,
+        "setup": "tele-relay",
+        "state": {
+          "state": "off"
+        },
+        "tier": "Built-in",
+        "used_by": [],
+        "version": "1.0.0"
+      },
+      {
+        "activity": null,
+        "description": "Checks whether your sticks are in the slots you saved, so your binds are on the right stick.",
+        "enabled": false,
+        "experimental": true,
+        "grants": [],
+        "held_by": [],
+        "id": "tools.starorg.joysticks",
+        "kinds": [
+          "sink"
+        ],
+        "name": "Joystick slots",
+        "note": null,
+        "optional": [],
+        "options": [],
+        "requires": [],
+        "session_only": false,
+        "setup": null,
+        "state": {
+          "state": "off"
+        },
+        "tier": "Built-in",
+        "used_by": [],
+        "version": "1.0.0"
+      },
+      {
+        "activity": null,
+        "description": "Shows where it is day or night, how long the light lasts, and the places of Nyx I and other bodies.",
+        "enabled": false,
+        "experimental": true,
+        "grants": [],
+        "held_by": [],
+        "id": "tools.starorg.nav",
+        "kinds": [
+          "sink"
+        ],
+        "name": "Navigation",
+        "note": null,
+        "optional": [],
+        "options": [],
+        "requires": [],
+        "session_only": false,
+        "setup": null,
+        "state": {
+          "state": "off"
+        },
+        "tier": "Built-in",
+        "used_by": [],
+        "version": "1.0.0"
+      },
+      {
+        "activity": null,
+        "description": "Adds Explorer, Datasets, Diff and Files to the sidebar, and shows developer settings. Read only.",
+        "enabled": false,
+        "experimental": true,
+        "grants": [],
+        "held_by": [],
+        "id": "tools.starorg.devtools",
+        "kinds": [
+          "server"
+        ],
+        "name": "Developer tools",
+        "note": null,
+        "optional": [],
+        "options": [
+          {
+            "help": "Export model… in the Explorer and Export .glb in the model view: GLB, STL and 3MF files through StarBreaker's exporter. A Full export can use up to about 11 GB of memory.",
+            "key": "model_exports",
+            "label": "Model exports",
+            "on": false
+          },
+          {
+            "help": "Export sounds… in the Explorer's Sounds and audio trigger panels: .ogg, .wav and .opus files, optionally with the .wem.",
+            "key": "sound_exports",
+            "label": "Sound exports",
+            "on": false
+          }
+        ],
+        "requires": [],
+        "session_only": false,
+        "setup": null,
+        "state": {
+          "state": "off"
+        },
+        "tier": "Built-in",
+        "used_by": [],
+        "version": "1.0.0"
+      },
+      {
+        "activity": null,
+        "description": "Shows a synthetic panel in a page of its own.",
+        "enabled": true,
+        "experimental": true,
+        "grants": [
+          {
+            "capability": "signals",
+            "in_use": false,
+            "origin": "implicit",
+            "scope": "control.*"
+          },
+          {
+            "capability": "signals",
+            "in_use": false,
+            "origin": "implicit",
+            "scope": "alert.*"
+          },
+          {
+            "capability": "signal_sources",
+            "in_use": false,
+            "origin": "implicit",
+            "scope": "game"
+          }
+        ],
+        "held_by": [],
+        "id": "com.example.overlay",
+        "kinds": [
+          "sink"
+        ],
+        "name": "Example overlay",
+        "note": null,
+        "optional": [],
+        "options": [],
+        "requires": [],
+        "session_only": false,
+        "setup": null,
+        "state": {
+          "state": "failed",
+          "text": "the example page could not open its window"
+        },
+        "tier": "Built-in",
+        "used_by": [],
+        "version": "0.3.0"
+      },
+      {
+        "activity": null,
+        "description": "Lights the keys of a synthetic panel.",
+        "enabled": false,
+        "experimental": false,
+        "grants": [],
+        "held_by": [],
+        "id": "com.example.lights",
+        "kinds": [
+          "device"
+        ],
+        "name": "Example lights",
+        "note": null,
+        "optional": [],
+        "options": [],
+        "requires": [],
+        "session_only": false,
+        "setup": null,
+        "state": {
+          "provider": null,
+          "state": "unavailable",
+          "why": "not_in_this_build"
+        },
+        "tier": "Built-in",
+        "used_by": [],
+        "version": "0.1.0"
+      },
+      {
+        "activity": "Ticking",
+        "description": "Ticks once a second for the example panel.",
+        "enabled": true,
+        "experimental": false,
+        "grants": [],
+        "held_by": [
+          "com.example.panel"
+        ],
+        "id": "com.example.clock",
+        "kinds": [
+          "provider"
+        ],
+        "name": "Example clock",
+        "note": null,
+        "optional": [],
+        "options": [],
+        "requires": [],
+        "session_only": false,
+        "setup": null,
+        "state": {
+          "state": "running"
+        },
+        "tier": "Built-in",
+        "used_by": [
+          {
+            "id": "com.example.panel",
+            "name": "Example panel"
+          }
+        ],
+        "version": "1.0.0"
+      },
+      {
+        "activity": "Showing 2 ticks",
+        "description": "Shows the example clock's ticks.",
+        "enabled": true,
+        "experimental": false,
+        "grants": [],
+        "held_by": [],
+        "id": "com.example.panel",
+        "kinds": [
+          "sink"
+        ],
+        "name": "Example panel",
+        "note": null,
+        "optional": [],
+        "options": [
+          {
+            "help": null,
+            "key": "compact",
+            "label": "Compact",
+            "on": true
+          },
+          {
+            "help": "Ticks every second instead of every minute.",
+            "key": "seconds",
+            "label": "Show seconds",
+            "on": true
+          }
+        ],
+        "requires": [
+          {
+            "id": "com.example.clock",
+            "name": "Example clock"
+          }
+        ],
+        "session_only": false,
+        "setup": null,
+        "state": {
+          "state": "running"
+        },
+        "tier": "Built-in",
+        "used_by": [],
+        "version": "1.0.0"
+      }
+    ]
   },
   "plugins_audit": {
     "entries": [
@@ -35202,6 +36011,7 @@
         "name": "Live telemetry",
         "note": "The telemetry line is removed from USER.cfg.",
         "optional": [],
+        "options": [],
         "requires": [],
         "session_only": false,
         "setup": "telemetry",
@@ -35269,6 +36079,7 @@
         "name": "Telemetry bridge",
         "note": null,
         "optional": [],
+        "options": [],
         "requires": [
           {
             "id": "tools.starorg.telemetry",
@@ -35309,6 +36120,7 @@
         "name": "Local MCP server",
         "note": null,
         "optional": [],
+        "options": [],
         "requires": [],
         "session_only": true,
         "setup": "mcp-server",
@@ -35333,6 +36145,7 @@
         "name": "Telemetry relay",
         "note": null,
         "optional": [],
+        "options": [],
         "requires": [
           {
             "id": "tools.starorg.telemetry",
@@ -35362,6 +36175,7 @@
         "name": "Joystick slots",
         "note": null,
         "optional": [],
+        "options": [],
         "requires": [],
         "session_only": false,
         "setup": null,
@@ -35386,6 +36200,45 @@
         "name": "Navigation",
         "note": null,
         "optional": [],
+        "options": [],
+        "requires": [],
+        "session_only": false,
+        "setup": null,
+        "state": {
+          "state": "off"
+        },
+        "tier": "Built-in",
+        "used_by": [],
+        "version": "1.0.0"
+      },
+      {
+        "activity": null,
+        "description": "Adds Explorer, Datasets, Diff and Files to the sidebar, and shows developer settings. Read only.",
+        "enabled": false,
+        "experimental": true,
+        "grants": [],
+        "held_by": [],
+        "id": "tools.starorg.devtools",
+        "kinds": [
+          "server"
+        ],
+        "name": "Developer tools",
+        "note": null,
+        "optional": [],
+        "options": [
+          {
+            "help": "Export model… in the Explorer and Export .glb in the model view: GLB, STL and 3MF files through StarBreaker's exporter. A Full export can use up to about 11 GB of memory.",
+            "key": "model_exports",
+            "label": "Model exports",
+            "on": false
+          },
+          {
+            "help": "Export sounds… in the Explorer's Sounds and audio trigger panels: .ogg, .wav and .opus files, optionally with the .wem.",
+            "key": "sound_exports",
+            "label": "Sound exports",
+            "on": false
+          }
+        ],
         "requires": [],
         "session_only": false,
         "setup": null,
@@ -35429,6 +36282,7 @@
         "name": "Example overlay",
         "note": null,
         "optional": [],
+        "options": [],
         "requires": [],
         "session_only": false,
         "setup": null,
@@ -35454,6 +36308,7 @@
         "name": "Example lights",
         "note": null,
         "optional": [],
+        "options": [],
         "requires": [],
         "session_only": false,
         "setup": null,
@@ -35482,6 +36337,7 @@
         "name": "Example clock",
         "note": null,
         "optional": [],
+        "options": [],
         "requires": [],
         "session_only": false,
         "setup": null,
@@ -35511,6 +36367,20 @@
         "name": "Example panel",
         "note": null,
         "optional": [],
+        "options": [
+          {
+            "help": null,
+            "key": "compact",
+            "label": "Compact",
+            "on": false
+          },
+          {
+            "help": "Ticks every second instead of every minute.",
+            "key": "seconds",
+            "label": "Show seconds",
+            "on": true
+          }
+        ],
         "requires": [
           {
             "id": "com.example.clock",
@@ -35625,6 +36495,7 @@
         "name": "Live telemetry",
         "note": "The telemetry line is removed from USER.cfg.",
         "optional": [],
+        "options": [],
         "requires": [],
         "session_only": false,
         "setup": "telemetry",
@@ -35692,6 +36563,7 @@
         "name": "Telemetry bridge",
         "note": null,
         "optional": [],
+        "options": [],
         "requires": [
           {
             "id": "tools.starorg.telemetry",
@@ -35732,6 +36604,7 @@
         "name": "Local MCP server",
         "note": null,
         "optional": [],
+        "options": [],
         "requires": [],
         "session_only": true,
         "setup": "mcp-server",
@@ -35756,6 +36629,7 @@
         "name": "Telemetry relay",
         "note": null,
         "optional": [],
+        "options": [],
         "requires": [
           {
             "id": "tools.starorg.telemetry",
@@ -35785,6 +36659,7 @@
         "name": "Joystick slots",
         "note": null,
         "optional": [],
+        "options": [],
         "requires": [],
         "session_only": false,
         "setup": null,
@@ -35809,6 +36684,45 @@
         "name": "Navigation",
         "note": null,
         "optional": [],
+        "options": [],
+        "requires": [],
+        "session_only": false,
+        "setup": null,
+        "state": {
+          "state": "off"
+        },
+        "tier": "Built-in",
+        "used_by": [],
+        "version": "1.0.0"
+      },
+      {
+        "activity": null,
+        "description": "Adds Explorer, Datasets, Diff and Files to the sidebar, and shows developer settings. Read only.",
+        "enabled": false,
+        "experimental": true,
+        "grants": [],
+        "held_by": [],
+        "id": "tools.starorg.devtools",
+        "kinds": [
+          "server"
+        ],
+        "name": "Developer tools",
+        "note": null,
+        "optional": [],
+        "options": [
+          {
+            "help": "Export model… in the Explorer and Export .glb in the model view: GLB, STL and 3MF files through StarBreaker's exporter. A Full export can use up to about 11 GB of memory.",
+            "key": "model_exports",
+            "label": "Model exports",
+            "on": false
+          },
+          {
+            "help": "Export sounds… in the Explorer's Sounds and audio trigger panels: .ogg, .wav and .opus files, optionally with the .wem.",
+            "key": "sound_exports",
+            "label": "Sound exports",
+            "on": false
+          }
+        ],
         "requires": [],
         "session_only": false,
         "setup": null,
@@ -35852,6 +36766,7 @@
         "name": "Example overlay",
         "note": null,
         "optional": [],
+        "options": [],
         "requires": [],
         "session_only": false,
         "setup": null,
@@ -35877,6 +36792,7 @@
         "name": "Example lights",
         "note": null,
         "optional": [],
+        "options": [],
         "requires": [],
         "session_only": false,
         "setup": null,
@@ -35905,6 +36821,7 @@
         "name": "Example clock",
         "note": null,
         "optional": [],
+        "options": [],
         "requires": [],
         "session_only": false,
         "setup": null,
@@ -35934,6 +36851,20 @@
         "name": "Example panel",
         "note": null,
         "optional": [],
+        "options": [
+          {
+            "help": null,
+            "key": "compact",
+            "label": "Compact",
+            "on": false
+          },
+          {
+            "help": "Ticks every second instead of every minute.",
+            "key": "seconds",
+            "label": "Show seconds",
+            "on": true
+          }
+        ],
         "requires": [
           {
             "id": "com.example.clock",
@@ -39830,6 +40761,12 @@
     "name": "Test Sniper",
     "owned": true
   },
+  "set_dumpers_key": {
+    "key_set": true,
+    "last_error": null,
+    "last_sync": null,
+    "store": "keyring"
+  },
   "set_mcp_design_drafts": {
     "channels": [],
     "chat_prompt": "Help me connect the StarOrg Codex MCP server to this Claude desktop app. It answers questions about my Star Citizen game data from the files on this computer. It is local and changes nothing in my game or my settings. If I allow it in the app, it also takes drafts of cockpit designs, which only I can save. It makes no network request.\n\nYou cannot run commands on my computer, so walk me through it one step at a time and wait for my answer before the next step:\n\n1. Ask me to open a terminal (Windows: PowerShell) and run `starorg-codex --version`, then `where.exe starorg-codex` on Windows or `which starorg-codex` on Linux, and to paste both answers. If the command is not found, tell me to install the StarOrg Codex command line tool from https://github.com/voidput/starorg-codex/releases/latest and stop there.\n2. Ask me to open the app's config file: the Claude menu, Settings, the Developer tab, Edit Config. The file is `claude_desktop_config.json` (Windows: `%APPDATA%\\Claude`, Linux: `~/.config/Claude`). Ask me to paste what is in it now; it may be empty.\n3. Give me the whole new file to paste back. Keep everything that was there and add one entry under `mcpServers`: `\"starorg-codex\": {\"command\": \"<the full path from step 1>\", \"args\": [\"mcp\"]}`. On Windows write every backslash in the path twice. It must be valid JSON.\n4. Tell me to save the file, quit the Claude app completely (also from the system tray) and start it again.\n5. Tell me how to check: in a new chat, the button with the plus sign under the message box, then Connectors: `starorg-codex` should be listed. Then I ask \"use starorg-codex: status\" and you should get an answer that lists my game channels.\n6. If it is not listed, ask me for the last lines of `mcp-server-starorg-codex.log` (Windows: `%APPDATA%\\Claude\\logs`, Linux: `~/.config/Claude/logs`) and help me fix it.\n\nGood to know: this works in the Claude desktop app only; claude.ai in a web browser cannot reach a server on my computer. The first question about a game build reads the game files once and can take up to a minute. To undo it, remove the `starorg-codex` entry from the config file and restart the app.\n",
@@ -39846,12 +40783,6 @@
     "stdio_prompt": "Set up the StarOrg Codex MCP server for me in Claude Code. It answers questions about my Star Citizen game data from the files on this computer. It is local and changes nothing in my game or my settings. If I allow it in the app, it also takes drafts of cockpit designs, which only I can save. It makes no network request.\n\nDo these steps in order and tell me what each one showed:\n\n1. Run `starorg-codex --version`. If the command is not found, stop and tell me to install the StarOrg Codex command line tool from https://github.com/voidput/starorg-codex/releases/latest and to put it on my PATH. Do not download or install anything yourself.\n2. Run `starorg-codex channels`. It lists the Star Citizen installs it found (LIVE, PTU, ...). If it finds none, ask me for the folder that contains LIVE and use it as `--game-dir \"<folder>\"` in step 4.\n3. Run `claude mcp list`. If a server named `starorg-codex` is already there and connected, skip step 4.\n4. Run `claude mcp add --scope user starorg-codex -- starorg-codex mcp` (with a game folder from step 2: `claude mcp add --scope user starorg-codex -- starorg-codex --game-dir \"<folder>\" mcp`).\n5. Run `claude mcp list` again and check that `starorg-codex` shows as connected. If it does not, show me the error and stop.\n6. Tell me to start a new Claude Code session (or run `/mcp`) so the tools load. Then I can ask things like \"where do I get the FS-9?\" or \"what changed in ships between LIVE and PTU?\".\n\nGood to know: the first question about a game build reads the game files once and can take up to a minute; later answers are fast. To undo all of this: `claude mcp remove starorg-codex`.\n",
     "token": null,
     "url": null
-  },
-  "set_dumpers_key": {
-    "key_set": true,
-    "last_error": null,
-    "last_sync": null,
-    "store": "keyring"
   },
   "set_mcp_enabled": {
     "channels": [

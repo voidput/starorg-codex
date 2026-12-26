@@ -66,7 +66,7 @@ export function shipModelPlan(info: Pick<AssetModelInfo, 'lods' | 'available' | 
 
 /** Why there is no model, in a few words, from a contract error's code and message. */
 export function shipModelProblem(code: string | null | undefined, message: string): string {
-  if (code === 'dev-disabled') return 'Ship models come from the game files through Developer mode: turn it on under Settings > Advanced.';
+  if (code === 'dev-disabled') return 'Ship models come from the game files through Developer tools: turn it on under Settings > Add-ons > Plugins.';
   if (code === 'not-found') return "No model for this ship in this channel's game files.";
   if (code === 'invalid' && /not an entity|only entities/i.test(message)) return "No model for this ship in this channel's game files.";
   return message;

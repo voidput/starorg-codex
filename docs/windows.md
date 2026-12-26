@@ -1,7 +1,7 @@
 ---
 title: Windows
 tags: [docs]
-updated: 2026-12-23
+updated: 2026-12-24
 ---
 
 # Windows
@@ -284,7 +284,7 @@ checked). Nothing is measured on Windows yet:
 | The window stays blank | Install or repair the WebView2 runtime from Microsoft, then restart the app |
 | In-game text unchanged | The game reads `global.ini` only at start: restart the game. Check that `USER.cfg` in the channel folder has `g_language = english` |
 | `starorg-codex` is not recognized | The CLI folder is not on `PATH`: see [Install](#install-direct-download), or call it by full path |
-| Developer mode or the MCP server refuses a dataset ("needs about 4.1 GB, more than the ... memory limit allows") | Raise Settings > Advanced > Memory limit (default 5 GB or half the RAM). Each worker stops itself at 90% of the limit; Windows has no hard cap |
+| Developer mode or the MCP server refuses a dataset ("needs about 4.1 GB, more than the ... memory limit allows") | Raise Settings > Add-ons > Plugins > Developer tools > Memory limit (default 5 GB or half the RAM). Each worker stops itself at 90% of the limit; Windows has no hard cap |
 | Developer mode: the 3D view says "The webview has no WebGL here (...)" | The model viewer needs WebGL 2. Update the GPU driver and check that hardware acceleration is not turned off for the GPU. "Export .glb" works either way; open the file in Blender |
 | Live telemetry alert sounds work, then stop, then work again | The app keeps its sound running: it starts it again when a window gets focus or is shown, after a headset or speaker change, and on any click or key. Its windows let WebView2 play sound without a click first (`--autoplay-policy=no-user-gesture-required`), and while the display window's sound is not running the main window plays the alerts. A spoken callout that hangs is reset before the next one. If it still happens, note what changed just before (minimised, game in front, display opened, headset switched) and attach the diagnostics report |
 | Developer mode: a sound will not play ("The app's webview could not play…") | WebView2 plays the converted sound itself and needs no extra codecs; repair the WebView2 runtime and restart the app. Exporting the sound and playing it in another player works either way |

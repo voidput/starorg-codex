@@ -21,7 +21,8 @@
   import { toast } from '@/lib/stores/toast.svelte';
 
   const titleCls = 'focus-visible:ring-ring/60 rounded-sm outline-none focus-visible:ring-2';
-  const dev = $derived(app.settings?.advanced.developer_mode ?? false);
+  /** Settings > Look > "Show internal names": the Wine prefix path. */
+  const internal = $derived(app.internalNames);
   /** Channels older than LIVE (or a HOTFIX that is the same as LIVE), hidden or not (the note under "Show older channels"). */
   const older = $derived(hiddenOlder(app.allChannels));
   /** Set-up channels for "Default channel"; a saved default that is hidden as older stays listed, marked. */
@@ -58,7 +59,7 @@
       {#if app.install}
         <div class="grid min-w-0 gap-0.5">
           <PathText path={app.install.root} />
-          <div class="text-muted-foreground text-xs">Found by {app.install.found_by_label}{#if dev && app.install.prefix}{' · '}Wine prefix <PathText path={app.install.prefix} class="font-sans" />{/if}</div>
+          <div class="text-muted-foreground text-xs">Found by {app.install.found_by_label}{#if internal && app.install.prefix}{' · '}Wine prefix <PathText path={app.install.prefix} class="font-sans" />{/if}</div>
         </div>
         <ul class="grid grid-cols-[minmax(4.5rem,max-content)_max-content_minmax(0,1fr)] items-center gap-x-4 gap-y-1.5" aria-label="Channels">
           {#each app.channels as c (c.channel)}

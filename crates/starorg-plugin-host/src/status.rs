@@ -79,6 +79,8 @@ pub struct PluginStatus {
     pub setup: Option<SetupTarget>,
     /// Providers: what the pause confirm adds, from [`starorg_plugin_api::Plugin::pause_note`].
     pub note: Option<String>,
+    /// Its options (the `bool` fields of `[settings]`), in key order, with their values.
+    pub options: Vec<crate::OptionStatus>,
 }
 
 /// Every row, or the reason there are none.

@@ -77,7 +77,10 @@ test('sections other screens jump to land in the right category', () => {
   assert.deepEqual(['telemetry', 'tele-people', 'telemetry-alerts', 'tele-volume'].map(pluginOfSection), Array(4).fill(TELEMETRY_PLUGIN));
   assert.deepEqual(['telemetry-bridge', 'bridge-keys', 'tele-relay', 'experimental', 'mcp-server', `plugin-${VIRPIL_PLUGIN}`].map(pluginOfSection), [BRIDGE_PLUGIN, BRIDGE_PLUGIN, RELAY_PLUGIN, MCP_PLUGIN, MCP_PLUGIN, VIRPIL_PLUGIN]);
   for (const id of ['lan-view', 'stream-overlay', 'packs', 'cli', 'nope']) assert.equal(pluginOfSection(id), null, id);
-  assert.equal(categoryOfSection('dev-mode'), 'advanced');
+  // Developer mode's old anchor: Developer tools' page, under Add-ons.
+  assert.equal(categoryOfSection('dev-mode'), 'addons');
+  assert.equal(pluginOfSection('dev-mode'), 'tools.starorg.devtools');
+  assert.equal(pluginOfSection('memory-limit'), 'tools.starorg.devtools');
   assert.equal(categoryOfSection('cli'), 'advanced');
   // The relay drawer's own id is a Live telemetry page id, not a Settings one.
   assert.equal(categoryOfSection('telemetry-relay'), null);
@@ -323,8 +326,8 @@ test('hidden developer counts per category', () => {
   assert.equal(hiddenDevCount('telemetry', false), 0);
   assert.equal(hiddenDevText(1), '1 developer setting hidden here.');
   assert.equal(hiddenDevText(2), '2 developer settings hidden here.');
-  assert.equal(hiddenDevMatchText(1), '1 more match with Developer mode on.');
-  assert.equal(hiddenDevMatchText(3), '3 more matches with Developer mode on.');
+  assert.equal(hiddenDevMatchText(1), '1 more match with Developer tools on.');
+  assert.equal(hiddenDevMatchText(3), '3 more matches with Developer tools on.');
   assert.equal(resultsTitle(1, ' tray '), '1 setting match "tray"');
 });
 
@@ -372,7 +375,7 @@ test('summary lines', () => {
   assert.equal(gameSummary(['A', 'B', 'C', 'D'].map((channel) => ({ channel, set_up: true }))), '4 channels set up');
   assert.equal(storageSummary(null, String), 'Sizes not measured yet');
   assert.equal(storageSummary(5, (n) => `${n} B`), '5 B on this PC');
-  assert.equal(advancedSummary(true), 'Developer mode on');
+  assert.equal(advancedSummary(), 'Command line');
   assert.equal(telemetrySummary(false, true, 'relay.example'), 'Off');
   assert.equal(telemetrySummary(true, false, null), 'Metrics · on this PC only');
   assert.equal(telemetrySummary(true, true, 'relay.example'), 'Metrics + actions · relay sharing to relay.example');
@@ -428,4 +431,16 @@ test('search finds "Follow what I\'m doing", a row on Live telemetry’s own pag
 test('search: "qr" finds LAN view pairing only in a build with LAN view', () => {
   assert.ok(searchSettings('qr', false, false, true).hits.some((e) => e.id === 'lan-pair'));
   assert.deepEqual(searchSettings('qr', false, false, false).hits, []);
+});
+
+test('search: Show internal names is a Look setting for everyone, not a developer one', () => {
+  for (const q of ['internal names', 'class name', 'guid']) {
+    const hits = searchSettings(q, false, false, false).hits;
+    const e = hits.find((x) => x.id === 'internal-names');
+    assert.ok(e, q);
+    assert.equal(e.cat, 'look');
+    assert.ok(!e.dev && !e.plugin);
+  }
+  // Developer mode's old words find Developer tools, under Add-ons.
+  assert.ok(searchSettings('developer mode', false, false, false).hits.some((x) => x.id === 'devtools' && x.plugin === 'tools.starorg.devtools'));
 });

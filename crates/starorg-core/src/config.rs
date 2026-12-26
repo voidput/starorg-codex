@@ -441,6 +441,43 @@ pub fn set_window_prefs(cfg: &mut Config, p: WindowPrefs) {
     }
 }
 
+/// The `[plugins]` table's key in [`Config::extra`]: one sub-table per plugin id
+/// (`[plugins."tools.starorg.devtools"]`), its options as booleans (v2-plugin-host.md,
+/// "Options"). Only the app reads it.
+pub const PLUGINS: &str = "plugins";
+
+/// The saved options of plugin `id`; `None` when it has no table (nothing was ever saved).
+pub fn plugin_options(cfg: &Config, id: &str) -> Option<BTreeMap<String, bool>> {
+    let t = cfg.extra.get(PLUGINS)?.as_table()?.get(id)?.as_table()?;
+    Some(
+        t.iter()
+            .filter_map(|(k, v)| Some((k.clone(), v.as_bool()?)))
+            .collect(),
+    )
+}
+
+/// Save options of plugin `id`; its other keys and other plugins' tables stay.
+pub fn set_plugin_options(cfg: &mut Config, id: &str, values: &[(&str, bool)]) {
+    let all = cfg
+        .extra
+        .entry(PLUGINS)
+        .or_insert_with(|| toml::Value::Table(toml::Table::new()));
+    if !all.is_table() {
+        *all = toml::Value::Table(toml::Table::new());
+    }
+    let all = all.as_table_mut().expect("table");
+    let t = all
+        .entry(id)
+        .or_insert_with(|| toml::Value::Table(toml::Table::new()));
+    if !t.is_table() {
+        *t = toml::Value::Table(toml::Table::new());
+    }
+    let t = t.as_table_mut().expect("table");
+    for (k, on) in values {
+        t.insert((*k).into(), toml::Value::Boolean(*on));
+    }
+}
+
 /// The data groups of `[relay.groups]`, every one off unless set to true. Plain switches: what
 /// each group sends is decided by the app (the CLI and the MCP server never read `[relay]`).
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -1481,5 +1518,36 @@ mod tests {
         }
         assert_eq!(o.entries.len(), 200);
         assert!(o.contains("249") && !o.contains("49"));
+    }
+}
+
+#[cfg(test)]
+mod plugin_options_tests {
+    use super::*;
+
+    #[test]
+    fn plugin_options_round_trip_and_keep_other_keys() {
+        let mut cfg: Config = toml::from_str(
+            "[plugins.\"com.example.other\"]\nx = true\n[plugins.\"tools.starorg.devtools\"]\nnote = \"kept\"\n",
+        )
+        .unwrap();
+        assert_eq!(plugin_options(&cfg, "com.example.none"), None);
+        set_plugin_options(
+            &mut cfg,
+            "tools.starorg.devtools",
+            &[("model_exports", true), ("sound_exports", false)],
+        );
+        let text = toml::to_string_pretty(&cfg).unwrap();
+        let back: Config = toml::from_str(&text).unwrap();
+        let o = plugin_options(&back, "tools.starorg.devtools").unwrap();
+        assert_eq!(o.get("model_exports"), Some(&true));
+        assert_eq!(o.get("sound_exports"), Some(&false));
+        // A non-boolean key is not an option, and stays in the file.
+        assert_eq!(o.get("note"), None);
+        assert!(text.contains("note = \"kept\""));
+        assert_eq!(
+            plugin_options(&back, "com.example.other").unwrap().get("x"),
+            Some(&true)
+        );
     }
 }

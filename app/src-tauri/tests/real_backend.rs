@@ -4894,7 +4894,15 @@ fn a_1_13_profile_keeps_everything_and_nothing_new_is_on() {
         .filter(|p| p.enabled)
         .map(|p| p.id.as_str())
         .collect();
-    assert_eq!(on, ["tools.starorg.telemetry", "tools.starorg.bridge"]);
+    // Developer tools: the profile had Developer mode on, and that is its switch.
+    assert_eq!(
+        on,
+        [
+            "tools.starorg.telemetry",
+            "tools.starorg.bridge",
+            "tools.starorg.devtools"
+        ]
+    );
     assert!(!f.backend.mcp_status().unwrap().running);
     // Sharing never goes on by itself: the user is asked once.
     let relay =

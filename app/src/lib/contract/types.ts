@@ -1739,6 +1739,11 @@ export interface Appearance {
   ui_scale: number;
   /** Ship maker theme (docs/plans/specs/maker-theme.md). Missing in older saved settings = default. */
   maker_accent: MakerAccent;
+  /**
+   * Settings > Look > "Show internal names": ids, class names, file paths and raw codes beside
+   * the readable names (display only). Settings saved before 2.1 take Developer mode's value.
+   */
+  show_internal_names: boolean;
 }
 
 export interface NetworkSettings {

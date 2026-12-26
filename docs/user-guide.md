@@ -449,8 +449,8 @@ and more (**Group by** type or manufacturer). Filter by **Kind** (*Unmodified*, 
 *Patched*, *Edited*) and **Sort**; **Clear all** resets every filter. Space opens a row in place
 with the full text and **Edit text**, **Copy key** and the records that use it; Enter opens the
 key's sheet to edit its text for this channel. Edits are checked against the game's rules as you
-type and are written on the next apply. With Developer mode on, the sheet also names the file
-each layer comes from.
+type and are written on the next apply. With **Show internal names** on (Settings -> Look and
+window), the sheet also names the file each layer comes from.
 
 ## Blueprints
 
@@ -552,7 +552,7 @@ each layer comes from.
   already own has nothing to win, so its detail says **Where it comes from** instead: no best
   bet and no chance, each mission saying what is left for you there (*Nothing new for you
   here: you own all 5*), with the pool facts for reference. **Also awards** lists the mission's
-  other blueprints: click one to show it. With Developer mode on, **Find in Explorer**
+  other blueprints: click one to show it. With [Developer tools](#developer-tools) on, **Find in Explorer**
   searches the Explorer for the contract's record. A blueprint no mission awards says so;
   until a build's contracts have been read (a local read of the game data) its missions are
   *not known*. **Who owns it** lists the characters (source and since when). In All channels
@@ -706,7 +706,7 @@ The **Items | Shops** switch at the top picks the mode; the screen opens on **It
   shop pays you, **Updated** the day UEX last confirmed the row ("14 Nov"; a warning icon after
   30 days).
 - An item the game data knows carries the game's name (UEX's name below it when it differs);
-  with Developer mode on, the name opens its record in the Explorer. Personal items link once
+  with [Developer tools](#developer-tools) on, the name opens its record in the Explorer. Personal items link once
   the channel's game data has been read (any apply or preview). Ship guns, missiles and
   components come from a second dataset: while it is missing the screen says so and offers
   **Read game data** (the same job as in Enhancements; nothing is written to the game, the
@@ -968,7 +968,7 @@ typing a few letters jumps to the next row starting with them.
   drops in, grouped by kind of place (Caves, Outposts, Stations, ...); the NPCs that carry it
   are a group of their own, **NPCs (body loot)**, so searching an item answers which NPC drops
   it, and the NPCs that can spawn wearing it another, **NPCs (worn gear)** (searching `Ace
-  Interceptor` finds the flight suit the Ace pilot wears). With Developer mode on,
+  Interceptor` finds the flight suit the Ace pilot wears). With [Developer tools](#developer-tools) on,
   **Open in Explorer** opens its record. Items that share a name (seven `Standard Container`s)
   show their class name beside it, in the tree and in the drops.
 - **Group by** beside the filter picks how the drops are grouped: for an area **Where in it**
@@ -1161,7 +1161,7 @@ stays after the main menu, another program may hold 2942 to 2945 (pin a free por
 optional `GRPC_CLIENT_SERVER_ENABLED=1`, and restart the game; when the `USER.cfg` echo is
 missing too, the game has not read the line (check it in Settings, restart the game).
 
-Then the sidebar's **Cockpit** group, between Game and App (and Dev, in Developer mode), fills
+Then the sidebar's **Cockpit** group, between Game and App (and Dev, with Developer tools on), fills
 with its pages ([below](#the-cockpit-group-in-the-sidebar)): **Live telemetry** (experimental) with
 **Missions & stats** under it, **Sharing** and **Screens**. Opening Live telemetry or Missions &
 stats starts reading; leaving both stops (moving between the two keeps it running). A strip on
@@ -1209,7 +1209,7 @@ Each tab lists its own **Not active** rows. What the panels show:
   line or a build it cannot read, those stay instead); in an Arena Commander match it names
   the mode and map with this match's deaths and ships lost. On foot it also shows **Food**
   and **Drink** when the game sends them. In a ship:
-  - a header: the ship's name (its class in Developer mode), your seat and operator mode
+  - a header: the ship's name (its class with **Show internal names** on), your seat and operator mode
     (pilot, gunner, crew; guns, missiles...), the vehicle type and since when, and where you
     are from the frame's place (the system down to the station), with an **Armistice zone**
     badge and a **CrimeStat** badge from 1 up;
@@ -1275,7 +1275,7 @@ Each tab lists its own **Not active** rows. What the panels show:
     screens have the same list, and the Designer has it as **Guns by name**;
   - **Ship model**, closed by default (the app remembers whether you left it open): the ship
     you are in, in 3D, as the Explorer's Model tab draws it (geometry only), at its lightest
-    detail. It needs Developer mode and reads the model from the game files of the channel
+    detail. It needs [Developer tools](#developer-tools) and reads the model from the game files of the channel
     you stream from. Nothing loads while it is closed; closing it or changing ship frees the
     view, and stops an export it started. A model already in the asset cache at any detail
     the Explorer's Model tab offers shows at once (the lightest cached one); otherwise **Load
@@ -2772,7 +2772,7 @@ Settings > Storage and help shows how much the app keeps and where:
 | Game data cache | `~/.cache/starorg-codex/<install>/<CHANNEL>/` | one entry per channel, gzip (LIVE about 3.8 MB) |
 | WHERE TO GET datasets | `~/.cache/starorg-codex/mcp/<CHANNEL>/` | the last 2 builds per channel |
 | UEX market data | `~/.cache/starorg-codex/mcp/uex/` | 3 files, replaced on download |
-| Asset exports (Developer mode) | `~/.cache/starorg-codex/assets/` or your folder | 1 GB, least recently used first |
+| Asset exports (Developer tools) | `~/.cache/starorg-codex/assets/` or your folder | 1 GB, least recently used first |
 | Temporary extraction folders | `~/.cache/starorg-codex/work/` | removed after each read; leftovers older than an hour at the next start |
 | Live telemetry schemas (experimental) | `~/.cache/starorg-codex/telemetry/` | the last 3 game builds, a few hundred KB each |
 | Live telemetry recordings (experimental, Record sessions) | `~/.local/share/starorg-codex/telemetry/recordings/` (Windows: `%APPDATA%\StarOrg Tools\Codex\data\telemetry\recordings\`) | 20 files, 256 MB in all; not in the cache folder or its cap |
@@ -2790,7 +2790,7 @@ again (a re-read of `Data.p4k`).
 
 **Old game data caches** (WHERE TO GET datasets, `<cache>/mcp/<CHANNEL>/<build>-<id>/`) go by
 themselves when the app or the CLI next reads game data, for the channels of the install it
-reads: per channel the current build and the previous one stay (Developer mode's Diff compares
+reads: per channel the current build and the previous one stay (Developer tools' Diff compares
 them); older builds go once unused for a day; another copy of the current build (a `Data.p4k`
 from before a launcher Verify, or another install) goes once nobody used it for 7 days. The
 folders of a channel that is no longer installed (an old PTU wave, a hotfix channel) never go by
@@ -2852,10 +2852,10 @@ The game usually runs while StarOrg Codex works, so nothing it does runs at full
 
 | Work | Priority (Linux nice; Windows workers) | Threads at most | Time |
 |---|---|---|---|
-| You started it: Apply, Read game data, Developer mode, `apply` or `build` in a terminal | below normal (nice 10; `BELOW_NORMAL`) | all cores but two, at most 8 | until done |
+| You started it: Apply, Read game data, Developer tools, `apply` or `build` in a terminal | below normal (nice 10; `BELOW_NORMAL`) | all cores but two, at most 8 | until done |
 | Nobody waits for it: the launch hooks, their post-exit background job, WHERE TO GET datasets an MCP client asks for (app or `starorg-codex mcp`) | lowest (nice 19, which also puts disk reads at the lowest level; `IDLE`) | a quarter of the cores, at most 4 | hooks: their `--timeout`; the background job stops when the game starts ([linux: launch hooks](linux.md#launch-hooks)) |
 
-The extraction workers (`extract-worker`, `mcp-extract-worker`, the Developer mode workers) get
+The extraction workers (`extract-worker`, `mcp-extract-worker`, the Developer tools workers) get
 the same priority and thread cap as the job that started them; the app's own window does not
 slow down. `STARORG_THREADS=<n>` sets the thread cap for both rows (at least 1), and
 `STARORG_PRIORITY=background` makes a CLI run from a script or timer (for example
@@ -2869,7 +2869,7 @@ screens and Where to get need into the dataset cache, `<cache>/mcp/<CHANNEL>/<bu
 once per game build. Each dataset is extracted from `Data.p4k` on this computer in a short-lived
 worker, and stamped with the code that wrote it. After an app update only the datasets whose
 extraction code changed are read again; the rest stay. The cache keeps the current build and
-the previous one per channel (for Developer mode's Diff), and removes older builds and copies
+the previous one per channel (for Developer tools' Diff), and removes older builds and copies
 written by other app versions once they go unused by itself; channels no longer installed go with **Clean up old game
 data caches**. Activity says what it removed ([Storage](#storage)). When a screen says "Game
 data of LIVE needs reading again for this version", the data is cached but another version of
@@ -2900,7 +2900,8 @@ Settings has seven categories on the left, one shown at a time: **Game** (instal
 **Show older channels**, launch hooks, game data), **LAN view** (a phone or tablet), **Look and window**, **Online and
 privacy** (every download switch, StarOrg Tools, and a count of what is on), **Add-ons**
 ([Plugins](#plugins), [content packs](content-packs.md)), **Storage and
-help** (storage, diagnostics) and **Advanced** (Developer mode, the command line). The list is a
+help** (storage, diagnostics) and **Advanced** (the command line; Developer mode is now the
+[Developer tools](#developer-tools) plugin, under Add-ons). The list is a
 tree: the arrow beside a category shows its sections, and a section takes you to it on that
 category's page; the section in view is marked. Under Add-ons, **Plugins** is a branch of its own:
 each plugin is under the one it needs, with a mark for on, off or needs attention, and opens its
@@ -2908,11 +2909,17 @@ own page. Which
 categories are open is kept for the next start. With the keyboard: Up and Down move, Right
 opens a category or steps into it, Left closes it or steps back up, Home and End, Enter opens.
 **Find a setting** ("/" jumps to it) searches them all and takes you to the row. Each switch has
-one sentence; the rest sits behind **Details**. Paths, ids and developer-only settings show only
-with Developer mode on (a card says how many it hides). Changes save as you make them.
+one sentence; the rest sits behind **Details**. Paths, ids and raw codes show with **Show internal
+names** on; developer-only settings show only while [Developer tools](#developer-tools) is on (a card
+says how many it hides). Changes save as you make them.
 
 - **Look and window > Appearance:** dark (default) or light theme, accent colour, **Ship maker**
-  ([below](#ship-maker-theme)), palette, and [Interface size](#interface-size-and-narrow-windows).
+  ([below](#ship-maker-theme)), palette, [Interface size](#interface-size-and-narrow-windows),
+  **Reduce effects** and **Show internal names** (off): ids, class names, file paths and raw codes
+  beside the readable names, such as a backup's id, a patch's id, an item's class name or the
+  folder the app reads. Display only. A settings file from before 2.1 starts with it as Developer
+  mode was, since Developer mode showed them then (`show_internal_names` under `appearance` in
+  `app.json`).
 - **Window and tray:** three switches, all off by default: *Close to tray* (closing hides the
   window instead of quitting), *Minimize to tray* and *Start minimized* (the app starts without
   showing its window). While one is on, the app has an icon in the system tray: click it to
@@ -2945,12 +2952,14 @@ with Developer mode on (a card says how many it hides). Changes save as you make
 - **Launch hooks** (Linux): install, update or remove the LUG Helper hook blocks. The block
   calls the `starorg-codex` found on `PATH` by its absolute path ([linux: launch
   hooks](linux.md#launch-hooks)).
-- **Advanced > Developer mode:** adds the Dev group (below). **Memory limit** caps each
-  Developer mode and MCP worker (default 5 GB or half the RAM, minimum 1.5 GB; a worker stops
-  at 90% of it). **Asset cache:** where decoded sounds, exported models and previews go (1 GB,
-  Clear, or a folder you choose).
+- **Add-ons > Plugins > Developer tools** (off; Developer mode before 2.1): adds the Dev group
+  ([below](#developer-tools)). Its page has the **Memory limit**, which caps each Developer tools
+  and MCP worker (default 5 GB or half the RAM, minimum 1.5 GB; a worker stops at 90% of it; the
+  Local MCP server's page shows it too), the **Asset cache**: where
+  decoded sounds, exported models and previews go (1 GB, Clear, or a folder you choose), and two
+  options: **Model exports** and **Sound exports**.
 - **Storage:** what the app keeps on this PC, per area, and the cache folder's cap
-  ([below](#storage)); with Developer mode on, **Clear asset cache** (refused while an export runs).
+  ([below](#storage)); with Developer tools on, **Clear asset cache** (refused while an export runs).
 - **Add-ons > Plugins > Local MCP server** (experimental, off): read-only game data tools for
   Claude Code or Claude Desktop ([mcp](mcp.md)). Its page holds the switch and, while it runs,
   the address, token, **How to connect** and the memory limit of its workers. **Let an assistant
@@ -2972,10 +2981,16 @@ the place. **Close** puts it away for good. A new install never shows it.
 **Settings > Add-ons > Plugins** lists what runs inside the app as plugins: **Live
 telemetry**, the **Telemetry bridge**, the **Local MCP server**, **Virpil LEDs** (device
 lights, [Devices](#devices-experimental); "Not in this version" in a build without device
-support), the **Telemetry relay** ([set it up](#set-up-the-relay)) and **Joystick slots**
-([Joysticks](#joysticks-experimental)). All of them are part of the app ("Built-in"); nothing is downloaded. The switches are saved in the same place in
-`config.toml` as before (`[experimental] telemetry`, `[bridge] enabled`; the MCP server's switch is
-never saved: it is off at every start, and turning it on first notes the memory its workers use).
+support), the **Telemetry relay** ([set it up](#set-up-the-relay)), **Joystick slots**
+([Joysticks](#joysticks-experimental)), **Navigation** and **Developer tools**
+([below](#developer-tools)). All of them are part of the app ("Built-in"); nothing is downloaded. The switches are saved in the same place as
+before (`config.toml`: `[experimental] telemetry`, `[bridge] enabled`; `app.json`: Developer
+mode; the MCP server's switch is never saved: it is off at every start). Turning on the MCP
+server or Developer tools first notes the memory their workers use.
+
+**Options.** A plugin can have a few switches of its own under its main one, shown as
+**Options** on its page while it is on, such as Developer tools' **Model exports**. They are
+kept in `config.toml` under `[plugins."<plugin id>"]` and never start or stop the plugin.
 
 A plugin that is **off** is its switch and one line. Everything else of it is gone from the app, or
 is one line such as "Telemetry bridge is off." with a link to that switch. Turn it **on** and its
@@ -3040,12 +3055,22 @@ The window can be as small as 520 x 480, for a portrait monitor or a column besi
 - **Live telemetry on a very wide page** (1500 px of content and up, at the current size): the
   flight and pilot columns get more room, the four ship gauges sit in one row, and Actions takes
   the wider half of its row.
-- Some Developer mode screens (Datasets, Diff, Explorer, Files) are side-by-side panes made for
+- Some Developer tools screens (Datasets, Diff, Explorer, Files) are side-by-side panes made for
   a wide window; give them a wider window or a smaller interface size.
 
-## Developer mode
+## Developer tools
 
-For players who want to look things up in the game data. Read only on the game.
+For players who want to look things up in the game data. Read only on the game. A built-in
+plugin, off by default: **Settings -> Add-ons -> Plugins -> Developer tools** (Developer mode
+before 2.1; the switch is the same and stays as you had it). Turning it on first shows the memory
+its workers can use. While it is off, Explorer, Datasets, Diff and Files are gone from the
+sidebar, and so are the developer-only settings.
+
+Two options on its page, off by default: **Model exports** (Export model… in the Explorer, Export
+.glb in the Model tab) and **Sound exports** (Export sounds… in the Explorer's Sounds and audio
+trigger panels). Their buttons show only while the option is on; playing sounds and viewing
+models need neither. Turning on Model exports shows the memory an export can use. If you had
+Developer mode on before 2.1, both start on.
 
 - **Explorer:** the item finder (sections such as Ships & vehicles, Ship weapons, Armor & clothing;
   search with prefixes like `type:cooler maker:alpha`, typo-tolerant; quick filters such as
@@ -3189,7 +3214,7 @@ command lists its options; `--json` gives one JSON object for scripts.
 | In-game text unchanged | The game reads the file only at start: restart it. `USER.cfg` must have `g_language = english` |
 | No `[Owned]` markers, or a character twice | Blueprints > Character for [Owned] tags and Fix owned blueprints; then apply |
 | Update check says it can't see releases | [updates](updates.md) |
-| Developer mode or MCP refuses a dataset (memory) | Settings > Advanced > Memory limit ([mcp: memory limit](mcp.md#memory-limit)) |
+| Developer tools or MCP refuses a dataset (memory) | Settings > Add-ons > Plugins > Developer tools > Memory limit ([mcp: memory limit](mcp.md#memory-limit)) |
 | Alert sounds stop now and then, or the first one after start is silent | Sound starts again on its own when a window gets focus, is shown again, or the headset changes; a click or key in the app also starts it. With the display window playing, the main window takes over while the display's sound has not started. Still silent: check Mute, Critical alerts only and the volumes, then Test a rule |
 
 Still stuck: the [Discord server](https://discord.gg/GCkYhbFYNq) or an
