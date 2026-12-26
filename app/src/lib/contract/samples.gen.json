@@ -28298,6 +28298,11 @@
       {
         "lat": 42.53,
         "light": true,
+        "loc": [
+          554891.0,
+          491172.0,
+          679676.0
+        ],
         "local_hours": 7.26,
         "lon": 41.51,
         "name": "Unified Autonomous Region",
@@ -28309,6 +28314,11 @@
       {
         "lat": -47.69,
         "light": true,
+        "loc": [
+          2889.0,
+          673102.0,
+          -739546.0
+        ],
         "local_hours": 10.48,
         "lon": 89.75,
         "name": "Fenwick Territories",
@@ -28320,6 +28330,11 @@
       {
         "lat": 29.09,
         "light": true,
+        "loc": [
+          -861870.0,
+          164967.0,
+          488168.0
+        ],
         "local_hours": 15.77,
         "lon": 169.16,
         "name": "Western Expanse",
@@ -28331,6 +28346,11 @@
       {
         "lat": -43.04,
         "light": true,
+        "loc": [
+          -687369.0,
+          -255079.0,
+          -684684.0
+        ],
         "local_hours": 17.85,
         "lon": -159.64,
         "name": "Keern Region",
@@ -28342,6 +28362,11 @@
       {
         "lat": 40.28,
         "light": false,
+        "loc": [
+          762712.0,
+          -20855.0,
+          646517.0
+        ],
         "local_hours": 4.39,
         "lon": -1.57,
         "name": "Eastern Expanse",
@@ -28353,6 +28378,11 @@
       {
         "lat": 47.36,
         "light": false,
+        "loc": [
+          -135056.0,
+          -663787.0,
+          735625.0
+        ],
         "local_hours": 21.73,
         "lon": -101.5,
         "name": "Holcomb Territories",
@@ -28364,6 +28394,11 @@
       {
         "lat": -51.48,
         "light": false,
+        "loc": [
+          -217984.0,
+          -586407.0,
+          -785969.0
+        ],
         "local_hours": 21.14,
         "lon": -110.39,
         "name": "Northern Reach",
@@ -28375,6 +28410,11 @@
       {
         "lat": -6.26,
         "light": false,
+        "loc": [
+          -692618.0,
+          -717855.0,
+          -109361.0
+        ],
         "local_hours": 19.56,
         "lon": -133.97,
         "name": "Planters Claim",
@@ -28668,6 +28708,11 @@
       {
         "lat": 44.35,
         "light": true,
+        "loc": [
+          534741.0,
+          479406.0,
+          702071.0
+        ],
         "local_hours": 7.29,
         "lon": 41.88,
         "name": "Barraclough's Main Site",
@@ -28679,6 +28724,11 @@
       {
         "lat": 46.7,
         "light": true,
+        "loc": [
+          393605.0,
+          564908.0,
+          730691.0
+        ],
         "local_hours": 8.17,
         "lon": 55.13,
         "name": "Covalex Center R1YW67",
@@ -28690,6 +28740,11 @@
       {
         "lat": -53.5,
         "light": true,
+        "loc": [
+          129009.0,
+          580718.0,
+          -803821.0
+        ],
         "local_hours": 9.66,
         "lon": 77.47,
         "name": "Shubin Center FTK-723",
@@ -28701,6 +28756,11 @@
       {
         "lat": -47.88,
         "light": true,
+        "loc": [
+          65542.0,
+          667718.0,
+          -741928.0
+        ],
         "local_hours": 10.12,
         "lon": 84.39,
         "name": "Devera's Square",
@@ -28712,6 +28772,11 @@
       {
         "lat": -45.76,
         "light": true,
+        "loc": [
+          -41670.0,
+          696421.0,
+          -716518.0
+        ],
         "local_hours": 10.72,
         "lon": 93.42,
         "name": "Covalex Complex L2EO13",
@@ -28723,6 +28788,11 @@
       {
         "lat": -40.9,
         "light": true,
+        "loc": [
+          -135085.0,
+          743746.0,
+          -654695.0
+        ],
         "local_hours": 11.18,
         "lon": 100.29,
         "name": "Drury's Capital",
@@ -28734,6 +28804,11 @@
       {
         "lat": 33.88,
         "light": true,
+        "loc": [
+          -788812.0,
+          267705.0,
+          559315.0
+        ],
         "local_hours": 15.25,
         "lon": 161.25,
         "name": "Shubin Complex FOE-759",
@@ -28745,6 +28820,11 @@
       {
         "lat": 20.14,
         "light": true,
+        "loc": [
+          -912605.0,
+          237013.0,
+          345885.0
+        ],
         "local_hours": 15.53,
         "lon": 165.44,
         "name": "Shubin Operations SIO-397",
@@ -28756,6 +28836,11 @@
       {
         "lat": 25.99,
         "light": true,
+        "loc": [
+          -882519.0,
+          193373.0,
+          440379.0
+        ],
         "local_hours": 15.67,
         "lon": 167.64,
         "name": "Shubin Hub EBN-082",
@@ -28767,6 +28852,11 @@
       {
         "lat": -36.28,
         "light": true,
+        "loc": [
+          -790276.0,
+          -169099.0,
+          -593323.0
+        ],
         "local_hours": 17.3,
         "lon": -167.92,
         "name": "Shubin Hub MGB-229",
@@ -28778,6 +28868,11 @@
       {
         "lat": -42.97,
         "light": true,
+        "loc": [
+          -693671.0,
+          -239756.0,
+          -683592.0
+        ],
         "local_hours": 17.77,
         "lon": -160.93,
         "name": "Covalex Hub G7DD04",
@@ -28789,6 +28884,11 @@
       {
         "lat": 37.51,
         "light": false,
+        "loc": [
+          789389.0,
+          81708.0,
+          609165.0
+        ],
         "local_hours": 4.89,
         "lon": 5.91,
         "name": "Baltz's Main Site",
@@ -28800,6 +28900,11 @@
       {
         "lat": 32.39,
         "light": false,
+        "loc": [
+          842935.0,
+          -55411.0,
+          535794.0
+        ],
         "local_hours": 4.25,
         "lon": -3.76,
         "name": "Rayari Embleton Hub",
@@ -28811,6 +28916,11 @@
       {
         "lat": 41.45,
         "light": false,
+        "loc": [
+          736003.0,
+          -141745.0,
+          662040.0
+        ],
         "local_hours": 3.77,
         "lon": -10.9,
         "name": "Covalex Main Site J6IT41",
@@ -28822,6 +28932,11 @@
       {
         "lat": 47.44,
         "light": false,
+        "loc": [
+          -135427.0,
+          -662717.0,
+          736533.0
+        ],
         "local_hours": 21.73,
         "lon": -101.55,
         "name": "Martucci's Main Site",
@@ -28833,6 +28948,11 @@
       {
         "lat": 53.95,
         "light": false,
+        "loc": [
+          -211303.0,
+          -549283.0,
+          808532.0
+        ],
         "local_hours": 21.09,
         "lon": -111.04,
         "name": "Nam's Hub",
@@ -28844,6 +28964,11 @@
       {
         "lat": -48.98,
         "light": false,
+        "loc": [
+          -252805.0,
+          -609429.0,
+          -758367.0
+        ],
         "local_hours": 20.99,
         "lon": -112.53,
         "name": "Covalex Central N0UY29",
@@ -28855,6 +28980,11 @@
       {
         "lat": -50.36,
         "light": false,
+        "loc": [
+          -281832.0,
+          -575708.0,
+          -773618.0
+        ],
         "local_hours": 20.76,
         "lon": -116.08,
         "name": "Covalex Hub T4UC27",
@@ -28866,6 +28996,11 @@
       {
         "lat": -45.24,
         "light": false,
+        "loc": [
+          -372682.0,
+          -602023.0,
+          -714044.0
+        ],
         "local_hours": 20.38,
         "lon": -121.76,
         "name": "Covalex Main Site I2EE57",
@@ -28877,6 +29012,11 @@
       {
         "lat": -1.48,
         "light": false,
+        "loc": [
+          -566752.0,
+          -826136.0,
+          -25897.0
+        ],
         "local_hours": 20.2,
         "lon": -124.45,
         "name": "Burchard's Main Site",
@@ -28888,6 +29028,11 @@
       {
         "lat": -8.34,
         "light": false,
+        "loc": [
+          -658504.0,
+          -741682.0,
+          -145375.0
+        ],
         "local_hours": 19.72,
         "lon": -131.6,
         "name": "Spooner's Operations",
@@ -28899,6 +29044,11 @@
       {
         "lat": -6.41,
         "light": false,
+        "loc": [
+          -683255.0,
+          -724797.0,
+          -111827.0
+        ],
         "local_hours": 19.61,
         "lon": -133.31,
         "name": "Covalex Complex U3QN17",
@@ -28910,6 +29060,11 @@
       {
         "lat": 1.43,
         "light": false,
+        "loc": [
+          -700365.0,
+          -716172.0,
+          25079.0
+        ],
         "local_hours": 19.54,
         "lon": -134.36,
         "name": "Dohm's Complex",
@@ -28921,6 +29076,11 @@
       {
         "lat": -41.5,
         "light": false,
+        "loc": [
+          -644544.0,
+          -386859.0,
+          -665093.0
+        ],
         "local_hours": 18.56,
         "lon": -149.03,
         "name": "Rayari Fakier Complex",
@@ -28932,6 +29092,11 @@
       {
         "lat": -49.36,
         "light": false,
+        "loc": [
+          -580206.0,
+          -299537.0,
+          -760800.0
+        ],
         "local_hours": 18.32,
         "lon": -152.69,
         "name": "Covalex Center W9IG05",
@@ -28943,6 +29108,85 @@
     ],
     "total": 25,
     "what": "guildhall"
+  },
+  "nav_live": {
+    "at_ms": 1794687000000,
+    "clipboard": "off",
+    "corrections": [],
+    "dest": {
+      "body": "Nyx1",
+      "loc": [
+        -692618.0,
+        -717855.0,
+        -109361.0
+      ],
+      "name": "Planters Claim"
+    },
+    "dest_body_name": "Nyx I",
+    "heading": null,
+    "lost": null,
+    "near": [
+      {
+        "bearing": 336.58,
+        "distance": 1452.0,
+        "name": "Martucci's Main Site",
+        "sort": "Guild hall"
+      },
+      {
+        "bearing": 54.12,
+        "distance": 1482.0,
+        "name": "Meteorite site",
+        "sort": "Meteorite site"
+      },
+      {
+        "bearing": 340.66,
+        "distance": 2689.0,
+        "name": "Meteorite site",
+        "sort": "Meteorite site"
+      },
+      {
+        "bearing": 326.29,
+        "distance": 2742.0,
+        "name": "Meteorite site",
+        "sort": "Meteorite site"
+      },
+      {
+        "bearing": 148.19,
+        "distance": 4112.0,
+        "name": "Hadi's Estate",
+        "sort": "Habitation"
+      },
+      {
+        "bearing": 12.85,
+        "distance": 4658.0,
+        "name": "Skeever's Lab",
+        "sort": "Research site"
+      }
+    ],
+    "nowhere": false,
+    "speed": null,
+    "step": "fly",
+    "way": {
+      "bearing": 217.69,
+      "climb": 1493.0,
+      "distance": 1061121.0,
+      "eta": null,
+      "turn": null
+    },
+    "you": {
+      "alt": 1999.0,
+      "body": "Nyx1",
+      "body_name": "Nyx I",
+      "fix_ms": 1794687000000,
+      "lat": 47.36,
+      "loc": [
+        -135326.11234513315,
+        -665114.5756959631,
+        737096.2518794299
+      ],
+      "lon": -101.5,
+      "quality": "fix"
+    }
   },
   "nav_read": {
     "alt": 3491.5661180217285,
@@ -28959,6 +29203,11 @@
     "row": {
       "lat": -6.26,
       "light": false,
+      "loc": [
+        -692618.0,
+        -717855.0,
+        -109361.0
+      ],
       "local_hours": 19.56,
       "lon": -133.97,
       "name": "Planters Claim",
@@ -28983,6 +29232,11 @@
     "row": {
       "lat": 47.36,
       "light": false,
+      "loc": [
+        -135326.11234513315,
+        -665114.5756959631,
+        737096.2518794299
+      ],
       "local_hours": 21.73,
       "lon": -101.5,
       "name": "You",
@@ -33017,19 +33271,43 @@
       },
       {
         "activity": null,
-        "description": "Shows where it is day or night, how long the light lasts, and the places of Nyx I and other bodies.",
+        "description": "Guides you to a place on a planet or moon from the position you read in game. Shows where it is day or night.",
         "enabled": false,
         "experimental": true,
         "grants": [],
         "held_by": [],
         "id": "tools.starorg.nav",
         "kinds": [
-          "sink"
+          "provider"
         ],
         "name": "Navigation",
         "note": null,
-        "optional": [],
-        "options": [],
+        "optional": [
+          {
+            "id": "tools.starorg.telemetry",
+            "name": "Live telemetry"
+          }
+        ],
+        "options": [
+          {
+            "help": "When you type /showlocation, the game copies your position. With this on, Navigation reads it by itself while the game runs. Any other text is dropped at once: not kept, logged or sent.",
+            "key": "clipboard",
+            "label": "Read /showlocation from the clipboard",
+            "on": false
+          },
+          {
+            "help": "The same for phones and tablets you paired with the LAN view, on the screens you share with them.",
+            "key": "devices",
+            "label": "Show my position on paired devices",
+            "on": false
+          },
+          {
+            "help": "Lets cockpit screens and the display window show the way to your destination. Who sees the screen can tell where you are. Stream overlays never get it.",
+            "key": "screens",
+            "label": "Show my position on this PC's cockpit",
+            "on": false
+          }
+        ],
         "requires": [],
         "session_only": false,
         "setup": null,
@@ -33038,7 +33316,7 @@
         },
         "tier": "Built-in",
         "used_by": [],
-        "version": "1.0.0"
+        "version": "1.1.0"
       },
       {
         "activity": null,
@@ -33521,19 +33799,43 @@
         },
         {
           "activity": null,
-          "description": "Shows where it is day or night, how long the light lasts, and the places of Nyx I and other bodies.",
+          "description": "Guides you to a place on a planet or moon from the position you read in game. Shows where it is day or night.",
           "enabled": false,
           "experimental": true,
           "grants": [],
           "held_by": [],
           "id": "tools.starorg.nav",
           "kinds": [
-            "sink"
+            "provider"
           ],
           "name": "Navigation",
           "note": null,
-          "optional": [],
-          "options": [],
+          "optional": [
+            {
+              "id": "tools.starorg.telemetry",
+              "name": "Live telemetry"
+            }
+          ],
+          "options": [
+            {
+              "help": "When you type /showlocation, the game copies your position. With this on, Navigation reads it by itself while the game runs. Any other text is dropped at once: not kept, logged or sent.",
+              "key": "clipboard",
+              "label": "Read /showlocation from the clipboard",
+              "on": false
+            },
+            {
+              "help": "The same for phones and tablets you paired with the LAN view, on the screens you share with them.",
+              "key": "devices",
+              "label": "Show my position on paired devices",
+              "on": false
+            },
+            {
+              "help": "Lets cockpit screens and the display window show the way to your destination. Who sees the screen can tell where you are. Stream overlays never get it.",
+              "key": "screens",
+              "label": "Show my position on this PC's cockpit",
+              "on": false
+            }
+          ],
           "requires": [],
           "session_only": false,
           "setup": null,
@@ -33542,7 +33844,7 @@
           },
           "tier": "Built-in",
           "used_by": [],
-          "version": "1.0.0"
+          "version": "1.1.0"
         },
         {
           "activity": null,
@@ -34011,19 +34313,43 @@
         },
         {
           "activity": null,
-          "description": "Shows where it is day or night, how long the light lasts, and the places of Nyx I and other bodies.",
+          "description": "Guides you to a place on a planet or moon from the position you read in game. Shows where it is day or night.",
           "enabled": false,
           "experimental": true,
           "grants": [],
           "held_by": [],
           "id": "tools.starorg.nav",
           "kinds": [
-            "sink"
+            "provider"
           ],
           "name": "Navigation",
           "note": null,
-          "optional": [],
-          "options": [],
+          "optional": [
+            {
+              "id": "tools.starorg.telemetry",
+              "name": "Live telemetry"
+            }
+          ],
+          "options": [
+            {
+              "help": "When you type /showlocation, the game copies your position. With this on, Navigation reads it by itself while the game runs. Any other text is dropped at once: not kept, logged or sent.",
+              "key": "clipboard",
+              "label": "Read /showlocation from the clipboard",
+              "on": false
+            },
+            {
+              "help": "The same for phones and tablets you paired with the LAN view, on the screens you share with them.",
+              "key": "devices",
+              "label": "Show my position on paired devices",
+              "on": false
+            },
+            {
+              "help": "Lets cockpit screens and the display window show the way to your destination. Who sees the screen can tell where you are. Stream overlays never get it.",
+              "key": "screens",
+              "label": "Show my position on this PC's cockpit",
+              "on": false
+            }
+          ],
           "requires": [],
           "session_only": false,
           "setup": null,
@@ -34032,7 +34358,7 @@
           },
           "tier": "Built-in",
           "used_by": [],
-          "version": "1.0.0"
+          "version": "1.1.0"
         },
         {
           "activity": null,
@@ -34506,19 +34832,43 @@
         },
         {
           "activity": null,
-          "description": "Shows where it is day or night, how long the light lasts, and the places of Nyx I and other bodies.",
+          "description": "Guides you to a place on a planet or moon from the position you read in game. Shows where it is day or night.",
           "enabled": false,
           "experimental": true,
           "grants": [],
           "held_by": [],
           "id": "tools.starorg.nav",
           "kinds": [
-            "sink"
+            "provider"
           ],
           "name": "Navigation",
           "note": null,
-          "optional": [],
-          "options": [],
+          "optional": [
+            {
+              "id": "tools.starorg.telemetry",
+              "name": "Live telemetry"
+            }
+          ],
+          "options": [
+            {
+              "help": "When you type /showlocation, the game copies your position. With this on, Navigation reads it by itself while the game runs. Any other text is dropped at once: not kept, logged or sent.",
+              "key": "clipboard",
+              "label": "Read /showlocation from the clipboard",
+              "on": false
+            },
+            {
+              "help": "The same for phones and tablets you paired with the LAN view, on the screens you share with them.",
+              "key": "devices",
+              "label": "Show my position on paired devices",
+              "on": false
+            },
+            {
+              "help": "Lets cockpit screens and the display window show the way to your destination. Who sees the screen can tell where you are. Stream overlays never get it.",
+              "key": "screens",
+              "label": "Show my position on this PC's cockpit",
+              "on": false
+            }
+          ],
           "requires": [],
           "session_only": false,
           "setup": null,
@@ -34527,7 +34877,7 @@
           },
           "tier": "Built-in",
           "used_by": [],
-          "version": "1.0.0"
+          "version": "1.1.0"
         },
         {
           "activity": null,
@@ -34996,19 +35346,43 @@
         },
         {
           "activity": null,
-          "description": "Shows where it is day or night, how long the light lasts, and the places of Nyx I and other bodies.",
+          "description": "Guides you to a place on a planet or moon from the position you read in game. Shows where it is day or night.",
           "enabled": false,
           "experimental": true,
           "grants": [],
           "held_by": [],
           "id": "tools.starorg.nav",
           "kinds": [
-            "sink"
+            "provider"
           ],
           "name": "Navigation",
           "note": null,
-          "optional": [],
-          "options": [],
+          "optional": [
+            {
+              "id": "tools.starorg.telemetry",
+              "name": "Live telemetry"
+            }
+          ],
+          "options": [
+            {
+              "help": "When you type /showlocation, the game copies your position. With this on, Navigation reads it by itself while the game runs. Any other text is dropped at once: not kept, logged or sent.",
+              "key": "clipboard",
+              "label": "Read /showlocation from the clipboard",
+              "on": false
+            },
+            {
+              "help": "The same for phones and tablets you paired with the LAN view, on the screens you share with them.",
+              "key": "devices",
+              "label": "Show my position on paired devices",
+              "on": false
+            },
+            {
+              "help": "Lets cockpit screens and the display window show the way to your destination. Who sees the screen can tell where you are. Stream overlays never get it.",
+              "key": "screens",
+              "label": "Show my position on this PC's cockpit",
+              "on": false
+            }
+          ],
           "requires": [],
           "session_only": false,
           "setup": null,
@@ -35017,7 +35391,7 @@
           },
           "tier": "Built-in",
           "used_by": [],
-          "version": "1.0.0"
+          "version": "1.1.0"
         },
         {
           "activity": null,
@@ -35504,19 +35878,43 @@
       },
       {
         "activity": null,
-        "description": "Shows where it is day or night, how long the light lasts, and the places of Nyx I and other bodies.",
+        "description": "Guides you to a place on a planet or moon from the position you read in game. Shows where it is day or night.",
         "enabled": false,
         "experimental": true,
         "grants": [],
         "held_by": [],
         "id": "tools.starorg.nav",
         "kinds": [
-          "sink"
+          "provider"
         ],
         "name": "Navigation",
         "note": null,
-        "optional": [],
-        "options": [],
+        "optional": [
+          {
+            "id": "tools.starorg.telemetry",
+            "name": "Live telemetry"
+          }
+        ],
+        "options": [
+          {
+            "help": "When you type /showlocation, the game copies your position. With this on, Navigation reads it by itself while the game runs. Any other text is dropped at once: not kept, logged or sent.",
+            "key": "clipboard",
+            "label": "Read /showlocation from the clipboard",
+            "on": false
+          },
+          {
+            "help": "The same for phones and tablets you paired with the LAN view, on the screens you share with them.",
+            "key": "devices",
+            "label": "Show my position on paired devices",
+            "on": false
+          },
+          {
+            "help": "Lets cockpit screens and the display window show the way to your destination. Who sees the screen can tell where you are. Stream overlays never get it.",
+            "key": "screens",
+            "label": "Show my position on this PC's cockpit",
+            "on": false
+          }
+        ],
         "requires": [],
         "session_only": false,
         "setup": null,
@@ -35525,7 +35923,7 @@
         },
         "tier": "Built-in",
         "used_by": [],
-        "version": "1.0.0"
+        "version": "1.1.0"
       },
       {
         "activity": null,
@@ -36188,19 +36586,43 @@
       },
       {
         "activity": null,
-        "description": "Shows where it is day or night, how long the light lasts, and the places of Nyx I and other bodies.",
+        "description": "Guides you to a place on a planet or moon from the position you read in game. Shows where it is day or night.",
         "enabled": false,
         "experimental": true,
         "grants": [],
         "held_by": [],
         "id": "tools.starorg.nav",
         "kinds": [
-          "sink"
+          "provider"
         ],
         "name": "Navigation",
         "note": null,
-        "optional": [],
-        "options": [],
+        "optional": [
+          {
+            "id": "tools.starorg.telemetry",
+            "name": "Live telemetry"
+          }
+        ],
+        "options": [
+          {
+            "help": "When you type /showlocation, the game copies your position. With this on, Navigation reads it by itself while the game runs. Any other text is dropped at once: not kept, logged or sent.",
+            "key": "clipboard",
+            "label": "Read /showlocation from the clipboard",
+            "on": false
+          },
+          {
+            "help": "The same for phones and tablets you paired with the LAN view, on the screens you share with them.",
+            "key": "devices",
+            "label": "Show my position on paired devices",
+            "on": false
+          },
+          {
+            "help": "Lets cockpit screens and the display window show the way to your destination. Who sees the screen can tell where you are. Stream overlays never get it.",
+            "key": "screens",
+            "label": "Show my position on this PC's cockpit",
+            "on": false
+          }
+        ],
         "requires": [],
         "session_only": false,
         "setup": null,
@@ -36209,7 +36631,7 @@
         },
         "tier": "Built-in",
         "used_by": [],
-        "version": "1.0.0"
+        "version": "1.1.0"
       },
       {
         "activity": null,
@@ -36672,19 +37094,43 @@
       },
       {
         "activity": null,
-        "description": "Shows where it is day or night, how long the light lasts, and the places of Nyx I and other bodies.",
+        "description": "Guides you to a place on a planet or moon from the position you read in game. Shows where it is day or night.",
         "enabled": false,
         "experimental": true,
         "grants": [],
         "held_by": [],
         "id": "tools.starorg.nav",
         "kinds": [
-          "sink"
+          "provider"
         ],
         "name": "Navigation",
         "note": null,
-        "optional": [],
-        "options": [],
+        "optional": [
+          {
+            "id": "tools.starorg.telemetry",
+            "name": "Live telemetry"
+          }
+        ],
+        "options": [
+          {
+            "help": "When you type /showlocation, the game copies your position. With this on, Navigation reads it by itself while the game runs. Any other text is dropped at once: not kept, logged or sent.",
+            "key": "clipboard",
+            "label": "Read /showlocation from the clipboard",
+            "on": false
+          },
+          {
+            "help": "The same for phones and tablets you paired with the LAN view, on the screens you share with them.",
+            "key": "devices",
+            "label": "Show my position on paired devices",
+            "on": false
+          },
+          {
+            "help": "Lets cockpit screens and the display window show the way to your destination. Who sees the screen can tell where you are. Stream overlays never get it.",
+            "key": "screens",
+            "label": "Show my position on this PC's cockpit",
+            "on": false
+          }
+        ],
         "requires": [],
         "session_only": false,
         "setup": null,
@@ -36693,7 +37139,7 @@
         },
         "tier": "Built-in",
         "used_by": [],
-        "version": "1.0.0"
+        "version": "1.1.0"
       },
       {
         "activity": null,
@@ -50978,9 +51424,381 @@
         ],
         "unit": null,
         "verified": true
+      },
+      {
+        "bindable": false,
+        "class": "identity",
+        "family": "nav",
+        "id": "nav.quality",
+        "kind": "state",
+        "needs_ship": false,
+        "severity": null,
+        "states": [
+          "none",
+          "fix",
+          "estimate",
+          "poor"
+        ],
+        "unit": null,
+        "verified": false
+      },
+      {
+        "bindable": false,
+        "class": "identity",
+        "family": "nav",
+        "id": "nav.step",
+        "kind": "state",
+        "needs_ship": false,
+        "severity": null,
+        "states": [
+          "pick",
+          "locate",
+          "travel",
+          "fly",
+          "again",
+          "arrived"
+        ],
+        "unit": null,
+        "verified": false
+      },
+      {
+        "bindable": false,
+        "class": "identity",
+        "family": "nav",
+        "id": "nav.dest",
+        "kind": "text",
+        "needs_ship": false,
+        "severity": null,
+        "states": [],
+        "unit": null,
+        "verified": false
+      },
+      {
+        "bindable": false,
+        "class": "identity",
+        "family": "nav",
+        "id": "nav.dest.body",
+        "kind": "text",
+        "needs_ship": false,
+        "severity": null,
+        "states": [],
+        "unit": null,
+        "verified": false
+      },
+      {
+        "bindable": false,
+        "class": "identity",
+        "family": "nav",
+        "id": "nav.distance",
+        "kind": "number",
+        "needs_ship": false,
+        "severity": null,
+        "states": [],
+        "unit": "m",
+        "verified": false
+      },
+      {
+        "bindable": false,
+        "class": "identity",
+        "family": "nav",
+        "id": "nav.bearing",
+        "kind": "number",
+        "needs_ship": false,
+        "severity": null,
+        "states": [],
+        "unit": "deg",
+        "verified": false
+      },
+      {
+        "bindable": false,
+        "class": "identity",
+        "family": "nav",
+        "id": "nav.turn",
+        "kind": "number",
+        "needs_ship": false,
+        "severity": null,
+        "states": [],
+        "unit": "deg",
+        "verified": false
+      },
+      {
+        "bindable": false,
+        "class": "identity",
+        "family": "nav",
+        "id": "nav.eta",
+        "kind": "number",
+        "needs_ship": false,
+        "severity": null,
+        "states": [],
+        "unit": "s",
+        "verified": false
+      },
+      {
+        "bindable": false,
+        "class": "identity",
+        "family": "nav",
+        "id": "nav.altitude_diff",
+        "kind": "number",
+        "needs_ship": false,
+        "severity": null,
+        "states": [],
+        "unit": "m",
+        "verified": false
+      },
+      {
+        "bindable": false,
+        "class": "identity",
+        "family": "nav",
+        "id": "nav.fix_age",
+        "kind": "number",
+        "needs_ship": false,
+        "severity": null,
+        "states": [],
+        "unit": "s",
+        "verified": false
+      },
+      {
+        "bindable": false,
+        "class": "identity",
+        "family": "nav",
+        "id": "nav.heading",
+        "kind": "number",
+        "needs_ship": false,
+        "severity": null,
+        "states": [],
+        "unit": "deg",
+        "verified": false
+      },
+      {
+        "bindable": false,
+        "class": "identity",
+        "family": "nav",
+        "id": "nav.speed",
+        "kind": "number",
+        "needs_ship": false,
+        "severity": null,
+        "states": [],
+        "unit": "m/s",
+        "verified": false
+      },
+      {
+        "bindable": false,
+        "class": "identity",
+        "family": "nav",
+        "id": "nav.near1.name",
+        "kind": "text",
+        "needs_ship": false,
+        "severity": null,
+        "states": [],
+        "unit": null,
+        "verified": false
+      },
+      {
+        "bindable": false,
+        "class": "identity",
+        "family": "nav",
+        "id": "nav.near1.distance",
+        "kind": "number",
+        "needs_ship": false,
+        "severity": null,
+        "states": [],
+        "unit": "m",
+        "verified": false
+      },
+      {
+        "bindable": false,
+        "class": "identity",
+        "family": "nav",
+        "id": "nav.near1.bearing",
+        "kind": "number",
+        "needs_ship": false,
+        "severity": null,
+        "states": [],
+        "unit": "deg",
+        "verified": false
+      },
+      {
+        "bindable": false,
+        "class": "identity",
+        "family": "nav",
+        "id": "nav.near2.name",
+        "kind": "text",
+        "needs_ship": false,
+        "severity": null,
+        "states": [],
+        "unit": null,
+        "verified": false
+      },
+      {
+        "bindable": false,
+        "class": "identity",
+        "family": "nav",
+        "id": "nav.near2.distance",
+        "kind": "number",
+        "needs_ship": false,
+        "severity": null,
+        "states": [],
+        "unit": "m",
+        "verified": false
+      },
+      {
+        "bindable": false,
+        "class": "identity",
+        "family": "nav",
+        "id": "nav.near2.bearing",
+        "kind": "number",
+        "needs_ship": false,
+        "severity": null,
+        "states": [],
+        "unit": "deg",
+        "verified": false
+      },
+      {
+        "bindable": false,
+        "class": "identity",
+        "family": "nav",
+        "id": "nav.near3.name",
+        "kind": "text",
+        "needs_ship": false,
+        "severity": null,
+        "states": [],
+        "unit": null,
+        "verified": false
+      },
+      {
+        "bindable": false,
+        "class": "identity",
+        "family": "nav",
+        "id": "nav.near3.distance",
+        "kind": "number",
+        "needs_ship": false,
+        "severity": null,
+        "states": [],
+        "unit": "m",
+        "verified": false
+      },
+      {
+        "bindable": false,
+        "class": "identity",
+        "family": "nav",
+        "id": "nav.near3.bearing",
+        "kind": "number",
+        "needs_ship": false,
+        "severity": null,
+        "states": [],
+        "unit": "deg",
+        "verified": false
+      },
+      {
+        "bindable": false,
+        "class": "identity",
+        "family": "nav",
+        "id": "nav.near4.name",
+        "kind": "text",
+        "needs_ship": false,
+        "severity": null,
+        "states": [],
+        "unit": null,
+        "verified": false
+      },
+      {
+        "bindable": false,
+        "class": "identity",
+        "family": "nav",
+        "id": "nav.near4.distance",
+        "kind": "number",
+        "needs_ship": false,
+        "severity": null,
+        "states": [],
+        "unit": "m",
+        "verified": false
+      },
+      {
+        "bindable": false,
+        "class": "identity",
+        "family": "nav",
+        "id": "nav.near4.bearing",
+        "kind": "number",
+        "needs_ship": false,
+        "severity": null,
+        "states": [],
+        "unit": "deg",
+        "verified": false
+      },
+      {
+        "bindable": false,
+        "class": "identity",
+        "family": "nav",
+        "id": "nav.near5.name",
+        "kind": "text",
+        "needs_ship": false,
+        "severity": null,
+        "states": [],
+        "unit": null,
+        "verified": false
+      },
+      {
+        "bindable": false,
+        "class": "identity",
+        "family": "nav",
+        "id": "nav.near5.distance",
+        "kind": "number",
+        "needs_ship": false,
+        "severity": null,
+        "states": [],
+        "unit": "m",
+        "verified": false
+      },
+      {
+        "bindable": false,
+        "class": "identity",
+        "family": "nav",
+        "id": "nav.near5.bearing",
+        "kind": "number",
+        "needs_ship": false,
+        "severity": null,
+        "states": [],
+        "unit": "deg",
+        "verified": false
+      },
+      {
+        "bindable": false,
+        "class": "identity",
+        "family": "nav",
+        "id": "nav.near6.name",
+        "kind": "text",
+        "needs_ship": false,
+        "severity": null,
+        "states": [],
+        "unit": null,
+        "verified": false
+      },
+      {
+        "bindable": false,
+        "class": "identity",
+        "family": "nav",
+        "id": "nav.near6.distance",
+        "kind": "number",
+        "needs_ship": false,
+        "severity": null,
+        "states": [],
+        "unit": "m",
+        "verified": false
+      },
+      {
+        "bindable": false,
+        "class": "identity",
+        "family": "nav",
+        "id": "nav.near6.bearing",
+        "kind": "number",
+        "needs_ship": false,
+        "severity": null,
+        "states": [],
+        "unit": "deg",
+        "verified": false
       }
     ],
-    "version": 4
+    "version": 5
   },
   "starorg_pull": {
     "added": [
@@ -62192,7 +63010,7 @@
       "ship.vehicle_type": null,
       "ship.vertical_speed": null
     },
-    "version": 4
+    "version": 5
   },
   "telemetry_sound_data": {
     "data": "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",

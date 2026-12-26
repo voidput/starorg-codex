@@ -1,10 +1,49 @@
 # Navigation as a built-in plugin (docs/plans/specs/nav-game-overlay.md). Works from data inside the
-# app: it reads no file of the game, sends nothing and presses nothing.
+# app: it reads no file of the game, sends nothing and presses nothing. The clipboard is read only
+# with its option on and a game running; anything on it but the game's position line is dropped.
 [plugin]
 id = "tools.starorg.nav"
 name = "Navigation"
-description = "Shows where it is day or night, how long the light lasts, and the places of Nyx I and other bodies."
-version = "1.0.0"
+description = "Guides you to a place on a planet or moon from the position you read in game. Shows where it is day or night."
+version = "1.1.0"
 api = "1"
-kind = ["sink"]
+kind = ["provider"]
 experimental = true
+
+[depends]
+# Without it there is no turn, no time to arrive and no estimate between two readings.
+optional = ["tools.starorg.telemetry"]
+
+[capabilities]
+publish = ["nav.*"]            # identity class: no overlay, relay or other plugin gets it
+signal_sources = ["game"]
+signals = [
+  "ship.heading",
+  "ship.speed",
+  "ship.vertical_speed",
+  "ship.quantum.state",
+  "game.log.quantum_arrived",  # these five drop the position: you are somewhere else
+  "game.log.spawned",
+  "game.log.respawned",
+  "game.log.session_joined",
+  "game.log.session_left",
+]
+storage = "16KiB"              # your corrections of a planet's turn, in degrees
+
+[settings.clipboard]
+type = "bool"
+label = "Read /showlocation from the clipboard"
+help = "When you type /showlocation, the game copies your position. With this on, Navigation reads it by itself while the game runs. Any other text is dropped at once: not kept, logged or sent."
+default = false
+
+[settings.screens]
+type = "bool"
+label = "Show my position on this PC's cockpit"
+help = "Lets cockpit screens and the display window show the way to your destination. Who sees the screen can tell where you are. Stream overlays never get it."
+default = false
+
+[settings.devices]
+type = "bool"
+label = "Show my position on paired devices"
+help = "The same for phones and tablets you paired with the LAN view, on the screens you share with them."
+default = false

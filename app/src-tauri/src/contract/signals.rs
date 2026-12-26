@@ -9,7 +9,8 @@
 //!
 //! Every signal of class `Plain` is in the answer, by id; an `Identity` signal never is (the
 //! handle, the wallet balance, the ship's own name, the shard, the location, the tracked
-//! contract's texts). The bus is read for every source (game, replay, mock), as the Live screen
+//! contract's texts), with one exception: `nav.*` ([`OwnScreens::position`]), which the user
+//! switches on for their own screens and devices. The bus is read for every source (game, replay, mock), as the Live screen
 //! shows whichever stream runs.
 //!
 //! Encoding of a value (`SignalWire`), small and tagged where JSON alone cannot tell:
@@ -124,13 +125,19 @@ pub struct OwnScreens<'a> {
     pub alerts: &'a Bus,
     /// A recording plays: it has no Game.log and no missions, whatever the switches say.
     pub replay: bool,
+    /// The user shows Navigation on these screens (its own switch, off by default). Without it
+    /// `nav.*` is not in the answer at all, which a panel shows as hidden.
+    pub position: bool,
 }
 
-/// The bus's latest values, identity-class signals left out. `own`: for the user's own screens
+/// The bus's latest values, identity-class signals left out (but see [`OwnScreens::position`]). `own`: for the user's own screens
 /// (`None` for any other reader, which gets the bus as it is).
 pub fn view(bus: &Bus, own: Option<OwnScreens<'_>>, at_ms: u64) -> TelemetrySignals {
     let values = SignalId::all()
-        .filter(|id| id.def().class == Class::Plain)
+        .filter(|id| match id.def().class {
+            Class::Plain => true,
+            Class::Identity => id.def().family == Family::Nav && own.is_some_and(|o| o.position),
+        })
         .map(|id| {
             let read = |id: SignalId| {
                 own.filter(|_| id.def().family == Family::Alert)

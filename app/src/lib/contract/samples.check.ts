@@ -379,6 +379,7 @@ interface Samples {
   nav_read: T.NavSpot;
   nav_read_here: T.NavSpot;
   nav_way: T.NavWay;
+  nav_live: T.NavLive;
   refinery_orders_get: RefineryView;
   refinery_orders_save: null;
   overlay_obs_info: T.OverlayObsInfo;

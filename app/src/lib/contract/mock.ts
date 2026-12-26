@@ -214,6 +214,7 @@ const SAMPLES = samples as unknown as {
   nav_read?: T.NavSpot;
   nav_read_here?: T.NavSpot;
   nav_way?: T.NavWay;
+  nav_live?: T.NavLive;
   signals_catalogue?: T.SignalsCatalogue;
   /** Absent from samples written before content packs. */
   packs_list_empty?: T.PacksStatus;

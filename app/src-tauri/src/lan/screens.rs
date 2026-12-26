@@ -127,6 +127,11 @@ const GAME: &[&str] = &[
 /// Whether a device may have this signal's value.
 pub fn may_see(id: SignalId) -> bool {
     let (def, name) = (id.def(), id.as_str());
+    // The way to a destination: in the values only while Navigation's own switch for devices is
+    // on (`telemetry_signals_device`).
+    if def.family == Family::Nav {
+        return true;
+    }
     if def.class != Class::Plain || CRIME_STAT_SIGNALS.contains(&name) {
         return false;
     }
@@ -498,7 +503,7 @@ pub(super) fn values(core: &Core, req: &Request) -> Reply {
     let Some(b) = core.backend() else {
         return Reply::error(503, "unavailable");
     };
-    let Ok(all) = b.telemetry_signals() else {
+    let Ok(all) = b.telemetry_signals_device() else {
         return Reply::error(409, "failed");
     };
     match signals(&all, &args) {

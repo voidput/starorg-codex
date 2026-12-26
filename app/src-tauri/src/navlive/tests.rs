@@ -1,0 +1,461 @@
+//! The plugin's threads over a real plugin host with a pretend clipboard and game, and what of the
+//! position leaves this module. No test reads the real clipboard. Made-up positions.
+
+use super::*;
+use crate::contract::mock::MockBackend;
+use crate::contract::nav::{NavBackend, NavDest, NavGoRequest};
+use crate::contract::plugins::PluginBackend;
+use crate::contract::telemetry::TelemetryBackend;
+use crate::plugins::options::MemOptions;
+use crate::plugins::{NAV_ID, NAV_MANIFEST, TELEMETRY_MANIFEST};
+use starorg_plugin_api::{Plugin, PluginError, Readiness, StopReason, SwitchOutcome};
+use starorg_plugin_host::{Host, HostOptions, OptionStore, Registry};
+use starorg_signals::{Bus, Class, Epoch, Family, Sources};
+use std::sync::atomic::AtomicUsize;
+
+/// Digits no other value of a test has: the spot is the player's position when they show up.
+const LOC: [f64; 3] = [-692_618.25, -717_855.5, -109_361.75];
+const DEST: &str = "Canary Claim";
+
+fn dest() -> Destination {
+    Destination {
+        body: "Nyx1".into(),
+        name: DEST.into(),
+        loc: Vec3::new(LOC[0], LOC[1], LOC[2]),
+    }
+}
+
+/// `/showlocation` 1 km over the destination, now.
+fn here() -> Vec3 {
+    let b = atlas().body("Nyx1").unwrap();
+    let d = dest().loc;
+    let up = d.unit().unwrap() * (d.len() + 1_000.0);
+    Clock::default().to_system(b, up, now_ms()).unwrap()
+}
+
+fn until(what: &str, ok: impl Fn() -> bool) {
+    let end = Instant::now() + Duration::from_secs(20);
+    while !ok() {
+        assert!(Instant::now() < end, "timed out: {what}");
+        std::thread::sleep(Duration::from_millis(20));
+    }
+}
+
+struct Stub(&'static str);
+
+impl Plugin for Stub {
+    fn manifest(&self) -> &'static str {
+        self.0
+    }
+    fn enabled(&self) -> bool {
+        false
+    }
+    fn set_enabled(&self, _: bool) -> Result<SwitchOutcome, PluginError> {
+        Ok(SwitchOutcome::Done)
+    }
+    fn readiness(&self) -> Readiness {
+        Readiness::Ready
+    }
+    fn start(&self, _: PluginCtx) -> Result<(), PluginError> {
+        Ok(())
+    }
+    fn stop(&self, _: StopReason) {}
+}
+
+/// The Navigation plugin over a pretend PC.
+struct Nav {
+    on: Arc<AtomicBool>,
+    host: Arc<NavHost>,
+    pc: fn() -> Pc,
+    running: Mutex<Option<Running>>,
+}
+
+impl Plugin for Nav {
+    fn manifest(&self) -> &'static str {
+        NAV_MANIFEST
+    }
+    fn enabled(&self) -> bool {
+        self.on.load(Ordering::SeqCst)
+    }
+    fn set_enabled(&self, on: bool) -> Result<SwitchOutcome, PluginError> {
+        self.on.store(on, Ordering::SeqCst);
+        Ok(SwitchOutcome::Done)
+    }
+    fn readiness(&self) -> Readiness {
+        Readiness::Ready
+    }
+    fn start(&self, ctx: PluginCtx) -> Result<(), PluginError> {
+        let r = start(self.host.clone(), ctx, (self.pc)()).map_err(PluginError::new)?;
+        *self.running.lock().unwrap() = Some(r);
+        Ok(())
+    }
+    fn stop(&self, _: StopReason) {
+        self.running.lock().unwrap().take();
+    }
+}
+
+struct Rig {
+    bus: Bus,
+    telemetry: Publisher,
+    epoch: Epoch,
+    options: Arc<MemOptions>,
+    nav: Arc<NavHost>,
+    host: Host,
+    dir: tempfile::TempDir,
+}
+
+fn rig(pc: fn() -> Pc) -> Rig {
+    rig_in(pc, tempfile::tempdir().unwrap())
+}
+
+fn rig_in(pc: fn() -> Pc, dir: tempfile::TempDir) -> Rig {
+    let bus = Bus::new();
+    let telemetry = bus
+        .publisher("telemetry", &[Family::Ship, Family::Game])
+        .unwrap();
+    let epoch = telemetry.begin(Source::Game, 1);
+    let nav: Arc<NavHost> = Arc::default();
+    let options: Arc<MemOptions> = Arc::default();
+    let mut r = Registry::new();
+    r.register_builtin(Arc::new(Stub(TELEMETRY_MANIFEST)));
+    r.register_builtin(Arc::new(Nav {
+        on: Arc::new(AtomicBool::new(true)),
+        host: nav.clone(),
+        pc,
+        running: Mutex::default(),
+    }));
+    let host = Host::with_options(
+        r.seal().unwrap(),
+        bus.clone(),
+        HostOptions {
+            storage_dir: Some(dir.path().join("plugins")),
+            options: Some(options.clone()),
+            ..HostOptions::default()
+        },
+    );
+    host.refresh();
+    let rig = Rig {
+        bus,
+        telemetry,
+        epoch,
+        options,
+        nav,
+        host,
+        dir,
+    };
+    until("the plugin runs", || rig.text("nav.quality") == "none");
+    rig
+}
+
+impl Rig {
+    fn get(&self, id: &str) -> Value {
+        self.bus
+            .latest(SignalId::of(id).unwrap(), Sources::GAME)
+            .value
+    }
+
+    fn text(&self, id: &str) -> String {
+        match self.get(id) {
+            Value::State(s) => s.key.into(),
+            Value::Text(t) => t.to_string(),
+            other => format!("{other:?}"),
+        }
+    }
+
+    fn put(&self, source: Source, values: &[(&str, Value)]) {
+        let mut b = Batch::new();
+        for (id, v) in values {
+            b.set(SignalId::of(id).unwrap(), v.clone());
+        }
+        self.telemetry.publish(self.epoch, source, 2, b);
+    }
+
+    fn fly(&self, heading: f64, speed: f64) {
+        self.put(
+            Source::Game,
+            &[
+                ("ship.heading", Value::Number(heading)),
+                ("ship.speed", Value::Number(speed)),
+                ("ship.vertical_speed", Value::Number(0.0)),
+            ],
+        );
+    }
+}
+
+fn no_pc() -> Pc {
+    Pc {
+        game_runs: || panic!("nobody may look for a game while the option is off"),
+        clipboard: || panic!("nobody may open the clipboard while the option is off"),
+    }
+}
+
+#[test]
+fn a_fix_and_telemetry_fill_the_signals_and_a_jump_empties_them() {
+    let r = rig(no_pc);
+    assert_eq!(r.text("nav.step"), "pick");
+    assert!(r.nav.set_dest(Some(dest())));
+    until("the destination", || r.text("nav.step") == "locate");
+    assert_eq!(r.text("nav.dest"), DEST);
+    assert_eq!(r.text("nav.dest.body"), "Nyx I");
+    assert_eq!(r.get("nav.distance"), Value::NotAvailable);
+    // 200 km north of the destination.
+    let b = atlas().body("Nyx1").unwrap();
+    let north = starorg_nav::guide::step(dest().loc, b.radius, 0.0, 200_000.0, 500.0);
+    let at = now_ms();
+    let pos = Clock::default().to_system(b, north, at).unwrap();
+    r.nav.fix(pos, at, None).unwrap();
+    until("the fix", || r.text("nav.quality") == "fix");
+    assert_eq!(r.get("nav.turn"), Value::NotAvailable, "no telemetry yet");
+    assert_eq!(r.get("nav.altitude_diff"), Value::Number(-500.0));
+    assert!(matches!(r.get("nav.near1.name"), Value::Text(_)));
+    r.fly(90.0, 1_000.0);
+    until(
+        "the turn",
+        || matches!(r.get("nav.turn"), Value::Number(t) if (t - 90.0).abs() < 3.0),
+    );
+    until("an estimate", || r.text("nav.quality") == "estimate");
+    assert_eq!(r.get("nav.speed"), Value::Number(1_000.0));
+    std::thread::sleep(Duration::from_millis(3_100));
+    r.put(
+        Source::Game,
+        &[("ship.quantum.state", Value::State(State::key("traveling")))],
+    );
+    until("the jump", || r.text("nav.quality") == "none");
+    assert_eq!(r.text("nav.step"), "locate");
+    assert_eq!(r.get("nav.near1.name"), Value::NotAvailable);
+    assert_eq!(r.bus.rejected(), 0);
+}
+
+#[test]
+fn a_replay_moves_nobody_and_the_switch_forgets_the_position() {
+    let r = rig(no_pc);
+    r.nav.set_dest(Some(dest()));
+    r.nav.fix(here(), now_ms(), None).unwrap();
+    r.put(
+        Source::Replay,
+        &[
+            ("ship.heading", Value::Number(90.0)),
+            ("ship.speed", Value::Number(900.0)),
+        ],
+    );
+    until("the fix", || r.text("nav.quality") == "fix");
+    std::thread::sleep(Duration::from_millis(700));
+    assert_eq!(r.get("nav.heading"), Value::NotAvailable);
+    assert_eq!(r.text("nav.quality"), "fix");
+    r.host.set_enabled(NAV_ID, false, true);
+    until("nothing is published", || {
+        r.get("nav.quality") == Value::NoData
+    });
+    let now = r.nav.now(now_ms());
+    assert_eq!((now.view.you, now.view.dest), (None, None));
+}
+
+static OPENED: AtomicUsize = AtomicUsize::new(0);
+
+/// Copies the position line twenty times a second.
+struct Copies;
+
+impl Reader for Copies {
+    fn next(&mut self, _: Duration) -> Result<Option<Vec3>, clipboard::Gone> {
+        std::thread::sleep(Duration::from_millis(50));
+        Ok(Some(here()))
+    }
+}
+
+#[test]
+fn the_clipboard_is_read_only_with_the_option_on_and_a_game_running() {
+    let r = rig(|| Pc {
+        game_runs: || true,
+        clipboard: || {
+            OPENED.fetch_add(1, Ordering::SeqCst);
+            Some(Box::new(Copies))
+        },
+    });
+    std::thread::sleep(Duration::from_millis(700));
+    assert_eq!(OPENED.load(Ordering::SeqCst), 0);
+    assert_eq!(r.nav.clipboard(), Clipboard::Off);
+    r.options.set(NAV_ID, OPT_CLIPBOARD, true).unwrap();
+    until("a fix from the clipboard", || {
+        r.text("nav.quality") == "fix"
+    });
+    assert_eq!(r.nav.clipboard(), Clipboard::Reading);
+    r.options.set(NAV_ID, OPT_CLIPBOARD, false).unwrap();
+    until("the reader is gone", || r.nav.clipboard() == Clipboard::Off);
+    r.nav.forget_fix();
+    std::thread::sleep(Duration::from_millis(400));
+    assert_eq!(r.nav.now(now_ms()).view.you, None);
+    assert_eq!(OPENED.load(Ordering::SeqCst), 1);
+}
+
+#[test]
+fn without_a_game_the_clipboard_is_not_opened_and_a_missing_reader_is_said() {
+    let r = rig(|| Pc {
+        game_runs: || false,
+        clipboard: || panic!("no game runs"),
+    });
+    r.options.set(NAV_ID, OPT_CLIPBOARD, true).unwrap();
+    until("waiting", || r.nav.clipboard() == Clipboard::Waiting);
+    let r = rig(|| Pc {
+        game_runs: || true,
+        clipboard: || None,
+    });
+    r.options.set(NAV_ID, OPT_CLIPBOARD, true).unwrap();
+    until("missing", || r.nav.clipboard() == Clipboard::Missing);
+}
+
+/// Every file under a folder, as text.
+fn files(dir: &std::path::Path) -> String {
+    let mut out = String::new();
+    for e in std::fs::read_dir(dir).into_iter().flatten().flatten() {
+        let p = e.path();
+        if p.is_dir() {
+            out += &files(&p);
+        } else {
+            out += &String::from_utf8_lossy(&std::fs::read(&p).unwrap());
+        }
+    }
+    out
+}
+
+#[test]
+fn only_the_correction_is_saved_and_it_comes_back() {
+    let r = rig(no_pc);
+    r.nav.set_dest(Some(dest()));
+    let b = atlas().body("Nyx1").unwrap();
+    let at = now_ms();
+    let pos = Clock::default()
+        .to_system(b, dest().loc.rotate_z(0.125), at)
+        .unwrap();
+    r.nav.fix(pos, at, None).unwrap();
+    r.nav.here(&dest(), now_ms()).unwrap();
+    let saved = files(r.dir.path());
+    assert!(saved.contains("Nyx1") && saved.contains("0.12"), "{saved}");
+    for canary in private(&pos) {
+        assert!(!saved.contains(&canary), "{canary} in {saved}");
+    }
+    r.host.set_enabled(NAV_ID, false, true);
+    until("stopped", || r.nav.now(now_ms()).corrections.is_empty());
+    r.host.set_enabled(NAV_ID, true, true);
+    until("the correction is back", || {
+        r.nav
+            .now(now_ms())
+            .corrections
+            .first()
+            .is_some_and(|(id, d)| id == "Nyx1" && (d - 0.125).abs() < 1e-6)
+    });
+    assert_eq!(r.nav.now(now_ms()).view.you, None, "the position is not");
+}
+
+/// What would give the player away: the read position, their spot, the destination.
+fn private(pos: &Vec3) -> Vec<String> {
+    let mut out = vec![DEST.to_string()];
+    for n in [pos.x(), pos.y(), pos.z()].into_iter().chain(LOC) {
+        out.push(format!("{}", n.trunc().abs()));
+    }
+    out
+}
+
+/// The app with the plugin on, a destination and a position. The clipboard option stays off, so
+/// the real one is never read.
+fn app() -> (Arc<MockBackend>, Vec3) {
+    let b = Arc::new(MockBackend::default().with_builtin_plugins());
+    let shared: Arc<dyn crate::contract::Backend> = b.clone();
+    b.plugins_attach(Arc::downgrade(&shared));
+    b.plugins_host().set_enabled(NAV_ID, true, true);
+    let pos = here();
+    until("the plugin runs", || {
+        latest(&b, "nav.quality") != Value::NoData
+    });
+    b.nav_go(NavGoRequest {
+        dest: Some(NavDest {
+            body: "Nyx1".into(),
+            name: DEST.into(),
+            loc: LOC,
+        }),
+    })
+    .unwrap();
+    b.nav_host().fix(pos, now_ms(), None).unwrap();
+    until("the signals", || {
+        matches!(latest(&b, "nav.dest"), Value::Text(t) if &*t == DEST)
+            && matches!(latest(&b, "nav.distance"), Value::Number(_))
+    });
+    (b, pos)
+}
+
+fn latest(b: &MockBackend, id: &str) -> Value {
+    b.telemetry_host()
+        .signal_bus()
+        .latest(SignalId::of(id).unwrap(), Sources::ALL)
+        .value
+}
+
+#[test]
+fn the_position_is_hidden_until_it_is_switched_on_for_each_place() {
+    let (b, _) = app();
+    let nav = |v: crate::contract::signals::TelemetrySignals| {
+        v.values.keys().filter(|k| k.starts_with("nav.")).count()
+    };
+    let counts = || {
+        [
+            nav(b.telemetry_signals().unwrap()),
+            nav(b.telemetry_signals_device().unwrap()),
+            nav(b.telemetry_signals_served().unwrap()),
+        ]
+    };
+    assert_eq!(counts(), [0, 0, 0], "hidden by default");
+    let set = |key: &str, on: bool| {
+        b.plugins_host().set_option(NAV_ID, key, on).unwrap();
+    };
+    set(OPT_SCREENS, true);
+    assert_eq!(counts(), [30, 0, 0]);
+    set(OPT_SCREENS, false);
+    set(OPT_DEVICES, true);
+    assert_eq!(counts(), [0, 30, 0]);
+    b.plugins_host().set_enabled(NAV_ID, false, true);
+    assert_eq!(counts(), [0, 0, 0], "off with the plugin");
+}
+
+#[test]
+fn streams_reports_and_logs_never_have_the_position() {
+    let (b, pos) = app();
+    for key in [OPT_SCREENS, OPT_DEVICES] {
+        b.plugins_host().set_option(NAV_ID, key, true).unwrap();
+    }
+    // The stream overlay reads this one, whatever the switches say.
+    let served = serde_json::to_string(&b.telemetry_signals_served().unwrap()).unwrap();
+    // What a bug report holds, and what the app logs.
+    use crate::contract::Backend;
+    let report = b.export_diagnostics().unwrap().text;
+    let host = b.plugins_host();
+    let plugins = format!("{:?}{:?}{:?}", host.list(), host.audit(), host.log_lines());
+    for (what, text) in [
+        ("the served signals", &served),
+        ("the diagnostics", &report),
+        ("the plugin list, its audit and log", &plugins),
+    ] {
+        for canary in private(&pos) {
+            assert!(!text.contains(&canary), "{canary} in {what}");
+        }
+    }
+    assert!(!served.contains("nav."), "{served}");
+}
+
+/// The relay, the lights, the other plugins and the wildcards of any of them go by class.
+#[test]
+fn no_navigation_signal_is_plain_and_no_other_plugin_asks_for_one() {
+    let all = SignalId::all().map(SignalId::def);
+    for d in all.filter(|d| d.family == Family::Nav) {
+        assert_eq!(d.class, Class::Identity, "{}", d.id);
+    }
+    for m in [
+        TELEMETRY_MANIFEST,
+        crate::plugins::BRIDGE_MANIFEST,
+        crate::plugins::MCP_MANIFEST,
+        crate::plugins::RELAY_MANIFEST,
+        crate::plugins::JOYSTICKS_MANIFEST,
+        crate::plugins::DEVTOOLS_MANIFEST,
+        include_str!("../../../../crates/starorg-plugin-virpil/plugin.toml"),
+    ] {
+        assert!(!m.contains("nav."), "{m}");
+    }
+}
