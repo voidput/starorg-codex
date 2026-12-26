@@ -156,9 +156,9 @@ asked.
 sends nothing: your browser loads the page, under that site's privacy terms. The **uexcorp.space**
 link next to the UEX token (Settings > Online and privacy) works the same way.
 
-**Open in Lab** (Ships and Mining) and **Open on map** (an open contract, in Missions and on a cockpit)
+**Open in Lab** (Ships, Mining, and an item on Blueprints, Shops, Loot and the Explorer) and **Open on map** (an open contract, in Missions and on a cockpit)
 open a page of `lab.starorg.tools` in your browser, only when you click. The address names the page, LIVE
-or PTU, and the ship, the ore, or the star system and place; nothing about you or your fleet is in it, nor
+or PTU, and the ship, the ore, the item, or the star system and place; nothing about you or your fleet is in it, nor
 the contract's title or text. The place is where the contract sends you, not where you are.
 
 Apart from these addresses, a sign-in you start and pages this document names, the app opens

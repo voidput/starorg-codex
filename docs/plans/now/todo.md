@@ -39,7 +39,7 @@ Fleet import and ship ordering (addendum §6)
 Developer mode (addendum §7)
 
 - [ ] Owner: download two published LIVE builds on Datasets and compare them on Diff in the real app (rescoped 2026-11-17: dumps are Diff-only, apply reads Data.p4k; built on `feat/dump-diff`) ([#15](https://github.com/voidput/starorg-codex/issues/15))
-- [ ] Backlinks ("Referenced by", Q-D2) ([#15](https://github.com/voidput/starorg-codex/issues/15))
+- [ ] Owner: open a much-used record in the Explorer (a manufacturer, say) and its **Referenced by** card: note how long the first scan takes and the worker's memory ([#15](https://github.com/voidput/starorg-codex/issues/15))
 - [ ] Owner: open Explorer on LIVE in the real app and try a type export ([#15](https://github.com/voidput/starorg-codex/issues/15))
 
 Model export 3D print processing, experimental — [[specs/model-print]] ([plain](../specs/model-print.md))
@@ -132,11 +132,12 @@ Apply
 2.1 / 2.2: hangar timers, sounds, StarOrg Tools and Lab links — [[specs/v21-timers-sounds-links]] ([plain](../specs/v21-timers-sounds-links.md))
 
 - [ ] Owner: publish `starorg-codex-designs`, confirm the Sedona voice
-- [ ] 2.1: Open in Lab links ([#163](https://github.com/voidput/starorg-codex/issues/163)): ships and ores on `dev`; weapons, missiles and armour not yet; owner: open a few ships and ores from the app
+- [ ] 2.1: Open in Lab links ([#163](https://github.com/voidput/starorg-codex/issues/163)): ships, ores, missiles, armor and FPS weapons built; ship weapons wait for a Lab page that takes one in its address; owner: open a few of each from the app
 - [ ] 2.1: missions show their place, a click opens the Lab map: on `dev`; owner: Read game data once, track a few contracts and open their places — [[specs/mission-places]] ([plain](../specs/mission-places.md))
 - [ ] 2.1: Developer tools plugin (Developer mode before) and Show internal names: on `dev`; owner: update a 1.x settings folder with Developer mode on and check that Explorer and both exports stay on
 - [ ] 2.1: ace pilot chance in the SPAWNS section: on `dev`; owner: Read game data once, apply, check a contract's text in game
 - [ ] 2.1: refinery orders on the bridge ([#164](https://github.com/voidput/starorg-codex/issues/164)): on `dev`; owner: check it with real orders; next, the Edge mining tile reads `/api/refinery`
 - [ ] 2.1: community packs in the app; Sedona's missing lines
 - [ ] What goes in which release: [2.1, 2.2 and 2.3](../specs/v2-2-v2-3-roadmap.md)
+- [ ] 2.2: Ctrl+K finds ships, missions, blueprints, items and settings: built; owner: try it on LIVE
 - [ ] 2.2+: hangar and contested-zone timers, then their sounds (moved from 2.1, owner 2026-12-25)
