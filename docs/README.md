@@ -66,6 +66,7 @@ updated: 2026-12-23
 - [Cockpit: the current ship in 3D](plans/specs/cockpit-ship-model.md)
 - [Alert sounds: per-alert choice, volumes, own files and Game.log event sounds](plans/specs/alert-sounds.md)
 - [Refinery orders: your work orders with a countdown, marked READY from Game.log](plans/specs/refinery-orders.md)
+- [What changed this patch, for your ships and blueprints](plans/specs/patch-news.md)
 - [Blueprints Plan: summed materials](plans/specs/blueprint-plan-materials.md)
 - [Ship maker theme: the accent and cockpit frames follow your ship's maker](plans/specs/maker-theme.md)
 - [Apply when the game closes, and always apply automatically when needed](plans/specs/apply-on-game-close.md)

@@ -100,7 +100,7 @@ due time and READY. Send the route and JSON shape to the Edge mining tile.
 
 - **Search:** results in the existing palette, grouped, from datasets already loaded; it never
   starts an extraction.
-- **What changed:** the existing Diff, filtered to own ships and blueprints, after a game update.
+- **What changed:** built as a Home card; its rules are in [patch news](patch-news.md).
 - **StarOrg Tools:** read-only first. The app's token reaches the account, blueprints and hangar
   only. SC-ORG-BOT needs new routes on that list and a new consent text; people already signed in
   must consent again. Its own spec, in that repository.
