@@ -27,6 +27,8 @@ fn data(later: bool, older: bool) -> BTreeMap<&'static str, Value> {
             {"name": "Zz Cannon", "className": "zz_cannon_01", "id": "id-zzcannon", "type": "WeaponGun", "tags": []},
             {"name": "Zz Core", "className": "zz_core_01", "id": "id-zzcore", "type": "Misc", "tags": []},
             {"name": "Zz Favor", "className": "zz_favor", "id": "id-zzfavor", "type": "Misc", "tags": []},
+            {"name": "Zz Fang", "className": "zz_fang", "id": "id-zzfang", "type": "Misc", "tags": []},
+            {"name": "Zz Fang Glowing", "className": "zz_fang_glow", "id": "id-zzfangg", "type": "Misc", "tags": []},
             {"name": "Zz Favor Blue", "className": "zz_favor_blue", "id": "id-zzfavorb", "type": "Misc", "tags": []}
         ]),
     );
@@ -48,7 +50,8 @@ fn data(later: bool, older: bool) -> BTreeMap<&'static str, Value> {
                 {"startQuality": 0, "endQuality": 500, "atStart": 0.8, "atEnd": 1.0},
                 {"startQuality": 501, "endQuality": 900, "atStart": 1.0, "atEnd": if later { 1.3 } else { 1.2 }}]},
             {"property": "gpp_zz_step", "kind": "additive", "ranges": [{"startQuality": 0, "endQuality": 1000, "atStart": 1, "atEnd": 1}]},
-            {"property": "gpp_zz_blank", "kind": "factor", "ranges": []}],
+            {"property": "gpp_zz_blank", "kind": "factor", "ranges": []},
+            {"property": "gpp_zz_odd", "kind": "factor", "ranges": [{"startQuality": 0, "endQuality": 1000, "atStart": 9, "atEnd": 1.1}]}],
         "options": [{"kind": "resource", "resource": "Zzite", "scu": if later { 0.4 } else { 0.5 }, "minQuality": 300}]});
     let mut summary = json!({"blueprints": 2, "withModifiers": 1});
     if older {
@@ -206,6 +209,7 @@ fn a_blueprint_gives_its_recipe_effects_and_sources() {
         (&json!("zz blank"), &json!(true))
     );
     assert!(q[2]["atQuality"]["value"].is_null());
+    assert!(q[0].get("suspect").is_none() && q[3]["suspect"] == true);
     // Fixed materials apart from the slot with a choice.
     let mats = v["materials"].as_array().unwrap();
     assert_eq!(mats.len(), 2);
@@ -354,7 +358,83 @@ fn wikelo_misses_and_unreleased_trades_are_said() {
     assert_eq!(secret["unreleased"], true);
     assert_eq!(secret["rewards"][0]["type"], "unresolved");
     assert!(has_line(&v, "notForRelease") && has_line(&v, "unresolved"));
+    // Asked for by name it stays out too, and the answer says why.
+    for by in ["t-secret", "Zz Secret"] {
+        let v = ok(&s, "wikelo", json!({"trade": by}));
+        assert_eq!(v["trades"]["total"], 0, "{v}");
+        assert!(v["note"].as_str().unwrap().contains("not for release"));
+        let v = ok(
+            &s,
+            "wikelo",
+            json!({"trade": by, "include_unreleased": true}),
+        );
+        assert_eq!(rows(&v, "trades")[0]["unreleased"], true);
+    }
     assert!(call(&s, "wikelo", json!({"reward": "a", "wants": "b"})).0);
+}
+
+/// One released trade that takes 20 things, one of them named like another item.
+struct Long;
+
+impl Extractor for Long {
+    fn extract(&self, p4k: &Path, dataset: &str, out: &Path) -> Result<Measurement, String> {
+        let m = Reads(Ptu::Later).extract(p4k, dataset, out)?;
+        if dataset == "game-wikelo-trades" {
+            let mut hand: Vec<Value> = (1..20)
+                .map(|i| json!({"item": format!("zz_part_{i:02}"), "amount": i}))
+                .collect();
+            hand.push(json!({"item": "zz_fang_glow", "amount": 4}));
+            let flagged = std::fs::read(p4k).is_ok_and(|b| b == b"PTU");
+            let mut trades = vec![
+                json!({"name": "ZzTrade_Long", "id": "t-long", "title": "Zz Long", "handIns": hand,
+                "rewards": [{"item": "zz_favor_blue", "amount": 1, "source": "award"}]}),
+            ];
+            if flagged {
+                trades.push(json!({"name": "ZzTrade_Dev", "id": "t-dev", "title": "Zz Dev", "notForRelease": true, "handIns": [], "rewards": []}));
+            }
+            std::fs::write(
+                out.join(format!("{dataset}.json")),
+                json!({"trades": trades, "summary": {"fromContracts": 1}}).to_string(),
+            )
+            .map_err(|e| e.to_string())?;
+        }
+        Ok(m)
+    }
+}
+
+#[test]
+fn a_long_trade_is_given_whole_and_a_like_name_is_not_the_hand_in() {
+    let w = World::new();
+    let mut cfg = w.config();
+    cfg.extractor = Arc::new(Long);
+    let s = starorg_mcp::server(cfg, None);
+    for args in [json!({}), json!({"trade": "t-long"})] {
+        let v = ok(&s, "wikelo", args);
+        let hand = rows(&v, "trades")[0]["handIns"].as_array().unwrap();
+        assert_eq!(hand.len(), 20, "{v}");
+        assert!(hand.iter().all(|h| h["amount"].is_number()), "{v}");
+    }
+    // `Zz Fang` is an item of its own, not the glowing one he takes.
+    let v = ok(
+        &s,
+        "wikelo",
+        json!({"have": [{"item": "Zz Fang", "count": 9}]}),
+    );
+    assert_eq!(v["trades"]["total"], 0, "{v}");
+    assert_eq!(v["notAskedFor"][0]["asked"], "Zz Fang");
+    let v = ok(&s, "wikelo", json!({"wants": "Zz Fang"}));
+    let note = v["note"].as_str().unwrap();
+    assert!(note.contains("no trade takes Zz Fang itself"), "{v}");
+    let v = ok(&s, "wikelo", json!({"reward": "Zz Favor"}));
+    let note = v["note"].as_str().unwrap();
+    assert!(note.contains("no trade gives Zz Favor itself"), "{v}");
+    let v = ok(&s, "wikelo", json!({"wants": "Zz Fang Glowing"}));
+    assert!(v["note"].as_str().unwrap().starts_with("totals"), "{v}");
+    // A trade new in a build and flagged is said to be.
+    let v = ok(&s, "diff", json!({"dataset": "wikelo", "to": "PTU"}));
+    assert_eq!(rows(&v, "trades")[0]["trade"], "t-dev", "{v}");
+    assert_eq!(rows(&v, "trades")[0]["notForRelease"], true);
+    assert!(v["notes"].to_string().contains("contract's flag"));
 }
 
 #[test]
@@ -622,7 +702,15 @@ fn real_datasets_answer() {
     let mut most = (0, String::new());
     for t in rows(&v, "trades") {
         let id = t["id"].as_str().unwrap();
-        let v = ok(&s, "wikelo", json!({"trade": id}));
+        let v = ok(
+            &s,
+            "wikelo",
+            json!({"trade": id, "include_unreleased": true}),
+        );
+        assert_eq!(
+            rows(&v, "trades")[0]["handIns"].as_array().unwrap().len(),
+            t["handIns"].as_array().unwrap().len()
+        );
         assert_eq!(v["trades"]["total"], 1, "{id}");
         most = most.max((v.to_string().len(), id.to_string()));
     }

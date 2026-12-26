@@ -396,6 +396,9 @@ choice apart in `choices[]`, and `sources` (the contracts that award it, ten of 
 `atQuality` adds the value at that quality and its `basis`: the recorded step of a step band, or
 this server's straight line between the two recorded ends. A quality no range holds has no value
 here, unlike `crafted` in `item`, which extends the nearest end and combines the slots.
+A slot that takes some of several slots lists those as its `options`, each with its own
+`quality`. `quantityMultiplier` is shown where recorded and not applied.
+A factor marked `suspect` is shown as recorded, as under `crafted`.
 `notStated` lists what the records leave open: how slots combine, which stat a property changes,
 which fabricator makes it.
 
@@ -414,7 +417,9 @@ others with what is `missing`. It counts each trade alone and does not know what
 unlocked; a name that fits several hand-ins is returned under `unclear` and not counted.
 
 Trades flagged not for release, or whose contracts all are, stay out unless
-`include_unreleased`; `hiddenUnreleased` counts them. A reward marked `inferred` is read from the
+`include_unreleased`, also when asked for by title or id; `hiddenUnreleased` counts them. A name
+that is another item's own (`Kopion Horn`, where he takes `Irradiated Kopion Horn`) is not
+counted for `have`, and `wants` and `reward` say that the trades listed are for other things. A reward marked `inferred` is read from the
 record's name, `unresolved` has no name in the data. `notStated` says what is not known: whether
 a trade comes back after it is done, among others. The numbers come from the game files; no trade
 was tried in game.
@@ -423,7 +428,8 @@ was tried in game.
 
 `diff` of `blueprints` adds `crafting`: per blueprint the craft time, materials, quality ranges
 and sources that differ. `diff` of `wikelo` adds `trades`: hand-ins, rewards, blueprints,
-reputation and the release flag of each trade. Both lists use the same `limit` and `cursor` as
+reputation and the trades file's release flag of each trade (a contract's own flag is not looked
+at there; `wikelo` does). Both lists use the same `limit` and `cursor` as
 `changes`. When only one of the two builds was read with a field (quality modifiers, the trades
 that come from contracts), it is left out of both and named in `notes`: it tells which extractor
 read the build, not what changed.

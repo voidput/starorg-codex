@@ -4072,7 +4072,15 @@ fn diff(ctx: &Ctx<'_>, a: &Args<'_>) -> ToolResult<Value> {
     // Named as the newer side names them, where it can.
     let names = Ctx::for_channel(ctx.store, Some(&to_ch.name));
     let names = names.as_ref().unwrap_or(ctx);
-    recipes::diff_details(names, &ds, (&from_val, &to_val), &keep, a, &mut v)?;
+    recipes::diff_details(
+        names,
+        &ds,
+        (&from_val, &to_val),
+        &keep,
+        a,
+        &mut v,
+        &mut notes,
+    )?;
     if !notes.is_empty() {
         v["notes"] = json!(notes);
     }

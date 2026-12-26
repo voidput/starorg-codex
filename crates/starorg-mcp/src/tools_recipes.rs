@@ -14,7 +14,7 @@ use super::{
 use crate::wikelo::{Amount, RewardFact, TradeFacts, WikeloScreen};
 use serde_json::{Value, json};
 use starorg_gamedata::query::craft::{
-    self, CraftBlueprint, CraftData, CraftReward, MaterialAmount, QualityModifier,
+    self, CraftBlueprint, CraftData, CraftReward, MaterialAmount, QualityModifier, RecipeSlot,
 };
 use starorg_gamedata::query::fuzzy::{self, Entry, EntryKind};
 use starorg_gamedata::query::obtain::{BlueprintLike, ObtainOptions, obtain};
@@ -129,6 +129,9 @@ impl Materials {
         let mut v = json!({"material": self.name(&m.key, m.unit), "key": m.key, "amount": m.amount, "unit": m.unit});
         if let Some(q) = m.min_quality {
             v["minQuality"] = json!(q);
+        }
+        if let Some(x) = m.quantity_multiplier {
+            v["quantityMultiplier"] = json!(x);
         }
         v
     }
@@ -325,6 +328,12 @@ fn modifier(m: &QualityModifier, data: &CraftData, quality: Option<f64>) -> Valu
                 .collect::<Vec<_>>()
         );
     }
+    // As under `crafted` in `item`: a recorded factor far outside every other one.
+    if m.kind.as_deref() != Some("additive")
+        && craft::extremes(m).is_some_and(|(lo, hi)| craft::suspect(lo, hi))
+    {
+        v["suspect"] = json!(true);
+    }
     if let Some(q) = quality {
         v["atQuality"] = match craft::recorded_at(m, q) {
             Some(x) if m.kind.as_deref() == Some("additive") => {
@@ -335,6 +344,45 @@ fn modifier(m: &QualityModifier, data: &CraftData, quality: Option<f64>) -> Valu
             }
             None => json!({"value": null, "basis": "no range recorded for this quality"}),
         };
+    }
+    v
+}
+
+/// A slot as answered; `no_range` is set when a modifier has no value at `quality`.
+fn slot_row(
+    s: &RecipeSlot<'_>,
+    names: &Materials,
+    data: &CraftData,
+    quality: Option<f64>,
+    no_range: &mut bool,
+) -> Value {
+    let options: Vec<Value> = if s.parts.is_empty() {
+        s.options
+            .iter()
+            .filter_map(|o| Some(names.row(&MaterialAmount::of(o)?)))
+            .collect()
+    } else {
+        s.parts
+            .iter()
+            .map(|p| slot_row(p, names, data, quality, no_range))
+            .collect()
+    };
+    let mut v = json!({"slot": s.slot, "options": options});
+    if s.pick < s.options.len() {
+        v["pick"] = json!(s.pick);
+    }
+    if !s.modifiers.is_empty() {
+        *no_range |= quality.is_some_and(|q| {
+            s.modifiers
+                .iter()
+                .any(|m| craft::recorded_at(m, q).is_none())
+        });
+        v["quality"] = json!(
+            s.modifiers
+                .iter()
+                .map(|m| modifier(m, data, quality))
+                .collect::<Vec<_>>()
+        );
     }
     v
 }
@@ -365,6 +413,13 @@ fn craft_unknowns(bp: &CraftBlueprint, quality: Option<f64>, no_range: bool) -> 
         out.push(
             "What a slot does at a quality outside every recorded range, or when a modifier has no range.",
         );
+    }
+    if craft::recipe_slots(bp)
+        .iter()
+        .flat_map(|s| &s.options)
+        .any(|o| o.quantity_multiplier.is_some())
+    {
+        out.push("What `quantityMultiplier` does to an amount: amounts are shown as recorded, without it.");
     }
     out.push("Which fabricator makes it, and whether a fabricator changes the craft time: not in the data read here.");
     out
@@ -439,31 +494,7 @@ fn one_blueprint(
     let mut no_range = false;
     let slots: Vec<Value> = craft::recipe_slots(bp)
         .iter()
-        .map(|s| {
-            let options: Vec<Value> = s
-                .options
-                .iter()
-                .filter_map(|o| Some(names.row(&MaterialAmount::of(o)?)))
-                .collect();
-            let mut v = json!({"slot": s.slot, "options": options});
-            if s.pick < s.options.len() {
-                v["pick"] = json!(s.pick);
-            }
-            if !s.modifiers.is_empty() {
-                no_range |= quality.is_some_and(|q| {
-                    s.modifiers
-                        .iter()
-                        .any(|m| craft::recorded_at(m, q).is_none())
-                });
-                v["quality"] = json!(
-                    s.modifiers
-                        .iter()
-                        .map(|m| modifier(m, data, quality))
-                        .collect::<Vec<_>>()
-                );
-            }
-            v
-        })
+        .map(|s| slot_row(s, &names, data, quality, &mut no_range))
         .collect();
     let mats = craft::materials(bp);
     // The loot and reward data only when an item is among the materials.
@@ -644,7 +675,7 @@ const TWICE: &str =
     "Which one the game offers, when a trade exists both as a template and as a contract.";
 const OVERRIDE: &str =
     "That a contract's own hand-in list replaces its template's: inferred, the template has none.";
-const NO_REQUIREMENTS: &str = "Prerequisites: this build's contract data could not be read.";
+const NO_REQUIREMENTS: &str = "Prerequisites, and whether a trade's contract is flagged not for release: this build's contract data could not be read.";
 const GUESSED: &str = "The reward of a trade marked `inferred`: read from the record's name, not from a reward record.";
 const NO_NAME: &str = "The name of a reward marked `unresolved`: the class is shown.";
 
@@ -810,18 +841,14 @@ fn trade_line(t: &Trade) -> Value {
 
 fn trade_row(t: &Trade) -> Value {
     let f = &t.facts;
-    compact(
+    let mut v = compact(
         &json!({
             "id": f.id,
             "title": f.title,
             "name": f.codename,
             "kind": f.kind,
-            "rewards": f.rewards.iter().map(|r| json!({
-                "item": r.key, "name": r.name, "type": r.kind, "amount": r.amount,
-                "weighting": r.weighting.filter(|w| *w != 1.0),
-                "inferred": r.inferred.then_some(true),
-            })).collect::<Vec<_>>(),
-            "handIns": f.hand_ins.iter().map(hand_in).collect::<Vec<_>>(),
+            "rewards": [],
+            "handIns": [],
             "requires": t.needs,
             "reputationGain": (!f.reputation.is_empty()).then(|| f.reputation.iter().map(|r| json!({
                 "faction": r.faction.as_deref().map(faction_label), "amount": r.amount,
@@ -834,7 +861,24 @@ fn trade_row(t: &Trade) -> Value {
             "unreleased": t.unreleased.then_some(true),
         }),
         0,
-    )
+    );
+    // Every row: `compact` cuts a list to 12, and some trades take 20 things.
+    v["rewards"] = f
+        .rewards
+        .iter()
+        .map(|r| {
+            compact(
+                &json!({
+                    "item": r.key, "name": r.name, "type": r.kind, "amount": r.amount,
+                    "weighting": r.weighting.filter(|w| *w != 1.0),
+                    "inferred": r.inferred.then_some(true),
+                }),
+                0,
+            )
+        })
+        .collect();
+    v["handIns"] = f.hand_ins.iter().map(hand_in).collect();
+    v
 }
 
 /// `row` with Wikelo's text, where each hand-in comes from, and the raw materials of the
@@ -844,17 +888,17 @@ fn trade_detail(ctx: &Ctx<'_>, trades: &Trades, t: &Trade) -> ToolResult<Value> 
     let corpus = ctx.corpus(true, true)?;
     if let Some(rows) = v["handIns"].as_array_mut() {
         for (row, h) in rows.iter_mut().zip(&t.facts.hand_ins) {
-            if row.is_object() {
-                row["sources"] = if h.unit == "SCU" {
-                    json!({"seeAlso": "where_mined for a mined resource"})
-                } else {
-                    item_sources(ctx, Some(&corpus), &h.key)
-                };
-            }
+            row["sources"] = if h.unit == "SCU" {
+                json!({"seeAlso": "where_mined for a mined resource"})
+            } else {
+                item_sources(ctx, Some(&corpus), &h.key)
+            };
         }
     }
     if let Some((text, needs, totals)) = trades.index.expanded(&t.facts.id) {
-        v["description"] = json!(text);
+        if let Some(text) = text {
+            v["description"] = json!(text);
+        }
         if needs.iter().any(|n| n.recipe.is_some()) {
             v["crafting"] = json!({
                 "crafted": needs.iter().filter(|n| n.recipe.is_some()).map(|n| &n.what.name).collect::<Vec<_>>(),
@@ -866,7 +910,7 @@ fn trade_detail(ctx: &Ctx<'_>, trades: &Trades, t: &Trade) -> ToolResult<Value> 
     if let Some(l) = more::app_link("wikelo", &t.facts.title) {
         v["app"] = json!(l);
     }
-    Ok(compact(&v, 0))
+    Ok(v)
 }
 
 /// The names in `vocabulary` (`(key, name)`) closest to `q`, for a miss.
@@ -909,6 +953,30 @@ fn matching(vocabulary: &[(String, String)], q: &str) -> Vec<(String, String)> {
     } else {
         exact
     }
+}
+
+/// The name of the item or resource `q` names exactly, when `vocabulary` has none of that
+/// name: what `q` then matches by its words is something else (`Kopion Horn`, `Irradiated
+/// Kopion Horn`).
+fn another(ctx: &Ctx<'_>, vocabulary: &[(String, String)], q: &str) -> Option<String> {
+    if vocabulary.iter().any(|(k, n)| is_named(q, n, k)) {
+        return None;
+    }
+    let item = ctx.items().ok().and_then(|i| {
+        i.list
+            .iter()
+            .find(|i| is_named(q, &i.name, &i.class_name))
+            .map(|i| i.name.clone())
+    });
+    item.or_else(|| {
+        ctx.commodities()
+            .ok()?
+            .resources
+            .iter()
+            .map(|r| r.display_name.as_ref().unwrap_or(&r.name))
+            .find(|n| is_named(q, n, n))
+            .cloned()
+    })
 }
 
 fn vocabulary<'t>(pairs: impl Iterator<Item = (&'t str, &'t str)>) -> Vec<(String, String)> {
@@ -975,6 +1043,14 @@ pub(super) fn wikelo(ctx: &Ctx<'_>, a: &Args<'_>) -> ToolResult<Value> {
                 "no Wikelo trade in this build's data gives {q:?}; `closest` are other rewards, not answers"
             ));
             extra["closest"] = json!(closest(&given, q));
+        } else if !hits.iter().any(|t| {
+            let mut names = t.facts.blueprints.iter().flat_map(|b| &b.blueprints);
+            names.any(|n| is_named(q, n, ""))
+        }) && let Some(name) = another(ctx, &given, q)
+        {
+            extra["note"] = json!(format!(
+                "no trade gives {name} itself; the trades listed give other things whose names hold these words"
+            ));
         }
         detail = hits.len() == 1;
         hits
@@ -992,9 +1068,14 @@ pub(super) fn wikelo(ctx: &Ctx<'_>, a: &Args<'_>) -> ToolResult<Value> {
             extra["closest"] = json!(closest(&wanted, q));
         } else {
             extra["totals"] = json!(totals(&hits, &keys));
-            extra["note"] = json!(
-                "totals: the amount if each listed trade is done once, summed by this server"
-            );
+            let sums =
+                "totals: the amount if each listed trade is done once, summed by this server";
+            extra["note"] = match another(ctx, &wanted, q) {
+                Some(name) => json!(format!(
+                    "no trade takes {name} itself; the trades listed take other things whose names hold these words. {sums}"
+                )),
+                None => json!(sums),
+            };
         }
         hits
     } else if let Some(q) = a.str("trade") {
@@ -1005,7 +1086,8 @@ pub(super) fn wikelo(ctx: &Ctx<'_>, a: &Args<'_>) -> ToolResult<Value> {
                 t.facts.id.eq_ignore_ascii_case(q) || is_named(q, &t.facts.title, &t.facts.codename)
             })
             .collect();
-        let hits = if exact.is_empty() {
+        let held_back = !flagged_too && !exact.is_empty() && exact.iter().all(|t| t.unreleased);
+        let hits: Vec<&Trade> = if exact.is_empty() {
             offered
                 .iter()
                 .copied()
@@ -1013,8 +1095,15 @@ pub(super) fn wikelo(ctx: &Ctx<'_>, a: &Args<'_>) -> ToolResult<Value> {
                 .collect()
         } else {
             exact
+                .into_iter()
+                .filter(|t| flagged_too || !t.unreleased)
+                .collect()
         };
-        if hits.is_empty() {
+        if held_back {
+            extra["note"] = json!(format!(
+                "the files flag the trade {q:?} as not for release; `include_unreleased` shows it"
+            ));
+        } else if hits.is_empty() {
             let titles = vocabulary(
                 offered
                     .iter()
@@ -1115,7 +1204,12 @@ fn covered(
                 "each of have must be {\"item\": a name, \"count\": a number (SCU for a resource)}",
             );
         };
-        let keys = matching(wanted, item);
+        // Another thing whose name is part of a hand-in's is not that hand-in.
+        let keys = if another(ctx, wanted, item).is_some() {
+            Vec::new()
+        } else {
+            matching(wanted, item)
+        };
         let mut names: Vec<&str> = keys.iter().map(|(_, n)| n.as_str()).collect();
         names.dedup();
         match names.as_slice() {
@@ -1361,6 +1455,7 @@ pub(super) fn diff_details(
     keep: &dyn Fn(&str) -> bool,
     a: &Args<'_>,
     v: &mut Value,
+    notes: &mut Vec<String>,
 ) -> ToolResult<()> {
     match ds {
         "game-blueprints" => {
@@ -1380,7 +1475,11 @@ pub(super) fn diff_details(
                     .and_then(|i| i.known(class))
                     .map_or_else(|| class.to_string(), |(n, _)| n)
             };
-            v["trades"] = page(&trade_changes(from, to, &name, keep), a)?;
+            let changed = trade_changes(from, to, &name, keep);
+            if !changed.is_empty() {
+                notes.push("`trades` knows only the release flag of the trades file; a trade can be held back by its contract's flag too, which `wikelo` checks".into());
+            }
+            v["trades"] = page(&changed, a)?;
         }
         _ => {}
     }
@@ -1605,6 +1704,7 @@ fn trade_changes(
             })
             .collect()
     };
+    let flagged = |t: &Value| t.get("notForRelease").and_then(Value::as_bool) == Some(true);
     const PARTS: [(&str, &str); 4] = [
         ("handIns", "handIns"),
         ("rewards", "rewards"),
@@ -1619,9 +1719,11 @@ fn trade_changes(
                 v[shown] = json!(l);
             }
         }
+        if flagged(t) {
+            v["notForRelease"] = json!(true);
+        }
         v
     };
-    let flagged = |t: &Value| t.get("notForRelease").and_then(Value::as_bool) == Some(true);
     let old: HashMap<String, &Value> = rows(from, "trades").iter().map(|t| (key(t), t)).collect();
     let new: HashMap<String, &Value> = rows(to, "trades").iter().map(|t| (key(t), t)).collect();
     let mut out = Vec::new();
