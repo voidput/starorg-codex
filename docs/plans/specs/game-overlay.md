@@ -220,6 +220,10 @@ size   = w*dw*k x h*dh*k
 ```
 
 - The aspect is kept: one `k` for both ways, nothing is stretched. Type and effects scale with it.
+- A part's own size (`scale` in the design, [overlay-designer.md](overlay-designer.md) decision 7)
+  is drawn inside its box by the page; `fit.rs` places boxes and does not read it. On screen a
+  part's type is `overlayScale * scale * k`: the overlay-wide Size setting and a part's own size
+  multiply.
 - **Keep** gives the design's own places. **Spread** keeps each part's size and its distance from
   the nearest edges, so corner parts reach the corners of a wider screen. Two parts that did not
   overlap do not, up to `scale` 1; larger, they can meet.
@@ -350,6 +354,21 @@ canvas cases: both sides test against it and neither changes it alone.
 4. **The overlay window never saves.** It hands a design to the host, the host hands it to the main
    window, and that saves it through the designer's store as the editor does.
 5. Made-up values and teammates only: no feed, no `relay_team`, no sound while arranging.
+6. **Nothing of the live overlay is drawn in the window while arranging** (`showsLive` in
+   `gameOverlayPage.ts`): `placedParts` gives none, cards are dropped, no team feed is held, and the
+   page's live layer is `display: none`, also a part still on its way out. Fixed 2026-12-26 after the
+   owner saw the live parts under the arranging copies: the host's `gone` before `arrange` reaches a
+   hidden window, whose clock stands in WebKitGTK, so the parts' fade-out had not run when arranging
+   showed; the outro also threw (it read the design that `gone` had just dropped,
+   `DesignOverlayView.svelte` now keeps the last one for it). The proofs missed it: their mock sent
+   `arrange` with no live overlay before it, and their browser forces reduced motion (no outro).
+   `render-arrange.cjs` `live-under` plays the host's order with motion on and every animation held.
+7. **A corner scales, a side sizes** (2026-12-26). A corner drag changes the box and the part's own
+   size together, shape kept; a side, or Shift on a corner, the box alone. The picked part's frame
+   says `X Y W H` and the size in percent; the bar's **Size** - and + (44 px each, labelled
+   Smaller and Larger) step it by 5 % around the part's middle, one undo step a press.
+   `render-arrange.cjs` `scale` drags a corner to 150 % and steps to 60 %, and checks the type
+   grew and shrank by the same factor.
 
 ### Who owns it
 

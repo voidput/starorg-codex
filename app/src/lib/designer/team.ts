@@ -159,6 +159,9 @@ const capOf = (max: number | undefined) => Math.min(MAX_TEAM_ROWS, Math.max(1, m
 /** Everyone, in the order given. */
 export const partyRows = (t: RelayTeam | null, aged = 0): TeamRow[] => members(t).map((m, i) => teamRow(m, i, aged));
 
+/** The rows a party or fleet part lists: a party with `hide_me` leaves your own row out. */
+export const listedRows = (el: { kind: string; hide_me?: boolean }, rows: TeamRow[]): TeamRow[] => (el.kind === 'party' && el.hide_me ? rows.filter((r) => !r.me) : rows);
+
 /** The room's ships in the fleet's own order. `strip`: only those whose hull is known, three at most. */
 export function fleetRows(t: RelayTeam | null, aged = 0, size: TeamSize = 'compact'): TeamRow[] {
   const all = members(t);

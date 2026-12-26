@@ -4,8 +4,10 @@
  * one of the ready-made overlays (`stream`: any id of builtins/overlays.ts without its prefix) on
  * the browser's own window as the monitor. `&obs`: the stream overlay is on (`&obs=off`: the build has it, its switch is off); `&answer=conflict|full|error`: what a save
  * is answered; `&idle=<s>`: the time without input; `&nokeys`; `&draft`: something was kept.
+ * `&live`: first the live overlay as the host sends it (fixtures/game-overlay-page.json), and arranging
+ * only when `__arrangeNow()` is called, with the host's `gone` before it; after its end a round as ever.
  */
-import type { ArrangeOutcome, ArrangeStart } from './gameOverlay';
+import type { ArrangeOutcome, ArrangeStart, GameOverlayMessage } from './gameOverlay';
 
 const ANSWERS: Record<string, ArrangeOutcome> = {
   conflict: { ok: false, why: 'conflict', message: 'This overlay was changed in the app meanwhile.' },
@@ -13,11 +15,24 @@ const ANSWERS: Record<string, ArrangeOutcome> = {
   error: { ok: false, why: 'error', message: 'Not saved: the file is read-only.' },
 };
 
-export function mockArrangePage(params: URLSearchParams): { start: () => Promise<ArrangeStart>; idleS?: number; answer?: ArrangeOutcome } | null {
+export interface MockArrangePage {
+  start: () => Promise<ArrangeStart>;
+  idleS?: number;
+  answer?: ArrangeOutcome;
+  /** `&live`: the live overlay's messages, sent before arranging and again after it. */
+  live?: () => Promise<GameOverlayMessage[]>;
+}
+
+const liveRound = async (): Promise<GameOverlayMessage[]> => {
+  const list = (await import('../../../../fixtures/game-overlay-page.json')).default as unknown as GameOverlayMessage[];
+  return ['hello', 'place', 'view'].map((k) => structuredClone(list.find((m) => m.kind === k)!));
+};
+
+export function mockArrangePage(params: URLSearchParams): MockArrangePage | null {
   const which = params.get('arrange');
   if (which === null || typeof location === 'undefined' || !location.pathname.endsWith('game-overlay.html')) return null;
   const idle = Number(params.get('idle'));
-  return { start: () => start(which, params), ...(idle > 0 ? { idleS: idle } : {}), ...(ANSWERS[params.get('answer') ?? ''] ? { answer: ANSWERS[params.get('answer')!] } : {}) };
+  return { start: () => start(which, params), ...(params.has('live') ? { live: liveRound } : {}), ...(idle > 0 ? { idleS: idle } : {}), ...(ANSWERS[params.get('answer') ?? ''] ? { answer: ANSWERS[params.get('answer')!] } : {}) };
 }
 
 async function start(which: string, params: URLSearchParams): Promise<ArrangeStart> {

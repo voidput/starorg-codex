@@ -9,7 +9,7 @@ import { PALETTE_GROUPS, newElement } from '../src/lib/designer/editor.ts';
 import { BUILTIN_LOOKS, BUILTIN_LOOK_IDS, LARGE_PX, contrastRatio, lookToCssVars } from '../src/lib/designer/look.ts';
 import { TEAM_KINDS, isBare, parsePanel, signalsOf, toStored } from '../src/lib/designer/panel.ts';
 import { surfaceReport } from '../src/lib/designer/surfaces.ts';
-import { NO_TEAM, SAMPLE_TEAM, countText, emptyText, fleetRows, helpKey, helpRows, linkView, partyRows, percent, sinceText, targetView, teamFit, teamRow, toneOf } from '../src/lib/designer/team.ts';
+import { NO_TEAM, SAMPLE_TEAM, countText, emptyText, fleetRows, helpKey, helpRows, linkView, listedRows, partyRows, percent, sinceText, targetView, teamFit, teamRow, toneOf } from '../src/lib/designer/team.ts';
 
 const samples = JSON.parse(readFileSync(new URL('../src/lib/contract/samples.gen.json', import.meta.url), 'utf8')) as { relay_team: RelayTeam; relay_team_off: RelayTeam };
 const real = samples.relay_team;
@@ -124,7 +124,7 @@ test('the four kinds: fields kept, wrong ones dropped, no signal bound', () => {
   assert.deepEqual(PALETTE_GROUPS.find((g) => g.label === 'Team')!.kinds, TEAM_KINDS);
   const doc = (elements: object[]) => ({ format: 'starorg-codex-panel', version: 1, name: 'T', size: { default: [8, 6], min: [4, 3], max: [24, 12] }, elements });
   const good = [
-    { kind: 'party', at: [0, 0, 12, 24], size: 'strip', max: 5, hide_empty: true, label: 'Wing' },
+    { kind: 'party', at: [0, 0, 12, 24], size: 'strip', max: 5, hide_empty: true, hide_me: true, label: 'Wing' },
     { kind: 'fleet', at: [12, 0, 12, 12], size: 'compact' },
     { kind: 'target', at: [12, 12, 12, 6], hide_empty: false },
     { kind: 'help', at: [12, 18, 12, 6], max: 2 },
@@ -135,7 +135,10 @@ test('the four kinds: fields kept, wrong ones dropped, no signal bound', () => {
   assert.deepEqual((toStored(p.panel) as { elements: unknown }).elements, good);
   assert.deepEqual(signalsOf(p.panel), []);
   assert.ok(isBare(p.panel) && !isBare({ ...p.panel, title: 'Team' }));
-  const bad = parsePanel(doc([{ kind: 'party', at: [0, 0, 24, 24], size: 'xl', max: 99, hide_empty: 'yes', members: [1] }]));
+  // "Leave me out" is a party's only; a fleet drops it.
+  const fleetMe = parsePanel(doc([{ kind: 'fleet', at: [0, 0, 24, 24], hide_me: true }]));
+  assert.ok(fleetMe.ok && !('hide_me' in fleetMe.panel.elements[0]!));
+  const bad = parsePanel(doc([{ kind: 'party', at: [0, 0, 24, 24], size: 'xl', max: 99, hide_empty: 'yes', hide_me: 'yes', members: [1] }]));
   assert.ok(bad.ok);
   assert.deepEqual(Object.keys(bad.panel.elements[0]!).filter((k) => k !== 'max').sort(), ['at', 'kind']);
   assert.ok((bad.panel.elements[0] as { max?: number }).max === undefined || (bad.panel.elements[0] as { max?: number }).max! <= 12);
@@ -145,6 +148,27 @@ test('the four kinds: fields kept, wrong ones dropped, no signal bound', () => {
   assert.match(where.overlay!, /only with this source's Teammates switch on/);
   assert.equal(where.main, '');
   assert.equal(where.display, '');
+});
+
+test('"Leave me out of the list": your row goes, the head still counts you, "+N more" counts what is listed', () => {
+  const all = partyRows(real);
+  const me = all.filter((r) => r.me);
+  assert.equal(me.length, 1);
+  assert.deepEqual(listedRows({ kind: 'party' }, all), all, 'off by default: as before');
+  const listed = listedRows({ kind: 'party', hide_me: true }, all);
+  assert.deepEqual(listed.map((r) => r.key), all.filter((r) => !r.me).map((r) => r.key));
+  assert.deepEqual(listedRows({ kind: 'fleet', hide_me: true }, all), all, 'a fleet lists every ship');
+  // The head: people in the room, you too (the relay's count; the rows the client has without it).
+  assert.equal(countText(real, all.length), String(real.count));
+  assert.equal(countText({ ...real, count: undefined } as unknown as RelayTeam, all.length), String(all.length));
+  assert.notEqual(countText({ ...real, count: undefined } as unknown as RelayTeam, listed.length), String(all.length), 'the listed rows alone would leave you out');
+  // What does not fit is counted from the rows listed.
+  const fit = teamFit({ h: 100, rowH: 30, n: listed.length, lineH: 14, gap: 4 });
+  assert.equal(fit.shown + fit.more, listed.length);
+  // Alone in the room: the part's own empty line.
+  const alone = { ...real, count: 1, members: real.members.filter((m) => m.me) };
+  const rows = listedRows({ kind: 'party', hide_me: true }, partyRows(alone));
+  assert.deepEqual([rows.length, emptyText('party', { state: 'ok', team: alone, at: 0 }, rows.length)], [0, 'No teammates yet']);
 });
 
 test('names are text, never markup; the parts reach nothing by themselves', () => {

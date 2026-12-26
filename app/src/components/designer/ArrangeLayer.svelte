@@ -17,7 +17,7 @@
   import { canRedo, canUndo, record, redo, seal, startHistory, undo, type History } from '@/lib/designer/history';
   import { ARRANGE_TEAM, readStart } from '@/lib/designer/overlayArrange';
   import { partName, type OverlayDesign, type OverlayPart, type PartRect } from '@/lib/designer/overlayDesigns';
-  import { addOffer, placePart, takeOffPart, type PartOffer } from '@/lib/designer/overlayEdit';
+  import { addOffer, placePart, sizePart, takeOffPart, type PartOffer } from '@/lib/designer/overlayEdit';
   import { overlaySample } from '@/lib/designer/overlayUse';
   import { PREVIEW_T, panelFor } from '@/lib/designer/viewer';
 
@@ -43,10 +43,16 @@
     say = words;
     if (hist && next) hist = record(hist, next, key);
   }
-  function place(id: string, r: PartRect, how: 'move' | 'size') {
+  function place(id: string, r: PartRect, how: 'move' | 'size', scale?: number) {
     if (!d) return;
-    const n = placePart(d, page, id, r, names);
+    const n = placePart(d, page, id, r, names, scale);
     commit(n.design, n.say, `${how}-${page}-${id}`);
+  }
+  /** The Size stepper: each press a step to undo. */
+  function size(to: number) {
+    if (!d || !selected) return;
+    const n = sizePart(d, page, selected, to, names);
+    if (n) commit(n.design, n.say);
   }
   function takeOff(id: string) {
     if (!d) return;
@@ -188,6 +194,7 @@
       {page}
       catalogue={a.catalogue}
       chosen={part ? names(part) : null}
+      size={part ? (part.scale ?? 1) : null}
       changed={!sameJson(d, a.start)}
       canUndo={canUndo(hist)}
       canRedo={canRedo(hist)}
@@ -200,6 +207,7 @@
       onpage={(i) => ((page = i), (selected = null))}
       onadd={add}
       onremove={() => selected && takeOff(selected)}
+      onsize={size}
       onundo={() => back(undo)}
       onredo={() => back(redo)}
       onsave={(copy, force) => void save(copy, force)}

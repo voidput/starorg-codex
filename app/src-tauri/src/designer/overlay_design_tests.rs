@@ -34,6 +34,9 @@ fn written(d: &Design) -> Json {
                     if let Some(r) = &x.show {
                         j["show"] = rules::to_json(r);
                     }
+                    if x.scale != 1.0 {
+                        j["scale"] = json!(x.scale);
+                    }
                     j
                 })
                 .collect();
@@ -160,7 +163,7 @@ fn a_config_says_no_rule_no_action_and_leaves_out_a_panel_that_is_gone() {
                 "mine",
                 json!({"panel": "p-1", "show": {"signal": "ship.g", "above": 3}})
             ),
-            mk("ready", json!({"panel": "builtin-speed"})),
+            mk("ready", json!({"panel": "builtin-speed", "scale": 0.85})),
             mk("gone", json!({"panel": "p-9"})),
             mk("cards", json!({"alerts": true}))
         ]),
@@ -184,6 +187,10 @@ fn a_config_says_no_rule_no_action_and_leaves_out_a_panel_that_is_gone() {
         .map(|p| p["id"].as_str().unwrap())
         .collect();
     assert_eq!(ids, ["mine", "ready", "cards"]);
+    // A part's own size reaches the page; at 1 it is left out, as an older build sent it.
+    let parts = &s.config["pages"][0]["parts"];
+    assert_eq!(parts[1]["scale"], 0.85);
+    assert!(parts[0].get("scale").is_none());
     assert_eq!(s.config["look"], json!({"builtin": "l-1"}));
     assert_eq!(s.config["sound"], true);
     // The built-in panel's own document came from the app's list.

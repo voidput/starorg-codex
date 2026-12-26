@@ -2,7 +2,8 @@
 /**
  * Arrange on screen in the browser mock (docs/plans/specs/game-overlay.md): photographs the game
  * overlay's own page and the app's buttons, and tries it with a real pointer and real keys: move,
- * snap, resize, undo, add, remove, pages, the bar, save, copy, conflict, cancel, Esc, idle.
+ * snap, resize, undo, add, remove, pages, the bar, save, copy, conflict, cancel, Esc, idle; and that
+ * nothing of the live overlay is seen under it (`live-under`).
  *
  *   node scripts/render-arrange.cjs --out <folder> [--only drag-4096,app]
  *
@@ -160,8 +161,8 @@ async function dragging(p, [w, h], shoot) {
   const corner = await rect(p, part(a));
   near(corner.x, 0, 0.6, 'at the left edge');
   near(corner.y + corner.h, h, 1.2, 'at the lower edge');
-  // The upper right corner sizes it; the lower left one stays.
-  await drag(p, [corner.x + corner.w, corner.y], [corner.x + corner.w + 120, corner.y - 90], { modifiers: 1 });
+  // Shift on the upper right corner sizes the box alone; the lower left one stays.
+  await drag(p, [corner.x + corner.w, corner.y], [corner.x + corner.w + 120, corner.y - 90], { modifiers: 1 | 8 });
   const sized = await rect(p, part(a));
   near(sized.w, corner.w + 120, 1.5, 'wider');
   near(sized.h, corner.h + 90, 1.5, 'higher');
@@ -176,6 +177,63 @@ async function dragging(p, [w, h], shoot) {
   return { ids, sized };
 }
 
+/** The type of a part as drawn: the size of each piece of its words seen, in its order (not the screen reader's). */
+const typeOf = (p, id) =>
+  p.run(`[...document.querySelectorAll('[data-face-part=${id}] *')].filter((e) => e.offsetWidth > 2 && e.offsetHeight > 2 && [...e.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim())).map((e) => parseFloat(getComputedStyle(e).fontSize))`);
+/** The size the bar and the frame say. */
+const sizeSaid = (p) => p.run(`[document.querySelector('.size-pct')?.textContent, document.querySelector('.oc-size [data-size]')?.textContent]`);
+/** Each piece of type grew or shrank by `f`, the largest within 4 %, nine in ten within 8 % (names stop at their least). */
+function inProportion(was, now, f, what) {
+  ok(was.length >= 3 && now.length === was.length, `${what}: the same words (${was.length}, ${now.length})`);
+  near(Math.max(...now) / Math.max(...was), f, f * 0.04, `${what}: the largest type`);
+  const off = was.filter((v, i) => Math.abs(now[i] / v - f) > f * 0.08 && !(f < 1 && now[i] >= 9 && now[i] <= 12)).length;
+  ok(off <= Math.floor(was.length / 10), `${what}: ${off} of ${was.length} pieces not in proportion (${was.join(',')} -> ${now.join(',')})`);
+}
+
+/** A corner scales the whole part, type too; the Size stepper does the same; both undo. */
+async function scaling(p, shoot) {
+  const [a] = await p.run(`[...document.querySelectorAll('[data-part]')].map((e) => e.dataset.part)`);
+  // To the middle first, so it has room to grow.
+  const r0 = await rect(p, part(a));
+  await drag(p, mid(r0), [HD[0] * 0.4, HD[1] * 0.45], { modifiers: 1 });
+  const was = await rect(p, part(a));
+  const type0 = await typeOf(p, a);
+  ok(JSON.stringify(await sizeSaid(p)) === JSON.stringify(['100%', '100%']), `100 % said: ${await sizeSaid(p)}`);
+  await shoot('100');
+  // The lower right corner, half again as large along the diagonal, a little off it: shape kept.
+  await drag(p, [was.x + was.w, was.y + was.h], [was.x + was.w * 1.5 + 6, was.y + was.h * 1.5 - 4], { modifiers: 1 });
+  const big = await rect(p, part(a));
+  near(big.w / was.w, 1.5, 0.02, 'a corner: 150 % as wide');
+  near(big.h / was.h, 1.5, 0.02, 'and as high, its shape kept');
+  near(big.x, was.x, 0.6, 'the upper left corner stays');
+  const said = await sizeSaid(p);
+  ok(said[0] === said[1] && /^1(49|50|51)%$/.test(said[0]), `150 % said: ${said}`);
+  inProportion(type0, await typeOf(p, a), big.w / was.w, 'a corner to 150 %');
+  await shoot('150');
+  await key(p, 'z', 90, 2);
+  near((await rect(p, part(a))).w, was.w, 0.6, 'Ctrl+Z takes the scaling back');
+  ok((await sizeSaid(p))[0] === '100%', 'and its size');
+  // The stepper: eight presses down, 5 % each.
+  for (let i = 0; i < 8; i++) await press(p, 'Smaller');
+  ok((await sizeSaid(p))[0] === '60%', `60 % said: ${await sizeSaid(p)}`);
+  const small = await rect(p, part(a));
+  near(small.w / was.w, 0.6, 0.01, 'the stepper: the box with it');
+  near(small.x + small.w / 2, was.x + was.w / 2, 1, 'around its middle');
+  inProportion(type0, await typeOf(p, a), 0.6, 'the stepper to 60 %');
+  await shoot('60');
+  await press(p, 'Undo');
+  ok((await sizeSaid(p))[0] === '65%', 'Undo takes back one press');
+  await press(p, 'Redo');
+  ok((await sizeSaid(p))[0] === '60%', 'and Redo brings it again');
+  // Shift on a corner: the box alone, the size stays.
+  const s0 = await rect(p, part(a));
+  await drag(p, [s0.x + s0.w, s0.y + s0.h], [s0.x + s0.w + 80, s0.y + s0.h], { modifiers: 1 | 8 });
+  const s1 = await rect(p, part(a));
+  near(s1.w, s0.w + 80, 1.5, 'Shift: wider');
+  near(s1.h, s0.h, 0.6, 'Shift: as high');
+  ok((await sizeSaid(p))[0] === '60%', 'Shift: the size stays');
+}
+
 const REAL = [4096, 1728];
 const HD = [1920, 1080];
 /** name, query, screen, what is done; `shoot(name)`: a picture on the way. */
@@ -186,6 +244,7 @@ const PAGE = [
   ['mining-hd', 'arrange=mining', HD],
   ['drag-4096', 'arrange=combat-corners', REAL, (p, shoot) => dragging(p, REAL, shoot)],
   ['drag-hd', 'arrange=combat-corners', HD, (p, shoot) => dragging(p, HD, shoot)],
+  ['scale', 'arrange=combat-corners', HD, scaling],
   ['save', 'arrange=combat-corners', REAL, async (p, shoot) => {
     const { ids, sized } = await dragging(p, REAL);
     await wait(1200);
@@ -313,6 +372,37 @@ const PAGE = [
   ['no-keys', 'arrange=flight-strip&nokeys', HD, async (p) => ok(!(await p.run(barHas('Esc'))), 'no word of Esc')],
 ];
 
+// ---- The live overlay gives way ------------------------------------------------------------------
+
+/**
+ * The host's order: the live overlay, then `gone` and `arrange` while the window is hidden. A hidden
+ * window's clock stands (WebKitGTK), so a part on its way out is still in the page when arranging
+ * shows: with motion on and every animation held, none of it may be seen.
+ */
+const liveDrawn = `[...document.querySelectorAll('[data-live] [data-part]')].filter((e) => e.checkVisibility({ opacityProperty: true }))`;
+const LIVE = [
+  ['live-under', 'arrange=combat-corners&live', HD, async (p, shoot) => {
+    await until(p, `${liveDrawn}.length === 2`, 'the live overlay');
+    await wait(600);
+    await shoot('before');
+    await p.send('Animation.enable');
+    await p.send('Animation.setPlaybackRate', { playbackRate: 0 });
+    await p.run('globalThis.__arrangeNow()');
+    await until(p, `document.querySelector('[data-arrange] [data-part]')`, 'the arranging copy');
+    await wait(400);
+    ok((await p.run(`${liveDrawn}.length`)) === 0, 'no live part is seen while arranging');
+    ok(await p.run(`!document.querySelector('[data-live]').checkVisibility()`), 'the live layer is out of the picture');
+    await shoot('held');
+    await p.send('Animation.setPlaybackRate', { playbackRate: 1 });
+    await wait(400);
+    ok((await p.run(`${liveDrawn}.length`)) === 0, 'nor once the clock runs');
+    await shoot('arranging');
+    await press(p, 'Cancel');
+    await gone(p);
+    await until(p, `${liveDrawn}.length === 2`, 'the live overlay comes back after');
+  }],
+];
+
 // ---- The app's window ----------------------------------------------------------------------------
 
 /** The mock's own commands from outside, as the overlay's window would call them. */
@@ -415,7 +505,7 @@ const BEHIND = `(() => {
     await server.listen();
     const base = `http://127.0.0.1:${server.httpServer.address().port}/`;
     chrome = await launch(join(profile, 'chrome'));
-    const state = async (name, url, [w, h], ready, act, behind) => {
+    const state = async (name, url, [w, h], ready, act, behind, motion = false) => {
       if (only && !only.includes(name)) return;
       const p = await open(chrome.port);
       const shoot = async (more) => {
@@ -426,6 +516,8 @@ const BEHIND = `(() => {
       };
       try {
         await p.send('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 1, mobile: false });
+        // The parts come and go with their effect, as on a desktop with motion on.
+        if (motion) await p.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }] });
         await p.send('Page.navigate', { url: base + url });
         await until(p, ready);
         if (behind) await p.run(BEHIND);
@@ -443,6 +535,7 @@ const BEHIND = `(() => {
       await p.close();
     };
     for (const [name, query, size, act] of PAGE) await state(name, `game-overlay.html?${query}`, size, `document.querySelector('[data-arrange] [data-part]')`, act, true);
+    for (const [name, query, size, act] of LIVE) await state(name, `game-overlay.html?${query}`, size, `document.querySelector('[data-live] [data-part]')`, act, true, true);
     for (const [name, query, size, ready, act] of APP) await state(name, `?state=ready&telemetry=on&${query}`, size, ready, act, false);
   } catch (e) {
     console.error(e);

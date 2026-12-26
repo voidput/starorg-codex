@@ -12,7 +12,8 @@
  * the button starts it too, without a window. `game-overlay.html?arrange` is that window's page
  * (mock-arrange.ts gives its message): it is answered here as the host and the app would.
  */
-import type { ArrangeEnd, ArrangeOutcome, ArrangeStart, GameOverlayArrangeMessage, GameOverlayCommandMap, GameOverlayMessage, GameOverlayPatch, GameOverlayPrefs, GameOverlayStatus } from './gameOverlay';
+import type { MockArrangePage } from './mock-arrange';
+import type { ArrangeEnd, ArrangeOutcome, GameOverlayArrangeMessage, GameOverlayCommandMap, GameOverlayMessage, GameOverlayPatch, GameOverlayPrefs, GameOverlayStatus } from './gameOverlay';
 
 type Handlers = { [K in keyof GameOverlayCommandMap]: (args: GameOverlayCommandMap[K][0]) => GameOverlayCommandMap[K][1] };
 
@@ -63,7 +64,7 @@ export function createGameOverlayMock(
   /** Whether an overlay is saved in this place; every place counts when the caller cannot say. */
   hasDesign: (slot: string) => boolean = () => true,
   /** The overlay window's page: what it is sent when it listens, and the app's answer to a save. */
-  page: { start: () => Promise<ArrangeStart>; idleS?: number; answer?: ArrangeOutcome } | null = null,
+  page: MockArrangePage | null = null,
 ) {
   const scenes = samples.game_overlay_scenes;
   let st: GameOverlayStatus | undefined = structuredClone(scenes?.[param ?? ''] ?? samples.game_overlay_status);
@@ -121,6 +122,8 @@ export function createGameOverlayMock(
     draft = null;
     const s = put({ ...idle(now().prefs), arrange: null, arrange_draft: kept ? a.slot : null });
     send({ kind: 'arrange-end', data: { why } });
+    // The host's next round: hello, place, view.
+    if (page?.live) void page.live().then((l) => l.forEach(send));
     toMain.forEach((f) => f({ kind: 'ended', data: { slot: a.slot, why, draft: !!kept } }));
     return s;
   };
@@ -177,11 +180,19 @@ export function createGameOverlayMock(
     },
     game_overlay_ready: () => {
       if (!page) return fail('invalid', "Only the game overlay's own window says this.");
-      void page.start().then((data) => {
-        sessions = data.session;
-        put({ state: 'arrange', reason: null, arrange: { session: data.session, slot: data.slot, phase: 'starting', idle_left_s: null } });
-        send({ kind: 'arrange', data });
-      });
+      const begin = () =>
+        page.start().then((data) => {
+          sessions = data.session;
+          put({ state: 'arrange', reason: null, arrange: { session: data.session, slot: data.slot, phase: 'starting', idle_left_s: null } });
+          // As the host's begin: the page lets go of the live overlay first.
+          if (page.live) send({ kind: 'gone', data: {} });
+          send({ kind: 'arrange', data });
+        });
+      if (!page.live) void begin();
+      else {
+        void page.live().then((l) => l.forEach(send));
+        Object.assign(globalThis, { __arrangeNow: begin });
+      }
       return null;
     },
     game_overlay_arrange: ({ req }) => {

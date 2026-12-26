@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { gzipSync } from 'node:zlib';
 import { EMPTY_DESIGN, designLook, designPage, designSlotOf, openDesignStream, readCard, readDesignPage, type DesignPageView } from '../src/lib/designer/designOverlay.ts';
-import { CANVAS_H, CANVAS_W, EFFECTS, MAX_OVERLAY_PAGES, MAX_PARTS, MIN_PART, OVERLAY_SLOTS } from '../src/lib/designer/overlayDesigns.ts';
+import { CANVAS_H, CANVAS_W, EFFECTS, MAX_OVERLAY_PAGES, MAX_PARTS, MIN_PART, OVERLAY_SLOTS, PART_SCALE } from '../src/lib/designer/overlayDesigns.ts';
 import { MAX_LOGIC_RULES, WAIT_MS_DEFAULT, WAIT_MS_MAX } from '../src/lib/designer/pageLogic.ts';
 import { BUILTIN_LOOKS } from '../src/lib/designer/look.ts';
 import { partMotion } from '../src/lib/designer/partMotion.ts';
@@ -22,13 +22,14 @@ test('slots, limits and effects are the Rust ones', () => {
   assert.deepEqual([num('MAX_PAGES'), num('MAX_PARTS'), num('MAX_LOGIC_RULES'), num('WAIT_MS_DEFAULT'), num('WAIT_MS_MAX'), num('MIN_PART')], [MAX_OVERLAY_PAGES, MAX_PARTS, MAX_LOGIC_RULES, WAIT_MS_DEFAULT, WAIT_MS_MAX, MIN_PART]);
   const pair = (name: string) => new RegExp(`${name}: \\(u64, u64\\) = \\((\\d+), (\\d+)\\)`).exec(rust)!.slice(1).map(Number);
   assert.deepEqual([pair('CANVAS_W'), pair('CANVAS_H')], [[...CANVAS_W], [...CANVAS_H]]);
+  assert.deepEqual(/PART_SCALE: \(f64, f64\) = \(([\d.]+), ([\d.]+)\)/.exec(rust)!.slice(1).map(Number), [...PART_SCALE]);
 });
 
 const speed = { format: 'starorg-codex-panel', version: 1, name: 'P', size: { default: [8, 6] }, elements: [{ kind: 'readout', at: [0, 0, 24, 24], signal: 'ship.speed' }] };
 const config = {
   id: 'overlay-1', name: 'S', w: 2560, h: 1440, look: { builtin: 'ops' }, follow_maker: true, sound: true, panels: [speed, { format: 'no' }],
   pages: [
-    { id: 'a', parts: [{ id: 'x', panel: 0, x: 0.9, y: 0, w: 0.2, h: 0.2, effect: 'slide' }, { id: 'gone', panel: 1, x: 0, y: 0, w: 0.1, h: 0.1 }, { id: 'none', panel: 7, x: 0, y: 0, w: 0.1, h: 0.1 }, { id: 'c', alerts: true, x: 0, y: 0, w: 0.3, h: 0.3 }, { id: 'bad', panel: 0, x: '1', y: 0, w: 0.1, h: 0.1 }] },
+    { id: 'a', parts: [{ id: 'x', panel: 0, x: 0.9, y: 0, w: 0.2, h: 0.2, effect: 'slide', scale: 0.85 }, { id: 'gone', panel: 1, x: 0, y: 0, w: 0.1, h: 0.1 }, { id: 'none', panel: 7, x: 0, y: 0, w: 0.1, h: 0.1 }, { id: 'c', alerts: true, x: 0, y: 0, w: 0.3, h: 0.3, scale: 99 }, { id: 'bad', panel: 0, x: '1', y: 0, w: 0.1, h: 0.1 }] },
     { id: 'b', look: { builtin: 'phosphor' }, parts: [] },
   ],
 };
@@ -37,7 +38,7 @@ test('the page reads its slot, its design and its cards without trust', () => {
   assert.equal(designSlotOf('/d/overlay-8'), 'overlay-8');
   for (const p of ['/d/overlay-9', '/p/panel-1', '/d/overlay-1/x', '/']) assert.equal(designSlotOf(p), null, p);
   const d = readDesignPage(config)!;
-  assert.deepEqual(d.pages[0]!.parts.map((p) => [p.id, p.panel?.name ?? null, p.x, p.effect]), [['x', 'P', 0.8, 'slide'], ['c', null, 0, 'fade']]);
+  assert.deepEqual(d.pages[0]!.parts.map((p) => [p.id, p.panel?.name ?? null, p.x, p.effect, p.scale]), [['x', 'P', 0.8, 'slide', 0.85], ['c', null, 0, 'fade', 3]]);
   assert.equal(designLook(d, 'a', null), BUILTIN_LOOKS.ops);
   assert.equal(designLook(d, 'a', 'drake'), BUILTIN_LOOKS['maker-drake']);
   assert.equal(designLook(d, 'a', 'other'), BUILTIN_LOOKS.ops);

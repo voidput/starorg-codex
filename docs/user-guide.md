@@ -2362,6 +2362,8 @@ Then open the ready-made screen **Team**, or add one of the ready-made panels to
 - **Party** in three sizes: full rows, compact rows (one line a member) and a small strip. A row has a
   sign for the state, the name (yours is marked YOU, the room's host has a star), the ship or "On
   foot", and hull and shields in a ship or health on foot, each as a bar with its number.
+  **Leave me out of the list** (in the element's settings, off by default) lists only your
+  teammates; the heading still counts you, and alone in the room the part shows "No teammates yet".
 - **Fleet list**: who is in a ship, the worst hull first, with place and fuel.
 - **Called target**: the target the room called, who called it and how long ago.
 - **Need help**: who called for help, where, and how long the call still runs, and your own key.
@@ -2650,9 +2652,12 @@ like, placed anywhere.
    from the list so the parts reach its corners; in OBS it is the Browser Source's size, so take your
    stream's. Or type a size up to 7680 each way. **Copy for another size** makes a
    second one, for example upright.
-3. Click a panel in the list, or drag it onto the canvas. Drag a part to move it, its corners and
-   sides to size it, or type the pixels; arrow keys move it too. Parts snap to the edges, the centre, a margin and each
-   other. **Alerts in words** is a part as well, one a page.
+3. Click a panel in the list, or drag it onto the canvas. Drag a part to move it. A **corner** scales
+   it: the panel, its text, bars and gaps grow or shrink together and keep their shape. A **side**
+   sizes the box only, and the panel lays itself out again in it; Shift on a corner does that too.
+   **Size (%)** sets the scale by number, from 40 % to 300 % (text stops shrinking at the smallest
+   size a panel can still be read at). Or type the pixels; arrow keys move it too. Parts snap to the
+   edges, the centre, a margin and each other. **Alerts in words** is a part as well, one a page.
 4. A part can show **only while** something is so (fuel below a quarter, a quantum jump, an alert), and
    come with a fade, a slide or at once. An overlay can have up to 8 pages, picked by what you do in the game.
 5. **Picture behind** shows a screenshot of yours behind the canvas to line things up. It is never
@@ -2706,6 +2711,11 @@ Party, called target, fleet and need help parts show your teammates here, which 
 Need help shows the calls of others; it has no button. Buttons on a panel are lamps, and an
 overlay makes no sound here.
 
+The ready-made **Vitals** panel shows food and water too, small, beside health, oxygen, pulse and
+body temperature ("FOOD 82%", "WATER 64%"; a dash while the game has not said). They turn amber under
+25 % and red under 10 %, with the Food low and Drink low alerts. (**Vitals, large** has them as
+bars.) Anywhere, a readout in a low, wide row puts its name beside the number instead of above it.
+
 #### Arrange on screen
 
 **Arrange on screen** (on an overlay's card, in the overlay editor and on the Game overlay page)
@@ -2713,10 +2723,15 @@ lets you place the parts where you will see them, over the game or the desktop. 
 starts it.
 
 - Every part gets a frame and shows made-up values and teammates, also parts that a rule hides
-  right now. Drag a part to move it, a corner or side to size it; it snaps to the screen's edges and
-  centre and to the other parts (hold Alt to place freely).
+  right now. The live overlay is not drawn at all meanwhile, so nothing shows twice; it comes back
+  at its saved (or kept) place when arranging ends. Drag a part to move it. A corner scales it, text
+  and all; a side sizes its box only (so does Shift on a corner). It snaps to the screen's edges and
+  centre and to the other parts (hold Alt to place freely). The picked part shows its place, its
+  size in pixels and its scale (for example `X 318 Y 798 W 200 H 250 85%`); **Size** - and + in the
+  bar change the scale by 5 %, from 40 % to 300 %. The overlay's own Size setting still applies on
+  top.
 - A small bar, which you can drag out of the way, has **Save**, **Save as a copy**, **Cancel**,
-  **Undo**, **Redo**, **Add panel**, **Remove**, and the pages when the overlay has several.
+  **Undo**, **Redo**, **Add panel**, **Size**, **Remove**, and the pages when the overlay has several.
 - While it is on, the window takes the mouse and the keys (on some desktops the keys only once
   you clicked it): the game gets neither.
   It ends with Save, Cancel, Esc, **Stop arranging** in the app, your show and hide command, or two

@@ -89,16 +89,26 @@ export function gameOverlayPage(set: (v: GameOverlayView) => void, clock: () => 
   };
 }
 
-/** The parts that show, each with its corner; none while the place is another page's. */
+/**
+ * Whether the live overlay is drawn at all: never while arranging, whatever is still in the view.
+ * GameOverlayApp.svelte takes its whole layer out of the picture then, also a part on its way out
+ * (a hidden window's clock stands, so such a part would still be there when arranging shows).
+ */
+export const showsLive = (v: GameOverlayView): boolean => !v.arrange;
+
+/** The parts that show, each with its corner; none while the place is another page's, or arranging. */
 export function placedParts(v: GameOverlayView): { p: PagePart; at: [number, number] }[] {
   const { design, place } = v;
-  if (!design || !place || place.page !== v.page) return [];
+  if (!showsLive(v) || !design || !place || place.page !== v.page) return [];
   const parts = design.pages.find((p) => p.id === v.page)?.parts ?? [];
   return parts.flatMap((p) => (v.parts.includes(p.id) && Object.hasOwn(place.parts, p.id) ? [{ p, at: place.parts[p.id]! }] : []));
 }
 
 /** The design reads the teammates: a team part is on one of its pages. */
 export const readsTeam = (d: DesignPageDoc | null): boolean => !!d?.pages.some((p) => p.parts.some((x) => x.panel && hasTeamPart(x.panel)));
+
+/** The page holds the real team feed: a team part is on, not made-up values, and not arranging (made-up teammates then). */
+export const holdsTeam = (v: GameOverlayView): boolean => showsLive(v) && v.link !== 'sample' && readsTeam(v.design);
 
 /**
  * When the page has to look again by itself: the next card runs out, or the app goes quiet. Every

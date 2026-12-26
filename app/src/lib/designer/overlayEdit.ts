@@ -5,7 +5,7 @@
  * (tests/overlaydesigns.test.ts).
  */
 import { PANEL_GROUPS } from './builtins/index.ts';
-import { MAX_PARTS, addPart, patchPart, removePart, type OverlayDesign, type OverlayPart, type PartRect } from './overlayDesigns.ts';
+import { MAX_PARTS, addPart, patchPart, removePart, stepScale, type OverlayDesign, type OverlayPart, type PartRect } from './overlayDesigns.ts';
 import type { PackItem } from './packItems.ts';
 import type { Panel } from './panel.ts';
 
@@ -47,11 +47,23 @@ export function addOffer(d: OverlayDesign, pi: number, it: PartOffer, at?: { x: 
   return { design: null, id: null, say: (d.pages[pi]?.parts.length ?? 0) >= MAX_PARTS ? `A page holds ${MAX_PARTS} parts at most.` : 'This page already shows the alerts.' };
 }
 
-/** A part moved or sized, and where it is now in the canvas's pixels. */
-export function placePart(d: OverlayDesign, pi: number, id: string, r: PartRect, names: (p: OverlayPart) => string): { design: OverlayDesign; say: string } {
-  const design = patchPart(d, pi, id, r);
+/** A part's own size in words: "85 %". */
+export const sizeWords = (p: { scale?: number }): string => `${Math.round((p.scale ?? 1) * 100)} %`;
+
+/** A part moved or sized, with its own size (`scale`) when given, and where it is now in the canvas's pixels. */
+export function placePart(d: OverlayDesign, pi: number, id: string, r: PartRect, names: (p: OverlayPart) => string, scale?: number): { design: OverlayDesign; say: string } {
+  const design = patchPart(d, pi, id, scale === undefined ? r : { ...r, scale });
   const p = design.pages[pi]?.parts.find((x) => x.id === id);
-  return { design, say: p ? `${names(p)}: ${Math.round(p.x * d.w)}, ${Math.round(p.y * d.h)}, ${Math.round(p.w * d.w)} by ${Math.round(p.h * d.h)} pixels.` : '' };
+  const size = p && (scale !== undefined || p.scale !== undefined) ? `, size ${sizeWords(p)}` : '';
+  return { design, say: p ? `${names(p)}: ${Math.round(p.x * d.w)}, ${Math.round(p.y * d.h)}, ${Math.round(p.w * d.w)} by ${Math.round(p.h * d.h)} pixels${size}.` : '' };
+}
+
+/** A part's own size set to `to`, its box with it around its centre (a Size stepper or field). */
+export function sizePart(d: OverlayDesign, pi: number, id: string, to: number, names: (p: OverlayPart) => string): { design: OverlayDesign; say: string } | null {
+  const p = d.pages[pi]?.parts.find((x) => x.id === id);
+  if (!p) return null;
+  const n = stepScale(p, p.scale ?? 1, to);
+  return placePart(d, pi, id, n.rect, names, n.scale);
 }
 
 export function takeOffPart(d: OverlayDesign, pi: number, id: string, names: (p: OverlayPart) => string): { design: OverlayDesign; say: string } {

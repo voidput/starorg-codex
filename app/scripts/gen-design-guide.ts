@@ -32,7 +32,7 @@ import {
   BACKDROPS, BUILTIN_LOOKS, BUILTIN_LOOK_IDS, COLOUR_TOKENS, CORNERS, FACES, FRAMES, FRAME_MARKS, GLOW_ON, KEY_FACES, LARGE_PX, LOOK_FORMAT, LOOK_NOTES, LOOK_VERSION, MAX_ACCENTS, MAX_LOOK_NAME,
   MAX_RAIL_COLORS, MIN_ACCENTS, MIN_LARGE_CONTRAST, MIN_TEXT_CONTRAST, MOTIONS, OFF_ON, RAILS, RANGES, SEE_THROUGH, SPREADS, TITLE_AT, VARIANTS, checkLook, parseLook,
 } from '../src/lib/designer/look.ts';
-import { CANVAS_H, CANVAS_SIZES, CANVAS_W, EFFECTS, EFFECT_MS, MAX_OVERLAYS, MAX_OVERLAY_PAGES, MAX_PARTS, MIN_PART, OVERLAY_KIND, parseOverlay, partSize, safePx } from '../src/lib/designer/overlayDesigns.ts';
+import { CANVAS_H, CANVAS_SIZES, CANVAS_W, EFFECTS, EFFECT_MS, MAX_OVERLAYS, MAX_OVERLAY_PAGES, MAX_PARTS, MIN_PART, OVERLAY_KIND, PART_SCALE, parseOverlay, partSize, safePx } from '../src/lib/designer/overlayDesigns.ts';
 import { MIN_WORD_PX, SIZE_FACTOR } from '../src/lib/designer/fit.ts';
 import { MAX_LOGIC_RULES, WAIT_MS_DEFAULT, WAIT_MS_MAX } from '../src/lib/designer/pageLogic.ts';
 import {
@@ -143,7 +143,7 @@ export const ELEMENTS: Record<ElementKind, { about: string; fields: Fields }> = 
   page: { about: 'Goes to another page of the design. Sends nothing to the game.', fields: { go: { ...req(oneOf(PAGE_GOES)), ex: 'named' }, page: text(MAX_NAME, 'The page\'s name, for `named`.'), label, icon } },
   sounds: { about: 'On, Critical only or Off for the alert sounds of the player\'s PC. Sends nothing to the game.', fields: { label } },
   map: { about: 'Opens the tracked contract\'s place on StarOrg Lab\'s map, in the browser of the player\'s PC. Never names the place; sends nothing to the game.', fields: { label } },
-  party: { about: 'The members of the player\'s room on a relay, the urgent first: ship, hull, shield, health, who is down. Binds no signal; empty unless the player has "See my team" on. Give such a panel no `title`: the part has its own header.', fields: { size: oneOf(TEAM_SIZES, 'Two lines a member, one line, or a chip.'), max: int(1, MAX_TEAM_ROWS, 'Members at most; as many as fit without it.'), hide_empty: bool('Draw nothing while there is nothing to show.'), label } },
+  party: { about: 'The members of the player\'s room on a relay, the urgent first: ship, hull, shield, health, who is down. Binds no signal; empty unless the player has "See my team" on. Give such a panel no `title`: the part has its own header.', fields: { size: oneOf(TEAM_SIZES, 'Two lines a member, one line, or a chip.'), max: int(1, MAX_TEAM_ROWS, 'Members at most; as many as fit without it.'), hide_empty: bool('Draw nothing while there is nothing to show.'), hide_me: bool('Leave the player\'s own row out: only the teammates are listed. The head count still counts the player; alone, the part shows its empty line.'), label } },
   fleet: { about: 'The room\'s ships, the worst hull first. As `party`; `strip` is the three worst.', fields: { size: oneOf(TEAM_SIZES), max: int(1, MAX_TEAM_ROWS), hide_empty: bool(), label } },
   target: { about: 'The target someone in the room called. As `party`.', fields: { hide_empty: bool(), label } },
   help: { about: 'Who in the room called for help and where, and the key that calls (held 0.6 s; it sends the name of the player\'s place to the room, nothing to the game).', fields: { max: int(1, MAX_TEAM_ROWS), hide_empty: bool(), label } },
@@ -228,6 +228,7 @@ export const OVERLAY: Fields = {
       h: req(fraction('Height as a fraction.', 0.2)),
       show: rule('Shown only while it holds. A part whose rule cannot be read is left out.'),
       effect: oneOf(EFFECTS, 'How it comes and goes; fade unless given.'),
+      scale: number(PART_SCALE[0], PART_SCALE[1], 'The part\'s own size: its panel\'s type, bars, icons and gaps drawn this much larger, on top of the canvas\'s type size. 1 unless given; 0.85 is 85 %. Make the box larger or smaller by the same factor with it, so the panel keeps its layout. Older builds draw it at 1.'),
     }, 'Drawn in this order: a later one lies over an earlier one.')),
   }, undefined, 1)),
   logic: DESIGN.logic!,

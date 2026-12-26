@@ -463,6 +463,8 @@ export interface PartyEl extends TeamBase {
   kind: 'party';
   size?: TeamSize;
   max?: number;
+  /** Your own row is not listed, only your teammates; the head count still counts you. Absent: listed. */
+  hide_me?: boolean;
 }
 /** The room's ships, the worst hull first. */
 export interface FleetEl extends TeamBase {
@@ -1143,7 +1145,7 @@ function element(v: unknown, path: string, within: Rect, depth: number, ctx: Ctx
       return set({ kind, ...base } as MapEl, { label: label() });
     case 'party':
     case 'fleet':
-      return set({ kind, ...base } as PartyEl | FleetEl, { size: pick(o, 'size', TEAM_SIZES, path, ctx), max: bounded(o, 'max', 1, MAX_TEAM_ROWS, true, path, ctx), hide_empty: flag(o, 'hide_empty', path, ctx), label: label() });
+      return set({ kind, ...base } as PartyEl | FleetEl, { size: pick(o, 'size', TEAM_SIZES, path, ctx), max: bounded(o, 'max', 1, MAX_TEAM_ROWS, true, path, ctx), hide_empty: flag(o, 'hide_empty', path, ctx), ...(kind === 'party' ? { hide_me: flag(o, 'hide_me', path, ctx) } : {}), label: label() });
     case 'target':
       return set({ kind, ...base } as TargetEl, { hide_empty: flag(o, 'hide_empty', path, ctx), label: label() });
     case 'help':

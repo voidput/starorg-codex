@@ -29,6 +29,10 @@ export const CANVAS_W = [320, 7680] as const;
 export const CANVAS_H = [180, 7680] as const;
 /** The smallest part, as a fraction of the canvas either way. */
 export const MIN_PART = 0.01;
+/** A part's own size, times the canvas's type size (`overlayScale`): its panel drawn smaller or larger with its box. */
+export const PART_SCALE = [0.4, 3] as const;
+/** One press of a Size stepper. */
+export const PART_SCALE_STEP = 0.05;
 /** How long a part or page takes to come and go (none with reduced motion). */
 export const EFFECT_MS = 200;
 export const EFFECTS = ['none', 'fade', 'slide'] as const;
@@ -65,6 +69,11 @@ export interface OverlayPart extends PartRect {
   /** Shown only while it holds; absent: always. */
   show?: Rule;
   effect: Effect;
+  /**
+   * Its own size, between `PART_SCALE`: the type, bars, icons and gaps of its panel drawn this much
+   * larger, on top of the canvas's type size. Absent: 1. A corner drag changes it with the box.
+   */
+  scale?: number;
 }
 
 export interface OverlayPage {
@@ -110,6 +119,10 @@ export const isOverlaySlot = (v: unknown): v is OverlaySlot => typeof v === 'str
 /** Five decimals: under a pixel's twentieth on the widest canvas. */
 const r5 = (n: number) => Math.round(n * 1e5) / 1e5 + 0;
 const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
+const r3 = (n: number) => Math.round(n * 1e3) / 1e3 + 0;
+
+/** A part's size read: a number, kept within `PART_SCALE`, three decimals; anything else 1. */
+export const partScaleOf = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v) ? r3(clamp(v, ...PART_SCALE)) : 1);
 
 /** A rectangle inside the canvas: its size first, then its place. */
 export function fitRect(r: PartRect): PartRect {
@@ -154,6 +167,8 @@ function part(v: unknown, path: string, taken: ReadonlySet<string>, hasAlerts: b
   }
   const e = own(o, 'effect');
   const out: OverlayPart = { id, ...(alerts ? { alerts: true as const } : { panel: panel as string }), ...r, effect: (EFFECTS as readonly unknown[]).includes(e) ? (e as Effect) : 'fade' };
+  const k = partScaleOf(own(o, 'scale'));
+  if (k !== 1) out.scale = k;
   if (own(o, 'show') !== undefined) {
     const s = validateRule(own(o, 'show'));
     // A part whose rule cannot be read would always show: it is left out instead.
@@ -303,6 +318,9 @@ export const safePx = (d: Pick<OverlayDesign, 'w' | 'h'>): number => Math.round(
 /** How much larger a look's type is drawn: 1 on a canvas 1080 px on its shorter side, 2 at 4K, 4 at 8K. */
 export const overlayScale = (d: Pick<OverlayDesign, 'w' | 'h'>): number => Math.round(clamp(Math.min(d.w, d.h) / 1080, 1, 4) * 100) / 100;
 
+/** How much larger a part's panel is drawn: the canvas's type size times the part's own size. */
+export const partScale = (d: Pick<OverlayDesign, 'w' | 'h'>, p: { scale?: number }): number => overlayScale(d) * (p.scale ?? 1);
+
 /** A panel's size on an overlay at first: 50 px a page cell on a 1080-high canvas. */
 export function partSize(d: Pick<OverlayDesign, 'w' | 'h'>, cells: readonly [number, number]): { w: number; h: number } {
   const k = (Math.min(d.w, d.h) / 1080) * 50;
@@ -348,6 +366,9 @@ export function patchPart(d: OverlayDesign, pi: number, id: string, patch: Parti
       const n = { ...x, ...patch };
       const out: OverlayPart = { ...n, ...fitRect(n) };
       if (!out.show) delete out.show;
+      const k = partScaleOf(out.scale);
+      if (k === 1) delete out.scale;
+      else out.scale = k;
       return out;
     }),
   }));
@@ -484,6 +505,64 @@ export function snapResize(d: Pick<OverlayDesign, 'w' | 'h'>, r: PartRect, sides
   const x = side(r.x, r.w, sides.x === 'left' ? 'low' : sides.x === 'right' ? 'high' : null, dx, at.x, px / d.w);
   const y = side(r.y, r.h, sides.y === 'top' ? 'low' : sides.y === 'bottom' ? 'high' : null, dy, at.y, px / d.h);
   return { rect: fitRect({ x: x.at, y: y.at, w: x.size, h: y.size }), guides: { x: x.line, y: y.line } };
+}
+
+/** The corners a drag holds, or null on a side. */
+export const isCorner = (s: Sides): boolean => s.x !== null && s.y !== null;
+
+/**
+ * A part scaled by dragging a corner by (`dx`, `dy`) fractions: the box keeps its shape and the
+ * opposite corner, and its size (`scale`) changes by the same factor, so the panel is drawn the same,
+ * larger or smaller. The factor is the drag along the box's diagonal, in canvas pixels; it stops at
+ * `PART_SCALE`, at the smallest part and at the canvas's edges. The dragged corner snaps to the
+ * nearest line within `px` canvas pixels, on the axis that comes nearer (0: no snapping).
+ */
+export function snapScale(d: Pick<OverlayDesign, 'w' | 'h'>, r: PartRect, scale: number, sides: Sides, dx: number, dy: number, others: readonly PartRect[], px: number): { rect: PartRect; scale: number; guides: Guides } {
+  const left = sides.x === 'left';
+  const top = sides.y === 'top';
+  const ax = left ? r.x + r.w : r.x;
+  const ay = top ? r.y + r.h : r.y;
+  // In canvas pixels, so a wide canvas does not favour one axis.
+  const bw = r.w * d.w;
+  const bh = r.h * d.h;
+  const nw = bw + (left ? -dx : dx) * d.w;
+  const nh = bh + (top ? -dy : dy) * d.h;
+  const want = (nw * bw + nh * bh) / (bw * bw + bh * bh);
+  const lo = Math.max(PART_SCALE[0] / scale, MIN_PART / Math.min(r.w, r.h));
+  const hi = Math.min(PART_SCALE[1] / scale, (left ? ax : 1 - ax) / r.w, (top ? ay : 1 - ay) / r.h);
+  let f = clamp(want, lo, Math.max(lo, hi));
+  let guides: Guides = { x: null, y: null };
+  if (px > 0) {
+    const at = axes(d, others);
+    const ex = left ? ax - r.w * f : ax + r.w * f;
+    const ey = top ? ay - r.h * f : ay + r.h * f;
+    const sx = nearest([ex], at.x, px / d.w);
+    const sy = nearest([ey], at.y, px / d.h);
+    const byX = sx ? Math.abs(sx.by) * d.w : Infinity;
+    const byY = sy ? Math.abs(sy.by) * d.h : Infinity;
+    if (sx && byX <= byY) {
+      const g = clamp(Math.abs(sx.line - ax) / r.w, lo, Math.max(lo, hi));
+      if (Math.abs(g - Math.abs(sx.line - ax) / r.w) < 1e-9) ((f = g), (guides = { x: sx.line, y: null }));
+    } else if (sy) {
+      const g = clamp(Math.abs(sy.line - ay) / r.h, lo, Math.max(lo, hi));
+      if (Math.abs(g - Math.abs(sy.line - ay) / r.h) < 1e-9) ((f = g), (guides = { x: null, y: sy.line }));
+    }
+  }
+  const w = r.w * f;
+  const h = r.h * f;
+  return { rect: fitRect({ x: left ? ax - w : ax, y: top ? ay - h : ay, w, h }), scale: partScaleOf(scale * f), guides };
+}
+
+/**
+ * A part's size set to `to` (a Size stepper or field): the box grows or shrinks with it around its
+ * centre, kept on the canvas. Where the canvas has no room for the box, the size stops there too.
+ */
+export function stepScale(r: PartRect, scale: number, to: number): { rect: PartRect; scale: number } {
+  const want = partScaleOf(to) / scale;
+  const f = Math.max(MIN_PART / Math.min(r.w, r.h), Math.min(want, 1 / r.w, 1 / r.h));
+  const w = r.w * f;
+  const h = r.h * f;
+  return { rect: fitRect({ x: r.x + (r.w - w) / 2, y: r.y + (r.h - h) / 2, w, h }), scale: partScaleOf(scale * f) };
 }
 
 /** Where a sliding part comes from and goes to: its nearest edge of the canvas. */
