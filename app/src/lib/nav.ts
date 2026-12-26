@@ -64,7 +64,7 @@ export const NAV: NavGroup[] = [
   {
     label: 'App',
     items: [
-      { id: 'backups', label: 'Backups', description: 'What changed the game text on this channel, with a backup to go back to', key: '7' },
+      { id: 'backups', label: 'Backups', description: 'Earlier game text and game settings of this channel, to go back to', key: '7' },
       { id: 'activity', label: 'Activity', description: 'What the app did: applies, game launches and warnings', key: '8' },
       { id: 'settings', label: 'Settings', description: 'Your game, how the app looks, what goes online, storage and advanced options', key: '9' },
     ],
