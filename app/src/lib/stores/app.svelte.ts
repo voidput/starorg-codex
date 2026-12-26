@@ -13,7 +13,7 @@ import { screenOf } from '@/lib/palette';
 import { applyAppearance } from '@/lib/theme';
 import { normalizeUiScale, uiScaleLabel, type UiScale } from '@/lib/uiscale';
 import { toast } from './toast.svelte';
-import { findNav, landingOf, type OldScreenId, type ScreenId } from '@/lib/nav';
+import { findNav, landingOf, titleOf, type OldScreenId, type ScreenId } from '@/lib/nav';
 import { openRequestOf, searchFor, type OpenRequest } from '@/lib/openlink';
 import { describeOutcome, type Action, type Outcome } from '@/lib/outcome';
 import { blockedReason, warningText } from '@/lib/messages';
@@ -374,7 +374,7 @@ class AppState {
       this.navSeq++;
       return;
     }
-    this.guarded('leave', `open ${findNav(s).label}`, () => {
+    this.guarded('leave', `open ${titleOf(findNav(s))}`, () => {
       this.screen = s;
       this.navSeq++;
     });
@@ -383,7 +383,7 @@ class AppState {
   /**
    * An open link (lib/openlink.ts): the screen, and its search for that screen to take. Only
    * navigates (with the unsaved-changes guard, as the sidebar): nothing is applied or saved.
-   * A screen that needs setup, or a Cockpit page while Live telemetry is off, shows what the
+   * A screen that needs setup, or a page of the live data while Live telemetry is off, shows what the
    * shell shows for it then (App.svelte).
    */
   openLink(l: unknown): void {
