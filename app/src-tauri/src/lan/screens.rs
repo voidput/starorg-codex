@@ -538,7 +538,11 @@ pub(super) fn screens(core: &Core, req: &Request) -> Reply {
     }
 }
 
+/// Whether the rebuild knows the field: one of [`FIELDS`], or an option only a team part has. A
+/// team part reaches a device as its place alone (`kind`, `at`), so those options are never sent
+/// and are not in [`FIELDS`] on purpose.
 #[cfg(test)]
 pub(super) fn known_field(k: &str) -> bool {
-    FIELDS.contains(&k)
+    const TEAM_ONLY: &[&str] = &["hide_empty", "hide_me"];
+    FIELDS.contains(&k) || TEAM_ONLY.contains(&k)
 }
