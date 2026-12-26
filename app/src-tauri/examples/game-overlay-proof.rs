@@ -90,7 +90,7 @@ mod linux {
                             )?,
                             on: area(&args[..args.len().min(4)])?,
                         };
-                        s.place(&place).map(ok).map_err(text)
+                        s.place(&place, false).map(ok).map_err(text)
                     }
                     "show" => s.show().map(ok).map_err(text),
                     "hide" => s.hide().map(ok).map_err(text),

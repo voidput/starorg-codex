@@ -1,4 +1,5 @@
 {
-  "about": "The app commands the game overlay's window may call (docs/plans/specs/game-overlay.md, The overlay window). Rust refuses every other app command from it (display.rs display_may_call). Neither sends anything anywhere: the first says that its page listens, the second reads the teammates from memory.",
-  "commands": ["game_overlay_ready", "relay_team"]
+  "about": "The app commands the game overlay's window may call (docs/plans/specs/game-overlay.md, The overlay window). Rust refuses every other app command from it (display.rs display_may_call). Neither sends anything anywhere: the first says that its page listens, the second reads the teammates from memory. `arranging`: three more that count only while the player arranges the overlay on screen (Arrange on screen); the host checks each again, and none saves by itself.",
+  "commands": ["game_overlay_ready", "relay_team"],
+  "arranging": ["game_overlay_arrange_beat", "game_overlay_arrange_save", "game_overlay_arrange_end"]
 }

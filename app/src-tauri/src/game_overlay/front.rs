@@ -22,6 +22,24 @@ pub fn window() -> Option<(isize, u32)> {
     None
 }
 
+/// Give the front back to window `to`, when `own` has it.
+#[cfg(windows)]
+#[allow(unsafe_code)]
+pub fn give_back(own: Option<isize>, to: Option<isize>) {
+    use windows::Win32::Foundation::HWND;
+    use windows::Win32::UI::WindowsAndMessaging::SetForegroundWindow;
+    if let (Some((now, _)), Some(to)) = (window(), to)
+        && Some(now) == own
+    {
+        // SAFETY: a window handle; one that went stale is refused.
+        let _ = unsafe { SetForegroundWindow(HWND(to as _)) };
+    }
+}
+
+/// The desktop does it as the window goes.
+#[cfg(not(windows))]
+pub fn give_back(_own: Option<isize>, _to: Option<isize>) {}
+
 /// The process id of the program in front. Should the overlay's `own` window ever get there, it is
 /// the program `before` it: hidden for that, the overlay would come and go for ever.
 pub fn program(seen: Option<(isize, u32)>, own: Option<isize>, before: Option<u32>) -> Option<u32> {

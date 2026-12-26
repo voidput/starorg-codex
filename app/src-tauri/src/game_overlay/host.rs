@@ -10,13 +10,23 @@
 //! [`Engine::project`]: a relay's teammates' parts show (this is the player's own screen;
 //! the teammates themselves never pass here, the page asks `relay_team`), CrimeStat is this
 //! window's own choice, and there is no sound.
+//!
+//! While the player arranges it on screen ([`Engine::arrange`]) there is no feed: the page draws
+//! made-up values by itself, and the window takes the pointer. [`Engine::end_arrange`] is the only
+//! way out, and lets clicks through before anything else.
 
-use super::fit::{Canvas, Layout, layout};
+use super::arrange::{
+    Arrange, ArrangeEnd, ArrangePhase, DESIGN_MAX, Due, IDLE_MS, KIT_MAX, Kept, bytes,
+};
+use super::fit::{Canvas, Layout, layout, on_monitor};
 use super::plan::{Inputs, NotShown, plan, retry, settle, wants_stream};
-use super::{Area, Place, Route, Support};
+use super::{Area, Place, Reason, Route, Support};
 use crate::contract::cockpit::CockpitDoc;
 use crate::contract::game_overlay::{
-    GameOverlayState as State, GameOverlayStatus, invalid, patched,
+    ArrangeLeave, ArrangeMonitor, ArrangeOutcome, ArrangePageMessage as Tell, ArrangeRefusal,
+    ArrangeStart, GameOverlayArrange, GameOverlayArrangeBeatRequest, GameOverlayArrangeEndRequest,
+    GameOverlayArrangeMessage, GameOverlayArrangeRequest, GameOverlayArrangeSaveRequest,
+    GameOverlayArrangeSavedRequest, GameOverlayState as State, GameOverlayStatus, invalid, patched,
 };
 use crate::contract::types::{AppError, CmdResult, ErrorCode};
 use crate::designer::overlay_design::{self, Follow, Serving, is_live, serve, view_values};
@@ -63,6 +73,14 @@ pub enum Ask {
     Retry,
     /// Write (or remove) our KWin rule.
     Rule(bool),
+    /// From the player's own button in the main window, and from nowhere else.
+    Arrange(GameOverlayArrangeRequest),
+    ArrangeStop,
+    ArrangeSaved(GameOverlayArrangeSavedRequest),
+    /// These three from the overlay's own window, while it is arranged.
+    ArrangeBeat(GameOverlayArrangeBeatRequest),
+    ArrangeSave(GameOverlayArrangeSaveRequest),
+    ArrangeEnd(GameOverlayArrangeEndRequest),
 }
 
 type Reply = Sender<CmdResult<GameOverlayStatus>>;
@@ -99,12 +117,26 @@ pub trait Desk {
     fn front(&mut self) -> Option<u32>;
     /// Build the window at `place`, hidden, as number `n`.
     fn open(&mut self, place: &Place, n: u64) -> Result<(), String>;
-    fn place(&mut self, place: &Place) -> Result<(), String>;
+    /// `keys`: it is about to be arranged there, and may have the keyboard.
+    fn place(&mut self, place: &Place, keys: bool) -> Result<(), String>;
     fn show(&mut self) -> Result<(), String>;
     fn hide(&mut self) -> Result<(), String>;
     fn close(&mut self);
     /// One message to the window's page.
     fn send(&mut self, kind: &str, data: Json);
+    /// Open or shut the commands the window has only while it is arranged.
+    fn commands(&mut self, open: bool);
+    /// Whether keys can reach the window here.
+    fn can_keys(&mut self) -> bool;
+    /// The window takes the pointer, or lets it through again. On, [`Self::renew`] has to be called
+    /// every round, or the desk lets go by itself.
+    fn pointer(&mut self, on: bool) -> Result<(), String>;
+    /// A click gives the window the keyboard, or nothing does.
+    fn keys(&mut self, on: bool) -> Result<(), String>;
+    /// False: the desk let go of the pointer by itself.
+    fn renew(&mut self) -> bool;
+    /// One message to the main window.
+    fn to_main(&mut self, m: &GameOverlayArrangeMessage);
     /// Write our KWin rule for a window at this place, or remove it.
     fn rule(&mut self, place: Option<&Place>) -> Result<(), String>;
     /// Tell every window.
@@ -283,6 +315,19 @@ struct Engine<D, S> {
     win: Option<Win>,
     count: u64,
     last: Option<GameOverlayStatus>,
+    arrange: Option<Arrange>,
+    /// The last arrangement that was not saved.
+    kept: Option<Kept>,
+    session: u32,
+}
+
+/// Why the overlay cannot be arranged on this desktop.
+fn cannot(reason: Option<Reason>) -> &'static str {
+    match reason {
+        Some(Reason::LibraryMissing) => "This desktop needs gtk-layer-shell to show the overlay.",
+        Some(Reason::LibraryTooOld) => "gtk-layer-shell is older than 0.6. Update it.",
+        _ => "This desktop cannot put a window over a fullscreen game.",
+    }
 }
 
 impl<D: Desk, S: Source> Engine<D, S> {
@@ -312,6 +357,9 @@ impl<D: Desk, S: Source> Engine<D, S> {
             win: None,
             count: 0,
             last: None,
+            arrange: None,
+            kept: None,
+            session: 0,
         }
     }
 
@@ -323,6 +371,7 @@ impl<D: Desk, S: Source> Engine<D, S> {
         }
         // Not `close`: the fault may have come between the window and the note of it.
         let _ = catch_unwind(AssertUnwindSafe(|| self.desk.close()));
+        let _ = catch_unwind(AssertUnwindSafe(|| self.desk.commands(false)));
         let _ = catch_unwind(AssertUnwindSafe(|| {
             self.stream(false);
             self.src.activity(
@@ -375,6 +424,9 @@ impl<D: Desk, S: Source> Engine<D, S> {
     fn answer(&mut self, ask: Ask, now: i64) -> CmdResult<()> {
         match ask {
             Ask::Status => {
+                if self.kept.is_some() {
+                    self.read_doc(now, DOC_MS);
+                }
                 // The settings page is open: a library installed meanwhile counts at once.
                 if !self.support.is_some_and(|s| s.ready()) {
                     self.support = None;
@@ -385,6 +437,7 @@ impl<D: Desk, S: Source> Engine<D, S> {
                 }
             }
             Ask::Set(patch) => return self.set(&patch, now),
+            Ask::Preview if self.arrange.is_some() => return Err(stop_first()),
             Ask::Preview => {
                 self.read_doc(now, 0);
                 if self.serving.is_none() {
@@ -392,20 +445,325 @@ impl<D: Desk, S: Source> Engine<D, S> {
                 }
                 self.error = None;
                 self.slow_at = now;
-                self.preview = Some(Preview {
-                    since: now,
-                    card: false,
-                });
+                self.start_preview(now);
             }
             Ask::Switch(s) => self.switch(s),
             Ask::Retry => self.forgive(),
+            Ask::Rule(_) if self.arrange.is_some() => return Err(stop_first()),
             Ask::Rule(install) => return self.rule(install),
+            Ask::Arrange(r) => return self.arrange(r, now),
+            Ask::ArrangeStop => self.end_arrange(ArrangeEnd::Stopped),
+            Ask::ArrangeSaved(r) => return self.saved(r, now),
+            Ask::ArrangeBeat(r) => {
+                let a = self.arranged(r.session)?;
+                a.beat(r.active, r.draft, now);
+                if a.phase() == ArrangePhase::Starting {
+                    self.take_input(now);
+                }
+            }
+            Ask::ArrangeSave(r) => return self.hand_over(r, now),
+            Ask::ArrangeEnd(r) => {
+                self.arranged(r.session)?;
+                self.end_arrange(match r.why {
+                    ArrangeLeave::Cancel => ArrangeEnd::Cancel,
+                    ArrangeLeave::Esc => ArrangeEnd::Esc,
+                });
+            }
         }
         Ok(())
     }
 
+    // ---- Arrange on screen -------------------------------------------------------------------
+
+    fn arrange(&mut self, r: GameOverlayArrangeRequest, now: i64) -> CmdResult<()> {
+        let not_found = |m: &str| AppError::new(ErrorCode::NotFound, m);
+        if self.arrange.is_some() {
+            return Err(stop_first());
+        }
+        if bytes(&r.kit) > KIT_MAX {
+            return Err(invalid("This overlay is too large to arrange on screen."));
+        }
+        self.read_doc(now, 0);
+        if self.read(&r.slot).is_none() {
+            return Err(not_found("There is no overlay in that place."));
+        }
+        // The player asks for the window, as "Try again" does.
+        self.forgive();
+        self.look_at_desktop();
+        match self.support {
+            Some(s) if s.ready() => {}
+            Some(s) => return Err(invalid(cannot(s.reason))),
+            None => return Err(invalid(self.error.take().unwrap_or(cannot(None).into()))),
+        }
+        self.screens = self.desk.screens();
+        let mut a = Arrange::new(self.session.wrapping_add(1), r.slot, r.kit, now);
+        let (screen, _) = self
+            .screen()
+            .ok_or_else(|| not_found("No monitor was found."))?;
+        (a.monitor, a.monitor_name) = (screen.area, screen.name.clone());
+        let same = self.prefs.design.as_ref() == Some(&a.slot);
+        a.draft = self.kept.take().and_then(|k| {
+            let fits = k.slot == a.slot && k.size == (a.monitor.width, a.monitor.height);
+            (r.resume && fits).then_some(k.design)
+        });
+        self.end_preview();
+        self.session = a.session;
+        if !same {
+            self.follow = Follow::default();
+        }
+        self.arrange = Some(a);
+        self.project();
+        let page = self.page();
+        if let Some(a) = &mut self.arrange {
+            a.page = page;
+        }
+        self.src
+            .activity("Game overlay: being arranged on screen", false);
+        Ok(())
+    }
+
+    /// The arranging `session` is about; any other changes nothing.
+    fn arranged(&mut self, session: u32) -> CmdResult<&mut Arrange> {
+        self.arrange
+            .as_mut()
+            // Nothing from the window counts before it was told to begin.
+            .filter(|a| a.session == session && a.told())
+            .ok_or_else(|| invalid("The overlay is not being arranged."))
+    }
+
+    /// The page beats: the window takes the pointer. Set while it is hidden, so its first picture
+    /// is also the first moment it takes anything, and no frame of the compositor is waited for.
+    fn take_input(&mut self, now: i64) {
+        if let Some(w) = &mut self.win {
+            // Also when showing fails half way: the end hides it then.
+            w.visible = true;
+        }
+        let on = self
+            .desk
+            .pointer(true)
+            .and_then(|()| self.desk.keys(true))
+            .and_then(|()| self.desk.show());
+        if let Err(e) = on {
+            self.src
+                .activity(&format!("Game overlay: cannot be arranged: {e}"), true);
+            return self.end_arrange(ArrangeEnd::Error);
+        }
+        if let Some(a) = &mut self.arrange {
+            a.turn_on(now);
+        }
+    }
+
+    /// Save on the bar: the main window does it.
+    fn hand_over(&mut self, r: GameOverlayArrangeSaveRequest, now: i64) -> CmdResult<()> {
+        let a = self.arranged(r.session)?;
+        if a.phase() != ArrangePhase::On {
+            return Err(invalid("It is being saved already."));
+        }
+        if bytes(&r.design) > DESIGN_MAX {
+            return Err(invalid("This overlay is too large to save."));
+        }
+        a.ask_to_save(&r.design, now);
+        let save = GameOverlayArrangeMessage::Save {
+            session: r.session,
+            slot: a.slot.clone(),
+            design: r.design,
+            copy: r.copy,
+            force: r.force,
+        };
+        self.desk.to_main(&save);
+        Ok(())
+    }
+
+    /// The main window's answer.
+    fn saved(&mut self, r: GameOverlayArrangeSavedRequest, now: i64) -> CmdResult<()> {
+        let a = self.arranged(r.session)?;
+        if a.phase() != ArrangePhase::Saving {
+            return Err(invalid("Nothing is being saved."));
+        }
+        let slot = match r.outcome {
+            ArrangeOutcome::Refused(why, message) => {
+                self.not_saved(why, message, now);
+                return Ok(());
+            }
+            ArrangeOutcome::Saved(slot) => slot,
+        };
+        self.end_arrange(ArrangeEnd::Saved);
+        // The saved canvas is the monitor's shape: at its own size it is what the player saw.
+        let mut patch = Map::new();
+        patch.insert("design".into(), json!(slot));
+        patch.insert("scale".into(), json!(1.0));
+        let next = patched(&self.prefs, &patch)?;
+        self.src.save(&next)?;
+        self.prefs = next;
+        self.follow = Follow::default();
+        self.read_doc(now, 0);
+        self.project();
+        if self.serving.is_some() && !(self.prefs.enabled && !self.game.is_empty()) {
+            self.start_preview(now);
+        }
+        Ok(())
+    }
+
+    fn not_saved(&mut self, why: ArrangeRefusal, message: String, now: i64) {
+        if let Some(a) = &mut self.arrange {
+            a.back_on(now);
+        }
+        self.tell(Tell::ArrangeSaved(ArrangeOutcome::Refused(why, message)));
+    }
+
+    /// One of the messages arranging adds, to the page.
+    fn tell(&mut self, m: Tell) {
+        if let Ok(Json::Object(mut o)) = serde_json::to_value(m)
+            && let Some(Json::String(kind)) = o.remove("kind")
+        {
+            self.desk
+                .send(&kind, o.remove("data").unwrap_or_else(|| json!({})));
+        }
+    }
+
+    /// The only way out of arranging, in this order: clicks go through again, the window's extra
+    /// commands are shut, its keys are off, it is hidden (the desktop gives the focus back), and
+    /// only then is anybody told. The rounds after it bring the overlay back as it was.
+    fn end_arrange(&mut self, why: ArrangeEnd) {
+        let Some(a) = self.arrange.take() else { return };
+        let mut held = self.win.is_some() && self.desk.pointer(false).is_err();
+        self.desk.commands(false);
+        if held {
+            // It may still take clicks: gone is gone.
+            self.close();
+        }
+        if self.win.is_some() {
+            held = self.desk.keys(false).is_err();
+            self.conceal();
+        }
+        if held {
+            self.close();
+        }
+        if let Some(w) = &mut self.win {
+            // Placed and told anew before it shows, and with a KWin rule without keys.
+            (w.at, w.told, w.page) = (None, None, None);
+            self.tell(Tell::ArrangeEnd { why });
+        }
+        if self.prefs.design.as_ref() != Some(&a.slot) {
+            self.follow = Follow::default();
+        }
+        let slot = a.slot.clone();
+        self.kept = a.keep(why);
+        let draft = self.kept.is_some();
+        self.desk
+            .to_main(&GameOverlayArrangeMessage::Ended { slot, why, draft });
+        self.src
+            .activity("Game overlay: no longer being arranged", false);
+        self.project();
+    }
+
+    /// One round of arranging.
+    fn arranging(&mut self, now: i64) {
+        // Alerts from now do not wait for its end.
+        self.seen_alert = self.src.last_alert();
+        self.open(now);
+        let Some(a) = &mut self.arrange else { return };
+        let Some(w) = self.win.as_mut().filter(|w| w.ready) else {
+            return;
+        };
+        if !a.told() {
+            return self.begin(now);
+        }
+        if a.phase() == ArrangePhase::Starting {
+            return;
+        }
+        if !self.desk.renew() {
+            // This thread stood still for too long, and the desk let go.
+            return self.end_arrange(ArrangeEnd::Error);
+        }
+        if now - w.last_beat >= BEAT_MS {
+            w.last_beat = now;
+            self.desk.send("beat", json!({}));
+        }
+        if let Some(left_s) = a.idle_news(now) {
+            self.tell(Tell::ArrangeIdle { left_s });
+        }
+    }
+
+    /// The window goes to the whole monitor, hidden, and its page is told to begin.
+    fn begin(&mut self, now: i64) {
+        self.rest();
+        let keys = self.desk.can_keys();
+        let Some(place) = self.arrange.as_ref().map(|a| Place::whole(a.monitor)) else {
+            return;
+        };
+        if self.win.is_none() || self.desk.place(&place, true).is_err() {
+            self.end_arrange(ArrangeEnd::Error);
+            if self.win.is_some() {
+                self.window_gone(now);
+            }
+            return;
+        }
+        let Some(s) = self.serving.clone() else {
+            return;
+        };
+        let all = every_place(&s);
+        let d = &s.design;
+        // Every part, also one whose panel is gone: none may lose its place.
+        let pages = d.pages.iter().map(|p| {
+            let parts = p.parts.iter().map(|x| (x.id.clone(), x.at)).collect();
+            (p.id.as_str(), parts)
+        });
+        let (k, rects) = on_monitor(place.monitor, (d.w, d.h), &all, pages, &self.prefs);
+        let Some(a) = &mut self.arrange else { return };
+        a.tell(now);
+        let start = ArrangeStart {
+            session: a.session,
+            slot: a.slot.clone(),
+            monitor: ArrangeMonitor {
+                name: a.monitor_name.clone(),
+                w: a.monitor.width,
+                h: a.monitor.height,
+            },
+            k,
+            page: a.page.clone(),
+            rects,
+            keys,
+            idle_s: (IDLE_MS / 1000) as u32,
+            kit: std::mem::take(&mut a.kit),
+            draft: a.draft.clone(),
+        };
+        self.desk.commands(true);
+        self.tell(Tell::Arrange(Box::new(start)));
+    }
+
+    /// What came due since the last round.
+    fn arrange_due(&mut self, now: i64) {
+        match self.arrange.as_mut().and_then(|a| a.due(now)) {
+            Some(Due::End(why)) => {
+                self.end_arrange(why);
+                if why == ArrangeEnd::PageQuiet {
+                    self.page_ended(now);
+                }
+            }
+            Some(Due::NoAnswer) => {
+                let m = "The app did not answer. Try again.".to_owned();
+                self.not_saved(ArrangeRefusal::NoAnswer, m, now);
+            }
+            None => {}
+        }
+    }
+
+    // ---- What was asked, further -------------------------------------------------------------
+
+    fn start_preview(&mut self, now: i64) {
+        self.preview = Some(Preview {
+            since: now,
+            card: false,
+        });
+    }
+
     fn set(&mut self, patch: &Map<String, Json>, now: i64) -> CmdResult<()> {
         let next = patched(&self.prefs, patch)?;
+        if self.prefs.enabled && !next.enabled {
+            // Before anything that can fail.
+            self.end_arrange(ArrangeEnd::SwitchOff);
+        }
         let other = next.design != self.prefs.design;
         if other {
             self.read_doc(now, 0);
@@ -421,6 +779,10 @@ impl<D: Desk, S: Source> Engine<D, S> {
                     "There is no overlay in that place.",
                 ));
             }
+        }
+        let monitor = |p: &GameOverlayPrefs| (p.monitor_name.clone(), p.monitor_x, p.monitor_y);
+        if other || monitor(&next) != monitor(&self.prefs) {
+            self.end_arrange(ArrangeEnd::Settings);
         }
         self.src.save(&next)?;
         let was = std::mem::replace(&mut self.prefs, next);
@@ -443,7 +805,8 @@ impl<D: Desk, S: Source> Engine<D, S> {
     /// Only while something shows or could: with the game not running there is nothing to hide, and
     /// a switch the player cannot see must not wait for the next game. Never turns the overlay on.
     fn switch(&mut self, s: Switch) {
-        if self.preview.is_some() && s != Switch::Show {
+        if (self.preview.is_some() || self.arrange.is_some()) && s != Switch::Show {
+            self.end_arrange(ArrangeEnd::Flag);
             self.end_preview();
             self.hidden = !self.game.is_empty();
         } else if self.prefs.enabled && !self.game.is_empty() {
@@ -495,6 +858,10 @@ impl<D: Desk, S: Source> Engine<D, S> {
     }
 
     fn page_ready(&mut self) {
+        if self.arrange.as_ref().is_some_and(Arrange::told) {
+            // It loaded anew and knows nothing of it.
+            self.end_arrange(ArrangeEnd::PageEnded);
+        }
         if let Some(w) = &mut self.win {
             w.ready = true;
             w.page = None;
@@ -502,6 +869,7 @@ impl<D: Desk, S: Source> Engine<D, S> {
     }
 
     fn page_ended(&mut self, now: i64) {
+        self.end_arrange(ArrangeEnd::PageEnded);
         self.close();
         self.ends.push(now);
         match retry(&mut self.ends, now) {
@@ -523,6 +891,7 @@ impl<D: Desk, S: Source> Engine<D, S> {
     /// The desktop took the window away, or it is not where it can be placed. No fault of the page:
     /// it opens again after a moment, where the monitors are by then.
     fn window_gone(&mut self, now: i64) {
+        self.end_arrange(ArrangeEnd::WindowGone);
         self.close();
         self.lost.push(now);
         self.reopen_at = Some(now + settle(&mut self.lost, now));
@@ -538,6 +907,7 @@ impl<D: Desk, S: Source> Engine<D, S> {
 
     /// Errors may be over, and a surface goes with its monitor: the window is put in place again.
     fn monitors_changed(&mut self) {
+        self.end_arrange(ArrangeEnd::MonitorGone);
         self.error = None;
         self.support = None;
         if let Some(w) = &mut self.win {
@@ -547,6 +917,7 @@ impl<D: Desk, S: Source> Engine<D, S> {
 
     /// The window cannot be opened: closed until something changes.
     fn fail(&mut self, why: String) {
+        self.end_arrange(ArrangeEnd::Error);
         self.close();
         self.src
             .activity(&format!("Game overlay: no window: {why}"), true);
@@ -556,7 +927,7 @@ impl<D: Desk, S: Source> Engine<D, S> {
     // ---- One round ---------------------------------------------------------------------------
 
     fn on(&self) -> bool {
-        self.prefs.enabled || self.preview.is_some()
+        self.prefs.enabled || self.preview.is_some() || self.arrange.is_some()
     }
 
     /// Make the window match. The answer is how long nothing has to be looked at again; `None`:
@@ -569,6 +940,7 @@ impl<D: Desk, S: Source> Engine<D, S> {
         {
             self.end_preview();
         }
+        self.arrange_due(now);
         if !self.on() {
             self.close();
             self.game.clear();
@@ -582,6 +954,17 @@ impl<D: Desk, S: Source> Engine<D, S> {
         }
         self.read_doc(now, DOC_MS);
         self.look_at_desktop();
+        if self.arrange.is_some() {
+            self.arranging(now);
+        }
+        if self.arrange.is_some() {
+            self.publish(Ok(()), now);
+            self.stream(wants_stream(&Inputs {
+                design: self.prefs.design.is_some(),
+                ..self.inputs(false, true)
+            }));
+            return Some(FAST_MS);
+        }
         let watch = self.prefs.front_only && self.desk.can_front() && !self.game.is_empty();
         let behind = watch
             && self.preview.is_none()
@@ -688,8 +1071,18 @@ impl<D: Desk, S: Source> Engine<D, S> {
             return;
         }
         self.doc = Some(doc);
+        let lost = |id: Option<&String>| id.is_some_and(|id| self.read(id).is_none());
+        let arranged = lost(self.arrange.as_ref().map(|a| &a.slot));
+        let kept = lost(self.kept.as_ref().map(|k| &k.slot));
+        let chosen = lost(self.prefs.design.as_ref());
+        if arranged {
+            self.end_arrange(ArrangeEnd::DesignGone);
+        }
+        if kept {
+            self.kept = None;
+        }
         self.project();
-        if self.serving.is_none() && self.prefs.design.is_some() {
+        if chosen {
             // The design was deleted. Forgotten, so another one saved in its place later does not
             // show in the game unasked.
             let next = GameOverlayPrefs {
@@ -704,19 +1097,28 @@ impl<D: Desk, S: Source> Engine<D, S> {
         }
     }
 
-    /// The chosen design as this window's page gets it.
+    /// The design in place `id`, when there is one that can be read.
+    fn read(&self, id: &str) -> Option<overlay_design::Design> {
+        overlay_design::read(id, self.doc.as_ref()?.overlay_designs.get(id)?)
+    }
+
+    /// The design as this window's page gets it: the one being arranged, else the chosen one.
     fn project(&mut self) {
-        let read = |id: &String| {
-            let doc = self.doc.as_ref()?;
-            let mut d = overlay_design::read(id, doc.overlay_designs.get(id)?)?;
+        let id = match &self.arrange {
+            Some(a) => Some(&a.slot),
+            None => self.prefs.design.as_ref(),
+        };
+        let serving = id.and_then(|id| {
+            let mut d = self.read(id)?;
             d.privacy = PanelPrivacy {
                 crime_stat: self.prefs.crime_stat,
                 teammates: true,
             };
             d.sound = false;
+            let doc = self.doc.as_ref()?;
             Some(Arc::new(serve(d, &doc.panels, &doc.looks)))
-        };
-        self.serving = self.prefs.design.as_ref().and_then(read);
+        });
+        self.serving = serving;
     }
 
     /// The page that shows: the last one, else the first.
@@ -756,13 +1158,7 @@ impl<D: Desk, S: Source> Engine<D, S> {
     fn lay_out(&self, page: &str) -> Option<Layout> {
         let (s, screen) = (self.serving.as_ref()?, self.screen()?.0);
         let parts = s.placed(page);
-        let all: Vec<[f64; 4]> = s
-            .design
-            .pages
-            .iter()
-            .flat_map(|p| s.placed(&p.id))
-            .map(|(_, at)| at)
-            .collect();
+        let all = every_place(s);
         let c = Canvas {
             w: s.design.w,
             h: s.design.h,
@@ -790,11 +1186,15 @@ impl<D: Desk, S: Source> Engine<D, S> {
         }
         self.reopen_at = None;
         let page = self.page();
-        let Some(l) = self.lay_out(&page) else {
+        let place = match &self.arrange {
+            Some(a) => Some(Place::whole(a.monitor)),
+            None => self.lay_out(&page).map(|l| l.place),
+        };
+        let Some(place) = place else {
             return self.fail("No monitor was found.".into());
         };
         self.count += 1;
-        match self.desk.open(&l.place, self.count) {
+        match self.desk.open(&place, self.count) {
             Ok(()) => {
                 self.win = Some(Win {
                     n: self.count,
@@ -802,7 +1202,7 @@ impl<D: Desk, S: Source> Engine<D, S> {
                     ready: false,
                     visible: false,
                     hide_at: None,
-                    at: Some(l.place),
+                    at: Some(place),
                     told: None,
                     page: None,
                     card_until: 0,
@@ -882,7 +1282,7 @@ impl<D: Desk, S: Source> Engine<D, S> {
         // new place.
         if self.win.as_ref().is_some_and(|w| w.at != Some(l.place)) {
             self.conceal();
-            if self.desk.place(&l.place).is_err() {
+            if self.desk.place(&l.place, false).is_err() {
                 // The window or its monitor went a moment ago. What stays wrong fails as it opens.
                 self.window_gone(now);
                 return false;
@@ -954,6 +1354,7 @@ impl<D: Desk, S: Source> Engine<D, S> {
         let kwin = self.support.filter(|s| s.route == Some(Route::KwinRule));
         let st = GameOverlayStatus {
             state: match verdict {
+                _ if self.arrange.is_some() => State::Arrange,
                 Ok(()) if self.preview.is_some() => State::Preview,
                 Ok(()) => State::Shown,
                 Err(_) if self.on() => State::Waiting,
@@ -970,6 +1371,13 @@ impl<D: Desk, S: Source> Engine<D, S> {
                 .error
                 .clone()
                 .filter(|_| verdict == Err(NotShown::Error)),
+            arrange: self.arrange.as_ref().map(|a| GameOverlayArrange {
+                session: a.session,
+                slot: a.slot.clone(),
+                phase: a.phase(),
+                idle_left_s: a.idle_left(now),
+            }),
+            arrange_draft: self.kept.as_ref().map(|k| k.slot.clone()),
             prefs: self.prefs.clone(),
         };
         if self.last.as_ref() != Some(&st) {
@@ -977,6 +1385,19 @@ impl<D: Desk, S: Source> Engine<D, S> {
             self.last = Some(st);
         }
     }
+}
+
+fn stop_first() -> AppError {
+    invalid("The overlay is being arranged on screen. Save or cancel that first.")
+}
+
+/// Every place a part is drawn at, of all pages.
+fn every_place(s: &Serving) -> Vec<[f64; 4]> {
+    let pages = s.design.pages.iter();
+    pages
+        .flat_map(|p| s.placed(&p.id))
+        .map(|(_, at)| at)
+        .collect()
 }
 
 #[cfg(test)]

@@ -22152,7 +22152,97 @@
   "game_overlay_event": "game-overlay-status",
   "game_overlay_page_event": "game-overlay-page",
   "game_overlay_scenes": {
+    "arrange": {
+      "arrange": {
+        "idle_left_s": 24,
+        "phase": "on",
+        "session": 7,
+        "slot": "overlay-1"
+      },
+      "arrange_draft": null,
+      "can_front": false,
+      "command": "starorg-codex-app --overlay toggle",
+      "error": null,
+      "monitor_missing": false,
+      "prefs": {
+        "anchor": "center",
+        "crime_stat": false,
+        "design": "overlay-1",
+        "enabled": true,
+        "fit": "keep",
+        "front_only": true,
+        "monitor_name": null,
+        "monitor_x": null,
+        "monitor_y": null,
+        "opacity": 1.0,
+        "scale": 1.0
+      },
+      "preview_left_s": null,
+      "reason": null,
+      "route": "layer-shell",
+      "rule_installed": null,
+      "state": "arrange"
+    },
+    "arrange-draft": {
+      "arrange": null,
+      "arrange_draft": "overlay-1",
+      "can_front": false,
+      "command": "starorg-codex-app --overlay toggle",
+      "error": null,
+      "monitor_missing": false,
+      "prefs": {
+        "anchor": "center",
+        "crime_stat": false,
+        "design": "overlay-1",
+        "enabled": true,
+        "fit": "keep",
+        "front_only": true,
+        "monitor_name": null,
+        "monitor_x": null,
+        "monitor_y": null,
+        "opacity": 1.0,
+        "scale": 1.0
+      },
+      "preview_left_s": null,
+      "reason": null,
+      "route": "layer-shell",
+      "rule_installed": null,
+      "state": "shown"
+    },
+    "arrange-saving": {
+      "arrange": {
+        "idle_left_s": null,
+        "phase": "saving",
+        "session": 7,
+        "slot": "overlay-1"
+      },
+      "arrange_draft": null,
+      "can_front": false,
+      "command": "starorg-codex-app --overlay toggle",
+      "error": null,
+      "monitor_missing": false,
+      "prefs": {
+        "anchor": "center",
+        "crime_stat": false,
+        "design": "overlay-1",
+        "enabled": true,
+        "fit": "keep",
+        "front_only": true,
+        "monitor_name": null,
+        "monitor_x": null,
+        "monitor_y": null,
+        "opacity": 1.0,
+        "scale": 1.0
+      },
+      "preview_left_s": null,
+      "reason": null,
+      "route": "layer-shell",
+      "rule_installed": null,
+      "state": "arrange"
+    },
     "desktop-cannot": {
+      "arrange": null,
+      "arrange_draft": null,
       "can_front": false,
       "command": "starorg-codex-app --overlay toggle",
       "error": null,
@@ -22177,6 +22267,8 @@
       "state": "waiting"
     },
     "error": {
+      "arrange": null,
+      "arrange_draft": null,
       "can_front": false,
       "command": "starorg-codex-app --overlay toggle",
       "error": "No monitor was found.",
@@ -22201,6 +22293,8 @@
       "state": "waiting"
     },
     "game-not-in-front": {
+      "arrange": null,
+      "arrange_draft": null,
       "can_front": true,
       "command": "starorg-codex-app --overlay toggle",
       "error": null,
@@ -22225,6 +22319,8 @@
       "state": "waiting"
     },
     "game-not-running": {
+      "arrange": null,
+      "arrange_draft": null,
       "can_front": false,
       "command": "starorg-codex-app --overlay toggle",
       "error": null,
@@ -22249,6 +22345,8 @@
       "state": "waiting"
     },
     "hidden": {
+      "arrange": null,
+      "arrange_draft": null,
       "can_front": false,
       "command": "starorg-codex-app --overlay toggle",
       "error": null,
@@ -22273,6 +22371,8 @@
       "state": "waiting"
     },
     "library-missing": {
+      "arrange": null,
+      "arrange_draft": null,
       "can_front": false,
       "command": "starorg-codex-app --overlay toggle",
       "error": null,
@@ -22297,6 +22397,8 @@
       "state": "waiting"
     },
     "library-missing-kde": {
+      "arrange": null,
+      "arrange_draft": null,
       "can_front": false,
       "command": "starorg-codex-app --overlay toggle",
       "error": null,
@@ -22321,6 +22423,8 @@
       "state": "waiting"
     },
     "library-too-old": {
+      "arrange": null,
+      "arrange_draft": null,
       "can_front": false,
       "command": "starorg-codex-app --overlay toggle",
       "error": null,
@@ -22345,6 +22449,8 @@
       "state": "waiting"
     },
     "monitor-missing": {
+      "arrange": null,
+      "arrange_draft": null,
       "can_front": false,
       "command": "starorg-codex-app --overlay toggle",
       "error": null,
@@ -22369,6 +22475,8 @@
       "state": "shown"
     },
     "no-design": {
+      "arrange": null,
+      "arrange_draft": null,
       "can_front": false,
       "command": "starorg-codex-app --overlay toggle",
       "error": null,
@@ -22393,6 +22501,8 @@
       "state": "waiting"
     },
     "nothing-to-show": {
+      "arrange": null,
+      "arrange_draft": null,
       "can_front": false,
       "command": "starorg-codex-app --overlay toggle",
       "error": null,
@@ -22417,6 +22527,8 @@
       "state": "waiting"
     },
     "off": {
+      "arrange": null,
+      "arrange_draft": null,
       "can_front": false,
       "command": "starorg-codex-app --overlay toggle",
       "error": null,
@@ -22441,6 +22553,8 @@
       "state": "off"
     },
     "opening": {
+      "arrange": null,
+      "arrange_draft": null,
       "can_front": false,
       "command": "starorg-codex-app --overlay toggle",
       "error": null,
@@ -22465,6 +22579,8 @@
       "state": "waiting"
     },
     "page-failed": {
+      "arrange": null,
+      "arrange_draft": null,
       "can_front": false,
       "command": "starorg-codex-app --overlay toggle",
       "error": null,
@@ -22489,6 +22605,8 @@
       "state": "waiting"
     },
     "preview": {
+      "arrange": null,
+      "arrange_draft": null,
       "can_front": false,
       "command": "starorg-codex-app --overlay toggle",
       "error": null,
@@ -22513,6 +22631,8 @@
       "state": "preview"
     },
     "rule": {
+      "arrange": null,
+      "arrange_draft": null,
       "can_front": false,
       "command": "starorg-codex-app --overlay toggle",
       "error": null,
@@ -22537,6 +22657,8 @@
       "state": "waiting"
     },
     "shown": {
+      "arrange": null,
+      "arrange_draft": null,
       "can_front": false,
       "command": "starorg-codex-app --overlay toggle",
       "error": null,
@@ -22561,6 +22683,8 @@
       "state": "shown"
     },
     "telemetry-off": {
+      "arrange": null,
+      "arrange_draft": null,
       "can_front": false,
       "command": "starorg-codex-app --overlay toggle",
       "error": null,
@@ -22586,6 +22710,8 @@
     }
   },
   "game_overlay_set": {
+    "arrange": null,
+    "arrange_draft": null,
     "can_front": false,
     "command": "starorg-codex-app --overlay toggle",
     "error": null,
@@ -22610,6 +22736,8 @@
     "state": "waiting"
   },
   "game_overlay_status": {
+    "arrange": null,
+    "arrange_draft": null,
     "can_front": false,
     "command": "starorg-codex-app --overlay toggle",
     "error": null,

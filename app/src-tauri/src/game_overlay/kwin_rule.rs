@@ -20,6 +20,8 @@ use super::{Area, TITLE};
 pub const GROUP: &str = "starorg-codex-overlay";
 const GENERAL: &str = "General";
 const ORDER: &str = "Order";
+/// KWin answers a reconfigure at once and reads its rules 200 ms later (6.8).
+const READ_AGAIN: Duration = Duration::from_millis(600);
 /// Far more than any real rules file.
 const MAX_BYTES: u64 = 4 << 20;
 
@@ -49,17 +51,18 @@ pub fn rules_file() -> Result<PathBuf, RuleError> {
         .ok_or(RuleError::NoHome)
 }
 
-/// The rule for a window at `area` (logical px over all monitors). `2` is "force".
+/// The rule for a window at `area` (logical px over all monitors). `2` is "force". `keys`: it may
+/// have the keyboard, only ever while the player arranges it on screen.
 ///
 /// Only keys KWin 6.8 takes as they are: one it converts (`noborder`) makes it write the whole
 /// file again. It also does that, on any reconfigure and without us, when the file holds a rule
 /// that forces nothing, and drops that rule.
-fn lines(area: Area) -> Vec<String> {
+fn lines(area: Area, keys: bool) -> Vec<String> {
     let forced = [
         ("layer", "overlay".to_owned()),
         ("above", "true".to_owned()),
         // Never take the keyboard away from the game.
-        ("acceptfocus", "false".to_owned()),
+        ("acceptfocus", keys.to_string()),
         ("skiptaskbar", "true".to_owned()),
         ("skipswitcher", "true".to_owned()),
         ("skippager", "true".to_owned()),
@@ -189,7 +192,7 @@ impl Rules {
 }
 
 /// `text` with our rule for a window at `area`, in place of an older one.
-pub fn with_rule(text: &str, area: Area) -> Result<String, RuleError> {
+pub fn with_rule(text: &str, area: Area, keys: bool) -> Result<String, RuleError> {
     let mut rules = Rules::parse(text)?;
     let mut order = rules.order();
     if !order.iter().any(|r| r == GROUP) {
@@ -198,7 +201,7 @@ pub fn with_rule(text: &str, area: Area) -> Result<String, RuleError> {
     rules.set_order(&order);
     rules.blank_before_end();
     rules.lines.push(format!("[{GROUP}]"));
-    rules.lines.extend(lines(area));
+    rules.lines.extend(lines(area, keys));
     Ok(rules.text())
 }
 
@@ -243,20 +246,25 @@ pub fn installed(file: &Path) -> bool {
 /// The player's own button: add the rule for a window at `area` and have KWin read its rules.
 pub fn install(file: &Path, area: Area) -> Result<(), RuleError> {
     let old = read(file)?;
-    if write(file, &old, &with_rule(&old, area)?)? {
+    if write(file, &old, &with_rule(&old, area, false)?)? {
         reconfigure()?;
     }
     Ok(())
 }
 
-/// Move the rule to `area`. False, with nothing written, when it is not installed.
-pub fn update(file: &Path, area: Area) -> Result<bool, RuleError> {
+/// Move the rule to `area`, with or without `keys`. False, with nothing written, when it is not installed.
+pub fn update(file: &Path, area: Area, keys: bool) -> Result<bool, RuleError> {
     let old = read(file)?;
     if !has_rule(&old) {
         return Ok(false);
     }
-    if write(file, &old, &with_rule(&old, area)?)? {
+    if write(file, &old, &with_rule(&old, area, keys)?)? {
         reconfigure()?;
+        // Shown while the rule in force still lets it have the keyboard, KWin would give it the
+        // focus, and leave it there: the game would hear no key.
+        if !keys && old.lines().any(|l| l == "acceptfocus=true") {
+            std::thread::sleep(READ_AGAIN);
+        }
     }
     Ok(true)
 }
@@ -308,7 +316,7 @@ wmclass=mpv
 
     #[test]
     fn the_rule_is_added_after_the_players_own() {
-        let t = with_rule(OTHERS, AREA).unwrap();
+        let t = with_rule(OTHERS, AREA, false).unwrap();
         assert!(has_rule(&t) && !has_rule(OTHERS));
         assert!(t.contains("Order=some-rule,another,starorg-codex-overlay\ncount=2\n"));
         assert!(t.starts_with("[General]\n"));
@@ -330,13 +338,13 @@ wmclass=mpv
 
     #[test]
     fn no_key_makes_kwin_rewrite_the_file() {
-        assert!(!with_rule("", AREA).unwrap().contains("noborder"));
+        assert!(!with_rule("", AREA, false).unwrap().contains("noborder"));
     }
 
     #[test]
     fn removing_gives_the_file_back_as_it_was() {
         for before in [OTHERS, "", "[$Version]\nupdate_info=x\n"] {
-            let t = with_rule(before, AREA).unwrap();
+            let t = with_rule(before, AREA, false).unwrap();
             assert_eq!(without_rule(&t).unwrap(), before);
             assert_eq!(without_rule(before).unwrap(), before);
         }
@@ -344,11 +352,19 @@ wmclass=mpv
 
     #[test]
     fn adding_twice_moves_the_one_rule() {
-        let once = with_rule(OTHERS, AREA).unwrap();
-        assert_eq!(with_rule(&once, AREA).unwrap(), once);
-        let moved = with_rule(&once, Area { x: 0, ..AREA }).unwrap();
+        let once = with_rule(OTHERS, AREA, false).unwrap();
+        assert_eq!(with_rule(&once, AREA, false).unwrap(), once);
+        let moved = with_rule(&once, Area { x: 0, ..AREA }, false).unwrap();
         assert_eq!(moved.matches("[starorg-codex-overlay]").count(), 1);
         assert!(moved.contains("position=0,0") && !moved.contains("position=1920,0"));
+    }
+
+    #[test]
+    fn keys_are_let_in_and_shut_out_again_by_one_line() {
+        let shut = with_rule(OTHERS, AREA, false).unwrap();
+        let open = with_rule(&shut, AREA, true).unwrap();
+        assert_eq!(open, shut.replace("acceptfocus=false", "acceptfocus=true"));
+        assert_eq!(with_rule(&open, AREA, false).unwrap(), shut);
     }
 
     #[test]
@@ -365,7 +381,7 @@ wmclass=mpv
             "[General]\nOrder[$i]=a\n",
         ] {
             assert!(
-                matches!(with_rule(locked, AREA), Err(RuleError::Locked)),
+                matches!(with_rule(locked, AREA, false), Err(RuleError::Locked)),
                 "{locked}"
             );
         }
@@ -375,10 +391,10 @@ wmclass=mpv
     fn update_never_makes_a_rule() {
         let dir = tempfile::tempdir().unwrap();
         let file = dir.path().join("kwinrulesrc");
-        assert!(!update(&file, AREA).unwrap());
+        assert!(!update(&file, AREA, false).unwrap());
         assert!(!file.exists());
         std::fs::write(&file, OTHERS).unwrap();
-        assert!(!update(&file, AREA).unwrap());
+        assert!(!update(&file, AREA, false).unwrap());
         assert_eq!(std::fs::read_to_string(&file).unwrap(), OTHERS);
         assert!(!installed(&file));
     }
@@ -389,7 +405,7 @@ wmclass=mpv
         let (real, link) = (dir.path().join("dotfiles-rules"), dir.path().join("rc"));
         std::fs::write(&real, OTHERS).unwrap();
         std::os::unix::fs::symlink(&real, &link).unwrap();
-        let new = with_rule(OTHERS, AREA).unwrap();
+        let new = with_rule(OTHERS, AREA, false).unwrap();
         assert!(write(&link, OTHERS, &new).unwrap());
         assert!(link.is_symlink());
         assert_eq!(std::fs::read_to_string(&real).unwrap(), new);

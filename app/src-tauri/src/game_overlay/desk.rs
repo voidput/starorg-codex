@@ -6,7 +6,8 @@ use super::{Area, LABEL, PAGE, Place, Support, Surface, front, on_monitors, supp
 use crate::contract::Backend;
 use crate::contract::cockpit::{CockpitDoc, CockpitFileState, CockpitLayoutsView};
 use crate::contract::game_overlay::{
-    GAME_OVERLAY_EVENT, GAME_OVERLAY_PAGE_EVENT, GameOverlayStatus,
+    GAME_OVERLAY_ARRANGE_EVENT, GAME_OVERLAY_EVENT, GAME_OVERLAY_PAGE_EVENT,
+    GameOverlayArrangeMessage, GameOverlayStatus,
 };
 use crate::contract::telemetry::TelemetryBackend;
 use crate::contract::types::CmdResult;
@@ -32,6 +33,8 @@ struct TauriDesk<R: Runtime> {
     /// The overlay window's own handle, and the program that was in front before it.
     own: Option<isize>,
     before: Option<u32>,
+    /// The window in front before the overlay's own.
+    back_to: Option<isize>,
 }
 
 impl<R: Runtime> TauriDesk<R> {
@@ -113,8 +116,45 @@ impl<R: Runtime> Desk for TauriDesk<R> {
         Ok(())
     }
 
-    fn place(&mut self, place: &Place) -> Result<(), String> {
-        self.on_surface(|s| s.place(place))
+    fn place(&mut self, place: &Place, keys: bool) -> Result<(), String> {
+        self.on_surface(|s| s.place(place, keys))
+    }
+
+    fn commands(&mut self, open: bool) {
+        crate::display::arranging(open);
+    }
+
+    fn can_keys(&mut self) -> bool {
+        self.surface
+            .as_ref()
+            .is_some_and(|s| s.can_keys().unwrap_or(false))
+    }
+
+    fn pointer(&mut self, on: bool) -> Result<(), String> {
+        let s = self.surface.as_mut().ok_or("the overlay window is gone")?;
+        s.pointer(on).map_err(|e| e.to_string())
+    }
+
+    fn keys(&mut self, on: bool) -> Result<(), String> {
+        let done = self.on_surface(|s| s.keys(on));
+        if !on {
+            front::give_back(self.own, self.back_to.take());
+        }
+        done
+    }
+
+    fn renew(&mut self) -> bool {
+        if let Some((w, _)) = front::window()
+            && Some(w) != self.own
+        {
+            self.back_to = Some(w);
+        }
+        self.surface.as_ref().is_some_and(Surface::renew)
+    }
+
+    fn to_main(&mut self, m: &GameOverlayArrangeMessage) {
+        let to = tauri::EventTarget::webview_window(crate::display::MAIN_LABEL);
+        let _ = self.app.emit_to(to, GAME_OVERLAY_ARRANGE_EVENT, m);
     }
 
     fn show(&mut self) -> Result<(), String> {
@@ -130,6 +170,7 @@ impl<R: Runtime> Desk for TauriDesk<R> {
         if let Some(s) = self.surface.take() {
             let _ = s.close();
         }
+        crate::display::arranging(false);
     }
 
     fn send(&mut self, kind: &str, data: Json) {
@@ -277,6 +318,7 @@ impl Host {
             watched: false,
             own: None,
             before: None,
+            back_to: None,
         };
         self.start(desk, source);
     }
