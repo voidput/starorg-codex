@@ -69,6 +69,7 @@ updated: 2026-12-23
 - [[plans/specs/v2-plugin-framework|2.x: plugin framework and device integrations (draft)]] ([plain](plans/specs/v2-plugin-framework.md))
 - [[plans/specs/v2-threat-model|2.x plugin framework threat model]] ([plain](plans/specs/v2-threat-model.md))
 - [[plans/specs/v2-signals|2.x signals: the catalogue and the bus (P1)]] ([plain](plans/specs/v2-signals.md))
+- [[plans/specs/v2-settings-backup-plugin|2.x Settings backup: the game's user folder, kept and restorable]] ([plain](plans/specs/v2-settings-backup-plugin.md))
 - [[plans/specs/v2-plugin-host|2.x plugin host: manifests, dependencies, lifecycle and grants (P2)]] ([plain](plans/specs/v2-plugin-host.md))
 - [[plans/specs/v2-telemetry-plugin|2.x Live telemetry as a built-in plugin (P2)]] ([plain](plans/specs/v2-telemetry-plugin.md))
 - [[plans/specs/v2-bridge-and-mcp-plugins|2.x the telemetry bridge and the MCP server as built-in plugins (P2)]] ([plain](plans/specs/v2-bridge-and-mcp-plugins.md))
