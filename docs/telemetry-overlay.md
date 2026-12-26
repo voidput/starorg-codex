@@ -349,6 +349,9 @@ only at times: an overlay design, next.
 
 ## Overlay designs (a whole overlay as one source)
 
+The same designs can also show over the game itself, in a window of the app instead of OBS:
+[Game overlay](user-guide.md#game-overlay-experimental).
+
 **Cockpits > Designer > Overlays** makes a whole stream overlay on a canvas the size of the stream
 ([user guide](user-guide.md#your-own-stream-overlay)). Up to eight, kept with your panels and looks,
 each at a fixed address: `http://127.0.0.1:<port>/d/overlay-<n>`, on the same server, guard and switch

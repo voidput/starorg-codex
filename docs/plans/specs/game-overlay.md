@@ -15,12 +15,12 @@ picture is read.**
 Tracking issue: [#179](https://github.com/voidput/starorg-codex/issues/179). Branch
 `feat/game-overlay`. Release 2.2.
 
-**Built:** the window and part A of the [work split](#work-split) (`app/src-tauri/src/game_overlay/`,
-`contract/game_overlay.rs`), proven in an off-screen KWin 6.8 by `scripts/game-overlay-proof.py`;
-the packages' share (the AppImage's is not built yet). **Not built:** part B, so `game-overlay.html`
-does not exist and the window has nothing to load. The proof runs with the graphics card hidden;
-KWin then draws one picture per window, so a moving picture is not proven there. Never tried: Windows, X11, a real GPU, a real
-game.
+**Built:** the window and its backend (part A of the [work split](#work-split)), and the page, its settings,
+**Show in game** and the guides (part B). `scripts/game-overlay-proof.py` runs it in an off-screen
+KWin 6.8; its `pictures` runs the app's own built pages. The packages' share is written; the AppImage
+is not built yet. The proof hides the graphics card: KWin then gives each window one frame, so the
+proof asks for the next ones itself, and a moving picture on a real desktop is not proven. Never
+tried: Windows, X11, GNOME, a real GPU, a real game.
 
 ## Decisions
 
@@ -226,7 +226,9 @@ from its upper left.
 
 ## Where the player finds it
 
-1. **Sidebar, Cockpit group: "Game overlay"**, right under Stream overlay. Experimental badge.
+1. **Sidebar, Cockpit group: "Game overlay"**, right under Stream overlay, while it is on or its
+   page is open: the sidebar lists nothing that is off. Off, it is found by the ways below and by a link on
+   the Stream overlay page. Experimental badge.
 2. **Designer > Overlays**: **Show in game** on each of the player's overlays (chooses it, turns the
    switch on, starts a Preview).
 3. Live telemetry's quick settings: the switch. Settings search and Ctrl+K: "overlay in game",
@@ -246,7 +248,7 @@ CrimeStat included. A game capture does not."
 | Reason | Text |
 |---|---|
 | `off` | Off |
-| `telemetry-off` | Live telemetry is off. Turn it on first. (button) |
+| `telemetry-off` | Live telemetry is off. Turn it on first. (With it off the whole page is one line with the button, as every Cockpit page.) |
 | `no-design` | No overlay chosen. Pick one below. |
 | `library-missing`, not KDE | This desktop needs gtk-layer-shell. Install `gtk-layer-shell` (Arch, Fedora) or `libgtk-layer-shell0` (Debian, Ubuntu). |
 | `library-missing` or `library-too-old`, KDE | The same, and: "Or let KWin keep the window on top" (the rule card) |

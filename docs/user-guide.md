@@ -1769,6 +1769,7 @@ The sidebar's **Cockpit** group, after Game, is a small tree:
 - **Live telemetry** > Missions & stats
 - **Sharing** > Programs on this PC, Team relay, Phone or tablet
 - **Stream overlay**
+- **Game overlay**
 - **Cockpits** > Designer
 - **Devices**, only while the **Virpil LEDs** plugin is on
 - **Joysticks**, only while the **Joystick slots** plugin is on: under Devices, or on its own while
@@ -1777,8 +1778,8 @@ The sidebar's **Cockpit** group, after Game, is a small tree:
 Click a name to open its page. The arrow beside it opens or closes what is under it, without
 leaving the page you are on; what is open is kept for the next start, and going to a page opens
 the branch it is in, or its own. What is off is not
-in the list: a way of sharing or the stream overlay shows there once it is on. **Sharing** lists them
-all with a way to each, and Ctrl+K finds every page. With the keyboard: Up and Down move, Right opens a branch or steps into it, Left closes it or steps back up, Home and
+in the list: a way of sharing, the stream overlay or the game overlay shows there once it is on. **Sharing** lists the
+ways to share with a way to each, and Ctrl+K finds every page. With the keyboard: Up and Down move, Right opens a branch or steps into it, Left closes it or steps back up, Home and
 End. Collapsed to icons, only the top pages show; one with pages under it opens them as a menu
 when you click it. Ctrl+K finds each page with its place in the name, as **Go to Sharing: Team
 relay**.
@@ -1951,6 +1952,8 @@ it opens, and the other way round):
   saying whether it listens and whether an OBS page is open, an **Overlay** list with **Copy
   browser source link** (the same OBS URL as **Copy OBS URL** on its card) and its size, and a
   link to the overlay card in Settings for its overlays, privacy switches and port.
+- **Game overlay** ([below](#game-overlay-experimental)): the **Show over the game** switch, what is
+  happening in one line, and a link to its page.
 - **Cockpit display**: **Open cockpit** or **Close cockpit**, **Open it when the game starts** (the
   same switch as in Cockpits > Display settings), its **Window mode**, and a link to Display settings
   for its monitor and first page.
@@ -2652,6 +2655,58 @@ working as they are; **Make a design from this** starts one from a panel overlay
 OBS draws the overlay into your stream or recording: anything you switch on is visible to
 everyone watching, and with alert sounds on, audible. The URL holds no password and no private
 settings, so showing it on stream is safe.
+
+### Game overlay (experimental)
+
+The game overlay is **off until you turn it on**.
+
+It shows one of [your own overlays](#your-own-stream-overlay) on top of the running game, on your
+own screen. It is see-through and takes no click and no key: everything goes on to the game.
+Nothing is put into the game, and neither its memory nor its picture is read. It needs Live
+telemetry on; the Stream overlay switch and OBS are not needed.
+
+1. In Cockpit > Designer > **Overlays**, press **Show in game** on one of your overlays. That chooses
+   it, turns the game overlay on and shows a preview for 20 seconds. Or open Cockpit > **Game overlay**
+   (Ctrl+K, "game overlay", finds it while it is off), pick one of your overlays or a ready-made one
+   and turn on **Show over the game**.
+2. Start the game. The overlay comes with it and goes when the game stops. The line under the
+   switch says what is happening now, or what is missing.
+3. **Preview for 20 s** shows it with made-up values and teammates, with or without the game. **Hide now** takes
+   it away until you press **Show again** or the game stops.
+
+On the page you also choose:
+
+- the **monitor**, the **size** and the **opacity**;
+- what happens on a screen wider or taller than the overlay: **Keep together** keeps the parts as you
+  placed them, at the place you pick; **Use the whole screen** moves parts in the corners to the
+  corners of your screen. Nothing is stretched;
+- **CrimeStat**, off by default. This switch counts here, not the overlay's own, which is for your stream;
+- on Windows, **Only while the game is in front**. On Linux it shows while the game runs, also over
+  other windows on that monitor.
+
+Party, called target, fleet and need help parts show your teammates here, which they never do in OBS.
+Need help shows the calls of others; it has no button. Buttons on a panel are lamps, and an
+overlay makes no sound here.
+
+**A key for it.** The app takes no key of its own. The page shows a command that shows and hides the
+overlay, with **Copy**: bind it to a shortcut of your desktop (KDE: System Settings > Keyboard >
+Shortcuts > Add New > Command), or to a Stream Deck key that runs a program. It works while the game
+runs and the switch is on.
+
+**What your desktop needs.**
+
+- **Windows**: run the game in borderless. Exclusive full screen may cover the overlay.
+- **Linux, Wayland** (KDE Plasma, Hyprland, Sway and others with the layer shell): the small library
+  gtk-layer-shell ([Linux](linux.md)). The page says so when it is missing.
+- **KDE without that library**: the page offers a window rule for KWin. **Add the rule** writes one
+  rule to your KWin window rules; **Remove the rule** takes it out again. Nothing is written unless you press it.
+- **GNOME on Wayland** cannot put a window over a fullscreen game. Use a phone, a second screen or OBS.
+
+A capture of the whole monitor (a screen share, or Display Capture in OBS) shows this window,
+with your teammates, and CrimeStat if you turned it on. A capture of the game alone does not.
+
+If the overlay's page stops, the app goes on and opens it again by itself; after the third time it
+waits for **Try again**.
 
 ## Devices (experimental)
 
