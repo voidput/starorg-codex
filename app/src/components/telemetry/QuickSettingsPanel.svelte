@@ -14,6 +14,7 @@
    * - Stream overlay (only in a build with it, `overlay.available`): the switch, one status
    *   line, an overlay and "Copy browser source link" (its OBS URL, `overlay.copy`, as the card's
    *   Copy OBS URL) and a link to the overlay card in Settings.
+   * - Game overlay: the switch, its status in one line and a link to its page.
    * - Telemetry display: Open / Close it (`displayWin`, the strip button's store), "Open the
    *   display when the game starts" (`autoOpenSetting`, as Cockpits > Display settings) and its
    *   window mode (DisplayModeSetting, the same component as Settings and Cockpit > Display
@@ -57,6 +58,8 @@
   import DisplayButton from '@/components/telemetry/displays/DisplayButton.svelte';
   import { lan } from '@/lib/stores/lan.svelte';
   import { overlay } from '@/lib/stores/overlay.svelte';
+  import { gameOverlay } from '@/lib/stores/gameOverlay.svelte';
+  import { gameOverlayLine } from '@/lib/gameOverlayCard';
   import { telePanels } from '@/lib/stores/telePanels.svelte';
   import { telemetryAlerts } from '@/lib/stores/telemetryAlerts.svelte';
 
@@ -132,6 +135,11 @@
     if (copyTimer) clearTimeout(copyTimer);
     copyTimer = setTimeout(() => (copied = false), 2000);
   }
+
+  // Game overlay: the shared store, as its page. Without the design's name: the file is not read for it here.
+  gameOverlay.ensure();
+  const gst = $derived(gameOverlay.status);
+  const gline = $derived(gst ? gameOverlayLine(gst, { design: null, monitor: null }) : null);
 
   // Telemetry display: "Open the display when the game starts" is saved in this window's storage.
   let autoError = $state<string | null>(null);
@@ -283,6 +291,31 @@
       {/if}
       {#if overlay.error}<p class="text-destructive [overflow-wrap:anywhere]" role="alert">{overlay.error}</p>{/if}
       <button type="button" class={LINK} onclick={() => ((telePanels.quickOpen = false), app.go('share-overlay'))}>Stream overlay: overlays, privacy and port <ArrowRight class="size-3" aria-hidden="true" /></button>
+    </section>
+  {/if}
+
+  {#if gst && gline}
+    <section class="grid gap-2.5 border-b py-3.5" aria-labelledby="{uid}-game-overlay">
+      <div class="grid gap-0.5">
+        <h3 id="{uid}-game-overlay" class="text-[13px] font-semibold">Game overlay</h3>
+        <p class="text-muted-foreground">One of your overlays over the running game.</p>
+      </div>
+      <SwitchRow
+        id="{uid}-game-overlay-on"
+        size="sm"
+        class={ROW}
+        label="Show over the game"
+        hint="See-through; every click and key goes on to the game."
+        checked={gst.prefs.enabled}
+        onchange={(on) => void gameOverlay.set({ enabled: on })}
+      />
+      {#if gst.prefs.enabled}
+        <div class="flex flex-wrap items-center gap-2" role="status">
+          <ToneBadge tone={gline.tone} label={gline.label} />
+          <span class="min-w-0 flex-1 [overflow-wrap:anywhere]">{gline.text}</span>
+        </div>
+      {/if}
+      <button type="button" class={LINK} onclick={() => ((telePanels.quickOpen = false), app.go('game-overlay'))}>Game overlay: which one, monitor and size <ArrowRight class="size-3" aria-hidden="true" /></button>
     </section>
   {/if}
 

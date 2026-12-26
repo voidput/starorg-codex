@@ -2,7 +2,7 @@
  * Sidebar layout (spec 9.3, addendum §6.6, §7.8): Home · Customize (Enhancements, Strings, Patches,
  * Blueprints, Ships) · Game (Shops, Commodities, Mining, Loot, Wikelo, Navigation while it is on) · Cockpit, a small tree
  * (Live telemetry › Missions & stats; Sharing › Programs on this PC, Team relay, Phone or tablet;
- * Stream overlay; Cockpits › Designer; Devices › Joysticks; Live telemetry alone while it is off,
+ * Stream overlay; Game overlay; Cockpits › Designer; Devices › Joysticks; Live telemetry alone while it is off,
  * docs/plans/specs/cockpit-group.md) · Dev (Explorer, Datasets, Diff, Files; only with Settings >
  * Advanced > Developer mode on) · App (Backups, Activity, Settings). With Developer mode on, Alt+9
  * opens the Explorer and Settings moves to Alt+0 (Q-D6: Datasets and Diff through Ctrl+K).
@@ -13,7 +13,7 @@ export type ScreenId = 'home' | 'enhancements' | 'strings' | 'patches' | 'bluepr
 /** Device lights (docs/plans/specs/v2-devices-and-bindings.md, section 12): listed last in the Cockpit group. */
 export type DevicesScreenId = 'devices' | 'joysticks';
 /** The Cockpit group's pages (docs/plans/specs/cockpit-group.md). Live telemetry keeps the id `telemetry`. */
-export type CockpitScreenId = 'telemetry' | 'tele-missions' | 'tele-sharing' | ShareScreenId | 'tele-screens' | 'tele-designer' | 'tele-view';
+export type CockpitScreenId = 'telemetry' | 'tele-missions' | 'tele-sharing' | ShareScreenId | 'game-overlay' | 'tele-screens' | 'tele-designer' | 'tele-view';
 /** Page ids of older versions, which still open the right place ([`landingOf`]). */
 export type OldScreenId = 'tele-display';
 /** The ways of sharing, each a page: under Sharing, and the stream overlay on its own. */
@@ -103,6 +103,7 @@ export const COCKPIT_GROUP: NavGroup = {
       ],
     },
     { id: 'share-overlay', label: 'Stream overlay', description: 'Ship, alerts and contract as an OBS Browser Source', key: '' },
+    { id: 'game-overlay', label: 'Game overlay', description: 'One of your overlays over the running game: see-through, and every click goes on to the game', key: '', badge: 'Experimental' },
     {
       id: 'tele-screens',
       label: 'Cockpits',
@@ -131,7 +132,7 @@ export const JOYSTICKS_ITEM: NavItem = { id: 'joysticks', label: 'Joysticks', de
 export const NAVIGATION_ITEM: NavItem = { id: 'nav', label: 'Navigation', description: 'Where it is day or night on Nyx I and other bodies, and for how long', key: '', badge: 'Experimental' };
 /** Live telemetry's own sidebar item. */
 export const TELEMETRY_ITEM: NavItem = COCKPIT_GROUP.items[0]!;
-export const COCKPIT_SCREENS: readonly CockpitScreenId[] = ['telemetry', 'tele-missions', 'tele-sharing', 'share-bridge', 'share-relay', 'share-lan', 'share-overlay', 'tele-screens', 'tele-designer', 'tele-view'];
+export const COCKPIT_SCREENS: readonly CockpitScreenId[] = ['telemetry', 'tele-missions', 'tele-sharing', 'share-bridge', 'share-relay', 'share-lan', 'share-overlay', 'game-overlay', 'tele-screens', 'tele-designer', 'tele-view'];
 /** The rows of the Sharing page: the pages under it. */
 export const SHARE_SCREENS: readonly ShareScreenId[] = ['share-bridge', 'share-relay', 'share-lan'];
 export const isShareScreen = (s: ScreenId): s is ShareScreenId => s === 'share-overlay' || (SHARE_SCREENS as readonly string[]).includes(s);
@@ -187,7 +188,7 @@ export function navGroups(dev: boolean, telemetry: boolean | null = null, parts:
 
 /**
  * What the sidebar lists of [navGroups]: nothing that is off (owner, 2026-12-25). `off` holds the
- * ways of sharing that are off or not read yet; Live telemetry off takes the whole group with it,
+ * ways of sharing, and the game overlay, that are off or not read yet; Live telemetry off takes the whole group with it,
  * but Joysticks, which does not need it. The page on show stays listed while it is on show, so
  * turning a thing off never takes the entry from under the pointer. The palette (Ctrl+K), Sharing and Settings
  * still lead to everything.

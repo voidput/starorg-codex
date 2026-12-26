@@ -10,7 +10,7 @@
     "check": "svelte-check --tsconfig ./tsconfig.json",
     "tauri": "tauri",
     "test": "node --test tests/*.test.ts",
-    "test:budget": "vite build && OVERLAY_BUDGET=1 node --test --test-name-pattern='bundle budget' tests/overlay.test.ts tests/designoverlaypage.test.ts"
+    "test:budget": "vite build && OVERLAY_BUDGET=1 node --test --test-name-pattern='bundle budget' tests/overlay.test.ts tests/designoverlaypage.test.ts tests/gameoverlaypage.test.ts"
   },
   "dependencies": {
     "@fontsource-variable/inter": "^5.3.2",

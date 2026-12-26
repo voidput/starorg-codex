@@ -60,6 +60,8 @@
   import { updates } from '@/lib/stores/update.svelte';
   import { relay } from '@/lib/stores/relay.svelte';
   import { share } from '@/lib/stores/shareState.svelte';
+  import { gameOverlay } from '@/lib/stores/gameOverlay.svelte';
+  import GameOverlayScreen from '@/components/screens/GameOverlayScreen.svelte';
   import SharePage from '@/components/screens/SharePage.svelte';
   import { drafts } from '@/lib/stores/designDrafts.svelte';
   import CockpitsScreen from '@/components/screens/CockpitsScreen.svelte';
@@ -187,6 +189,7 @@
       // Which plugins are on: pages and the sidebar ask it.
       void plugins.ensure();
       share.ensure();
+      gameOverlay.ensure();
       // Patch repos: the one-time notice, then a background check of the repos that are due.
       patchReposAtStart();
     });
@@ -199,7 +202,7 @@
   <a href="#main" class="bg-primary text-primary-foreground sr-only z-50 rounded px-3 py-1 focus:not-sr-only focus:fixed focus:top-2 focus:left-2">Skip to content</a>
   <div class="flex h-full flex-col" inert={app.wizard}>
     <div class="relative flex min-h-0 flex-1">
-      <Sidebar bind:current={() => (screen === 'tele-view' ? 'tele-screens' : screen), (s) => go(s)} version={app.overview?.app_version ?? ''} dev={devOn} telemetry={telemetryOn} {parts} off={share.hidden} waiting={drafts.waiting} />
+      <Sidebar bind:current={() => (screen === 'tele-view' ? 'tele-screens' : screen), (s) => go(s)} version={app.overview?.app_version ?? ''} dev={devOn} telemetry={telemetryOn} {parts} off={gameOverlay.on ? share.hidden : [...share.hidden, 'game-overlay']} waiting={drafts.waiting} />
       <div class="flex min-w-0 flex-1 flex-col">
         <AppHeader {page} />
         <main id="main" bind:this={main} tabindex="-1" aria-labelledby="page-title" class="min-h-0 flex-1 overflow-y-auto px-3 py-4 outline-none sm:px-6 sm:py-5">
@@ -244,6 +247,8 @@
             {#if telemetry.status}<SharingScreen />{/if}
           {:else if isShareScreen(screen)}
             {#if telemetry.status}{#key screen}<SharePage {screen} />{/key}{/if}
+          {:else if screen === 'game-overlay'}
+            {#if telemetry.status}<GameOverlayScreen />{/if}
           {:else if screen === 'tele-screens'}
             {#if telemetry.status}<CockpitsScreen />{/if}
           {:else if screen === 'devices'}

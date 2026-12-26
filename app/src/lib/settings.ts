@@ -138,7 +138,7 @@ export interface SettingEntry {
   anchor: string;
   fallback?: string;
   /** Not in Settings but on this page of the app: picking it goes there. */
-  page?: 'share-overlay';
+  page?: 'share-overlay' | 'game-overlay';
 }
 
 export const SETTINGS_INDEX: readonly SettingEntry[] = [
@@ -177,6 +177,9 @@ export const SETTINGS_INDEX: readonly SettingEntry[] = [
   { id: 'overlay', cat: 'telemetry', sec: 'Stream overlay', label: 'Stream overlay (OBS)', one: 'Ship status, alerts and the tracked contract as an OBS Browser Source, served only on this PC.', words: 'obs stream streaming overlay browser source twitch youtube broadcast port 8768', anchor: 'overlay-on', fallback: 'stream-overlay', page: 'share-overlay' },
   { id: 'overlay-url', cat: 'telemetry', sec: 'Stream overlay', label: 'Copy an overlay URL for OBS', one: 'The link and size to paste into an OBS Browser Source, per overlay.', words: 'obs browser source link url copy width height size scene', anchor: 'stream-overlay', page: 'share-overlay' },
   { id: 'overlay-privacy', cat: 'telemetry', sec: 'Stream overlay', label: 'What the stream overlay may show', one: 'Earnings, location, ship name, CrimeStat, handles and shard, each off or on per overlay.', words: 'obs privacy hide earnings location ship name crimestat handle names shard sample data test alert', anchor: 'stream-overlay', page: 'share-overlay' },
+  { id: 'game-overlay', cat: 'telemetry', sec: 'Game overlay', label: 'Show an overlay over the game', one: 'One of your overlays over the running game; every click and key goes on to the game.', words: 'overlay in game open overlay hud over the game ingame in-game on top transparent click through switch', anchor: 'game-overlay', page: 'game-overlay' },
+  { id: 'game-overlay-place', cat: 'telemetry', sec: 'Game overlay', label: 'Where the game overlay shows', one: 'Its overlay, monitor, size, corner and opacity.', words: 'monitor screen scale size opacity transparent corner anchor ultrawide preview crimestat', anchor: 'game-overlay', page: 'game-overlay' },
+  { id: 'game-overlay-key', cat: 'telemetry', sec: 'Game overlay', label: 'A key for the game overlay', one: 'The command that shows and hides it, for a desktop shortcut or a Stream Deck key.', words: 'hotkey keyboard shortcut toggle hide show stream deck command line', anchor: 'game-overlay', page: 'game-overlay' },
   // Look and window
   { id: 'theme', cat: 'look', sec: 'Appearance', label: 'Theme', one: 'System, Dark or Light.', words: 'dark light mode', anchor: 'set-theme', fallback: 'appearance' },
   { id: 'accent', cat: 'look', sec: 'Appearance', label: 'Accent colour', one: 'The colour of buttons, switches and highlights.', words: 'color cyan green amber orange rose violet', anchor: 'set-accent', fallback: 'appearance' },

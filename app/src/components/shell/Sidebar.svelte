@@ -35,6 +35,7 @@
   import Gauge from '@lucide/svelte/icons/gauge';
   import ClipboardList from '@lucide/svelte/icons/clipboard-list';
   import Share2 from '@lucide/svelte/icons/share-2';
+  import Layers from '@lucide/svelte/icons/layers';
   import Lightbulb from '@lucide/svelte/icons/lightbulb';
   import PencilRuler from '@lucide/svelte/icons/pencil-ruler';
   import PanelLeftClose from '@lucide/svelte/icons/panel-left-close';
@@ -61,10 +62,10 @@
     parts = undefined,
     off = [],
     waiting = 0,
-  }: { current: ScreenId; version?: string; dev?: boolean; /** Live telemetry is on (the whole Cockpit group), off (none of it), or not known yet (none). */ telemetry?: boolean | null; /** What the Cockpit group has besides (lib/nav.ts). */ parts?: CockpitParts; /** Ways of sharing that are off: not listed. */ off?: readonly ScreenId[]; /** Drafts of the player's assistant that wait on the Cockpits page. */ waiting?: number } = $props();
+  }: { current: ScreenId; version?: string; dev?: boolean; /** Live telemetry is on (the whole Cockpit group), off (none of it), or not known yet (none). */ telemetry?: boolean | null; /** What the Cockpit group has besides (lib/nav.ts). */ parts?: CockpitParts; /** Pages of things that are off: not listed. */ off?: readonly ScreenId[]; /** Drafts of the player's assistant that wait on the Cockpits page. */ waiting?: number } = $props();
   const mark = (id: ScreenId) => (id === 'tele-screens' && waiting ? `${waiting} ${waiting === 1 ? 'draft waits' : 'drafts wait'}` : null);
 
-  const icons = { home: House, enhancements: Sparkles, strings: Table2, patches: Wrench, blueprints: BookOpenCheck, ships: Rocket, shops: Store, commodities: Boxes, mining: Gem, loot: PackageOpen, wikelo: Gift, nav: Compass, telemetry: Gauge, 'tele-missions': ClipboardList, 'tele-sharing': Share2, 'share-bridge': AppWindow, 'share-relay': Radio, 'share-lan': Smartphone, 'share-overlay': Cast, 'tele-screens': MonitorSmartphone, 'tele-view': MonitorSmartphone, 'tele-designer': PencilRuler, devices: Lightbulb, joysticks: Joystick, backups: Archive, activity: ScrollText, settings: Settings, explorer: Binary, datasets: Sheet, diff: GitCompare, files: FolderTree } as const;
+  const icons = { home: House, enhancements: Sparkles, strings: Table2, patches: Wrench, blueprints: BookOpenCheck, ships: Rocket, shops: Store, commodities: Boxes, mining: Gem, loot: PackageOpen, wikelo: Gift, nav: Compass, telemetry: Gauge, 'tele-missions': ClipboardList, 'tele-sharing': Share2, 'share-bridge': AppWindow, 'share-relay': Radio, 'share-lan': Smartphone, 'share-overlay': Cast, 'game-overlay': Layers, 'tele-screens': MonitorSmartphone, 'tele-view': MonitorSmartphone, 'tele-designer': PencilRuler, devices: Lightbulb, joysticks: Joystick, backups: Archive, activity: ScrollText, settings: Settings, explorer: Binary, datasets: Sheet, diff: GitCompare, files: FolderTree } as const;
   const NAV = $derived(sidebarGroups(dev, telemetry, parts, off, current));
   const NAV_ITEMS = $derived(flatItems(NAV));
 
