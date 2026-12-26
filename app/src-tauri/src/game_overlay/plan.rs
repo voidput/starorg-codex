@@ -134,7 +134,7 @@ const CALM_MS: i64 = 60 * 1000;
 /// desktop that refuses it is not asked in a loop. It never gives up: monitors come back.
 pub fn settle(lost: &mut Vec<i64>, now: i64) -> i64 {
     lost.retain(|t| now - t < CALM_MS);
-    1_000 << lost.len().clamp(1, 6) - 1
+    1_000 << (lost.len().clamp(1, 6) - 1)
 }
 
 #[cfg(test)]
