@@ -127,6 +127,9 @@
   }
   function key(e: KeyboardEvent) {
     input();
+    // In the search of Add panel: Esc clears it first, Ctrl+Z undoes typing (ArrangeBar.svelte).
+    const typing = e.target instanceof HTMLInputElement && e.target.type === 'search';
+    if (typing && (e.key !== 'Escape' || e.target.value)) return;
     if (e.key === 'Escape') {
       e.preventDefault();
       e.stopPropagation();

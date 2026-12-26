@@ -234,6 +234,19 @@ async function scaling(p, shoot) {
   ok((await sizeSaid(p))[0] === '60%', 'Shift: the size stays');
 }
 
+/** Typed into the search field `sel`, as keys would. */
+async function typeIn(p, sel, text) {
+  await p.run(`(() => { const e = document.querySelector(${lit(sel)}); e.focus(); e.select(); })()`);
+  await p.send('Input.insertText', { text });
+  await wait(120);
+}
+/** Clicked where it is drawn, scrolled into view first. */
+async function tap(p, expr) {
+  await p.run(`${expr}.scrollIntoView({ block: 'nearest' })`);
+  await click(p, ...mid(await rect(p, expr)));
+}
+const shownOffers = (p, scope) => p.run(`[...document.querySelectorAll(${lit(`${scope} [data-part-offer]`)})].filter((e) => e.getClientRects().length).map((e) => e.dataset.partOffer)`);
+
 const REAL = [4096, 1728];
 const HD = [1920, 1080];
 /** name, query, screen, what is done; `shoot(name)`: a picture on the way. */
@@ -245,6 +258,34 @@ const PAGE = [
   ['drag-4096', 'arrange=combat-corners', REAL, (p, shoot) => dragging(p, REAL, shoot)],
   ['drag-hd', 'arrange=combat-corners', HD, (p, shoot) => dragging(p, HD, shoot)],
   ['scale', 'arrange=combat-corners', HD, scaling],
+  // Add panel's list over the game: the same groups and search, headings without folding.
+  ['add-search', 'arrange=combat-corners', HD, async (p, shoot) => {
+    const list = '[aria-label="Panels to add"]';
+    const n = () => p.run(`document.querySelectorAll('[data-arrange] [data-part]').length`);
+    const had = await n();
+    await press(p, 'Add panel');
+    const all = await shownOffers(p, list);
+    ok(all.length > 20, `the whole list: ${all.length}`);
+    ok(await p.run(`document.activeElement?.matches('[data-parts-search]')`), 'the search has the keys');
+    const heads = await p.run(`[...document.querySelectorAll('${list} h3')].map((h) => h.textContent.trim())`);
+    ok(heads[0] === 'Alerts 1' && heads.some((h) => /^On foot \d+$/.test(h)), `group names and counts: ${heads}`);
+    await typeIn(p, `${list} [data-parts-search]`, 'vitals');
+    const hits = await shownOffers(p, list);
+    ok(hits.length >= 1 && hits.length < all.length, `the search narrows: ${hits}`);
+    await shoot('search');
+    await typeIn(p, `${list} [data-parts-search]`, 'zzqx');
+    await until(p, `document.querySelector('${list} [data-parts-none]')`, 'no part matches');
+    await shoot('none');
+    await press(p, 'Clear search');
+    ok((await shownOffers(p, list)).length === all.length, 'Clear search brings every part back');
+    await typeIn(p, `${list} [data-parts-search]`, 'speed');
+    await key(p, 'Escape', 27);
+    ok((await shownOffers(p, list)).length === all.length && (await p.run(`!!document.querySelector('[data-arrange]')`)), 'Esc clears the search, arranging goes on');
+    await typeIn(p, `${list} [data-parts-search]`, 'speed');
+    const [first] = await shownOffers(p, list);
+    await tap(p, `document.querySelector('${list} [data-part-offer="${first}"]')`);
+    ok((await n()) === had + 1, 'added from a filtered row');
+  }],
   ['save', 'arrange=combat-corners', REAL, async (p, shoot) => {
     const { ids, sized } = await dragging(p, REAL);
     await wait(1200);
@@ -424,7 +465,60 @@ const useOne = async (p) => {
   await press(p, 'Use Flight strip');
   await until(p, button('Arrange on screen: Flight strip'), 'the button on the page');
 };
+/** The editor's Parts column. */
+const PARTS = '[data-overlay-editor] .dz-cat';
+const openEditor = async (p) => {
+  await press(p, 'Edit Flight strip');
+  await until(p, `document.querySelector('[data-overlay-editor] [data-parts-list]')`);
+};
 const APP = [
+  ['app-parts', ...START_HERE, async (p, shoot) => {
+    await useOne(p);
+    await openEditor(p);
+    const all = await shownOffers(p, PARTS);
+    const groups = await p.run(`[...document.querySelectorAll('${PARTS} [data-group]')].map((g) => g.dataset.group)`);
+    ok(groups[0] === 'alerts' && groups.includes('built-in:On foot') && all.length > 20, `groups: ${groups}`);
+    ok(await p.run(`[...document.querySelectorAll('${PARTS} [aria-expanded]')].every((b) => b.getAttribute('aria-expanded') === 'true')`), 'all open at first');
+    await p.run(`document.querySelector('${PARTS}').scrollTo(0, 0)`);
+    await shoot('open');
+    // Fold two; the list is shorter, and stays so after a reload.
+    const head = (id) => `document.querySelector('${PARTS} [data-group="${id}"] button[aria-expanded]')`;
+    for (const id of ['built-in:Flight', 'built-in:On foot']) await tap(p, head(id));
+    ok((await p.run(`${head('built-in:Flight')}.getAttribute('aria-expanded')`)) === 'false', 'folded');
+    const fewer = await shownOffers(p, PARTS);
+    ok(fewer.length < all.length, 'its rows hidden');
+    await shoot('folded');
+    await p.send('Page.reload', {});
+    await until(p, `document.querySelector('[data-game-overlay-status]')`);
+    await until(p, button('Edit Flight strip')).catch(() => useOne(p));
+    await openEditor(p);
+    ok((await p.run(`${head('built-in:On foot')}.getAttribute('aria-expanded')`)) === 'false', 'still folded after a reload');
+    ok((await shownOffers(p, PARTS)).length === fewer.length, 'the same rows');
+    // A search opens every group with a hit, a folded one too, and folds nothing back.
+    await typeIn(p, `${PARTS} [data-parts-search]`, 'vitals');
+    const hits = await shownOffers(p, PARTS);
+    ok(hits.length >= 1 && hits.length < all.length, `the search narrows: ${hits}`);
+    ok(await p.run(`[...document.querySelectorAll('${PARTS} [data-group]')].every((g) => g.querySelector('[data-part-offer]').getClientRects().length)`), 'groups with a hit are open');
+    await shoot('search');
+    const parts = () => p.run(`document.querySelectorAll('[data-overlay-editor] [data-part]').length`);
+    const had = await parts();
+    await tap(p, `document.querySelector('${PARTS} [data-part-offer="${hits[0]}"]')`);
+    ok((await parts()) === had + 1, 'added by a click on a filtered row');
+    await typeIn(p, `${PARTS} [data-parts-search]`, 'zzqx');
+    await until(p, `document.querySelector('${PARTS} [data-parts-none]')?.textContent.includes('No part matches “zzqx”.')`);
+    await shoot('none');
+    await press(p, 'Clear search');
+    ok((await shownOffers(p, PARTS)).length === fewer.length, 'Clear search: back to the list as folded');
+    await typeIn(p, `${PARTS} [data-parts-search]`, 'vitals');
+    await key(p, 'Escape', 27);
+    ok((await p.run(`document.querySelector('${PARTS} [data-parts-search]').value`)) === '' && (await p.run(`!!document.querySelector('[data-overlay-editor]')`)), 'Esc clears the search, the editor stays');
+    // The heading and the search stay in view while the column scrolls.
+    await p.run(`document.querySelector('${PARTS}').scrollTo(0, 400)`);
+    const col = await rect(p, `document.querySelector('${PARTS}')`);
+    const field = await rect(p, `document.querySelector('${PARTS} [data-parts-search]')`);
+    ok(field.y >= col.y && field.y < col.y + 120, 'the search stays at the top');
+    for (const id of ['built-in:Flight', 'built-in:On foot']) await tap(p, head(id));
+  }],
   ['app-page', ...START_HERE, async (p, shoot) => {
     await useOne(p);
     await p.run(`document.querySelector('main').scrollTo(0, 0)`);

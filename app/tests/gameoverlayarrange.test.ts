@@ -9,7 +9,8 @@ import { ARRANGE_IDLE_S, ARRANGE_WARN_S, createGameOverlayMock } from '../src/li
 import { ArrangeTrack, saveArrangement, type ArrangeStore } from '../src/lib/designer/arrangeSave.ts';
 import { EMPTY_GAME_OVERLAY, gameOverlayPage, type GameOverlayView } from '../src/lib/designer/gameOverlayPage.ts';
 import { emptyLayouts, type LayoutsParts, type LoadedLayouts } from '../src/lib/designer/layouts.ts';
-import { LIMITS, arrangeKit, offerGroups, readStart, screenCanvas, toScreen, typeOnScreen } from '../src/lib/designer/overlayArrange.ts';
+import { partGroups } from '../src/lib/designer/partList.ts';
+import { LIMITS, arrangeKit, readStart, screenCanvas, toScreen, typeOnScreen } from '../src/lib/designer/overlayArrange.ts';
 import { MAX_OVERLAYS, OVERLAY_SLOTS, blankOverlay, overlayScale, parseOverlay, type OverlayDesign, type OverlaySlot } from '../src/lib/designer/overlayDesigns.ts';
 import { BUILTIN_PANELS } from '../src/lib/designer/builtins/index.ts';
 import { itemChange } from '../src/lib/designer/saveFlow.ts';
@@ -104,7 +105,7 @@ test('the kit holds the player’s panels and reads back; one too large keeps wh
   assert.equal(kit.catalogue.length, 3 + Object.keys(BUILTIN_PANELS).length);
   const a = readStart({ ...START, kit })!;
   assert.deepEqual([a.panels.mine!.panel.name, a.start.pages[0]!.parts.length, a.inObs], ['Mine', 1, 'off']);
-  assert.equal(offerGroups(a.catalogue)[1]!.items.length, 2);
+  assert.deepEqual(partGroups(a.catalogue).slice(0, 2).map((g) => [g.name, g.rows.length]), [['Alerts', 1], ['Your panels', 2]]);
   const big = { ...own, other: { panel: { ...speed, name: 'Other', pad: 'x'.repeat(2_000_000) } as typeof speed } };
   const small = arrangeKit(d, { own: big, panels: big, looks: {}, packs: [] }, 'off');
   assert.deepEqual([Object.keys(small.panels), small.catalogue.some((c) => c.ref === 'other'), small.catalogue.some((c) => c.ref === 'builtin-speed')], [['mine'], false, true]);
@@ -150,7 +151,10 @@ test('the layer beats, ends with Esc before anything else hears it, and calls th
   const bar = readFileSync(new URL('../src/components/designer/ArrangeBar.svelte', import.meta.url), 'utf8');
   assert.deepEqual([...new Set([...(src + bar).matchAll(/gameOverlayApi\.(\w+)/g)].map((m) => m[1]))].sort(), ['arrangeBeat', 'arrangeEnd', 'arrangeSave']);
   assert.match(src, /addEventListener\('keydown', key, true\)/);
-  for (const no of ['team.hold', 'relay', 'alertSound', 'designer.change', '<input', '<textarea', 'class="flex']) assert.ok(!(src + bar).includes(no), no);
+  for (const no of ['team.hold', 'relay', 'alertSound', 'designer.change', '<textarea', 'class="flex']) assert.ok(!(src + bar).includes(no), no);
+  // One text field: the search of Add panel, shown only where keys reach the window.
+  assert.deepEqual([...(src + bar).matchAll(/<input[^>]*>/g)].map((m) => /type="search"/.test(m[0])), [true]);
+  assert.match(bar, /\{#if keys\}\s*<div class="find">/);
   // Only the app's own button starts it.
   const dir = new URL('../src/', import.meta.url);
   const starts = (readdirSync(dir, { recursive: true }) as string[]).filter((f) => /\.(ts|svelte)$/.test(f) && /gameOverlay\.arrange\(|gameOverlayApi\.arrange\(/.test(readFileSync(new URL(f, dir), 'utf8')));
