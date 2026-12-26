@@ -5,6 +5,7 @@
  * String-union values are checked by the Rust test `ts_unions_list_every_variant`.
  */
 import samples from './samples.gen.json';
+import type { RefineryView } from './refinery';
 import type * as T from './types';
 
 interface Samples {
@@ -374,6 +375,8 @@ interface Samples {
   nav_read: T.NavSpot;
   nav_read_here: T.NavSpot;
   nav_way: T.NavWay;
+  refinery_orders_get: RefineryView;
+  refinery_orders_save: null;
   overlay_obs_info: T.OverlayObsInfo;
   overlay_obs_added: T.OverlayObsAdded;
   packs_list_empty: T.PacksStatus;

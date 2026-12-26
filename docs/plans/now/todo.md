@@ -134,7 +134,7 @@ Apply
 
 - [ ] Owner: publish `starorg-codex-designs`, confirm the Sedona voice
 - [ ] 2.1: Open in Lab links ([#163](https://github.com/voidput/starorg-codex/issues/163)): built on `feat/open-in-lab`; owner: open a few ships and ores from the app
-- [ ] 2.1: refinery orders on the bridge
+- [ ] 2.1: refinery orders on the bridge ([#164](https://github.com/voidput/starorg-codex/issues/164)): on `dev`; owner: check it with real orders; next, the Edge mining tile reads `/api/refinery`
 - [ ] 2.1: alert sounds on a paired device ([#114](https://github.com/voidput/starorg-codex/issues/114))
 - [ ] 2.1: community packs in the app; Sedona's missing lines
 - [ ] 2.2: wider Ctrl+K search, what changed this patch, StarOrg Tools panels

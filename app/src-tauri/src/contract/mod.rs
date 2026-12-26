@@ -58,6 +58,7 @@ pub mod overlay;
 pub mod packs;
 pub mod plugins;
 pub mod real;
+pub mod refinery;
 pub mod relay;
 pub mod schema;
 pub mod signals;
@@ -90,7 +91,8 @@ pub type Progress<'a> = &'a (dyn Fn(JobProgress) + Send + Sync);
 /// [`nav::NavBackend`] half; content packs the
 /// [`packs::PacksBackend`] half;
 /// the cockpit layouts file the [`cockpit::CockpitBackend`] half; an assistant's drafts the
-/// [`design_drafts::DesignDraftsBackend`] half.
+/// [`design_drafts::DesignDraftsBackend`] half; the refinery orders file the
+/// [`refinery::RefineryBackend`] half.
 pub trait Backend:
     dev::DevBackend
     + assets::AssetBackend
@@ -105,6 +107,7 @@ pub trait Backend:
     + packs::PacksBackend
     + cockpit::CockpitBackend
     + design_drafts::DesignDraftsBackend
+    + refinery::RefineryBackend
     + Send
     + Sync
     + 'static
@@ -853,6 +856,8 @@ macro_rules! contract_handler {
             $crate::contract::design_drafts::design_draft_answer,
             $crate::contract::design_drafts::design_draft_save,
             $crate::contract::design_drafts::design_picture_answer,
+            $crate::contract::refinery::refinery_orders_get,
+            $crate::contract::refinery::refinery_orders_save,
         ]
     };
 }
@@ -1154,6 +1159,8 @@ pub const COMMAND_NAMES: &[&str] = &[
     "design_draft_answer",
     "design_draft_save",
     "design_picture_answer",
+    "refinery_orders_get",
+    "refinery_orders_save",
 ];
 
 #[cfg(test)]

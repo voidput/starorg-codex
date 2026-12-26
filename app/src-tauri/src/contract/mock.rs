@@ -181,6 +181,8 @@ pub struct MockBackend {
     pub(crate) packs: super::mock_packs::PacksMock,
     /// The cockpit layouts document, in memory (contract/cockpit.rs).
     cockpit: Mutex<Option<Vec<u8>>>,
+    /// The refinery orders, in memory (contract/refinery.rs).
+    refinery: Mutex<Option<Vec<u8>>>,
     /// How often the stream overlay's panel sources read that document (a test counts it).
     pub(crate) cockpit_doc_reads: std::sync::atomic::AtomicUsize,
 }
@@ -558,6 +560,7 @@ impl MockBackend {
             nav_on: Default::default(),
             packs: super::mock_packs::PacksMock::new(),
             cockpit: Mutex::new(None),
+            refinery: Mutex::new(None),
             cockpit_doc_reads: Default::default(),
         };
         me.log(
@@ -4727,5 +4730,11 @@ impl super::design_drafts::DesignDraftsBackend for MockBackend {
 impl super::cockpit::CockpitBackend for MockBackend {
     fn cockpit_store(&self) -> super::cockpit::CockpitStore<'_> {
         super::cockpit::CockpitStore::Memory(&self.cockpit)
+    }
+}
+
+impl super::refinery::RefineryBackend for MockBackend {
+    fn refinery_store(&self) -> super::refinery::RefineryStore<'_> {
+        super::refinery::RefineryStore::Memory(&self.refinery)
     }
 }

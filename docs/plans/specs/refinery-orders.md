@@ -14,7 +14,7 @@ station's orders READY. Branch `feat/refinery-orders`, from `origin/dev` `4299a9
 
 Builds on [Live telemetry: refinery done](telemetry-refinery-atc.md) §1: the
 `refinery_done` Game.log event (`data: { type: 'refinery_done', count, station }`), its alert
-rule and the mock line already exist. No new backend, command or setting.
+rule and the mock line already exist. No setting.
 
 ## Why the player types the orders
 
@@ -37,7 +37,7 @@ many orders at this station are done".
 | Game.log notice | Marks the `count` soonest-due pending orders whose station matches (case ignored, trimmed) and that were created before the notice's log time |
 | Same notice twice | A notice is remembered by `log time · station · count` (the event `seq` restarts with each reader), so a later view of the same 200 events, or a reader restart, marks nothing more. Kept: the newest 200 keys; stored only when a new notice comes |
 | Old notices | A notice older than an order is not counted for it (one at the order's exact creation time is): a log read from its start replays old notices. A notice without a log time is skipped |
-| Storage | `localStorage` `starorg.refinery.orders.v1` (orders) and `starorg.refinery.seen.v1` (applied notices); parsed defensively like `lib/collapse.ts` (bad JSON or a bad entry drops that entry, never throws); blocked storage keeps the list for the session |
+| Storage | `refinery-orders.json` beside `app.json`, owned by Rust (`contract/refinery.rs`): `{ v: 1, orders, seen }`, written atomically. A newer version's file is never written over; a damaged one is kept aside by the next save. The `localStorage` copy of 2.0 is moved in at the first start and deleted only after that save. When the file cannot be read or written the card says so and the list lasts for the session |
 
 Orders are not per channel: LIVE and PTU share the one list (the station name tells them apart
 well enough; revisit if testers ask).
@@ -65,11 +65,8 @@ second), so a notice is applied while it is new. Nothing is sent anywhere.
 
 ## Later (not built)
 
-- **Bridge exposure for an Edge tile.** The telemetry display (Xeneon Edge) and the local
-  bridge could show the next due order and READY count. The orders live in the main window's
-  `localStorage`, so the host would need them: either a small `refinery_orders` command that
-  the store writes to (kept in the app's data folder) or a bridge field the main window pushes.
-  Out of scope here: the display, bridge and LAN files are being reshaped by another stream.
+- Orders on the telemetry display. (The local bridge serves them since 2.1:
+  [`/api/refinery`](../../telemetry-bridge.md), issue #164.)
 - An optional toast or sound when a countdown reaches zero (today the game's own notice and the
   `refinery_done` rule cover "done").
 - Per-channel lists, if testers mix LIVE and PTU orders.
@@ -78,7 +75,7 @@ second), so a notice is applied while it is new. Nothing is sent anywhere.
 
 - `npm test` (incl. `tests/refinery.test.ts`), `npm run check`, `npm run build`.
 - Rendered light and dark at 1280x800, 1200x780 and 1024x700.
-- No Rust changed.
+- Rust: `contract/refinery.rs` and the bridge's `/api/refinery` tests.
 
 ## Owner checks
 

@@ -1529,6 +1529,11 @@ pub trait TelemetryBackend {
     fn telemetry_ship_classes(&self) -> Vec<String> {
         Vec::new()
     }
+    /// The player's refinery orders (the telemetry bridge's `/api/refinery`); `None` when they
+    /// cannot be read.
+    fn telemetry_refinery_orders(&self) -> Option<Vec<super::refinery::RefineryOrder>> {
+        None
+    }
     /// The stream host of this backend.
     fn telemetry_host(&self) -> &crate::telemetry::TelemetryHost;
     /// `[bridge]`: the telemetry bridge's switches (off by default).

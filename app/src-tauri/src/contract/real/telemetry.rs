@@ -362,6 +362,9 @@ impl RealBackend {
 }
 
 impl TelemetryBackend for RealBackend {
+    fn telemetry_refinery_orders(&self) -> Option<Vec<crate::contract::refinery::RefineryOrder>> {
+        crate::contract::refinery::RefineryBackend::refinery_for_bridge(self)
+    }
     fn telemetry_plugins_changed(&self) {
         self.plugins.host().refresh();
     }

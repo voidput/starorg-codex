@@ -36,6 +36,10 @@ no crash upload and no account of its own.**
   beside `app.json` in the app's config folder. They hold panel positions, the live values each
   panel shows (by name), game action names and colours; nothing about you, and never your wallet
   balance, handle, ship name, shard or location. They are never sent anywhere.
+- Refinery orders: the orders you type in on the Mining page (station, ores, note, times) and
+  which Game.log notices were counted for them are kept in `refinery-orders.json` in the same
+  folder. The app never sends them anywhere. With the telemetry bridge on, programs on this PC can read each
+  order's station, due time and status, never its ores or note ([below](#telemetry-bridge-off-by-default)).
 - Diagnostics exports are files you save and share yourself. They replace your user name and home
   folder with placeholders.
 - The app link (`starorg-codex://`): `starorg-codex://open/<screen>?q=<search>` opens a screen
@@ -540,7 +544,8 @@ its row under [Plugins](#plugins).
   context, ship capabilities from game data, the graphs' last 180 s, the alerts (only while
   Notifications is on), and, with Read Game.log events on, the public session (channel, build,
   shard and region, star system, queue, hub link, disconnect causes), the zone, nearby
-  ship classes and the station named by a refinery-ready notice. A program that reads it may store it or send it on; that is up to that
+  ship classes and the station named by a refinery-ready notice. Also the station, due time and
+  status of the refinery orders you typed in (not their ores or note). A program that reads it may store it or send it on; that is up to that
   program, not the app.
 - **The frames are served as the game sends them, apart from two fields** (below). So they
   carry your vitals, ship, position, location, fuel, shields and CrimeStat, and also: the
