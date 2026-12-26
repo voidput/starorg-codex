@@ -138,5 +138,5 @@ Apply
 - [ ] 2.1: ace pilot chance in the SPAWNS section: on `dev`; owner: Read game data once, apply, check a contract's text in game
 - [ ] 2.1: refinery orders on the bridge ([#164](https://github.com/voidput/starorg-codex/issues/164)): on `dev`; owner: check it with real orders; next, the Edge mining tile reads `/api/refinery`
 - [ ] 2.1: community packs in the app; Sedona's missing lines
-- [ ] 2.2: wider Ctrl+K search, what changed this patch, StarOrg Tools panels
+- [ ] What goes in which release: [2.1, 2.2 and 2.3](../specs/v2-2-v2-3-roadmap.md)
 - [ ] 2.2+: hangar and contested-zone timers, then their sounds (moved from 2.1, owner 2026-12-25)
