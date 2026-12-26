@@ -109,6 +109,10 @@ const FRAME: &[Field] = &[
         &["actor", "environment", "breathable_atmosphere"],
         Bool,
     ),
+    // The own life state, written into the frame by the app (`downed`, `down` or `dead` and
+    // whole seconds since; absent: ok). Never who, what or where.
+    f(Pilot, &["actor", "life", "state"], Enum),
+    f(Pilot, &["actor", "life", "age_s"], Num),
 ];
 
 /// Kind `signals` (from Game.log). Never `nearby` or any other player's handle.
@@ -221,6 +225,29 @@ pub fn signals_data(signals: &Value, sel: &Selection) -> Option<Value> {
 pub fn session_data(session: &Value, sel: &Selection) -> Option<Value> {
     let out = pick(session, SESSION, sel);
     (!out.is_empty()).then_some(Value::Object(out))
+}
+
+/// How long a call for help asks to be shown, in seconds.
+pub const HELP_TTL_S: u64 = 120;
+
+/// The `data` of a `help` state message, sent by a press whatever groups are on: the place and
+/// system names the location group would send, or nothing where they are not known. `signals`
+/// and `session` are the Game.log views the other kinds are built from; no table reads a
+/// position.
+pub fn help_data(signals: Option<&Value>, session: Option<&Value>, ttl_s: u64) -> Value {
+    let name = |src: Option<&Value>, path: &[&str]| {
+        src.and_then(|v| get(v, path)).and_then(|v| clean(v, Text))
+    };
+    let mut out = Map::new();
+    out.insert("v".into(), 1.into());
+    out.insert("ttl_s".into(), ttl_s.into());
+    if let Some(p) = name(signals, &["zone", "text"]) {
+        out.insert("place".into(), p);
+    }
+    if let Some(s) = name(session, &["system"]) {
+        out.insert("system".into(), s);
+    }
+    Value::Object(out)
 }
 
 /// Every field a group sends, as `<kind>:<dotted path>`.
@@ -378,6 +405,41 @@ pub(crate) mod tests {
                 assert_clean(&serde_json::to_string(&out).unwrap());
             }
         }
+    }
+
+    #[test]
+    fn life_is_sent_only_with_pilot() {
+        let mut f = stuffed_frame();
+        f["actor"]["life"] = json!({"state": "downed", "age_s": 12, "killer": "Secret_Handle_X",
+            "weapon": "LEAK-weapon", "cause": "LEAK-cause", "place": "LEAK-place"});
+        let pilot = frame_data(&f, &Selection::none().with(Group::Pilot)).unwrap();
+        assert_eq!(
+            pilot["actor"]["life"],
+            json!({"state": "downed", "age_s": 12})
+        );
+        assert_clean(&pilot.to_string());
+        for g in Group::ALL.into_iter().filter(|g| *g != Group::Pilot) {
+            if let Some(out) = frame_data(&f, &Selection::none().with(g)) {
+                assert!(!out.to_string().contains("life"), "{g:?}");
+            }
+        }
+        assert!(group_fields(Group::Pilot).contains(&"frame:actor.life.state".to_string()));
+    }
+
+    #[test]
+    fn a_call_for_help_names_a_place_and_nothing_else() {
+        let signals = json!({"zone": {"text": "Area18", "pos": [1.5, 2.5]}, "location": "LEAK",
+            "nearby": [{"display": "Secret_Handle_X"}]});
+        let session = json!({"system": "Stanton", "shard": "pub_use1b_SECRET"});
+        assert_eq!(
+            help_data(Some(&signals), Some(&session), HELP_TTL_S),
+            json!({"v": 1, "ttl_s": 120, "place": "Area18", "system": "Stanton"})
+        );
+        // Unknown: left out.
+        assert_eq!(
+            help_data(None, Some(&json!({"system": null})), 40),
+            json!({"v": 1, "ttl_s": 40})
+        );
     }
 
     #[test]
