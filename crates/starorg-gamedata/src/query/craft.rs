@@ -50,9 +50,37 @@ pub struct CraftBlueprint {
     pub name: String,
     pub record_name: String,
     pub display_name: Option<String>,
+    /// Record GUID.
+    pub id: Option<String>,
+    /// `VehicleComponentS3`, `FPSWeapons`...
+    pub category: Option<String>,
     /// The item class it makes.
     pub produces: Option<String>,
     pub tiers: Vec<CraftTier>,
+    /// The contracts that can award it, through a blueprint pool.
+    pub rewarded_by: Vec<CraftReward>,
+}
+
+/// A contract that can award a blueprint: numbers as recorded, no product of them.
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct CraftReward {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub mission: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub contract: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub generator: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub pool: Option<String>,
+    /// That the contract awards from the pool.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub chance: Option<f64>,
+    /// This blueprint's weight in the pool, and the pool's total.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub weight: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub pool_weight: Option<f64>,
 }
 
 #[derive(Debug, Clone, PartialEq, Default, Deserialize)]
@@ -69,8 +97,14 @@ pub struct CostNode {
     pub kind: String,
     pub label: Option<String>,
     pub slot: Option<String>,
+    /// `choice`: how many of `options` the recipe takes (all of them when absent).
+    pub count: Option<f64>,
     pub resource: Option<String>,
+    /// `resource`: the amount, in SCU.
+    pub scu: Option<f64>,
     pub item: Option<String>,
+    /// `item`: how many.
+    pub quantity: Option<f64>,
     /// The lowest material quality the recipe takes on this leaf.
     pub min_quality: Option<f64>,
     pub modifiers: Vec<QualityModifier>,
@@ -150,6 +184,16 @@ fn range_at(r: &QualityRange, q: f64) -> Option<f64> {
     Some(a + (b - a) * (q - s) / (e - s))
 }
 
+/// The modifier's value at quality `q` when a recorded range holds `q`, else `None`: nothing
+/// is extended past a range, unlike [`value_at`]. Inside a sloped range the value is linear
+/// between its ends (inferred, see [`RULES`]).
+pub fn recorded_at(m: &QualityModifier, q: f64) -> Option<f64> {
+    m.ranges
+        .iter()
+        .find_map(|r| range_at(r, q))
+        .map(|v| round(v, 4))
+}
+
 /// The modifier's value at quality `q`: from the first recorded range that holds `q`, else
 /// (inferred) the value at the range end nearest to `q`. `None` without a range.
 pub fn value_at(m: &QualityModifier, q: f64) -> Option<f64> {
@@ -185,16 +229,18 @@ pub fn extremes(m: &QualityModifier) -> Option<(f64, f64)> {
     Some((lo, hi))
 }
 
+/// A choice node's label (or slot), its trailing `:` dropped.
+fn label(n: &CostNode) -> Option<String> {
+    n.label
+        .as_deref()
+        .or(n.slot.as_deref())
+        .map(|s| s.trim_end_matches(':').trim().to_string())
+        .filter(|s| !s.is_empty())
+}
+
 /// Every modifier of the first tier with the slot it sits on: a choice node's label (or
 /// slot, its trailing `:` dropped), a leaf's resource or item under its slot.
 pub fn slot_modifiers(bp: &CraftBlueprint) -> Vec<(String, &QualityModifier)> {
-    fn label(n: &CostNode) -> Option<String> {
-        n.label
-            .as_deref()
-            .or(n.slot.as_deref())
-            .map(|s| s.trim_end_matches(':').trim().to_string())
-            .filter(|s| !s.is_empty())
-    }
     fn walk<'a>(
         nodes: &'a [CostNode],
         parent: Option<&str>,
@@ -681,6 +727,145 @@ pub fn stat_ranges(effects: &[PropertyEffect], record: &Value) -> Vec<StatRange>
     out
 }
 
+/// One slot of a recipe: `pick` of its `options`, and what its material's quality changes.
+#[derive(Debug, Clone, PartialEq)]
+pub struct RecipeSlot<'a> {
+    pub slot: Option<String>,
+    pub pick: usize,
+    /// Resource and item leaves.
+    pub options: Vec<&'a CostNode>,
+    pub modifiers: Vec<&'a QualityModifier>,
+}
+
+/// The first tier's slots. A choice of all its options that only groups other choices
+/// (`ASPECTS` holding `SHELL`, `FIELD ARRAY`...) is spread into them; any other choice is one
+/// slot.
+pub fn recipe_slots(bp: &CraftBlueprint) -> Vec<RecipeSlot<'_>> {
+    fn leaves<'a>(
+        n: &'a CostNode,
+        out: &mut Vec<&'a CostNode>,
+        mods: &mut Vec<&'a QualityModifier>,
+    ) {
+        mods.extend(&n.modifiers);
+        if n.kind == "choice" {
+            n.options.iter().for_each(|o| leaves(o, out, mods));
+        } else {
+            out.push(n);
+        }
+    }
+    fn walk<'a>(n: &'a CostNode, parent: Option<&str>, out: &mut Vec<RecipeSlot<'a>>) {
+        let own = label(n).or(parent.map(str::to_string));
+        let choice = n.kind == "choice";
+        let pick = n.count.map_or(n.options.len(), |c| c.max(0.0) as usize);
+        if choice
+            && pick >= n.options.len()
+            && n.modifiers.is_empty()
+            && n.options.iter().any(|o| o.kind == "choice")
+        {
+            n.options.iter().for_each(|o| walk(o, own.as_deref(), out));
+            return;
+        }
+        let (mut options, mut modifiers) = (Vec::new(), Vec::new());
+        leaves(n, &mut options, &mut modifiers);
+        out.push(RecipeSlot {
+            slot: own,
+            pick: if choice { pick.min(options.len()) } else { 1 },
+            options,
+            modifiers,
+        });
+    }
+    let mut out = Vec::new();
+    for n in bp.tiers.first().into_iter().flat_map(|t| &t.costs) {
+        walk(n, None, &mut out);
+    }
+    out
+}
+
+/// An amount of a material: a resource in SCU, or a number of one item.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MaterialAmount {
+    /// The resource's name or the item's class.
+    pub key: String,
+    /// `SCU` or `x`.
+    pub unit: &'static str,
+    pub amount: f64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub min_quality: Option<f64>,
+}
+
+impl MaterialAmount {
+    /// `None` for a node that is no leaf.
+    pub fn of(n: &CostNode) -> Option<Self> {
+        let (key, unit, amount) = match (&n.resource, &n.item) {
+            (Some(r), _) => (r, "SCU", n.scu.unwrap_or(0.0)),
+            (None, Some(i)) => (i, "x", n.quantity.unwrap_or(1.0)),
+            (None, None) => return None,
+        };
+        Some(Self {
+            key: key.clone(),
+            unit,
+            amount,
+            min_quality: n.min_quality,
+        })
+    }
+}
+
+/// A slot that offers more than it takes.
+#[derive(Debug, Clone, PartialEq)]
+pub struct MaterialChoice {
+    pub slot: String,
+    pub pick: usize,
+    pub options: Vec<MaterialAmount>,
+}
+
+/// What one craft (the first tier) takes.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct Materials {
+    /// Taken whatever is chosen, summed per material; the highest minimum quality of the
+    /// slots that share one.
+    pub fixed: Vec<MaterialAmount>,
+    /// The slots with a choice; not in `fixed`.
+    pub choices: Vec<MaterialChoice>,
+}
+
+/// The first tier's materials, amounts as recorded.
+pub fn materials(bp: &CraftBlueprint) -> Materials {
+    let mut out = Materials::default();
+    for s in recipe_slots(bp) {
+        let options: Vec<MaterialAmount> = s
+            .options
+            .iter()
+            .filter_map(|o| MaterialAmount::of(o))
+            .collect();
+        if s.pick < options.len() {
+            out.choices.push(MaterialChoice {
+                slot: s.slot.unwrap_or_else(|| "(slot)".into()),
+                pick: s.pick,
+                options,
+            });
+            continue;
+        }
+        for m in options {
+            match out
+                .fixed
+                .iter_mut()
+                .find(|x| x.unit == m.unit && x.key.eq_ignore_ascii_case(&m.key))
+            {
+                Some(x) => {
+                    x.amount = round(x.amount + m.amount, 6);
+                    x.min_quality = match (x.min_quality, m.min_quality) {
+                        (Some(a), Some(b)) => Some(a.max(b)),
+                        (a, b) => a.or(b),
+                    };
+                }
+                None => out.fixed.push(m),
+            }
+        }
+    }
+    out
+}
+
 /// The blueprints that make the item of class `class`.
 pub fn blueprints_for<'a>(data: &'a CraftData, class: &str) -> Vec<&'a CraftBlueprint> {
     data.blueprints
@@ -697,6 +882,52 @@ pub fn blueprints_for<'a>(data: &'a CraftData, class: &str) -> Vec<&'a CraftBlue
 mod tests {
     use super::*;
     use serde_json::json;
+
+    /// Three slots in a group: two of one resource, one with a choice of two.
+    #[test]
+    fn a_recipe_gives_its_slots_and_materials() {
+        let bp: CraftBlueprint = serde_json::from_value(json!({
+            "name": "Zz", "tiers": [{"craftTimeSeconds": 60, "costs": [
+                {"kind": "choice", "count": 3, "label": "ASPECTS", "options": [
+                    {"kind": "choice", "count": 1, "label": "Shell:", "modifiers": [{"property": "p", "kind": "factor",
+                        "ranges": [{"startQuality": 0, "endQuality": 500, "atStart": 0.8, "atEnd": 1.0},
+                                   {"startQuality": 501, "endQuality": 900, "atStart": 1.0, "atEnd": 1.2}]}],
+                     "options": [{"kind": "resource", "resource": "Zzium", "scu": 0.1, "minQuality": 1}]},
+                    {"kind": "choice", "count": 1, "label": "Core", "options": [{"kind": "resource", "resource": "Zzium", "scu": 0.2, "minQuality": 300}]},
+                    {"kind": "choice", "count": 1, "label": "Lattice", "options": [
+                        {"kind": "resource", "resource": "Zzite", "scu": 4},
+                        {"kind": "item", "item": "zz_fang", "quantity": 2}]}
+                ]}]}]
+        }))
+        .unwrap();
+        let slots = recipe_slots(&bp);
+        let names: Vec<_> = slots.iter().map(|s| s.slot.as_deref().unwrap()).collect();
+        assert_eq!(names, ["Shell", "Core", "Lattice"]);
+        assert_eq!((slots[2].pick, slots[2].options.len()), (1, 2));
+        let m = materials(&bp);
+        assert_eq!(m.fixed.len(), 1);
+        assert_eq!(
+            (m.fixed[0].amount, m.fixed[0].unit, m.fixed[0].min_quality),
+            (0.3, "SCU", Some(300.0))
+        );
+        assert_eq!(m.choices[0].slot, "Lattice");
+        assert_eq!(
+            (m.choices[0].options[1].amount, m.choices[0].options[1].unit),
+            (2.0, "x")
+        );
+        // Only what a recorded range holds: not between two ranges, not past the last.
+        let q = slots[0].modifiers[0];
+        for (at, want) in [
+            (0.0, Some(0.8)),
+            (250.0, Some(0.9)),
+            (500.0, Some(1.0)),
+            (500.5, None),
+            (900.0, Some(1.2)),
+            (901.0, None),
+        ] {
+            assert_eq!(recorded_at(q, at), want, "{at}");
+        }
+    }
 
     fn linear(property: &str, ranges: &[(f64, f64, f64, f64)]) -> Value {
         json!({"property": property, "kind": "factor", "ranges": ranges.iter().map(|(s, e, a, b)|
