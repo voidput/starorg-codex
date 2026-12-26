@@ -150,7 +150,7 @@
 }
 .cp-tm-in {
   display: grid;
-  grid-template-columns: auto minmax(0, 1fr) minmax(0, 1.15fr);
+  grid-template-columns: auto minmax(0, 1fr) minmax(0, 1.3fr);
   align-items: center;
   column-gap: 0.55em;
   height: 100%;
@@ -240,6 +240,11 @@
   background: transparent;
   border: 1px dashed var(--look-muted);
 }
+/* As wide as the track and cut at the level: the look's segments then line up from row to row. */
+.cp-tm-track .cp-tm-fill {
+  width: 100%;
+  clip-path: inset(0 calc(100% - var(--cp-level) * 100%) 0 0);
+}
 .cp-tm-value[data-tone='ok'] .cp-tm-fill {
   background: var(--look-ok);
 }
@@ -253,7 +258,8 @@
 .cp-tm-value[data-value='shield']:not([data-none]) .cp-tm-track {
   display: grid;
   grid-template-columns: repeat(10, minmax(0, 1fr));
-  gap: 2px;
+  /* Narrower gaps in a short bar: they never take its room. */
+  gap: min(2px, 4%);
   padding-left: 2px;
   background: transparent;
 }
@@ -274,6 +280,9 @@
   color: var(--look-muted);
   font-weight: 500;
 }
+.cp-tm-num .cp-mark {
+  margin-right: 0.35em;
+}
 .cp-tm-fuel {
   display: flex;
   justify-content: flex-end;
@@ -290,6 +299,9 @@
   gap: 0.5em;
   min-width: 0;
   color: var(--look-text);
+}
+.cp-tm[data-size='full'][data-life]:not([data-narrow]) .cp-tm-in {
+  grid-template-columns: auto minmax(0, 1fr) minmax(0, 1.75fr);
 }
 .cp-tm-life strong {
   min-width: 0;
@@ -366,7 +378,25 @@
 
 /* ---- compact: one line ---- */
 .cp-tm[data-size='compact'] .cp-tm-in {
-  grid-template-columns: auto minmax(0, 1fr) minmax(0, 1.5fr);
+  grid-template-columns: auto minmax(0, 1fr) minmax(11.6em, 1.3fr);
+}
+.cp-tm[data-size='compact'][data-nobars] .cp-tm-in,
+.cp-tm[data-size='compact'][data-said] .cp-tm-in {
+  grid-template-columns: auto minmax(0, 1fr) auto;
+}
+.cp .cp-tm[data-nobars] .cp-tm-value .cp-tm-track {
+  display: none;
+}
+.cp-tm[data-size='compact'][data-narrow] .cp-tm-in {
+  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-rows: 1fr 1fr;
+}
+.cp-tm[data-size='compact'][data-narrow] .cp-tm-in > :nth-child(3) {
+  grid-column: 1 / -1;
+  justify-content: start;
+}
+.cp-tm[data-size='compact'][data-narrow] .cp-tm-note {
+  text-align: left;
 }
 .cp-tm[data-size='compact'] .cp-tm-id {
   grid-template-columns: auto minmax(0, 1fr);
@@ -376,10 +406,17 @@
 .cp-tm[data-size='compact'] .cp-tm-values {
   grid-auto-flow: column;
   grid-auto-columns: minmax(0, 1fr);
-  column-gap: 0.8em;
+  column-gap: 0.7em;
 }
 .cp-tm[data-size='compact'] .cp-tm-value {
-  grid-template-columns: 1.7em minmax(1em, 1fr) minmax(3.6em, max-content);
+  grid-template-columns: 1.6em minmax(0.8em, 1fr) minmax(2.7em, max-content);
+  column-gap: 0.25em;
+}
+.cp-tm[data-size='compact'][data-nobars] .cp-tm-value {
+  grid-template-columns: 1.6em minmax(2.7em, max-content);
+}
+.cp-tm[data-size='compact'][data-nobars] .cp-tm-values {
+  grid-auto-columns: auto;
 }
 .cp-tm[data-size='compact'] .cp-tm-life {
   justify-content: flex-end;
@@ -422,7 +459,7 @@
   color: var(--look-text);
   font-weight: 600;
 }
-ul[data-size='strip'] > .cp-tm-more {
+ul[data-size='strip']:not([data-one]) > .cp-tm-more {
   display: grid;
   place-items: center;
   height: var(--tm-row);
@@ -480,6 +517,13 @@ ul[data-size='strip'] > .cp-tm-more {
   white-space: nowrap;
 }
 
+.cp-tm-target[data-narrow] :is(.cp-tm-tid, .cp-tm-status) {
+  grid-column: 2 / -1;
+}
+.cp-tm-target[data-narrow] .cp-tm-cross {
+  grid-row: 1 / span 3;
+}
+
 /* ---- need help ---- */
 .cp-tm[data-size='help'] .cp-tm-in {
   grid-template-columns: auto minmax(0, 1fr) auto auto;
@@ -488,6 +532,9 @@ ul[data-size='strip'] > .cp-tm-more {
   grid-template-columns: auto minmax(0, 1fr);
   align-items: baseline;
   column-gap: 0.6em;
+}
+.cp-tm[data-size='help'][data-narrow] .cp-tm-id {
+  grid-template-columns: minmax(0, 1fr);
 }
 .cp-tm-ring {
   width: 1.25em;
@@ -540,12 +587,10 @@ ul[data-size='strip'] > .cp-tm-more {
   display: grid;
   min-width: 0;
 }
+/* Whole, on as many lines as it takes: it says what a press sends. */
 .cp-tm-key-words > span {
-  overflow: hidden;
   color: var(--look-muted);
   font-size: max(11px, 0.85em);
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 .cp-tm-key[data-state='off'] {
   border-style: dashed;

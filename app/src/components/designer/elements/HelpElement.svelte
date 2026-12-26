@@ -12,6 +12,7 @@
   import '../team.css';
 
   let { el, feed, now, host = null, pressable = false, preview = false, labelPx = 14 }: { el: HelpEl; feed: TeamFeed; now: number; host?: HelpHost | null; pressable?: boolean; preview?: boolean; labelPx?: number } = $props();
+  let w = $state(0);
   let h = $state(0);
   const aged = $derived(Math.max(0, Math.floor((now - feed.at) / 1000)));
   const rows = $derived(helpRows(feed.team, aged));
@@ -19,7 +20,9 @@
   const keyed = $derived(feed.state === 'ok' && (preview || (pressable && !!host)));
   const empty = $derived(emptyText('help', feed, rows.length));
   const px = $derived(Math.max(11, labelPx));
-  const rowH = $derived(px * 1.5 + 8);
+  /** The place under the name: no room beside it. */
+  const narrow = $derived(w > 0 && w / px < 20);
+  const rowH = $derived((narrow ? px * 2.7 : px * 1.5) + 8);
   const fit = $derived(teamFit({ h, rowH, n: rows.length, max: el.max, lineH: px * 1.4, gap: 4 }));
 
   let holding = $state(false);
@@ -52,13 +55,13 @@
 {#if !(empty && el.hide_empty && !keyed)}
   <div class="cp-team" style:--tm="{px}px" style:--tm-row="{rowH}px" data-keyed={keyed || undefined}>
     <TeamHead label={el.label ?? TEAM_LABEL.help} count={rows.length ? String(rows.length) : ''} {feed} />
-    <div class="cp-tm-list" bind:clientHeight={h}>
+    <div class="cp-tm-list" bind:clientWidth={w} bind:clientHeight={h}>
       {#if empty}
         <p class="cp-tm-empty">{empty}</p>
       {:else}
         <ul data-size="compact" aria-label="Calls for help">
           {#each rows.slice(0, fit.shown) as r (r.key)}
-            <li class="cp-tm" data-size="help">
+            <li class="cp-tm" data-size="help" data-narrow={narrow || undefined}>
               <span class="cp-tm-in">
                 <LifeBuoy class="cp-tm-call" aria-hidden="true" />
                 <span class="cp-tm-id"><span class="cp-tm-name"><b>{r.name}</b>{#if r.me}<i>YOU</i>{/if}</span><span class="cp-tm-sub">{r.place}</span></span>

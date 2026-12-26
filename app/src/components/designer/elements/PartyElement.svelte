@@ -21,12 +21,16 @@
 
   const px = $derived(Math.max(11, labelPx));
   const em = $derived(w / (px * wide));
-  const narrow = $derived(w > 0 && em < 24);
-  const tight = $derived(w > 0 && em < 32);
+  /** Values under the name: no room beside it. */
+  const narrow = $derived(w > 0 && em < (size === 'compact' ? 20 : 24));
+  const tight = $derived(w > 0 && em < 34);
+  /** INCAPACITATED, with its icon and time, beside a name or under it. */
+  const long = $derived(w === 0 || em >= (size === 'full' ? (narrow ? 19 : 29) : 34));
+  const bars = $derived(w === 0 || em >= (narrow ? 16 : 21));
   // The heights ../team.css gives them.
   const chip = $derived(px * wide * 9.6);
   const cols = $derived(size === 'strip' ? Math.max(1, Math.floor((w + 6) / (chip + 6))) : 1);
-  const rowH = $derived(size === 'strip' ? px * 4.1 + 10 : size === 'compact' ? px * 1.5 + 8 : narrow ? px * 5.2 + 10 : px * 2.7 + 10);
+  const rowH = $derived(size === 'strip' ? px * 4.1 + 10 : size === 'compact' ? (narrow ? px * 2.7 : px * 1.5) + 8 : (narrow ? px * 5.2 : px * 2.7) + (fleet ? px * 1.2 : 0) + 10);
   const fit = $derived(teamFit({ h, rowH, n: rows.length, max: el.max, cols, lineH: px * 1.4, gap: 4 }));
 </script>
 
@@ -37,9 +41,9 @@
       {#if empty}
         <p class="cp-tm-empty">{empty}</p>
       {:else}
-        <ul data-size={size} style:--tm-cols={cols} aria-label={fleet ? 'Fleet' : 'Party'}>
-          {#each rows.slice(0, fit.shown) as row (row.key)}<TeamMember {row} {size} {fleet} {narrow} {tight} />{/each}
-          {#if fit.more}<li class="cp-tm-more">+{fit.more}<span class={size === 'strip' ? 'cp-sr' : undefined}> more</span></li>{/if}
+        <ul data-size={size} data-one={cols === 1 || undefined} style:--tm-cols={cols} aria-label={fleet ? 'Fleet' : 'Party'}>
+          {#each rows.slice(0, fit.shown) as row (row.key)}<TeamMember {row} {size} {fleet} {narrow} {tight} {long} {bars} />{/each}
+          {#if fit.more}<li class="cp-tm-more">+{fit.more}{#if size === 'strip'}<span class="cp-sr">{' '}more</span>{:else}{' '}more{/if}</li>{/if}
         </ul>
       {/if}
     </div>

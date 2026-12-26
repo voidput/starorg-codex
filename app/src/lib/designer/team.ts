@@ -77,7 +77,7 @@ export interface TeamRow {
   note: string | null;
   help: boolean;
   place: string;
-  /** The two fuels, "H 80%" and "Q 55%"; empty when not sent. */
+  /** The two fuels, "HYD 80%" and "QT 55%"; empty when not sent. */
   fuel: string[];
   /** The whole row in words, for a screen reader. */
   say: string;
@@ -148,7 +148,7 @@ export function teamRow(m: RelayTeamMember, i: number, aged = 0): TeamRow {
     m.row === 'ship' ? [value('hull', m.hull, shared.ship), value('shield', m.shield, shared.ship)]
     : m.row === 'foot' ? [value('health', m.health, shared.pilot)]
     : [value('hull', null, false), ...(shared.pilot ? [value('health', m.health, true)] : [value('shield', null, false)])];
-  const fuel = m.row === 'ship' ? [num(m.fuel_h) ? `H ${percent(m.fuel_h)}` : '', num(m.fuel_q) ? `Q ${percent(m.fuel_q)}` : ''].filter(Boolean) : [];
+  const fuel = m.row === 'ship' ? [num(m.fuel_h) ? `HYD ${percent(m.fuel_h)}` : '', num(m.fuel_q) ? `QT ${percent(m.fuel_q)}` : ''].filter(Boolean) : [];
   const said = values.map((v) => `${LABEL[v.id][2]} ${v.text}${v.tone === 'warn' ? ', caution' : v.tone === 'danger' ? ', warning' : ''}`);
   return { ...row({ lamp: m.row === 'not_shared' ? 'dashed' : 'live', sub, values, life: null, note: null }, [sub, ...said].join(', ')), fuel };
 }
