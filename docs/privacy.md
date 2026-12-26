@@ -1,7 +1,7 @@
 ---
 title: Privacy policy
 tags: [docs]
-updated: 2026-12-24
+updated: 2026-12-25
 ---
 
 # Privacy policy
@@ -167,7 +167,7 @@ nothing in your browser.
 ## Plugins
 
 Settings > Add-ons > **Plugins** lists Live telemetry, the telemetry bridge, the local
-MCP server, Virpil LEDs, the telemetry relay and Joystick slots as plugins ([details](user-guide.md#plugins)). In this version every plugin is
+MCP server, Virpil LEDs, the telemetry relay, Joystick slots and Settings backup as plugins ([details](user-guide.md#plugins)). In this version every plugin is
 built into the app: none is downloaded, and nothing in the list can add one.
 
 - **The switch is the permission.** While a built-in plugin's switch is on, it may do what its
@@ -175,7 +175,9 @@ built into the app: none is downloaded, and nothing in the list can add one.
   stored, and the switches are the ones in `config.toml` they always were. For code that is
   part of the app these words are a description of what it touches, not a sandbox.
 - What the Details words mean: *reads the game install folder* (channel folders and build
-  ids; for Joystick slots the game's saved controls); *adds and removes its own lines in a channel's USER.cfg*; *reads Game.log and the
+  ids; for Joystick slots the game's saved controls; for Settings backup the game's `user` folder); *adds and removes its own lines in a channel's USER.cfg*; *writes the
+  game's user folder and USER.cfg of a channel, only when you put a copy back*; *writes into the one
+  folder you pick*; *reads Game.log and the
   logbackups folder*; *reads the game's data layout from StarCitizen.exe*; *connects to the
   game's own service on this PC*; *reads and writes the app's own data folders*; *asks the
   app's game data*; *opens a server on this PC only (127.0.0.1)*; *asks for key presses through
@@ -204,6 +206,24 @@ folder. When you save an order, the app keeps each slot's stick name, product id
 per bind (not the bind itself) in `<data>/channels/<install>/<CHANNEL>/joystick-slots.json`. None of
 it goes into the diagnostics report, Activity, the bridge, LAN view, the overlay, the relay or the
 MCP server.
+
+## Settings backup (off by default)
+
+**Nothing leaves this PC, unless you pick a synced folder.** While the plugin is on, the app reads the
+game's `user` folder and `USER.cfg` of every channel and keeps copies in `<data>/backups/settings/`
+([user guide](user-guide.md#settings-backup)).
+
+- The copies hold your keybinds file, which names your controllers, and your saved characters. The
+  launcher's sign-in (`accounts`, the launcher's own files) is never copied, and neither are
+  recordings or captures.
+- It writes into the game folder only when you put a copy back and confirm it, never while the game
+  runs, and copies the files in place first.
+- **Also copy to a folder** is off until you turn it on and pick a folder. Then the same copies,
+  with the names of your controllers, go there, under this PC's name; if a service syncs that folder,
+  it gets them.
+- Activity and the diagnostics report say when a copy was taken or put back, how many files, and
+  the game's own fixed file names (such as `actionmaps.xml`): never a character's or a controller's
+  name. The copies are not served by the bridge, LAN view, the overlay, the relay or the MCP server.
 
 ## Device lights (experimental, off by default)
 

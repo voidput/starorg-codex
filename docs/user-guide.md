@@ -13,7 +13,8 @@ How to use StarOrg Codex once it is installed. Installing, paths and platform pr
 StarOrg Codex writes one file per game channel, `Data/Localization/english/global.ini`, plus
 one `g_language = english` line in that channel's `USER.cfg`. The game reads them at start.
 Everything else (settings, backups, caches) stays in the app's own folders, and **Remove** puts
-the game back to stock.
+the game back to stock. Two things you turn on yourself write more there: Live telemetry adds lines
+to `USER.cfg`, and [Settings backup](#settings-backup) writes your own files back when you ask for it.
 
 ## First run
 
@@ -31,7 +32,7 @@ the game back to stock.
 5. **Preferences:** appearance, the update check and StarOrg Tools (both off unless you switch
    them on).
 6. **Plugins:** tick the parts you want on: Live telemetry, the telemetry bridge and relay,
-   the local MCP server, joystick slots, Navigation, and also the **Stream overlay (OBS)** and
+   the local MCP server, joystick slots, Navigation, Settings backup, and also the **Stream overlay (OBS)** and
    **LAN view**. Ticking one also ticks what it needs (most need Live telemetry). Nothing
    changes until Apply. A plugin that needs more than its switch (telemetry's connection, the
    relay's address, the MCP server's memory limit, adding the overlay to OBS, pairing a phone) is
@@ -2632,8 +2633,9 @@ has, and whether that is the order you saved as good.
   `[experimental] joystick_slots` in `config.toml`). It does not need Live telemetry.
 - **Save the order:** when your binds feel right in the game, click **Save the current order as
   good**. Each channel has its own. The order stays in the app's data folder, never in the game's.
-- **It only reads.** The app never changes your binds (`actionmaps.xml`), never sends a console
-  command and never presses a key.
+- **It only reads.** Joystick slots never changes your binds (`actionmaps.xml`), never sends a
+  console command and never presses a key. Putting a copy of your binds back is
+  [Settings backup](#settings-backup)'s, a plugin of its own that asks first.
 
 The page reads two files of the game: `Game.log`, which names the sticks at every start, and
 `user/client/0/Profiles/default/actionmaps.xml`, where the game saves the binds. It reads them
@@ -2657,7 +2659,8 @@ cannot see it.
 the binds back on the right sticks, such as `pp_resortdevices joystick 1 2`, with a **Copy** button.
 Open the console in the game (the key above Tab), type each line once from top to bottom, and press
 Enter after each. Each line makes the binds of two slots trade places; the sticks keep their slots.
-**The game saves this change.** Make a copy of `actionmaps.xml` first. Then look at the page
+**The game saves this change.** Make a copy of `actionmaps.xml` first (**Back up now** of
+[Settings backup](#settings-backup) does it). Then look at the page
 again, and save the order only when your binds feel right.
 
 The page shows no lines, and says why, when:
@@ -2669,6 +2672,12 @@ The page shows no lines, and says why, when:
 - `Game.log` and `actionmaps.xml` name different sticks for a slot;
 - the binds changed so much since you saved the order, or were so few, that the app cannot tell
   where they are now.
+
+**With the game closed** and [Settings backup](#settings-backup) on, the page can offer a copy of
+your keybinds instead: only one that has your saved order, with the binds in their slots, and that
+is older than the last start of the game. It names the likely cause too, because the next start can
+mix the slots up again. The whole `actionmaps.xml` goes back, so binds you changed since that copy
+are lost; you see that and confirm it first. When there is no such copy, the page says so.
 
 ## Navigation (experimental)
 
@@ -2763,6 +2772,39 @@ builds, and the file from before StarOrg Codex; older ones are deleted after an 
 stored gzip-compressed (`global.ini.gz`, about a fifth of the 11 MB file); backups made by
 older versions (plain `global.ini`) restore the same way.
 
+## Settings backup
+
+The plugin **Settings backup** (Settings > Add-ons > Plugins, experimental, off by default) keeps copies of what
+you set up in the game, per channel, and puts them back: keybinds (`actionmaps.xml`), game settings,
+exported control mappings, characters, ship power presets, `game.cfg` and `USER.cfg`. Everything else
+the game keeps in its `user` folder is copied too. Never copied: your launcher sign-in, combat
+recordings, performance captures and files over 16 MB. Turning it on takes the first copy.
+
+- **When:** as the game starts, after it has closed, when the app starts (if the newest copy is more
+  than a day old), with **Back up now**, and always before a restore. The first three have a switch
+  under **Options**. The copies at game start and exit need Live telemetry to be streaming (its page,
+  the bridge or another plugin that keeps it running): that is how the app sees the game.
+- **Unchanged files make no new copy;** the newest copy's time moves to now.
+- **Where to see them:** **Backups > Game settings**, newest first, each with its time, why it was
+  taken, the game build and what changed since the copy before. Channels that share one `user` folder
+  show one list for it.
+- **Put a copy back:** close the game (it saves its settings when it closes). **Put this copy back**
+  takes every file, **Choose files...** some of them, **Put into another channel...** takes, for
+  example, your LIVE keybinds to PTU. A window shows which files are replaced and what you lose, and
+  asks for a tick. Your files as they are now are copied first, and **Undo** in the message afterwards
+  brings that copy up. Files the copy does not have stay as they are.
+- **Refused, with nothing changed:** while the game runs, when a file of the copy is damaged, when a
+  link leads out of the game's folder, when the first copy could not be made, or when the files changed
+  while you were looking.
+- **Also copy to a folder** (off by default): every new copy goes into a folder you pick as well, under
+  this PC's name. The copies hold the names of your controllers, and a synced folder takes them to that
+  service. A folder that is missing is skipped, with one line in Activity.
+- **Kept:** the newest 20 per channel, the newest of each of the last 14 days, and for 30 days every
+  copy taken before a restore. **Delete** removes one. Turning the plugin off keeps them all.
+
+They are in `~/.local/share/starorg-codex/backups/settings/` (Windows: `%APPDATA%\StarOrg
+Tools\Codex\data\backups\settings\`), plain files with a `copy.json` that lists them.
+
 ## Storage
 
 Settings > Storage and help shows how much the app keeps and where:
@@ -2778,7 +2820,7 @@ Settings > Storage and help shows how much the app keeps and where:
 | Live telemetry recordings (experimental, Record sessions) | `~/.local/share/starorg-codex/telemetry/recordings/` (Windows: `%APPDATA%\StarOrg Tools\Codex\data\telemetry\recordings\`) | 20 files, 256 MB in all; not in the cache folder or its cap |
 | Live telemetry session history (experimental, Shard history) | `~/.local/share/starorg-codex/telemetry/sessions/` (Windows: `%APPDATA%\StarOrg Tools\Codex\data\telemetry\sessions\`) | one file, 2000 rows and 2 MB; not in the cache folder or its cap; **Clear shard history** |
 | Live telemetry mission history (experimental, Missions) | `~/.local/share/starorg-codex/telemetry/missions/` (Windows: `%APPDATA%\StarOrg Tools\Codex\data\telemetry\missions\`) | one file, 2000 rows and 1 MB; not in the cache folder or its cap; **Clear mission history** |
-| Backups | `~/.local/share/starorg-codex/channels/<install>/<CHANNEL>/backups/` | see [Backups](#backups-and-restore) |
+| Backups | `~/.local/share/starorg-codex/channels/<install>/<CHANNEL>/backups/`, and `~/.local/share/starorg-codex/backups/settings/` for [Settings backup](#settings-backup) | see [Backups](#backups-and-restore) |
 
 **The cache folder's cap** (1 GB by default; `[storage] cache_max_mb` in `config.toml`):
 after the app or the CLI writes to it (game data read, a dataset extracted, an asset export)
@@ -2982,7 +3024,8 @@ the place. **Close** puts it away for good. A new install never shows it.
 telemetry**, the **Telemetry bridge**, the **Local MCP server**, **Virpil LEDs** (device
 lights, [Devices](#devices-experimental); "Not in this version" in a build without device
 support), the **Telemetry relay** ([set it up](#set-up-the-relay)), **Joystick slots**
-([Joysticks](#joysticks-experimental)), **Navigation** and **Developer tools**
+([Joysticks](#joysticks-experimental)), **Navigation**, **Settings backup**
+([Settings backup](#settings-backup)) and **Developer tools**
 ([below](#developer-tools)). All of them are part of the app ("Built-in"); nothing is downloaded. The switches are saved in the same place as
 before (`config.toml`: `[experimental] telemetry`, `[bridge] enabled`; `app.json`: Developer
 mode; the MCP server's switch is never saved: it is off at every start). Turning on the MCP
