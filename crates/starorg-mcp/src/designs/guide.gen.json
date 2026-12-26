@@ -44,6 +44,7 @@
   "page": {"about":"Goes to another page of the design. Sends nothing to the game.","fields":{"go":{"t":"enum","of":["next","previous","follow","named"],"req":true,"ex":"named"},"page":{"t":"text","max":40,"about":"The page's name, for `named`."},"label":{"t":"text","max":24},"icon":{"t":"icon"}}},
   "guns": {"about":"The seat's guns by name with their state.","sized":true,"fields":{"rows":{"t":"int","min":1,"max":8}}},
   "sounds": {"about":"On, Critical only or Off for the alert sounds of the player's PC. Sends nothing to the game.","fields":{"label":{"t":"text","max":24}}},
+  "map": {"about":"Opens the tracked contract's place on StarOrg Lab's map, in the browser of the player's PC. Never names the place; sends nothing to the game.","fields":{"label":{"t":"text","max":24}}},
   "wheel": {"about":"Two to twelve round keys on a ring, the first at the top, clockwise; each slice one action, lit while its rule holds (none for an emote). `label` is written in the hub.","fields":{"items":{"t":"list","max":12,"min":2,"fields":{"label":{"t":"text","max":24,"req":true},"action":{"t":"action","req":true},"when":{"t":"rule","about":"It is in force."},"icon":{"t":"icon"}},"req":true},"label":{"t":"text","max":24},"enabled":{"t":"object","fields":{"when":{"t":"rule","req":true},"reason":{"t":"text","max":40,"about":"Why it cannot be pressed now."}},"about":"Pressable only while the rule holds."}}}
  },
  "families": {
