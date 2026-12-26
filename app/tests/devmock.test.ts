@@ -139,6 +139,8 @@ test('every dev sample of the Rust mock comes back equal from the TS mock', asyn
   got.dev_list_grouped = await list({ query: 'repeater', group: 'manufacturer', collapsed: ['SYNB'], limit: 10 });
   got.dev_list_filters = await list({ filters: { ...NO_FILTERS, sections: ['components'], sizes: [1], player_only: true, model: true }, sort: 'manufacturer', limit: 10 });
   got.dev_owner = await h.dev_owner({ req: { target: live, path: data.catalogue.geometry[1]![0] } });
+  got.dev_referenced_by = await h.dev_referenced_by({ req: { target: live, what: 'SYN_Ship_001', offset: 1, limit: 2 } });
+  got.dev_referenced_by_none = await h.dev_referenced_by({ req: { target: live, what: 'SYN_cooler_004', offset: 0, limit: 5 } });
   got.dev_compare = await h.dev_compare({ req: { target: live, other: 'PTU' } });
   got.dev_list_changed = await list({ filters: { ...NO_FILTERS, changes: ['changed'] }, limit: 10 });
   got.dev_status_compared = await h.dev_status({ req: live });

@@ -1176,15 +1176,17 @@ export interface TelemetryAlert {
   rule: string;
   severity: AlertSeverity;
   text: string;
-  /** The words its sound plan speaks (mirrors `plan.speech`). */
+  /** The words its sound plan speaks (mirrors `plan.speech`; null without `pc_sound`). */
   speech: string | null;
-  /** The tone its sound plan plays (mirrors `plan.tone`). */
+  /** The tone its sound plan plays (mirrors `plan.tone`; null without `pc_sound`). */
   sound: string | null;
   value: number | null;
   at_ms: number;
   test: boolean;
-  /** What to play, resolved on the PC from the user's sound choices; null: silent, or "In app + sound" is off. */
+  /** What to play, resolved on the PC from the user's sound choices; null: silent. */
   plan: TelemetrySoundPlan | null;
+  /** The PC's own windows may play it ("In app + sound"); a paired device goes by its own switch. */
+  pc_sound: boolean;
   /** A Game.log event's sound (rule `event:<kind>`): no toast, no Alerts panel entry. */
   sound_only: boolean;
 }

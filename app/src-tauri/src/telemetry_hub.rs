@@ -989,6 +989,7 @@ mod tests {
             at_ms,
             test: false,
             plan: None,
+            pc_sound: false,
             stream_plan: None,
             sound_only: false,
         };

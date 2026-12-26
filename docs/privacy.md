@@ -156,9 +156,9 @@ asked.
 sends nothing: your browser loads the page, under that site's privacy terms. The **uexcorp.space**
 link next to the UEX token (Settings > Online and privacy) works the same way.
 
-**Open in Lab** (Ships and Mining) and **Open on map** (an open contract, in Missions and on a cockpit)
+**Open in Lab** (Ships, Mining, and an item on Blueprints, Shops, Loot and the Explorer) and **Open on map** (an open contract, in Missions and on a cockpit)
 open a page of `lab.starorg.tools` in your browser, only when you click. The address names the page, LIVE
-or PTU, and the ship, the ore, or the star system and place; nothing about you or your fleet is in it, nor
+or PTU, and the ship, the ore, the item, or the star system and place; nothing about you or your fleet is in it, nor
 the contract's title or text. The place is where the contract sends you, not where you are.
 
 Apart from these addresses, a sign-in you start and pages this document names, the app opens
@@ -407,9 +407,9 @@ PC. Nothing leaves this PC."
 - **Your alert sounds** (Settings, Sounds, Add a sound file…): the file you pick is copied into
   the app's data folder (`telemetry/sounds/`, with a small index of name, format, size, length
   and checksum) and only that copy is played; the app never plays game files. They stay on
-  this PC: nothing is sent anywhere. Delete them there, or by deleting the folder. (A later
-  stage may let your own paired devices on your network fetch them, by id, when they play an
-  alert; that would be stated here first.)
+  this PC, with one exception: a phone or tablet you paired in LAN view, with **Sound on this
+  device** turned on there, gets a sound that one of your alerts uses, when it plays that alert
+  ([below](#lan-view-off-by-default)). Delete them there, or by deleting the folder.
 - **Read Game.log events** (its own switch, off by default) reads the streamed channel's
   `Game.log` on this computer while the Live telemetry page is open (or, with the Telemetry
   bridge on, while its stream runs, and with LAN view or the stream overlay on while a paired
@@ -641,6 +641,10 @@ switch, an address you typed (none: automatic) and the port are saved in `config
   left one, if the screen shows it. The rest of the layouts file, overlay sources and pack files stay on the PC. The
   switch adds to what the device's other pages get, listed above; it takes nothing away from
   them. A device cannot change a screen.
+- **Your own alert sounds** go to a paired device only while its **Sound on this device** is on,
+  only over your network, and only a sound that one of your alerts plays now (not the rest of
+  your sounds, and none with Notifications Off): the sound itself, never its name or where it is.
+  The device keeps it in memory while the page is open, not on disk. Removing the device ends it.
 - **Never sent to a device:** the telemetry passphrase, any file path, your wallet balance and
   player name, People and the handles Game.log names, a contract's giver, recordings,
   settings, Activity and `USER.cfg`; no Start, Stop, Record or replay control; none of LAN
@@ -658,6 +662,9 @@ switch, an address you typed (none: automatic) and the port are saved in `config
   its key, in that browser's storage for the PC's address and port; **Forget this device**
   there deletes it. It also keeps which screen is open there, the last one, and which of your
   settings it followed; these are ids and a number, and stay until that browser's data is cleared.
+  Its sound choices (on or off, Mute, Critical only, volumes) and which of the last alerts it
+  played (rule names and times) are kept there too, and go when the device is forgotten or the
+  page learns that it was removed.
 - Activity notes that LAN view started listening (with its port), stopped or could not start,
   each device paired, renamed or removed and each change of its actions or screens switch or cockpit screen (by the name
   you gave it), refused pairing attempts (see Live telemetry above) and each game action a

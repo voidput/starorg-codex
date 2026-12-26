@@ -256,10 +256,15 @@ pub struct Alert {
     pub at_ms: u64,
     /// From the Test button, not from a frame.
     pub test: bool,
-    /// What to play, resolved by the app from the user's sound choices (none: silent, or
-    /// sound is off). The engine leaves it empty.
+    /// What to play, resolved by the app from the user's sound choices (none: silent). Set
+    /// also when this PC itself plays nothing ([`Self::pc_sound`]): a paired device plays it.
+    /// The engine leaves it empty.
     #[serde(default)]
     pub plan: Option<SoundPlan>,
+    /// This PC's windows may play `plan` ("In app + sound"). A paired device goes by its own
+    /// switch instead. The engine never sets it.
+    #[serde(default)]
+    pub pc_sound: bool,
     /// What the stream overlay plays ([`SoundSettings::for_stream`]). Never sent to a window.
     #[serde(skip)]
     pub stream_plan: Option<SoundPlan>,
@@ -333,6 +338,7 @@ pub fn event_sound(kind: &str, text: &str, at_ms: u64, test: bool) -> Alert {
         at_ms,
         test,
         plan: None,
+        pc_sound: false,
         stream_plan: None,
         sound_only: true,
     }
@@ -739,6 +745,7 @@ fn alert(
         at_ms,
         test,
         plan: None,
+        pc_sound: false,
         stream_plan: None,
         sound_only: false,
     }

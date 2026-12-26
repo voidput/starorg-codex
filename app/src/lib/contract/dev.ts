@@ -173,6 +173,31 @@ export interface DevOwnerRequest {
   path: string;
 }
 
+/** "Referenced by" of one record; the first one of a build reads every record once. */
+export interface DevReferencedByRequest {
+  target: ChannelRef;
+  /** A GUID, a record path or a record name. */
+  what: string;
+  offset: number;
+  /** At most 100. */
+  limit: number;
+}
+export interface Referrer extends SearchHit {
+  /** What the record reads as, when it has a readable name. */
+  label: string | null;
+  /** JSON pointer of the first reference in it; null when it was not looked up. */
+  pointer: string | null;
+  /** References to the open record in it (0 when not looked up). */
+  places: number;
+}
+export interface ReferrerPage {
+  total: number;
+  /** By type, then name. */
+  items: Referrer[];
+  /** More links than are kept: the total may be too low. */
+  partial: boolean;
+}
+
 export interface DevCompareRequest {
   target: ChannelRef;
   other: string | null;
@@ -942,6 +967,7 @@ export interface DevCommandMap {
   dev_tree: [{ req: DevTreeRequest }, TreePage];
   dev_list: [{ req: DevListRequest }, ListPage];
   dev_owner: [{ req: DevOwnerRequest }, SearchHit[]];
+  dev_referenced_by: [{ req: DevReferencedByRequest }, ReferrerPage];
   dev_compare: [{ req: DevCompareRequest }, DevCompare | null];
   dev_search: [{ req: DevSearchRequest }, SearchPage];
   dev_record: [{ req: DevRecordRequest }, RecordView];
@@ -977,6 +1003,7 @@ export const DEV_COMMANDS = [
   'dev_tree',
   'dev_list',
   'dev_owner',
+  'dev_referenced_by',
   'dev_compare',
   'dev_search',
   'dev_record',
@@ -1011,6 +1038,7 @@ export const devApi = {
   tree: (req: DevTreeRequest) => call('dev_tree', { req }),
   list: (req: DevListRequest) => call('dev_list', { req }),
   owner: (req: DevOwnerRequest) => call('dev_owner', { req }),
+  referencedBy: (req: DevReferencedByRequest) => call('dev_referenced_by', { req }),
   compare: (req: DevCompareRequest) => call('dev_compare', { req }),
   search: (req: DevSearchRequest) => call('dev_search', { req }),
   record: (req: DevRecordRequest) => call('dev_record', { req }),

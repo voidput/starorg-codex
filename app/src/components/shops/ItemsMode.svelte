@@ -6,7 +6,7 @@
    * opens the shop in Shops mode with that item filtered. The search text lasts for the session
    * (`shopsState.itemQuery`, which the palette's "Where to buy …" sets).
    */
-  import { onMount, tick, type Snippet } from 'svelte';
+  import { onMount, tick, untrack, type Snippet } from 'svelte';
   import Search from '@lucide/svelte/icons/search';
   import X from '@lucide/svelte/icons/x';
   import { Input } from '@/components/ui/input';
@@ -133,6 +133,27 @@
     clearFilters();
     clearSearch();
   }
+
+  // An item picked in Ctrl+K, once the rows are read: the search on its name, no filter in the
+  // way, the first shop's row open.
+  $effect(() => {
+    const key = shopsState.itemKey;
+    if (key === null || rows === null) return;
+    untrack(() => {
+      shopsState.itemKey = null;
+      const name = rows.find((r) => r.key === key)?.name;
+      if (name === undefined) return;
+      clearFilters();
+      shopsState.itemQuery = name;
+      applied = name;
+      void tick().then(() => {
+        const r = sorted.find((x) => x.key === key);
+        if (!r) return;
+        openId = r.id;
+        table?.focusId(r.id);
+      });
+    });
+  });
 
   /** To the shop's own list; "Back to item results" returns to this row. */
   function handOff(terminal: number, item: string, row: string) {
