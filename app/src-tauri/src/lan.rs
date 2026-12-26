@@ -896,7 +896,7 @@ pub fn serve(
             v["lan_note"] = b.telemetry_host().lan().stream_note().into();
             v
         }
-        "telemetry_missions" => project::scrub(to(serde_json::to_value(
+        "telemetry_missions" => project::missions(to(serde_json::to_value(
             b.telemetry_missions().map_err(fail)?,
         ))?),
         "telemetry_mission_cooldowns" => project::scrub(to(serde_json::to_value(

@@ -29,6 +29,8 @@ export interface CockpitDoc {
   layouts: CockpitObject[];
   /** Panel overlay sources by slot (`panel-1`..`panel-8`; lib/designer/overlaySources.ts). */
   overlays?: Record<string, CockpitObject>;
+  /** What the last Replace of an assistant's draft wrote over (lib/designer/drafts.ts); absent: nothing to bring back. */
+  before?: CockpitObject;
 }
 
 export interface CockpitLayoutsView {

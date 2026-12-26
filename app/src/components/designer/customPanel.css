@@ -761,7 +761,8 @@
   width: calc(10px * var(--cp-k, 1));
   height: calc(10px * var(--cp-k, 1));
   border-radius: 999px;
-  border: 1px solid var(--look-edge);
+  /* An unlit lamp is still a lamp: its ring has to be seen, whatever the look's hairlines are. */
+  border: calc(1.5px * var(--cp-k, 1)) solid color-mix(in srgb, var(--look-muted) 80%, transparent);
   background: transparent;
 }
 /* On is a plain filled dot: the accent is for keys that are on, a colour for what is wrong. */

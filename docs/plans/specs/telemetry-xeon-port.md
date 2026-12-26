@@ -1,8 +1,8 @@
 ---
 title: "Live telemetry page: more live info (ship, location, farm, session, long-term stats)"
 tags: [docs, plans, specs]
-status: active
-updated: 2026-12-22
+status: done
+updated: 2026-12-25
 ---
 
 # Live telemetry page: more live info (ship, location, farm, session, long-term stats)

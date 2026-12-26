@@ -1,0 +1,55 @@
+/**
+ * Built-in panels: wheels (docs/plans/specs/radial-wheel.md). Keys round a ring for a touch screen:
+ * the emote wheel (stateless actions, no slice lit) and the ship wheel (each slice lit while the
+ * game reports it in force). One press, one action, through the app's gate like every key.
+ * Read-only data; one author at a time owns this file.
+ */
+import type { Choice, WheelEl } from '../../panel.ts';
+import { inShip, panels } from '../_panels.ts';
+
+const EMOTES: Choice[] = [
+  { label: 'Wave', action: 'emote_wave' },
+  { label: 'Salute', action: 'emote_salute' },
+  { label: 'Point', action: 'emote_point' },
+  { label: 'Come', action: 'emote_come' },
+  { label: 'Agree', action: 'emote_agree' },
+  { label: 'Disagree', action: 'emote_disagree' },
+  { label: 'Wait', action: 'emote_wait' },
+  { label: 'Cheer', action: 'emote_cheer' },
+];
+
+const op = (is: string) => ({ signal: 'control.operator_mode', is });
+const SHIP: Choice[] = [
+  { label: 'Flight', action: 'v_set_flight_mode', when: op('FLIGHT') },
+  { label: 'Guns', action: 'v_set_guns_mode', when: op('GUNS') },
+  { label: 'Scan', action: 'v_set_scan_mode', when: op('SCAN') },
+  { label: 'Quantum', action: 'v_set_quantum_mode', when: op('QUANTUM') },
+  { label: 'Mining', action: 'v_set_mining_mode', when: op('MINING') },
+  { label: 'Lights', action: 'v_lights', when: { signal: 'control.lights', is: 'ON' } },
+  { label: 'Gear', action: 'v_toggle_landing_system', when: { signal: 'control.gear', is: 'DOWN' } },
+  { label: 'Shields', action: 'v_power_toggle_shields', when: { signal: 'control.power.shields', is: 'ON' } },
+];
+
+const emotes = { kind: 'wheel', label: 'Emotes', items: EMOTES } satisfies Omit<WheelEl, 'at'>;
+const ship = { kind: 'wheel', label: 'Ship', items: SHIP } satisfies Omit<WheelEl, 'at'>;
+
+export default panels({
+  id: 'wheels',
+  label: 'Wheels',
+  order: 95,
+  panels: {
+    'builtin-emote-wheel': {
+      name: 'Emote wheel',
+      title: 'Emotes',
+      size: { default: [6, 6], min: [5, 5], max: [12, 12] },
+      elements: [{ ...emotes, at: [0, 0, 24, 24] }],
+    },
+    'builtin-ship-wheel': {
+      name: 'Ship wheel',
+      title: 'Ship',
+      needs: inShip,
+      size: { default: [6, 6], min: [5, 5], max: [12, 12] },
+      elements: [{ ...ship, at: [0, 0, 24, 24] }],
+    },
+  },
+});

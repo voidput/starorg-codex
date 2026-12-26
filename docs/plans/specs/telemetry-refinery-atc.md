@@ -1,8 +1,8 @@
 ---
 title: "Live telemetry: refinery done, ATC place hint, missile lamp and quantum fuel checks"
 tags: [docs, plans, specs]
-status: active
-updated: 2026-12-20
+status: done
+updated: 2026-12-25
 ---
 
 # Live telemetry: refinery done, ATC place hint, missile lamp and quantum fuel checks

@@ -1,7 +1,7 @@
 ---
 title: Uninstall
 tags: [docs]
-updated: 2026-12-22
+updated: 2026-12-24
 ---
 
 # Uninstall
@@ -206,9 +206,9 @@ as `%APPDATA%\StarOrg Tools` into the File Explorer address bar to open it. Stor
 
 ### Asset cache in a folder you chose
 
-If you set **Settings > Advanced > Asset cache** to your own folder, the cache is in a
+If you set **Settings > Add-ons > Plugins > Developer tools > Asset cache** to your own folder, the cache is in a
 `StarOrg Codex asset cache` subfolder there. **Clear** in that setting empties it (the row is
-shown only with Developer mode on); or delete that subfolder by hand. If you changed the folder before, earlier folders keep their
+shown only with Developer tools on); or delete that subfolder by hand. If you changed the folder before, earlier folders keep their
 `StarOrg Codex asset cache` subfolder too. Do this before deleting the config folder, which holds the setting.
 
 ### Old StarOrg Strings folders (before 0.3.0)

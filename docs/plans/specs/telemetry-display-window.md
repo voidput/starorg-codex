@@ -434,7 +434,8 @@ Owner ask 2026-12-21: "telemetry display also needs buttons for actions and such
   (`display::guard` around the invoke handler; the list is `src-tauri/display-commands.json`:
   `get_settings`, the telemetry status, start, stop and release, the display status and mode,
   the passphrase field, `telemetry_actions` and `telemetry_trigger`, the alerts view, mute and
-  sound files, and the missions, sessions and usage reads). Script in the display cannot reach
+  sound files, the missions, sessions and usage reads, and since 2.1 `open_lab`, which opens only
+  StarOrg Lab pages Rust builds from plain ids). Script in the display cannot reach
   LAN pairing or devices, settings, the store or any other command (`invalid`, nothing runs).
   Pinned by display.rs tests (the list, every name a real command), an IPC test from a window
   labelled `telemetry-display` (commands.rs), `tests/actionspad.test.ts`, and the display

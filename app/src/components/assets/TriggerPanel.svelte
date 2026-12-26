@@ -2,7 +2,8 @@
   /**
    * One sound event of the Explorer's Sounds search (addendum 7.17): the ATL trigger, its Wwise
    * event and bank, and the sounds it plays, each playable; "Export sounds…" writes them through
-   * a native folder dialog (the asset cache answers without decoding again).
+   * a native folder dialog (the asset cache answers without decoding again) while Developer
+   * tools' Sound exports option is on.
    */
   import Play from '@lucide/svelte/icons/play';
   import Square from '@lucide/svelte/icons/square';
@@ -15,9 +16,12 @@
   import { toContractError, type ContractError } from '@/lib/contract/client';
   import type { ChannelRef } from '@/lib/contract/types';
   import { player } from '@/lib/stores/assets.svelte';
+  import { DEVTOOLS_PLUGIN, SOUND_EXPORTS } from '@/lib/plugins';
+  import { plugins } from '@/lib/stores/plugins.svelte';
   import { toast } from '@/lib/stores/toast.svelte';
 
   let { target, name }: { target: ChannelRef; name: string } = $props();
+  const soundExports = $derived(plugins.option(DEVTOOLS_PLUGIN, SOUND_EXPORTS));
   let info = $state<TriggerInfo | null>(null);
   let error = $state<ContractError | null>(null);
   let loading = $state(false);
@@ -85,11 +89,13 @@
     {:else}
       <div class="flex flex-wrap items-center gap-2">
         <span class="text-muted-foreground">{playable.length} of {info.sounds.length} sounds playable</span>
-        <span class="flex-1"></span>
-        <Button variant="outline" size="xs" disabled={exporting || playable.length === 0} title="Vorbis as .ogg, PCM and IMA ADPCM as .wav, Opus as .opus; other codecs stay .wem" onclick={() => void exportAll(false)}><Download aria-hidden="true" /> Export sounds…</Button>
-        <Button variant="ghost" size="xs" disabled={exporting || playable.length === 0} onclick={() => void exportAll(true)}>+ .wem</Button>
+        {#if soundExports}
+          <span class="flex-1"></span>
+          <Button variant="outline" size="xs" disabled={exporting || playable.length === 0} title="Vorbis as .ogg, PCM and IMA ADPCM as .wav, Opus as .opus; other codecs stay .wem" onclick={() => void exportAll(false)}><Download aria-hidden="true" /> Export sounds…</Button>
+          <Button variant="ghost" size="xs" disabled={exporting || playable.length === 0} onclick={() => void exportAll(true)}>+ .wem</Button>
+        {/if}
       </div>
-      <p class="text-muted-foreground text-[11px]">{PERSONAL_USE}</p>
+      {#if soundExports}<p class="text-muted-foreground text-[11px]">{PERSONAL_USE}</p>{/if}
       <div class="flex flex-wrap gap-1" aria-label="Sounds">
         {#each info.sounds as s (soundId(s))}
           {@const k = soundId(s)}

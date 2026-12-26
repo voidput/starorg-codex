@@ -10,9 +10,11 @@
   import { LOW } from '@/lib/overlay/items';
   import { isMissing, readingText, type Reading } from '@/lib/designer/values';
   import { Glide } from '@/lib/designer/glide';
+  import { inUtc } from '@/lib/designer/zone';
   import MissingFace from './MissingFace.svelte';
 
   let { el, r, def, wrong = false }: { el: ShieldEl; r: Reading; def: SignalDef | undefined; wrong?: boolean } = $props();
+  const utc = inUtc();
   const faces = $derived(r.t === 'ratios' && !wrong ? r.v : []);
   const slides = new Glide();
   const arcs = $derived(faceArcs(faces.length).map((a, i) => {
@@ -36,6 +38,6 @@
         <path class="cp-gauge-fill" data-glide={a.glide} data-tone={a.tone} d={a.d} pathLength="100" stroke-dasharray={a.dash} />
       {/each}
     </svg>
-    {#if el.total}<span class="cp-value cp-shield-total">{readingText(r, def)}</span>{/if}
+    {#if el.total}<span class="cp-value cp-shield-total">{readingText(r, def, { utc })}</span>{/if}
   {/if}
 </div>

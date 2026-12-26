@@ -14,7 +14,7 @@ Tauri 2 + Svelte 5 app. `unsafe_code` is forbidden workspace-wide.
 | `crates/starorg-core` | Everything that does not read `Data.p4k`: discovery, `global.ini` parsing (`ini.rs`), enhancements (`enhance/`), patch engine (`patch.rs`, built-in patches in `patches/`), merge and validation (`merge.rs`, `validate.rs`), apply, backups, profile and state (`state.rs`), app folders (`appdirs.rs`), `OUTPUT_VERSION` (`src/lib.rs`) |
 | `crates/starorg-data` | Reads `Data.p4k` via StarBreaker; the only crate that depends on StarBreaker (pinned git rev in the root `Cargo.toml`) |
 | `crates/starorg-gamedata` | Rust port of sc-gamedata: game data domains as JSON (see its `README.md`) |
-| `crates/starorg-mcp` | Experimental local MCP server, read-only ([docs/mcp.md](docs/mcp.md)) |
+| `crates/starorg-mcp` | Experimental local MCP server, read-only ([docs/mcp.md](docs/mcp.md)). Its one writer is `src/designs/drafts.rs`: an assistant's cockpit drafts, behind a switch that is off by default ([spec](docs/plans/specs/mcp-cockpit-designs.md)) |
 | `crates/starorg-net` | HTTPS transport for the opt-in network features |
 | `crates/starorg-telemetry` | Experimental live telemetry: the game's local gRPC service on loopback, schema read at run time from the user's `StarCitizen.exe` (nothing CIG-derived in the repo; tests use `mock`) |
 | `crates/starorg-bridge` | Telemetry bridge transport for the app only: loopback HTTP + server-sent events on `std::net`, Host/Origin guard, caps, ETag. Off by default, opt-in. The CLI and MCP crates must never depend on it (`no_http.rs`, CI `cli-deps`) |
@@ -63,6 +63,10 @@ build needs it.
 - Contract changed (`app/src-tauri/src/contract/`)? Run
   `UPDATE_CONTRACT_SAMPLES=1 cargo test -p starorg-codex-app`, then `git status --short`: commit
   the regenerated samples. Without that, `samples_match_the_committed_file` fails in CI.
+- Designer catalogue, lists, caps, parsers, Share format or ready-made items changed
+  (`app/src/lib/designer/`)? Run `node scripts/gen-design-guide.ts` in `app/` and commit the
+  `*.gen.json` files it writes for the MCP crate; `tests/designguide.test.ts` fails without that. A
+  new field also needs a line in the script's field tables (it says which).
 - Lock file changed? Run `scripts/gen-notices.sh` and commit `THIRD_PARTY_NOTICES.md`. New
   dependencies need a licence allowed in `deny.toml`.
 - New workspace crate? Add its `Cargo.lock` entry to `release-please-config.json`; CI checks it

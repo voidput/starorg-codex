@@ -1,56 +1,22 @@
 <script lang="ts">
   /**
-   * Settings > Advanced: Developer mode (with it on: asset cache and memory limit) and the
-   * command line. The local MCP server is a plugin, under Add-ons.
+   * Settings > Advanced: the command line (its developer commands while Developer tools is on).
+   * Developer tools (Developer mode in 1.x) and the local MCP server are plugins, under Add-ons.
    */
   import * as Card from '@/components/ui/card';
-  import SwitchRow from '@/components/common/SwitchRow.svelte';
-  import AssetCacheRow from '@/components/settings/AssetCacheRow.svelte';
-  import MemoryLimitRow from '@/components/settings/MemoryLimitRow.svelte';
-  import MemoryWarningDialog from '@/components/settings/MemoryWarningDialog.svelte';
   import PluginPointer from '@/components/settings/plugins/PluginPointer.svelte';
-  import { MCP_PLUGIN } from '@/lib/plugins';
+  import { DEVTOOLS_PLUGIN, MCP_PLUGIN } from '@/lib/plugins';
   import DetailsToggle from '@/components/settings/DetailsToggle.svelte';
   import DetailsPanel from '@/components/settings/DetailsPanel.svelte';
-  import { patchSettings } from '@/lib/settingsNav.svelte';
   import { app } from '@/lib/stores/app.svelte';
 
   const titleCls = 'focus-visible:ring-ring/60 rounded-sm outline-none focus-visible:ring-2';
-  /** Turning Developer mode on asks first: its workers can use several GB (addendum 7.18). */
-  let devWarning = $state(false);
   let cliOpen = $state(false);
-  async function devModeOn() {
-    if (!(await patchSettings((x) => (x.advanced.developer_mode = true)))) throw new Error('Developer mode was not turned on; see the message above.');
-  }
 </script>
 
 {#if app.settings}
   {@const dev = app.settings.advanced.developer_mode}
-  <Card.Root id="advanced">
-    <Card.Header><Card.Title tabindex={-1} class={titleCls}>Developer mode</Card.Title></Card.Header>
-    <Card.Content class="grid gap-2">
-      <SwitchRow
-        id="dev-mode"
-        label="Developer mode"
-        hint="Adds Explorer, Datasets, Diff and Files to the sidebar, and shows developer settings."
-        checked={dev || devWarning}
-        onchange={(v) => (v ? (devWarning = true) : patchSettings((x) => (x.advanced.developer_mode = false)))}
-      >
-        {#snippet details()}
-          <p>Tools to browse the game's data records and compare datasets. Read only. Its workers can use several GB of RAM (about 0.5 to 1 GB open, model exports up to 11 GB), each held to the memory limit.</p>
-          <p>Explorer is Alt+9 and Settings moves to Alt+0; Ctrl+K has "Find record…".</p>
-        {/snippet}
-      </SwitchRow>
-      <MemoryWarningDialog bind:open={devWarning} what="dev" onconfirm={devModeOn} />
-      {#if dev}
-        <div id="asset-cache" data-setting-row><AssetCacheRow /></div>
-        <div id="memory-limit" data-setting-row><MemoryLimitRow /></div>
-      {:else}
-        <p class="text-muted-foreground text-xs">With Developer mode on, this page also shows the asset cache, the memory limit, published LIVE builds for Diff and the StarOrg Tools environment.</p>
-      {/if}
-    </Card.Content>
-  </Card.Root>
-
+  <div id="advanced" class="scroll-mt-4"><PluginPointer plugin={DEVTOOLS_PLUGIN} name="Developer tools" /></div>
   <PluginPointer plugin={MCP_PLUGIN} name="Local MCP server" />
 
   <Card.Root id="cli">

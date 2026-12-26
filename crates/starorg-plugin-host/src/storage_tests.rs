@@ -55,6 +55,7 @@ fn fx() -> Fx {
         HostOptions {
             clock: Some(Arc::new(|| 1_798_000_000)),
             storage_dir: Some(dir.path().join("plugins")),
+            ..HostOptions::default()
         },
     );
     Fx {
@@ -245,6 +246,7 @@ fn storage_saved_under_the_old_built_in_prefix_moves_to_the_new_one() {
         HostOptions {
             clock: Some(Arc::new(|| 1_798_000_000)),
             storage_dir: Some(plugins.clone()),
+            ..HostOptions::default()
         },
     );
     let read = |n: &str| std::fs::read_to_string(plugins.join(n)).ok();

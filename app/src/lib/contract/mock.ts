@@ -84,8 +84,10 @@ import type * as R from './relay';
 import { createDevicesMock, devicesMockFor } from './mock-devices';
 import { createJoysticksMock } from './mock-joysticks';
 import { createNavMock } from './mock-nav';
+import type { RefineryList } from './refinery';
 import { createPacksMock } from './mock-packs';
 import { createCockpitMock, demoCockpitDoc } from './mock-cockpit';
+import { createDraftsMock } from './mock-drafts';
 import { mockItemSearch, type ShopItemCatalogue } from './mock-shops';
 import { createRepoMock, REPLACED, switchPatch } from './mock-repos';
 
@@ -129,6 +131,7 @@ const SAMPLES = samples as unknown as {
   save_ship_names: T.FleetView;
   mcp_status: T.McpStatus;
   set_mcp_enabled: T.McpStatus;
+  set_mcp_design_drafts: T.McpStatus;
   memory_status: T.MemoryStatus;
   set_memory_limit: T.MemoryStatus;
   storage_status: T.StorageStatus;
@@ -138,6 +141,9 @@ const SAMPLES = samples as unknown as {
   uex_token_status: T.UexTokenStatus;
   set_uex_token: T.UexTokenStatus;
   fetch_uex: T.ObtainStatus;
+  dumpers_status: T.DumpersStatus;
+  set_dumpers_key: T.DumpersStatus;
+  dumpers_sync: T.DumpersSyncReport;
   shop_inventory: T.ShopDirectory;
   shop_inventory_missing: T.ShopDirectory;
   shop_inventory_linked: T.ShopDirectory;
@@ -721,7 +727,7 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
     }
   }
   const defaultSync = (): T.StarOrgSettings => ({ environment: 'production', import_game_log: true, push_blueprints: false, pull_blueprints: false, pull_fleet: false, auto_sync: false });
-  let settings: T.Settings = { ...clone(SAMPLES.get_settings), network: { check_updates: false, published_dumps: false, starorg: false, uex: false }, starorg: defaultSync(), patch_repos: { download: params.get('repos') !== 'off' } };
+  let settings: T.Settings = { ...clone(SAMPLES.get_settings), network: { check_updates: false, published_dumps: false, starorg: false, uex: false, dumpers: false, dumpers_auto: false }, starorg: defaultSync(), patch_repos: { download: params.get('repos') !== 'off' } };
   // Interface size: 100% unless `&scale=<percent>` (samples from before the key have none).
   settings.appearance.ui_scale = normalizeUiScale(Number(params.get('scale') ?? settings.appearance.ui_scale));
   // `&maker=<id>` (renders, docs/plans/specs/maker-theme.md): Appearance > Ship maker on Auto and
@@ -757,6 +763,7 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
   // `?uex=fetched` (and `?state=ready` unless `&uex=missing`): every UEX file there (as after "Fetch now").
   let uex: T.ObtainStatus = clone(params.get('uex') === 'fetched' || (startReady && params.get('uex') !== 'missing') ? SAMPLES.fetch_uex : SAMPLES.obtain_status);
   let uexToken: T.UexTokenStatus = clone(SAMPLES.uex_token_status);
+  let dumpers: T.DumpersStatus = clone(SAMPLES.dumpers_status);
   const log: T.LogEntry[] = [];
   let nextLog = 1;
   let nextJob = 1;
@@ -1191,11 +1198,17 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
     mcp = clone(SAMPLES.set_mcp_enabled);
   }
   // Joystick slots (mock-joysticks.ts): off; `&joysticks=<state>` turns it on in that state.
+  let refineryList: RefineryList | null = null;
   const joysticksMock = createJoysticksMock(SAMPLES.joystick_slots_scenes, params.get('joysticks'), (c, m) => fail(c, m));
   const navMock = createNavMock(SAMPLES, params.get('nav'), (c, m) => fail(c, m));
   const pluginsMock = createPluginsMock(pluginsMockFor(params.get('plugins'), SAMPLES.plugins_list), SAMPLES.plugins_audit, {
     relay: () => relay.handlers.relay_status({}) as R.RelayStatus,
     setRelayPlugin: (on) => relay.setPlugin(on),
+    // Developer tools is Developer mode, as in the app: off stops the explorer mock's workers.
+    devtools: {
+      get: () => settings.advanced.developer_mode,
+      set: (on: boolean) => void (settings = { ...settings, advanced: { ...settings.advanced, developer_mode: on } }),
+    },
     telemetryRuns: !!params.get('relay') || params.get('telemetry') === 'on',
     joysticks: joysticksMock,
     nav: navMock,
@@ -1260,8 +1273,14 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
   const designerParam = params.get('designer');
   const cockpit = createCockpitMock((c, m) => fail(c, m), designerParam === 'demo' ? demoCockpitDoc() : null, designerParam === 'damaged' || designerParam === 'newer' ? designerParam : null);
 
+  // An assistant's drafts (mock-drafts.ts): `&drafts=new|change|danger|panel|unreadable|round|twice|many|crowded`.
+  const designDrafts = createDraftsMock(params.get('drafts'), (req) => cockpit.handlers.cockpit_layouts_save({ req }));
+  // For the picture check (scripts/check-design-picture.cjs).
+  if (params.has('drafts')) Object.assign(globalThis, { __designDrafts: designDrafts });
+
   const h: Handlers = {
     ...cockpit.handlers,
+    ...designDrafts.handlers,
     ...dev.handlers,
     ...assets.handlers,
     ...telemetry.handlers,
@@ -1505,6 +1524,19 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
       return clone(uexToken);
     },
     // No network here: the three files appear with the sample's time.
+    dumpers_status: () => clone(dumpers),
+    set_dumpers_key: ({ req }) => {
+      const k = req.key?.trim() ?? '';
+      if (k && !/^dr_[0-9a-f]{48}$/i.test(k)) fail('invalid', "A Dumper's Repo API key is dr_ followed by 48 characters.");
+      dumpers = clone(k ? SAMPLES.set_dumpers_key : SAMPLES.dumpers_status);
+      return clone(dumpers);
+    },
+    dumpers_sync: () => {
+      if (!settings.network.dumpers) fail('network-off', 'Turn on "Upload blueprints to Dumper\'s Repo" under Settings -> Online and privacy first.');
+      if (!dumpers.key_set) fail('invalid', "Save your Dumper's Repo API key first.");
+      dumpers = clone(SAMPLES.dumpers_sync.status);
+      return { ...clone(SAMPLES.dumpers_sync), status: clone(dumpers) };
+    },
     fetch_uex: () => {
       if (!settings.network.uex) fail('network-off', 'Turn on "Download UEX market prices" under Settings > Online and privacy first.');
       uex = clone(SAMPLES.fetch_uex);
@@ -2177,7 +2209,11 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
     },
     // Experimental local MCP server. The browser cannot listen on a port: "on" shows the
     // sample status of a running server (fixed URL and token). `?mcp=on` starts it on.
-    mcp_status: () => clone(mcp),
+    mcp_status: () => ({ ...clone(mcp), design_drafts: designDrafts.isOn() }),
+    set_mcp_design_drafts: ({ req }) => {
+      designDrafts.setOn(req.enabled);
+      return { ...clone(mcp), design_drafts: designDrafts.isOn() };
+    },
     set_mcp_enabled: ({ req }) => {
       if (req.enabled && !mcp.running) {
         mcp = { ...clone(SAMPLES.set_mcp_enabled), requests: [] };
@@ -2186,7 +2222,7 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
         mcp = clone(SAMPLES.mcp_status);
         addLog('info', 'mcp', null, 'Local MCP server stopped');
       }
-      return clone(mcp);
+      return { ...clone(mcp), design_drafts: designDrafts.isOn() };
     },
     memory_status: () => clone(memory),
     window_settings: () => clone(windowSettings),
@@ -2221,6 +2257,11 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
     open_link: ({ link }) => {
       const names: Record<T.ExternalLink, string> = { support: 'Support', donate: 'Buy me a coffee', patreon: 'Patreon', uex: 'UEX Corp', 'store-updates': 'Microsoft Store', designs: 'Community designs' };
       addLog('info', null, null, `Opened the ${names[link]} link`);
+      return null;
+    },
+    refinery_orders_get: () => (refineryList ? { list: clone(refineryList), state: 'ok' } : { list: { orders: [], seen: [] }, state: 'none' }),
+    refinery_orders_save: ({ req }) => {
+      refineryList = clone(req);
       return null;
     },
     open_lab: () => {
@@ -2393,6 +2434,11 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
   );
   if (params.get('dev')) {
     settings.advanced = { developer_mode: true };
+    settings.appearance = { ...settings.appearance, show_internal_names: true };
+    // A 1.x user with Developer mode on: both exports on (the app's migration).
+    // (`?plugins=none` has no row to set.)
+    const hasDevtools = pluginsMock.handlers.plugins_list().plugins.some((p) => p.id === 'tools.starorg.devtools');
+    if (hasDevtools) for (const key of ['model_exports', 'sound_exports']) pluginsMock.handlers.plugin_set_option({ req: { id: 'tools.starorg.devtools', key, on: true } });
     dev.addFolder();
     if (params.get('dev') === 'open' && installs[0]) void dev.handlers.dev_types({ req: { install: installs[0].id, channel: 'LIVE' } });
   }
@@ -2456,6 +2502,9 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
     // One window: no other window saves the cockpit layouts.
     async onCockpitLayouts() {
       return () => {};
+    },
+    async onDesignDrafts(cb) {
+      return designDrafts.onChange(cb);
     },
     async onPacks(cb) {
       return packsMock.onChange(cb);

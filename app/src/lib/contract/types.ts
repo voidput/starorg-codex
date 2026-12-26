@@ -494,6 +494,32 @@ export interface UexTokenRequest {
   token: string | null;
 }
 
+/** Dumper's Repo upload. Never the API key itself. */
+export interface DumpersStatus {
+  key_set: boolean;
+  store: TokenStoreKind | null;
+  /** RFC 3339, the last run that went through. */
+  last_sync: string | null;
+  /** Why the last run stopped. */
+  last_error: string | null;
+}
+
+/** Save (`key`) or remove (`null` or empty) the Dumper's Repo API key. */
+export interface DumpersKeyRequest {
+  key: string | null;
+}
+
+/** One "Sync now". */
+export interface DumpersSyncReport {
+  added: number;
+  already: number;
+  /** Names several blueprints share: to be marked on the site by hand. */
+  ambiguous: string[];
+  /** Names the site does not know. */
+  unknown: string[];
+  status: DumpersStatus;
+}
+
 /** `missing`: the channel's loot data is not cached yet (Read game data); `outdated`: cached, but this version cannot use it (read it again). */
 export type LootDataState = 'ready' | 'missing' | 'outdated';
 
@@ -1713,6 +1739,11 @@ export interface Appearance {
   ui_scale: number;
   /** Ship maker theme (docs/plans/specs/maker-theme.md). Missing in older saved settings = default. */
   maker_accent: MakerAccent;
+  /**
+   * Settings > Look > "Show internal names": ids, class names, file paths and raw codes beside
+   * the readable names (display only). Settings saved before 2.1 take Developer mode's value.
+   */
+  show_internal_names: boolean;
 }
 
 export interface NetworkSettings {
@@ -1722,6 +1753,10 @@ export interface NetworkSettings {
   starorg: boolean;
   /** "Download UEX market prices": `fetch_uex` may download the two UEX files from api.uexcorp.space. */
   uex: boolean;
+  /** "Upload blueprints to Dumper's Repo". */
+  dumpers: boolean;
+  /** Its "Send new blueprints automatically". */
+  dumpers_auto: boolean;
 }
 
 export interface Settings {
@@ -2460,7 +2495,10 @@ export type LabTarget =
   /** `record`: `FleetHull.record`. */
   | { kind: 'ship'; page: LabShipPage; record: string }
   /** `ore`: one of `MineralDetail.ores`. */
-  | { kind: 'ore'; ore: string };
+  | { kind: 'ore'; ore: string }
+  /** A place on the star map: `ContractPlace.system` and `.record`. */
+  | { kind: 'place'; system: string; record: string }
+  | { kind: 'system'; system: string };
 
 // Developer mode (addendum 7): dev.ts ---------------------------------------------------
 export type * from './dev';
@@ -2470,6 +2508,7 @@ export type * from './relay';
 export type * from './open';
 export type * from './lan';
 export type * from './cockpit';
+export type * from './designDrafts';
 export type * from './overlay';
 export type * from './plugins';
 export type * from './devices';
@@ -2507,6 +2546,8 @@ export interface McpStatus {
   stdio_prompt?: string;
   /** The same for the Claude chat app (Claude Desktop), which walks the person through it. */
   chat_prompt?: string;
+  /** "Let an assistant draft cockpit designs": saved, off by default, for this server and the CLI's. */
+  design_drafts?: boolean;
   /** Newest first, at most 100. Only requests with the right token. */
   requests: McpRequest[];
   /** Requests refused since the start (no or wrong token, foreign origin, broken or late head): counted only. */

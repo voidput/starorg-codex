@@ -37,6 +37,7 @@
 //! the folder WHERE TO GET reads, only while Settings -> Online and privacy -> "Download UEX market
 //! data" is on. It sends the user's UEX token, when one is set, there and nowhere else.
 
+pub mod dumpers;
 pub mod patch_repos;
 pub mod releases;
 pub mod starorg;

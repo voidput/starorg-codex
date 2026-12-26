@@ -13,7 +13,7 @@
   import { app } from '@/lib/stores/app.svelte';
   import { cn } from '@/lib/utils';
 
-  let { list, channels, current, devOn, oncopy }: { list: BackupList; channels: ChannelSummary[]; current: string; devOn: boolean; oncopy: () => void } = $props();
+  let { list, channels, current, internal, oncopy }: { list: BackupList; channels: ChannelSummary[]; current: string; internal: boolean; oncopy: () => void } = $props();
 
   const r = $derived(retention(list));
   let counts = $state<Record<string, number | 'failed'>>({});
@@ -68,7 +68,7 @@
 
   <section class="bg-card rounded-lg border px-3.5 py-3" aria-labelledby="folder-title">
     <h3 id="folder-title" class="eyebrow text-muted-foreground m-0 mb-2">Backup folder</h3>
-    {#if devOn}<p class="text-muted-foreground m-0 mb-2.5 text-[11px] break-all"><PathText path={list.folder} /></p>{:else}<p class="text-muted-foreground m-0 mb-2.5 text-[12px]">Every backup is a copy of the game text file, kept in the app's data folder.</p>{/if}
+    {#if internal}<p class="text-muted-foreground m-0 mb-2.5 text-[11px] break-all"><PathText path={list.folder} /></p>{:else}<p class="text-muted-foreground m-0 mb-2.5 text-[12px]">Every backup is a copy of the game text file, kept in the app's data folder.</p>{/if}
     <Button variant="outline" size="sm" onclick={oncopy}><Copy aria-hidden="true" /> Copy folder location</Button>
   </section>
 

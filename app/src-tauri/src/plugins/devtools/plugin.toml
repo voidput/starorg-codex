@@ -1,0 +1,29 @@
+# Developer tools as a built-in plugin (docs/plans/specs/v2-plugin-host.md, "Built-ins"): the
+# Explorer, Datasets, Diff and Files screens and the developer-only settings. The switch is
+# Developer mode's, where it was in 1.x: app.json `dev.developer_mode`.
+[plugin]
+id = "tools.starorg.devtools"
+name = "Developer tools"
+description = "Adds Explorer, Datasets, Diff and Files to the sidebar, and shows developer settings. Read only."
+version = "1.0.0"
+api = "1"
+kind = ["server"]
+experimental = true
+
+[capabilities]
+trusted = [
+  "game-data",                # Data.p4k through the explorer and asset workers
+  "app-data",                 # the asset cache and the dataset folders
+]
+
+[settings.model_exports]
+type = "bool"
+label = "Model exports"
+help = "Export model… in the Explorer and Export .glb in the model view: GLB, STL and 3MF files through StarBreaker's exporter. A Full export can use up to about 11 GB of memory."
+default = false
+
+[settings.sound_exports]
+type = "bool"
+label = "Sound exports"
+help = "Export sounds… in the Explorer's Sounds and audio trigger panels: .ogg, .wav and .opus files, optionally with the .wem."
+default = false

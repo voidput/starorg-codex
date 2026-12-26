@@ -955,7 +955,9 @@ impl OverlayHost {
         self.preset_pages() + self.core.panel_pages.count()
     }
 
-    fn preset_pages(&self) -> usize {
+    /// Pages of the ready-made overlays with an open event stream: the ones that can show an
+    /// alert card.
+    pub fn preset_pages(&self) -> usize {
         lock(&self.core.clients)
             .iter()
             .filter(|c| !c.tx.is_closed())

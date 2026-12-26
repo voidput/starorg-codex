@@ -13,7 +13,8 @@
   let { checked, onchange }: { checked: boolean; onchange: (v: boolean) => void } = $props();
 
   let repos = $state<PatchRepoView[] | null>(null);
-  const dev = $derived(app.settings?.advanced.developer_mode ?? false);
+  /** Settings > Look > "Show internal names": each repo's URL. */
+  const internal = $derived(app.internalNames);
 
   $effect(() => {
     let alive = true;
@@ -39,7 +40,7 @@
       <p>It covers:</p>
       <ul class="grid list-disc gap-0.5 pl-4" aria-label="Patch repositories">
         {#each repos as r (r.key)}
-          <li><span class="text-foreground">{r.heading}</span>{#if dev}{' · '}<span class="mono break-all">{r.url}</span>{/if}{#if !r.enabled}{' '}(switched off){/if}{#if !r.published}{' '}(not published yet){/if}</li>
+          <li><span class="text-foreground">{r.heading}</span>{#if internal}{' · '}<span class="mono break-all">{r.url}</span>{/if}{#if !r.enabled}{' '}(switched off){/if}{#if !r.published}{' '}(not published yet){/if}</li>
         {/each}
       </ul>
     {/if}

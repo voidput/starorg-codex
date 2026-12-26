@@ -2,7 +2,8 @@
   /**
    * Cockpit > Cockpits (docs/plans/specs/cockpit-group.md): the one place to open a cockpit (a
    * screen design shown live) and to set up where it opens.
-   * 1. Open now (OpenNow.svelte): the open displays and the saved sets.
+   * 1. Open now (OpenNow.svelte): the open displays and the saved sets; then what the player's
+   *    assistant drafted, when something waits (AssistantDrafts.svelte).
    * 2. The gallery: yours, ready-made (ReadyMade.svelte), from packs (PackScreens.svelte), and the
    *    classic pages last. Each card has Open (a display of its own, or that one to the front) and
    *    "Open on…" (OpenOn.svelte), with Edit or Duplicate in it.
@@ -13,6 +14,7 @@
   import PencilRuler from '@lucide/svelte/icons/pencil-ruler';
   import { Button } from '@/components/ui/button';
   import DesignSummary from '@/components/designer/DesignSummary.svelte';
+  import AssistantDrafts from '@/components/designer/AssistantDrafts.svelte';
   import ReadyMade from '@/components/designer/ReadyMade.svelte';
   import PackScreens from '@/components/designer/PackScreens.svelte';
   import DisplaySettings from '@/components/telemetry/displays/DisplaySettings.svelte';
@@ -108,6 +110,7 @@
 <!-- keepPlace does what the browser's own scroll anchoring does in some webviews only. -->
 <div class="grid gap-5 [overflow-anchor:none]">
   <div use:keepPlace><OpenNow /></div>
+  <div use:keepPlace class="dz empty:hidden">{#if designer.loaded}<AssistantDrafts {sample} full={noRoom} onedit={edit} />{/if}</div>
   <div class="dz grid gap-4">
     <div class="flex flex-wrap items-center gap-3">
       <p class="text-muted-foreground min-w-0 flex-1 text-[13px]">A cockpit is a set of live panels for one display: a second monitor, a touch strip, a tablet.</p>

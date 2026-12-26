@@ -314,6 +314,10 @@ fn samples() -> Value {
     let (mcp_off, mcp_on) = mcp_samples();
     v["mcp_status"] = json!(mcp_off);
     v["set_mcp_enabled"] = json!(mcp_on);
+    v["set_mcp_design_drafts"] = json!(McpStatus {
+        design_drafts: true,
+        ..mcp_off
+    });
     v["obtain_status"] = json!(b.obtain_status().unwrap());
     let r = MockBackend::default();
     set_up(&r);
@@ -325,6 +329,10 @@ fn samples() -> Value {
     v["uex_token_status"] = json!(token_off);
     v["set_uex_token"] = json!(token_on);
     v["fetch_uex"] = json!(fetched);
+    let (off, on, report) = dumpers_samples();
+    v["dumpers_status"] = json!(off);
+    v["set_dumpers_key"] = json!(on);
+    v["dumpers_sync"] = json!(report);
     for (k, x) in shop_samples() {
         v[k] = x;
     }
@@ -342,6 +350,8 @@ fn samples() -> Value {
         .chain(super::nav::tests::nav_samples())
         .chain(super::tests_packs::packs_samples())
         .chain(super::cockpit::tests::cockpit_samples())
+        .chain(super::design_drafts::tests::design_draft_samples())
+        .chain(super::refinery::tests::refinery_samples())
     {
         v[k] = x;
     }
@@ -768,6 +778,7 @@ fn mcp_samples() -> (McpStatus, McpStatus) {
         setup_prompt: Some(starorg_mcp::setup::http_prompt(url)),
         stdio_prompt: starorg_mcp::setup::STDIO_PROMPT.into(),
         chat_prompt: starorg_mcp::setup::CHAT_PROMPT.into(),
+        design_drafts: false,
         requests: vec![McpRequest {
             time: "2026-11-14T21:31:02.114Z".into(),
             method: Some("tools/call".into()),
@@ -796,8 +807,12 @@ fn mcp_server_is_off_by_default_and_runs_on_loopback() {
             .iter()
             .any(|e| e.job == Some(JobKind::Mcp) && e.message.contains("started"))
     );
+    // An assistant's cockpit drafts: a saved switch of its own, off, kept across this one.
+    assert!(!on.design_drafts);
+    let st = b.set_mcp_design_drafts(McpToggle { enabled: true });
+    assert!(st.unwrap().design_drafts);
     let off = b.set_mcp_enabled(McpToggle { enabled: false }).unwrap();
-    assert!(!off.running);
+    assert!(!off.running && off.design_drafts);
     assert!(
         b.activity(5)
             .unwrap()
@@ -1839,7 +1854,9 @@ fn ts_client_lists_every_command() {
                 || src.contains(&format!("$crate::contract::joysticks::{name},"))
                 || src.contains(&format!("$crate::contract::nav::{name},"))
                 || src.contains(&format!("$crate::contract::packs::{name},"))
-                || src.contains(&format!("$crate::contract::cockpit::{name},")),
+                || src.contains(&format!("$crate::contract::cockpit::{name},"))
+                || src.contains(&format!("$crate::contract::design_drafts::{name},"))
+                || src.contains(&format!("$crate::contract::refinery::{name},")),
             "{name} missing from contract_handler!"
         );
     }
@@ -2396,6 +2413,21 @@ fn obtain_schema_lines_are_the_core_lines() {
         .collect();
     let got: Vec<String> = c.lines.iter().map(|l| l.key.clone()).collect();
     assert_eq!(got, want);
+}
+
+/// No key, then saved; one "Sync now" with the switch on.
+fn dumpers_samples() -> (DumpersStatus, DumpersStatus, DumpersSyncReport) {
+    let b = MockBackend::default();
+    let off = b.dumpers_status().unwrap();
+    let on = b
+        .set_dumpers_key(DumpersKeyRequest {
+            key: Some(format!("dr_{}", "0".repeat(48))),
+        })
+        .unwrap();
+    let mut s = b.get_settings().unwrap();
+    s.network.dumpers = true;
+    b.save_settings(s).unwrap();
+    (off, on, b.dumpers_sync().unwrap())
 }
 
 /// Token not set, then saved; "Fetch now" with the switch on (the mock writes nothing).
@@ -3712,6 +3744,8 @@ fn open_lab_builds_the_address_in_rust() {
         json!({ "channel": "LIVE", "target": { "kind": "ship", "page": "missiles", "record": "AEGS_Gladius" } }),
         json!({ "channel": "PTU", "target": { "kind": "ship", "page": "fire-targets", "record": "AEGS_Gladius" } }),
         json!({ "channel": "LIVE", "target": { "kind": "ore", "ore": "gold_ore" } }),
+        json!({ "channel": "LIVE", "target": { "kind": "place", "system": "Stanton", "record": "Mock1_Harbor" } }),
+        json!({ "channel": "PTU", "target": { "kind": "system", "system": "Pyro" } }),
     ] {
         assert_eq!(open(ok.clone()).unwrap(), Value::Null, "{ok}");
     }
@@ -3721,6 +3755,10 @@ fn open_lab_builds_the_address_in_rust() {
         json!({ "channel": "LIVE", "target": { "kind": "ore", "ore": "gold&x=1" } }),
         json!({ "channel": "LIVE", "target": { "kind": "ship", "page": "home", "record": "AEGS_Gladius" } }),
         json!({ "channel": "LIVE", "target": { "kind": "url", "url": "https://example.com" } }),
+        json!({ "channel": "EPTU", "target": { "kind": "system", "system": "Pyro" } }),
+        json!({ "channel": "LIVE", "target": { "kind": "place", "system": "Stanton", "record": "a&b=c" } }),
+        // Nothing else fits in: the title, the step or the player's name.
+        json!({ "channel": "LIVE", "target": { "kind": "place", "system": "Stanton", "record": "Mock1_Harbor", "title": "x" } }),
     ] {
         assert!(open(bad.clone()).is_err(), "{bad}");
     }

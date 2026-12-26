@@ -46,6 +46,7 @@ fn open(contract: &str, acc_m: i64) -> ActiveMission {
         tracked: Some(false),
         details: None,
         rewards: None,
+        map: None,
     }
 }
 

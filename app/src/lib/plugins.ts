@@ -16,6 +16,35 @@ export const MCP_PLUGIN = 'tools.starorg.mcp';
 /** The MCP server's own settings: their anchor (`MCP_SETUP` in plugins/mod.rs). */
 export const MCP_ROW = 'mcp-server';
 
+/** The Options section's line while it is closed: how many of a plugin's options are on. */
+export function optionsSummary(options: readonly { on: boolean }[]): string {
+  const n = options.filter((o) => o.on).length;
+  return n === 0 ? 'All off' : n === options.length ? (n === 1 ? 'On' : 'All on') : `${n} of ${options.length} on`;
+}
+
+/**
+ * Developer tools' plugin id: Explorer, Datasets, Diff and Files, and the developer-only
+ * settings. Its switch is Developer mode's (`settings.advanced.developer_mode`).
+ */
+export const DEVTOOLS_PLUGIN = 'tools.starorg.devtools';
+/** Its options (plugins/devtools/plugin.toml): the export buttons show only while one is on. */
+export const MODEL_EXPORTS = 'model_exports';
+export const SOUND_EXPORTS = 'sound_exports';
+
+/** Whether a plugin's option is on: false while the list is not read or the plugin is off. */
+export function optionOn(list: PluginList | null, id: string, key: string): boolean {
+  const p = Array.isArray(list?.plugins) ? list.plugins.find((x) => x.id === id) : undefined;
+  return !!p && p.enabled && p.state.state !== 'unavailable' && Array.isArray(p.options) && p.options.some((o) => o.key === key && o.on);
+}
+
+/**
+ * The options that ask a question before they turn on (MemoryWarningDialog's `what`), by plugin
+ * and key; null for one that switches at once. Model exports: a Full export can use about 11 GB.
+ */
+export function optionQuestion(id: string, key: string): 'model' | null {
+  return id === DEVTOOLS_PLUGIN && key === MODEL_EXPORTS ? 'model' : null;
+}
+
 /** Live telemetry's plugin id: switching it on is never one click. */
 export const TELEMETRY_PLUGIN = 'tools.starorg.telemetry';
 

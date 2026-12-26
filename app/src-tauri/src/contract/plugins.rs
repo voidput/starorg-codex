@@ -179,6 +179,26 @@ impl From<&host::Grant> for PluginGrant {
     }
 }
 
+/// One of a plugin's options: an extra switch under its main one, shown on its Settings page.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PluginOption {
+    pub key: String,
+    pub label: String,
+    pub help: Option<String>,
+    pub on: bool,
+}
+
+impl From<&host::OptionStatus> for PluginOption {
+    fn from(o: &host::OptionStatus) -> Self {
+        Self {
+            key: o.key.clone(),
+            label: o.label.clone(),
+            help: o.help.clone(),
+            on: o.on,
+        }
+    }
+}
+
 /// One row of the Plugins list.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PluginInfo {
@@ -209,6 +229,9 @@ pub struct PluginInfo {
     pub setup: Option<String>,
     /// Providers: the last sentence of the pause confirm.
     pub note: Option<String>,
+    /// Its options (extra switches), in key order. Older samples have none.
+    #[serde(default)]
+    pub options: Vec<PluginOption>,
 }
 
 impl From<&host::PluginStatus> for PluginInfo {
@@ -233,6 +256,7 @@ impl From<&host::PluginStatus> for PluginInfo {
             grants: p.grants.iter().map(PluginGrant::from).collect(),
             setup: p.setup.as_ref().map(|s| s.as_str().to_owned()),
             note: p.note.clone(),
+            options: p.options.iter().map(PluginOption::from).collect(),
         }
     }
 }
@@ -270,6 +294,14 @@ pub struct PluginSetRequest {
 }
 
 /// `plugin_retry`.
+/// Change one of a plugin's options.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PluginOptionRequest {
+    pub id: String,
+    pub key: String,
+    pub on: bool,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PluginIdRequest {
     pub id: String,
@@ -386,6 +418,14 @@ pub trait PluginBackend {
     }
 
     /// "Try again" on a stopped plugin.
+    /// One of a plugin's options; never starts or stops it.
+    fn plugin_set_option(&self, req: PluginOptionRequest) -> CmdResult<PluginList> {
+        self.plugins_host()
+            .set_option(&req.id, &req.key, req.on)
+            .map(|l| (&l).into())
+            .map_err(|m| AppError::new(ErrorCode::Invalid, m))
+    }
+
     fn plugin_retry(&self, req: PluginIdRequest) -> CmdResult<PluginList> {
         Ok((&self.plugins_host().retry(&req.id)).into())
     }
@@ -420,6 +460,7 @@ plugin_commands! {
     plugins_list() -> PluginList;
     plugin_retry(req: PluginIdRequest) -> PluginList;
     plugins_audit() -> PluginAudit;
+    plugin_set_option(req: PluginOptionRequest) -> PluginList;
 }
 
 /// The Plugins list's switch. Live telemetry's own sections read their status again after it
@@ -443,4 +484,5 @@ pub const PLUGIN_COMMAND_NAMES: &[&str] = &[
     "plugin_set_enabled",
     "plugin_retry",
     "plugins_audit",
+    "plugin_set_option",
 ];

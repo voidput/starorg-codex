@@ -2,7 +2,7 @@
   /**
    * What an import holds, item by item: each panel's buttons as the label beside the real action
    * (relabelled and dangerous ones marked), dangerous buttons removed, identity bindings, what
-   * needs a newer version; each look's contrast failures. Used by Import (ImportDialog.svelte)
+   * needs a newer version; each look's contrast failures. Used by Import (ImportDialog.svelte), by an assistant's draft (AssistantDraft.svelte)
    * and by the preview of a content pack (PackPreviewDialog.svelte), which also draws each one
    * with the app's own drawing (`draw`: sample data, inert, nothing presses).
    */

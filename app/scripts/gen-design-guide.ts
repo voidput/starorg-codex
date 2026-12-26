@@ -1,0 +1,505 @@
+/**
+ * Writes what the MCP server knows about cockpit designs (docs/plans/specs/mcp-cockpit-designs.md),
+ * from the designer's own catalogue, lists, caps and parsers:
+ *
+ *   crates/starorg-mcp/src/designs/guide.gen.json        the design guide by topic, and the tables of
+ *                                                        the first check of a draft
+ *   crates/starorg-mcp/src/designs/ready-made.gen.json   the ready-made designs, panels and looks in
+ *                                                        the Share file format
+ *
+ *   crates/starorg-mcp/tests/fixtures/design-export.gen.json
+ *                                                        made-up designs of a player as the app
+ *                                                        stores them, and the Share files of them
+ *
+ *   node scripts/gen-design-guide.ts          (from app/)
+ *
+ * tests/designguide.test.ts compares the files with a fresh generation. The field tables below are
+ * written by hand and cannot drift from the parsers: `checkTables` (part of every generation) fills
+ * in every field of each table, reads it through `parsePanel` / `parseLook` / `parseDesign`, and
+ * throws when a field is dropped or changed, or when the parser asks for one a table lacks.
+ * Erasable TypeScript only, so plain `node` runs it (type stripping).
+ */
+import { writeFileSync } from 'node:fs';
+import { dirname, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { isDeepStrictEqual } from 'node:util';
+import { BUILTIN_DESIGNS } from '../src/lib/designer/builtins/designs.ts';
+import { BUILTIN_PANELS, PANEL_GROUPS } from '../src/lib/designer/builtins/index.ts';
+import { FAMILY_LABEL, kindWords, signalWords } from '../src/lib/designer/catalog.ts';
+import { DESIGN_KIND, MAX_DESIGNS, MAX_PAGES, MAX_PAGE_PANELS, PAGE_ROWS, SHAPE_LABEL, SHAPE_SIZE, parseDesign } from '../src/lib/designer/designs.ts';
+import {
+  BACKDROPS, BUILTIN_LOOKS, BUILTIN_LOOK_IDS, COLOUR_TOKENS, CORNERS, FACES, FRAMES, FRAME_MARKS, GLOW_ON, KEY_FACES, LARGE_PX, LOOK_FORMAT, LOOK_NOTES, LOOK_VERSION, MAX_ACCENTS, MAX_LOOK_NAME,
+  MAX_RAIL_COLORS, MIN_ACCENTS, MIN_LARGE_CONTRAST, MIN_TEXT_CONTRAST, MOTIONS, OFF_ON, RAILS, RANGES, SEE_THROUGH, SPREADS, TITLE_AT, VARIANTS, checkLook, parseLook,
+} from '../src/lib/designer/look.ts';
+import { MIN_WORD_PX, SIZE_FACTOR } from '../src/lib/designer/fit.ts';
+import { MAX_LOGIC_RULES, WAIT_MS_DEFAULT, WAIT_MS_MAX } from '../src/lib/designer/pageLogic.ts';
+import {
+  ALIGNS, BAR_DIRS, CLOCKS, CONTEXTS, DANGEROUS_ACTIONS, ELEMENT_KINDS, FORMATS, FRAME_EDGES, GAUGE_SWEEPS, ICONS, KEY_LOOKS, LEVEL_STYLES, MAX_BANNERS, MAX_BANNER_TEXT, MAX_CASES, MAX_CHART_LINES,
+  MAX_CHOICES, MAX_DEPTH, MAX_ELEMENTS, MAX_LABEL, MAX_LAMPS, MAX_LEVELS, MAX_MAP, MAX_MARKS, MAX_NAME, MAX_SHIP_MARKS, MAX_SLICES, MAX_STATES, MIN_SLICES, MAX_STEPS, MAX_TEXT, MAX_TONES, MAX_UNIT, PAGE_COLS, PAGE_GOES,
+  PAGE_MAX_ROWS, PANEL_FORMAT, PANEL_GRID, PANEL_VERSION, PROGRESS_STYLES, SIZED_KINDS, SIZES, TEXT_ROLES, TONES, accepts, buttonsOf, parsePanel, type ElementKind, type SignalUse,
+} from '../src/lib/designer/panel.ts';
+import { RULE_MAX_DEPTH, RULE_MAX_LEAVES, RULE_MAX_TEXT } from '../src/lib/designer/rules.ts';
+import { INPUT_KINDS, SHAPES, SHAPE_RATIO, TOUCH_MIN_PX } from '../src/lib/designer/shapes.ts';
+import { FILE_MAX_BYTES, MAX_FILE_LOOKS, MAX_FILE_PANELS, SHARE_FORMAT, SHARE_VERSION, buildPreview, exportDesign, exportLook, exportPanel, readShareText, type ShareFile } from '../src/lib/designer/share.ts';
+import { SIGNALS } from '../src/lib/designer/signals.ts';
+import { ACTION_WORDS, humanName } from '../src/lib/telemetry.ts';
+
+// ---- Field tables ---------------------------------------------------------------------------------
+
+/**
+ * One field. `t` says what it holds; `req`: the part is dropped without it; `one`: exactly one of
+ * the fields with this mark; `ex`: the value the check of the tables uses when the first allowed one
+ * will not do.
+ */
+export interface Field {
+  t: 'text' | 'enum' | 'int' | 'number' | 'bool' | 'signal' | 'action' | 'icon' | 'rule' | 'map' | 'colour' | 'colours' | 'numbers' | 'scalar' | 'id' | 'at' | 'object' | 'list' | 'elements';
+  req?: true;
+  one?: true;
+  /** `null` says something here (elsewhere it is a value the parser refuses). */
+  null?: true;
+  about?: string;
+  max?: number;
+  min?: number;
+  of?: readonly (string | number)[];
+  /** `signal`: which signals it draws (a key of `uses`). */
+  use?: SignalUse;
+  /** `object` and each entry of a `list`. */
+  fields?: Fields;
+  ex?: unknown;
+}
+export type Fields = Record<string, Field>;
+
+const text = (max: number, about?: string): Field => ({ t: 'text', max, ...(about ? { about } : {}) });
+const oneOf = (of: readonly (string | number)[], about?: string): Field => ({ t: 'enum', of, ...(about ? { about } : {}) });
+const int = (min: number, max: number, about?: string): Field => ({ t: 'int', min, max, ...(about ? { about } : {}) });
+const number = (min?: number, max?: number, about?: string): Field => ({ t: 'number', ...(min === undefined ? {} : { min }), ...(max === undefined ? {} : { max }), ...(about ? { about } : {}) });
+const bool = (about?: string): Field => ({ t: 'bool', ...(about ? { about } : {}) });
+const signal = (use: SignalUse, about?: string): Field => ({ t: 'signal', use, ...(about ? { about } : {}) });
+const action: Field = { t: 'action' };
+const icon: Field = { t: 'icon' };
+const rule = (about?: string): Field => ({ t: 'rule', ...(about ? { about } : {}) });
+const object = (fields: Fields, about?: string): Field => ({ t: 'object', fields, ...(about ? { about } : {}) });
+const list = (max: number, fields: Fields, about?: string, min?: number): Field => ({ t: 'list', max, ...(min ? { min } : {}), fields, ...(about ? { about } : {}) });
+const req = (f: Field): Field => ({ ...f, req: true });
+
+const label = text(MAX_LABEL);
+const map: Field = { t: 'map', max: MAX_MAP, about: 'Words for values: {"DOWN": "Gear down"}. Keys: a state\'s own keys, "true"/"false", or an alert\'s "active"/"clear".' };
+const tones = list(MAX_TONES, {
+  tone: req(oneOf(TONES)),
+  above: { ...number(), one: true },
+  below: { ...number(), one: true },
+  between: { t: 'numbers', one: true, about: '[low, high]' },
+  is: { t: 'scalar', one: true },
+}, 'Colour by the value itself, the first that holds.');
+const marks = (about: string) => list(MAX_MARKS, { at: req(number(-1e9, 1e9)), tone: oneOf(TONES) }, about);
+const enabled = object({ when: req(rule()), reason: text(MAX_BANNER_TEXT, 'Why it cannot be pressed now.') }, 'Pressable only while the rule holds.');
+const format = oneOf(FORMATS);
+const lamp: Fields = { signal: req(signal('lamp_item')), label, icon, map };
+
+/** Every element kind this build draws: what it is for, and its own fields. */
+export const ELEMENTS: Record<ElementKind, { about: string; fields: Fields }> = {
+  readout: { about: 'A value as figures or words, with a label.', fields: { signal: req(signal('readout')), format, unit: text(MAX_UNIT), label, icon, map, tones, align: oneOf(ALIGNS) } },
+  text: { about: 'Fixed words.', fields: { text: req(text(MAX_TEXT)), role: oneOf(TEXT_ROLES), align: oneOf(ALIGNS) } },
+  bar: { about: 'A level as a bar.', fields: { signal: req(signal('bar')), label, tones, dir: oneOf(BAR_DIRS) } },
+  gauge: { about: 'A level as an arc.', fields: { signal: req(signal('gauge')), label, tones, sweep: oneOf(GAUGE_SWEEPS, 'Degrees.') } },
+  tape: { about: 'A moving scale (heading, speed, height).', fields: { signal: req(signal('tape')), step: number(0.1, 10_000), span: number(1, 100_000, 'How much of the scale shows.') } },
+  compass: { about: 'A compass rose.', fields: { signal: req(signal('compass')) } },
+  lamp: { about: 'One state as a lamp.', fields: { ...lamp, signal: req(signal('lamp')) } },
+  lamps: { about: 'Several lamps in columns.', fields: { items: req(list(MAX_LAMPS, lamp, undefined, 1)), columns: int(1, 8) } },
+  shield: { about: 'The shield faces around the ship.', fields: { signal: req(signal('shield')), total: bool('Also the total.') } },
+  spark: { about: 'One value over time, small.', fields: { signal: req(signal('spark')), window_s: int(10, 3600) } },
+  timer: { about: 'Time left or a moment.', fields: { signal: req(signal('timer')), label, done_text: text(MAX_LABEL) } },
+  list: { about: 'The latest entries of an event signal.', fields: { signal: req(signal('list')), rows: int(1, 12) } },
+  button: {
+    about: 'A key: one press sends one game action.',
+    fields: {
+      action: req(action), label, icon, state: signal('button_state', 'Lit while this is on.'),
+      states: list(MAX_STATES, { when: req(rule()), label: req(label), icon, tone: oneOf(TONES), look: oneOf(KEY_LOOKS), action: { ...action, about: 'Sent instead while the rule holds.' } }, 'What it shows instead, the first whose rule holds.'),
+      enabled,
+    },
+  },
+  stack: { about: 'One place, different contents: the first case whose rule holds. Its elements use the panel\'s grid, inside the stack\'s own `at`.', fields: { cases: req(list(MAX_CASES, { when: req(rule()), elements: { t: 'elements' } }, undefined, 1)), else: { t: 'elements' } } },
+  frame: { about: 'A line or box, to group.', fields: { edge: oneOf(FRAME_EDGES) } },
+  levels: { about: 'Two to six levels together.', fields: { items: req(list(MAX_LEVELS, { signal: req(signal('level_item')), label, tones }, undefined, 1)), style: oneOf(LEVEL_STYLES) } },
+  dial: {
+    about: 'A round instrument with a needle.',
+    fields: { signal: req(signal('dial')), label, unit: text(MAX_UNIT), format, min: { ...number(-1e9, 1e9, 'Scale start; give both ends for a signal without a range.'), ex: 0 }, max: { ...number(-1e9, 1e9), ex: 100 }, tones, marks: marks('Limits on the scale.'), peak: signal('dial_peak', 'A second pointer, in the same unit.') },
+  },
+  steps: { about: 'A row of phases, the first whose rule holds lit.', fields: { steps: req(list(MAX_STEPS, { label: req(label), when: req(rule()), tone: oneOf(TONES) }, undefined, 2)), label, trail: bool('Fill the ones before it.') } },
+  progress: {
+    about: 'A share of a goal, with the time left.',
+    fields: { signal: req(signal('progress')), goal: { ...number(0, 1e9, 'What 100 % is, above 0.'), ex: 100 }, goal_signal: signal('progress_goal'), time: signal('progress_time'), style: oneOf(PROGRESS_STYLES), label, done_text: text(MAX_LABEL), tones },
+  },
+  chart: { about: 'One to three lines over time, all in one unit.', fields: { items: req(list(MAX_CHART_LINES, { signal: req(signal('chart_item')), label }, undefined, 1)), window_s: int(30, 3600), area: bool(), limits: marks('Limit lines.') } },
+  banner: { about: 'One large message, the first whose rule holds.', fields: { items: req(list(MAX_BANNERS, { when: req(rule()), text: req(text(MAX_BANNER_TEXT)), note: text(MAX_BANNER_TEXT), tone: oneOf(TONES) }, undefined, 1)), calm: text(MAX_BANNER_TEXT, 'Shown when no rule holds.') } },
+  clock: { about: 'The time, or how long the session has run.', fields: { zone: oneOf(CLOCKS), seconds: bool(), label } },
+  ship: { about: 'The ship from above: shield faces, hull, warning marks.', fields: { signal: req(signal('ship')), hull: signal('ship_hull'), marks: list(MAX_SHIP_MARKS, lamp) } },
+  toggle: { about: 'A switch: on while `when` holds; a press sends `off` then, else `on`.', fields: { when: req(rule()), on: req(action), off: req(action), label, icon, enabled } },
+  selector: { about: 'Up to eight choices, the one in force lit.', fields: { items: req(list(MAX_CHOICES, { label: req(label), action: req(action), when: rule('It is in force.'), icon }, undefined, 1)), label, enabled } },
+  stepper: { about: 'Minus and plus with the value between.', fields: { minus: req(action), plus: req(action), signal: signal('readout'), label, unit: text(MAX_UNIT), format, enabled } },
+  wheel: { about: 'Two to twelve round keys on a ring, the first at the top, clockwise; each slice one action, lit while its rule holds (none for an emote). `label` is written in the hub.', fields: { items: req(list(MAX_SLICES, { label: req(label), action: req(action), when: rule('It is in force.'), icon }, undefined, MIN_SLICES)), label, enabled } },
+  page: { about: 'Goes to another page of the design. Sends nothing to the game.', fields: { go: { ...req(oneOf(PAGE_GOES)), ex: 'named' }, page: text(MAX_NAME, 'The page\'s name, for `named`.'), label, icon } },
+  sounds: { about: 'On, Critical only or Off for the alert sounds of the player\'s PC. Sends nothing to the game.', fields: { label } },
+  map: { about: 'Opens the tracked contract\'s place on StarOrg Lab\'s map, in the browser of the player\'s PC. Never names the place; sends nothing to the game.', fields: { label } },
+  guns: { about: 'The seat\'s guns by name with their state.', fields: { rows: int(1, 8) } },
+};
+
+/** The fields every element has. */
+export const COMMON: Fields = {
+  at: { t: 'at', req: true, about: `[x, y, w, h] in whole cells of the panel's own ${PANEL_GRID} by ${PANEL_GRID} grid. Elements of one list may not overlap.` },
+  show: rule('Drawn only while it holds; its place stays empty.'),
+  size: oneOf(SIZES, `Text size; only for kinds that draw words or figures. Figures are the look's value size times ${SIZES.map((z) => `${SIZE_FACTOR[z].value} (${z})`).join(', ')}; ${SIZES.at(-1)} is the largest, and words shrink to ${MIN_WORD_PX} px in a tight place. Larger still: a look with a larger value_size.`),
+};
+
+const cells: Field = { t: 'numbers', about: `[columns, rows] on a page, at most [${PAGE_COLS}, ${PAGE_MAX_ROWS}]; a page is ${PAGE_ROWS} rows high.` };
+export const PANEL: Fields = {
+  format: req(oneOf([PANEL_FORMAT])),
+  version: req(oneOf([PANEL_VERSION])),
+  name: req(text(MAX_NAME)),
+  title: text(MAX_NAME, 'Drawn on the panel.'),
+  size: req(object({ default: req({ ...cells, ex: [8, 6] }), min: { ...cells, ex: [4, 3] }, max: { ...cells, ex: [24, 12] } })),
+  needs: object({ context: { t: 'list', of: CONTEXTS, max: CONTEXTS.length }, empty: text(MAX_NAME, 'Shown instead in any other activity.') }, 'Shown only during these activities.'),
+  elements: { t: 'elements', req: true },
+  shapes: object(Object.fromEntries(SHAPES.map((s) => [s, object({ elements: { t: 'elements' } })])), 'A different arrangement for a panel tile of that shape; `elements` is used for every other.'),
+};
+
+const colour = (seeThrough: boolean): Field => ({ t: 'colour', about: seeThrough ? '#rrggbb or #rrggbbaa' : '#rrggbb' });
+const range = (k: keyof typeof RANGES) => int(RANGES[k][0], RANGES[k][1]);
+export const LOOK: Fields = {
+  format: req(oneOf([LOOK_FORMAT])),
+  version: req(oneOf([LOOK_VERSION])),
+  name: req(text(MAX_LOOK_NAME)),
+  colour: object(Object.fromEntries(COLOUR_TOKENS.map((t) => [t, colour(SEE_THROUGH.includes(t))]))),
+  shape: object({ corner: oneOf(CORNERS), radius: range('radius'), edge_width: range('edge_width'), pad: range('pad'), gap: range('gap') }),
+  type: object({ face: oneOf(FACES), value_face: oneOf(FACES), label_size: range('label_size'), value_size: range('value_size'), caps: bool() }),
+  effects: object({ glow: number(0, 1), glow_on: oneOf(GLOW_ON), scan: number(0, 1), backdrop: oneOf(BACKDROPS), motion: oneOf(MOTIONS) }),
+  frame: object({ frame: oneOf(FRAMES), title_at: oneOf(TITLE_AT), rail: oneOf(RAILS), rail_colors: { t: 'colours', max: MAX_RAIL_COLORS }, rail_marks: oneOf(OFF_ON), frame_marks: oneOf(FRAME_MARKS), edge_double: oneOf(OFF_ON), rail_size: range('rail_size') }),
+  variants: object(Object.fromEntries(Object.entries(VARIANTS).map(([k, v]) => [k, oneOf(v)]))),
+  palette: object({ accents: { t: 'colours', min: MIN_ACCENTS, max: MAX_ACCENTS }, spread: oneOf(SPREADS), rows: oneOf(OFF_ON), keys: oneOf(KEY_FACES) }, 'Several accents that panels take turns in.'),
+  floor: oneOf(OFF_ON, 'on: a see-through surface keeps 60 %.'),
+};
+
+const place = list(MAX_PAGE_PANELS, { p: req({ t: 'id', about: 'A panel\'s `id` on this page.', ex: 'p1' }), x: req(int(0, PAGE_COLS - 1)), y: req(int(0, PAGE_ROWS - 1)), w: req(int(1, PAGE_COLS)), h: req(int(1, PAGE_ROWS)) });
+export const DESIGN: Fields = {
+  kind: req(oneOf([DESIGN_KIND])),
+  id: { t: 'id', about: 'Any; the app gives its own.', ex: 'd0' },
+  name: req(text(MAX_NAME)),
+  made_for: oneOf(INPUT_KINDS, 'A hint only.'),
+  hints: req(object({ shape: oneOf(SHAPES), look: { t: 'id', about: 'A ready-made look\'s id, or l0 for the file\'s own first look.', ex: 'hud' }, follow_maker: { ...bool('Draw in the look of the flown ship\'s maker when there is one.'), ex: true } })),
+  pages: req(list(MAX_PAGES, {
+    id: { t: 'id', ex: 'page-1' },
+    name: req(text(MAX_NAME)),
+    look: { t: 'id', about: 'For this page only.', ex: 'hud' },
+    panels: req(list(MAX_PAGE_PANELS, { id: req({ t: 'id', about: 'This page\'s name for it.', ex: 'p1' }), panel: req({ t: 'id', about: 'A ready-made panel\'s id, or u0, u1... for the file\'s own panels in order.', ex: 'builtin-gear-key' }) })),
+    forms: req(object(Object.fromEntries(SHAPES.map((s) => [s, place])), 'Where each panel sits, per screen shape. A shape left out is reflowed from the nearest one.')),
+  }, undefined, 1)),
+  logic: object({ on: bool('Follow what the player does.'), rules: list(MAX_LOGIC_RULES, { when: req(rule()), page: req({ t: 'id', about: 'A page\'s id.', ex: 'page-1' }) }, 'The first that holds picks the page.'), default: { t: 'id', null: true, about: 'The page otherwise; null: the page stays.', ex: 'page-1' }, wait_ms: int(0, WAIT_MS_MAX) }, 'Page logic.'),
+  pack_items: { t: 'object', about: 'Not in a shared file.' },
+};
+
+// ---- The tables against the parsers -----------------------------------------------------------------
+
+const RULE = { signal: 'game.in_ship', is: true };
+
+/** A value for a field, every field of an object filled in; `seen` gets each key the parser asks for. */
+function sample(f: Field, seen: Seen, path: string): unknown {
+  if (f.ex !== undefined) return structuredClone(f.ex);
+  switch (f.t) {
+    case 'text': return 'Words';
+    case 'enum': return f.of![0];
+    case 'int': case 'number': return f.min ?? 1;
+    case 'bool': return true;
+    case 'signal': return SIGNALS.find((s) => !s.identity && accepts(f.use!, s))!.id;
+    case 'action': return 'v_lights';
+    case 'icon': return ICONS[0];
+    case 'rule': return structuredClone(RULE);
+    case 'map': return { ON: 'Lit' };
+    case 'colour': return '#123456';
+    case 'colours': return ['#123456', '#abcdef'];
+    case 'numbers': return [1, 2];
+    case 'scalar': return 1;
+    case 'id': return 'a';
+    case 'at': return [0, 0, 4, 4];
+    case 'elements': return [];
+    case 'object': return f.fields ? filled(f.fields, seen, path) : undefined;
+    case 'list':
+      if (f.of) return [...f.of];
+      return Array.from({ length: f.min ?? 1 }, () => filled(f.fields!, seen, `${path}.*`));
+  }
+}
+
+type Seen = Map<string, { asked: Set<string>; fields: Fields }>;
+
+function filled(fields: Fields, seen: Seen, path: string): Record<string, unknown> {
+  const o: Record<string, unknown> = {};
+  let one = false;
+  for (const [k, f] of Object.entries(fields)) {
+    if (f.one && one) continue;
+    one ||= !!f.one;
+    const v = sample(f, seen, `${path}.${k}`);
+    if (v !== undefined) o[k] = v;
+  }
+  const entry = seen.get(path) ?? { asked: new Set<string>(), fields };
+  seen.set(path, entry);
+  return new Proxy(o, {
+    getOwnPropertyDescriptor(t, k) {
+      if (typeof k === 'string') entry.asked.add(k);
+      return Reflect.getOwnPropertyDescriptor(t, k);
+    },
+    get(t, k) {
+      if (typeof k === 'string') entry.asked.add(k);
+      return Reflect.get(t, k);
+    },
+  });
+}
+
+/** Throws when a table and the parser that reads it do not name the same fields. */
+export function checkTables(): void {
+  const check = (what: string, fields: Fields, read: (v: Record<string, unknown>) => { out: unknown; issues: unknown[] }) => {
+    const seen: Seen = new Map();
+    const v = filled(fields, seen, what);
+    const { out, issues } = read(v);
+    for (const [path, { asked, fields: f }] of seen) {
+      const missing = [...asked].filter((k) => !Object.hasOwn(f, k) && k !== 'toJSON');
+      const extra = Object.keys(f).filter((k) => !asked.has(k));
+      if (missing.length || extra.length) throw new Error(`${path}: the parser also reads [${missing}], the table also has [${extra}]`);
+    }
+    if (issues.length) throw new Error(`${what}: ${JSON.stringify(issues)}`);
+    const plain = JSON.parse(JSON.stringify(v));
+    const got = JSON.parse(JSON.stringify(out));
+    if (!isDeepStrictEqual(got, plain)) throw new Error(`${what}: read back as ${JSON.stringify(got)}, given ${JSON.stringify(plain)}`);
+  };
+  const panelOf = (elements: unknown[]) => ({ format: PANEL_FORMAT, version: PANEL_VERSION, name: 'Panel', size: { default: [8, 6] }, elements });
+  for (const kind of ELEMENT_KINDS) {
+    const { size, ...common } = COMMON;
+    const fields: Fields = { kind: oneOf([kind]), ...common, ...(SIZED_KINDS.includes(kind) ? { size: size! } : {}), ...ELEMENTS[kind].fields };
+    check(kind, fields, (v) => {
+      const r = parsePanel(panelOf([v]));
+      return r.ok ? { out: r.panel.elements[0], issues: r.issues } : { out: null, issues: [r.error] };
+    });
+  }
+  check('panel', PANEL, (v) => {
+    const r = parsePanel(v);
+    return r.ok ? { out: r.panel, issues: r.issues } : { out: null, issues: [r.error] };
+  });
+  check('look', LOOK, (v) => {
+    const r = parseLook(v);
+    return r.ok ? { out: r.look, issues: r.issues } : { out: null, issues: [r.error] };
+  });
+  check('design', DESIGN, (v) => {
+    const r = parseDesign(v);
+    return { out: r?.design ?? null, issues: r?.issues ?? ['not a design'] };
+  });
+}
+
+// ---- The guide ----------------------------------------------------------------------------------------
+
+/** Which of a panel's `shapes` a tile takes, by its width over its height on the screen (`shapeOf`: the nearest ratio). */
+const TILE_SHAPES = `A tile takes the shape nearest to its width / height in pixels: ${SHAPES.map((s, i) => {
+  const next = SHAPES[i + 1];
+  return next ? `${s} from ${Math.sqrt(SHAPE_RATIO[s] * SHAPE_RATIO[next]).toFixed(2)}` : `${s} below that`;
+}).join(', ')}. On a 1920 by 1080 page a cell is about ${Math.round(1920 / PAGE_COLS)} by ${Math.round(1080 / PAGE_ROWS)} px.`;
+
+/** A small design that uses each part once: a panel of its own, a ready-made one, a look, two shapes. */
+export const EXAMPLE = {
+  format: SHARE_FORMAT,
+  version: SHARE_VERSION,
+  kind: 'mfd',
+  name: 'Mining tablet',
+  panels: [
+    {
+      format: PANEL_FORMAT,
+      version: PANEL_VERSION,
+      name: 'Fuel and hold',
+      title: 'Fuel',
+      size: { default: [12, 6], min: [8, 4], max: [24, 12] },
+      elements: [
+        { kind: 'gauge', at: [0, 0, 14, 18], size: 'xl', signal: 'ship.fuel.hydrogen', label: 'Hydrogen', tones: [{ tone: 'danger', below: 0.1 }, { tone: 'warn', below: 0.25 }] },
+        { kind: 'readout', at: [14, 0, 10, 9], signal: 'ship.speed', format: 'speed', label: 'Speed' },
+        { kind: 'button', at: [14, 9, 10, 9], action: 'v_lights', label: 'Lights', state: 'control.lights' },
+        { kind: 'banner', at: [0, 18, 24, 6], items: [{ when: { signal: 'ship.fuel.hydrogen', below: 0.1 }, text: 'Refuel now', tone: 'danger' }], calm: 'Fuel is fine' },
+      ],
+    },
+  ],
+  looks: [],
+  layouts: [
+    {
+      kind: DESIGN_KIND,
+      id: 'd0',
+      name: 'Mining tablet',
+      made_for: 'touch',
+      hints: { shape: 'desk', look: 'forge' },
+      pages: [
+        {
+          id: 'page-1',
+          name: 'Mining',
+          panels: [{ id: 'fuel', panel: 'u0' }, { id: 'keys', panel: 'builtin-mining-controls' }],
+          forms: {
+            desk: [{ p: 'fuel', x: 0, y: 0, w: 24, h: 6 }, { p: 'keys', x: 0, y: 6, w: 24, h: 6 }],
+            tall: [{ p: 'fuel', x: 0, y: 0, w: 24, h: 8 }, { p: 'keys', x: 0, y: 8, w: 24, h: 4 }],
+          },
+        },
+      ],
+    },
+  ],
+};
+
+const USES: readonly SignalUse[] = ['bar', 'gauge', 'level_item', 'tape', 'compass', 'lamp', 'lamp_item', 'button_state', 'ship_hull', 'dial', 'dial_peak', 'progress', 'progress_goal', 'progress_time', 'shield', 'ship', 'spark', 'chart_item', 'timer', 'list'];
+
+/** Stacks inside each other that the parser takes. */
+const MAX_STACKS = MAX_DEPTH - 1;
+
+/** Throws unless the parser takes `MAX_STACKS` stacks inside each other and refuses one more. */
+function checkStacks(): void {
+  const stacks = (n: number): Record<string, unknown> => (n ? { kind: 'stack', at: [0, 0, 24, 24], cases: [{ when: { signal: 'game.in_ship', is: true }, elements: [stacks(n - 1)] }] } : { kind: 'clock', at: [0, 0, 24, 24] });
+  const issues = (n: number) => {
+    const r = parsePanel({ format: PANEL_FORMAT, version: PANEL_VERSION, name: 'Panel', size: { default: [8, 6] }, elements: [stacks(n)] });
+    return r.ok ? r.issues.length : 1;
+  };
+  if (issues(MAX_STACKS) || !issues(MAX_STACKS + 1)) throw new Error(`the parser does not take exactly ${MAX_STACKS} stacks inside each other`);
+}
+
+/** Every action the app knows by name, as the designer's action picker lists them without the game. */
+function knownActions(): string[] {
+  return [...new Set([...Object.keys(ACTION_WORDS), ...Object.values(BUILTIN_PANELS).flatMap((p) => buttonsOf(p).map((b) => b.action)), ...DANGEROUS_ACTIONS])].sort();
+}
+
+export function guide(): Record<string, unknown> {
+  checkTables();
+  checkStacks();
+  const ok = buildPreview(EXAMPLE as unknown as Record<string, unknown>);
+  if (!ok.ok || ok.preview.unreadable.length || ok.preview.panels.some((p) => p.issues.length || p.newer.length) || ok.preview.design?.missing.length) throw new Error(`the example does not import: ${JSON.stringify(ok)}`);
+  const usable = SIGNALS.filter((s) => s.retired === null);
+  return {
+    v: 1,
+    share: { format: SHARE_FORMAT, version: SHARE_VERSION, max_bytes: FILE_MAX_BYTES, max_panels: MAX_FILE_PANELS, max_looks: MAX_FILE_LOOKS },
+    topics: {
+      overview: {
+        what: 'A cockpit design is a set of pages for one screen; a page holds panels; a panel holds elements bound to live values (signals) or to game actions; a look is the colours and type. All of it is data: no code, no address, no file.',
+        file: {
+          format: SHARE_FORMAT,
+          version: SHARE_VERSION,
+          kind: '"mfd": a design with the panels and the look of its own. "panel": one panel. "look": one look.',
+          name: 'The name of the item.',
+          panels: 'The file\'s own panels; a page names them u0, u1... in order.',
+          looks: 'The file\'s own looks: l0, l1...',
+          layouts: 'For "mfd": exactly one design.',
+        },
+        advice: [
+          'Start from what is there: designs_list, then design_read of the design nearest to the wish. Ready-made panels can be used by id without copying them.',
+          'Few, large elements read best: the player looks at it while flying.',
+          'Arrange every shape the player will use; one left out is reflowed.',
+          'The check does not measure text. Look at design_picture: where words come out small, give the panel a larger tile or fewer elements.',
+          `On a touch screen a key needs ${TOUCH_MIN_PX} px each way.`,
+        ],
+        limits: { bytes_of_a_file: FILE_MAX_BYTES, designs: MAX_DESIGNS, pages: MAX_PAGES, panels_on_a_page: MAX_PAGE_PANELS, elements_in_a_panel: MAX_ELEMENTS, stacks_inside_each_other: MAX_STACKS, name: MAX_NAME, label: MAX_LABEL },
+      },
+      screens: {
+        shapes: Object.fromEntries(SHAPES.map((s) => [s, { label: SHAPE_LABEL[s], px: SHAPE_SIZE[s] }])),
+        grid: `A page is ${PAGE_COLS} columns by ${PAGE_ROWS} rows and fills the screen, so a cell is wide on a strip and tall on a column. Panels may not overlap.`,
+        input: 'touch, pointer or view belongs to the player\'s screen; made_for is only a hint.',
+        logic: `Page logic: the first rule that holds picks the page, else default. wait_ms (${WAIT_MS_DEFAULT} unless given) keeps it from flickering.`,
+        design: DESIGN,
+      },
+      panels: { tile_shapes: TILE_SHAPES, grid: `Elements sit on the panel's own ${PANEL_GRID} by ${PANEL_GRID} grid, whatever its size on the page. At most ${MAX_ELEMENTS} in one arrangement, those inside stacks included.`, panel: PANEL, element: COMMON },
+      rules: {
+        what: 'One shape for show, when and page logic. A rule on a value that is missing never holds.',
+        leaf: '{"signal": id, and exactly one of: "is": value, "not": value, "above": number, "below": number, "between": [low, high]}',
+        group: '{"all": [rules]} or {"any": [rules]}',
+        limits: { levels: RULE_MAX_DEPTH, leaves: RULE_MAX_LEAVES, text: RULE_MAX_TEXT },
+        example: { any: [{ signal: 'control.gear', is: 'DOWN' }, { all: [{ signal: 'game.in_ship', is: true }, { signal: 'ship.speed', below: 40 }] }] },
+      },
+      looks: {
+        what: 'Give a ready-made look\'s id, or a look of your own. A token left out takes the value of the look "hud".',
+        contrast: `text, heading and muted on surface, and on_accent on accent: ${MIN_TEXT_CONTRAST}:1 at least. ok, warn and danger on surface the same, or ${MIN_LARGE_CONTRAST}:1 when value_size is ${LARGE_PX} or more; they must look different from each other and from every palette accent.`,
+        look: LOOK,
+      },
+    },
+    elements: Object.fromEntries(ELEMENT_KINDS.map((k) => [k, { about: ELEMENTS[k].about, ...(SIZED_KINDS.includes(k) ? { sized: true } : {}), fields: ELEMENTS[k].fields }])),
+    families: Object.fromEntries([...new Set(SIGNALS.map((s) => s.family))].filter((f) => f !== 'identity').map((f) => [f, FAMILY_LABEL[f]])),
+    signals: Object.fromEntries(usable.filter((s) => !s.identity).map((s) => [s.id, `${signalWords(s.id)} (${kindWords(s)})`])),
+    identity: SIGNALS.filter((s) => s.identity).map((s) => s.id),
+    uses: Object.fromEntries(USES.map((u) => [u, usable.filter((s) => !s.identity && accepts(u, s)).map((s) => s.id)])),
+    actions: Object.fromEntries(knownActions().map((a) => [a, humanName(a)])),
+    dangerous: DANGEROUS_ACTIONS,
+    icons: ICONS,
+    example: EXAMPLE,
+  };
+}
+
+// ---- The ready-made items ------------------------------------------------------------------------------
+
+/** The Share file without the app's version (the server puts its own in). */
+function shared(f: ShareFile): Record<string, unknown> {
+  const r = readShareText(f.text);
+  if (!r.ok) throw new Error(`${f.fileName}: ${r.error}`);
+  const { app: _, ...doc } = r.doc;
+  return doc;
+}
+
+export function readyMade(): Record<string, unknown> {
+  for (const id of BUILTIN_LOOK_IDS) if (checkLook(BUILTIN_LOOKS[id]!).length) throw new Error(`${id} fails a contrast check`);
+  return {
+    design: Object.fromEntries(BUILTIN_DESIGNS.map(({ design: d, about }) => [d.id, { name: d.name, about, shape: d.hints.shape, document: shared(exportDesign(d, '', () => null, () => null)) }])),
+    panel: Object.fromEntries(PANEL_GROUPS.flatMap((g) => Object.entries(g.panels).map(([id, p]) => [id, { name: p.name, group: g.label, size: p.size.default, document: shared(exportPanel(p, '')) }]))),
+    look: Object.fromEntries(BUILTIN_LOOK_IDS.map((id) => [id, { name: BUILTIN_LOOKS[id]!.name, about: LOOK_NOTES[id], document: shared(exportLook(BUILTIN_LOOKS[id]!, '')) }])),
+  };
+}
+
+// ---- The export, for the Rust side's test ---------------------------------------------------------------
+
+/** A layouts file with a panel, a look and a design of a (made-up) player, and what Share gives. */
+export function exportFixture(): Record<string, unknown> {
+  const panel = parsePanel(EXAMPLE.panels[0]);
+  if (!panel.ok) throw new Error(panel.error);
+  const other = { ...panel.panel, name: 'Second panel' };
+  const look = { ...BUILTIN_LOOKS.forge!, name: 'My orange' };
+  const panels: Record<string, typeof other> = { 'panel-7f3a': panel.panel, 'panel-b2': other };
+  const looks: Record<string, typeof look> = { 'look-9c': look };
+  const src = structuredClone(BUILTIN_DESIGNS.find((b) => b.design.logic && b.design.pages.length > 1)!.design);
+  src.id = 'design-1a2b';
+  src.name = 'Night desk';
+  src.hints.look = 'look-9c';
+  src.pages[0]!.panels[0]!.panel = 'panel-b2';
+  src.pages[1]!.panels[0]!.panel = 'panel-7f3a';
+  src.pages[1]!.panels[1]!.panel = 'panel-gone';
+  src.pages[1]!.look = 'look-9c';
+  const read = parseDesign(src);
+  if (!read || read.issues.length) throw new Error(`the design fixture: ${JSON.stringify(read?.issues)}`);
+  const d = read.design;
+  return {
+    layouts: { v: 1, rev: 12, panels, looks, layouts: [d], overlays: {} },
+    exports: {
+      design: { id: d.id, document: shared(exportDesign(d, '', (id) => panels[id] ?? null, (id) => looks[id] ?? null)) },
+      panel: { id: 'panel-7f3a', document: shared(exportPanel(panel.panel, '')) },
+      look: { id: 'look-9c', document: shared(exportLook(look, '')) },
+    },
+  };
+}
+
+// ---- Writing --------------------------------------------------------------------------------------------
+
+/** JSON with one entry a line down to the second level, so a change shows as the lines it touches. */
+export function toLines(v: unknown, depth = 2, pad = ''): string {
+  if (depth === 0 || !v || typeof v !== 'object') return JSON.stringify(v);
+  const inner = `${pad} `;
+  const parts = Array.isArray(v) ? v.map((x) => toLines(x, depth - 1, inner)) : Object.entries(v).filter(([, x]) => x !== undefined).map(([k, x]) => `${JSON.stringify(k)}: ${toLines(x, depth - 1, inner)}`);
+  const [a, b] = Array.isArray(v) ? '[]' : '{}';
+  return parts.length ? `${a}\n${parts.map((p) => inner + p).join(',\n')}\n${pad}${b}` : `${a}${b}`;
+}
+
+const DIR = '../../crates/starorg-mcp/src/designs/';
+export const FILES: readonly { path: string; text: () => string }[] = [
+  { path: `${DIR}guide.gen.json`, text: () => `${toLines(guide())}\n` },
+  { path: `${DIR}ready-made.gen.json`, text: () => `${toLines(readyMade())}\n` },
+  { path: '../../crates/starorg-mcp/tests/fixtures/design-export.gen.json', text: () => `${toLines(exportFixture(), 3)}\n` },
+];
+
+const self = fileURLToPath(import.meta.url);
+if (process.argv[1] && resolve(process.argv[1]) === self) {
+  for (const f of FILES) {
+    const out = resolve(dirname(self), f.path);
+    writeFileSync(out, f.text());
+    console.log(`wrote ${out}`);
+  }
+}

@@ -40,6 +40,7 @@ fn active(contract: &str) -> ActiveMission {
         tracked: Some(false),
         details: None,
         rewards: None,
+        map: None,
     }
 }
 

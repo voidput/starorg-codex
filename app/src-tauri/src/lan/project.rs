@@ -344,6 +344,18 @@ pub fn remote_status(s: &TelemetryStatus) -> Value {
     })
 }
 
+/// `telemetry_missions`: [`scrub`], and no `map` of an open contract (its star map place or
+/// system): places stay on the PC, whose own windows open the map.
+pub fn missions(v: Value) -> Value {
+    let mut v = scrub(v);
+    if let Some(a) = v.get_mut("active").and_then(Value::as_array_mut) {
+        for m in a.iter_mut().filter_map(Value::as_object_mut) {
+            m.remove("map");
+        }
+    }
+    v
+}
+
 /// The other served views: every `path` emptied and every `error` text replaced (both can
 /// name a file on the PC), every `giver` emptied (a player for a player-made contract), at any
 /// depth.

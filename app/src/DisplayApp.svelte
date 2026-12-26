@@ -67,6 +67,7 @@
   import { app } from '@/lib/stores/app.svelte';
   import { telemetry } from '@/lib/stores/telemetry.svelte';
   import { telemetryAlerts } from '@/lib/stores/telemetryAlerts.svelte';
+  import '@/lib/stores/contractMap.svelte';
   import { followSetting, useFollow } from '@/lib/stores/follow.svelte';
   import { DISPLAY_FOLLOW, followActive } from '@/lib/follow';
   import { telemetryApi, type DisplayStatus } from '@/lib/contract/telemetry';

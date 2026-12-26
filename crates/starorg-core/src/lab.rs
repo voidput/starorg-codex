@@ -127,6 +127,23 @@ pub fn ore(ch: &str, element: &str) -> Option<String> {
     )
 }
 
+/// The map on a system, and on one place in it. Unlike [`map`], no link at all when an id is
+/// not plain: the player asked for this place, not for the map.
+pub fn place(ch: &str, system: &str, record: Option<&str>) -> Option<String> {
+    map_id(system)?;
+    if let Some(r) = record {
+        map_id(r)?;
+    }
+    map(
+        ch,
+        &MapView {
+            system: Some(system),
+            place: record,
+            ..MapView::default()
+        },
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -155,6 +172,26 @@ mod tests {
             assert_eq!(ore("LIVE", bad), None, "{bad}");
         }
         assert_eq!(ore("TECH-PREVIEW", "gold_ore"), None);
+    }
+
+    #[test]
+    fn place_links_carry_channel_system_and_place_only() {
+        let lorville = "StarMapObject.Stanton1_Lorville";
+        assert_eq!(
+            place("LIVE", "Stanton", Some(lorville)).as_deref(),
+            Some(
+                "https://lab.starorg.tools/map.html?channel=live&sys=Stanton&sel=Stanton1_Lorville"
+            )
+        );
+        assert_eq!(
+            place("PTU", "Pyro", None).as_deref(),
+            Some("https://lab.starorg.tools/map.html?channel=ptu&sys=Pyro")
+        );
+        assert_eq!(place("EPTU", "Stanton", Some(lorville)), None);
+        for bad in ["", "a&b=c", "Pyro I", "a#b", &"a".repeat(129)] {
+            assert_eq!(place("LIVE", bad, Some(lorville)), None, "{bad}");
+            assert_eq!(place("LIVE", "Stanton", Some(bad)), None, "{bad}");
+        }
     }
 
     #[test]

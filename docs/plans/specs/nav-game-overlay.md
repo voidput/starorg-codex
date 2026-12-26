@@ -189,7 +189,7 @@ solve one.
 | Quantum | Fuel, distance left, lowest height to jump | telemetry (have it) |
 | Landing | Height, sink rate, gear, wind-down speed | telemetry (have it) |
 | Mining | Rock by scan number, refinery READY | data (have it) |
-| Mission and timers | Tracked contract, hangar timers | 2.1 timers |
+| Mission and timers | Tracked contract, hangar timers | timers (2.2+) |
 | Alerts | The app's alerts in words | have it |
 | Return point | "Save this spot": ship, body marker, stash | nav |
 

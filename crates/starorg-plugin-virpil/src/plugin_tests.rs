@@ -127,6 +127,7 @@ fn fx() -> Fx {
         HostOptions {
             clock: Some(Arc::new(|| 1_798_000_000)),
             storage_dir: Some(dir.path().to_path_buf()),
+            ..HostOptions::default()
         },
     ));
     assert_eq!(state(&host, ID), PluginState::Off, "off by default");
@@ -298,6 +299,7 @@ fn a_crash_then_a_new_run_resets_first() {
         HostOptions {
             clock: Some(Arc::new(|| 1_798_000_000)),
             storage_dir: Some(marker_dir),
+            ..HostOptions::default()
         },
     );
     host.set_enabled(ID, true, false);

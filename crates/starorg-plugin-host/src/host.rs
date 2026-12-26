@@ -106,6 +106,9 @@ pub(crate) struct Shared {
     pub(crate) thread: Mutex<Option<ThreadId>>,
     /// Where plugin storage lives (H16). `None`: every `storage` call is refused.
     pub(crate) storage_dir: Option<PathBuf>,
+    /// Where options are kept ([`crate::OptionStore`]). `None`: every option reads as its
+    /// manifest default and none can be changed.
+    pub(crate) options: Option<std::sync::Arc<dyn crate::OptionStore>>,
     /// One per plugin: storage read-change-write runs under it.
     pub(crate) storage_locks: crate::storage::Locks,
     /// Per plugin: every subscription and publisher handed out in its current start. Ended
@@ -251,6 +254,8 @@ pub struct HostOptions {
     /// The folder for plugin storage (`storage` capability), under the app's data folder.
     /// `None`: no plugin gets storage.
     pub storage_dir: Option<PathBuf>,
+    /// Where plugin options are kept. `None`: they read as their manifest defaults.
+    pub options: Option<Arc<dyn crate::OptionStore>>,
 }
 
 /// The plugin host. One per app process.
@@ -295,7 +300,14 @@ impl Host {
 
     pub fn with_options(sealed: Sealed, bus: Bus, options: HostOptions) -> Host {
         let clock = options.clock.unwrap_or_else(|| Arc::new(system_clock));
-        Host::start(Some(sealed), None, bus, clock, options.storage_dir)
+        Host::start(
+            Some(sealed),
+            None,
+            bus,
+            clock,
+            options.storage_dir,
+            options.options,
+        )
     }
 
     /// A host with no plugins that shows why.
@@ -306,6 +318,7 @@ impl Host {
             bus,
             Arc::new(system_clock),
             None,
+            None,
         )
     }
 
@@ -315,6 +328,7 @@ impl Host {
         bus: Bus,
         clock: Clock,
         storage_dir: Option<PathBuf>,
+        options: Option<Arc<dyn crate::OptionStore>>,
     ) -> Host {
         if let Some(dir) = &storage_dir {
             crate::storage::migrate_legacy_ids(dir);
@@ -360,6 +374,7 @@ impl Host {
             audit: Mutex::new(Audit::default()),
             thread: Mutex::new(None),
             storage_dir,
+            options,
             storage_locks: (0..n).map(|_| Mutex::new(())).collect(),
             handles: Mutex::new((0..n).map(|_| Vec::new()).collect()),
             states: Mutex::new(vec![starorg_plugin_api::PluginState::Off; n]),
@@ -420,6 +435,36 @@ impl Host {
             outcome: SetOutcome::Refused("the plugin host is not running".into()),
             list: self.list(),
         })
+    }
+
+    /// The value of one of a plugin's options ([`crate::OptionStore`]); `None` for an unknown
+    /// plugin or a key that is not one of its options.
+    pub fn option(&self, id: &str, key: &str) -> Option<bool> {
+        let idx = *self.shared.index.get(&PluginId::parse(id).ok()?)?;
+        crate::options::value(&self.shared, idx, key)
+    }
+
+    /// The user changes one of a plugin's options. Refused for an unknown plugin or key, and
+    /// when the host has no store. Never starts or stops anything; runs a pass so the list
+    /// shows the new value.
+    pub fn set_option(&self, id: &str, key: &str, on: bool) -> Result<PluginList, String> {
+        let pid = PluginId::parse(id).map_err(|_| format!("{id} is not a plugin"))?;
+        let idx = *self
+            .shared
+            .index
+            .get(&pid)
+            .ok_or_else(|| format!("{id} is not a plugin"))?;
+        if crate::options::value(&self.shared, idx, key).is_none() {
+            return Err(format!("{key} is not an option of {id}"));
+        }
+        let store = self
+            .shared
+            .options
+            .clone()
+            .ok_or_else(|| "this app keeps no plugin options".to_string())?;
+        store.set(id, key, on)?;
+        self.refresh();
+        Ok(self.list())
     }
 
     /// "Try again" on a failed plugin: forgets the failure and runs a pass.

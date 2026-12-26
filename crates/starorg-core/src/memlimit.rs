@@ -456,7 +456,7 @@ pub fn check(need: u64, limit: Option<u64>, available: Option<u64>) -> Fit {
 pub fn over_limit_message(what: &str, need: u64, limit: u64) -> String {
     let to = limit_for(need);
     format!(
-        "{what} needs about {}, more than the {} memory limit allows (a worker is stopped at {}% of it). Set the limit to at least {} (Settings > Advanced > Memory limit; command line: --memory-limit {} or STARORG_MEMORY_LIMIT_GB={}), or pick a smaller dataset or export.",
+        "{what} needs about {}, more than the {} memory limit allows (a worker is stopped at {}% of it). Set the limit to at least {} (Developer tools > Memory limit; command line: --memory-limit {} or STARORG_MEMORY_LIMIT_GB={}), or pick a smaller dataset or export.",
         human(need),
         human(limit),
         STOP_PERCENT,
@@ -474,7 +474,7 @@ pub fn low_free_message(what: &str, need: u64, free: u64) -> String {
     )
 }
 
-const RAISE: &str = "Raise the limit (Settings > Advanced > Memory limit; CLI --memory-limit) or pick a smaller dataset or export.";
+const RAISE: &str = "Raise the limit (Developer tools > Memory limit; CLI --memory-limit) or pick a smaller dataset or export.";
 
 /// What a worker stopped at its limit is reported as.
 pub fn stopped_message(limit: u64) -> String {

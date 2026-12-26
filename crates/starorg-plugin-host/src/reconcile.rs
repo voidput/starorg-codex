@@ -471,6 +471,7 @@ impl Core {
                     grants: self.grants(i),
                     setup: rt.setup.clone(),
                     note: rt.note.clone(),
+                    options: crate::options::statuses(&self.shared, i),
                 }
             })
             .collect();

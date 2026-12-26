@@ -1,7 +1,7 @@
 ---
 title: Linux
 tags: [docs]
-updated: 2026-12-23
+updated: 2026-12-24
 ---
 
 # Linux
@@ -78,7 +78,7 @@ All steps, hooks and data folders: [uninstall](uninstall.md).
 | Config (profiles, settings) | `${XDG_CONFIG_HOME:-~/.config}/starorg-codex/` |
 | Data (backups of game files, blueprints, update state `app-update.json`) | `${XDG_DATA_HOME:-~/.local/share}/starorg-codex/` |
 | Cache (extracted game text, GameData, compressed; can be deleted, it is rebuilt; 1 GB cap in all, [storage](user-guide.md#storage)) | `${XDG_CACHE_HOME:-~/.cache}/starorg-codex/` |
-| Asset cache (Developer mode: decoded sounds, exported models, texture previews; 1 GB by default, Settings > Advanced) | `<cache>/assets/`, or a `StarOrg Codex asset cache` subfolder of a folder you choose |
+| Asset cache (Developer mode: decoded sounds, exported models, texture previews; 1 GB by default, Settings > Add-ons > Plugins > Developer tools) | `<cache>/assets/`, or a `StarOrg Codex asset cache` subfolder of a folder you choose |
 | MCP datasets (local MCP server, experimental) | `<cache>/mcp/` |
 | Webview storage (WebKitGTK, made by Tauri) | `~/.local/share/tools.starorg.codex/`, `~/.cache/tools.starorg.codex/` |
 
@@ -312,7 +312,7 @@ it starts. It extracts what is missing, applies, and logs to
 
 ## The app link (starorg-codex)
 
-Three kinds of `starorg-codex://` link open the app:
+The app takes four kinds of `starorg-codex://` link:
 
 - `starorg-codex://open/<screen>?q=<search>` opens a screen with its search filled in, for
   example from an answer of the local MCP server ([user guide](user-guide.md#links-that-open-a-screen)).
@@ -321,6 +321,9 @@ Three kinds of `starorg-codex://` link open the app:
   ([user guide](user-guide.md#a-place-from-a-website)). It only navigates.
 - The relay's **Open in Star Org Codex** button opens a `starorg-codex://relay/join?...` link. It
   only fills in a dialog that you confirm ([user guide](user-guide.md#share-with-a-relay)).
+- `starorg-codex://overlay/sample`, `overlay/sample-off` and `overlay/test-alert` press the stream
+  overlay's **Sample data** and **Test alert**, only while the overlay is on
+  ([stream overlay](telemetry-overlay.md#links-from-another-program)).
 
 - **deb and rpm** register the link with their menu entry.
 - **AppImage, or a build you run unpacked:** the app registers itself when it starts. It writes
@@ -349,7 +352,9 @@ xdg-mime query default x-scheme-handler/starorg-codex  # prints the file name ab
 To test it, run `xdg-open 'starorg-codex://open/loot?q=Compboard'`. The app starts if it is not
 running (or comes to the front) on Loot with "Compboard" in the search, and Activity says a
 link opened Loot. A valid link from the relay's page brings the window to the front with the
-join dialog. To undo it, delete the file, then remove the `x-scheme-handler/starorg-codex` line
+join dialog. With the stream
+overlay on, `xdg-open 'starorg-codex://overlay/sample'` turns on its Sample data. To undo it,
+delete the file, then remove the `x-scheme-handler/starorg-codex` line
 from `~/.config/mimeapps.list`.
 
 ## Virpil LEDs (device access)

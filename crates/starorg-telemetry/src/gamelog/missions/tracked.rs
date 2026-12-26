@@ -168,6 +168,7 @@ pub fn overlay(view: &mut MissionsView, tracked: Option<&Value>) {
                     tracked: Some(true),
                     details: None,
                     rewards: None,
+                    map: None,
                 },
             );
             (0, TrackedMatch::Synthesised)

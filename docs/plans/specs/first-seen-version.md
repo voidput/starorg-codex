@@ -1,8 +1,8 @@
 ---
 title: "Added in: the game version that added a blueprint or mission"
 tags: [docs, plans, specs]
-status: active
-updated: 2026-12-20
+status: done
+updated: 2026-12-25
 ---
 
 # Added in: the game version that added a blueprint or mission

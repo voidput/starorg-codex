@@ -19,7 +19,8 @@
   import { cn } from '@/lib/utils';
 
   let { install, draft }: { install: InstallSummary; draft: Draft } = $props();
-  const devOn = $derived(!!app.settings?.advanced.developer_mode);
+  // Settings > Look > "Show internal names" (ids, class names, paths, raw codes).
+  const internal = $derived(app.internalNames);
   // One name column, wide enough for TECH-PREVIEW without wrapping.
   const nameW = $derived(install.channels.some((c) => c.channel.length > 7) ? 'w-32' : 'w-20');
   /** "german_(germany)" -> "german (germany)". */
@@ -48,14 +49,14 @@
         <Checkbox {id} checked={choice.consent} disabled={!!c.build_error} onCheckedChange={(v) => (choice.consent = v === true)} aria-describedby="{id}-desc" />
         <label for={id} class={cn('shrink-0 cursor-pointer font-semibold whitespace-nowrap', nameW)}>{c.channel}</label>
         <span id="{id}-desc" class="mono text-muted-foreground flex-1" title={c.build_error ? undefined : `${c.build.branch ?? ''} · ${c.build.version ?? ''}`}>
-          {c.build_error ? (devOn ? `No build info: ${c.build_error}` : 'The game version could not be read') : buildLabel(c.build)}
+          {c.build_error ? (internal ? `No build info: ${c.build_error}` : 'The game version could not be read') : buildLabel(c.build)}
         </span>
         {#if c.language === 'other'}
           <span class="text-warning flex items-center gap-1 text-[12px]"><Languages class="size-3.5" aria-hidden="true" /> Language: {langName(c.language_value)}</span>
         {/if}
         <ApplyStatusPill channel={c} />
       </div>
-      {#if c.build_error && !devOn}
+      {#if c.build_error && !internal}
         <details class="text-muted-foreground text-[12px]">
           <summary class="w-fit cursor-pointer select-none">Technical details</summary>
           <p class="mono mt-1 break-words">{c.build_error}</p>
@@ -77,7 +78,7 @@
           <legend class="flex items-center gap-1.5 px-1 font-semibold"><Languages class="text-warning size-4" aria-hidden="true" /> {c.channel} is set to another language</legend>
           <p class="text-muted-foreground">
             The game is set to {langName(c.language_value)}. StarOrg Codex writes English text, which only shows when the game language is English.
-            {#if devOn}<span class="mono">user.cfg: g_language = {c.language_value}</span>{/if}
+            {#if internal}<span class="mono">user.cfg: g_language = {c.language_value}</span>{/if}
           </p>
           <div class="grid gap-2 sm:grid-cols-2">
             <RadioCard name="lang-{c.channel}" value="switch" group={choice.switch_language === true ? 'switch' : null} onselect={() => (choice.switch_language = true)}>

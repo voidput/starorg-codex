@@ -24,10 +24,10 @@
   let {
     boxes,
     blocked = null,
-    devOn = false,
+    internal = false,
     onaction,
     class: className = '',
-  }: { boxes: HomeBox[]; blocked?: string | null; devOn?: boolean; onaction: (a: BoxAction) => void; class?: string } = $props();
+  }: { boxes: HomeBox[]; blocked?: string | null; internal?: boolean; onaction: (a: BoxAction) => void; class?: string } = $props();
 
   const ICON = {
     loading: LoaderCircle,
@@ -83,7 +83,7 @@
         {/if}
         <p class="text-muted-foreground text-[12.5px]">{first.body}</p>
         {#if first.note}<p class="text-muted-foreground mt-1 text-[12.5px]">{first.note}</p>{/if}
-        {#if devOn && first.detail}<p class="mono text-muted-foreground mt-1 text-[11.5px] break-all">{first.detail}</p>{/if}
+        {#if internal && first.detail}<p class="mono text-muted-foreground mt-1 text-[11.5px] break-all">{first.detail}</p>{/if}
       </div>
       {#if first.buttons.length}
         <div class="ml-auto flex shrink-0 flex-wrap items-center gap-2">
@@ -104,7 +104,7 @@
               <span class="font-semibold">{r.title}.</span>{' '}<span class="text-muted-foreground">{r.body}</span>
               {#if r.items?.length}{@render items(r.items, `${r.title}: what changed`)}{/if}
               {#if r.note}<span class="text-muted-foreground">{' '}{r.note}</span>{/if}
-              {#if devOn && r.detail}<span class="mono text-muted-foreground block text-[11.5px] break-all">{r.detail}</span>{/if}
+              {#if internal && r.detail}<span class="mono text-muted-foreground block text-[11.5px] break-all">{r.detail}</span>{/if}
             </div>
             {#if r.buttons.length}
               <div class="ml-auto flex shrink-0 flex-wrap items-center gap-2">

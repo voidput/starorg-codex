@@ -104,6 +104,8 @@ struct MockState {
     ship_names: starorg_core::fleet::store::ShipNames,
     /// Where the UEX token was saved (the mock keeps no value).
     uex_token: Option<TokenStoreKind>,
+    /// Dumper's Repo: where the key is, and the last run.
+    dumpers: (Option<TokenStoreKind>, Option<String>),
     /// When "Fetch now" last wrote the UEX files.
     uex_fetched: Option<String>,
     /// Channels (`install/channel`) whose game data `read_game_data` read: their ship items
@@ -157,6 +159,7 @@ pub struct MockBackend {
     /// Developer mode assets (mock_assets.rs).
     assets: Mutex<super::mock_assets::AssetMock>,
     mcp: crate::mcp::McpHost,
+    mcp_design_drafts: std::sync::atomic::AtomicBool,
     /// The saved memory limit, GB (`None` = the default).
     memory_gb: Mutex<Option<f64>>,
     /// Settings -> Look and window, in memory.
@@ -180,6 +183,8 @@ pub struct MockBackend {
     pub(crate) packs: super::mock_packs::PacksMock,
     /// The cockpit layouts document, in memory (contract/cockpit.rs).
     cockpit: Mutex<Option<Vec<u8>>>,
+    /// The refinery orders, in memory (contract/refinery.rs).
+    refinery: Mutex<Option<Vec<u8>>>,
     /// How often the stream overlay's panel sources read that document (a test counts it).
     pub(crate) cockpit_doc_reads: std::sync::atomic::AtomicUsize,
 }
@@ -466,12 +471,15 @@ impl MockBackend {
                     reduce_effects: true,
                     ui_scale: DEFAULT_UI_SCALE,
                     maker_accent: MakerAccent::Default,
+                    show_internal_names: false,
                 },
                 network: NetworkSettings {
                     check_updates: false,
                     published_dumps: false,
                     starorg: false,
                     uex: false,
+                    dumpers: false,
+                    dumpers_auto: false,
                 },
                 data: DataSettings::default(),
                 default_channel: None,
@@ -526,6 +534,7 @@ impl MockBackend {
             fleet: Default::default(),
             ship_names: Default::default(),
             uex_token: None,
+            dumpers: (None, None),
             uex_fetched: None,
             shop_read: BTreeSet::new(),
             repos: RepoMock::default(),
@@ -544,6 +553,7 @@ impl MockBackend {
             dev: Mutex::new(Default::default()),
             assets: Mutex::new(Default::default()),
             mcp: crate::mcp::McpHost::default(),
+            mcp_design_drafts: Default::default(),
             memory_gb: Mutex::new(None),
             window: Mutex::new(Default::default()),
             tray: crate::tray::TraySlot::default(),
@@ -556,6 +566,7 @@ impl MockBackend {
             nav_on: Default::default(),
             packs: super::mock_packs::PacksMock::new(),
             cockpit: Mutex::new(None),
+            refinery: Mutex::new(None),
             cockpit_doc_reads: Default::default(),
         };
         me.log(
@@ -2238,6 +2249,47 @@ impl Backend for MockBackend {
         self.uex_token_status()
     }
 
+    fn dumpers_status(&self) -> CmdResult<DumpersStatus> {
+        let (store, last_sync) = self.lock().dumpers.clone();
+        Ok(DumpersStatus {
+            key_set: store.is_some(),
+            store,
+            last_sync,
+            last_error: None,
+        })
+    }
+
+    fn set_dumpers_key(&self, req: DumpersKeyRequest) -> CmdResult<DumpersStatus> {
+        let key = starorg_net::dumpers::clean_key(req.key.as_deref().unwrap_or(""))
+            .map_err(|m| AppError::new(ErrorCode::Invalid, m))?;
+        self.lock().dumpers = (key.map(|_| TokenStoreKind::Keyring), None);
+        self.dumpers_status()
+    }
+
+    /// No network here: a fixed outcome.
+    fn dumpers_sync(&self) -> CmdResult<DumpersSyncReport> {
+        if !self.lock().settings.network.dumpers {
+            return Err(AppError::new(
+                ErrorCode::NetworkOff,
+                "Turn on \"Upload blueprints to Dumper's Repo\" under Settings -> Online and privacy first.".to_string(),
+            ));
+        }
+        if self.lock().dumpers.0.is_none() {
+            return Err(AppError::new(
+                ErrorCode::Invalid,
+                "Save your Dumper's Repo API key first.".to_string(),
+            ));
+        }
+        self.lock().dumpers.1 = Some("2026-12-24T12:00:00Z".into());
+        Ok(DumpersSyncReport {
+            added: 3,
+            already: 41,
+            ambiguous: vec!["Lynx Core".into()],
+            unknown: Vec::new(),
+            status: self.dumpers_status()?,
+        })
+    }
+
     /// No network here: the three files appear with a fixed time.
     fn fetch_uex(&self) -> CmdResult<ObtainStatus> {
         if !self.lock().settings.network.uex {
@@ -3770,7 +3822,13 @@ impl Backend for MockBackend {
 
     fn mcp_status(&self) -> CmdResult<McpStatus> {
         self.mcp_to_log();
-        Ok(self.mcp.status())
+        Ok(self.with_design_drafts(self.mcp.status()))
+    }
+
+    fn set_mcp_design_drafts(&self, req: McpToggle) -> CmdResult<McpStatus> {
+        self.mcp_design_drafts
+            .store(req.enabled, std::sync::atomic::Ordering::SeqCst);
+        self.mcp_status()
     }
 
     /// A real loopback server with no game data: every data tool answers with an error.
@@ -3790,6 +3848,7 @@ impl Backend for MockBackend {
                     published: None,
                     uex_api: None,
                     wiki_api: None,
+                    designs: None,
                 })
             })
         } else {
@@ -3798,7 +3857,7 @@ impl Backend for MockBackend {
         self.mcp_to_log();
         // The Plugins list's row follows (a no-op on the host's own thread).
         self.plugins.host().refresh();
-        Ok(st)
+        Ok(self.with_design_drafts(st))
     }
 
     fn mcp_switch(&self) -> crate::mcp::McpSwitch {
@@ -4067,6 +4126,15 @@ impl starorg_mcp::worker::Extractor for NoGameData {
 }
 
 impl MockBackend {
+    fn with_design_drafts(&self, st: McpStatus) -> McpStatus {
+        McpStatus {
+            design_drafts: self
+                .mcp_design_drafts
+                .load(std::sync::atomic::Ordering::SeqCst),
+            ..st
+        }
+    }
+
     fn mcp_to_log(&self) {
         for (level, msg) in self.mcp.take_log() {
             self.log(level, Some(JobKind::Mcp), None, &msg);
@@ -4699,8 +4767,21 @@ fn obtain_preview(p: &Profile, stats: &dyn Fn(&str, Vec<String>) -> String) -> V
     out
 }
 
+/// No folder: the mock has no assistant.
+impl super::design_drafts::DesignDraftsBackend for MockBackend {
+    fn design_drafts_folder(&self) -> Option<starorg_mcp::designs::drafts::Drafts> {
+        None
+    }
+}
+
 impl super::cockpit::CockpitBackend for MockBackend {
     fn cockpit_store(&self) -> super::cockpit::CockpitStore<'_> {
         super::cockpit::CockpitStore::Memory(&self.cockpit)
+    }
+}
+
+impl super::refinery::RefineryBackend for MockBackend {
+    fn refinery_store(&self) -> super::refinery::RefineryStore<'_> {
+        super::refinery::RefineryStore::Memory(&self.refinery)
     }
 }

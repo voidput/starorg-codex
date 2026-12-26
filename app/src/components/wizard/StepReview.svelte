@@ -20,17 +20,21 @@
   import WorkingState from '@/components/common/WorkingState.svelte';
   import { latest, type Load } from '@/lib/loadstate';
   import { ACK_LABEL, foreignBefore } from '@/lib/foreign';
+  import { extrasSummary, type ExtraRow } from './extras';
   import { BUSY_RETRY_MS, ackKey, foreignPicked, keptChannels, keptNote, placementSummary, prefsSummary, request, unreadChannels, type Draft, type StepId } from './draft.svelte';
 
   let {
     draft,
     install,
     onedit,
+    rows,
     plan = $bindable(null),
   }: {
     draft: Draft;
     install: InstallSummary;
     onedit: (s: StepId) => void;
+    /** Plugins step rows (extras.ts). */
+    rows: ExtraRow[];
     /** The answered plan, for the wizard's gate (reviewBlock); null while reading or failed. */
     plan?: SetupPlan | null;
   } = $props();
@@ -135,6 +139,13 @@
       {@render edit('prefs', row.label.toLowerCase())}
     </div>
   {/each}
+  {#if rows.length}
+    <div class="grid grid-cols-[9rem_1fr_auto] items-start gap-3 px-3 py-2" data-testid="review-plugins">
+      <dt class="text-muted-foreground">Plugins</dt>
+      <dd>{extrasSummary(rows, draft.extras)}</dd>
+      {@render edit('plugins', 'plugins')}
+    </div>
+  {/if}
 </dl>
 
 {#if foreign.length}

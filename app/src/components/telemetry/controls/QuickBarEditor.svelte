@@ -120,7 +120,8 @@
     }
     return (['flight', 'combat', 'ship', 'all'] as const).map((s) => ({ set: s, actions: by[s].sort((x, y) => humanName(x).localeCompare(humanName(y))) })).filter((g) => g.actions.length);
   });
-  const devOn = $derived(!!app.settings?.advanced.developer_mode);
+  // Settings > Look > "Show internal names" (ids, class names, paths, raw codes).
+  const internal = $derived(app.internalNames);
   const unknown = $derived(unknownCategories(controls.list?.actions ?? []));
 
   const CONTEXT_HINT: Record<Exclude<BarSetId, 'default'>, string> = { foot: 'on foot', flight: 'flying', combat: 'in combat (a gunner seat or a weapons mode)', ground: 'in a ground vehicle', mining: 'mining', salvage: 'salvaging' };
@@ -221,7 +222,7 @@
           <p class="text-muted-foreground text-[13px]">Pressed on the PC only, not offered here: {controls.pcOnly.map(humanName).join(', ')}.</p>
         {/if}
       {/if}
-      {#if devOn && unknown.length}
+      {#if internal && unknown.length}
         <p class="mono text-muted-foreground text-[12px]">Dev: categories not in the set table: {unknown.join(', ')} ({unknown.length})</p>
       {/if}
     </section>

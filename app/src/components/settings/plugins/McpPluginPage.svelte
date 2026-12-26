@@ -2,7 +2,7 @@
   /**
    * The local MCP server's own settings, under its switch: its address, token and how to connect
    * (McpPluginRow.svelte, at the anchor `mcp-server`), then the memory limit of its workers as a
-   * closed section (the same control as in Advanced, which shows it with Developer mode only).
+   * closed section (the same control as on Developer tools' page).
    */
   import MemoryLimitRow from '@/components/settings/MemoryLimitRow.svelte';
   import PluginSection from './PluginSection.svelte';

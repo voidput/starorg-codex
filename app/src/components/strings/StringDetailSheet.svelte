@@ -87,7 +87,8 @@
   const changed = $derived(detail !== null && value !== (detail.override_value ?? detail.row.result));
   const layerLabel: Record<Layer, string> = { stock: 'Stock', generated: 'Enhancement', patch: 'Patch', override: 'Your edit' };
   /** File and generator names of each layer: Developer mode only. */
-  const devOn = $derived(!!app.settings?.advanced.developer_mode);
+  // Settings > Look > "Show internal names" (ids, class names, paths, raw codes).
+  const internal = $derived(app.internalNames);
 
   async function save() {
     if (!detail || !target) return;
@@ -181,7 +182,7 @@
             <li class={cn('rounded-md border px-3 py-2', p.winner && 'border-primary/50 bg-primary/5')}>
               <div class="flex flex-wrap items-center gap-2">
                 <span class="font-semibold">{layerLabel[p.layer]}</span>
-                {#if devOn}<span class="mono text-muted-foreground text-[11.5px]">{p.by}</span>{/if}
+                {#if internal}<span class="mono text-muted-foreground text-[11.5px]">{p.by}</span>{/if}
                 {#if p.winner}<ToneBadge tone="info" icon={Crown} label="Shown in game" />{:else}<ToneBadge tone="muted" label="Overridden" />{/if}
               </div>
               <p class="mono mt-1 line-clamp-3 text-[12px] break-words">{p.text}</p>

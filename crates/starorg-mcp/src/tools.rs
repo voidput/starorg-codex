@@ -946,7 +946,7 @@ impl Args<'_> {
             .map(str::trim)
             .filter(|s| !s.is_empty())
     }
-    fn need(&self, k: &str) -> ToolResult<&str> {
+    pub(crate) fn need(&self, k: &str) -> ToolResult<&str> {
         self.str(k)
             .ok_or_else(|| ToolError(format!("missing argument {k}")))
     }
@@ -4300,6 +4300,19 @@ impl Tools {
         self.cached_ctx(Some(channel))?.json("game-weapons").ok()
     }
 
+    /// `game-starmap` of the channel's current build, cached data only (never an extraction;
+    /// `None` while it is not read): the places an open contract's words name.
+    pub fn cached_starmap(&self, channel: &str) -> Option<Arc<Value>> {
+        self.cached_ctx(Some(channel))?.json("game-starmap").ok()
+    }
+
+    /// Extract `game-starmap` for the channel's current build, as [`Self::warm_mining`] does its
+    /// datasets. The app's "Read game data" calls this.
+    pub fn warm_starmap(&self, channel: &str) -> ToolResult<()> {
+        Ctx::for_channel(&self.store, Some(channel))?.json("game-starmap")?;
+        Ok(())
+    }
+
     /// Extract what the Mining tab adds to the commodities, for the channel's current build:
     /// `game-mining` (rock physics), `game-weapons` (mining laser power) and `game-bodies`
     /// (each place's radius, gravity and air). Each runs in the extraction worker under the
@@ -4438,7 +4451,16 @@ impl Tools {
         if self.store.cfg.wiki_api.is_some() {
             defs.extend(wiki_definitions());
         }
+        if self.designs().is_some() {
+            defs.extend(crate::designs::definitions());
+        }
         defs
+    }
+
+    /// The app folders while the player lets an assistant draft cockpit designs (read now).
+    pub fn designs(&self) -> Option<&starorg_core::appdirs::AppDirs> {
+        let dirs = self.store.cfg.designs.as_ref()?;
+        crate::designs::allowed(dirs).then_some(dirs)
     }
 
     /// The Loot screen of a channel's build ([`crate::loot::LootScreen`]), built once per
@@ -4829,6 +4851,13 @@ impl Tools {
         }
         if name.starts_with("wiki_") {
             return wiki_tool(&self.store, name, &a);
+        }
+        if crate::designs::is_tool(name) {
+            // Turned off since the list was read: as if it never was.
+            return match self.designs() {
+                Some(dirs) => crate::designs::call(dirs, name, &a),
+                None => tool_err(format!("unknown tool {name}")),
+            };
         }
         let ctx = Ctx::new(&self.store, &a)?;
         match name {

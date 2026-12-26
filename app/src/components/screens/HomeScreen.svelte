@@ -19,7 +19,8 @@
 
   const ch = $derived(app.channel);
   const others = $derived(app.channels.filter((c) => c.channel !== ch?.channel));
-  const devOn = $derived(!!app.settings?.advanced.developer_mode);
+  // Settings > Look > "Show internal names" (ids, class names, paths, raw codes).
+  const internal = $derived(app.internalNames);
   let removing = $state(false);
 
   function onaction(a: BoxAction) {
@@ -75,7 +76,7 @@
         root={app.install.root}
         blocked={app.blocked}
         queued={app.queued}
-        {devOn}
+        {internal}
         {onaction}
         onpreview={() => app.apply(true)}
         onremove={() => (removing = true)}
@@ -85,7 +86,7 @@
         {#if others.length}
           <OtherChannels {others} busy={app.busy} onswitch={(n) => app.selectChannel(n)} onapply={applyTo} onsetup={setUp} />
         {/if}
-        <RecentActivity channel={ch.channel} channels={app.channels} rev={app.rev} {devOn} onaction={onlineaction} onall={() => app.go('activity')} />
+        <RecentActivity channel={ch.channel} channels={app.channels} rev={app.rev} {internal} onaction={onlineaction} onall={() => app.go('activity')} />
       </div>
     </div>
   {/if}

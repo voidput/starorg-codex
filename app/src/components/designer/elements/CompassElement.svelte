@@ -4,9 +4,11 @@
   import type { SignalDef } from '@/lib/designer/signals';
   import { isMissing, readingText, type Reading } from '@/lib/designer/values';
   import { polar } from '@/lib/overlay/graphic';
+  import { inUtc } from '@/lib/designer/zone';
   import MissingFace from './MissingFace.svelte';
 
   let { r, def, wrong = false }: { el: CompassEl; r: Reading; def: SignalDef | undefined; wrong?: boolean } = $props();
+  const utc = inUtc();
   const v = $derived(r.t === 'number' && !wrong ? r.v : null);
   const CARD = [
     { deg: 0, label: 'N' },
@@ -36,6 +38,6 @@
       </g>
       <path class="cp-mark-fill" d="M50 4 L46 12 L54 12 Z" />
     </svg>
-    <span class="cp-value cp-compass-value">{readingText(r, def)}</span>
+    <span class="cp-value cp-compass-value">{readingText(r, def, { utc })}</span>
   {/if}
 </div>

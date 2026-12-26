@@ -26,6 +26,7 @@ export function envelopeProblem(d: C.CockpitDoc): string | null {
   }
   if (!Array.isArray(d.layouts) || d.layouts.length > 16 || d.layouts.some((l) => !isObj(l))) return 'At most 16 layouts, each an object.';
   for (const [k, v] of Object.entries(d.overlays ?? {})) if (!/^panel-[1-8]$/.test(k) || !isObj(v)) return `Not a panel overlay slot: ${k.slice(0, 24)}`;
+  if (d.before !== undefined && !isObj(d.before)) return 'before is not an object.';
   return null;
 }
 
@@ -79,7 +80,7 @@ export function createCockpitMock(fail: Fail, seed: C.CockpitDoc | null = null, 
       if (req.base_rev !== rev) fail('stale', `The cockpit layouts changed in another window (now revision ${rev}, this edit started from ${req.base_rev}).`);
       const p = envelopeProblem(req.doc);
       if (p) fail('invalid', p);
-      const doc: C.CockpitDoc = { v: 1, rev: rev + 1, panels: structuredClone(req.doc.panels), looks: structuredClone(req.doc.looks), layouts: structuredClone(req.doc.layouts), overlays: structuredClone(req.doc.overlays ?? {}) };
+      const doc: C.CockpitDoc = { v: 1, rev: rev + 1, panels: structuredClone(req.doc.panels), looks: structuredClone(req.doc.looks), layouts: structuredClone(req.doc.layouts), overlays: structuredClone(req.doc.overlays ?? {}), ...(req.doc.before ? { before: structuredClone(req.doc.before) } : {}) };
       if (JSON.stringify(doc, null, 2).length > 1048576) fail('invalid', 'The cockpit layouts are over the 1 MiB cap.');
       stored = doc;
       return { doc: structuredClone(doc), state: 'ok' };

@@ -17,9 +17,15 @@
   import { kindLabel, parseSignature, scanMatchText, SIGNATURE_MAX } from '@/lib/mining';
   import { app } from '@/lib/stores/app.svelte';
   import { miningScan } from '@/lib/stores/miningScan.svelte';
+  import { miningTargets } from '@/lib/stores/miningTargets.svelte';
+  import { targetFor } from '@/lib/miningTargets';
+  import Crosshair from '@lucide/svelte/icons/crosshair';
   import { int } from '@/lib/format';
 
   /** Matches shown before "Show all". */
+  /** The ore targets a match can hold, named as the scan names them. */
+  const targets = $derived(miningTargets.of(app.targetKey));
+  const targetsIn = (holds: readonly string[]) => (targets.length ? holds.filter((h) => targetFor(targets, h) !== null) : []);
   const FIRST = 6;
 
   let typed = $state(miningScan.asked === null ? '' : String(miningScan.asked));
@@ -135,6 +141,7 @@
                 {#if t.off}<span class="text-warning">{t.off}</span>{/if}
               </div>
               {#if t.holds}<p class="text-[12.5px]"><span class="text-muted-foreground">Can hold</span> {t.holds}</p>{/if}
+              {#if targetsIn(m.holds).length}<p class="text-primary flex items-center gap-1 text-[12.5px]"><Crosshair class="size-3" aria-hidden="true" /> Target: {targetsIn(m.holds).join(', ')}</p>{/if}
             </li>
           {/each}
         </ul>

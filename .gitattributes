@@ -13,3 +13,5 @@ fixtures/pack-export/** -text
 fixtures/pack-sample/** -text
 # A profile the released 1.13.0 wrote, byte for byte (USER.cfg and global.ini are CRLF).
 app/src-tauri/tests/fixtures/update-1.13/** -text
+# The generated design guide and ready-made items are compared byte for byte (npm test).
+crates/starorg-mcp/src/designs/*.gen.json -text

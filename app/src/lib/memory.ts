@@ -39,7 +39,7 @@ export function machineText(s: Pick<MemoryStatus, 'total_bytes' | 'available_byt
 
 /** The one-line reminder on Dev screens and the MCP status. */
 export function reminderText(s: Pick<MemoryStatus, 'limit_gb'> | null): string {
-  return s ? `Can use several GB of RAM; capped at ${limitText(s.limit_gb)} (Settings > Advanced).` : 'Can use several GB of RAM.';
+  return s ? `Can use several GB of RAM; capped at ${limitText(s.limit_gb)} (Developer tools > Memory limit).` : 'Can use several GB of RAM.';
 }
 
 /** How many of the measured peaks fit under the limit. */

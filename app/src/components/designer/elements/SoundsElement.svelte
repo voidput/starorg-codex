@@ -26,6 +26,8 @@
   const grid = $derived(h > w ? { cols: 1, rows: 3 } : w >= 330 ? { cols: 3, rows: 1 } : gridFor(3, w, h - head * 1.4));
   const last = $derived(3 - grid.cols * (grid.rows - 1));
   const spanOf = (i: number) => (i < grid.cols * (grid.rows - 1) ? last : grid.cols);
+  /** One text size for all three. */
+  const LONGEST = SOUND_MODE_LABEL.critical;
   const ICON = { on: 'volume-2', critical: 'shield-alert', off: 'volume-x' } as const;
 </script>
 
@@ -38,11 +40,11 @@
         {#if pressable && !preview && host}
           <span class="cp-key" data-page data-look={face.look}>
             <button type="button" class="cp-ab ab-btn" aria-pressed={mode === m} aria-label="{SOUND_MODE_LABEL[m]}: {SOUND_MODE_SAYS[m]}" aria-disabled={host.busy || mode === null ? 'true' : undefined} onclick={() => mode !== m && host.set(m)}>
-              <KeyFace {face} {px} {wide} />
+              <KeyFace {face} like={LONGEST} {px} {wide} />
             </button>
           </span>
         {:else}
-          <KeyStill {face} {reason} {px} {wide} words={mode === m ? 'chosen' : ''} />
+          <KeyStill {face} {reason} like={LONGEST} {px} {wide} words={mode === m ? 'chosen' : ''} />
         {/if}
       </span>
     {/each}

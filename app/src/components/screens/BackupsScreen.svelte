@@ -73,7 +73,8 @@
   });
 
   const ch = $derived(app.channel);
-  const devOn = $derived(!!app.settings?.advanced.developer_mode);
+  // Settings > Look > "Show internal names" (ids, class names, paths, raw codes).
+  const internal = $derived(app.internalNames);
   const mismatch = (b: BackupView) => !!ch && !sameBuild(b.build, ch.build);
   const originLabel = (b: BackupView) => (b.origin === 'ours' ? 'Our file' : b.origin === 'foreign' ? `${b.foreign_tool ?? 'Another tool'}'s file` : 'No file (stock text)');
 
@@ -128,7 +129,7 @@
     if (!app.target) return;
     try {
       const b = await api.backupNow(app.target);
-      toast('success', 'Backed up', devOn ? `${originLabel(b)} saved as ${b.id}.` : `${originLabel(b)} saved. It shows at the top of the timeline.`);
+      toast('success', 'Backed up', internal ? `${originLabel(b)} saved as ${b.id}.` : `${originLabel(b)} saved. It shows at the top of the timeline.`);
       filter = filter === 'applies' ? 'all' : filter;
       tick++;
     } catch (e) {
@@ -148,7 +149,7 @@
     if (!app.target) return;
     try {
       list = await api.deleteBackup({ target: app.target, backup: b.id });
-      toast('success', 'Backup deleted', devOn ? b.id : `${BACKUP_REASON[b.reason]}, ${fmtDateTime(b.created)}`);
+      toast('success', 'Backup deleted', internal ? b.id : `${BACKUP_REASON[b.reason]}, ${fmtDateTime(b.created)}`);
       // The row is gone: keep focus on the page instead of the document body.
       heading?.focus();
     } catch (e) {
@@ -219,7 +220,7 @@
                     time={timeOf(e.time)}
                     open={!!openKeys[e.key]}
                     last={e.key === lastKey}
-                    {devOn}
+                    {internal}
                     {blocked}
                     highlight={undoHover && !!e.backup && e.backup.id === o.undo_last_apply}
                     foreignBackup={o.restore_foreign?.backup ?? null}
@@ -247,7 +248,7 @@
         </section>
       </div>
 
-      <BackupsAside {list} channels={app.channels} current={ch.channel} {devOn} oncopy={copyFolder} />
+      <BackupsAside {list} channels={app.channels} current={ch.channel} {internal} oncopy={copyFolder} />
     </div>
   </div>
 
@@ -262,7 +263,7 @@
     disabledReason={running}
     onconfirm={doUndo}
   >
-    <p>{#if devOn}Backup <span class="mono">{o.undo_last_apply}</span>. {/if}Settings that changed since stay changed; the channel shows “Re-apply needed”.</p>
+    <p>{#if internal}Backup <span class="mono">{o.undo_last_apply}</span>. {/if}Settings that changed since stay changed; the channel shows “Re-apply needed”.</p>
   </ActionDialog>
 
   {#if o.restore_foreign}

@@ -21,7 +21,7 @@
     channel,
     channels,
     rev,
-    devOn = false,
+    internal = false,
     onaction,
     onall,
   }: {
@@ -29,7 +29,7 @@
     channels: ChannelSummary[];
     /** Reload when this changes (app.rev: after every apply, remove, refresh). */
     rev: number;
-    devOn?: boolean;
+    internal?: boolean;
     onaction: (a: NonNullable<ActivityLine['action']>, channel: string | null) => void;
     onall: () => void;
   } = $props();
@@ -96,7 +96,7 @@
     <ul class="divide-y border-t" aria-label="Newest first">
       {#each lines as l (l.id)}
         {@const Icon = ICON[l.tone]}
-        {@const more = !!(l.detail || l.action || (devOn && l.raw))}
+        {@const more = !!(l.detail || l.action || (internal && l.raw))}
         {@const isOpen = open === l.id}
         <li>
           {#snippet row()}
@@ -121,7 +121,7 @@
             {#if isOpen}
               <div id={`act-${l.id}`} class="px-4 pb-3 pl-[2.625rem] text-[12px]">
                 {#if l.detail}<p>{l.detail}</p>{/if}
-                {#if devOn && l.raw}<p class="mono text-muted-foreground mt-1 text-[11px] break-all">{l.raw}</p>{/if}
+                {#if internal && l.raw}<p class="mono text-muted-foreground mt-1 text-[11px] break-all">{l.raw}</p>{/if}
                 {#if l.action}
                   {@const a = l.action}
                   <Button variant="outline" size="sm" class="mt-2" onclick={() => onaction(a, l.channel)}>{a.label}</Button>

@@ -1,8 +1,8 @@
 ---
 title: "Mission reputation: per-faction title tag and affinity"
 tags: [docs, plans, specs]
-status: active
-updated: 2026-12-20
+status: done
+updated: 2026-12-25
 ---
 
 # Mission reputation: per-faction title tag and affinity

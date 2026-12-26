@@ -28,8 +28,12 @@
   import { cn } from '@/lib/utils';
   import { fetchGlb, FetchCancelled, LOD_NAMES, lodLabel, mbText, sizeText, sliderSteps, stepIndex, stepNote, stepState, trianglesShort, trianglesText, webglAvailable, webglProblem, type FetchProgress } from '@/lib/modelview';
   import { ModelScene, parseGlb, type ModelStats } from '@/lib/modelscene';
+  import { DEVTOOLS_PLUGIN, MODEL_EXPORTS } from '@/lib/plugins';
+  import { plugins } from '@/lib/stores/plugins.svelte';
 
   let { target, guid, name }: { target: ChannelRef; guid: string; name: string } = $props();
+  /** "Export .glb" saves a file: only while Developer tools' Model exports option is on. Viewing needs none. */
+  const modelExports = $derived(plugins.option(DEVTOOLS_PLUGIN, MODEL_EXPORTS));
 
   type Phase = 'idle' | 'exporting' | 'loading' | 'building' | 'ready';
   let info = $state<AssetModelInfo | null>(null);
@@ -338,7 +342,7 @@
       <div class="absolute top-2 right-2 flex flex-wrap justify-end gap-1">
         <Button variant={wire ? 'default' : 'outline'} size="xs" role="switch" aria-checked={wire} aria-label="Wireframe" title="Wireframe" onclick={() => (wire = !wire)}><Grid3x3 aria-hidden="true" /><span class="max-[1100px]:sr-only">Wireframe</span></Button>
         <Button variant="outline" size="xs" aria-label="Reset view" title="Reset view" onclick={() => scene?.resetView()}><RotateCcw aria-hidden="true" /><span class="max-[1100px]:sr-only">Reset</span></Button>
-        <Button variant="outline" size="xs" disabled={exporting} title="Save this LOD's GLB (copied from the cache)" onclick={() => void exportGlb()}><Download aria-hidden="true" /> Export .glb</Button>
+        {#if modelExports}<Button variant="outline" size="xs" disabled={exporting} title="Save this LOD's GLB (copied from the cache)" onclick={() => void exportGlb()}><Download aria-hidden="true" /> Export .glb</Button>{/if}
       </div>
     {/if}
     <div bind:clientHeight={readoutH} class="from-card/95 via-card/70 pointer-events-none absolute inset-x-0 bottom-0 grid gap-0.5 bg-gradient-to-t to-transparent px-3 pt-4 pb-1.5 text-[11.5px]">

@@ -316,7 +316,14 @@ pub fn mission_lines(now_ms: i64) -> Vec<String> {
         ),
         (200, marker(C, "Mock_Salvage_Easy_0")),
         (200, comms(C, "Salvage", "Salvage")),
-        (190, toast("New Objective: Reach the wreck", C, "mock_o3")),
+        (
+            190,
+            toast(
+                "New Objective: Reach the wreck near Mock Harbor",
+                C,
+                "mock_o3",
+            ),
+        ),
         (190, upsert(C, "mock_o3", "INPROGRESS")),
         (120, inventory("Failed")),
     ]);

@@ -554,7 +554,7 @@ pub trait DevBackend {
 pub fn disabled() -> AppError {
     AppError::new(
         ErrorCode::DevDisabled,
-        "Developer mode is off (Settings > Advanced).",
+        "Developer tools is off (Settings > Add-ons > Plugins > Developer tools).",
     )
 }
 

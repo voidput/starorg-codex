@@ -1,8 +1,8 @@
 ---
 title: "Model export: 3D print processing (experimental)"
 tags: [docs, plans, specs]
-status: active
-updated: 2026-11-17
+status: done
+updated: 2026-12-25
 ---
 
 # Model export: 3D print processing (experimental)

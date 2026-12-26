@@ -855,6 +855,21 @@ export interface MissionCounts {
   inventory_failed: number;
 }
 
+/** A star map place an open contract names (missions/places.rs). */
+export interface ContractPlace {
+  name: string;
+  /** Its star map record (`Stanton1_Lorville`): the Lab map's id. */
+  record: string;
+  system: string;
+}
+/** Where an open contract is, as far as its words or game data say. */
+export interface ContractMap {
+  /** At most three, in text order. */
+  places: ContractPlace[];
+  /** Only without a place: the one system game data gives the contract. */
+  system: string | null;
+}
+
 /** An open contract. `key` is a short code made from the mission, never the game's id. */
 export interface ActiveMission {
   key: string;
@@ -879,6 +894,8 @@ export interface ActiveMission {
   details?: ContractDetails;
   /** Absent when it awards no blueprint or game data is not read. */
   rewards?: ContractRewards;
+  /** Absent when neither place nor system is sure, and always on a paired device (places stay on the PC). */
+  map?: ContractMap;
 }
 
 /** A finished contract. */

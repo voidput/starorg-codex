@@ -15,7 +15,8 @@
   import DetailsToggle from '@/components/settings/DetailsToggle.svelte';
   import DetailsPanel from '@/components/settings/DetailsPanel.svelte';
 
-  const dev = $derived(app.settings?.advanced.developer_mode ?? false);
+  /** Settings > Look > "Show internal names": the script paths, the command and PATH. */
+  const internal = $derived(app.internalNames);
   let how = $state(false);
 
   let hs = $state<HooksStatus | null>(null);
@@ -64,7 +65,7 @@
     {#if !hs}
       <Skeleton class="h-16 w-full" />
     {:else if !hs.supported}
-      <p class="text-muted-foreground">Launch hooks are for the LUG Helper on Linux. On Windows, apply from Home after a game update{#if dev}, or schedule <span class="mono">starorg-codex apply --all --if-stale</span>{/if}.</p>
+      <p class="text-muted-foreground">Launch hooks are for the LUG Helper on Linux. On Windows, apply from Home after a game update{#if internal}, or schedule <span class="mono">starorg-codex apply --all --if-stale</span>{/if}.</p>
     {:else}
       <ul class="grid grid-cols-[max-content_max-content_minmax(0,1fr)] items-center gap-x-3 gap-y-1.5 rounded-md border px-3 py-2">
         {#each hs.scripts as s (s.kind)}
@@ -72,7 +73,7 @@
           <li class="col-span-full grid grid-cols-subgrid items-center">
             <span class="font-medium">{s.kind === 'prelaunch' ? 'Before launch' : 'After exit'}</span>
             <span class="justify-self-start"><ToneBadge tone={v.tone} label={v.label} hint={v.hint} /></span>
-            {#if dev}
+            {#if internal}
               <span class="mono text-muted-foreground min-w-0 truncate text-[12px] [direction:rtl] text-left" title={s.path ?? ''}><bdi>{s.path ?? 'will be created next to the LUG Helper launch script'}{s.is_link ? ' (link)' : ''}</bdi></span>
             {:else}
               <span class="text-muted-foreground min-w-0 text-xs">{v.hint}</span>
@@ -80,7 +81,7 @@
           </li>
         {/each}
       </ul>
-      {#if !hs.cli_on_path && dev}<p class="text-warning text-[12px]">The starorg-codex command is not on PATH; the hooks call it by full path.</p>{/if}
+      {#if !hs.cli_on_path && internal}<p class="text-warning text-[12px]">The starorg-codex command is not on PATH; the hooks call it by full path.</p>{/if}
       <div class="flex flex-wrap items-center gap-2">
         {#if needsUpdate}
           <Button variant={installed ? 'outline' : 'default'} size="sm" disabled={busy} onclick={() => run(() => api.hooksInstall(), installed ? 'Launch hooks updated' : 'Launch hooks installed')}><Plug aria-hidden="true" /> {installed ? 'Update hooks' : 'Install hooks'}</Button>

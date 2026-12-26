@@ -1,7 +1,7 @@
 <script lang="ts">
   /**
    * Refinery orders (Mining tab): the player's own refinery work orders with a live countdown,
-   * kept in localStorage (lib/refinery.ts). The list and the Game.log watcher live in the
+   * kept in a file of the app (lib/refinery.ts). The list and the Game.log watcher live in the
    * app-level store (stores/refinery.svelte.ts): while Live telemetry runs with "Read Game.log
    * events" on, a refinery notice marks that station's soonest unfinished orders READY whichever
    * screen is open. This card only shows and edits the list; no game file is touched.
@@ -162,7 +162,7 @@
           <Button type="submit" size="default"><Check aria-hidden="true" /> Save</Button>
           <Button type="button" variant="ghost" onclick={reset}>Cancel</Button>
         {:else}
-          <Button type="submit" disabled={full}><Plus aria-hidden="true" /> Add</Button>
+          <Button type="submit" disabled={full || !refinery.loaded}><Plus aria-hidden="true" /> Add</Button>
         {/if}
       </div>
       <datalist id="refinery-stations">
@@ -170,9 +170,12 @@
       </datalist>
     </form>
     {#if problem}<p class="text-destructive text-[12px]" role="alert">{problem}</p>{/if}
+    {#if refinery.problem}<p class="text-destructive text-[12px]" role="alert">{refinery.problem}</p>{/if}
     {#if editing}<p class="text-muted-foreground text-[11.5px]">Leave the time as it is to keep the countdown; change it to restart from now (a READY order runs again).</p>{/if}
 
-    {#if !shown.length}
+    {#if !refinery.loaded}
+      <p class="text-muted-foreground py-2 text-[12px]">Reading your orders…</p>
+    {:else if !shown.length}
       <p class="text-muted-foreground flex items-center gap-2 py-2 text-[12px]"><Timer class="size-3.5" aria-hidden="true" /> No orders yet. Add one with the time left the refinery shows.</p>
     {:else}
       <ul class="divide-y rounded-md border" aria-label="Refinery orders">

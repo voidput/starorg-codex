@@ -660,7 +660,7 @@ pub fn check_root(root: &Path, protected: &[PathBuf]) -> Result<(), String> {
     }
     if let Some(p) = inside_protected(root, protected) {
         return Err(format!(
-            "the asset cache folder {} is inside {}; it never goes into the game folder. Pick another folder (Settings > Advanced) or reset it",
+            "the asset cache folder {} is inside {}; it never goes into the game folder. Pick another folder (Developer tools > Asset cache) or reset it",
             root.display(),
             p.display()
         ));

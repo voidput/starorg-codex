@@ -911,6 +911,35 @@ pub struct UexTokenRequest {
     pub token: Option<String>,
 }
 
+/// Dumper's Repo upload (`dumpers_status`). Never the API key itself.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DumpersStatus {
+    pub key_set: bool,
+    pub store: Option<TokenStoreKind>,
+    /// RFC 3339, the last run that went through.
+    pub last_sync: Option<String>,
+    /// Why the last run stopped.
+    pub last_error: Option<String>,
+}
+
+/// Save (`key`) or remove (`null` or empty) the Dumper's Repo API key.
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DumpersKeyRequest {
+    pub key: Option<String>,
+}
+
+/// One "Sync now".
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DumpersSyncReport {
+    pub added: u32,
+    pub already: u32,
+    /// Names several blueprints share: to be marked on the site by hand.
+    pub ambiguous: Vec<String>,
+    /// Names the site does not know.
+    pub unknown: Vec<String>,
+    pub status: DumpersStatus,
+}
+
 // The Wikelo screen (`wikelo_list`, `wikelo_detail`): every trade Wikelo offers and, for one,
 // what to bring down to raw materials, from the channel's cached data
 // (`starorg_mcp::wikelo`).
@@ -1813,6 +1842,11 @@ pub struct Appearance {
     /// Missing in older saved settings = default.
     #[serde(default)]
     pub maker_accent: MakerAccent,
+    /// Settings -> Look -> "Show internal names": ids, class names, file paths and raw codes
+    /// beside the readable names. Display only. Missing in settings saved before 2.1: Developer
+    /// mode's value (the real backend fills it when it reads app.json).
+    #[serde(default)]
+    pub show_internal_names: bool,
 }
 
 /// The steps of Settings -> Appearance -> Interface size, in percent.
@@ -1844,6 +1878,12 @@ pub struct NetworkSettings {
     /// shop line reads from api.uexcorp.space. Missing in older saved settings = off.
     #[serde(default)]
     pub uex: bool,
+    /// "Upload blueprints to Dumper's Repo". Missing in older saved settings = off.
+    #[serde(default)]
+    pub dumpers: bool,
+    /// Its "Send new blueprints automatically".
+    #[serde(default)]
+    pub dumpers_auto: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -3038,6 +3078,10 @@ pub enum LabTarget {
     Ship { page: LabShipPage, record: String },
     /// A key of `MineralDetail.ores`, on the map's mining tab.
     Ore { ore: String },
+    /// A place on the star map: a `ContractPlace`'s system and record.
+    Place { system: String, record: String },
+    /// A star system on the map (`Stanton`).
+    System { system: String },
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -3062,6 +3106,8 @@ impl LabRequest {
                 lab::ship(&self.channel, page, record)
             }
             LabTarget::Ore { ore } => lab::ore(&self.channel, ore),
+            LabTarget::Place { system, record } => lab::place(&self.channel, system, Some(record)),
+            LabTarget::System { system } => lab::place(&self.channel, system, None),
         }
     }
 
@@ -3128,6 +3174,10 @@ pub struct McpStatus {
     /// The same for the Claude chat app (Claude Desktop), which walks the person through it.
     #[serde(default)]
     pub chat_prompt: String,
+    /// "Let an assistant draft cockpit designs": saved (`config.toml` `[mcp]`), off by default,
+    /// for this server and the CLI's (docs/plans/specs/mcp-cockpit-designs.md).
+    #[serde(default)]
+    pub design_drafts: bool,
     /// Newest first, at most 100. Only requests with the right token.
     pub requests: Vec<McpRequest>,
     /// Requests refused since the start for a missing or wrong token, a foreign origin or a

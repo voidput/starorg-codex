@@ -12,6 +12,7 @@
 //! - [`sources`]: the app explorer's Sources card (loot containers, where an ore is mined);
 //! - [`shops`]: the shop browser (what each UEX terminal sells, by category);
 //! - [`commodities`]: the commodity browser (every tradable resource, one in full on request);
+//! - [`designs`]: cockpit designs for an assistant to read, and its drafts (behind a switch);
 //! - [`hints`]: the same rows as obtain hints for `global.ini` descriptions;
 //! - [`carried`]: NPCs that carry an item (worn, body loot, named), grouped by who they are;
 //! - [`loot`]: the Loot screen (every loot area with what drops there, every item with where);
@@ -20,12 +21,14 @@
 //!   loopback server) transports;
 //! - [`rss`]: resident memory of this process.
 //!
-//! Read-only throughout: no tool writes game files or app settings, and nothing here opens
-//! a network connection (the HTTP transport only listens on 127.0.0.1).
+//! No tool writes game files, app settings or the player's designs. The only thing a tool writes
+//! is a draft of a cockpit design in a folder of its own, and only while the player's switch for
+//! it is on ([`designs::drafts`]). Nothing here opens a network connection (the HTTP transport only listens on 127.0.0.1).
 
 pub mod arguments;
 pub mod carried;
 pub mod commodities;
+pub mod designs;
 pub mod extract;
 pub mod hints;
 pub mod identity;
@@ -110,6 +113,7 @@ pub fn config_for(
         published: None,
         uex_api: None,
         wiki_api: None,
+        designs: Some(dirs.clone()),
     }
 }
 

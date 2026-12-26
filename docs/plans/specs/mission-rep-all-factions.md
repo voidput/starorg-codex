@@ -1,8 +1,8 @@
 ---
 title: "Mission reputation: every faction a contract changes"
 tags: [docs, plans, specs]
-status: active
-updated: 2026-12-20
+status: done
+updated: 2026-12-25
 ---
 
 # Mission reputation: every faction a contract changes

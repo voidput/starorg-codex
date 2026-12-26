@@ -102,7 +102,7 @@ test('low memory asks, over the limit or too large loads nothing', () => {
 test('problem texts: no record and no entity read as no model; others pass through', () => {
   assert.match(shipModelProblem('not-found', 'no record "MOCK_Gladius"'), /No model for this ship/);
   assert.match(shipModelProblem('invalid', 'X is not an entity (EntityClassDefinition); only entities have models'), /No model for this ship/);
-  assert.match(shipModelProblem('dev-disabled', 'Developer mode is off'), /Developer mode/);
+  assert.match(shipModelProblem('dev-disabled', 'Developer tools is off'), /Developer tools/);
   assert.equal(shipModelProblem('internal', 'boom'), 'boom');
   assert.equal(shipModelProblem(null, 'boom'), 'boom');
 });

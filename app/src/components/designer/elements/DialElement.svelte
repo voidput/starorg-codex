@@ -12,9 +12,11 @@
   import { readoutFit, textWidth, wordPx } from '@/lib/designer/fit';
   import { TONE_WORD, isMissing, readSignal, readingText, unitOf, type Reading } from '@/lib/designer/values';
   import { signalWords } from '@/lib/designer/catalog';
+  import { inUtc } from '@/lib/designer/zone';
   import MissingFace from './MissingFace.svelte';
 
   let { el, r, def, tone, wrong = false, values, now, labelPx = 14, valuePx = 18, wide = 1 }: { el: DialEl; r: Reading; def: SignalDef | undefined; tone: Tone | null; wrong?: boolean; values: TelemetrySignals | null; now: number; labelPx?: number; valuePx?: number; wide?: number } = $props();
+  const utc = inUtc();
   let w = $state(0);
   let h = $state(0);
   const uid = $props.id();
@@ -29,7 +31,7 @@
   const peak = $derived(peakR?.t === 'number' ? peakR.v : null);
   const format = $derived(el.format ?? (el.unit && def?.kind.t === 'number' && def.kind.unit === 'm' ? 'int' : undefined));
   const unit = $derived(el.unit ?? unitOf(def, format));
-  const text = $derived(v === null ? '' : readingText(r, def, { format, now }));
+  const text = $derived(v === null ? '' : readingText(r, def, { format, now, utc }));
   const name = $derived(el.label ?? signalWords(el.signal));
   const word = $derived(tone && tone !== 'dim' ? TONE_WORD[tone] : '');
 
@@ -73,7 +75,7 @@
 </script>
 
 <div class="cp-dial" data-tone={tone ?? undefined} bind:clientWidth={w} bind:clientHeight={h}>
-  <span class="cp-sr">{name}: {v === null ? '' : `${text} ${unit}`}{word ? `, ${word}` : ''}{peak !== null ? `, peak ${readingText(peakR!, def, { format, now })}` : ''}, scale {short(lo)} to {short(hi)}</span>
+  <span class="cp-sr">{name}: {v === null ? '' : `${text} ${unit}`}{word ? `, ${word}` : ''}{peak !== null ? `, peak ${readingText(peakR!, def, { format, now, utc })}` : ''}, scale {short(lo)} to {short(hi)}</span>
   {#if small || !w}
     <span class="cp-dial-plain">
       {#if plain.label}<span class="cp-label" aria-hidden="true" style:font-size="{plain.labelPx}px">{name}</span>{/if}

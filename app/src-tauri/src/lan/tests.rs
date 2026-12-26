@@ -909,6 +909,20 @@ fn givers_are_emptied_at_any_depth_and_the_tracked_contract_never_leaves_the_fra
     );
 }
 
+#[test]
+fn a_contracts_place_stays_on_the_pc() {
+    let v = project::missions(json!({
+        "active": [{"title": "Haul", "giver": OTHER_HANDLE,
+            "map": {"places": [{"name": "Mock Harbor", "record": "Mock1_Harbor", "system": "Stanton"}], "system": null}}],
+        "recent": [],
+    }));
+    assert_eq!(
+        v,
+        json!({"active": [{"title": "Haul", "giver": null}], "recent": []})
+    );
+    assert_eq!(project::missions(Value::Null), Value::Null, "no view");
+}
+
 /// Sends a request with extra header lines (each ending in `\r\n`).
 fn raw_with(port: u16, method: &str, path: &str, extra: &str) -> Answer {
     let mut c = connect(port);

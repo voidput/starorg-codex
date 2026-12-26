@@ -4,15 +4,17 @@
  */
 import { ACK_LABEL, ackKey, foreignOf, type ForeignChannel } from '../../lib/foreign.ts';
 export { ackKey };
+import type { Extras } from './extras.ts';
 import type { SetupPlan, ChannelSummary, InstallSummary, Preset, Settings, SetupRequest, TagPlacement, Theme } from '@/lib/contract/types';
 
-export type StepId = 'install' | 'channels' | 'enhancements' | 'prefs' | 'review' | 'apply';
+export type StepId = 'install' | 'channels' | 'enhancements' | 'prefs' | 'plugins' | 'review' | 'apply';
 
 export const STEPS: { id: StepId; title: string; short: string }[] = [
   { id: 'install', title: 'Find your game', short: 'Game' },
   { id: 'channels', title: 'Choose channels', short: 'Channels' },
   { id: 'enhancements', title: 'Pick enhancements', short: 'Enhancements' },
   { id: 'prefs', title: 'Preferences', short: 'Preferences' },
+  { id: 'plugins', title: 'Choose plugins', short: 'Plugins' },
   { id: 'review', title: 'Review', short: 'Review' },
   { id: 'apply', title: 'Apply', short: 'Apply' },
 ];
@@ -35,6 +37,8 @@ export interface Draft {
   component_tag_placement: TagPlacement;
   /** App settings asked in setup; null until seeded from the saved Settings (or the defaults). */
   prefs: Prefs | null;
+  /** Plugins step: ticks by row id (extras.ts); a row with none keeps its current state. */
+  extras: Extras;
   /** Furthest step reached, for the rail and resume. */
   reached: number;
   /** `ackKey` of the other tools' files the user agreed to back up and replace (Review). Never
@@ -45,9 +49,11 @@ export interface Draft {
 const KEY = 'starorg:setup-draft';
 /** Index the removed "Game data source" step had (after Channels). */
 const LEGACY_SOURCE_STEP = 2;
+/** Index of the Plugins step (added 2026-12-25, after Preferences). */
+const PLUGINS_STEP = 4;
 
 export function emptyDraft(): Draft {
-  return { install: null, channels: {}, preset: 'recommended', fix_known_bugs: true, component_tag_placement: 'suffix', prefs: null, reached: 0, replace_ack: null };
+  return { install: null, channels: {}, preset: 'recommended', fix_known_bugs: true, component_tag_placement: 'suffix', prefs: null, extras: {}, reached: 0, replace_ack: null };
 }
 
 export function loadDraft(): Draft | null {
@@ -55,6 +61,9 @@ export function loadDraft(): Draft | null {
     const s = localStorage.getItem(KEY);
     if (!s) return null;
     const saved = JSON.parse(s) as Partial<Draft> & { data_source?: unknown };
+    // A draft saved before the Plugins step was added has no `extras`: Review and Apply moved
+    // down by one.
+    if (!('extras' in saved) && typeof saved.reached === 'number' && saved.reached >= PLUGINS_STEP) saved.reached += 1;
     // A draft saved before the "Game data source" step was removed (2026-11-17; game data is
     // always read on this computer): the steps after it moved up by one.
     if ('data_source' in saved) {

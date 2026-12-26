@@ -4,6 +4,8 @@
    * loads until "Sounds" is opened or "Export model…" is used; the first sounds request reads
    * the DataCore and the Wwise index in the asset worker (a few seconds), later ones are quick.
    * Exports go through native dialogs; the personal-use note sits next to every export button.
+   * The export buttons show only while their option of Developer tools is on (Settings > Add-ons
+   * > Plugins > Developer tools > Options); playing sounds does not need one.
    */
   import Volume2 from '@lucide/svelte/icons/volume-2';
   import Play from '@lucide/svelte/icons/play';
@@ -26,12 +28,16 @@
   import { toContractError, type ContractError } from '@/lib/contract/client';
   import type { ChannelRef } from '@/lib/contract/types';
   import { app } from '@/lib/stores/app.svelte';
+  import { DEVTOOLS_PLUGIN, MODEL_EXPORTS, SOUND_EXPORTS } from '@/lib/plugins';
+  import { plugins } from '@/lib/stores/plugins.svelte';
   import { player } from '@/lib/stores/assets.svelte';
   import { toast } from '@/lib/stores/toast.svelte';
   import { fits, gbText, limitText } from '@/lib/memory';
   import { loadMemory, memory } from '@/lib/stores/memory.svelte';
 
   let { target, guid, name, type }: { target: ChannelRef; guid: string; name: string; type: string } = $props();
+  const modelExports = $derived(plugins.option(DEVTOOLS_PLUGIN, MODEL_EXPORTS));
+  const soundExports = $derived(plugins.option(DEVTOOLS_PLUGIN, SOUND_EXPORTS));
 
   let openSounds = $state(false);
   $effect(() => {
@@ -175,7 +181,7 @@
     <Button variant="outline" size="xs" aria-expanded={openSounds} aria-controls="rec-sounds" onclick={toggleSounds}>
       <Volume2 aria-hidden="true" /> Sounds <ChevronDown aria-hidden="true" class={openSounds ? 'rotate-180' : ''} />
     </Button>
-    {#if hasModel(type)}
+    {#if hasModel(type) && modelExports}
       <Button variant="outline" size="xs" disabled={exporting} onclick={() => (modelOpen = true)}><Box aria-hidden="true" /> Export model…</Button>
     {/if}
     {#if exporting}<JobProgress job={app.job} compact />{/if}
@@ -191,11 +197,13 @@
       {:else if sounds}
         <div class="flex flex-wrap items-center gap-2">
           <span class="text-muted-foreground">{sounds.triggers.length} triggers · {sounds.playable} of {sounds.sounds} sounds playable{sounds.loadout ? ` · includes ${sounds.loadout} loadout items` : ''}</span>
-          <span class="flex-1"></span>
-          <Button variant="outline" size="xs" disabled={exporting || sounds.playable === 0} title="Vorbis as .ogg, PCM and IMA ADPCM as .wav, Opus as .opus; other codecs stay .wem" onclick={() => void exportSounds(false)}><Download aria-hidden="true" /> Export sounds…</Button>
-          <Button variant="ghost" size="xs" disabled={exporting || sounds.playable === 0} onclick={() => void exportSounds(true)}>+ .wem</Button>
+          {#if soundExports}
+            <span class="flex-1"></span>
+            <Button variant="outline" size="xs" disabled={exporting || sounds.playable === 0} title="Vorbis as .ogg, PCM and IMA ADPCM as .wav, Opus as .opus; other codecs stay .wem" onclick={() => void exportSounds(false)}><Download aria-hidden="true" /> Export sounds…</Button>
+            <Button variant="ghost" size="xs" disabled={exporting || sounds.playable === 0} onclick={() => void exportSounds(true)}>+ .wem</Button>
+          {/if}
         </div>
-        <p class="text-muted-foreground text-[11px]">{PERSONAL_USE}</p>
+        {#if soundExports}<p class="text-muted-foreground text-[11px]">{PERSONAL_USE}</p>{/if}
         <ul class="grid gap-1" aria-label="Audio triggers">
           {#each sounds.triggers as t (t.name)}
             <li class="grid min-w-0 gap-0.5 border-t pt-1 first:border-t-0 first:pt-0">
@@ -282,7 +290,7 @@
         {@const need = memory.status.estimates.find((e) => e.id === (preset === 'full' ? 'model-full' : 'model-print'))}
         {@const over = !!need && !fits(need.bytes, memory.status.limit_gb, memory.status.stop_percent)}
         <p class={over ? 'text-destructive' : 'text-muted-foreground'} data-memory-reminder>
-          Memory limit {limitText(memory.status.limit_gb)}{need ? (over ? `: this preset needs about ${gbText(need.bytes)}, so it will be refused. Raise the limit under Settings > Advanced.` : `: this preset needs about ${gbText(need.bytes)}${preset === 'full' ? ' (capital ships about 11 GB)' : ''}.`) : '.'}
+          Memory limit {limitText(memory.status.limit_gb)}{need ? (over ? `: this preset needs about ${gbText(need.bytes)}, so it will be refused. Raise the limit under Developer tools > Memory limit.` : `: this preset needs about ${gbText(need.bytes)}${preset === 'full' ? ' (capital ships about 11 GB)' : ''}.`) : '.'}
         </p>
       {/if}
       <p class="text-muted-foreground" data-model-where>You pick where the GLB goes{meshNames ? `; the ${meshNames} ${meshNames.includes('/') ? 'are' : 'is'} written next to it` : ''}.</p>

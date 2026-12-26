@@ -100,6 +100,18 @@
           <p>On by default on Linux: the Linux web view draws blur slowly on some graphics cards.</p>
         {/snippet}
       </SwitchRow>
+      <SwitchRow
+        id="show-internal-names"
+        label="Show internal names"
+        hint="Ids, class names, file paths and raw codes beside the readable names."
+        checked={s.appearance.show_internal_names}
+        onchange={(v) => patchSettings((x) => (x.appearance.show_internal_names = v))}
+      >
+        {#snippet details()}
+          <p>For bug reports and for looking things up in the game files: a backup's id, a patch's id, an item's class name, a commodity's ore, the folder the app reads, the raw text of a log line. Nothing else changes.</p>
+          <p>The Developer tools plugin has its own Show IDs button on its screens.</p>
+        {/snippet}
+      </SwitchRow>
     </Card.Content>
   </Card.Root>
   <WindowCard />

@@ -95,6 +95,8 @@ class TelemetryState {
   /** The feature is on: the sidebar shows the screen. */
   enabled = $derived(!!this.status?.settings.enabled);
   streaming = $derived(this.status?.streaming ?? null);
+  /** The channel whose star map the open contracts' places are from: the streamed one, in a replay the one picked. */
+  mapChannel = $derived(this.streaming?.channel ?? this.picked?.split('/').pop() ?? null);
 
   /** This window does not play or toast alerts (the telemetry display; the main window does). */
   quietAlerts = false;

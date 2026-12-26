@@ -52,7 +52,8 @@
     emptyAction?: Snippet;
   } = $props();
   /** Patch ids are developer detail: shown only with Developer mode on. */
-  const devOn = $derived(!!app.settings?.advanced.developer_mode);
+  // Settings > Look > "Show internal names" (ids, class names, paths, raw codes).
+  const internal = $derived(app.internalNames);
 
   function view(p: PatchView) {
     if (offByDefault(p)) return { label: 'Off by default', tone: 'muted' as const, hint: 'The repository lists it as one to switch on yourself.', skipped: false };
@@ -90,7 +91,7 @@
                 {#if p.replaces_builtin}<ToneBadge tone="info" label="Replaces built-in" hint="A newer copy from the official repository, used in place of the built-in patch with the same id." />{/if}
               </div>
               <div class="text-muted-foreground text-[12px]">{p.description}</div>
-              {#if devOn}<div class="mono text-muted-foreground text-[11px] break-all">{p.id}</div>{/if}
+              {#if internal}<div class="mono text-muted-foreground text-[11px] break-all">{p.id}</div>{/if}
               {#if p.options?.length}
                 <fieldset class="mt-1.5 grid gap-1" aria-label={`Options of ${p.title}`}>
                   <legend class="sr-only">Options of {p.title}</legend>

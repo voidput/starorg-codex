@@ -28,7 +28,7 @@
  * Pure apart from the code's (de)compression streams; node tests (tests/designershare.test.ts).
  */
 import { BUILTIN_PANELS } from './builtins/index.ts';
-import { DESIGN_KIND, designLookRefs, designPanelRefs, parseDesign, type Design } from './designs.ts';
+import { DESIGN_KIND, designLookRefs, designPanelRefs, parseDesign, type Design, type DesignIssue } from './designs.ts';
 import { copyName, freshId } from './editor.ts';
 import { BUILTIN_LOOKS, LOOK_FORMAT, checkLook, isBuiltinLookId, parseLook, type Look, type LookFailure, type LookIssue } from './look.ts';
 import { DANGEROUS_ACTIONS, PANEL_FORMAT, buttonsOf, parsePanel, toStored, type ButtonEntry, type NewerItem, type Panel, type PanelIssue } from './panel.ts';
@@ -38,6 +38,9 @@ export const SHARE_FORMAT = 'starorg-codex-layout';
 export const SHARE_VERSION = 1;
 export type ShareKind = 'panel' | 'look' | 'mfd';
 export const FILE_MAX_BYTES = 256 * 1024;
+/** The panels and looks one design brings along (more are not read). */
+export const MAX_FILE_PANELS = 64;
+export const MAX_FILE_LOOKS = 8;
 export const CODE_MAX_CHARS = 64 * 1024;
 export const INFLATED_MAX_BYTES = 512 * 1024;
 export const FILE_SUFFIX = '.codexlayout.json';
@@ -201,6 +204,8 @@ export interface DesignPreview {
   pages: { name: string; panels: string[] }[];
   /** Panel refs the file does not carry and this build has no built-in for. */
   missing: string[];
+  /** What was left out or changed in the design itself. */
+  issues: DesignIssue[];
 }
 
 export interface ImportPreview {
@@ -221,6 +226,8 @@ export interface PreviewOpts {
   dangerous?: readonly string[];
   /** Actions the game lists now; null when unknown (nothing marked). */
   gameActions?: ReadonlySet<string> | null;
+  /** Panels from outside the file that are there all the same (a changed design's own), by id: their names. */
+  known?: ReadonlyMap<string, string>;
 }
 
 function previewPanel(raw: unknown, index: number, opts: PreviewOpts, unreadable: string[]): PanelPreview | null {
@@ -271,10 +278,10 @@ export function buildPreview(doc: Raw, opts: PreviewOpts = {}): { ok: true; prev
   }
   const app = typeof own(doc, 'app') === 'string' ? cleanApp(own(doc, 'app') as string) : null;
   // Each kind carries only its own items: a look file's panels (or a panel file's looks) are not read.
-  const panels = list(kind === 'look' ? undefined : own(doc, 'panels'), kind === 'panel' ? 1 : 64)
+  const panels = list(kind === 'look' ? undefined : own(doc, 'panels'), kind === 'panel' ? 1 : MAX_FILE_PANELS)
     .map((p, i) => previewPanel(p, i, opts, unreadable))
     .filter((p): p is PanelPreview => !!p);
-  const looks = list(kind === 'panel' ? undefined : own(doc, 'looks'), kind === 'look' ? 1 : 8)
+  const looks = list(kind === 'panel' ? undefined : own(doc, 'looks'), kind === 'look' ? 1 : MAX_FILE_LOOKS)
     .map((l, i) => previewLook(l, i, unreadable))
     .filter((l): l is LookPreview => !!l);
   let design: DesignPreview | null = null;
@@ -287,12 +294,12 @@ export function buildPreview(doc: Raw, opts: PreviewOpts = {}): { ok: true; prev
     const pages = r.design.pages.map((pg) => ({
       name: pg.name,
       panels: pg.panels.map((x) => {
-        const n = names.get(x.panel) ?? (Object.hasOwn(BUILTIN_PANELS, x.panel) ? BUILTIN_PANELS[x.panel]!.name : null);
+        const n = names.get(x.panel) ?? (Object.hasOwn(BUILTIN_PANELS, x.panel) ? BUILTIN_PANELS[x.panel]!.name : (opts.known?.get(x.panel) ?? null));
         if (n === null && !missing.includes(x.panel)) missing.push(x.panel);
         return n ?? `${x.panel} (needs a newer version)`;
       }),
     }));
-    design = { design: r.design, pages, missing };
+    design = { design: r.design, pages, missing, issues: r.issues };
   }
   if (kind === 'panel' && !panels.length) return { ok: false, error: unreadable[0] ?? 'The file holds no panel.' };
   if (kind === 'look' && !looks.length) return { ok: false, error: unreadable[0] ?? 'The file holds no look.' };
@@ -319,18 +326,29 @@ export interface ImportResult {
   design: Design | null;
 }
 
+/** An assistant's change of one of the player's items (lib/designer/drafts.ts); an import has none. */
+export interface ImportKeep {
+  /** The file's refs (`u0`, `l0`, `d0` the design) that are written over an item of the player's: its id. */
+  ids: Readonly<Record<string, string>>;
+  /** Ids outside the file the changed design uses already (a content pack's): they stay. */
+  refs: ReadonlySet<string>;
+  packItems?: Design['pack_items'];
+}
+
 /**
  * What an import adds: every item with a fresh id and a name no existing item has ("(imported)",
- * numbered on a clash); a design's refs moved to the new ids. Nothing is written over.
+ * numbered on a clash); a design's refs moved to the new ids. Nothing is written over, but the
+ * items `keep` names.
  */
-export function applyImport(p: ImportPreview, taken: ImportTaken, rand: () => number = Math.random): ImportResult {
+export function applyImport(p: ImportPreview, taken: ImportTaken, rand: () => number = Math.random, keep: ImportKeep | null = null): ImportResult {
+  const kept = (ref: string) => (keep && Object.hasOwn(keep.ids, ref) ? keep.ids[ref]! : null);
   const panelIds = [...taken.panelIds];
   const lookIds = [...taken.lookIds];
   const panelNames = [...taken.panelNames];
   const lookNames = [...taken.lookNames];
   const pmap = new Map<string, string>();
   const panels = p.panels.map((x) => {
-    const id = freshId('panel', [...panelIds, ...Object.keys(BUILTIN_PANELS)], rand);
+    const id = kept(`u${x.index}`) ?? freshId('panel', [...panelIds, ...Object.keys(BUILTIN_PANELS)], rand);
     panelIds.push(id);
     const name = panelNames.includes(x.panel.name) ? copyName(x.panel.name, panelNames, 'imported') : x.panel.name;
     panelNames.push(name);
@@ -339,7 +357,7 @@ export function applyImport(p: ImportPreview, taken: ImportTaken, rand: () => nu
   });
   const lmap = new Map<string, string>();
   const looks = p.looks.map((x) => {
-    const id = freshId('look', lookIds, rand);
+    const id = kept(`l${x.index}`) ?? freshId('look', lookIds, rand);
     lookIds.push(id);
     const name = lookNames.includes(x.look.name) ? copyName(x.look.name, lookNames, 'imported') : x.look.name;
     lookNames.push(name);
@@ -349,12 +367,15 @@ export function applyImport(p: ImportPreview, taken: ImportTaken, rand: () => nu
   let design: Design | null = null;
   if (p.design) {
     const d = structuredClone(p.design.design) as Design;
-    d.id = freshId('design', taken.designIds, rand);
+    d.id = kept('d0') ?? freshId('design', taken.designIds, rand);
     // Names of this PC's packs are no part of a shared file.
     delete d.pack_items;
+    const used = new Set([...designPanelRefs(d), ...designLookRefs(d)]);
+    const packNames = Object.entries(keep?.packItems ?? {}).filter(([k]) => used.has(k));
+    if (packNames.length) d.pack_items = Object.fromEntries(packNames);
     const names = [...taken.designNames];
     if (names.includes(d.name)) d.name = copyName(d.name, names, 'imported');
-    const look = (ref: string) => lmap.get(ref) ?? (isBuiltinLookId(ref) ? ref : 'hud');
+    const look = (ref: string) => lmap.get(ref) ?? (isBuiltinLookId(ref) || keep?.refs.has(ref) ? ref : 'hud');
     d.hints = { ...d.hints, look: look(d.hints.look) };
     for (const pg of d.pages) {
       if (pg.look) pg.look = look(pg.look);

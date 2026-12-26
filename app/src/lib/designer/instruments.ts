@@ -204,13 +204,7 @@ export function bannerFit(i: { w: number; h: number; text: string; note: boolean
 
 // ---- Clock -----------------------------------------------------------------------------------------
 
-const p2 = (n: number) => String(n).padStart(2, '0');
-export function clockText(now: number, zone: 'local' | 'utc', seconds: boolean): string {
-  const d = new Date(now);
-  if (!Number.isFinite(d.getTime())) return 'N/A';
-  const [h, m, s] = zone === 'utc' ? [d.getUTCHours(), d.getUTCMinutes(), d.getUTCSeconds()] : [d.getHours(), d.getMinutes(), d.getSeconds()];
-  return `${p2(h)}:${p2(m)}${seconds ? `:${p2(s)}` : ''}`;
-}
+export { clockText } from './values.ts';
 
 /** The largest size `chars` figures fit `w` by `h` at. */
 export const figurePx = (chars: number, w: number, h: number, wide = 1): number => Math.round(clamp(Math.min(h * 0.86, w / wide / textWidth(Math.max(1, chars), 1) / 1.06), 11, 220) * 10) / 10;
