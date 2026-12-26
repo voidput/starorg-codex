@@ -458,6 +458,7 @@ palette group of their own, **Team** (`PALETTE_GROUPS`). They bind no signal.
 | `size` | party, fleet | `full`, `compact`, `strip` |
 | `max` | party, fleet, help | 1 to 12 |
 | `hide_empty` | all | draw nothing with no team, no target or no call |
+| `hide_me` | party | "Leave me out of the list" (2026-12-26, off when absent): the own row (`me`) is not listed. The header count stays the people in the room (you too); "+N more" counts the rows listed; alone, the empty line. Older builds drop the field and list you |
 | `label` | all | the header word; default PARTY, FLEET, TARGET, NEED HELP |
 
 - In the editor they draw made-up members; "live data" draws the real feed in this window.

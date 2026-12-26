@@ -412,6 +412,10 @@ fn team_part(
         out.insert("max".into(), v);
     }
     flag(o, "hide_empty", &mut out);
+    // "Leave me out of the list": the party's own row only.
+    if kind == "party" {
+        flag(o, "hide_me", &mut out);
+    }
     text_field(o, "label", 24, &mut out);
     cx.team = true;
     Some(Json::Object(out))
@@ -1423,8 +1427,8 @@ mod tests {
     #[test]
     fn team_parts_wait_for_their_switch() {
         let v = panel(json!([
-            {"kind": "party", "at": [0, 0, 12, 12], "size": "strip", "max": 5, "hide_empty": true, "label": "Wing", "script": "x"},
-            {"kind": "fleet", "at": [12, 0, 12, 12], "size": "huge", "max": 99},
+            {"kind": "party", "at": [0, 0, 12, 12], "size": "strip", "max": 5, "hide_empty": true, "hide_me": true, "label": "Wing", "script": "x"},
+            {"kind": "fleet", "at": [12, 0, 12, 12], "size": "huge", "max": 99, "hide_me": true},
             {"kind": "target", "at": [0, 12, 12, 12]},
             {"kind": "help", "at": [12, 12, 12, 12], "show": {"signal": "no", "above": "x"}},
         ]));
@@ -1436,11 +1440,11 @@ mod tests {
         assert_eq!(
             on.panel["elements"],
             json!([
-                {"kind": "party", "at": [0, 0, 12, 12], "size": "strip", "max": 5.0, "hide_empty": true, "label": "Wing"},
+                {"kind": "party", "at": [0, 0, 12, 12], "size": "strip", "max": 5.0, "hide_empty": true, "hide_me": true, "label": "Wing"},
                 {"kind": "fleet", "at": [12, 0, 12, 12]},
                 {"kind": "target", "at": [0, 12, 12, 12]},
             ]),
-            "named fields only; a part whose rule fails is left out"
+            "named fields only (hide_me: a party's only); a part whose rule fails is left out"
         );
         let src = |t: Json| {
             let o = json!({"panel": "p-1", "teammates": t});

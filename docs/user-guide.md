@@ -2362,6 +2362,8 @@ Then open the ready-made screen **Team**, or add one of the ready-made panels to
 - **Party** in three sizes: full rows, compact rows (one line a member) and a small strip. A row has a
   sign for the state, the name (yours is marked YOU, the room's host has a star), the ship or "On
   foot", and hull and shields in a ship or health on foot, each as a bar with its number.
+  **Leave me out of the list** (in the element's settings, off by default) lists only your
+  teammates; the heading still counts you, and alone in the room the part shows "No teammates yet".
 - **Fleet list**: who is in a ship, the worst hull first, with place and fuel.
 - **Called target**: the target the room called, who called it and how long ago.
 - **Need help**: who called for help, where, and how long the call still runs, and your own key.

@@ -1,11 +1,12 @@
 <script lang="ts">
   /**
    * `party` and `fleet`: the members of the player's room (lib/designer/team.ts), in the order the
-   * relay client gives. What does not fit is counted in a last line. No key here: an overlay lets
+   * relay client gives. What does not fit is counted in a last line. A party may leave your own row
+   * out (`hide_me`). No key here: an overlay lets
    * clicks through, and leaving a room stays in the app.
    */
   import type { FleetEl, PartyEl } from '@/lib/designer/panel';
-  import { TEAM_LABEL, countText, emptyText, fleetRows, partyRows, teamFit, type TeamFeed } from '@/lib/designer/team';
+  import { TEAM_LABEL, countText, emptyText, fleetRows, listedRows, partyRows, teamFit, type TeamFeed } from '@/lib/designer/team';
   import TeamHead from './TeamHead.svelte';
   import TeamMember from './TeamMember.svelte';
   import '../team.css';
@@ -16,7 +17,9 @@
   const fleet = $derived(el.kind === 'fleet');
   const size = $derived(el.size ?? 'full');
   const aged = $derived(Math.max(0, Math.floor((now - feed.at) / 1000)));
-  const rows = $derived(fleet ? fleetRows(feed.team, aged, size) : partyRows(feed.team, aged));
+  const all = $derived(fleet ? fleetRows(feed.team, aged, size) : partyRows(feed.team, aged));
+  /** "Leave me out of the list": the rows listed; the head still counts everyone in the room. */
+  const rows = $derived(listedRows(el, all));
   const empty = $derived(emptyText(el.kind, feed, rows.length));
 
   const px = $derived(Math.max(11, labelPx));
@@ -36,7 +39,7 @@
 
 {#if !(empty && el.hide_empty)}
   <div class="cp-team" style:--tm="{px}px" style:--tm-row="{rowH}px">
-    <TeamHead label={el.label ?? TEAM_LABEL[el.kind]} count={empty ? '' : fleet ? String(rows.length) : countText(feed.team, rows.length)} {feed} />
+    <TeamHead label={el.label ?? TEAM_LABEL[el.kind]} count={empty ? '' : fleet ? String(rows.length) : countText(feed.team, all.length)} {feed} />
     <div class="cp-tm-list" bind:clientWidth={w} bind:clientHeight={h}>
       {#if empty}
         <p class="cp-tm-empty">{empty}</p>
