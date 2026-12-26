@@ -515,8 +515,9 @@ pub trait RelayBackend {
     }
     /// The teammates in the room now, from memory. Only the app's own windows may ask
     /// (`display-commands.json`); no LAN, bridge or MCP route knows it.
+    /// A build without the relay refuses, so a design's team parts can say why they are empty.
     fn relay_team(&self) -> CmdResult<RelayTeam> {
-        Ok(self.relay().team())
+        self.relay().team_for_window()
     }
     /// The user's press of Need help (`on: false`: take it back).
     fn relay_need_help(&self, req: RelayNeedHelp) -> CmdResult<RelayTeam> {

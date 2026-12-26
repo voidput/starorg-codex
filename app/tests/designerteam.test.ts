@@ -93,7 +93,7 @@ test('calls for help run out, and the key says what it sends', () => {
 
 test('nothing to show says why', () => {
   const at = (link: RelayTeam['link']) => ({ state: 'ok' as const, team: { ...samples.relay_team_off, link }, at: 0 });
-  assert.equal(emptyText('party', NO_TEAM, 0), 'See my team is off');
+  assert.equal(emptyText('party', NO_TEAM, 0), 'Not connected to your team');
   assert.equal(emptyText('party', at('live'), 0), 'No teammates yet');
   assert.equal(emptyText('target', at('live'), 0), 'No target called');
   assert.match(emptyText('fleet', at('unsupported'), 0)!, /does not send/);

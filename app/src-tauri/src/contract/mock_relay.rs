@@ -21,11 +21,10 @@ impl RelayBackend for MockBackend {
 
     fn relay_team(&self) -> CmdResult<RelayTeam> {
         let host = self.relay();
-        Ok(if host.on() && host.status().settings.team {
-            sample_team()
-        } else {
-            host.team()
-        })
+        if host.on() && host.status().settings.team {
+            return Ok(sample_team());
+        }
+        host.team_for_window()
     }
 }
 

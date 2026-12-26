@@ -2676,6 +2676,14 @@ impl RelayHost {
         }
     }
 
+    /// [`Self::team`] for a window that draws it: refused in a build without the relay.
+    pub fn team_for_window(&self) -> CmdResult<RelayTeam> {
+        if !self.available() {
+            return Err(not_available());
+        }
+        Ok(self.team())
+    }
+
     /// `relay_team`: the teammates now and the state of the Need help key. Read from the
     /// connection at each call and kept nowhere; empty without one that receives.
     pub fn team(&self) -> RelayTeam {

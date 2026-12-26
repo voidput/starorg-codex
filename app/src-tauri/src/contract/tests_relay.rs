@@ -511,6 +511,9 @@ fn the_sample_team_covers_every_row_and_life_state() {
     );
     assert_eq!(t["target"]["status"], "hostile");
     assert_eq!(t["link"], "live");
+    // A build without the relay says so, for a design that has team parts.
+    let none = MockBackend::default().relay_team().unwrap_err();
+    assert_eq!(none.code, ErrorCode::NotImplemented);
     // Off: empty.
     let b = MockBackend::default().with_relay_available(true);
     let off = json!(b.relay_team().unwrap());

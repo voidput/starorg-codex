@@ -511,7 +511,7 @@ function createUnavailableRelayMock(unavailable: R.RelayStatus, ctx: RelayMockCt
     relay_accept_join: refuse,
     relay_pending_link: () => null,
     relay_dismiss_link: () => null,
-    relay_team: emptyTeam,
+    relay_team: refuse,
     relay_need_help: refuse,
   };
   return {

@@ -31,7 +31,7 @@ export const GROUP_LABEL: Record<RelayGroup, string> = {
 
 export const GROUP_HINT: Record<RelayGroup, string> = {
   ship: 'Your ship type and name, hull, shields, power and fuel.',
-  pilot: 'Your health, oxygen, heart rate and seat.',
+  pilot: 'Your health, oxygen, heart rate and seat. While See my team is on, also whether you are incapacitated or dead.',
   flight: 'Speed, boost, master mode, landed and landing gear.',
   location: 'The star system and the zone you are in. Needs "Read Game.log events" on.',
   crime: 'Your CrimeStat.',
@@ -93,14 +93,48 @@ export function publisherView(p: RelayPublisher): PublisherView {
   }
 }
 
+/** Shown with the See my team switch: what it does and who sees the user. */
+export const TEAM_NOTE =
+  "Shows your teammates in the panel parts Party, Fleet list, Called target and Need help. It connects to your relay's room while the game streams, also without sharing: then nothing of your game is sent, but everyone in the room sees you there, with your Discord user id and server nickname. Teammates' data stays in memory and is gone when you stop.";
+/** The one thing that is sent more with it (shown only while sharing). */
+export const TEAM_LIFE_NOTE = 'While you share Pilot, your team also sees when you are incapacitated or dead.';
+
+type TeamStatus = Pick<RelayStatus, 'publisher' | 'blocked_by' | 'team'>;
+
+/** The connection is there to see the team alone: nothing is sent over it. */
+const viewOnly = (s: Pick<RelayStatus, 'team'>): boolean => s.team?.mode === 'view';
+
+/** The connection as sharing sees it: one that only receives is no sharing, its trouble is. */
+function sharingState(s: Pick<RelayStatus, 'publisher' | 'team'>): RelayPublisher {
+  return viewOnly(s) && ['connecting', 'waiting', 'connected'].includes(s.publisher.state) ? { state: 'off' } : s.publisher;
+}
+
+/** See my team's own line under its switch; null while it is off. */
+export function teamStatus(s: TeamStatus): { tone: StatusTone; label: string; sentence: string } | null {
+  if (!s.team?.on) return null;
+  const p = s.publisher;
+  if (s.team.link === 'unsupported') return { tone: 'warning', label: 'Not from this relay', sentence: 'This relay does not send teammates to an app that shares. Stop sharing to see your team.' };
+  if (p.state === 'waiting' || p.state === 'refused' || p.state === 'unreachable' || p.state === 'needs_sign_in' || p.state === 'replaced') {
+    const v = publisherView(p);
+    return { tone: v.tone, label: v.label, sentence: v.sentence };
+  }
+  if (s.team.link === 'live') return { tone: 'success', label: viewOnly(s) ? 'Seeing your team, not sharing' : 'Seeing your team', sentence: viewOnly(s) ? 'Connected to your room. Nothing of your game is sent.' : 'Connected to your room.' };
+  if (s.team.link === 'lost') return { tone: 'warning', label: 'Link lost', sentence: 'The link to your room is lost. Connecting again by itself.' };
+  if (s.team.link === 'connecting' || p.state === 'connecting') return { tone: 'info', label: 'Connecting', sentence: 'Connecting to your room.' };
+  // Neither sharing nor a kind of data is needed to see the team.
+  const block = (Array.isArray(s.blocked_by) ? s.blocked_by : []).find((b) => b !== 'relay_off' && b !== 'no_groups');
+  return { tone: 'warning', label: 'Not connected', sentence: block ? BLOCK_TEXT[block] : 'Not connected to your room yet.' };
+}
+
 /**
  * The card's status line: the connection when it runs, else why nothing is sent (the first
  * thing to fix, in the backend's order). `blocked` is null while the relay is off.
  */
-export function statusSentence(s: Pick<RelayStatus, 'publisher' | 'blocked_by' | 'settings'>): { view: PublisherView; blocked: RelayBlock[] } {
-  const view = publisherView(s.publisher);
+export function statusSentence(s: Pick<RelayStatus, 'publisher' | 'blocked_by' | 'settings' | 'team'>): { view: PublisherView; blocked: RelayBlock[] } {
+  const publisher = sharingState(s);
+  const view = publisherView(publisher);
   const blocked = Array.isArray(s.blocked_by) ? s.blocked_by.filter((b) => b !== 'relay_off') : [];
-  if (s.publisher.state !== 'off' || !s.settings.enabled) return { view, blocked: s.publisher.state === 'off' ? blocked : [] };
+  if (publisher.state !== 'off' || !s.settings.enabled) return { view, blocked: publisher.state === 'off' ? blocked : [] };
   return { view: { ...view, sentence: blocked.length ? `Nothing is sent yet. ${BLOCK_TEXT[blocked[0]!]}` : view.sentence }, blocked };
 }
 
@@ -214,11 +248,15 @@ export function drawerMode(areaWidth: number): 'dock' | 'overlay' {
   return areaWidth >= DRAWER_DOCK_MIN ? 'dock' : 'overlay';
 }
 
-/** The Live telemetry strip's indicator: only while the relay is on (and in this build). */
-export function indicatorView(s: Pick<RelayStatus, 'available' | 'publisher' | 'blocked_by' | 'settings'> | null): { tone: StatusTone; label: string; hint: string } | null {
-  if (!s || !relayAvailable(s) || !s.settings.enabled) return null;
+/** The Live telemetry strip's indicator: only while sharing or See my team is on (and in this build). */
+export function indicatorView(s: Pick<RelayStatus, 'available' | 'publisher' | 'blocked_by' | 'settings' | 'team'> | null): { tone: StatusTone; label: string; hint: string } | null {
+  if (!s || !relayAvailable(s)) return null;
+  if (!s.settings.enabled) {
+    const t = teamStatus(s);
+    return t && { tone: t.tone, label: t.tone === 'success' ? t.label : `Team: ${t.label.toLowerCase()}`, hint: t.sentence };
+  }
   const { view, blocked } = statusSentence(s);
-  if (s.publisher.state === 'off') return { tone: blocked.length ? 'warning' : 'muted', label: 'Relay: not sharing', hint: view.sentence };
+  if (sharingState(s).state === 'off') return { tone: blocked.length ? 'warning' : 'muted', label: 'Relay: not sharing', hint: view.sentence };
   if (s.publisher.state === 'connected') return { tone: 'success', label: `Sharing to ${s.publisher.room}`, hint: view.sentence };
   return { tone: view.tone, label: `Relay: ${view.label.toLowerCase()}`, hint: view.sentence };
 }

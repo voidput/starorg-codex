@@ -220,7 +220,7 @@ export function emptyText(part: TeamPart, f: TeamFeed, n: number): string | null
   if (l === 'unsupported') return 'This relay does not send teammates to an app that shares';
   if (l === 'connecting') return 'Connecting to your room';
   if (l === 'lost') return 'Waiting for your room';
-  if (l === 'off' && part !== 'help') return 'See my team is off';
+  if (l === 'off' && part !== 'help') return 'Not connected to your team';
   return { party: 'No teammates yet', fleet: 'No ships yet', target: 'No target called', help: 'No calls for help' }[part];
 }
 
