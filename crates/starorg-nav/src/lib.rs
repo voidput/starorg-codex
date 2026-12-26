@@ -7,6 +7,7 @@
 //!    place on the ground has one fixed point there, so the turn no longer matters after this.
 //! 3. [`guide::guide`]: distance along the ground, first bearing, height difference.
 //! 4. [`track::Track`]: the point between two fixes, moved on by heading and speed.
+//! 5. [`live::Live`]: all of it for one destination, kept up to date from telemetry.
 //!
 //! [`places`] holds what there is to fly to: the places StarOrg Lab collected on every turning body,
 //! with a search and "nearest cave".
@@ -21,6 +22,7 @@
 
 pub mod body;
 pub mod guide;
+pub mod live;
 pub mod parse;
 pub mod places;
 pub mod sun;
