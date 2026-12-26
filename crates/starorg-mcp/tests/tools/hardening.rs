@@ -102,6 +102,16 @@ fn good() -> Vec<(&'static str, Value, &'static str)> {
             json!({"item": "FS-9 LMG"}),
             "/results/0/rows/0/method",
         ),
+        (
+            "blueprint",
+            json!({"item": "FS-9 LMG"}),
+            "/sources/missions/0/contract",
+        ),
+        (
+            "wikelo",
+            json!({"wants": "Zz Bogleaf"}),
+            "/trades/rows/0/title",
+        ),
         ("mission", json!({"query": "boss"}), "/missions/rows/0/name"),
         (
             "compare",
@@ -695,7 +705,10 @@ fn owned_blueprints_and_characters_only_when_asked() {
         .filter(|d| d["inputSchema"]["properties"].get("owned_by").is_some())
         .map(|d| d["name"].as_str().unwrap().to_string())
         .collect();
-    assert_eq!(takes, ["contract", "reward_pools", "how_to_obtain"]);
+    assert_eq!(
+        takes,
+        ["contract", "reward_pools", "how_to_obtain", "blueprint"]
+    );
     for tool in takes {
         let mut a = good().into_iter().find(|g| g.0 == tool).unwrap().1;
         a["owned_by"] = json!("Pilot_A");

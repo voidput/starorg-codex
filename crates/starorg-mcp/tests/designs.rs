@@ -163,7 +163,7 @@ fn off_the_tools_are_neither_listed_nor_callable_and_the_switch_is_read_each_tim
                 .collect()
         };
         let off = |names: Vec<String>| {
-            assert_eq!(names.len(), 27, "{what}");
+            assert_eq!(names.len(), 29, "{what}");
             assert!(!names.iter().any(|n| n.starts_with("design")), "{what}");
             for t in TOOLS {
                 let a = ask(&request("tools/call", json!({"name": t, "arguments": {}})));
@@ -183,7 +183,7 @@ fn off_the_tools_are_neither_listed_nor_callable_and_the_switch_is_read_each_tim
 
         // On, for a server that is already running.
         update_mcp_design_drafts(&p.dirs, true).unwrap();
-        assert_eq!(names()[27..], TOOLS, "{what}");
+        assert_eq!(names()[29..], TOOLS, "{what}");
         assert!(call(&ask, "design_guide", json!({})).is_ok());
         let hello = ask(&request("initialize", json!({})));
         assert!(

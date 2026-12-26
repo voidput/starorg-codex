@@ -170,6 +170,41 @@ pub struct WikeloTrade {
     pub record: Option<String>,
 }
 
+/// One trade as the `wikelo` tool reads it: the screen's names, plus what the screen leaves
+/// out (the flagged trades, weights, what a name was read from).
+#[derive(Debug, Clone, PartialEq)]
+pub struct TradeFacts {
+    pub id: String,
+    /// The record's own name (`TheCollector_Vehicle_Tiburon`); two trades can share one.
+    pub codename: String,
+    pub title: String,
+    /// As [`WikeloSummary::kind`].
+    pub kind: String,
+    /// Read from a contract's own hand-in list, not from a template.
+    pub contract_trade: bool,
+    /// Generator contracts that run it (debug names).
+    pub contracts: Vec<String>,
+    pub hand_ins: Vec<Amount>,
+    pub rewards: Vec<RewardFact>,
+    pub blueprints: Vec<BlueprintAward>,
+    pub reputation: Vec<RepAward>,
+    pub max_per_player: Option<u32>,
+    /// The trade itself is flagged `notForRelease`.
+    pub flagged: bool,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct RewardFact {
+    pub key: String,
+    pub name: String,
+    /// `item`, `ship` or `unresolved` (no name in the data: `name` is the class).
+    pub kind: &'static str,
+    pub amount: Option<f64>,
+    pub weighting: Option<f64>,
+    /// Read from the trade's name, not from a reward record.
+    pub inferred: bool,
+}
+
 /// The Blueprints page's Plan materials (ours): each listed blueprint's recipe, for the app
 /// to sum the raw materials (the same walk as a trade's crafted hand-ins).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -218,6 +253,8 @@ struct TradeIn {
     reward_inferred: Option<String>,
     blueprint_rewards: Vec<PoolIn>,
     rep_rewards: Vec<RepIn>,
+    /// Debug names of the generator contracts that run the trade.
+    contracts: Vec<String>,
 }
 
 #[derive(Debug, Clone, Default, Deserialize)]
@@ -233,6 +270,10 @@ struct HandIn {
 struct RewardIn {
     item: String,
     amount: Option<f64>,
+    /// The weight of the group the reward is in, when the contract has one.
+    weighting: Option<f64>,
+    /// `award`, or `inferred` (read from the trade's name).
+    source: Option<String>,
 }
 
 #[derive(Debug, Clone, Default, Deserialize)]
@@ -286,6 +327,8 @@ struct PoolEntry {
 pub struct WikeloScreen {
     build: Option<String>,
     trades: Vec<TradeIn>,
+    /// Trades flagged `notForRelease`: not on the screen; [`WikeloScreen::facts`] has them.
+    flagged: Vec<TradeIn>,
     /// Blueprints by what they make (lower-case class).
     makes: HashMap<String, Vec<Arc<BlueprintIn>>>,
     /// Blueprints by finder key (lower-case record id, or record short name without one), for
@@ -405,9 +448,11 @@ impl WikeloScreen {
                     .collect()
             })
             .unwrap_or_default();
+        let (flagged, trades) = trades.into_iter().partition(|t| t.not_for_release);
         Self {
             build,
-            trades: trades.into_iter().filter(|t| !t.not_for_release).collect(),
+            trades,
+            flagged,
             makes,
             by_id,
             pools,
@@ -427,17 +472,147 @@ impl WikeloScreen {
     /// An item, ship or resource name: item-tags, else the ship's name in the strings
     /// (`vehicle_Name<Class>`), else a blueprint that makes it, else the class.
     fn name(&self, class: &str) -> String {
+        self.known(class)
+            .map_or_else(|| class.to_string(), |(n, _)| n)
+    }
+
+    /// The name of a class and what it is (`item` or `ship`); `None` when the data has no
+    /// name for it.
+    pub fn known(&self, class: &str) -> Option<(String, &'static str)> {
         let c = class.to_lowercase();
         if let Some(n) = self.items.get(&c) {
-            return n.clone();
+            return Some((n.clone(), "item"));
         }
         if let Some(n) = self.string(&format!("vehicle_Name{c}")) {
-            return n.to_string();
+            return Some((n.to_string(), "ship"));
         }
-        if let Some(b) = self.makes.get(&c).and_then(|v| v.first()) {
-            return b.display_name.clone().unwrap_or_else(|| b.name.clone());
+        let b = self.makes.get(&c)?.first()?;
+        Some((
+            b.display_name.clone().unwrap_or_else(|| b.name.clone()),
+            "item",
+        ))
+    }
+
+    /// Every trade, the flagged ones too, for the `wikelo` tool.
+    pub fn facts(&self) -> Vec<TradeFacts> {
+        self.trades
+            .iter()
+            .chain(&self.flagged)
+            .map(|t| {
+                let row = self.summary(t);
+                TradeFacts {
+                    id: row.id,
+                    codename: t.name.clone(),
+                    title: row.title,
+                    kind: row.kind,
+                    contract_trade: row.source == "contract",
+                    contracts: t.contracts.clone(),
+                    hand_ins: t.hand_ins.iter().map(|h| self.amount(h)).collect(),
+                    rewards: self.rewards(t),
+                    blueprints: self.awards(t),
+                    reputation: reputation(t),
+                    max_per_player: row.max_per_player,
+                    flagged: t.not_for_release,
+                }
+            })
+            .collect()
+    }
+
+    /// Wikelo's text for a trade, its hand-ins expanded through their blueprints, and the
+    /// raw totals; of any trade, the flagged ones too.
+    pub fn expanded(&self, id: &str) -> Option<(Option<String>, Vec<Need>, Totals)> {
+        let t = self
+            .trades
+            .iter()
+            .chain(&self.flagged)
+            .find(|t| Self::id(t) == id)?;
+        let needs = self.needs(t);
+        let totals = totals(&needs);
+        Some((self.description(t), needs, totals))
+    }
+
+    fn amount(&self, h: &HandIn) -> Amount {
+        let scu = h.kind.as_deref() == Some("resource");
+        Amount {
+            key: h.item.clone(),
+            name: if scu {
+                h.item.clone()
+            } else {
+                self.name(&h.item)
+            },
+            amount: h.amount,
+            unit: if scu { "SCU" } else { "x" }.into(),
+            min_quality: None,
         }
-        class.to_string()
+    }
+
+    fn rewards(&self, t: &TradeIn) -> Vec<RewardFact> {
+        if t.rewards.is_empty() {
+            return t
+                .reward_inferred
+                .iter()
+                .map(|n| RewardFact {
+                    key: n.clone(),
+                    name: n.clone(),
+                    kind: "unresolved",
+                    amount: None,
+                    weighting: None,
+                    inferred: true,
+                })
+                .collect();
+        }
+        t.rewards
+            .iter()
+            .map(|r| {
+                let known = self.known(&r.item);
+                RewardFact {
+                    key: r.item.clone(),
+                    kind: known.as_ref().map_or("unresolved", |(_, k)| k),
+                    name: known.map_or_else(|| r.item.clone(), |(n, _)| n),
+                    amount: r.amount,
+                    weighting: r.weighting,
+                    inferred: r.source.as_deref() == Some("inferred"),
+                }
+            })
+            .collect()
+    }
+
+    fn awards(&self, t: &TradeIn) -> Vec<BlueprintAward> {
+        t.blueprint_rewards
+            .iter()
+            .map(|p| BlueprintAward {
+                blueprints: self
+                    .pools
+                    .get(&p.pool.to_lowercase())
+                    .cloned()
+                    .unwrap_or_default(),
+                pool: p.pool.clone(),
+                chance: p.chance,
+            })
+            .collect()
+    }
+
+    fn description(&self, t: &TradeIn) -> Option<String> {
+        t.description_key
+            .as_deref()
+            .and_then(|k| self.string(k))
+            .map(str::to_string)
+    }
+
+    fn needs(&self, t: &TradeIn) -> Vec<Need> {
+        t.hand_ins
+            .iter()
+            .map(|h| {
+                if h.kind.as_deref() == Some("resource") {
+                    Need {
+                        what: self.amount(h),
+                        recipe: None,
+                    }
+                } else {
+                    self.need(&h.item, h.amount, 0, &mut HashSet::new())
+                }
+            })
+            .collect()
     }
 
     fn id(t: &TradeIn) -> String {
@@ -466,7 +641,7 @@ impl WikeloScreen {
             title: t
                 .title
                 .clone()
-                .filter(|s| !s.is_empty() && !s.starts_with('@'))
+                .filter(|s| !s.is_empty() && !s.starts_with(['@', '<']))
                 .unwrap_or_else(|| readable(&t.name)),
             reward_guessed: t.rewards.is_empty() && !rewards.is_empty(),
             rewards,
@@ -497,34 +672,11 @@ impl WikeloScreen {
 
     pub fn detail(&self, id: &str) -> WikeloDetail {
         let trade = self.trades.iter().find(|t| Self::id(t) == id).map(|t| {
-            let hand_ins: Vec<Need> = t
-                .hand_ins
-                .iter()
-                .map(|h| {
-                    if h.kind.as_deref() == Some("resource") {
-                        Need {
-                            what: Amount {
-                                key: h.item.clone(),
-                                name: h.item.clone(),
-                                amount: h.amount,
-                                unit: "SCU".into(),
-                                min_quality: None,
-                            },
-                            recipe: None,
-                        }
-                    } else {
-                        self.need(&h.item, h.amount, 0, &mut HashSet::new())
-                    }
-                })
-                .collect();
+            let hand_ins = self.needs(t);
             let totals = totals(&hand_ins);
             WikeloTrade {
                 summary: self.summary(t),
-                description: t
-                    .description_key
-                    .as_deref()
-                    .and_then(|k| self.string(k))
-                    .map(str::to_string),
+                description: self.description(t),
                 rewards: t
                     .rewards
                     .iter()
@@ -538,27 +690,8 @@ impl WikeloScreen {
                     .collect(),
                 hand_ins,
                 totals,
-                blueprints: t
-                    .blueprint_rewards
-                    .iter()
-                    .map(|p| BlueprintAward {
-                        blueprints: self
-                            .pools
-                            .get(&p.pool.to_lowercase())
-                            .cloned()
-                            .unwrap_or_default(),
-                        pool: p.pool.clone(),
-                        chance: p.chance,
-                    })
-                    .collect(),
-                reputation: t
-                    .rep_rewards
-                    .iter()
-                    .map(|r| RepAward {
-                        faction: r.faction.clone(),
-                        amount: r.amount,
-                    })
-                    .collect(),
+                blueprints: self.awards(t),
+                reputation: reputation(t),
                 record: t.record_name.clone(),
             }
         });
@@ -719,6 +852,16 @@ impl WikeloScreen {
             _ => Vec::new(),
         }
     }
+}
+
+fn reputation(t: &TradeIn) -> Vec<RepAward> {
+    t.rep_rewards
+        .iter()
+        .map(|r| RepAward {
+            faction: r.faction.clone(),
+            amount: r.amount,
+        })
+        .collect()
 }
 
 /// The raw materials of the needs: what a crafted need's slots ask for, summed; slots with
