@@ -140,4 +140,5 @@ Apply
 - [ ] 2.1: community packs in the app; Sedona's missing lines
 - [ ] What goes in which release: [2.1, 2.2 and 2.3](../specs/v2-2-v2-3-roadmap.md)
 - [ ] 2.2: Ctrl+K finds ships, missions, blueprints, items and settings: built; owner: try it on LIVE
+- [ ] 2.1: Ctrl+K finds ships, missions, blueprints, items and settings: built; owner: try it on LIVE
 - [ ] 2.2+: hangar and contested-zone timers, then their sounds (moved from 2.1, owner 2026-12-25)
