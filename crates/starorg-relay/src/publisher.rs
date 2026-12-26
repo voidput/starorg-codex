@@ -29,7 +29,7 @@ use crate::filter::{HELP_TTL_S, frame_data, help_data, session_data, signals_dat
 use crate::groups::Selection;
 use crate::protocol::{self, Door, Kind, Limits, Mode, ServerMsg, close};
 use crate::secret::ClientToken;
-use crate::team::{Book, LOOK_EVERY, Pulses, TELL_EVERY, Team};
+use crate::team::{Book, LOOK_EVERY, Pulses, TELL_EVERY, Team, TeamLink};
 use crate::{display_label, is_hidden_format};
 use futures_util::{SinkExt, StreamExt};
 use serde::Serialize;
@@ -153,6 +153,8 @@ impl HelloGate {
 /// [`Publisher`].
 pub(crate) struct TeamFeed {
     book: std::sync::Mutex<Book>,
+    /// What the last change was told for. Locked after the book, never before it.
+    told: std::sync::Mutex<Team>,
     /// Counts the changes of what the team shows (ages aside).
     changes: watch::Sender<u64>,
 }
@@ -161,6 +163,7 @@ impl Default for TeamFeed {
     fn default() -> Self {
         Self {
             book: std::sync::Mutex::default(),
+            told: std::sync::Mutex::default(),
             changes: watch::Sender::new(0),
         }
     }
@@ -180,10 +183,46 @@ impl TeamFeed {
             let mut b = self.book();
             let before = b.shape(now);
             f(&mut b);
-            b.shape(now) != before
+            let shape = b.shape(now);
+            let changed = shape != before;
+            self.told(shape) || changed
         };
         if changed {
             self.changes.send_modify(|n| *n += 1);
+        }
+    }
+
+    /// Keep `shape` as told; whether it is another one than before.
+    fn told(&self, shape: Team) -> bool {
+        let mut told = self
+            .told
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let changed = *told != shape;
+        *told = shape;
+        changed
+    }
+
+    /// Tell when the team shows something else than at the last notice; whether it did.
+    fn look(&self, now: Instant) -> bool {
+        let changed = {
+            let b = self.book();
+            self.told(b.shape(now))
+        };
+        if changed {
+            self.changes.send_modify(|n| *n += 1);
+        }
+        changed
+    }
+
+    /// Look for what only time changes while the connection is lost (an [`Intake`] does it on
+    /// an open one). Never ends.
+    async fn look_while_lost(&self) {
+        loop {
+            sleep_until(Instant::now() + LOOK_EVERY).await;
+            if self.book().link() == TeamLink::Lost {
+                self.look(Instant::now());
+            }
         }
     }
 }
@@ -192,7 +231,6 @@ impl TeamFeed {
 /// [`TELL_EVERY`], and what only time changes (a row going stale) is looked for.
 pub(crate) struct Intake<'a> {
     feed: &'a TeamFeed,
-    told: Team,
     told_at: Option<Instant>,
     dirty: bool,
     look_at: Instant,
@@ -203,7 +241,6 @@ impl<'a> Intake<'a> {
         let now = Instant::now();
         Self {
             feed,
-            told: feed.book().shape(now),
             told_at: None,
             dirty: false,
             look_at: now + LOOK_EVERY,
@@ -226,11 +263,8 @@ impl<'a> Intake<'a> {
     fn look(&mut self, now: Instant) {
         self.dirty = false;
         self.look_at = now + LOOK_EVERY;
-        let shape = self.feed.book().shape(now);
-        if shape != self.told {
-            self.told = shape;
+        if self.feed.look(now) {
             self.told_at = Some(now);
-            self.feed.changes.send_modify(|n| *n += 1);
         }
     }
 }
@@ -443,14 +477,24 @@ impl Publisher {
         let gate = Arc::new(HelloGate::default());
         let code = Arc::new(AtomicU16::new(0));
         let shared = Arc::new(Shared::default());
-        let task = rt.spawn(run(
+        let receives = config.mode.receives();
+        let publishing = run(
             config,
             rx,
             (status_tx, code.clone()),
             sent.clone(),
             (gate.clone(), shared.clone()),
             open,
-        ));
+        );
+        let feed = shared.clone();
+        let task = rt.spawn(async move {
+            // Next to the run, whatever it waits for: a backoff, a connect, a lobby, the user.
+            tokio::select! {
+                biased;
+                () = publishing => {}
+                () = feed.team.look_while_lost(), if receives => {}
+            }
+        });
         Self {
             tx,
             status,
@@ -2405,6 +2449,8 @@ mod tests {
     struct FakeRelay {
         p: Publisher,
         conns: mpsc::UnboundedReceiver<Conn>,
+        /// Off: nothing answers a new connection.
+        up: Arc<AtomicBool>,
     }
 
     struct Conn {
@@ -2444,6 +2490,8 @@ mod tests {
         let welcome = json!({"op":"welcome","room":"alpha","name":"Zed","caps":caps,
             "limits":{"msg":65536,"rate":60,"kinds":kinds}});
         let (tx, conns) = mpsc::unbounded_channel();
+        let up = Arc::new(AtomicBool::new(true));
+        let answers = up.clone();
         let p = Publisher::spawn_with(
             &tokio::runtime::Handle::current(),
             cfg,
@@ -2456,12 +2504,21 @@ mod tests {
             move |_| {
                 let (out_tx, out) = mpsc::unbounded_channel();
                 let (inp_tx, inp) = mpsc::unbounded_channel();
-                inp_tx.send(In::Text(welcome.to_string())).unwrap();
-                let _ = tx.send(Conn { out, inp: inp_tx });
-                async move { Ok(ChanLink { out: out_tx, inp }) }
+                let answers = answers.load(Ordering::SeqCst);
+                if answers {
+                    inp_tx.send(In::Text(welcome.to_string())).unwrap();
+                    let _ = tx.send(Conn { out, inp: inp_tx });
+                }
+                async move {
+                    if answers {
+                        Ok(ChanLink { out: out_tx, inp })
+                    } else {
+                        Err("no network".to_string())
+                    }
+                }
             },
         );
-        FakeRelay { p, conns }
+        FakeRelay { p, conns, up }
     }
 
     fn snap(members: Value) -> Value {
@@ -2596,6 +2653,51 @@ mod tests {
             let _ = c.inp.send(In::Text(snap(up()).to_string()));
             soon().await;
             assert_eq!(shared.team.book().team(Instant::now()), Team::default());
+        }
+    }
+
+    /// No connection at all (the relay is away, or the sign-in ended and nothing is tried): what
+    /// only time changes is still told, once each.
+    #[tokio::test(start_paused = true)]
+    async fn without_a_connection_rows_still_go_stale_and_are_told() {
+        for mode in [Mode::PublishReceive, Mode::View] {
+            for signed_out in [false, true] {
+                let mut r = fake_relay(mode, 16, &["recv"]);
+                let c = r.conns.recv().await.unwrap();
+                let mut told = r.p.watch_team();
+                c.say(&snap(json!({"Mara": up()["Mara"], "Bo": {}})));
+                soon().await;
+                c.say(&json!({"op":"bye","member":"Bo"}));
+                soon().await;
+                r.up.store(false, Ordering::SeqCst);
+                if signed_out {
+                    let _ = c.inp.send(In::Closed {
+                        code: Some(close::AUTH),
+                        reason: "expired".into(),
+                    });
+                }
+                drop(c);
+                soon().await;
+                assert_eq!(r.p.status() == Status::NeedsSignIn, signed_out);
+                let rows = |p: &Publisher| {
+                    let t = p.team();
+                    assert_eq!(t.link, crate::TeamLink::Lost);
+                    t.members.iter().map(|m| m.row).collect::<Vec<_>>()
+                };
+                use crate::team::Row;
+                assert_eq!(rows(&r.p), [Row::Foot, Row::Left]);
+                let before = *told.borrow_and_update();
+                tokio::time::sleep(Duration::from_secs(17)).await;
+                assert_eq!(rows(&r.p), [Row::Stale, Row::Left]);
+                assert_eq!(*told.borrow_and_update(), before + 1);
+                // Who left is not listed for ever.
+                tokio::time::sleep(Duration::from_secs(45)).await;
+                assert_eq!(rows(&r.p), [Row::Stale]);
+                assert_eq!(*told.borrow_and_update(), before + 2);
+                // Nothing more to tell.
+                tokio::time::sleep(Duration::from_secs(300)).await;
+                assert_eq!(*told.borrow_and_update(), before + 2);
+            }
         }
     }
 

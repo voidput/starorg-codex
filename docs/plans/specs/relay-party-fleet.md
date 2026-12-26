@@ -109,7 +109,7 @@ Per connection, in the pump, only in the two receiving modes:
 | `Connecting`, `Waiting` | as today | nothing received is kept |
 | `Welcomed` | `welcome` | Keeps `name` (own member name, the publishing modes only). Team link is `connecting`. A `welcome` whose `caps` lack `recv`: link is `unsupported`, nothing more is parsed. Only `PublishReceive` looks at `caps`: a view always receives. |
 | `Live` | first `snap` | The picture is replaced. Link is `live`. |
-| `Lost` | the socket ends | The picture is kept, link is `lost`. Rows go stale by the clock. The next `snap` replaces all of it. |
+| `Lost` | the socket ends | The picture is kept, link is `lost`. Rows go stale by the clock, looked at once a second and told whatever the publisher waits for (backoff, lobby, sign-in). The next `snap` replaces all of it. |
 | gone | the `Publisher` is stopped or dropped, or the relay turned it away (kicked, refused, replaced) | The picture is cleared before the drop returns, or before the state is told. |
 
 Ops while `Live`:
