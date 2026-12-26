@@ -218,6 +218,22 @@
       .filter((h) => (maker === '*' || h.maker === maker) && (!q || h.name.toLowerCase().includes(q) || (h.short ?? '').toLowerCase().includes(q)))
       .sort((a, b) => names.compareNames(a.name, b.name));
   });
+  // A ship picked in Ctrl+K: every ship of the build, searched to it, its row marked.
+  let shownHull = $state<string | null>(null);
+  $effect(() => {
+    const p = view ? app.takePick('ships') : null;
+    if (p?.to !== 'ship') return;
+    untrack(() => {
+      const h = byHull.get(fold(p.hull));
+      if (!h) return;
+      tab = 'all';
+      handPick = true;
+      maker = '*';
+      search = h.name.trim();
+      shownHull = h.hull;
+      void tick().then(() => document.querySelector<HTMLElement>('[data-picked-ship]')?.scrollIntoView({ block: 'nearest' }));
+    });
+  });
   const emptyList = $derived(!!view && view.owned.length === 0 && (settings?.ships.length ?? 0) === 0 && !handPick);
 
   // --- List keyboard model ---------------------------------------------------------------
@@ -698,7 +714,7 @@
             <ul aria-label="All ships of this build" class="-mr-2 grid max-h-[min(62dvh,46rem)] content-start overflow-y-auto pr-2">
               {#each found as h (h.hull)}
                 {@const isListed = listed.has(fold(h.hull))}
-                <li class="flex min-h-8 items-center gap-2 border-b border-dashed px-1 text-[12.5px] last:border-0">
+                <li class={cn('flex min-h-8 items-center gap-2 border-b border-dashed px-1 text-[12.5px] last:border-0', h.hull === shownHull && 'bg-primary/10 rounded-md')} data-picked-ship={h.hull === shownHull ? '' : undefined} aria-current={h.hull === shownHull ? 'true' : undefined}>
                   <span class="min-w-0 flex-1 truncate" title={h.name}>{h.name.trim()}</span>
                   <span class="text-muted-foreground mono shrink-0 text-[11.5px]">{(h.maker ?? '').toUpperCase()}</span>
                   <span class="text-muted-foreground w-12 shrink-0 text-[11.5px]">{h.ground ? 'ground' : 'ship'}</span>

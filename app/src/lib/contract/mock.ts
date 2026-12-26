@@ -88,6 +88,7 @@ import type { RefineryList } from './refinery';
 import { createPacksMock } from './mock-packs';
 import { createCockpitMock, demoCockpitDoc } from './mock-cockpit';
 import { createDraftsMock } from './mock-drafts';
+import { mockPalette } from './mock-palette';
 import { mockItemSearch, type ShopItemCatalogue } from './mock-shops';
 import { createRepoMock, REPLACED, switchPatch } from './mock-repos';
 
@@ -151,6 +152,7 @@ const SAMPLES = samples as unknown as {
   shop_items_all: T.ShopItems[];
   shop_items_all_linked: T.ShopItems[];
   shop_item_search: T.ShopItemSearch;
+  lab_items: Record<string, T.LabTarget>;
   shop_item_search_missing: T.ShopItemSearch;
   shop_item_catalogue: ShopItemCatalogue;
   shop_item_catalogue_linked: ShopItemCatalogue;
@@ -2264,6 +2266,19 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
       refineryList = clone(req);
       return null;
     },
+    // Ctrl+K: the mock screens' own rows, matched as in Rust (mock-palette.ts).
+    palette_search: async ({ req }) => {
+      const t = req.target;
+      const on = t ? installs.find((i) => i.id === t.install)?.channels.find((c) => c.channel === t.channel) : undefined;
+      const state = !on?.set_up ? 'not-set-up' : fleetMode === 'nodata' ? 'missing' : 'ready';
+      const records = settings.advanced.developer_mode ? (devData as unknown as DevMockData).entries.filter((e) => e.main).map((e) => ({ name: e.name, detail: e.type, target: { to: 'record' as const, name: e.name } })) : [];
+      const finder = state === 'ready' && t ? await h.blueprint_finder({ req: { install: t.install, channels: [t.channel] } }) : SAMPLES.blueprint_finder;
+      const [shops, loot] = [await h.shop_item_search({ req: { target: t, query: req.query, key: null } }), await h.loot_list({ req: { target: t, view: 'items' } })];
+      const ships = catalog.map((s) => ({ name: s.name.trim(), detail: `${s.ground ? 'Ground vehicle' : 'Ship'}${s.maker ? `, ${s.maker.toUpperCase()}` : ''}`, target: { to: 'ship' as const, hull: s.hull } }));
+      return clone(mockPalette(state, { ships, finder, shops, loot, records }, req.query, req.limit));
+    },
+    // The synthetic loot items' pages once the channel's game data was read, as in the Rust mock.
+    lab_item: ({ req }) => (dataRead.has(id(req.target)) && ['LIVE', 'PTU'].includes(req.target.channel) ? clone(SAMPLES.lab_items[req.record.toLowerCase()] ?? null) : null),
     open_lab: () => {
       addLog('info', null, null, 'Opened StarOrg Lab');
       return null;

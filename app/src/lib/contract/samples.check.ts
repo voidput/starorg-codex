@@ -135,6 +135,8 @@ interface Samples {
   dev_list_filters: T.ListPage;
   dev_list_changed: T.ListPage;
   dev_owner: T.SearchHit[];
+  dev_referenced_by: T.ReferrerPage;
+  dev_referenced_by_none: T.ReferrerPage;
   dev_compare: T.DevCompare | null;
   dev_compare_clear: T.DevCompare | null;
   dev_status_compared: T.DevStatus;
@@ -238,6 +240,10 @@ interface Samples {
   set_window_settings: T.WindowSettings;
   open_link: null;
   open_lab: null;
+  lab_item: T.LabTarget | null;
+  palette_search: T.PaletteSearch;
+  palette_search_not_set_up: T.PaletteSearch;
+  lab_items: Record<string, T.LabTarget>;
   telemetry_event: string;
   telemetry_status: T.TelemetryStatus;
   telemetry_configure: T.TelemetryConfigureResult;

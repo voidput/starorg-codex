@@ -943,6 +943,7 @@ pub struct DumpersSyncReport {
 // The Wikelo screen (`wikelo_list`, `wikelo_detail`): every trade Wikelo offers and, for one,
 // what to bring down to raw materials, from the channel's cached data
 // (`starorg_mcp::wikelo`).
+pub use starorg_core::palette::{Hit, HitGroup, HitKind, HitTarget};
 pub use starorg_mcp::wikelo::{
     Amount as WikeloAmount, BlueprintAward as WikeloBlueprintAward, ChoiceTotal as WikeloChoice,
     Need as WikeloNeed, Part as WikeloPart, Recipe as WikeloRecipe, RepAward as WikeloRepAward,
@@ -3082,6 +3083,150 @@ pub enum LabTarget {
     Place { system: String, record: String },
     /// A star system on the map (`Stanton`).
     System { system: String },
+    /// A missile or torpedo, by its class name. This one and the next two come from `lab_item`.
+    Missile { record: String },
+    /// An armor piece, worn on the Personal kit page.
+    Armor { slot: LabArmorSlot, record: String },
+    /// An FPS weapon, carried on the Personal kit page.
+    FpsWeapon { slot: LabGunSlot, record: String },
+}
+
+impl LabTarget {
+    pub fn of_item(item: starorg_core::lab::Item, record: String) -> Self {
+        use starorg_core::lab::{ArmorSlot, GunSlot, Item};
+        match item {
+            Item::Missile => Self::Missile { record },
+            Item::Armor(s) => Self::Armor {
+                slot: match s {
+                    ArmorSlot::Undersuit => LabArmorSlot::Undersuit,
+                    ArmorSlot::Helmet => LabArmorSlot::Helmet,
+                    ArmorSlot::Core => LabArmorSlot::Core,
+                    ArmorSlot::Arms => LabArmorSlot::Arms,
+                    ArmorSlot::Legs => LabArmorSlot::Legs,
+                    ArmorSlot::Backpack => LabArmorSlot::Backpack,
+                },
+                record,
+            },
+            Item::Gun(s) => Self::FpsWeapon {
+                slot: match s {
+                    GunSlot::Primary => LabGunSlot::Primary,
+                    GunSlot::Sidearm => LabGunSlot::Sidearm,
+                },
+                record,
+            },
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum LabArmorSlot {
+    Undersuit,
+    Helmet,
+    Core,
+    Arms,
+    Legs,
+    Backpack,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum LabGunSlot {
+    Primary,
+    Sidearm,
+}
+
+/// Ctrl+K's search over ships, missions, blueprints and items. Cached data only: typing never
+/// starts a read of Data.p4k.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PaletteSearchRequest {
+    pub target: Option<ChannelRef>,
+    pub query: String,
+    /// Hits per group, at most [`starorg_core::palette::MAX_PER_GROUP`].
+    pub limit: u32,
+}
+
+/// Whether the channel's ships, missions and blueprints can be searched.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum PaletteDataState {
+    Ready,
+    /// "Read game data" fixes it.
+    Missing,
+    /// The channel is not set up (or there is none).
+    NotSetUp,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PaletteSearch {
+    pub game_data: PaletteDataState,
+    /// The Shops screen's data (Settings > Online and privacy > Fetch now).
+    pub shops: ShopDataState,
+    /// The Loot screen's data ("Read game data").
+    pub loot: LootDataState,
+    /// Groups with a match, best match first in each.
+    pub groups: Vec<HitGroup>,
+}
+
+/// The build's own groups, then the Shops and Loot screens' items, then the game records.
+/// Both backends answer with this.
+pub fn palette_result(
+    game_data: PaletteDataState,
+    mut groups: Vec<HitGroup>,
+    shops: ShopItemSearch,
+    loot: &LootList,
+    query: &str,
+    limit: usize,
+) -> PaletteSearch {
+    use starorg_core::palette::{MAX_PER_GROUP, MIN_QUERY, fold, group_of};
+    let limit = limit.min(MAX_PER_GROUP);
+    if fold(query).chars().count() >= MIN_QUERY && !shops.items.is_empty() {
+        groups.push(HitGroup {
+            kind: HitKind::ShopItem,
+            total: shops.total as u32,
+            hits: shops
+                .items
+                .iter()
+                .take(limit)
+                .map(|i| Hit {
+                    name: i.name.clone(),
+                    detail: match i.sold_at {
+                        0 => "Only bought by shops".to_string(),
+                        1 => "1 shop sells it".to_string(),
+                        n => format!("{n} shops sell it"),
+                    },
+                    target: HitTarget::ShopItem { key: i.key.clone() },
+                })
+                .collect(),
+        });
+    }
+    groups.extend(group_of(
+        HitKind::LootItem,
+        &loot.rows,
+        query,
+        limit,
+        |r| r.name.as_str(),
+        |r| Hit {
+            name: r.name.clone(),
+            detail: r.group.clone(),
+            target: HitTarget::LootItem { id: r.id.clone() },
+        },
+    ));
+    groups.sort_by_key(|g| g.kind);
+    PaletteSearch {
+        game_data,
+        shops: shops.state,
+        loot: loot.state,
+        groups,
+    }
+}
+
+/// Which Lab page an item has, from the build's cached game data (nothing is read for this).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct LabItemRequest {
+    pub target: ChannelRef,
+    /// The item's class name (`ItemRecord.class_name`).
+    pub record: String,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -3095,7 +3240,7 @@ pub enum LabShipPage {
 impl LabRequest {
     /// The page's address; `None` for another channel or an id that is not plain.
     pub fn url(&self) -> Option<String> {
-        use starorg_core::lab::{self, ShipPage};
+        use starorg_core::lab::{self, ArmorSlot, GunSlot, Item, ShipPage};
         match &self.target {
             LabTarget::Ship { page, record } => {
                 let page = match page {
@@ -3108,6 +3253,25 @@ impl LabRequest {
             LabTarget::Ore { ore } => lab::ore(&self.channel, ore),
             LabTarget::Place { system, record } => lab::place(&self.channel, system, Some(record)),
             LabTarget::System { system } => lab::place(&self.channel, system, None),
+            LabTarget::Missile { record } => lab::item_page(&self.channel, Item::Missile, record),
+            LabTarget::Armor { slot, record } => {
+                let slot = match slot {
+                    LabArmorSlot::Undersuit => ArmorSlot::Undersuit,
+                    LabArmorSlot::Helmet => ArmorSlot::Helmet,
+                    LabArmorSlot::Core => ArmorSlot::Core,
+                    LabArmorSlot::Arms => ArmorSlot::Arms,
+                    LabArmorSlot::Legs => ArmorSlot::Legs,
+                    LabArmorSlot::Backpack => ArmorSlot::Backpack,
+                };
+                lab::item_page(&self.channel, Item::Armor(slot), record)
+            }
+            LabTarget::FpsWeapon { slot, record } => {
+                let slot = match slot {
+                    LabGunSlot::Primary => GunSlot::Primary,
+                    LabGunSlot::Sidearm => GunSlot::Sidearm,
+                };
+                lab::item_page(&self.channel, Item::Gun(slot), record)
+            }
         }
     }
 

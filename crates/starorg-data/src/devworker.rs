@@ -22,6 +22,7 @@ use crate::extract::{
 use crate::starbreaker::DevDatabase;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
+use starorg_core::dev::backlinks::{self, Backlinks, MAX_LINKS, Referrer, ReferrerPage};
 use starorg_core::dev::explorer::{MAX_PAGE, SearchHit, TreeRoot};
 use starorg_core::dev::media::{self, MediaNames};
 use starorg_core::dev::readable::{self, KnownRecord, LabelKind, Lookup, Readable};
@@ -47,6 +48,8 @@ const EXPORT_STEP: usize = 64;
 pub const NAME_CACHE: usize = 100_000;
 /// Records read for their display name in one request; the rest show their short name.
 pub const NAME_LOADS: usize = 256;
+/// How long one `referenced-by` page may look for the fields, in ms.
+const LOCATE_MS: u128 = 3_000;
 
 /// What the worker reads.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -197,6 +200,14 @@ pub enum Request {
     /// Entities whose geometry is this archive file.
     Owner {
         path: String,
+    },
+    /// The records that name a record ("Referenced by"). The first one scans the build.
+    ReferencedBy {
+        /// A GUID, a record path or a record name.
+        what: String,
+        #[serde(default)]
+        offset: u32,
+        limit: u32,
     },
     /// Records added or changed against another channel (by GUID); replaces earlier marks.
     /// Answers how many were found.
@@ -500,6 +511,8 @@ pub struct Session<'d, 'a> {
     pub sections: SectionIndex,
     /// (geometry file hash, entity) sorted, for "Open owning record" in Files.
     owners: Vec<(u64, u32)>,
+    /// Which records name which, from the first `referenced-by` on.
+    links: Option<Backlinks>,
     pub section_stats: Option<SectionStats>,
 }
 
@@ -590,6 +603,7 @@ impl<'d, 'a> Session<'d, 'a> {
             names: NameCache::default(),
             sections: SectionIndex::default(),
             owners: Vec::new(),
+            links: None,
             section_stats: None,
         }
     }
@@ -710,6 +724,53 @@ impl<'d, 'a> Session<'d, 'a> {
                     .collect()
             })
             .unwrap_or_default()
+    }
+
+    /// One page of the records that name `what`. Which field names it is looked up in the
+    /// page's records, as far as [`LOCATE_MS`] allows.
+    pub fn referenced_by(
+        &mut self,
+        what: &str,
+        offset: usize,
+        limit: usize,
+    ) -> Result<ReferrerPage, ReplyError> {
+        let to = self.find(what)?;
+        let db = self.db;
+        let ix = db.index();
+        let links = self.links.get_or_insert_with(|| db.backlinks(MAX_LINKS));
+        let partial = links.partial;
+        let (total, hits) = backlinks::page(ix, links, to, offset, limit);
+        let guid = ix.entry(to).map(|e| e.guid.clone()).unwrap_or_default();
+        let t = Instant::now();
+        let l = self.lookup();
+        let items = hits
+            .into_iter()
+            .map(|(i, hit)| {
+                let label = l
+                    .known(i)
+                    .map(|r| readable::record_label(&l, &r))
+                    .filter(|r| r.detail.is_some())
+                    .map(|r| r.text);
+                let (pointer, places) = if t.elapsed().as_millis() < LOCATE_MS {
+                    db.record_value(i)
+                        .map(|v| backlinks::places(&v, &guid))
+                        .unwrap_or_default()
+                } else {
+                    (None, 0)
+                };
+                Referrer {
+                    hit,
+                    label,
+                    pointer,
+                    places,
+                }
+            })
+            .collect();
+        Ok(ReferrerPage {
+            total,
+            items,
+            partial,
+        })
     }
 
     /// Display names remembered so far.
@@ -842,6 +903,14 @@ impl<'d, 'a> Session<'d, 'a> {
                 to(serde_json::to_value(self.list(&q)))
             }
             Request::Owner { path } => to(serde_json::to_value(self.owners(path))),
+            Request::ReferencedBy {
+                what,
+                offset,
+                limit,
+            } => {
+                let p = self.referenced_by(what, *offset as usize, *limit as usize)?;
+                to(serde_json::to_value(p))
+            }
             Request::Marks { marks } => {
                 let found: Vec<(usize, sections::Change)> = marks
                     .iter()
