@@ -488,22 +488,18 @@ pub(crate) fn monitor_name(m: &tauri::Monitor) -> Option<String> {
     m.name().filter(|n| !n.is_empty()).cloned()
 }
 
-fn monitors<R: tauri::Runtime>(app: &tauri::AppHandle<R>) -> Vec<(MonitorRect, tauri::Monitor)> {
-    app.available_monitors()
-        .unwrap_or_default()
-        .into_iter()
+fn rects(monitors: &[tauri::Monitor]) -> Vec<MonitorRect> {
+    monitors
+        .iter()
         .map(|m| {
             let (p, s) = (m.position(), m.size());
-            (
-                MonitorRect {
-                    name: monitor_name(&m),
-                    x: f64::from(p.x),
-                    y: f64::from(p.y),
-                    width: f64::from(s.width),
-                    height: f64::from(s.height),
-                },
-                m,
-            )
+            MonitorRect {
+                name: monitor_name(m),
+                x: f64::from(p.x),
+                y: f64::from(p.y),
+                width: f64::from(s.width),
+                height: f64::from(s.height),
+            }
         })
         .collect()
 }
@@ -539,21 +535,18 @@ pub struct DisplayWindow {
 
 /// The open displays, by slot.
 pub fn windows<R: tauri::Runtime>(app: &tauri::AppHandle<R>) -> Vec<DisplayWindow> {
+    // Asked once, and only when a window says which monitor it is on.
+    let all = std::cell::OnceCell::new();
     Slot::all()
         .filter_map(|slot| {
             let w = app.get_webview_window(slot.label())?;
-            let primary = w.primary_monitor().ok().flatten().map(|m| *m.position());
-            let monitor = w.current_monitor().ok().flatten().map(|m| {
-                let (p, s) = (m.position(), m.size());
-                DisplayMonitor {
-                    name: monitor_name(&m),
-                    x: f64::from(p.x),
-                    y: f64::from(p.y),
-                    width: f64::from(s.width),
-                    height: f64::from(s.height),
-                    scale: m.scale_factor(),
-                    primary: primary == Some(*p),
-                }
+            let monitor = w.current_monitor().ok().flatten().and_then(|m| {
+                let at = rects(std::slice::from_ref(&m)).pop()?;
+                let same = |l: &&DisplayMonitor| {
+                    (&l.name, l.x, l.y, l.width) == (&at.name, at.x, at.y, at.width)
+                };
+                let all = all.get_or_init(|| monitors_now(app).monitors);
+                all.iter().find(same).cloned()
             });
             Some(DisplayWindow {
                 slot,
@@ -575,7 +568,12 @@ pub struct DisplayMonitor {
     pub width: f64,
     pub height: f64,
     pub scale: f64,
+    /// The desktop's main one (`crate::main_monitor`).
     pub primary: bool,
+    /// The pixels it really has, for the player to read: under Wayland `width` and `height` are
+    /// GTK's, by a scale rounded up.
+    pub pixel_width: u32,
+    pub pixel_height: u32,
 }
 
 /// `telemetry_display_monitors`: the monitors there are now, and whether the app may put a
@@ -587,30 +585,36 @@ pub struct DisplayMonitors {
     pub can_place: bool,
 }
 
-/// The monitors in [`DisplayMonitors`] form: `primary` marks the one at the primary monitor's
-/// place (names can repeat, places cannot).
+/// The monitors in [`DisplayMonitors`] form; `main` is the primary one's index.
 pub fn monitor_list(
     monitors: &[MonitorRect],
     scales: &[f64],
-    primary: Option<(f64, f64)>,
+    main: Option<usize>,
+    pixels: &[(u32, u32)],
     can_place: bool,
 ) -> DisplayMonitors {
     DisplayMonitors {
         monitors: monitors
             .iter()
             .enumerate()
-            .map(|(i, m)| DisplayMonitor {
-                name: m.name.clone(),
-                x: m.x,
-                y: m.y,
-                width: m.width,
-                height: m.height,
-                scale: scales
-                    .get(i)
-                    .copied()
-                    .filter(|s| s.is_finite() && *s > 0.0)
-                    .unwrap_or(1.0),
-                primary: primary == Some((m.x, m.y)),
+            .map(|(i, m)| {
+                let of_rect = (m.width as u32, m.height as u32);
+                let (pixel_width, pixel_height) = pixels.get(i).copied().unwrap_or(of_rect);
+                DisplayMonitor {
+                    name: m.name.clone(),
+                    x: m.x,
+                    y: m.y,
+                    width: m.width,
+                    height: m.height,
+                    scale: scales
+                        .get(i)
+                        .copied()
+                        .filter(|s| s.is_finite() && *s > 0.0)
+                        .unwrap_or(1.0),
+                    primary: main == Some(i),
+                    pixel_width,
+                    pixel_height,
+                }
             })
             .collect(),
         can_place,
@@ -619,15 +623,10 @@ pub fn monitor_list(
 
 /// The monitors now, for the main window's monitor choice.
 pub fn monitors_now<R: tauri::Runtime>(app: &tauri::AppHandle<R>) -> DisplayMonitors {
-    let mons = monitors(app);
-    let rects: Vec<MonitorRect> = mons.iter().map(|(r, _)| r.clone()).collect();
-    let scales: Vec<f64> = mons.iter().map(|(_, m)| m.scale_factor()).collect();
-    let primary = app.primary_monitor().ok().flatten().map(|m| {
-        let p = m.position();
-        (f64::from(p.x), f64::from(p.y))
-    });
+    let now = crate::main_monitor::now(app);
+    let scales: Vec<f64> = now.list.iter().map(|m| m.scale_factor()).collect();
     let can_place = crate::gpu::session_now() != crate::gpu::Session::Wayland;
-    monitor_list(&rects, &scales, primary, can_place)
+    monitor_list(&rects(&now.list), &scales, now.main, &now.pixels, can_place)
 }
 
 /// Where a reopen ([`set_mode`] under Wayland) is. The window's hold on the stream is kept
@@ -832,10 +831,11 @@ fn placement<R: tauri::Runtime>(
     app: &tauri::AppHandle<R>,
     req: &DisplayOpenRequest,
 ) -> (Placement, Vec<MonitorRect>, Vec<f64>, bool) {
-    let mons = monitors(app);
-    let rects: Vec<MonitorRect> = mons.iter().map(|(r, _)| r.clone()).collect();
-    let scales: Vec<f64> = mons.iter().map(|(_, m)| m.scale_factor()).collect();
-    let screen = app.primary_monitor().ok().flatten().map(|m| {
+    let now = crate::main_monitor::now(app);
+    let rects = rects(&now.list);
+    let scales: Vec<f64> = now.list.iter().map(|m| m.scale_factor()).collect();
+    let screen = now.main.map(|i| {
+        let m = &now.list[i];
         let s = m.size().to_logical::<f64>(m.scale_factor());
         (s.width, s.height)
     });
@@ -1240,8 +1240,13 @@ mod tests {
     }
 
     #[test]
-    fn the_monitor_list_marks_the_primary_by_place_and_mends_bad_scales() {
-        let l = monitor_list(&desk(), &[1.25, f64::NAN], Some((0.0, 0.0)), true);
+    fn the_monitor_list_marks_the_main_one_and_mends_bad_scales() {
+        let l = monitor_list(&desk(), &[1.25, f64::NAN], Some(0), &[(1600, 900)], true);
+        assert_eq!(
+            (l.monitors[0].pixel_width, l.monitors[0].pixel_height),
+            (1600, 900)
+        );
+        assert_eq!(l.monitors[1].pixel_height, 720, "not told: the rectangle's");
         assert!(l.can_place);
         assert_eq!(l.monitors.len(), 2);
         assert_eq!(l.monitors[0].name.as_deref(), Some("MOCK-MAIN"));
@@ -1253,12 +1258,12 @@ mod tests {
             "a scale that is not a number reads as 1"
         );
         assert_eq!((l.monitors[1].y, l.monitors[1].height), (1440.0, 720.0));
-        // Two monitors of one name: only the one at the primary's place is primary.
+        // Two monitors of one name: only the main one is primary.
         let twins = vec![
             mon("SAME", 0.0, 0.0, 1920.0, 1080.0),
             mon("SAME", 1920.0, 0.0, 1920.0, 1080.0),
         ];
-        let l = monitor_list(&twins, &[], Some((1920.0, 0.0)), false);
+        let l = monitor_list(&twins, &[], Some(1), &[], false);
         assert_eq!(
             l.monitors.iter().map(|m| m.primary).collect::<Vec<_>>(),
             [false, true]

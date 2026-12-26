@@ -31,7 +31,7 @@
   import { overlayApi, type OverlayStatus } from '@/lib/contract/overlay';
   import { app } from '@/lib/stores/app.svelte';
   import { gameOverlay } from '@/lib/stores/gameOverlay.svelte';
-  import { gameOverlayLine } from '@/lib/gameOverlayCard';
+  import { showInGame } from '@/lib/showInGame';
   import { toast } from '@/lib/stores/toast.svelte';
   import { toContractError } from '@/lib/contract/client';
 
@@ -120,16 +120,6 @@
     } catch (e) {
       toast('error', 'Not added', e instanceof Error && !('code' in e) ? e.message : toContractError(e).message);
     }
-  }
-  /** Chosen, switched on and previewed; or why it cannot show, with the way to its page. */
-  async function showInGame(d: OverlayDesign) {
-    const page = { label: 'Game overlay', run: () => app.go('game-overlay') };
-    if (!(await gameOverlay.showInGame(d.id))) return void toast('error', 'Not shown over the game', gameOverlay.error, page);
-    const s = gameOverlay.status;
-    if (!s) return;
-    const opens = s.state === 'preview' || s.reason === 'opening' || s.reason === 'nothing-to-show';
-    if (opens) toast('success', `${d.name} shows over the game`, 'A preview for 20 seconds now, then whenever the game runs.', page);
-    else toast('warning', `${d.name} cannot show yet`, gameOverlayLine(s, { design: d.name, monitor: null }).text, page);
   }
   async function copyUrl(slot: string) {
     try {

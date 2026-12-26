@@ -11,6 +11,7 @@ pub mod game_overlay;
 pub mod gpu;
 pub mod joysticks;
 pub mod lan;
+pub mod main_monitor;
 pub mod mcp;
 pub mod navlink;
 pub mod openlink;

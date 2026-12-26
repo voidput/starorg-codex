@@ -4,7 +4,7 @@
  */
 import type { GameOverlayPrefs, GameOverlayStatus } from './contract/gameOverlay';
 import type { StatusTone } from './format';
-import { monitorLabel, type MonitorInfo } from './display.ts';
+import { monitorLabel, monitorPixels, type MonitorInfo } from './display.ts';
 
 /** What the button beside the line does. */
 export type StatusStep = 'retry' | 'check' | 'show';
@@ -65,9 +65,17 @@ export function desktopLine(route: GameOverlayStatus['route']): string | null {
 export const MAIN = 'main';
 const GONE = 'gone';
 
+/** "The main monitor", and which one that is now. */
+function mainLabel(m: MonitorInfo | undefined, i: number): string {
+  if (!m) return 'The main monitor';
+  const { w, h } = monitorPixels(m);
+  return `The main monitor (now ${m.name ?? `Monitor ${i + 1}`}, ${w} x ${h})`;
+}
+
 /** The monitors to pick from; one that is chosen and not connected stays in the list. */
 export function monitorOptions(p: GameOverlayPrefs, list: readonly MonitorInfo[]): { options: { id: string; label: string }[]; value: string } {
-  const options = [{ id: MAIN, label: 'The main monitor' }, ...list.map((m, i) => ({ id: String(i), label: monitorLabel(m, i) }))];
+  const main = list.findIndex((m) => m.primary);
+  const options = [{ id: MAIN, label: mainLabel(list[main], main) }, ...list.map((m, i) => ({ id: String(i), label: monitorLabel(m, i) }))];
   if (p.monitor_x === null || p.monitor_y === null) return { options, value: MAIN };
   const at = chosenMonitor(p, list);
   if (at !== null) return { options, value: String(at) };

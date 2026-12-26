@@ -50,17 +50,15 @@ impl<R: Runtime> Desk for TauriDesk<R> {
     }
 
     fn screens(&mut self) -> Vec<Screen> {
-        let primary = self.app.primary_monitor().ok().flatten();
-        let primary = primary.map(|m| *m.position());
-        self.app
-            .available_monitors()
-            .unwrap_or_default()
+        let now = crate::main_monitor::now(&self.app);
+        now.list
             .iter()
-            .map(|m| Screen {
+            .enumerate()
+            .map(|(i, m)| Screen {
                 name: crate::display::monitor_name(m),
                 at: (i64::from(m.position().x), i64::from(m.position().y)),
                 area: Area::of(m),
-                primary: primary == Some(*m.position()),
+                primary: now.main == Some(i),
             })
             .collect()
     }

@@ -1,8 +1,8 @@
 /**
  * Overlay designs (docs/plans/specs/overlay-designer.md): a whole stream overlay as one document,
- * shown by one Browser Source. A canvas the size of the stream, up to 8 pages of up to 12 parts;
- * a part is a panel (built-in or the user's) or the alerts in words, placed freely as fractions of
- * the canvas, drawn in list order, shown by a rule, coming and going with no effect, a fade or a
+ * shown by one Browser Source or over the game. A canvas the size of the stream or the monitor, up
+ * to 8 pages of up to 12 parts; a part is a panel (built-in or the user's) or the alerts in words,
+ * placed freely as fractions of the canvas, drawn in list order, shown by a rule, coming and going with no effect, a fade or a
  * slide. Page logic is the cockpit's (pageLogic.ts), without page keys.
  *
  * Kept in the layouts document's `overlay_designs` map by slot (`overlay-1`..`overlay-8`, the
@@ -25,8 +25,8 @@ export type OverlaySlot = (typeof OVERLAY_SLOTS)[number];
 export const MAX_OVERLAYS = OVERLAY_SLOTS.length;
 export const MAX_OVERLAY_PAGES = 8;
 export const MAX_PARTS = 12;
-export const CANVAS_W = [320, 3840] as const;
-export const CANVAS_H = [180, 3840] as const;
+export const CANVAS_W = [320, 7680] as const;
+export const CANVAS_H = [180, 7680] as const;
 /** The smallest part, as a fraction of the canvas either way. */
 export const MIN_PART = 0.01;
 /** How long a part or page takes to come and go (none with reduced motion). */
@@ -41,6 +41,13 @@ export const CANVAS_SIZES: readonly { w: number; h: number; label: string }[] = 
   { w: 3840, h: 2160, label: '3840 x 2160' },
   { w: 1080, h: 1920, label: '1080 x 1920 (upright)' },
 ];
+
+/** The canvas of a screen's shape: its own pixels, or the same shape within the limits. */
+export function canvasOf(w: number, h: number): { w: number; h: number } {
+  const down = Math.min(1, CANVAS_W[1] / w, CANVAS_H[1] / h);
+  const k = Math.max(down, CANVAS_W[0] / w, CANVAS_H[0] / h);
+  return { w: clamp(Math.round(w * k), ...CANVAS_W), h: clamp(Math.round(h * k), ...CANVAS_H) };
+}
 
 export interface PartRect {
   x: number;
@@ -293,8 +300,8 @@ const onPage = (d: OverlayDesign, pi: number, f: (p: OverlayPage) => OverlayPage
 /** The safe margin: 3 % of the canvas's shorter side, in pixels. */
 export const safePx = (d: Pick<OverlayDesign, 'w' | 'h'>): number => Math.round(Math.min(d.w, d.h) * 0.03);
 
-/** How much larger a look's type is drawn: 1 on a canvas 1080 px on its shorter side, 2 at 4K. */
-export const overlayScale = (d: Pick<OverlayDesign, 'w' | 'h'>): number => Math.round(clamp(Math.min(d.w, d.h) / 1080, 1, 2.2) * 100) / 100;
+/** How much larger a look's type is drawn: 1 on a canvas 1080 px on its shorter side, 2 at 4K, 4 at 8K. */
+export const overlayScale = (d: Pick<OverlayDesign, 'w' | 'h'>): number => Math.round(clamp(Math.min(d.w, d.h) / 1080, 1, 4) * 100) / 100;
 
 /** A panel's size on an overlay at first: 50 px a page cell on a 1080-high canvas. */
 export function partSize(d: Pick<OverlayDesign, 'w' | 'h'>, cells: readonly [number, number]): { w: number; h: number } {

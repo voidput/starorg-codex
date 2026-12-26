@@ -2634,7 +2634,8 @@ like, placed anywhere.
 
 1. Press **Use this** on a ready-made one (Flight strip, Combat corners, Quantum banner, Mining,
    Mission tracker, Quiet; pick a theme above them first), or **New overlay**.
-2. **Canvas**: the size of your stream, 1920 x 1080 to start with. **Copy for another size** makes a
+2. **Canvas**: the size of your stream, 1920 x 1080 to start with. For an overlay over the game pick
+   your monitor from the list, or type a size up to 7680 each way. **Copy for another size** makes a
    second one, for example upright.
 3. Click a panel in the list, or drag it onto the canvas. Drag a part to move it, its corners and
    sides to size it, or type the pixels; arrow keys move it too. Parts snap to the edges, the centre, a margin and each
@@ -2665,8 +2666,8 @@ own screen. It is see-through and takes no click and no key: everything goes on 
 Nothing is put into the game, and neither its memory nor its picture is read. It needs Live
 telemetry on; the Stream overlay switch and OBS are not needed.
 
-1. In Cockpit > Designer > **Overlays**, press **Show in game** on one of your overlays. That chooses
-   it, turns the game overlay on and shows a preview for 20 seconds. Or open Cockpit > **Game overlay**
+1. In Cockpit > Designer > **Overlays**, press **Show in game** on one of your overlays, or in its
+   editor (unsaved changes are saved first). That chooses it, turns the game overlay on and shows a preview for 20 seconds. Or open Cockpit > **Game overlay**
    (Ctrl+K, "game overlay", finds it while it is off), pick one of your overlays or a ready-made one
    and turn on **Show over the game**.
 2. Start the game. The overlay comes with it and goes when the game stops. The line under the
@@ -2676,7 +2677,7 @@ telemetry on; the Stream overlay switch and OBS are not needed.
 
 On the page you also choose:
 
-- the **monitor**, the **size** and the **opacity**;
+- the **monitor** (**The main monitor** says which one that is now), the **size** and the **opacity**;
 - what happens on a screen wider or taller than the overlay: **Keep together** keeps the parts as you
   placed them, at the place you pick; **Use the whole screen** moves parts in the corners to the
   corners of your screen. Nothing is stretched;

@@ -113,6 +113,15 @@ test('every state says what is happening, and what to do about it', () => {
   assert.equal(desktopLine('plain'), null);
 });
 
+test('the main monitor is named with its size, also when it is not the first of the list', () => {
+  const m = (name: string | null, pixel_width: number, pixel_height: number, primary = false) => ({ name, x: 0, y: 0, width: 1, height: 1, scale: 2, primary, pixel_width, pixel_height });
+  const none = { monitor_name: null, monitor_x: null, monitor_y: null } as GameOverlayPrefs;
+  const label = (list: Parameters<typeof monitorOptions>[1]) => monitorOptions(none, list).options[0]!.label;
+  assert.equal(label([m('TALL', 1440, 2560), m('WIDE', 5120, 2160, true), m('TALL', 1440, 2560)]), 'The main monitor (now WIDE, 5120 x 2160)');
+  assert.equal(label([m('TALL', 1440, 2560), m(null, 5120, 2160, true)]), 'The main monitor (now Monitor 2, 5120 x 2160)');
+  assert.equal(label([]), 'The main monitor');
+});
+
 test('the monitor list keeps one that is not connected, and finds one that moved', () => {
   const m = (name: string | null, x: number) => ({ name, x, y: 0, width: 1920, height: 1080, scale: 1, primary: x === 0 });
   const list = [m('A', 0), m('B', 1920), m('B', 3840)];
