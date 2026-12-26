@@ -54,6 +54,21 @@ Designer > **Overlays**: a canvas the size of the stream (1920 x 1080 to start w
 5. **Privacy defaults stay.** Identity signals never; CrimeStat off, one switch per overlay design.
 6. **Presets and panel overlays keep working** at their addresses. Nothing is converted. **Make a
    design from this** on a panel overlay starts one from it.
+7. **A part has a size of its own** (`scale`, 0.4 to 3, absent or 1: as before; added 2026-12-26).
+   Its panel's type, bars, icons and gaps are drawn that much larger on top of the canvas's type
+   size (`overlayScale`); names never under 9.5 px and figures never under 9 px of the canvas, the
+   floors a panel already has, so 40 % is the smallest size and a small part's names stop shrinking
+   there. A **corner** drag scales the part: box and `scale` by one factor, the box's shape and the
+   opposite corner kept, the factor taken along the diagonal, snapping on the nearer axis. A **side**
+   drag, Shift on a corner, the pixel fields and Shift with arrows size the box alone, as before,
+   and the panel lays itself out again in it. The **Size** stepper (Arrange on screen, 5 % a press)
+   and the **Size (%)** field (the editor) set it around the part's middle. Each change is one step
+   to undo. Chosen over a box-only corner drag because a panel's labels and gaps are fixed in px:
+   a smaller box squeezed them instead of shrinking the panel. Rust reads it as TypeScript does
+   (`fixtures/overlay-design.json`, "a part's own size") and sends it to the page only when it is
+   not 1; an older build drops the field and draws the part at 1 in its box. The overlay-wide Size
+   of the game overlay (`fit.rs`'s `k`) scales the whole canvas on top, so the two multiply; `fit.rs`
+   places boxes only and did not change.
 
 ## Features shared with cockpits
 

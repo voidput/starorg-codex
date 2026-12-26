@@ -32,7 +32,7 @@ import {
   BACKDROPS, BUILTIN_LOOKS, BUILTIN_LOOK_IDS, COLOUR_TOKENS, CORNERS, FACES, FRAMES, FRAME_MARKS, GLOW_ON, KEY_FACES, LARGE_PX, LOOK_FORMAT, LOOK_NOTES, LOOK_VERSION, MAX_ACCENTS, MAX_LOOK_NAME,
   MAX_RAIL_COLORS, MIN_ACCENTS, MIN_LARGE_CONTRAST, MIN_TEXT_CONTRAST, MOTIONS, OFF_ON, RAILS, RANGES, SEE_THROUGH, SPREADS, TITLE_AT, VARIANTS, checkLook, parseLook,
 } from '../src/lib/designer/look.ts';
-import { CANVAS_H, CANVAS_SIZES, CANVAS_W, EFFECTS, EFFECT_MS, MAX_OVERLAYS, MAX_OVERLAY_PAGES, MAX_PARTS, MIN_PART, OVERLAY_KIND, parseOverlay, partSize, safePx } from '../src/lib/designer/overlayDesigns.ts';
+import { CANVAS_H, CANVAS_SIZES, CANVAS_W, EFFECTS, EFFECT_MS, MAX_OVERLAYS, MAX_OVERLAY_PAGES, MAX_PARTS, MIN_PART, OVERLAY_KIND, PART_SCALE, parseOverlay, partSize, safePx } from '../src/lib/designer/overlayDesigns.ts';
 import { MIN_WORD_PX, SIZE_FACTOR } from '../src/lib/designer/fit.ts';
 import { MAX_LOGIC_RULES, WAIT_MS_DEFAULT, WAIT_MS_MAX } from '../src/lib/designer/pageLogic.ts';
 import {
@@ -228,6 +228,7 @@ export const OVERLAY: Fields = {
       h: req(fraction('Height as a fraction.', 0.2)),
       show: rule('Shown only while it holds. A part whose rule cannot be read is left out.'),
       effect: oneOf(EFFECTS, 'How it comes and goes; fade unless given.'),
+      scale: number(PART_SCALE[0], PART_SCALE[1], 'The part\'s own size: its panel\'s type, bars, icons and gaps drawn this much larger, on top of the canvas\'s type size. 1 unless given; 0.85 is 85 %. Make the box larger or smaller by the same factor with it, so the panel keeps its layout. Older builds draw it at 1.'),
     }, 'Drawn in this order: a later one lies over an earlier one.')),
   }, undefined, 1)),
   logic: DESIGN.logic!,

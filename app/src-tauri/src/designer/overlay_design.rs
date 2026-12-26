@@ -45,6 +45,8 @@ const CANVAS_W: (u64, u64) = (320, 7680);
 const CANVAS_H: (u64, u64) = (180, 7680);
 const MIN_PART: f64 = 0.01;
 const EFFECTS: [&str; 3] = ["none", "fade", "slide"];
+/// A part's own size (overlayDesigns.ts `PART_SCALE`).
+const PART_SCALE: (f64, f64) = (0.4, 3.0);
 const SCAN: usize = 1000;
 const LINK: &str = "game.link";
 const SHIP_CLASS: &str = "ship.class";
@@ -62,6 +64,8 @@ pub struct Part {
     pub at: [f64; 4],
     pub show: Option<Rule>,
     pub effect: &'static str,
+    /// Its own size, times the canvas's type size: within `PART_SCALE`, 1 when absent.
+    pub scale: f64,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -117,6 +121,16 @@ fn r5(n: f64) -> f64 {
     (n * 1e5).round() / 1e5
 }
 
+/// A part's size read as the TypeScript side reads it: a number kept within `PART_SCALE`, three
+/// decimals; anything else 1.
+fn scale_of(v: Option<&Json>) -> f64 {
+    v.and_then(Json::as_f64)
+        .filter(|v| v.is_finite())
+        .map_or(1.0, |v| {
+            (v.clamp(PART_SCALE.0, PART_SCALE.1) * 1e3).round() / 1e3
+        })
+}
+
 fn rect(o: &Map<String, Json>) -> Option<[f64; 4]> {
     let n = |k: &str| {
         o.get(k)?
@@ -156,6 +170,7 @@ fn part(v: &Json, have: &[Part]) -> Option<Part> {
         at,
         show,
         effect,
+        scale: scale_of(o.get("scale")),
     })
 }
 
@@ -358,6 +373,10 @@ pub fn serve(
                 "id": x.id, "x": x.at[0], "y": x.at[1], "w": x.at[2], "h": x.at[3],
                 "effect": x.effect,
             });
+            // Only when not 1, so a page of an older build reads what it always did.
+            if x.scale != 1.0 {
+                j["scale"] = json!(x.scale);
+            }
             match &x.panel {
                 None => {
                     j["alerts"] = json!(true);

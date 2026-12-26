@@ -75,6 +75,7 @@
     preview = false,
     performance = false,
     scale = 1,
+    own = 1,
     turn = 0,
     button = undefined,
     spark = undefined,
@@ -98,6 +99,8 @@
     performance?: boolean;
     /** How much larger the look's type is drawn (lib/designer/fit.ts `surfaceScale`): the screen's, not the panel's. */
     scale?: number;
+    /** An overlay part's own size (overlayDesigns.ts `scale`): everything drawn this much larger, on top of `scale`. */
+    own?: number;
     turn?: number;
     button?: Snippet<[ControlEl, { values: TelemetrySignals | null; rule: RuleValues; now: number; pressable: boolean; preview: boolean; px: number; wide: number }]>;
     spark?: Snippet<[SparkEl, boolean]>;
@@ -131,10 +134,12 @@
   /** The face's width: words are fitted by their length in characters. */
   const wide = $derived(FACE_WIDTH[look?.type?.face] ?? 1);
   const base = $derived(lookToCssVars(turnLook(look, turn), { reducedMotion: reduced, performance }));
-  const px = (v: string | undefined, d: number) => (parseInt(v ?? '', 10) || d) * scale;
-  const labelPx = $derived(labelSize(px(base['--look-label-size'], 14) / scale, scale, wide));
+  /** The type, bars, icons and gaps: the screen's size times the part's own. */
+  const k = $derived(scale * own);
+  const px = (v: string | undefined, d: number) => (parseInt(v ?? '', 10) || d) * k;
+  const labelPx = $derived(labelSize(px(base['--look-label-size'], 14) / k, scale, wide, own));
   const valuePx = $derived(px(base['--look-value-size'], 18));
-  const vars = $derived<Record<string, string>>({ ...base, ...rowVars(look, turn), '--look-label-size': `${labelPx}px`, '--look-value-size': `${valuePx}px`, '--cp-k': String(scale), '--cp-face': String(wide) });
+  const vars = $derived<Record<string, string>>({ ...base, ...rowVars(look, turn), '--look-label-size': `${labelPx}px`, '--look-value-size': `${valuePx}px`, '--cp-k': String(k), '--cp-face': String(wide) });
   const style = $derived(Object.entries(vars).map(([k, v]) => `${k}: ${v}`).join('; '));
   const railCount = $derived(Number(base['--look-rail-count'] ?? '0') || 0);
   /** Names too long for a wide face in this panel: its body is set in the plain one. */
@@ -142,7 +147,7 @@
   const cellWide = $derived(plain ? 1 : wide);
   const bodyFace = $derived(plain ? `--look-face: ${FACE_STACK.inter}; --look-value-face: ${FACE_STACK.inter}; --cp-face: 1; font-family: ${FACE_STACK.inter}` : undefined);
   const title = $derived(panel.title ?? panel.name);
-  const titleW = $derived(w - (stale ? 70 * scale : 0) - (look.frame?.frame === 'tab' ? 16 : 0));
+  const titleW = $derived(w - (stale ? 70 * k : 0) - (look.frame?.frame === 'tab' ? 16 : 0));
   /** The title too, where even 11 px of the wide face would cut it. */
   const titlePlain = $derived(wide > 1 && w > 0 && textWidth(title.length, MIN_WORD_PX, true) * wide > titleW);
   const pressable = $derived(canPress(input));
@@ -181,7 +186,7 @@
     // A message says it itself.
     if (!silent || shown.every((e) => e.kind === 'banner')) return null;
     const used = textWidth(title.length, labelPx, true) * wide;
-    const room = w - used - 16 - (stale ? 70 * scale : 0);
+    const room = w - used - 16 - (stale ? 70 * k : 0);
     return [silent, SILENT_SHORT[silent] ?? silent].find((t) => textWidth(t.length, 11) * wide <= room) ?? '';
   });
   /** Page keys, and a message line without a title, say what they are: no title and no plate. */

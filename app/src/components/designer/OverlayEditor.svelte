@@ -40,6 +40,8 @@
     MAX_OVERLAYS,
     MAX_OVERLAY_PAGES,
     MAX_PARTS,
+    PART_SCALE,
+    PART_SCALE_STEP,
     addOverlayPage,
     duplicateOverlayPage,
     forSize,
@@ -56,7 +58,7 @@
     type OverlaySlot,
     type PartRect,
   } from '@/lib/designer/overlayDesigns';
-  import { addOffer, panelOffers, placePart, takeOffPart, type PartOffer } from '@/lib/designer/overlayEdit';
+  import { addOffer, panelOffers, placePart, sizePart, takeOffPart, type PartOffer } from '@/lib/designer/overlayEdit';
   import { otherSounds, overlaySample, partShows, sampleRules, withOwnItems } from '@/lib/designer/overlayUse';
   import { shareOverlay, type DesignShare } from '@/lib/designer/packItems';
   import { MAX_NAME } from '@/lib/designer/panel';
@@ -133,9 +135,16 @@
     commit(r.design);
     selected = r.id;
   }
-  function place(id: string, r: PartRect, how: 'move' | 'size') {
-    const n = placePart(d, at, id, r, names);
+  function place(id: string, r: PartRect, how: 'move' | 'size', scale?: number) {
+    const n = placePart(d, at, id, r, names, scale);
     commit(n.design, n.say, `${how}-${at}-${id}`);
+  }
+  /** The Size field, in percent: the part's own size, its box with it. */
+  function sized(v: string) {
+    const n = Number(v);
+    if (!part || !Number.isFinite(n) || n <= 0) return;
+    const r = sizePart(d, at, part.id, n / 100, names);
+    if (r) commit(r.design, r.say);
   }
   function takeOff(id: string) {
     const n = takeOffPart(d, at, id, names);
@@ -459,11 +468,13 @@
 {#snippet chosen(p: OverlayPart)}
   {@const i = page.parts.indexOf(p)}
   <h3 class="text-[14px] font-semibold">{names(p)}</h3>
-  <p class="text-muted-foreground text-[12px]">Arrows move it 10 px, with Alt 1 px; Shift and arrows size it. Hold Alt while dragging to place it freely.</p>
+  <p class="text-muted-foreground text-[12px]">A corner scales it, text too; a side sizes its box. Shift on a corner sizes the box only; hold Alt while dragging to place it freely. Arrows move it 10 px, with Alt 1 px; Shift and arrows size the box.</p>
   <div class="grid grid-cols-2 gap-2">
     {#each [['x', 'From the left'], ['y', 'From the top'], ['w', 'Width'], ['h', 'Height']] as const as [k, label] (k)}
       <label class="grid gap-1 text-[11.5px] font-medium">{label} (px)<Input type="number" min="0" value={px(k)} onchange={(e) => typed(k, e.currentTarget.value)} /></label>
     {/each}
+    <label class="grid gap-1 text-[11.5px] font-medium">Size (%)<Input type="number" min={PART_SCALE[0] * 100} max={PART_SCALE[1] * 100} step={PART_SCALE_STEP * 100} value={Math.round((p.scale ?? 1) * 100)} aria-describedby="{uid}-size-hint" data-part-size onchange={(e) => sized(e.currentTarget.value)} /></label>
+    <p id="{uid}-size-hint" class="text-muted-foreground self-end text-[11.5px]">Panel and text together; the box follows.</p>
   </div>
   <div class="grid gap-1">
     <span class="text-[12px] font-medium">Comes and goes with</span>

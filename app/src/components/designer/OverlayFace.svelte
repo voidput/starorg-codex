@@ -8,7 +8,7 @@
   import PanelBody from './PanelBody.svelte';
   import OverlayAlertsPart from './OverlayAlertsPart.svelte';
   import { designer } from '@/lib/designer/store.svelte';
-  import { overlayScale, partName, type OverlayDesign } from '@/lib/designer/overlayDesigns';
+  import { overlayScale, partName, partScale, type OverlayDesign } from '@/lib/designer/overlayDesigns';
   import { SAMPLE_CARDS, overlayLook, partShows, sampleRules } from '@/lib/designer/overlayUse';
   import { SAMPLE_MAKER, panelFor } from '@/lib/designer/viewer';
   import type { Look } from '@/lib/designer/look';
@@ -49,11 +49,11 @@
 <div class="of-face" inert aria-hidden="true" data-overlay-face style:width="{d.w}px" style:height="{d.h}px" style:transform="scale({fit})">
   {#each parts as { p, on } (p.id)}
     {@const panel = p.panel ? panelOf(p.panel) : null}
-    <div class="of-part" class:of-off={!on} style:left="{p.x * 100}%" style:top="{p.y * 100}%" style:width="{p.w * 100}%" style:height="{p.h * 100}%">
+    <div class="of-part" class:of-off={!on} data-face-part={p.id} style:left="{p.x * 100}%" style:top="{p.y * 100}%" style:width="{p.w * 100}%" style:height="{p.h * 100}%">
       {#if panel}
-        <PanelBody {panel} {look} values={sample} {rule} now={NOW} {team} teamNow={team ? 0 : undefined} stale={false} input="view" preview scale={overlayScale(d)} />
+        <PanelBody {panel} {look} values={sample} {rule} now={NOW} {team} teamNow={team ? 0 : undefined} stale={false} input="view" preview scale={overlayScale(d)} own={p.scale ?? 1} />
       {:else if p.alerts}
-        <OverlayAlertsPart cards={SAMPLE_CARDS} {look} still scale={overlayScale(d)} fromBottom={p.y + p.h / 2 > 0.5} />
+        <OverlayAlertsPart cards={SAMPLE_CARDS} {look} still scale={partScale(d, p)} fromBottom={p.y + p.h / 2 > 0.5} />
       {:else}
         <div class="of-missing">{partName(p, panelOf)}: draws nothing</div>
       {/if}

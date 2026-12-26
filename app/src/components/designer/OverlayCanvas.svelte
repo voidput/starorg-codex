@@ -2,16 +2,18 @@
   /**
    * The canvas of the overlay design editor (docs/plans/specs/overlay-designer.md): one page at the
    * stream's proportions over a checkerboard, or over a picture the player picked, with a box over
-   * each part. Drag a box to move it, a side or corner to size it; both snap to the canvas's edges,
-   * centre and safe margin and to the other parts (hold Alt to place freely). Arrows move the part
-   * 10 px, with Alt 1 px; with Shift they size it; Delete takes it off. A drag is one step to undo.
+   * each part. Drag a box to move it, a side to size its box (the panel lays itself out again in it),
+   * a corner to scale the part (box and type together, its shape kept; with Shift a corner sizes the
+   * box only). All snap to the canvas's edges, centre and safe margin and to the other parts (hold
+   * Alt to place freely). Arrows move the part 10 px, with Alt 1 px; with Shift they size it; Delete
+   * takes it off. A drag is one step to undo.
    *
    * `bare`: over the game itself (ArrangeLayer.svelte): see-through, a frame and a name on every part,
    * larger corners. That page has no Tailwind, so the canvas draws without its classes.
    */
   import OverlayFace from './OverlayFace.svelte';
   import './OverlayBackdrop.css';
-  import { fitRect, safePx, snapMove, snapResize, type Guides, type OverlayDesign, type OverlayPart, type PartRect, type Sides } from '@/lib/designer/overlayDesigns';
+  import { fitRect, isCorner, safePx, snapMove, snapResize, snapScale, type Guides, type OverlayDesign, type OverlayPart, type PartRect, type Sides } from '@/lib/designer/overlayDesigns';
   import type { Look } from '@/lib/designer/look';
   import type { Panel } from '@/lib/designer/panel';
   import type { TeamFeed } from '@/lib/designer/team';
@@ -50,7 +52,8 @@
     /** No checkerboard, border or rounding. */
     bare?: boolean;
     onselect: (id: string | null) => void;
-    onplace: (id: string, r: PartRect, how: 'move' | 'size') => void;
+    /** `scale`: the part's own size, given when a corner scaled it. */
+    onplace: (id: string, r: PartRect, how: 'move' | 'size', scale?: number) => void;
     onremove: (id: string) => void;
   } = $props();
 
@@ -62,10 +65,10 @@
   const width = $derived(stageW > 0 ? Math.min(stageW, (maxHeight * d.w) / d.h) : 480);
   const parts = $derived(d.pages[page]?.parts ?? []);
 
-  type Drag = { id: string; pid: number; px: number; py: number; from: PartRect; sides: Sides | null; moved: boolean };
+  type Drag = { id: string; pid: number; px: number; py: number; from: PartRect; scale: number; sides: Sides | null; moved: boolean };
   let drag: Drag | null = null;
-  let live = $state.raw<{ id: string; rect: PartRect; guides: Guides } | null>(null);
-  const shown = $derived(live ? { ...d, pages: d.pages.map((p, k) => (k === page ? { ...p, parts: p.parts.map((x) => (x.id === live!.id ? { ...x, ...live!.rect } : x)) } : p)) } : d);
+  let live = $state.raw<{ id: string; rect: PartRect; scale?: number; guides: Guides } | null>(null);
+  const shown = $derived(live ? { ...d, pages: d.pages.map((p, k) => (k === page ? { ...p, parts: p.parts.map((x) => (x.id === live!.id ? { ...x, ...live!.rect, ...(live!.scale !== undefined ? { scale: live!.scale } : {}) } : x)) } : p)) } : d);
   const guides = $derived(live?.guides ?? NO_GUIDES);
   const mx = $derived((safePx(d) / d.w) * 100);
   const my = $derived((safePx(d) / d.h) * 100);
@@ -85,7 +88,7 @@
     if (e.pointerType === 'mouse' && e.button !== 0) return;
     e.stopPropagation();
     (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
-    drag = { id: p.id, pid: e.pointerId, px: e.clientX, py: e.clientY, from: { x: p.x, y: p.y, w: p.w, h: p.h }, sides, moved: false };
+    drag = { id: p.id, pid: e.pointerId, px: e.clientX, py: e.clientY, from: { x: p.x, y: p.y, w: p.w, h: p.h }, scale: p.scale ?? 1, sides, moved: false };
     if (selected !== p.id) onselect(p.id);
   }
   function move(e: PointerEvent) {
@@ -98,7 +101,12 @@
     const dy = (e.clientY - g.py) / box.height;
     const px = e.altKey ? 0 : (SNAP * d.w) / box.width;
     const others = parts.filter((x) => x.id !== g.id);
-    const r = g.sides ? snapResize(d, g.from, g.sides, dx, dy, others, px) : snapMove(d, fitRect({ ...g.from, x: g.from.x + dx, y: g.from.y + dy }), others, px);
+    // A corner scales the whole part, Shift on it sizes the box alone.
+    const r = !g.sides
+      ? snapMove(d, fitRect({ ...g.from, x: g.from.x + dx, y: g.from.y + dy }), others, px)
+      : isCorner(g.sides) && !e.shiftKey
+        ? snapScale(d, g.from, g.scale, g.sides, dx, dy, others, px)
+        : snapResize(d, g.from, g.sides, dx, dy, others, px);
     live = { id: g.id, ...r };
   }
   function up(e: PointerEvent) {
@@ -107,7 +115,7 @@
     drag = null;
     const l = live;
     live = null;
-    if (g.moved && l && e.type === 'pointerup') onplace(l.id, l.rect, g.sides ? 'size' : 'move');
+    if (g.moved && l && e.type === 'pointerup') onplace(l.id, l.rect, g.sides ? 'size' : 'move', l.scale);
   }
   function key(e: KeyboardEvent, p: OverlayPart) {
     const step: Record<string, [number, number]> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
@@ -161,7 +169,7 @@
         tabindex="0"
         data-selected={selected === p.id || undefined}
         data-part={p.id}
-        aria-label="{names(p)}, {Math.round(p.x * d.w)} from the left, {Math.round(p.y * d.h)} from the top, {Math.round(p.w * d.w)} by {Math.round(p.h * d.h)} pixels"
+        aria-label="{names(p)}, {Math.round(p.x * d.w)} from the left, {Math.round(p.y * d.h)} from the top, {Math.round(p.w * d.w)} by {Math.round(p.h * d.h)} pixels, size {Math.round((p.scale ?? 1) * 100)} %"
         style:left="{p.x * 100}%"
         style:top="{p.y * 100}%"
         style:width="{p.w * 100}%"
@@ -175,7 +183,7 @@
       >
         <span class="oc-tag" data-in={(p.y * width * d.h) / d.w < 20 || undefined}>{names(p)}</span>
         {#if bare && selected === p.id}
-          <span class="oc-size" data-up={p.y + p.h > 1 - 40 / ((width * d.h) / d.w) || undefined} aria-hidden="true"><b>X</b> {Math.round(p.x * d.w)} <b>Y</b> {Math.round(p.y * d.h)} <b>W</b> {Math.round(p.w * d.w)} <b>H</b> {Math.round(p.h * d.h)}</span>
+          <span class="oc-size" data-up={p.y + p.h > 1 - 40 / ((width * d.h) / d.w) || undefined} aria-hidden="true"><b>X</b> {Math.round(p.x * d.w)} <b>Y</b> {Math.round(p.y * d.h)} <b>W</b> {Math.round(p.w * d.w)} <b>H</b> {Math.round(p.h * d.h)} <span data-size>{Math.round((p.scale ?? 1) * 100)}%</span></span>
         {/if}
         {#if selected === p.id}
           {#each HANDLES as h (h.cursor + h.x + h.y)}
@@ -334,6 +342,14 @@
   }
   .oc-size b:first-child {
     margin-left: 0;
+  }
+  /* The part's own size: set apart from the box's pixels. */
+  .oc-size [data-size] {
+    margin-left: 6px;
+    padding-left: 6px;
+    border-left: 1px solid var(--arr-line-control);
+    color: var(--arr-accent);
+    font-weight: 600;
   }
   [data-bare] .oc-handle {
     width: 16px;

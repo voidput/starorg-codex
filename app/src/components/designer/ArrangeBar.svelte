@@ -7,6 +7,7 @@
   import { untrack } from 'svelte';
   import Copy from '@lucide/svelte/icons/copy';
   import GripVertical from '@lucide/svelte/icons/grip-vertical';
+  import Minus from '@lucide/svelte/icons/minus';
   import Plus from '@lucide/svelte/icons/plus';
   import Redo2 from '@lucide/svelte/icons/redo-2';
   import Save from '@lucide/svelte/icons/save';
@@ -16,7 +17,7 @@
   import type { ArrangeKit } from '@/lib/contract/gameOverlay';
   import type { ArrangeRefused } from '@/lib/designer/gameOverlayPage';
   import { offerGroups } from '@/lib/designer/overlayArrange';
-  import { MAX_PARTS, type OverlayPage } from '@/lib/designer/overlayDesigns';
+  import { MAX_PARTS, PART_SCALE, PART_SCALE_STEP, type OverlayPage } from '@/lib/designer/overlayDesigns';
   import type { PartOffer } from '@/lib/designer/overlayEdit';
 
   let {
@@ -25,6 +26,7 @@
     page,
     catalogue,
     chosen,
+    size,
     changed,
     canUndo,
     canRedo,
@@ -37,6 +39,7 @@
     onpage,
     onadd,
     onremove,
+    onsize,
     onundo,
     onredo,
     onsave,
@@ -49,6 +52,8 @@
     catalogue: readonly (PartOffer & { from: string })[];
     /** The selected part's name. */
     chosen: string | null;
+    /** The selected part's own size; null: none picked. */
+    size: number | null;
     changed: boolean;
     canUndo: boolean;
     canRedo: boolean;
@@ -65,6 +70,7 @@
     onpage: (i: number) => void;
     onadd: (it: PartOffer) => void;
     onremove: () => void;
+    onsize: (to: number) => void;
     onundo: () => void;
     onredo: () => void;
     onsave: (copy: boolean, force: boolean) => void;
@@ -79,6 +85,9 @@
   let asking = $state(false);
   const groups = $derived(offerGroups(catalogue));
   const full = $derived((pages[page]?.parts.length ?? 0) >= MAX_PARTS);
+  const pct = $derived(size === null ? 0 : Math.round(size * 100));
+  /** The next 5 % step up or down from where it is (a corner drag leaves it between steps). */
+  const stepTo = (by: 1 | -1) => (size === null ? 1 : (by > 0 ? Math.floor(size / PART_SCALE_STEP + 1e-6) + 1 : Math.ceil(size / PART_SCALE_STEP - 1e-6) - 1) * PART_SCALE_STEP);
 
   function save() {
     adding = false;
@@ -141,6 +150,14 @@
     <button type="button" class="icon" aria-label="Undo" title="Undo" disabled={!canUndo || saving} onclick={onundo}><Undo2 size={16} aria-hidden="true" /></button>
     <button type="button" class="icon" aria-label="Redo" title="Redo" disabled={!canRedo || saving} onclick={onredo}><Redo2 size={16} aria-hidden="true" /></button>
     <button type="button" aria-expanded={adding} aria-controls="{uid}-add" disabled={saving} title={full ? `A page holds ${MAX_PARTS} parts at most` : undefined} onclick={() => (adding = !adding)}><Plus size={16} aria-hidden="true" /> Add panel</button>
+    {#if chosen && size !== null}
+      <span class="size" role="group" aria-label="Size of {chosen}">
+        <span class="size-name" aria-hidden="true">Size</span>
+        <button type="button" class="icon" aria-label="Smaller" title="Smaller, 5 %" disabled={saving || size <= PART_SCALE[0] + 1e-6} onclick={() => onsize(stepTo(-1))}><Minus size={16} aria-hidden="true" /></button>
+        <output class="size-pct" aria-live="polite" aria-label="Size {pct} %">{pct}%</output>
+        <button type="button" class="icon" aria-label="Larger" title="Larger, 5 %" disabled={saving || size >= PART_SCALE[1] - 1e-6} onclick={() => onsize(stepTo(1))}><Plus size={16} aria-hidden="true" /></button>
+      </span>
+    {/if}
     <button type="button" class="danger" aria-label={chosen ? `Remove ${chosen}` : 'Remove'} title={chosen ? `Remove ${chosen}` : 'Click a part first'} disabled={!chosen || saving} onclick={onremove}><Trash2 size={16} aria-hidden="true" /> Remove</button>
     <span class="cut"></span>
     <button type="button" title={saving ? 'Ends it; what is being saved stays saved' : 'Ends it; nothing is changed'} onclick={oncancel}><X size={16} aria-hidden="true" /> Cancel</button>
@@ -164,7 +181,7 @@
     </div>
   {:else}
     <div class="row">
-      <span class="words" aria-live="polite">{#if say}{say}{:else}Drag a part to move it, its sides and corners to size it. <kbd>Alt</kbd> places freely.{#if keys}{' '}<kbd>Esc</kbd> ends it and keeps what you moved.{/if}{/if}</span>
+      <span class="words" aria-live="polite">{#if say}{say}{:else}Drag a part to move it. A corner scales it, text too; a side sizes its box. <kbd>Shift</kbd> on a corner sizes the box only; <kbd>Alt</kbd> places freely.{#if keys}{' '}<kbd>Esc</kbd> ends it and keeps what you moved.{/if}{/if}</span>
     </div>
   {/if}
   {#if idle !== null}
@@ -317,6 +334,26 @@
   }
   .grip:active {
     cursor: grabbing;
+  }
+  .size {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+  }
+  .size-name {
+    padding: 0 4px;
+    color: var(--arr-key);
+    font-size: 12px;
+    font-weight: 600;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+  }
+  .size-pct {
+    min-width: 4.5ch;
+    color: var(--arr-text);
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+    text-align: center;
   }
   .pages {
     display: inline-flex;

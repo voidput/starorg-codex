@@ -52,14 +52,22 @@ export function surfaceScale(w: number, h: number): number {
 /** How much wider a look's face runs than the others (Orbitron is a wide one, Barlow Condensed a narrow one). */
 export const FACE_WIDTH: Readonly<Record<string, number>> = { inter: 1, jetbrains_mono: 1, orbitron: 1.22, barlow_condensed: 0.74 };
 
+/** The smallest a name is drawn in a panel (a readout's label goes no lower either). */
+export const LEAST_LABEL_PX = 9.5;
+
 /**
  * A look's label size (titles, names) as drawn at `scale`, CSS px. On a display read at arm's length
  * (a scale over 1) at least 14 px times it: a narrow face needs 16 to read as well, a wide one 12.
  * On a tablet or a phone, and in a panel on its own, the look's own size.
+ *
+ * `own`: an overlay part's own size (overlayDesigns.ts `scale`). The label goes with it in
+ * proportion, so a part scaled by a corner looks the same, only smaller or larger; smaller, never
+ * under `LEAST_LABEL_PX` (nor under the size it would have, where that is less).
  */
-export function labelSize(size: number, scale: number, wide = 1): number {
+export function labelSize(size: number, scale: number, wide = 1, own = 1): number {
   const least = scale > 1 ? (wide < 1 ? 16 : wide > 1 ? 12 : 14) : 0;
-  return Math.max(size, least) * scale;
+  const at = Math.max(size, least) * scale;
+  return own === 1 ? at : Math.max(at * own, Math.min(at, LEAST_LABEL_PX));
 }
 
 const KEYS: ReadonlySet<string> = new Set(['button', 'toggle', 'selector', 'stepper', 'wheel']);

@@ -2652,9 +2652,12 @@ like, placed anywhere.
    from the list so the parts reach its corners; in OBS it is the Browser Source's size, so take your
    stream's. Or type a size up to 7680 each way. **Copy for another size** makes a
    second one, for example upright.
-3. Click a panel in the list, or drag it onto the canvas. Drag a part to move it, its corners and
-   sides to size it, or type the pixels; arrow keys move it too. Parts snap to the edges, the centre, a margin and each
-   other. **Alerts in words** is a part as well, one a page.
+3. Click a panel in the list, or drag it onto the canvas. Drag a part to move it. A **corner** scales
+   it: the panel, its text, bars and gaps grow or shrink together and keep their shape. A **side**
+   sizes the box only, and the panel lays itself out again in it; Shift on a corner does that too.
+   **Size (%)** sets the scale by number, from 40 % to 300 % (text stops shrinking at the smallest
+   size a panel can still be read at). Or type the pixels; arrow keys move it too. Parts snap to the
+   edges, the centre, a margin and each other. **Alerts in words** is a part as well, one a page.
 4. A part can show **only while** something is so (fuel below a quarter, a quantum jump, an alert), and
    come with a fade, a slide or at once. An overlay can have up to 8 pages, picked by what you do in the game.
 5. **Picture behind** shows a screenshot of yours behind the canvas to line things up. It is never
@@ -2721,10 +2724,14 @@ starts it.
 
 - Every part gets a frame and shows made-up values and teammates, also parts that a rule hides
   right now. The live overlay is not drawn at all meanwhile, so nothing shows twice; it comes back
-  at its saved (or kept) place when arranging ends. Drag a part to move it, a corner or side to size it; it snaps to the screen's edges and
-  centre and to the other parts (hold Alt to place freely).
+  at its saved (or kept) place when arranging ends. Drag a part to move it. A corner scales it, text
+  and all; a side sizes its box only (so does Shift on a corner). It snaps to the screen's edges and
+  centre and to the other parts (hold Alt to place freely). The picked part shows its place, its
+  size in pixels and its scale (for example `X 318 Y 798 W 200 H 250 85%`); **Size** - and + in the
+  bar change the scale by 5 %, from 40 % to 300 %. The overlay's own Size setting still applies on
+  top.
 - A small bar, which you can drag out of the way, has **Save**, **Save as a copy**, **Cancel**,
-  **Undo**, **Redo**, **Add panel**, **Remove**, and the pages when the overlay has several.
+  **Undo**, **Redo**, **Add panel**, **Size**, **Remove**, and the pages when the overlay has several.
 - While it is on, the window takes the mouse and the keys (on some desktops the keys only once
   you clicked it): the game gets neither.
   It ends with Save, Cancel, Esc, **Stop arranging** in the app, your show and hide command, or two
