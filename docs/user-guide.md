@@ -236,7 +236,9 @@ data** button. A dataset that could not be read is named there and in Activity.
     Available to salvage › Smallest`). Variants that spawn different ships get a line each, named
     as in MISSION DETAILS (`Salvage target (Hard): ...`, `Hostiles (Wave 2; Hard): ...`); a
     variant without the group is left off its line. The role (target, friendly, hostiles) comes
-    from the names in the game data, so a rare group can land under `Ships`.
+    from the names in the game data, so a rare group can land under `Ships`. A contract that
+    can bring an ace pilot ends the section with its chance from the game data: `Ace pilot
+    chance: 25%`, or a line per variant when they differ (`Ace pilot chance (Super): 33%`).
 - **Blueprints** (right after Missions): what a contract can reward and whether you own it.
   - The **blueprint list** under a contract's text, optionally with name tags.
   - **[Owned]** marks a blueprint the chosen character owns (blue, EM4, by default; *Colour the

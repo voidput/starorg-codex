@@ -263,6 +263,11 @@ pub struct Contract {
     /// template's `contractProperties`, of type `MissionPropertyValue_ShipSpawnDescriptions`.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub spawns: Vec<SpawnGroup>,
+    /// Chance (0–1) that an ace pilot joins the fight (schema 12): the highest option of
+    /// `AllEncounters_AcePilotChance_BP`, from the same layers as `spawns`. `None` when no
+    /// layer sets it or it is 0.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub ace_chance: Option<f64>,
 }
 
 /// `minCrimeStat` and `maxCrimeStat` of a `ContractPrerequisite_CrimeStat`.

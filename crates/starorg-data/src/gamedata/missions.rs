@@ -78,6 +78,24 @@ fn overrides(params: Option<&Value>) -> &[Value] {
     array(params.and_then(|o| o.get("propertyOverrides")))
 }
 
+/// Mission variable of the chance an ace pilot joins the fight (a `MissionPropertyValue_Float`).
+pub const ACE_CHANCE: &str = "AllEncounters_AcePilotChance_BP";
+
+/// The ace-pilot chance of a contract: the highest option value of [`ACE_CHANCE`] in the
+/// first of `layers` (most specific first) that sets it, so an override of 0 switches a
+/// template's chance off. `None` when no layer sets it or it is 0.
+pub fn ace_chance(layers: &[&[Value]]) -> Option<f64> {
+    let p = layers.iter().find_map(|l| {
+        l.iter()
+            .find(|p| text(p.get("missionVariableName")) == Some(ACE_CHANCE))
+    })?;
+    array(p.get("value").and_then(|v| v.get("options")))
+        .iter()
+        .filter_map(|o| num(o.get("value")))
+        .reduce(f64::max)
+        .filter(|c| *c > 0.0)
+}
+
 /// Visit every object below `v` (depth first, `v` included).
 fn walk<'v>(v: &'v Value, f: &mut impl FnMut(&'v Value)) {
     match v {
@@ -258,11 +276,13 @@ pub fn parse_contracts_with_items(
                 systems: systems.clone(),
                 ..Contract::default()
             };
+            let template_props = template_path
+                .as_deref()
+                .map(|p| lk.template_properties(p))
+                .unwrap_or_default();
+            contract.ace_chance =
+                ace_chance(&[overrides(params), overrides(gen_params), &template_props]);
             if let Some((tags, ships)) = lk.spawn_tags() {
-                let template_props = template_path
-                    .as_deref()
-                    .map(|p| lk.template_properties(p))
-                    .unwrap_or_default();
                 let (spawns, twice) = contract_spawns(
                     &[overrides(params), overrides(gen_params), &template_props],
                     tags,
@@ -465,5 +485,41 @@ pub fn parse_standing(name: &str, id: &str, v: &Value) -> ReputationStanding {
         display_name_key: text(v.get("displayName")).map(str::to_string),
         min_reputation: num(v.get("minReputation")),
         gated: v.get("gated") == Some(&Value::Bool(true)),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    fn chance(values: &[f64]) -> Value {
+        let options: Vec<Value> = values
+            .iter()
+            .map(|v| json!({"_Type_": "MissionPropertyValueOption_Float", "value": v}))
+            .collect();
+        json!({"_Type_": "MissionProperty", "missionVariableName": ACE_CHANCE,
+               "value": {"_Type_": "MissionPropertyValue_Float", "options": options}})
+    }
+
+    #[test]
+    fn the_first_layer_that_sets_the_ace_chance_decides_it() {
+        let other =
+            json!({"missionVariableName": "Other_BP", "value": {"options": [{"value": 0.9}]}});
+        let template = [chance(&[0.1])];
+        // The template's default.
+        assert_eq!(
+            ace_chance(&[&[], std::slice::from_ref(&other), &template]),
+            Some(0.1)
+        );
+        // An override wins, and its highest option counts.
+        assert_eq!(
+            ace_chance(&[&[chance(&[0.2, 0.33])], &[], &template]),
+            Some(0.33)
+        );
+        // An override of 0 switches it off.
+        assert_eq!(ace_chance(&[&[chance(&[0.0])], &[], &template]), None);
+        // No layer sets it.
+        assert_eq!(ace_chance(&[&[other], &[]]), None);
     }
 }

@@ -204,7 +204,8 @@ impl missions::MissionLookup for Lookup<'_, '_> {
         {
             return hit;
         }
-        // Only the spawn properties: the rest is not read and can be large.
+        // Only the spawn properties and the ace chance: the rest is not read and can be
+        // large.
         let props: Vec<Value> = self
             .index
             .by_path(path)
@@ -215,6 +216,8 @@ impl missions::MissionLookup for Lookup<'_, '_> {
                     .filter(|p| {
                         p.get("value").and_then(json::type_of)
                             == Some("MissionPropertyValue_ShipSpawnDescriptions")
+                            || json::text(p.get("missionVariableName"))
+                                == Some(missions::ACE_CHANCE)
                     })
                     .cloned()
                     .collect()
