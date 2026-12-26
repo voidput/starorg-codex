@@ -5,7 +5,7 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { gzipSync } from 'node:zlib';
 import { test } from 'node:test';
 import type { GameOverlayMessage, GameOverlayPlace, GameOverlayPrefs, GameOverlayStatus } from '../src/lib/contract/gameOverlay.ts';
-import { EMPTY_GAME_OVERLAY, gameOverlayPage, nextLook, placedParts, readPlace, readsTeam, type GameOverlayView } from '../src/lib/designer/gameOverlayPage.ts';
+import { EMPTY_GAME_OVERLAY, gameOverlayPage, holdsTeam, nextLook, placedParts, readPlace, readsTeam, showsLive, type GameOverlayView } from '../src/lib/designer/gameOverlayPage.ts';
 import { chosenMonitor, desktopLine, gameOverlayLine, monitorOptions, pickMonitor, sameShape, screenPicture } from '../src/lib/gameOverlayCard.ts';
 import type { Card } from '../src/lib/overlay/cards.ts';
 
@@ -45,6 +45,39 @@ test('the host’s messages draw its parts, each at its place, until gone', () =
   assert.deepEqual([o.ids(), o.alerts.length], [[], 1], 'nothing before the next hello');
   o.take(of('hello'));
   assert.deepEqual(o.ids(), ['speed', 'team'], 'it shows again');
+});
+
+test('while arranging nothing of the live overlay is drawn or fed, and it comes back after', () => {
+  const o = open();
+  for (const k of ['hello', 'place', 'view']) o.take(of(k));
+  assert.deepEqual(o.ids(), ['speed', 'team']);
+  assert.ok(holdsTeam(o.view()) && showsLive(o.view()));
+  // As the host's begin: gone, then arrange; also arrange alone, with the live view still in it.
+  const start = { kind: 'arrange', data: { session: 3 } };
+  const during = (what: string) => {
+    assert.ok(!showsLive(o.view()), `${what}: not drawn`);
+    assert.deepEqual(o.ids(), [], `${what}: no live part`);
+    assert.ok(!holdsTeam(o.view()), `${what}: no team feed held`);
+  };
+  o.take(start);
+  during('arrange without gone');
+  const kept: GameOverlayView = { ...o.view(), design: (of('hello').data as { design: GameOverlayView['design'] }).design, page: 'fly', parts: ['speed', 'team'], link: 'streaming', place: of('place').data as GameOverlayPlace };
+  assert.deepEqual(placedParts(kept), [], 'a view that still has its design and place draws nothing while arranging');
+  assert.ok(!holdsTeam(kept));
+  for (const k of ['place', 'view', 'values', 'alert']) o.take(of(k));
+  during('the host’s live messages meanwhile');
+  assert.deepEqual(o.alerts, [], 'no card while arranging');
+  // Every end: arrange-end, then a round as ever.
+  o.take({ kind: 'arrange-end', data: { why: 'esc' } });
+  assert.ok(showsLive(o.view()));
+  for (const k of ['hello', 'place', 'view']) o.take(of(k));
+  assert.deepEqual(o.ids(), ['speed', 'team'], 'back at its kept place');
+  assert.ok(holdsTeam(o.view()));
+  // A lost arrange-end: hello alone ends it too.
+  o.take(of('gone'));
+  o.take(start);
+  for (const k of ['hello', 'place', 'view']) o.take(of(k));
+  assert.deepEqual(o.ids(), ['speed', 'team']);
 });
 
 test('a part without a place, and a page at another page’s place, draw nothing', () => {

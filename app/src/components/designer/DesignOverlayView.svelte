@@ -41,7 +41,12 @@
     teamNow?: number;
   } = $props();
 
-  const d = $derived(view.design);
+  /**
+   * The design, kept after it went (`gone`): the parts on their way out still read its size and look
+   * as they leave. Without it their effect threw, and a part could stay on screen.
+   */
+  let last: DesignPageView['design'] = null;
+  const d = $derived.by(() => (last = view.design ?? last));
   const look = $derived(d ? designLook(d, view.page, view.maker) : null);
   const rule = $derived(toRuleValues(view.values));
   const shown = $derived(parts.map((x) => ({ ...x, key: `${view.page} ${x.p.id}` })));

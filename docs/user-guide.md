@@ -2713,7 +2713,8 @@ lets you place the parts where you will see them, over the game or the desktop. 
 starts it.
 
 - Every part gets a frame and shows made-up values and teammates, also parts that a rule hides
-  right now. Drag a part to move it, a corner or side to size it; it snaps to the screen's edges and
+  right now. The live overlay is not drawn at all meanwhile, so nothing shows twice; it comes back
+  at its saved (or kept) place when arranging ends. Drag a part to move it, a corner or side to size it; it snaps to the screen's edges and
   centre and to the other parts (hold Alt to place freely).
 - A small bar, which you can drag out of the way, has **Save**, **Save as a copy**, **Cancel**,
   **Undo**, **Redo**, **Add panel**, **Remove**, and the pages when the overlay has several.

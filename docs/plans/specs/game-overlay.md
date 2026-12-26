@@ -350,6 +350,15 @@ canvas cases: both sides test against it and neither changes it alone.
 4. **The overlay window never saves.** It hands a design to the host, the host hands it to the main
    window, and that saves it through the designer's store as the editor does.
 5. Made-up values and teammates only: no feed, no `relay_team`, no sound while arranging.
+6. **Nothing of the live overlay is drawn in the window while arranging** (`showsLive` in
+   `gameOverlayPage.ts`): `placedParts` gives none, cards are dropped, no team feed is held, and the
+   page's live layer is `display: none`, also a part still on its way out. Fixed 2026-12-26 after the
+   owner saw the live parts under the arranging copies: the host's `gone` before `arrange` reaches a
+   hidden window, whose clock stands in WebKitGTK, so the parts' fade-out had not run when arranging
+   showed; the outro also threw (it read the design that `gone` had just dropped,
+   `DesignOverlayView.svelte` now keeps the last one for it). The proofs missed it: their mock sent
+   `arrange` with no live overlay before it, and their browser forces reduced motion (no outro).
+   `render-arrange.cjs` `live-under` plays the host's order with motion on and every animation held.
 
 ### Who owns it
 

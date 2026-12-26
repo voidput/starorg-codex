@@ -2,7 +2,8 @@
 /**
  * Arrange on screen in the browser mock (docs/plans/specs/game-overlay.md): photographs the game
  * overlay's own page and the app's buttons, and tries it with a real pointer and real keys: move,
- * snap, resize, undo, add, remove, pages, the bar, save, copy, conflict, cancel, Esc, idle.
+ * snap, resize, undo, add, remove, pages, the bar, save, copy, conflict, cancel, Esc, idle; and that
+ * nothing of the live overlay is seen under it (`live-under`).
  *
  *   node scripts/render-arrange.cjs --out <folder> [--only drag-4096,app]
  *
@@ -313,6 +314,37 @@ const PAGE = [
   ['no-keys', 'arrange=flight-strip&nokeys', HD, async (p) => ok(!(await p.run(barHas('Esc'))), 'no word of Esc')],
 ];
 
+// ---- The live overlay gives way ------------------------------------------------------------------
+
+/**
+ * The host's order: the live overlay, then `gone` and `arrange` while the window is hidden. A hidden
+ * window's clock stands (WebKitGTK), so a part on its way out is still in the page when arranging
+ * shows: with motion on and every animation held, none of it may be seen.
+ */
+const liveDrawn = `[...document.querySelectorAll('[data-live] [data-part]')].filter((e) => e.checkVisibility({ opacityProperty: true }))`;
+const LIVE = [
+  ['live-under', 'arrange=combat-corners&live', HD, async (p, shoot) => {
+    await until(p, `${liveDrawn}.length === 2`, 'the live overlay');
+    await wait(600);
+    await shoot('before');
+    await p.send('Animation.enable');
+    await p.send('Animation.setPlaybackRate', { playbackRate: 0 });
+    await p.run('globalThis.__arrangeNow()');
+    await until(p, `document.querySelector('[data-arrange] [data-part]')`, 'the arranging copy');
+    await wait(400);
+    ok((await p.run(`${liveDrawn}.length`)) === 0, 'no live part is seen while arranging');
+    ok(await p.run(`!document.querySelector('[data-live]').checkVisibility()`), 'the live layer is out of the picture');
+    await shoot('held');
+    await p.send('Animation.setPlaybackRate', { playbackRate: 1 });
+    await wait(400);
+    ok((await p.run(`${liveDrawn}.length`)) === 0, 'nor once the clock runs');
+    await shoot('arranging');
+    await press(p, 'Cancel');
+    await gone(p);
+    await until(p, `${liveDrawn}.length === 2`, 'the live overlay comes back after');
+  }],
+];
+
 // ---- The app's window ----------------------------------------------------------------------------
 
 /** The mock's own commands from outside, as the overlay's window would call them. */
@@ -415,7 +447,7 @@ const BEHIND = `(() => {
     await server.listen();
     const base = `http://127.0.0.1:${server.httpServer.address().port}/`;
     chrome = await launch(join(profile, 'chrome'));
-    const state = async (name, url, [w, h], ready, act, behind) => {
+    const state = async (name, url, [w, h], ready, act, behind, motion = false) => {
       if (only && !only.includes(name)) return;
       const p = await open(chrome.port);
       const shoot = async (more) => {
@@ -426,6 +458,8 @@ const BEHIND = `(() => {
       };
       try {
         await p.send('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 1, mobile: false });
+        // The parts come and go with their effect, as on a desktop with motion on.
+        if (motion) await p.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }] });
         await p.send('Page.navigate', { url: base + url });
         await until(p, ready);
         if (behind) await p.run(BEHIND);
@@ -443,6 +477,7 @@ const BEHIND = `(() => {
       await p.close();
     };
     for (const [name, query, size, act] of PAGE) await state(name, `game-overlay.html?${query}`, size, `document.querySelector('[data-arrange] [data-part]')`, act, true);
+    for (const [name, query, size, act] of LIVE) await state(name, `game-overlay.html?${query}`, size, `document.querySelector('[data-live] [data-part]')`, act, true, true);
     for (const [name, query, size, ready, act] of APP) await state(name, `?state=ready&telemetry=on&${query}`, size, ready, act, false);
   } catch (e) {
     console.error(e);
