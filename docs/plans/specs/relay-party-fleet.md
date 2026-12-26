@@ -621,7 +621,7 @@ No test contacts a real relay.
 2. **Names on a stream.** One switch per source shows the team as it is. A second choice,
    "Member 1, Member 2", can follow if streamers ask.
 3. **A target's note.** Not read in 2.2 (free text by another person).
-4. **Squads.** Later; nothing here blocks them.
+4. **Squads.** In 2.2: [relay squads](relay-squads.md).
 5. **Better than DOWN.** After the owner's four checks (6.5).
 
 ## Accepted risk, and one switch to turn it all off
