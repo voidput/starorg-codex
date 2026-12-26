@@ -29,10 +29,14 @@
  *   The PC answers both only while its switch for this device is on, and leaves out what a device
  *   may not see (app/src-tauri/src/lan/screens.rs). `actions.me` carries the screen the PC set for
  *   this device; a `me` event on the stream says it changed (`onMe`: ask now, not in 4 s).
+ * - `sound(id)` reads one of the user's own alert sounds (`/api/c/alert_sound`, lib/remote/sound.ts):
+ *   a library id only, in the body; the PC answers only one its sound choices name now
+ *   (app/src-tauri/src/lan/sounds.rs).
  */
 import type { Transport } from '../contract/client';
 import type { TelemetryAlert, TelemetryEvent } from '../contract/telemetry';
 import { parseReady, type PressResult, type RemoteActionList, type RemoteActionsApi, type RemotePressAnswer } from './actions.ts';
+import { SOUND_FETCH_MS, clockAhead, isSoundId } from './sound.ts';
 import { parsePcScreen, parseScreens, type RemoteScreensApi } from './screens.ts';
 import type { AppError, ErrorCode } from '../contract/types';
 import { unhex, utf8 } from './hmac.ts';
@@ -105,15 +109,15 @@ export interface RemoteOptions {
   onUnpaired: () => void;
   /** The event stream is up (`true`) or dropped and waiting to try again (`false`). */
   onLink?: (up: boolean) => void;
-  /** Alerts that came with an event (the page's banner; never a sound by itself). */
-  onAlerts?: (alerts: TelemetryAlert[]) => void;
+  /** Alerts that came with an event, and when the PC sent it (its clock; null: not said). */
+  onAlerts?: (alerts: TelemetryAlert[], sentMs: number | null) => void;
   /** The PC changed something for this device: ask `me` now (it says only that). */
   onMe?: () => void;
   fetch?: typeof fetch;
 }
 
-/** The PC's transport, with the Actions page's own three requests. */
-export type RemoteTransport = Transport & { actions: RemoteActionsApi; screens: RemoteScreensApi };
+/** The PC's transport, with the Actions page's own three requests, the screens and own sounds. */
+export type RemoteTransport = Transport & { actions: RemoteActionsApi; screens: RemoteScreensApi; sound(id: string): Promise<ArrayBuffer> };
 
 export function createRemoteTransport(o: RemoteOptions): RemoteTransport {
   const f = o.fetch ?? globalThis.fetch.bind(globalThis);
@@ -197,11 +201,16 @@ export function createRemoteTransport(o: RemoteOptions): RemoteTransport {
 
   const actions: RemoteActionsApi = {
     async me() {
+      // From when it is really sent: a request waits its turn behind the others.
+      await queue;
+      const sent = Date.now();
       const r = await signed('POST', '/api/me', '{}');
+      const got = Date.now();
       if (!r.ok) throw new RemoteError('internal', 'The PC could not answer this.');
-      const v = (await r.json()) as { name?: unknown; actions?: unknown; screens?: unknown; screen?: unknown };
+      const v = (await r.json()) as { name?: unknown; actions?: unknown; screens?: unknown; screen?: unknown; now_ms?: unknown };
+      const ahead = clockAhead(v.now_ms, sent, got);
       const screen = v.screens === true ? parsePcScreen(v.screen) : null;
-      return { name: typeof v.name === 'string' ? v.name : '', actions: parseReady(v.actions), ...(v.screens === true ? { screens: true as const } : {}), ...(screen ? { screen } : {}) };
+      return { name: typeof v.name === 'string' ? v.name : '', actions: parseReady(v.actions), ...(v.screens === true ? { screens: true as const } : {}), ...(screen ? { screen } : {}), ...(ahead !== null ? { ahead_ms: ahead } : {}) };
     },
     async list() {
       const r = await signed('POST', '/api/c/telemetry_actions', '{}');
@@ -284,10 +293,25 @@ export function createRemoteTransport(o: RemoteOptions): RemoteTransport {
     },
   };
 
+  /** Rejects when it is not the PC's to give, or does not come in time: its tone plays instead. */
+  async function sound(id: string): Promise<ArrayBuffer> {
+    if (!isSoundId(id)) throw new RemoteError('not-found', 'Not a sound of the PC.');
+    const ctl = new AbortController();
+    const t = setTimeout(() => ctl.abort(), SOUND_FETCH_MS);
+    try {
+      const r = await signed('POST', '/api/c/alert_sound', JSON.stringify({ id }), { signal: ctl.signal });
+      if (!r.ok) throw new RemoteError(r.status === 429 ? 'busy' : 'not-found', 'The PC did not send this sound.');
+      return await r.arrayBuffer();
+    } finally {
+      clearTimeout(t);
+    }
+  }
+
   return {
     kind: 'remote',
     actions,
     screens,
+    sound,
     async call(cmd, args) {
       if (cmd === 'telemetry_signals' && wanted) return (await values()) as never;
       if (!(REMOTE_SERVED as readonly string[]).includes(cmd)) {
@@ -327,8 +351,8 @@ export function createRemoteTransport(o: RemoteOptions): RemoteTransport {
                 if (e.event === 'me') o.onMe?.();
                 if (e.event !== 'telemetry') continue;
                 try {
-                  const ev = JSON.parse(e.data) as TelemetryEvent;
-                  if (o.onAlerts && Array.isArray(ev.alerts) && ev.alerts.length) o.onAlerts(ev.alerts);
+                  const ev = JSON.parse(e.data) as TelemetryEvent & { sent_ms?: unknown };
+                  if (o.onAlerts && Array.isArray(ev.alerts) && ev.alerts.length) o.onAlerts(ev.alerts, typeof ev.sent_ms === 'number' ? ev.sent_ms : null);
                   cb(ev);
                 } catch {
                   /* one bad event: the next one comes */
