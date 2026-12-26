@@ -1933,8 +1933,8 @@ shows in the other. The Live telemetry mode and the channel are not there, becau
 ### Drafts from your assistant
 
 "Make me a mining cockpit for my tablet, big fuel gauge, orange", or "move the shields to the left
-on Night desk": an assistant connected over the [local MCP server](mcp.md) can draft cockpits, panels
-and looks. Turn on **Let an assistant draft cockpit designs** (Settings > Add-ons > Plugins >
+on Night desk": an assistant connected over the [local MCP server](mcp.md) can draft cockpits, panels,
+looks and stream overlays. Turn on **Let an assistant draft cockpit designs** (Settings > Add-ons > Plugins >
 Local MCP server; off by default), then reconnect the assistant once.
 
 The names and texts you typed into your designs go to that assistant. It only hands in drafts: it
@@ -1949,6 +1949,8 @@ the sidebar says that one is there. You see:
   them, as for an import;
 - what is not shown (who you are), what needs a newer version, and which other cockpits use a panel
   that the draft changes.
+
+For a stream overlay, CrimeStat and alert sounds stay as you set them: a draft cannot turn them on.
 
 **Save as new** adds it beside yours. **Replace** writes it over the one it is a change of; it asks
 first when your designs were saved after the assistant read them. **Discard** throws it away. While
@@ -2544,6 +2546,31 @@ game.
   most 4 per overlay. A browser keeps at
   most 6 connections to one address, so keep at most 6 overlay sources open at once (tick
   **Shutdown source when not visible**, or use **Everything**); a 7th may stay blank.
+
+#### Your own stream overlay
+
+**Cockpits > Designer > Overlays** makes a whole overlay of your own: one Browser Source, any panels you
+like, placed anywhere.
+
+1. Press **Use this** on a ready-made one (Flight strip, Combat corners, Quantum banner, Mining,
+   Mission tracker, Quiet; pick a theme above them first), or **New overlay**.
+2. **Canvas**: the size of your stream, 1920 x 1080 to start with. **Copy for another size** makes a
+   second one, for example upright.
+3. Click a panel in the list, or drag it onto the canvas. Drag a part to move it, its corners and
+   sides to size it, or type the pixels; arrow keys move it too. Parts snap to the edges, the centre, a margin and each
+   other. **Alerts in words** is a part as well, one a page.
+4. A part can show **only while** something is so (fuel below a quarter, a quantum jump, an alert), and
+   come with a fade, a slide or at once. An overlay can have up to 8 pages, picked by what you do in the game.
+5. **Picture behind** shows a screenshot of yours behind the canvas to line things up. It is never
+   saved and never on stream.
+6. **Save**, then **Add to OBS**. Changes you save show in OBS within about two seconds.
+
+Buttons on a panel are lamps on a stream: nothing can be pressed. **CrimeStat** and **Play alert sounds**
+are off until you turn them on for that overlay, also on one you import. Let only one overlay play
+alerts; the editor says when another does already. You can have eight overlays of your own, with 12 parts a
+page. Share one as a file or a code, or in a content pack. An assistant can draft one too
+([Drafts from your assistant](#drafts-from-your-assistant)). The overlays above and panels used as an overlay go on
+working as they are; **Make a design from this** starts one from a panel overlay.
 
 OBS draws the overlay into your stream or recording: anything you switch on is visible to
 everyone watching, and with alert sounds on, audible. The URL holds no password and no private

@@ -1,13 +1,13 @@
 ---
-title: "Content packs: sounds, looks and panels you add to the app"
+title: "Content packs: sounds, looks, panels, screens and overlays you add to the app"
 tags: [docs]
-updated: 2026-12-23
+updated: 2026-12-25
 ---
 
-# Content packs: sounds, looks and panels you add to the app
+# Content packs: sounds, looks, panels, screens and overlays you add to the app
 
 A content pack is a folder, or the same folder zipped as a `.codexpack` file, holding alert
-sounds, looks and panels. Packs are listed under **Settings > Add-ons > Packs**. A pack is data
+sounds, looks, panels, whole screens and stream overlays. Packs are listed under **Settings > Add-ons > Packs**. A pack is data
 only: nothing in it runs, reaches the network, presses a game action or changes a setting. The
 spec is [v2-content-packs](plans/specs/v2-content-packs.md).
 
@@ -15,7 +15,7 @@ spec is [v2-content-packs](plans/specs/v2-content-packs.md).
 
 - **Add from a file** (a `.codexpack`) or **Add from a folder** opens your system's file
   dialog. The app reads the pack and checks it in memory, then shows a preview: its name,
-  author, licence and about text, every screen, sound (with **Play**), look and panel it adds, what was
+  author, licence and about text, every screen, stream overlay, sound (with **Play**), look and panel it adds, what was
   skipped and why, and any kind this version does not know. Screens are drawn page by page, looks and panels
   one by one, with
   sample data (nothing presses), each button's label beside the action it really presses,
@@ -40,12 +40,15 @@ my-pack/
   looks/<name>.json
   panels/<name>.json
   mfds/<name>.json     whole screens
+  overlays/<name>.json whole stream overlays
 ```
 
 - `pack.json` needs `"format": "starorg-codex-pack"`, `"version": 1`, an `id` (3 to 64 of
   `a-z 0-9 . -`), a `name`, a `pack_version` and the `kinds` it holds (`sounds`, `look`,
-  `panel`, and `mfd` for screens). `needs_app` refuses a pack made for a newer app and says which
+  `panel`, `mfd` for screens and `overlay` for stream overlays). `needs_app` refuses a pack made for a newer app and says which
   version it needs. A kind this version does not know is left out; the rest still adds.
+  App versions before 2.1 refuse a pack with a folder `overlays/`: give such a pack
+  `"needs_app": "2.1.0"`, so they say why.
 - **Limits.** A `.codexpack` of at most 32 MB, 64 MB unpacked, 256 files, 8 MB a sound file and
   256 KB a JSON file. Only the names above; no other files or folders, no links, no encrypted
   entries, no archive inside the pack, nothing compressed suspiciously far. Anything else
@@ -63,7 +66,7 @@ my-pack/
 - **Older sound packs.** A folder with only the older `pack.json` (`name`, `author`, `kind`
   voice or tones) and sound files beside it reads as a sounds pack, named by the folder. The
   voice packs bundled with the app read exactly as the app reads them today.
-- `mfd` and `bars` kinds come in a later version; a pack that lists them adds the rest.
+- The `bars` kind comes in a later version; a pack that lists it adds the rest.
 
 ## Where packs are kept
 
@@ -124,6 +127,13 @@ couple of seconds, with any error named by file and line.
   <screen>** until you pick another design or the screen is there again. **Remove** names it first.
 - LAN view and the stream overlay never get a pack's screen.
 
+## Using pack overlays
+
+- **Cockpits > Designer > Overlays** lists them under **Pack: <name>**, read-only. **Use this** makes
+  one of your own, with its own copies of the panels and looks: only your own go on stream. CrimeStat and alert
+  sounds are off on it until you turn them on.
+- Removing the pack or switching its overlays off changes nothing on the ones you made from it.
+
 ## Using pack looks and panels
 
 - **Cockpit > Designer** lists the looks and panels of every pack with that kind switched on under
@@ -151,15 +161,15 @@ your settings stay as they are.
 
 ## Export a pack
 
-**Settings > Add-ons > Export a pack** saves your own screens, looks and panels, and the sounds your
+**Settings > Add-ons > Export a pack** saves your own screens, stream overlays, looks and panels, and the sounds your
 alerts use, as a `.codexpack`: type an id, name, version (three numbers, like `1.0.0`; raise it with
 each update), author and about, pick a licence (CC0, CC BY, CC BY-SA, MIT, or **Other** to type one),
 tick what goes in, then pick where to save it.
 
 - Your own sounds start ticked. Callouts recorded for the bundled voice packs start unticked:
   whether they may be shared on is not settled yet.
-- Your own screens, looks and panels start unticked. Each goes in as sharing writes it: rebuilt from
-  the fields it has, without its id. A screen brings copies of the panels and looks it uses; when
+- Your own screens, overlays, looks and panels start unticked. Each goes in as sharing writes it: rebuilt from
+  the fields it has, without its id. A screen or an overlay brings copies of the panels and looks it uses; when
   some come from another pack, the line names it and its licence, and keeping to that is up to you. Whoever adds the pack gets equal content, except
   that dangerous buttons are removed there, as on any import.
 - Only what you tick and type goes in. No handle, path, device name, token, setting or session

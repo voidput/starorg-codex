@@ -1,7 +1,7 @@
 ---
 title: "2.1 overlay designer: whole stream overlays, built like cockpits"
 tags: [docs, plans, specs]
-status: draft
+status: active
 updated: 2026-12-25
 ---
 
@@ -14,6 +14,10 @@ Tracking issue: [#160](https://github.com/voidput/starorg-codex/issues/160).
 
 Builds on the [panel designer](v2-panel-designer.md) (section 7), the
 [stream overlay](obs-overlay.md) and [designs over MCP](mcp-cockpit-designs.md).
+
+**Built 2026-12-25** (branch `feat/overlay-designer`): steps 1 to 6 and the guides. Left, all by hand:
+a stream in OBS on Windows and Linux, the app's window, and long runs. See [what is
+built](#what-is-built).
 
 ## Today
 
@@ -33,7 +37,7 @@ Designer > **Overlays**: a canvas the size of the stream (1920 x 1080 to start w
 3840 x 2160, 1080 x 1920 upright, or typed). Drag panels anywhere on it, pick a theme, press
 **Add to OBS**. One Browser Source shows all of it.
 
-## Decisions (proposed)
+## Decisions
 
 1. **An overlay design is a kind of its own** beside panels, looks and cockpit designs. It uses the
    same panels, looks, themes, rules, editor parts, undo and save flow. The canvas is what is new.
@@ -76,7 +80,7 @@ says so when another source already does.
 ## Limits
 
 12 parts a page, 8 pages, 8 overlay designs. Values at most four times a second, as today. A budget
-test holds the page to the presets' CPU use; long runs in OBS are checked by hand.
+test holds the page's size to the panel overlay's; CPU use and long runs in OBS are checked by hand.
 
 ## Build order
 
@@ -91,7 +95,37 @@ test holds the page to the presets' CPU use; long runs in OBS are checked by han
 It comes after the draft tools of [designs over MCP](mcp-cockpit-designs.md) (their step 3), so
 both kinds use one draft folder and one card.
 
-## Open questions (recommended answer first)
+## Open questions, answered with the recommendation (2026-12-25, for the owner to confirm)
 
-1. Pictures of the player's own (a logo)? Not in 2.1: files would be a new thing to serve and share.
-2. A click-through window over the game itself? Not in 2.1.
+1. Pictures of the player's own (a logo)? **Not in 2.1**: files would be a new thing to serve and share.
+2. A click-through window over the game itself? **Not in 2.1**.
+
+Settled while building, where the text above left room:
+
+| Question | Choice |
+|---|---|
+| Where a design is kept | In the layouts file, `overlay_designs`, by its place `overlay-1` to `overlay-8`; the place is its id and the end of its address |
+| Effect of a new part | Fade |
+| CrimeStat and sound on an import, a pack or a draft | Always off; a file never carries them. Replace keeps what the player had |
+| Which alerts | As a new preset overlay: Warning and up, no location. No filter of its own yet |
+| Alerts in words | One part a page |
+| A part whose rule cannot be read | Left out, not shown always |
+| A pack's panel or look in a design | Copied into the player's own when it is saved, so the server reads only those |
+| Size of a new part | 50 px a page cell on a canvas 1080 px on its shorter side; the look's type grows with the canvas, up to 2.2 times |
+| When the connection breaks | Values go at once; after one failed reconnect nothing is drawn |
+
+## What is built
+
+- **Document**: `app/src/lib/designer/overlayDesigns.ts` and `app/src-tauri/src/designer/overlay_design.rs`,
+  held together by `fixtures/overlay-design.json`.
+- **Server and page**: `app/src-tauri/src/overlay/designs.rs` (`/d/<slot>`), `app/design-overlay.html`,
+  `app/src/DesignOverlayApp.svelte`. Add to OBS takes a design as it takes a preset.
+- **Editor**: Designer > Overlays (`OverlaysTab.svelte`, `OverlayEditor.svelte`, `OverlayCanvas.svelte`).
+- **Ready-made**: the six named above, `app/src/lib/designer/builtins/overlays.ts`.
+- **Sharing**: Share kind `overlay`, pack kind `overlay` (folder `overlays/`).
+- **Assistant**: kind `overlay` in the six design tools, the draft card and the pictures; `design_guide`
+  has the topic `overlays`.
+
+Tests: `overlaydesigns`, `designoverlaypage`, `overlaybuiltins`, `overlayuse`, `designerdrafts` and
+`designguide` in `app/tests`; `overlay::designs_tests`, `designer::overlay_design` and the pack tests in the
+app crate; `crates/starorg-mcp/tests/designs.rs`.

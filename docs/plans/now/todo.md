@@ -12,6 +12,7 @@ addendum [[specs/starorg-codex-v1-addendum]] ([plain](../specs/starorg-codex-v1-
 
 Release 2.1
 
+- [ ] Designer for whole stream overlays ([#160](https://github.com/voidput/starorg-codex/issues/160)): built with sharing, packs and assistant drafts on `feat/overlay-designer`; left: a stream in OBS on Windows and Linux with a design added by **Add to OBS**, a run of some hours, a look at the editor in the app, and the owner's word on the choices table — [[specs/overlay-designer]] ([plain](../specs/overlay-designer.md))
 - [ ] Dumper's Repo blueprint upload ([[specs/dumpers-repo-upload]], [plain](../specs/dumpers-repo-upload.md)): built, off by default, on `dev`; waits for upstream to accept the `starorg-codex` client id (dumpers_repo PR 540), then a check against a real account
 
 Release and Windows
