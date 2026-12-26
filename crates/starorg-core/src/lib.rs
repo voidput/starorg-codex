@@ -30,6 +30,7 @@ pub mod memlimit;
 pub mod merge;
 pub mod model;
 pub mod patch;
+pub mod patch_news;
 pub mod paths;
 pub mod running;
 pub mod selfexe;
