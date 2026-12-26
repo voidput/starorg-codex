@@ -19,7 +19,8 @@ nothing here is built.
 - Open 1: packages listed by the official index are signed with minisign under a StarOrg plugin
   key. Author keys stay open.
 - Open 4: the official index opens in 2.2 with one first-party entry. The app reads one generated
-  `index.json`; `entry.toml` stays the source it is generated from.
+  `index.json`; `entry.toml` stays the source it is generated from. The index gives no text or
+  link to show; a small signed statement beside it carries the minimum version and lifted blocks.
 - Section 4: the package gains `THIRD_PARTY_NOTICES.md`.
 - Section 5, rule 1: "no redirect to another host is followed" cannot work for a GitHub release
   asset (research: it answers 302 to another GitHub host). One redirect to that host is allowed

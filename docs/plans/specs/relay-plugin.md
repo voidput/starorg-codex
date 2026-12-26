@@ -1,7 +1,7 @@
 ---
 title: "Relay plugin (2.2): the telemetry relay leaves the app"
 tags: [docs, plans, specs]
-status: draft
+status: active
 updated: 2026-12-25
 ---
 
@@ -11,7 +11,7 @@ The telemetry relay stops being a built-in plugin in 2.2 (owner, 2026-12-25). It
 WebAssembly plugin in its own repository, installed from GitHub, running in
 [the plugin sandbox](plugin-sandbox.md). The party, fleet, called target and need-help panels
 ([party and fleet](relay-party-fleet.md)) stay in the app and stay empty until the plugin is
-installed. Draft; nothing here is built and nothing exists on GitHub yet.
+installed. Nothing here is built and nothing exists on GitHub yet.
 
 "Checked" and "research" are used as in the sandbox spec: file and line means read in this
 worktree on 2026-12-25; everything about GitHub, the Store, versions and licences of other
@@ -31,6 +31,21 @@ Cut at the data and consent boundary.
 | Secret storage, the browser, the loopback callback, every socket | - |
 | The Need help press and its rate limit | Resending a call after a reconnect |
 | The validated team and the four panels | - |
+
+**What stays compiled into the app.** The owner's decision says all relay networking, sign-in and
+sharing code leaves the app. A sandboxed plugin has no socket, browser or keyring, so that is met
+for the relay protocol, the token logic and the room picture, and not for the rest (Open 1). A
+reader of the 2.2 program still finds:
+
+- a WebSocket client, a POST client and the loopback callback (`starorg-plugin-net`), with the
+  libraries they use today;
+- the paths `/ws`, `/auth/login`, `/auth/exchange` and `/auth/refresh`;
+- the group filter, Start and Stop sharing, the join link, the check and display of a stored
+  token, the secret store.
+
+With no plugin installed the app opens no socket and no listener for the relay, sends it nothing,
+and does not open the keyring for it, except when the user presses "Remove saved relay sign-in".
+The test is `no_plugin_no_relay` (S9).
 
 The plugin's interface is the events and actions of the sandbox spec, section 4. It never sees a
 raw frame, a signal, `Game.log`, a file or a socket.
@@ -56,7 +71,7 @@ starorg-codex-relay/
     relay-guest/               the four exports and nothing else; the only crate with unsafe
     relay-mock-host/           native: feeds events, records actions, a fake relay over channels
   xtask/                       build the wasm, pack the .scplugin, check the package limits
-  abi/wasm-v1/                 golden event and action fixtures, copied from the app repository
+  abi/wasm-v1/                 golden fixtures with SHA256SUMS and the app commit they were copied from
   tests/                       protocol and timing cases on the mock host
   LICENSE                      MIT, "Copyright (c) 2026 StarOrg Tools"
   THIRD_PARTY_NOTICES.md       generated from this repository's lock file
@@ -76,6 +91,10 @@ starorg-codex-relay/
 - Licence: MIT, same copyright line as the app (`LICENSE`; `Cargo.toml:11`). All commits to the
   relay code have one author (research), so nobody else has to agree to the move.
 
+- Nothing here depends on a crate of the app. The few text rules both sides need are copied from
+  `starorg-share`. How the plugin gets into the app's tests, and how drift of the fixtures is
+  found, is in the sandbox spec, section 17, "How the two repositories meet".
+
 ## 3. What moves, file by file
 
 Line counts are from `wc -l` in this worktree.
@@ -89,9 +108,9 @@ Line counts are from `wc -l` in this worktree.
 | `link.rs` | 347 | app: `crates/starorg-share` (the link scheme constant with it) |
 | `addr.rs` | 221 | app: `crates/starorg-share` |
 | `lib.rs` label rules | 122 | app: `crates/starorg-share` |
-| `secret.rs` | 285 | split: the invite type to `starorg-share`, the client token type to the plugin; the app keeps a check for a pasted token |
+| `secret.rs` | 285 | split: the invite type, and the client token's shape check and claims (for display and for a pasted token), to `starorg-share`; the plugin has its own token type |
 | `protocol.rs` | 413 | plugin: `relay-core` |
-| `publisher.rs` | 2806 | plugin: `relay-core`, reshaped from one Tokio task into one function, event in and actions out. The socket code (`Link`, connect, TLS, ping) goes to the app's `starorg-plugin-net` |
+| `publisher.rs` | 2806 | plugin: `relay-core`, reshaped from one Tokio task into one function, event in and actions out. The socket code (`Link`, connect, TLS, ping) goes to the app's `starorg-plugin-net`, `clean_reason` to `starorg-share` |
 | `team.rs`, `team/tests.rs` | 1234, 603 | plugin: `Book` and the wire parsing. App: the output types and text rules, as the validating input type in `starorg-share` |
 | `signin.rs` | 891 | split: PKCE, exchange and refresh to the plugin; the loopback listener to the app's `starorg-plugin-net` |
 | `tests/publisher_ws.rs` | 457 | plugin, on the mock host. The app keeps an in-process test relay for S13 |
@@ -104,11 +123,11 @@ from the event (sandbox spec, section 4).
 | File | Lines | What happens |
 |---|---|---|
 | `app/src-tauri/src/relay.rs` | 3539 | Split, then deleted. Kept as generic host code in the slot: the never-sent list and the Game.log view, the signed-out marks (as a migration reader), the coalesced Activity lines, own life state, the feed gate, need help, the settings rules, the join link. Publisher driving, renewal and the exchange go to the plugin. The secret cache is replaced by the host's secret store |
-| `app/src-tauri/src/relay/tests.rs`, `tests_off.rs` | 3302, 396 | Rewritten against the slot with a scripted guest; the stop guarantees are kept case by case |
-| `app/src-tauri/src/plugins/relay/` | 221 + 25 + 1158 | Deleted. The canary tests move to the slot's tests |
+| `app/src-tauri/src/relay/tests.rs`, `tests_off.rs` | 3302, 396 | Ported to the slot with a scripted guest, case by case, in task S18 with a table of old and new names |
+| `app/src-tauri/src/plugins/relay/` | 221 + 25 + 1158 | Deleted. The canary tests move to the slot's tests (S18) |
 | `app/src-tauri/src/contract/relay.rs`, `real/relay.rs` | 573, 17 | Replaced by the generic plugin-page commands plus the team commands. The made-up team for previews stays |
 | `app/src-tauri/src/telemetry.rs` | - | `RelayFeed` (`:117-131`) is renamed and hands the slot filtered values |
-| `app/src-tauri/src/deeplink.rs` | 704 | Stays. A relay link with no plugin installed says which plugin it needs |
+| `app/src-tauri/src/deeplink.rs` | 704 | Stays. A relay link with no plugin installed says which plugin it needs (S10) |
 | `app/src-tauri/src/tokens.rs` | 895 | Stays; gains the plugin secret space and the removal action |
 | `app/src-tauri/Cargo.toml` | - | The `relay` feature goes (`:146`, `:163`); `relay-plugin` joins `default` |
 | `Cargo.toml`, `release-please-config.json:61`, `crates/starorg-cli/tests/no_http.rs:13`, `.github/workflows/ci.yml:122` | - | `starorg-relay` out; `starorg-share`, `starorg-plugin-wasm`, `starorg-plugin-net` in |
@@ -126,7 +145,8 @@ Unchanged: `crates/starorg-telemetry/src/life.rs`, `crates/starorg-telemetry/dat
 ## 4. Private source and public mirror
 
 "Mirror" here means: the tag is copied and the release is made from it on the public side. One
-approval click by the owner stays, on purpose.
+approval click by the owner stays, on purpose. Releases are not copied, and nothing is copied
+between releases (Open 2).
 
 Private side, on a release tag
 
@@ -162,12 +182,18 @@ In the public repository, `release.yml`, on a `v*` tag:
 3. Attest, then sign in a `release` environment (tags `v*` only, the owner as required
    reviewer) with the **plugin** key, the version bound into the signature. The key is a secret
    of that environment and exists nowhere in the private repository.
+   The signed statement (sandbox spec, section 13) is made by a second job in the same
+   environment, started by hand, only to raise the minimum version or to lift a block.
 4. Publish the release with the repository's own token: the package and its `.sig`.
 5. A pull request to the index with version, URL, SHA-256 and size, merged by the owner.
 
 Why on the public side: anyone can match the binary to public source; the private repository
 never holds the signing key; no token that can write releases in another repository exists. It
 is also how the app itself is released (`docs/updates.md`, "Signing setup").
+
+**Residual.** The key and the index both sit behind the owner's one GitHub account. A takeover of
+it gives a signed package and its index entry (sandbox spec, section 12 and Open 7). The account
+therefore needs two-factor sign-in with a hardware key before the first release (R5).
 
 Keys: a new minisign pair plus a spare, both public halves compiled into the app (sandbox spec,
 section 12). **Not verified**: that the package fits the limits; nothing was built.
@@ -182,11 +208,21 @@ door, each naming its relay (research: `app/src-tauri/src/tokens.rs`); the signe
 
 **At the first start of 2.2**
 
-- `enabled` and `team` go off; `was_on` is set if either was on. Consent version 3 is required
-  from then on (`RELAY_CONSENT`, `config.rs:537`, is 2 today): the sender is now code the user
-  installs, so the 2.0 answer does not count.
-- `[relay]`, the keyring entries and the marks are **left as they are**. Going back to 2.0 or
-  2.1 still works. `Config::save` keeps preserving `[relay]` from disk.
+- 2.2 has its own table, **`[relay_plugin]`**, for everything the slot owns: its switch,
+  `sharing`, `consent`, See my team, address, room, name and groups. Consent 3 is written only
+  there: the sender is now code the user installs, so the 2.0 answer does not count.
+- To `[relay]` 2.2 writes one thing: when `enabled` or `team` is on, both go off, `consent` goes
+  to 0 and `was_on` is set. It looks at every start, so a trip back to 2.1 is settled too. It
+  **never** writes `enabled = true` or a consent there. The reason: 2.0 and 2.1 share when
+  `enabled` is true and `consent` is 2 **or higher** (`config.rs:537-542`), so a consent 3 in
+  `[relay]` would start the old built-in sender after a downgrade without a question.
+- The address, room, name and groups in `[relay]`, the keyring entries and the marks stay as they
+  are. Going back to 2.0 or 2.1 still works, with sharing off.
+- `Config::save` keeps `[relay]` and `[mcp]` from disk, so that an old copy in memory cannot
+  switch sharing back on (`config.rs:65-95`). `[relay_plugin]` joins that list and changes only
+  through its own function.
+- Tests (S12): a config written by 2.2 after Start sharing gives `sharing() == false` when read by
+  the 2.1 `RelayPrefs`; a stale `Config::save` leaves `[relay_plugin]` alone.
 - Nothing is requested from GitHub by this step.
 
 **What the user sees**
@@ -199,7 +235,7 @@ door, each naming its relay (research: `app/src-tauri/src/tokens.rs`); the signe
 - Install shows what the plugin may do, that the app will ask GitHub at start and every 6 hours
   whether StarOrg has stopped the plugin, and that this cannot be switched off separately.
 - After install: "Use your saved relay settings?" Yes copies address, room, name and groups into
-  the host's plugin settings and moves the token and the door into the plugin's secret space,
+  `[relay_plugin]` and moves the token and the door into the plugin's secret space,
   **unless that relay is marked signed out**; an unreadable marks file counts as every relay
   signed out. The old keyring entries and files are then deleted.
 - Then the plugin switch, and **Start sharing** with its question again (consent 3). See my team
@@ -207,7 +243,8 @@ door, each naming its relay (research: `app/src-tauri/src/tokens.rs`); the signe
 
 **Someone who never installs the plugin** still has a bearer token and a room password in the
 keyring and no Sign out button. So the row has a host action, "Remove saved relay sign-in",
-which deletes both entries, the fallback files and the marks. It needs no plugin.
+which deletes both entries, the fallback files and the marks. It needs no plugin. It is offered
+when `[relay]` holds an address; the keyring is not opened to find out.
 
 **Join links** (`starorg-codex://relay/join?v=1`) keep opening the app. With the plugin missing
 the dialog says the link needs the Telemetry relay plugin and offers Install; the pending link
@@ -234,8 +271,15 @@ A stop cannot
 - switch off relay servers other people run;
 - take back data already shared.
 
-**Not verified**: whether the relay server can refuse one kind of client. `~/git/sc-tel-relay`
-was not read for this spec.
+**The server cannot single out the plugin today.** The hello carries no client name or version
+(`crates/starorg-relay/src/protocol.rs:205-231`), and the server lets a client without an
+`Origin` header through (`sc-tel-relay` at `e34a185`, `src/lib.rs:973-978`). So that lever is all
+or nothing: it also ends the relay's own web page. A `client` field in the hello would change
+that; it is a change to the relay and its protocol, outside this branch.
+
+**Who can undo a stop.** A block stays on a PC that has seen it until a signed statement lifts it
+(sandbox spec, section 14). Someone who takes over the index repository can hide a new block from
+PCs that have not seen it yet; then the app release with the block compiled in is the lever.
 
 Owner question, recommended answer first: give 2.1 (and a 2.0.x update if 2.1 is far) a small
 check of the same `blocked` list for the built-in relay, so that a stop reaches those versions
@@ -251,6 +295,9 @@ it is outside this branch.
 - A relay on a network without internet stops connecting after 7 days without a stop-list read.
 - A relay at a private or loopback address needs one extra confirm.
 - The five-step setup wizard is gone; one page opens at the first missing item.
+- Turning a group off, or changing the room or the name, reconnects, and with See my team on the
+  team is empty for a moment. In 2.0 a group turned off did stop the publisher as well.
+- A relay whose name changes from a public to a private address asks again before it connects.
 - Going back to 2.0 or 2.1 after "Use your saved relay settings" means signing in again there.
 - The Store build may be without the plugin if certification refuses it (sandbox spec,
   section 15).
@@ -266,17 +313,25 @@ Local work only until the owner creates the repositories.
 
 | Id | Size | Depends on | What | How it is checked |
 |---|---|---|---|---|
-| R1 | M | sandbox S3 | Workspace, `relay-guest` with the four exports, `relay-mock-host`, the fixtures copy and its drift test | A do-nothing plugin loads in the app's engine test (S2) |
-| R2 | L | R1, sandbox S1 | `relay-core`: protocol, the state machine as one function, sign-in, renewal | The publisher's timing and stop cases, ported to the mock host one by one |
+| R1 | M | sandbox S3 | Workspace, `relay-guest` with the four exports, `relay-mock-host`, the fixtures copy and its drift test | Local tests here; a do-nothing plugin loads in the app's ignored engine test, by hand, through `STARORG_PLUGIN_WASM` |
+| R2 | L | R1; copies text rules from sandbox S1 | `relay-core`: protocol, the state machine as one function, sign-in, renewal | The publisher's timing and stop cases, ported to the mock host one by one |
 | R3 | M | R2 | The room picture and the `team` action with its counters | The team tests; a stuffed snapshot gives a team inside the host's caps |
-| R4 | S | R1 | `xtask pack`, the limits, notices generation | A package the app's reader accepts (S4) |
-| R5 | S | owner | Repositories, rules, deploy key, the `release` environment, the key pair | A release from a test tag on a throwaway repository |
-| R6 | S | R4, R5 | `mirror.yml`, `release.yml`, the index entry | The first signed release installs in a 2.2 build (S15) |
+| R4 | S | R1 | `xtask pack`, the limits, notices generation | The app's reader (S4) accepts the package, by hand, through `STARORG_RELAY_PLUGIN` |
+| R5 | S | owner | Hardware-key two-factor sign-in on the account; repositories, rules, deploy key, the `release` environment, the key pair and the offline spare | A release from a test tag on a throwaway repository |
+| R6 | S | R4, R5 | `mirror.yml`, `release.yml` with the statement job, the index entry, the first signed statement | The first signed release installs in a 2.2 build (S15) |
 
 ## 10. Open (recommended answer first)
 
-1. **A stop for 2.0.x and 2.1** (section 7): yes, in 2.1.
-2. **Repository names** (section 2): as proposed.
-3. **Plugin version**: `2.0.0`.
-4. **Old keyring entries after the import**: delete them. Otherwise two copies of a bearer token
+1. **What stays in the app** (section 1): accept that the network client, the filter, the consent,
+   the join link and four relay-shaped paths stay compiled in. The sandbox gives no other way; the
+   companion program that would was not chosen.
+2. **What the mirror copies** (section 4): a source snapshot for each release, then a build and a
+   signature on the public side with one approval click. Recommended because the signing key and
+   any token that can write releases then never exist on the private side. Otherwise: build and
+   sign privately and copy the finished release across with a cross-repository token, with no
+   click.
+3. **A stop for 2.0.x and 2.1** (section 7): yes, in 2.1.
+4. **Repository names** (section 2): as proposed.
+5. **Plugin version**: `2.0.0`.
+6. **Old keyring entries after the import**: delete them. Otherwise two copies of a bearer token
    stay on the PC.

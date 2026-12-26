@@ -18,9 +18,19 @@ plugin). TM8, the second pass with the chosen engine, is still owed.**
   without its capability is dropped".
 - R16 is unchanged for manifest-named `net` hosts. The new `user_origin` capability may reach a
   loopback or private address, because the user types it into a host field and the plugin can
-  name no host, port, path, method or header (sandbox spec, section 6). T5's requests cannot be
+  name no host, port, path, method, header or body (sandbox spec, section 6). T5's requests cannot be
   made through it. The app's own ports are refused as a target.
+- Enforcement point 4 holds for `user_origin` too: every connection is resolved and checked, and
+  a class of address the user has not confirmed is not connected to (sandbox spec, section 9).
+- R8 is tightened for 2.2: the version floor survives a removal, and a signed minimum version
+  holds on a fresh install (sandbox spec, section 13).
 - R10: unchanged in the registry; see the slot in the sandbox spec, section 5.
+- R12: the slot's row says "Installed plugin (sandboxed)" with id, version and the start of the
+  hash, so compiled-in code and downloaded code cannot be mixed up.
+- T2, new residual: the plugin's signing key and the index sit behind one GitHub account. A
+  takeover of it gives a signed package and its entry; the user's update review is what is left
+  (sandbox spec, section 12). The index alone, without a key, cannot lift a block a PC has seen,
+  offer a version below the signed minimum it has seen, or put words or links in the app.
 - Open 1 (signing) is taken as recommended for first-party packages: minisign, with a key that
   is not the updater's. Author keys for third parties stay open.
 - Open 6: an official index opens in 2.2 with one first-party entry and a stop list.

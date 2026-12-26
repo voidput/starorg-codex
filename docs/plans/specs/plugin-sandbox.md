@@ -1,7 +1,7 @@
 ---
 title: "Plugin sandbox (2.2): WebAssembly plugins, first for the relay"
 tags: [docs, plans, specs]
-status: draft
+status: active
 updated: 2026-12-25
 ---
 
@@ -9,20 +9,22 @@ updated: 2026-12-25
 
 Phase P5 ("tier 3") of [the 2.x framework](v2-plugin-framework.md), cut down to what carries
 **one** plugin in 2.2: the telemetry relay, which leaves the app and is installed from GitHub
-([relay plugin](relay-plugin.md)). Draft; nothing here is built.
+([relay plugin](relay-plugin.md)). Nothing here is built yet.
 
 Owner's decisions (2026-12-25, final): the relay is no built-in plugin in 2.2; the sandbox is
 built first and the relay is put on it; development is in a private repository with a public
 mirror the app installs from; the party, fleet, called target and need-help panels stay in the
 app and stay empty until the plugin is installed; all relay networking, sign-in and sharing code
-leaves the app. Standing: the owner ships the relay while section 5 of the game maker's developer
-terms is unresolved, and must be able to turn it off, also for people who already installed it.
+leaves the app (how far a sandbox can meet that is in section 18 and Open 1). Standing: the owner
+ships the relay while section 5 of the game maker's developer terms is unresolved, and must be able to turn it off, also for people who already installed it.
 
 **How to read the evidence.** "Checked" means read in this worktree on 2026-12-25 (file and line
 given). "Research" means measured or looked up by the research pass of the same day and **not
 repeated here**: versions, sizes, timings, licences, advisories, Store policy text and GitHub
 behaviour are all research unless a file and line is given. Numbers marked "proposal" are choices
 of this spec, not measured.
+
+Reviewed on 2026-12-25 (security, and fit with the code); the findings are worked in.
 
 ## 1. Objective and scope
 
@@ -57,7 +59,9 @@ Checked in this worktree
 | `register_builtin` is the only way into the registry; the reserved prefix `tools.starorg.` is refused for any other origin | `crates/starorg-plugin-host/src/registry.rs:16`, `:153`, `:221` |
 | `net-user-address` is a built-in-only capability | `crates/starorg-plugin-api/src/manifest.rs` (`Trusted::NetUserAddress`); `app/src-tauri/src/plugins/relay/plugin.toml:19-25` |
 | Settings parse as bool, int, string, enum and port; the comment says the form renderer comes later | `manifest.rs:316-368` |
-| The availability reasons are `NotInThisBuild`, `StoreBuild`, `Platform`, `Provider` | `crates/starorg-plugin-api/src/state.rs:64-70` |
+| The availability reasons are `NotInThisBuild`, `StoreBuild`, `Platform`, `Provider`. Availability is read **once per process**; `readiness()` is asked again on every pass, and `Blocked(Reason)` there stops a running plugin and shows as `Waiting` with that reason | `crates/starorg-plugin-api/src/state.rs:56-70`; `plugin.rs:26-39`; `crates/starorg-plugin-host/src/reconcile.rs:193-199`, `:235-300` |
+| The app can ask for a pass when a plugin's conditions change | `Host::refresh`, `Host::nudger` (`crates/starorg-plugin-host/src/host.rs:498-512`) |
+| A changed relay, room, name in the room or room password, a group turned off and See my team turned off already stop the publisher before the save waits | `moves_or_narrows`, `app/src-tauri/src/relay.rs:934-960` |
 | The relay crate links Tokio `net`, a WebSocket client on the OS TLS stack, a blocking HTTPS client and OS random numbers | `crates/starorg-relay/Cargo.toml`, `[dependencies]` |
 | The relay's timings and size caps | `crates/starorg-relay/src/publisher.rs:50-77` |
 | A live stream hands the relay the **raw** frame today | `app/src-tauri/src/telemetry.rs:117-131` (`RelayFeed::Frame`) |
@@ -135,7 +139,7 @@ what makes the engine replaceable. Host functions can be added later as a minor 
 | `memory` | linear memory | the only memory |
 | `so_alloc` | `(len: i32) -> i32` | room for `len` bytes the host will write; 0 means refused |
 | `so_free` | `(ptr: i32, len: i32)` | give back a block from `so_alloc` or an answer |
-| `so_event` | `(head: i32, head_len: i32, body: i32, body_len: i32) -> i64` | handle one event; the result is `ptr << 32 | len` of the answer, a JSON array of actions, or 0 for none |
+| `so_event` | `(head: i32, head_len: i32, body: i32, body_len: i32) -> i64` | handle one event; the result is `ptr << 32 \| len` of the answer, a JSON array of actions, or 0 for none |
 
 - `head` is a small JSON object: `{"v":1,"t":"<type>","now_ms":<wall clock>,"mono_ms":<rising>, ...}`.
 - `body` is raw UTF-8 for the three events that carry bulk text (`ws_text`, `http`, and the
@@ -144,7 +148,34 @@ what makes the engine replaceable. Host functions can be added later as a minor 
   `std::time::Instant::now()` is expected to fail at run time (**not verified**; nothing was
   linked or run), so plugin code takes time as a number from the event.
 - One call at a time, one thread per plugin, a fresh instance for every start. Nothing but the
-  plugin's secrets survives a stop.
+  stored token survives a stop, and the host accepts only a token the relay just issued (below).
+
+**Modes.** The host works the mode out, gives it in `start`, and never changes it for a running
+instance.
+
+| Mode | When | The plugin gets | The plugin may send |
+|---|---|---|---|
+| `publish` | Sharing on, at least one group on, a live game stream | the `shared` events | `ws_send` within the caps |
+| `publish_receive` | the same, and See my team on | the `shared` events, larger inbound messages | the same |
+| `view` | See my team on, not sharing, a live game stream | no `shared` event | **one** `ws_send` a connection (the hello), at most 8 KiB (p) |
+| `idle` | anything else | no `shared` event | nothing: `ws_open` is refused |
+
+**Restart instead of trust.** The host does not rely on a plugin to forget. These end the
+instance: the host closes the socket, drops queued actions and the instance's memory, empties the
+team, then starts a fresh instance (if the plugin may still run):
+
+- any change of mode: Start or Stop sharing, See my team on or off, the last group turned off,
+  the game stream starting or ending;
+- any group turned off;
+- a changed address, room, name in the room or room password;
+- a pasted token, a new browser sign-in while connected, Sign out, Remove saved sign-in;
+- Try again.
+
+A group turned on while another already sends needs no restart. The plugin's own renewal of the
+token does not either. A restart that only adds something waits for a pending browser sign-in to
+end; one that takes something away does not wait, and the page says "Sign-in was interrupted.
+Sign in again." The relay removes a member's data when its connection closes (`docs/protocol.md`
+in `sc-tel-relay`, line 145), so nothing of a group turned off stays there.
 
 **Events (host to plugin).** A plugin receives only the events of capabilities it holds.
 
@@ -157,23 +188,30 @@ what makes the engine replaceable. Host functions can be added later as a minor 
 | `help` | `shared` with `help` | on or off, place, system, seconds left |
 | `ws_open`, `ws_text`, `ws_closed` | `user_origin` with `ws` | text; close code and a cleaned reason of at most 120 characters |
 | `http`, `http_failed` | `user_origin` with `auth` | the request's number, status, body; or a failure class |
-| `sign_in`, `sign_in_result` | `sign_in` | 32 random bytes on the user's click; then the code, or an error class |
+| `sign_in`, `sign_in_result` | `sign_in` | 32 random bytes on the user's click; then "done" or an error class. The host keeps the code |
 
 **Actions (plugin to host).** An action without its capability is dropped and counted in the
 audit list as a denial.
 
 | Action | Capability | Host checks |
 |---|---|---|
-| `ws_open` | `user_origin` with `ws` | no argument: the host uses the saved address and the path `/ws`; refused in mode `idle` |
-| `ws_send {text}` | same | text only, size and rate caps |
+| `ws_open` | `user_origin` with `ws` | no argument: the host uses the saved address and the path `/ws`; refused in mode `idle`; held back until the reconnect floor (section 7) |
+| `ws_send {text}` | same | text only, size and rate caps; in mode `view` one a connection |
 | `ws_close` | same | - |
-| `http_post {id, route, bearer?, json?}` | `user_origin` with `auth` | `route` is a closed enum (`exchange`, `refresh`), mapped by the host to `/auth/exchange` and `/auth/refresh` |
-| `sign_in_open {challenge}` | `sign_in` | only within 120 s after a `sign_in` event; the host adds the port and the state and opens `<address>/auth/login?...` itself |
-| `secret_set {name, value}`, `secret_delete {name}` | `secrets` | `name` is one of the manifest's names |
+| `http_post {id, route: "exchange", verifier}` | `user_origin` with `auth` | only while a sign-in waits for its exchange, once; `verifier` is 43 to 128 characters of `A-Za-z0-9-._~` and its S256 equals the challenge of this sign-in. The host adds the code and posts to `/auth/exchange` |
+| `http_post {id, route: "refresh"}` | same | only with a stored token, which the host puts in the header; no body; posts to `/auth/refresh` |
+| `sign_in_open {challenge}` | `sign_in` | once per `sign_in` event, within 120 s of it; `challenge` is exactly 43 base64url characters; the host adds the port and the state and opens `<address>/auth/login?...` itself |
+| `secret_set {name: "token", value}` | `secrets` | the shape of a client token (three base64url parts, at most 4096 bytes, `crates/starorg-relay/src/secret.rs:112-140`), **and** the value stands in the last 200 answer to this instance's own `http_post` |
+| `secret_delete {name: "token"}` | `secrets` | - |
 | `timer_set {slot, after_ms}`, `timer_clear {slot}` | always | 8 slots, 50 ms to 15 min |
 | `status {...}` | always | closed enum, section 11 |
 | `team {...}` | `team` | section 10 |
 | `help_ready {bool}` | `shared` with `help` | - |
+
+A plugin has no free body, header, path or stored text. What it can still pass out besides
+`ws_send` is the 43-character challenge, to the relay the user is signing in to, on the user's
+click. The door (room password or invite) is written by the host only. The callback's `code` is
+checked by the host: 1 to 512 characters (p) of `A-Za-z0-9-._~`.
 
 There is no log action. Every Activity line is written by the host from fixed texts
 (section 11).
@@ -193,7 +231,7 @@ signal_sources = ["game"]                        # as today: never a replay, nev
 shared      = ["frame", "signals", "session", "help"]   # filtered by the user's groups
 user_origin = ["ws", "auth"]                     # the one address in the host's own field
 sign_in     = true                               # browser and loopback callback, by a click
-secrets     = ["token", "door"]                  # kept by the host, per plugin and address
+secrets     = ["token", "door"]                  # kept by the host, per plugin and address; the plugin may write only the token
 team        = true                               # may hand the host a team to draw
 ```
 
@@ -219,8 +257,17 @@ general loader: a manifest stub with the id `tools.starorg.relay`, registered li
 built-in, whose code is the sandbox runner. This is the stand-in pattern of
 [the host spec](v2-plugin-host.md) section 12.
 
-- With no package installed the slot is `Unavailable(NotInstalled)`; blocked, it is
-  `Unavailable(Blocked)` (two new reasons in `state.rs`).
+- "Not installed" and "blocked" change while the app runs, and availability is fixed for the
+  process. So the slot is `Available` wherever it is compiled in, and `readiness()` answers
+  `Blocked(Reason)` with the code `not_installed`, `blocked_by_starorg` or `list_too_old`.
+  Install, uninstall and a stop-list change call `Host::refresh`. No change to the reconciler or
+  to `state.rs`. `Unavailable(StoreBuild)` stays for the constant of section 15.
+- The Plugins row reads the package state (none, installed, blocked) from the slot, not from the
+  plugin state, because a plugin that is switched off reads `Off` whatever its readiness is. With
+  no package the row has **Install** in place of the switch; uninstall switches the slot off.
+- The row and the page say **"Installed plugin (sandboxed)"**, the package's version, its id and
+  the first 12 characters of its SHA-256 (threat model R12). They come from `installed.toml`; the
+  stub manifest is `&'static str` and gives only the name and the ceiling.
 - The stub's capability list is the **ceiling**. A package whose manifest asks for more, or has
   another id, is refused.
 - The registry stays sealed at start with the same ids in every build, the count stays 8, and the
@@ -234,7 +281,7 @@ built-in, whose code is the sandbox runner. This is the stand-in pattern of
 
 | Conflict | Settled as |
 |---|---|
-| R16 refuses loopback and private targets for sandboxed plugins; relays run at home and on this PC, and today's address rules accept them (`crates/starorg-relay/src/addr.rs`) | R16 stays for manifest-named `net` hosts. `user_origin` is another capability with another shape: the user types the address into a host field; the plugin cannot name a host, a port, a path, a method or a header; the only requests are a WebSocket upgrade on `/ws` and a POST to two fixed paths. T5's attack (reading `/api/snapshot`, posting `/api/trigger`) needs a GET or a free path, which do not exist. Added: an address that resolves to loopback, private or link-local needs one extra confirm in host UI, and the app's own ports (bridge, MCP, LAN view, overlay, the game's port) are refused as a relay address |
+| R16 refuses loopback and private targets for sandboxed plugins; relays run at home and on this PC, and today's address rules accept them (`crates/starorg-relay/src/addr.rs`) | R16 stays for manifest-named `net` hosts. `user_origin` is another capability with another shape: the user types the address into a host field; the plugin cannot name a host, a port, a path, a method, a header or a body; the only requests are a WebSocket upgrade on `/ws` and a POST to two fixed paths. T5's attack (reading `/api/snapshot`, posting `/api/trigger`) needs a GET or a free path, which do not exist. Added: loopback, private and link-local targets need one extra confirm in host UI, the app's own ports (bridge, MCP, LAN view, overlay, the game's port) are refused, and both are checked on **every** connection (section 9) |
 | `net` takes exact DNS names; the relay needs the user's address | `user_origin` (above). `net-user-address` stays built-in only and loses its last user when the built-in relay is deleted |
 | The reserved id | The slot (section 5) |
 | `shared` hands data to code the user installed; the old answer to Start sharing was given to compiled-in code | Sharing does not carry over: consent version 3 ([relay plugin](relay-plugin.md), migration) |
@@ -252,13 +299,16 @@ All in the host. "p" marks a proposal to be confirmed by measurement in task S2 
 | Fuel slice | 1 million (as probed) |
 | Deadline per call | 250 ms (as probed); 2 s for instantiate and `start` (p); 1 s for an event with a body above 256 KiB (p) |
 | Overruns | one trap, or three deadline overruns in 60 s (p): the plugin is `Failed`, its socket is closed, its team is emptied. It starts again only by the user |
+| Work over time | 2 s of plugin run time in any 10 s (p), which is a fifth of one core. Over it the plugin is `Failed` |
 | Event queue | 256 entries (p); `frame` is latest-wins; queued `ws_text` bodies above 8 MiB in total close the socket (p) |
 | Answer | at most 32 actions and 256 KiB (p) |
 | `ws_send` | 64 KiB a message, 60 a second (today's caps) |
 | Inbound WebSocket message | 1 MiB while sending only, 4 MiB while receiving (`publisher.rs:68-71`) |
 | WebSocket timeouts | connect 15 s, send 10 s, ping after 45 s idle (`publisher.rs:54-63`) |
-| `http_post` | 20 s, 64 KiB answer, no redirect, at most 6 a minute (p) |
-| Secret | 8 KiB a value (p) |
+| Reconnect | the host holds a `ws_open` back: 1 s after the last connection ended, doubling to 30 s (today's `BACKOFF_MIN` and `BACKOFF_MAX`, `publisher.rs:56-57`), back to 1 s after a connection that lasted 60 s (p) or a user's own action |
+| `http_post` | 20 s, 64 KiB answer, no redirect, at most 6 a minute (p); the request holds only what section 4 lists |
+| Secret | the token at most 4096 bytes; 6 writes or deletes a minute (p) |
+| `sign_in_open` | one per `sign_in` event |
 | `status`, `team` | 4 a second each; a `team` message at most 16 KiB (p) |
 | Timers | 8 slots, 50 ms to 15 min |
 
@@ -274,16 +324,15 @@ that the publisher runs today (`frame_data`, `signals_data`, `session_data`,
 Rules (each has a test)
 
 1. `frame` at most once a second, latest wins. `signals` and `session` on change.
-2. The host writes the `shared` marker. A group turned off arrives as "nothing", so the plugin
-   clears what the relay holds.
-3. A group turned off takes effect in the host before the plugin is told.
+2. The host writes the `shared` marker. Data of a group that is off is never in an event.
+3. A group turned off takes effect in the host at once and ends the instance (section 4, "Restart
+   instead of trust"), so no instance holds data of a group that is off.
 4. The player's own life state is computed in the host (`crates/starorg-telemetry/src/life.rs`)
    and added before the filter, only while See my team is on and only with the pilot group.
 5. Ended streams, replay and the mock never reach the plugin. The stream session check stays in
    the host.
-6. Mode `idle` (the plugin is on, sharing is off and See my team is off): no `frame`, `signals`,
-   `session` or `help` event is delivered and `ws_open` is refused. The plugin runs so that
-   sign-in works.
+6. In the modes `idle` and `view` no `frame`, `signals`, `session` or `help` event is delivered.
+   In `idle` the plugin runs only so that sign-in and renewal work.
 7. Need help stays tied to the user's press (the 0.6 s hold, one call per 10 s). The `help`
    event carries place and system whatever groups are on; this is the one deliberate exception
    and is unchanged from today.
@@ -300,21 +349,34 @@ client, the loopback callback and the address check. Its dependencies are the on
 third-party crate comes in.
 
 - **Address**: the host's field, parsed by today's rules (`wss`/`https` to any host, `ws`/`http`
-  only to loopback), plus section 6. A changed address stops the plugin, turns sharing and See my
-  team off, and starts a fresh instance that gets only the new address's secrets.
+  only to loopback), plus section 6. A changed address turns sharing and See my team off and
+  starts a fresh instance that gets only the new address's secrets.
+- **Every connection is checked** (threat model enforcement point 4), each WebSocket connect and
+  each POST, not only the save: the host resolves the name, sorts every answer into public,
+  private or link-local, and loopback, and connects to an address it checked, with the typed host
+  name for TLS. If any answer is in a class the user has not confirmed for this address, nothing
+  is connected and the page asks. Unspecified and multicast answers are refused. The port is
+  compared with the app's own ports as they are at that moment. The hooks exist (a resolver for
+  `ureq`; `client_async_tls_with_config` on an own TCP stream for the WebSocket); **not
+  verified** by a build.
 - **WebSocket**: one connection per plugin. The host owns it, so a stop closes it at once and no
   hello can go out after a stop: a `ws_send` after `stop` is dropped. The two-second wait for a
   hello on its way (`HELLO_WAIT`) is not needed any more.
 - **POST**: same origin, two fixed paths, no redirect.
 - **Sign-in**: only after the user's click. The host binds `127.0.0.1` on a random port, makes
   the state, opens the browser at the saved address, checks the state in constant time, serves
-  the fixed answer pages and hands the plugin the code. The plugin does PKCE (from host random
-  bytes) and the exchange.
+  the fixed answer pages and keeps the code. The plugin does PKCE (from host random bytes), asks
+  for the exchange with its verifier and reads the answer.
 - **Secrets**: stored by the host in the OS keyring under plugin id, name and current address
   (the door also under the room). Passwords and pasted tokens are typed into host fields. The
   plugin does see the token, because the relay's hello carries it; what limits that is that the
   plugin's only network target is the token's own relay. Hiding the token would need
-  relay-specific parsing in the host.
+  more relay-specific code in the host.
+- **What the page shows of the sign-in** ("As `<name>`, expires ...", "Your sign-in is for
+  another relay") is the host's: it reads the claims of the stored token for display only, as
+  today (`ClientToken::claims`; `app/src-tauri/src/contract/relay.rs:124-143`), and knows the
+  address the token is stored under. That parser stays in `starorg-share` with the check for a
+  pasted token.
 - **Remove saved sign-in** is a host action that works with the plugin missing, blocked or
   failed.
 
@@ -330,10 +392,16 @@ What a plugin sends is untrusted in the same way as what a teammate sends.
   hull, shield, fuel, health and oxygen finite and 0 to 1 or absent; ages at most 86 400 s; help
   time left at most 300 s; an unknown enum value refuses the whole message.
 - The host ages the team: time since arrival is added to every age and taken from the help time.
-- The host empties the team at once on plugin stop, trap, block, removal, See my team off, stream
-  end and address change, and drops a team that was not refreshed for 20 s (p).
-- Alerts: the message carries three rising counters (downs, deads, helps). The host maps a rise
-  to `team_down`, `team_dead` or `team_help` with fixed words; the existing 10 s cooldown applies.
+- The host empties the team at once, tells the window, and drops the instance on: Stop sharing,
+  Sign out, the plugin off, See my team off, Live telemetry off, a changed address, the stream
+  ending, app exit ([party and fleet](relay-party-fleet.md) section 14, `stops_empty_the_team`),
+  and also on: a changed room, name in the room or room password, any group turned off, Remove
+  saved sign-in, a trap or failure, a block, and removal. After Stop sharing with See my team
+  still on, the new `view` instance fills it again.
+- A team that was not refreshed for 20 s (p) by the host's clock, from arrival, is dropped. The
+  message has no say in that.
+- Alerts: the message carries three rising counters (downs, deads, helps). An instance's first
+  team sets the baseline and never alerts. The host maps a later rise to `team_down`, `team_dead` or `team_help` with fixed words; the existing 10 s cooldown applies.
 - All rules of [party and fleet](relay-party-fleet.md) sections 8 and 14 still hold: team data is
   in memory only and never in logs, Activity, diagnostics, recordings, LAN view, the bridge or
   MCP; a stream gets it only by that source's own switch. The types keep `Debug` that prints
@@ -357,9 +425,20 @@ No plugin draws anything. The window draws one generic plugin page from host fac
   dialog, the "sharing was on before the update" question, Never sent, the preview.
 - **Dropped**: the five-step setup wizard. The one page opens at the first missing item.
 - **Status**: a `status` action with a closed enum (off, connecting, waiting, connected,
-  needs_sign_in, replaced, refused, unreachable), the accepted member name, one reason of at most
-  120 characters, retry seconds and a sent count. The host shows its own room name. The reason is
-  shown on the plugin's page only, never in the Plugins row, Activity or diagnostics.
+  needs_sign_in, replaced, refused, unreachable), a closed reason code, a closed sign-in error
+  code, the accepted member name and retry seconds. **No free text.** The words for every code
+  are the host's; an unknown code refuses the action.
+- **What the host knows itself it does not ask**: whether the socket is open, the messages sent
+  on it, the room name and the sign-in come from the host. `connected` with no open socket reads
+  as connecting.
+- **The relay's own words** are taken from the socket, not from the plugin: for `refused` the page
+  shows the close reason after the host's cleaning (control and hidden format characters out, 120
+  characters; `clean_reason`, `publisher.rs:740-751`, moves to `starorg-share`), as text, marked
+  "The relay says:". On the plugin's page only, never in the Plugins row, Activity or
+  diagnostics.
+- The member name passes the host's label rule (`display_label`,
+  `crates/starorg-relay/src/lib.rs:76`) or is left out.
+- **Try again** is a host button: a fresh instance.
 - **Activity**: written by the host from fixed texts (socket open and close, close codes, sign-in
   results, settings changes), coalesced over 10 minutes as today.
 
@@ -368,23 +447,47 @@ No plugin draws anything. The window draws one generic plugin page from host fac
 - One file, `<id>-<version>.scplugin`: a zip with `plugin.toml`, `plugin.wasm`, `LICENSE`,
   `THIRD_PARTY_NOTICES.md` (new) and an optional `assets/icon.svg`. Limits as in
   [the repo structure](v2-plugin-repo-structure.md) section 4.
-- A detached minisign signature, made with the updater's own tool (`tauri signer sign` with the
-  version bound into the signed part), checked in Rust with `minisign-verify`, which becomes a
-  direct dependency. **Not verified**: that a signature from that tool passes `minisign-verify`
-  with legacy mode off, and how the tool wraps the signature file. Task S4 tests it first.
+- A detached minisign signature, made with the updater's own tool (`tauri signer sign
+  --app-version <version>`), checked in Rust with `minisign-verify`, which becomes a direct
+  dependency. Checked on 2026-12-25 with CLI 2.12.4 and a throwaway key: the `.sig` is the
+  minisign text wrapped once in base64, its algorithm is the prehashed `ED`, and the trusted
+  comment has a tab-separated `version:` field.
+- The reader: base64-decode, `Signature::decode`, `verify(data, &sig, false)`, and only then read
+  `version:`. The last argument refuses legacy signatures; the app's updater passes `true`
+  (`tauri-plugin-updater` 2.14.1, `src/updater.rs:1901-1907`), so its code is not copied.
+  **Not verified**: a full round trip through `minisign-verify`; task S4 does it first.
 - **A new key pair.** The app updater's key never signs a plugin, and a plugin key can never sign
   an app update. Two public keys are compiled in: current and spare. The spare's private half
   stays offline. Lost key: sign with the spare, add a new spare in the next app version. Stolen
   key: block the affected versions, sign with the spare, drop the stolen key in the next version.
+- **Residual: one account.** The signing key is a secret of the relay repository's release
+  environment and the index is another repository of the same owner. Whoever takes over that
+  account can make a signed package and its index entry, so hash and signature are then not two
+  independent checks; the user's update review is what is left. Answer in 2.2: two-factor sign-in
+  with a hardware key on the account (relay plugin, R5) and the offline spare. Signing on the
+  owner's own PC would close it (Open 7).
 
 ## 13. Install, update review, uninstall
 
 **The index.** One official repository, `voidput/starorg-codex-plugins`, one generated file,
-`index.json`: format number, plugins, versions with `sha256`, `size`, `url`, key id, `min_app`,
+`index.json`: format number, plugins, versions with `sha256`, `size`, key id, `min_app`,
 `yanked`, and the `blocked` list. It is generated from the per-plugin `entry.toml` files of the
 existing design, so that design stays open. The app reads it like a patch repo: pinned numeric
 repository id, the newest commit, the file at that commit, size caps, no token. There is no "add
 a repository" in 2.2.
+
+**No words and no links from the index.** The index is not signed, so nothing in it is shown as
+text or opened. The download address and the notes link are built in the host from the slot's
+compiled-in repository and the checked version
+(`https://github.com/voidput/starorg-codex-relay/releases/...`).
+
+**The signed statement.** Beside the index lies `statement/<id>.json` with its `.sig`, signed by
+a plugin key: a fixed `kind` (so a package signature can never pass for it), the id, a rising
+`counter`, `min_version`, and `lifted`, the block ids that are lifted. The app keeps the highest
+counter seen and refuses a lower one. It is read with the index; without a valid one nothing is
+installed or updated and no block is lifted, while an installed plugin goes on. An app release
+also carries a minimum version, `MIN_AT_BUILD`. The owner makes a new statement only to raise the
+minimum or to lift a block.
 
 **Download.** From the plugin's own public repository's release. GitHub answers a release asset
 with a redirect to another host (research), so the rule "no redirect is followed" is replaced for
@@ -393,14 +496,21 @@ this one request: exactly one redirect, from `github.com` to
 
 **Checks before every install or update**: size and SHA-256 equal the index; signature valid by a
 compiled-in key; signed version, index version and manifest version are equal; manifest id equals
-index id and the slot's id; capabilities within the ceiling; package limits; `min_app`.
+index id and the slot's id; version not below the signed minimum or `MIN_AT_BUILD`; capabilities
+within the ceiling; package limits; `min_app`.
 
 **At every load**: SHA-256 against `installed.toml`, then the stop list.
 
 **Update review** (threat model R7, R8): no update installs by itself. The row says an update is
 there; the dialog shows the version, the notes link and the capability difference. A version
 lower than the installed one is refused, and the highest version seen for an id is kept after
-removal. There is no rollback: a bad release is fixed by a higher version or by a block.
+removal (this tightens R8, which allows a lower version after a removal). There is no rollback: a
+bad release is fixed by a higher version or by a block.
+
+**Residual.** Someone who controls the index repository but no key can hide a new version, a new
+block or a new statement. A fresh PC cannot tell an old statement from the newest one; it falls
+back on `MIN_AT_BUILD`. They cannot lift a block a PC has seen or offer a version below the
+minimum it has seen.
 
 **Uninstall**: stops the plugin, closes its connection, empties the team, removes the package,
 the grant and the plugin's secrets. The host-owned settings (address, room, name, groups) stay
@@ -413,11 +523,15 @@ without index and signature and is labelled "unreviewed". A release build has no
 
 ## 14. Block list
 
-`blocked` in `index.json`: id, a version range or all, a reason code, a short text, a link, a
-date. `yanked` in the same file means no new install and a warning for those who have it.
+`blocked` in `index.json`: a block id that is never used twice, the plugin id, a version range or
+all, a reason code, a date. No text and no link. `yanked` in the same file means no new install and a warning for those who have it.
 
 - A block needs no signature of its own: it can only stop something, never install or start it.
   That is the patch repos' trust (TLS, pinned repository id, protected branch).
+- **A block is sticky.** Every entry seen is stored on the PC as it was seen. An entry that
+  disappears or changes in the index lifts nothing; a changed one is added to the stored one.
+- **Lifting needs a signature**: the block id in `lifted` of the signed statement (section 13), or
+  an app release that lists it. Lifting never restarts sharing.
 - **When it is read** (p): before the plugin starts if the last good answer is older than 1 h,
   every 6 h while it runs, 30 min after a failure.
 - **Offline** (p): the last list stays in force; a block never expires. A plugin with a network
@@ -425,10 +539,11 @@ date. `yanked` in the same file means no new install and a warning for those who
 - The check is part of having a network plugin installed. It does not depend on "Check for
   updates" or on the patch-repo switch, and the install dialog says so.
 - **What the user sees**: the plugin is stopped and its connection closed; the row reads "Stopped
-  by StarOrg: `<reason>`" with the link; Remove and Remove saved sign-in still work; the four
+  by StarOrg: " and a compiled-in text for the reason code (`security`, `terms`, `broken`,
+  `withdrawn`; any other code gets one general text), with one compiled-in link to a page in the
+  app's own repository, opened on a click; Remove and Remove saved sign-in still work; the four
   panels go empty with the same line. There is no override. A dev package with a blocked id is
   refused too.
-- Lifting a block is removing the entry. It never restarts sharing.
 - A block is also compiled in: `BLOCKED_AT_BUILD` in the app, empty by default, so an app release
   can carry a stop for PCs that cannot reach GitHub.
 
@@ -446,7 +561,7 @@ What a block cannot do is listed in [the relay plugin](relay-plugin.md), "Off sw
 - Recommended: **on**, with the plugin described in the listing and in the certification notes,
   and a working relay and account for the tester. A refusal costs one rebuild with the constant
   off. This replaces "unavailable until the policy check" (threat model T15, Open 7) only if the
-  owner accepts that the answer is a person's judgement (Open 1).
+  owner accepts that the answer is a person's judgement (Open 2).
 
 ## 16. Tests
 
@@ -468,14 +583,22 @@ Hostile plugins (WebAssembly text in the test, built with a dev-only assembler)
 | `oversized_answer`, `33_actions`, `bad_json`, `unknown_action` | dropped whole, counted, plugin not crashed by it |
 | `every_action_without_its_capability` | one case per action: dropped and audited |
 | `ws_open_in_idle`, `ws_send_after_stop` | refused |
-| `http_route_is_closed` | a route outside the enum never becomes a request |
-| `secret_names_are_closed` | a name outside the manifest is refused; another address's secret is never delivered |
+| `a_view_socket_carries_one_message` | in `view` a second `ws_send` and one above 8 KiB are refused; no `shared` event arrives in `view` or `idle` |
+| `group_off_restarts_the_instance` | a guest that saved a planted location in its memory: after the group is off, after Stop sharing and after a room change the new instance has none of it and the old one sends nothing |
+| `every_restart_cause` | one case per line of "Restart instead of trust": old socket closed, instance dropped, team empty; group on and renewal do not restart |
+| `http_route_is_closed`, `http_post_is_typed` | a route outside the enum, an extra field, a wrong verifier, an exchange with no sign-in or a second one, a refresh with no token: no request |
+| `secret_names_are_closed`, `only_an_issued_token_is_kept` | a name other than `token` is refused, as is a value that was not in the last auth answer; another address's secret is never delivered |
+| `challenge_and_code_grammar` | 42 or 44 characters, `&`, `%` or a line break: no browser opens; a bad callback code is refused |
+| `no_plugin_no_relay` | with no package installed and a full 2.0 `[relay]` saved: no socket, no listener, no request, no keyring read |
 | `flooding` | 10 000 `ws_send`, `status`, `team` and `timer_set` in one answer and across answers: caps hold, memory flat |
+| `slow_flooding` | eight 50 ms timers that each work 200 ms fail the plugin by the 10 s budget; `ws_open` in a loop keeps the reconnect floor; `secret_set` in a loop stays at 6 a minute; a second `sign_in_open` for one click is refused |
+| `address_checked_on_every_connection` | a resolver stub: public at the save, loopback later; one public and one private record; an app port changed after the save: nothing connects until confirmed, or it is refused |
 | `three_overruns_fail_the_plugin` | `Failed`, socket closed, team empty |
 | `stuffed_team` | 100 000 members, 1 MB names, NaN, control and bidi characters, unknown enum: caps hold or the message is refused; the serialised team contains none of the planted strings |
+| `stuffed_status` | bidi, zero-width and control characters in the member name, free text, an unknown code, `connected` with no socket: none reaches the page; the close reason is cleaned and marked |
 | `canary` | a synthetic handle and ship name placed in every raw-frame field never reach an event (the filter's `FORBIDDEN` pattern) |
 | `nothing_is_logged` | with planted names in events, actions and the team: Activity, the log, the audit list and the diagnostics text contain none |
-| `stops_empty_the_team` | the list of section 10, one case each |
+| `stops_empty_the_team` | the list of section 10, one case for every entry; the team event fired; a team not refreshed for 20 s is gone whatever the message says |
 
 Hostile packages
 
@@ -487,11 +610,17 @@ Hostile packages
 | `unsigned`, `bad_signature`, `signed_by_the_updater_key` | refused |
 | `signed_version_differs_from_manifest_or_index` | refused |
 | `wrong_id`, `capability_above_the_ceiling`, `trusted_or_frames_key` | refused |
+| `legacy_signature` | a signature that is not prehashed is refused |
 | `lower_version`, `lower_after_removal` | refused |
+| `old_signed_version_below_signed_minimum` | refused on a fresh install, by the statement and by `MIN_AT_BUILD` |
+| `statement_counter_never_goes_back`, `statement_with_a_package_signature` | refused, old state kept |
+| `block_text_is_fixed`, `index_text_and_links_are_ignored`, `notes_link_is_built_by_the_host` | planted text and links in the index appear nowhere |
 | `changed_file_after_install` | hash check at load refuses |
 | `redirect_to_another_host`, `two_redirects`, `redirect_to_http` | refused |
 | `index_too_big`, `index_bad_json`, `index_from_another_repo_id` | old state kept |
 | `blocked_stops_a_running_plugin`, `blocked_survives_offline`, `seven_days_without_a_list` | section 14 |
+| `removed_block_stays_without_a_signed_lift`, `changed_block_is_added` | a block goes only by a signed lift or an app release |
+| `install_and_block_without_a_restart` | not installed, installed, running, blocked, lifted, removed in one process, through the reconciler |
 | `every_written_path_is_under_data` | install writes nowhere else |
 
 Gates: the AGENTS.md list for each step, `cargo deny` and `scripts/gen-notices.sh` when the
@@ -500,7 +629,9 @@ name. `starorg-cli` and `starorg-mcp` link none of it.
 
 ## 17. Phases and tasks
 
-Three phases. **A** adds crates nobody calls. **B** builds the slot behind a cargo feature that
+Three phases. **A** adds crates the running app does not call, with one exception: the pure rules
+that move to `starorg-share` (S1, S6) are re-exported by `starorg-relay`, unchanged. Socket and
+listener code is **copied** in phase A, not moved. **B** builds the slot behind a cargo feature that
 is off, so the built-in relay is untouched and shipped builds do not change. **C** switches over
 and deletes. After every task the workspace builds, the gates pass, and the built-in relay works
 as it does today until S16.
@@ -509,31 +640,49 @@ Size: S up to a day, M two to three days, L a week.
 
 | Id | Size | Phase | Depends on | What | Files | How it is checked |
 |---|---|---|---|---|---|---|
-| S1 | M | A | - | Split the pure rules out of `starorg-relay` into a new crate `starorg-share`: groups, filter, link, address, label rules, the invite half of `secret.rs`, the link scheme constant. `starorg-relay` re-exports them | `crates/starorg-share/`, `crates/starorg-relay/src/lib.rs`, the six per-crate edits | Every existing relay and app test passes unchanged; `cli-deps` |
+| S1 | M | A | - | Split the pure rules out of `starorg-relay` into a new crate `starorg-share`: groups, filter, link, address, label rules, the invite half of `secret.rs`, the client-token shape and claims, `clean_reason`, the link scheme constant. `starorg-relay` re-exports them | `crates/starorg-share/`, `crates/starorg-relay/src/lib.rs`, the six per-crate edits | Every existing relay and app test passes unchanged; `cli-deps` |
 | S2 | L | A | - | `starorg-plugin-wasm`: wasmi behind a trait, the rules of section 3, the four exports, limits of section 7. Raise nothing else | `crates/starorg-plugin-wasm/`, `Cargo.toml`, `deny.toml` if needed, `THIRD_PARTY_NOTICES.md` | The engine rows of the hostile-plugin table; `cargo deny`; installer size before and after written into this file |
-| S3 | M | A | - | Event and action types with caps, strict parsing, golden fixtures | `crates/starorg-plugin-api/src/wasm.rs`, `fixtures/wasm-v1/` | Fixture round-trip test; one bad fixture per rule |
-| S4 | M | A | - | Package reader, minisign check, `installed.toml`, version floor. First step: sign a file with the updater's tool and verify it | `crates/starorg-plugin-host/src/package.rs`, `installed.rs` | The package rows of the hostile-package table |
-| S5 | M | A | S4 | Index types and stop-list evaluation in the core; the fetch and the one-redirect download in the net crate | `crates/starorg-core/src/source/plugin_index.rs`, `crates/starorg-net/src/plugin_index.rs` | The index, redirect and block rows, against an in-test server |
+| S3 | M | A | - | Event and action types with caps, strict parsing, the grammars of section 4, golden fixtures and a `SHA256SUMS` file over them | `crates/starorg-plugin-api/src/wasm.rs`, `fixtures/wasm-v1/` | Fixture round-trip test; one bad fixture per rule, with challenge, verifier, code and token among them; the sums match |
+| S4 | M | A | - | Package reader, minisign check, `installed.toml`, version floor. First step: a fixture signed with the updater's tool passes the reader of section 12 | `crates/starorg-plugin-host/src/package.rs`, `installed.rs` | The package rows of the hostile-package table |
+| S5 | M | A | S4 | Index and statement types, the sticky stop list and its evaluation in the core; the fetch and the one-redirect download in the net crate | `crates/starorg-core/src/source/plugin_index.rs`, `crates/starorg-net/src/plugin_index.rs` | The index, statement, redirect and block rows, against an in-test server |
 | S6 | M | A | S1 | Validated team input: output types and text rules move from `team.rs` to `starorg-share`; the rebuilding parser; aging | `crates/starorg-share/src/team.rs` | `stuffed_team`; today's team tests still pass |
-| S7 | L | A | S1 | `starorg-plugin-net`: WebSocket, POST, loopback callback, address class check, own-port refusal. Moved code, new owner | `crates/starorg-plugin-net/` | Address table test for both families; redirect refused; callback state check; stop closes at once |
-| S8 | S | A | S3 | Manifest keys of section 5, first-party-only rule, two new availability reasons | `manifest.rs`, `state.rs`, `registry.rs` tests | Refusal table: one case per key and origin |
-| S9 | L | B | S2 to S8 | The slot runner in the app behind cargo feature `relay-plugin` (off; it and `relay` exclude each other): feed gate to events, actions to services, modes, team slot, status, host Activity lines, secret store | `app/src-tauri/src/plugins/relay_slot/`, `app/src-tauri/Cargo.toml`, `telemetry.rs` (filtered feed) | Remaining hostile-plugin rows with a scripted guest; CI builds and tests both features |
-| S10 | M | B | S9 | Install, update review, uninstall, block state: commands, contract types, mock | `app/src-tauri/src/contract/plugins*.rs`, `app/src/lib/contract/` | `samples_match_the_committed_file`; update-flow tests |
-| S11 | L | B | S10 | Window: the generic plugin page, install and update dialogs, blocked and not-installed texts, the sharing indicator from host facts | `app/src/components/settings/`, `app/src/lib/plugins.ts`, `app/src/lib/designer/team.ts` | Node tests for state-to-text; `npm run check`; a pass on the mock backend |
-| S12 | M | B | S9 | Migration of [the relay plugin](relay-plugin.md): first-start settle, import at install, Remove saved sign-in | `crates/starorg-core/src/config.rs`, `app/src-tauri/src/tokens.rs`, slot | Tests: a 2.0 config and keyring fixture; marks honoured; nothing started |
-| S13 | M | B | S9, relay R3 | The real plugin package runs in a `relay-plugin` build against the in-process test relay | test only | The guarantees of party and fleet 4.3 and 14, re-run through the slot |
+| S7 | L | A | S1 | `starorg-plugin-net`: WebSocket, POST, loopback callback, address class and own-port check on every connection, reconnect floor. Copied code; the original in `starorg-relay` stays as it is and goes in S16 | `crates/starorg-plugin-net/` | Address table test for both families; `address_checked_on_every_connection`; redirect refused; callback state check; stop closes at once |
+| S8 | S | A | S3 | Manifest keys of section 5, first-party-only rule | `manifest.rs`, `registry.rs` tests | Refusal table: one case per key and origin |
+| S9 | L | B | S2 to S8 | The slot runner in the app behind cargo feature `relay-plugin` (off; it and `relay` exclude each other): feed gate to events, actions to services, modes and restarts, readiness from the package state, team slot, status, host Activity lines, secret store | `app/src-tauri/src/plugins/relay_slot/`, `app/src-tauri/Cargo.toml`, `telemetry.rs` (filtered feed) | Remaining hostile-plugin rows with a scripted guest; CI builds and tests both features |
+| S10 | M | B | S9 | Install, update review, uninstall, block state: commands, contract types, mock. A join link with no plugin says which one it needs | `app/src-tauri/src/contract/plugins*.rs`, `app/src-tauri/src/deeplink.rs`, `app/src/lib/contract/` | `samples_match_the_committed_file`; update-flow tests; `install_and_block_without_a_restart`; the link test |
+| S11 | L | B | S10 | Window: the generic plugin page, install and update dialogs, blocked and not-installed texts, "Installed plugin (sandboxed)" with version and hash, the sharing indicator from host facts | `app/src/components/settings/`, `app/src/lib/plugins.ts`, `app/src/lib/designer/team.ts` | Node tests for state-to-text; `npm run check`; a pass on the mock backend |
+| S12 | M | B | S9 | Migration of [the relay plugin](relay-plugin.md): first-start settle, import at install, Remove saved sign-in | `crates/starorg-core/src/config.rs`, `app/src-tauri/src/tokens.rs`, slot | Tests: a 2.0 config and keyring fixture; marks honoured; nothing started; a config written by 2.2 while sharing gives `sharing() == false` when read as 2.1 reads it; a stale `Config::save` cannot switch sharing back on |
+| S13 | M | B | S9, relay R3 | The real plugin package runs in a `relay-plugin` build against the in-process test relay (how it gets there: below the table) | an `#[ignore]` test that reads `STARORG_RELAY_PLUGIN` | The guarantees of party and fleet 4.3 and 14, re-run through the slot, by hand on Linux and Windows; the package's SHA-256 and the result written into this file |
 | S14 | S | B | S9 | Store constant and state | `app/src-tauri/src/plugins/relay_slot/` | Store clippy and test line; state test |
+| S18 | L | B | S9, S10, S12 | Port the app's relay tests to the slot, case by case: `relay/tests.rs` (66 tests), `relay/tests_off.rs` (6), `plugins/relay/tests.rs` (19) | `app/src-tauri/src/plugins/relay_slot/tests/`, with a table old name to new name in its header | Every old name is in the table with its new test, or with the reason why its subject no longer exists |
 | S15 | S | C | owner: repos, keys, index, a published plugin release | Compile in the public keys and the index repository id | `crates/starorg-core/src/source/plugin_index.rs` | An install from the real index on Linux and Windows, by hand |
-| S16 | L | C | S11 to S15 | Switch over: `relay-plugin` into `default`, delete the built-in relay, `starorg-relay`, its window files and the `relay` feature; regenerate notices | see relay plugin, "What moves" | All gates; count test still 8; `cli-deps`; no `relay.rs` left |
+| S16 | L | C | S11 to S15, S18 | Switch over: `relay-plugin` into `default`, delete the built-in relay, `starorg-relay`, its window files and the `relay` feature; regenerate notices | see relay plugin, "What moves" | All gates; count test still 8; `cli-deps`; no `relay.rs` left; no old guarantee without a slot test (the S18 table is complete); S13 passed on the package that is published |
 | S17 | M | C | S16 | Docs: privacy, user guide, Store listing, release notes, AGENTS.md rows, a truth note for the sandbox | `docs/` | Links resolve; frontmatter check |
+
+**How the two repositories meet.** No file of one repository is needed to build or test the other.
+
+- The app's tests use guests written in the test itself. The real plugin enters only through the
+  ignored tests, by an environment variable with a path: `STARORG_PLUGIN_WASM` (the engine test,
+  relay R1) and `STARORG_RELAY_PLUGIN` (a package: the reader for R4, the slot for S13). They are
+  run by hand and stand in the release checklist.
+- Once the public repository has a release (S15), the app's CI may fetch that one asset in a step
+  **before** the tests, check a SHA-256 written in the workflow, and set the variable. The tests
+  themselves still contact nothing.
+- The relay repository **copies** the few text rules it needs from `starorg-share` (same licence
+  and author) and has its own serde types. It does not depend on a crate of the app.
+- Its copy of `fixtures/wasm-v1/` comes with `SHA256SUMS` and a note of the app commit it was
+  taken from. Its own test compares types, fixtures and sums. Drift **between** the repositories
+  shows only when the script that refreshes the copy is run; that is a line in the relay's
+  release checklist.
 
 ## 18. Requirements a sandbox cannot meet, and the alternative
 
 | Requirement | Why not | Smallest alternative |
 |---|---|---|
+| "All relay networking, sign-in and sharing code leaves the app" (owner's decision 4) | A guest has no socket, listener, browser or keyring, and the filter and the consent must not be in code the user installs | What leaves: the protocol, PKCE, exchange and renewal logic, the room picture. What stays: a WebSocket and POST client, the loopback callback, the group filter, Start and Stop sharing, the join link, the secret store, and the paths `/ws`, `/auth/login`, `/auth/exchange`, `/auth/refresh` (the full list is in the relay plugin, section 1). Paths in the plugin's manifest would not remove them: the compiled-in ceiling would have to name them. With no plugin installed none of it runs. Open 1 |
 | "The host keeps no copy of the team" | The window draws from the host; the plugin cannot draw | One validated copy in host memory, emptied on every stop (section 10). The plugin's own copy is inside the instance and is dropped with it |
 | The plugin never holds the token | The relay's hello carries the token and the exchange answer contains it | Secrets and network bound to one address; the token is delivered only to the instance started for that address |
-| The host proves what leaves | The plugin builds the outgoing text | The host controls the input: the plugin has only filtered data, the settings, its own secrets and what the relay sent. It has nothing else to send |
+| The host proves what leaves | The plugin builds the outgoing text | The host controls the input: the plugin has only filtered data, the settings, its own secrets and what the relay sent, and only since its instance started; every reduction starts a new instance, and nothing a plugin wrote itself is kept (section 4). Inside one instance it can send again what it was given while that was allowed |
 | A clock in the plugin | No clock on the target | Time in every event |
 | Sockets, TLS, a browser, the keyring in the plugin | No ambient access, by design | Host services (section 9) |
 | A stop that reaches every copy | Offline PCs, changed builds, 2.0.x | Section 14 and the relay plugin's "Off switch" |
@@ -567,14 +716,23 @@ hosts, author keys pinned at first install, the settings form renderer, PR14.
 
 ## 21. Open (recommended answer first)
 
-1. **Store build.** Sandbox on, with the listing text and a constant to turn it off. Otherwise:
+1. **What "leaves the app" means.** Decision 4 is met for the relay protocol, the token logic and
+   the room picture. The generic network client, the filter, the consent, the join link and four
+   relay-shaped paths stay compiled in, because a sandboxed plugin has no I/O of its own (section
+   18). Recommended: accept this as the reading of the decision; it follows from decision 2.
+   Otherwise the only way to get the sockets out as well is code outside the sandbox, which was
+   offered as a companion program and not chosen.
+2. **Store build.** Sandbox on, with the listing text and a constant to turn it off. Otherwise:
    off until a certification answer.
-2. **The reserved id.** Keep `tools.starorg.relay` through the slot. Otherwise a new id, with
+3. **The reserved id.** Keep `tools.starorg.relay` through the slot. Otherwise a new id, with
    every stored reference migrated.
-3. **Install from a file.** Not in 2.2. A signed package verifies offline, so "Install from
+4. **Install from a file.** Not in 2.2. A signed package verifies offline, so "Install from
    file" for signed packages is cheap to add when someone needs it.
-4. **Seven days offline.** Keep. Otherwise a block on one GitHub address is defeated by a
+5. **Seven days offline.** Keep. Otherwise a block on one GitHub address is defeated by a
    firewall rule; the cost is a relay on a network without internet (relay plugin, "What is
    lost").
-5. **Private addresses.** One extra confirm, as in section 6. Otherwise R16 as written, which
+6. **Private addresses.** One extra confirm, as in section 6. Otherwise R16 as written, which
    ends home-hosted relays.
+7. **Where packages are signed.** In the release environment of the public repository, with the
+   residual of section 12. Otherwise on the owner's own PC, where CI only checks the signature:
+   an account takeover alone then ships nothing, at the cost of a manual step for each release.
