@@ -27,6 +27,7 @@ updated: 2026-12-23
 
 ## Maintainers
 - [[release|Release process]] ([plain](release.md))
+- [[release-notes-2.1.0|Release notes 2.1.0]] ([plain](release-notes-2.1.0.md))
 - [[release-notes-2.0.0|Release notes 2.0.0 (draft)]] ([plain](release-notes-2.0.0.md))
 - [[ci|CI and security checks]] ([plain](ci.md))
 - [[windows-test-checklist|Windows real-install test checklist]] ([plain](windows-test-checklist.md))
