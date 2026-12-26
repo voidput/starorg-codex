@@ -309,7 +309,13 @@ impl Check<'_> {
 
     fn unknown(&mut self, path: &str, key: &str) {
         let key = if plain_word(key) { key } else { "(a field)" };
-        self.say(&join(path, key), "unknown_field", "not read");
+        // A field of an element put on the overlay's part, where it is easily looked for.
+        let detail = if key == "hide_me" && path.contains(".parts.") {
+            "not read: hide_me is a field of the party element. Give the file a panel of its own (u0) with {\"kind\": \"party\", \"hide_me\": true} and let the part name u0"
+        } else {
+            "not read"
+        };
+        self.say(&join(path, key), "unknown_field", detail);
     }
 
     fn object(&mut self, path: &str, v: &Value, fields: &'static Map<String, Value>) {
@@ -908,4 +914,78 @@ fn join(path: &str, key: &str) -> String {
     } else {
         format!("{path}.{key}")
     }
+}
+
+/// The most parts a page of an overlay over the game holds before the advice says "fewer".
+pub const ADVICE_PARTS: usize = 6;
+/// A part's `scale` under which its text reads badly over the game. The type grows with the
+/// canvas (a 2160 px high canvas draws it twice as large), so on a canvas of the monitor's own
+/// pixels the part's `scale` alone says how large it comes out next to a 1080 p screen.
+const SMALL_SCALE: f64 = 0.75;
+/// The screen's centre that the game needs (aim, landing, what is ahead), as fractions.
+const CENTRE: [f64; 4] = [0.35, 0.3, 0.3, 0.4];
+
+/// Advice on an overlay over the game, not errors: the draft is taken as it is. A part over the
+/// screen's centre, one within the edge margin (3 % of the shorter side, as the app's guides), a
+/// part sized down so far its text reads badly, and a page with more parts than reads at a glance.
+pub(super) fn overlay_advice(d: &Map<String, Value>) -> Vec<Finding> {
+    let o = d.get("overlays").map_or(&Value::Null, |l| &l[0]);
+    let (Some(w), Some(h)) = (o["w"].as_f64(), o["h"].as_f64()) else {
+        return Vec::new();
+    };
+    if w <= 0.0 || h <= 0.0 {
+        return Vec::new();
+    }
+    let margin = (w.min(h) * 0.03).round();
+    let mut out = Vec::new();
+    for (i, p) in o["pages"].as_array().into_iter().flatten().enumerate() {
+        let parts = p["parts"].as_array().map_or(&[][..], Vec::as_slice);
+        if parts.len() > ADVICE_PARTS {
+            out.push(Finding::new(
+                &format!("overlays.0.pages.{i}.parts"),
+                "many_parts",
+                format!(
+                    "{} parts on one page: over the game {ADVICE_PARTS} or fewer read at a glance; give parts that matter only at times a show rule, or a page of their own",
+                    parts.len()
+                ),
+            ));
+        }
+        for (k, x) in parts.iter().enumerate() {
+            let n = |key: &str| x[key].as_f64();
+            let (Some(px), Some(py), Some(pw), Some(ph)) = (n("x"), n("y"), n("w"), n("h")) else {
+                continue;
+            };
+            let path = format!("overlays.0.pages.{i}.parts.{k}");
+            let c = CENTRE;
+            if px < c[0] + c[2] && c[0] < px + pw && py < c[1] + c[3] && c[1] < py + ph {
+                out.push(Finding::new(
+                    &path,
+                    "over_centre",
+                    "over the middle of the screen, which the game needs (aim, landing, what is ahead): move it toward an edge",
+                ));
+            }
+            if let Some(k) = x["scale"].as_f64().filter(|k| *k < SMALL_SCALE) {
+                out.push(Finding::new(
+                    &path,
+                    "small_text",
+                    format!(
+                        "its text is drawn at {}% of the look's size: under {}% it is hard to read over a moving game picture",
+                        (k * 100.0).round(),
+                        (SMALL_SCALE * 100.0).round()
+                    ),
+                ));
+            }
+            let (l, t, r, b) = (px * w, py * h, (1.0 - px - pw) * w, (1.0 - py - ph) * h);
+            if [l, t, r, b].iter().any(|e| *e > -0.5 && *e < margin - 0.5) {
+                out.push(Finding::new(
+                    &path,
+                    "near_edge",
+                    format!(
+                        "within {margin} px of the canvas's edge: screens and capture cut there; keep it {margin} px in"
+                    ),
+                ));
+            }
+        }
+    }
+    out
 }

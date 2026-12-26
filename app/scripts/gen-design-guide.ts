@@ -385,6 +385,50 @@ export const EXAMPLE = {
   ],
 };
 
+/**
+ * An overlay over the game on a 4K monitor: teammates at the left without the player's own row,
+ * vitals at the lower left, the ship's shields and hull a size larger at the lower right while in a
+ * ship, the alerts at the upper right. The middle stays free. It must import without an issue.
+ */
+export const GAME_EXAMPLE = {
+  format: SHARE_FORMAT,
+  version: SHARE_VERSION,
+  kind: OVERLAY_KIND,
+  name: 'Over the game',
+  panels: [
+    {
+      format: PANEL_FORMAT,
+      version: PANEL_VERSION,
+      name: 'Teammates',
+      size: { default: [8, 9], min: [5, 3], max: [24, 12] },
+      elements: [{ kind: 'party', at: [0, 0, 24, 24], size: 'compact', hide_me: true, hide_empty: true }],
+    },
+  ],
+  looks: [],
+  overlays: [
+    {
+      kind: OVERLAY_KIND,
+      id: 'd0',
+      name: 'Over the game',
+      w: 3840,
+      h: 2160,
+      look: 'hud',
+      pages: [
+        {
+          id: 'page-1',
+          name: 'Page 1',
+          parts: [
+            { id: 'team', panel: 'u0', x: 0.017, y: 0.3, w: 0.15, h: 0.3 },
+            { id: 'vitals', panel: 'builtin-vitals', x: 0.017, y: 0.74, w: 0.15, h: 0.22 },
+            { id: 'shields', panel: 'builtin-shields', x: 0.79, y: 0.62, w: 0.19, h: 0.34, scale: 1.25, show: { signal: 'game.in_ship', is: true } },
+            { id: 'alerts', alerts: true, x: 0.75, y: 0.03, w: 0.23, h: 0.25 },
+          ],
+        },
+      ],
+    },
+  ],
+};
+
 const USES: readonly SignalUse[] = ['bar', 'gauge', 'level_item', 'tape', 'compass', 'lamp', 'lamp_item', 'button_state', 'ship_hull', 'dial', 'dial_peak', 'progress', 'progress_goal', 'progress_time', 'shield', 'ship', 'spark', 'chart_item', 'timer', 'list'];
 
 /** Stacks inside each other that the parser takes. */
@@ -410,6 +454,10 @@ export function guide(): Record<string, unknown> {
   checkStacks();
   const ok = buildPreview(EXAMPLE as unknown as Record<string, unknown>);
   if (!ok.ok || ok.preview.unreadable.length || ok.preview.panels.some((p) => p.issues.length || p.newer.length) || ok.preview.design?.missing.length) throw new Error(`the example does not import: ${JSON.stringify(ok)}`);
+  const team = ['builtin-party', 'builtin-party-compact', 'builtin-party-strip', 'builtin-fleet', 'builtin-called-target', 'builtin-need-help'];
+  if (team.some((id) => !BUILTIN_PANELS[id])) throw new Error('a team panel named in the guide is gone');
+  const game = buildPreview(GAME_EXAMPLE as unknown as Record<string, unknown>);
+  if (!game.ok || game.preview.unreadable.length || game.preview.panels.some((p) => p.issues.length || p.newer.length) || game.preview.overlay?.missing.length || game.preview.overlay?.design.pages[0]?.parts.length !== 4) throw new Error(`the game example does not import: ${JSON.stringify(game)}`);
   const usable = SIGNALS.filter((s) => s.retired === null);
   return {
     v: 1,
@@ -420,7 +468,7 @@ export function guide(): Record<string, unknown> {
         file: {
           format: SHARE_FORMAT,
           version: SHARE_VERSION,
-          kind: '"mfd": a design with the panels and the look of its own. "panel": one panel. "look": one look. "overlay": a stream overlay with the panels and the look of its own.',
+          kind: '"mfd": a design with the panels and the look of its own. "panel": one panel. "look": one look. "overlay": an overlay, for a stream or over the game, with the panels and the look of its own.',
           name: 'The name of the item.',
           panels: 'The file\'s own panels; a page names them u0, u1... in order.',
           looks: 'The file\'s own looks: l0, l1...',
@@ -457,8 +505,8 @@ export function guide(): Record<string, unknown> {
         look: LOOK,
       },
       overlays: {
-        what: 'A stream overlay is one see-through canvas the size of the stream, shown as one Browser Source in OBS. A page holds parts; a part is a panel or the alerts in words, placed anywhere. Panels, looks and rules are those of a cockpit design. design_read of a ready-made overlay is a whole example.',
-        canvas: `w and h in pixels. Usual sizes: ${CANVAS_SIZES.map((s) => s.label).join(', ')}.`,
+        what: 'An overlay is one see-through canvas with parts on pages; a part is a panel or the alerts in words, placed anywhere. Panels, looks and rules are those of a cockpit design. One overlay has two uses, and the player picks: on a stream (an OBS Browser Source, everybody who watches sees it) and over the game on the player\'s own monitor (the Game overlay: see-through, every click goes on to the game, only the player sees it). Ask which one is meant; advice and game_advice below are for each. design_read of a ready-made overlay is a whole stream example; game_example is one over the game.',
+        canvas: `w and h in pixels, ${CANVAS_W[1]} at most. For a stream the stream's size: ${CANVAS_SIZES.map((s) => s.label).join(', ')}. Over the game the monitor's own pixels (e.g. 3840 x 2160, 5120 x 2160, 3440 x 1440, 5120 x 1440): monitor below says the player's when the app has told it; else ask the player.`,
         size: `A page cell of a panel's own size is about 50 px on a 1920 by 1080 canvas: a panel of 8 by 6 cells is ${[partSize({ w: 1920, h: 1080 }, [8, 6])].map((s) => `w ${s.w}, h ${s.h}`)[0]}.`,
         logic: `Page logic as for a design: the first rule that holds picks the page, else default. Pages and parts come and go in ${EFFECT_MS} ms, or at once where the PC asks for less motion.`,
         advice: [
@@ -468,6 +516,18 @@ export function guide(): Record<string, unknown> {
           'Nothing presses on a stream: buttons are drawn as lamps, so take panels that show values.',
           'Use show for what matters only at times (fuel below a quarter, a quantum jump, an alert), so the overlay is quiet otherwise.',
         ],
+        game_advice: [
+          'The canvas is the monitor\'s pixels, so a part is where it is drawn: x 0.02 on a 5120 wide canvas is 102 px from the edge.',
+          'Keep the middle free (about the centre 30 % across and 40 % down): aim, landing and what is ahead are there. Keep clear of the game\'s own HUD: the visor and the ship\'s screens in the lower middle and the chat and notices at the left and the top. The sides between them are best.',
+          'Type grows with the canvas (a 2160 px high canvas draws it twice as large as 1080), so on a 4K or ultrawide canvas parts read as on a 1080 p screen. Give a part scale 1.25 to 1.5 for what must be read at a glance; under 0.75 text reads badly over a moving picture. Make its box larger or smaller by the same factor.',
+          `Keep 3 % of the shorter side from every edge: ${safePx({ w: 1920, h: 1080 })} px on 1080, ${safePx({ w: 3840, h: 2160 })} px on 2160.`,
+          'Six parts a page or fewer, few and large; give the rest a show rule (in a ship, on foot, an alert, fuel low) or a page of its own with page logic.',
+          'Parts only over the game: the team panels (builtin-party, builtin-party-compact, builtin-party-strip, builtin-fleet, builtin-called-target, builtin-need-help, or a panel with a party, fleet, target or help element). On a stream and on the LAN view they are never drawn. They are empty until the player turns on "See my team" in a relay room. hide_me on a party element leaves the player\'s own row out.',
+          'CrimeStat and alert sounds stay the player\'s switches, on the Game overlay page: leave crime_stat and sound out.',
+          'design_draft answers with advice for the game (a part over the centre or at the edge, text too small, too many parts): follow it unless the player wants otherwise. Then look at design_picture: a large canvas comes out smaller there, so judge the places, not the type.',
+          'Only the player saves it, shows it over the game and arranges it on the monitor: design_draft_status says how.',
+        ],
+        game_example: GAME_EXAMPLE,
         overlay: OVERLAY,
       },
     },

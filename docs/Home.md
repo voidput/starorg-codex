@@ -91,6 +91,7 @@ updated: 2026-12-23
 - [[plans/specs/on-foot-hud|On-foot HUD panel pack (already shipped as the On foot design)]] ([plain](plans/specs/on-foot-hud.md))
 - [[plans/specs/ops-calendar|Ops calendar on StarOrg (2.3)]] ([plain](plans/specs/ops-calendar.md))
 - [[plans/specs/relay-party-fleet|Party and fleet view on the relay (2.2)]] ([plain](plans/specs/relay-party-fleet.md))
+- [[plans/specs/relay-squads|Squads from the relay in the team parts (2.2)]] ([plain](plans/specs/relay-squads.md))
 - [[plans/specs/mining-auto-read|Mining auto-read: scanner and refinery screens (2.3 spec)]] ([plain](plans/specs/mining-auto-read.md))
 - [[plans/specs/ship-deck-map|Ship deck map opened from a key (2.2 spike, 2.3)]] ([plain](plans/specs/ship-deck-map.md))
 
