@@ -1,7 +1,7 @@
 ---
 title: User guide
 tags: [docs]
-updated: 2026-12-24
+updated: 2026-12-25
 ---
 
 # User guide
@@ -22,15 +22,20 @@ the game back to stock.
    inside your Wine prefix). Otherwise **Browse...** to the folder that contains `LIVE`.
 3. **Channels:** tick the channels to set up (LIVE, PTU, EPTU, HOTFIX, ...). Setting up a channel
    is your consent to write into it; channels you leave out are never touched.
-4. **Source:** where stats and mission details come from: the game data of your own install.
-5. **Enhancements:** pick a starting point, **Recommended**, **Minimal** or **Everything**, and
+4. **Enhancements:** pick a starting point, **Recommended**, **Minimal** or **Everything**, and
    whether to fix known CIG text bugs. **Component name tags** asks where the short class, size
    and grade tag goes: after the name (`Bracer [M-S2-C]`, the default) or before it
    (`[M-S2-C] Bracer`); the preview shows your choice. You can change every switch, and the tag
    placement, later under Enhancements. The tag placement is not part of a preset: Enhancements
    still shows the preset you picked, and picking a preset there keeps where the tags go.
-6. **Preferences:** appearance, the update check and StarOrg Tools (both off unless you switch
+5. **Preferences:** appearance, the update check and StarOrg Tools (both off unless you switch
    them on).
+6. **Plugins:** tick the parts you want on: Live telemetry, the telemetry bridge and relay,
+   the local MCP server, joystick slots, Navigation, and also the **Stream overlay (OBS)** and
+   **LAN view**. Ticking one also ticks what it needs (most need Live telemetry). Nothing
+   changes until Apply. A plugin that needs more than its switch (telemetry's connection, the
+   relay's address, the MCP server's memory limit, adding the overlay to OBS, pairing a phone) is
+   listed under **Finish setting up** when setup is done, with a button to its settings.
 7. **Review**, then **Apply**. The first apply reads the game data from `Data.p4k`, which takes
    a while; later applies use the cache.
 8. Restart the game if it was running: it reads the text file only at start.

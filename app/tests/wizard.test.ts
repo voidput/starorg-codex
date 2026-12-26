@@ -8,9 +8,9 @@ import { STEPS, TAG_PLACEMENTS, blocker, defaultPrefs, emptyDraft, keptChannels,
 const samples = JSON.parse(readFileSync(new URL('../src/lib/contract/samples.gen.json', import.meta.url), 'utf8'));
 const settings = samples.get_settings;
 
-test('Preferences sits after Enhancements and before Review, and never blocks', () => {
+test('Preferences sits after Enhancements and before Plugins, and never blocks', () => {
   const ids = STEPS.map((s) => s.id);
-  assert.deepEqual(ids.slice(ids.indexOf('enhancements'), ids.indexOf('enhancements') + 3), ['enhancements', 'prefs', 'review']);
+  assert.deepEqual(ids.slice(ids.indexOf('enhancements'), ids.indexOf('enhancements') + 3), ['enhancements', 'prefs', 'plugins']);
   assert.equal(blocker('prefs', emptyDraft(), null), null);
   assert.equal(emptyDraft().prefs, null, 'seeded from Settings, not guessed');
 });
@@ -18,7 +18,7 @@ test('Preferences sits after Enhancements and before Review, and never blocks', 
 test('no "Game data source" step: game data is always read on this computer', () => {
   assert.deepEqual(
     STEPS.map((s) => s.id),
-    ['install', 'channels', 'enhancements', 'prefs', 'review', 'apply'],
+    ['install', 'channels', 'enhancements', 'prefs', 'plugins', 'review', 'apply'],
   );
   assert.ok(!('data_source' in emptyDraft()));
 });
