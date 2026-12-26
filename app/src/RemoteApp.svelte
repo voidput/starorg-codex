@@ -62,7 +62,7 @@
   import { demoActionsApi, parseReady, showActionsTab, type ActionsReady, type RemoteActionsApi } from '@/lib/remote/actions';
   import { forgetPaired, loadPaired, savePaired, forgetPending, loadSecret, saveSecret, secretFromHash, type Paired } from '@/lib/remote/protocol';
   import { createRemoteTransport, unpairedTransport, type RemoteTransport } from '@/lib/remote/transport';
-  import { ScreenChoice, isScreenId, type PcScreen, type RemoteScreensApi } from '@/lib/remote/screens';
+  import { FILL_SCREEN, REMOTE_FILL_KEY, ScreenChoice, isScreenId, offersFill, type PcScreen, type RemoteScreensApi } from '@/lib/remote/screens';
   import { lanNoteOf, remoteHero, takeBanners, type AlertBanner } from '@/lib/remote/view';
   import LinkDiagram from '@/components/telemetry/LinkDiagram.svelte';
   import { LINK_DIAGRAM } from '@/lib/linkDiagram';
@@ -277,6 +277,30 @@
     if (!on && extra === 'screens') extra = null;
     screensOn = on;
   }
+  // A large window (a second monitor) whose player never opened a screen: the Cockpit page offers
+  // the one that fills it without scrolling. Asked, never opened by itself.
+  let winW = $state(0);
+  let winH = $state(0);
+  let fillHidden = $state(readFillHidden());
+  function readFillHidden(): boolean {
+    try {
+      return !mock && storage?.getItem(REMOTE_FILL_KEY) === '1';
+    } catch {
+      return false;
+    }
+  }
+  function hideFill() {
+    fillHidden = true;
+    try {
+      if (!mock) storage?.setItem(REMOTE_FILL_KEY, '1');
+    } catch {
+      /* put away while the page is open only */
+    }
+  }
+  function openFill() {
+    openScreen(FILL_SCREEN.id);
+    extra = 'screens';
+  }
   /** The tab's own part of the page, fetched when it is first shown. */
   let Screens = $state.raw<typeof import('@/components/remote/RemoteScreens.svelte').default | null>(null);
   let screensFailed = $state(false);
@@ -334,6 +358,7 @@
     }
   }
   let page = $state<DisplayPage>(readPage());
+  const fillOffer = $derived(page === 'cockpit' && extra === null && offersFill({ on: screensOn, last: lastScreen, hidden: fillHidden, width: winW, height: winH }));
   function selectTab(p: DisplayPage | 'actions' | 'screens') {
     screenGone = false;
     if (p === 'actions' || p === 'screens') {
@@ -467,8 +492,17 @@
   {/if}
 {/snippet}
 
-{#snippet alertsBand()}
-  <RemoteAlerts {banners} {sound} ondismiss={dismiss} onsound={setSound} />
+{#snippet band()}
+  {#if banners.length}<RemoteAlerts {banners} {sound} ondismiss={dismiss} onsound={setSound} />{/if}
+  {#if fillOffer}
+    <div class="bg-card/60 flex flex-wrap items-center gap-x-4 gap-y-1 border-b px-4 py-1.5" role="region" aria-label="Fill this screen" data-fill-offer>
+      <p class="text-foreground min-w-0 flex-1 basis-[24ch] text-[14px]">{FILL_SCREEN.name} shows it all on this screen, without scrolling. More under Screens.</p>
+      <div class="flex shrink-0 gap-2">
+        <button type="button" class="bg-primary text-primary-foreground focus-visible:ring-ring/60 inline-flex h-11 items-center rounded-lg px-4 text-[14px] font-medium outline-none focus-visible:ring-2" onclick={openFill}>Fill this screen</button>
+        <button type="button" class="text-muted-foreground focus-visible:ring-ring/60 inline-flex h-11 items-center rounded-lg px-3 text-[14px] outline-none focus-visible:ring-2" onclick={hideFill}>Not now</button>
+      </div>
+    </div>
+  {/if}
 {/snippet}
 
 {#snippet actionsPage()}
@@ -503,6 +537,8 @@
   <RemoteDevice name={deviceName} pc={base.replace(/^https?:\/\//, '')} {actions} sound={deviceSound} onforget={unpair} onclose={() => (extra = null)} />
 {/snippet}
 
+<svelte:window bind:innerWidth={winW} bind:innerHeight={winH} />
+
 <div class="remote-root bg-background text-foreground h-full">
   {#if removed}
     <div class="grid h-full place-items-center p-4">
@@ -519,7 +555,7 @@
     <div class="h-full">{@render screensPart()}</div>
     <AlertNow fire={frameFire} />
   {:else if ready}
-    <DisplayShell {page} onpage={selectPage} {bar} canStart={false} buttons={!!pad && showActions} {lost} lanNote={lanNoteOf(telemetry.status)} hero={(h) => remoteHero(h, lanNoteOf(telemetry.status))} where="on the PC" above={banners.length ? alertsBand : null} extra={extra === 'actions' ? actionsPage : extra === 'screens' ? screensPage : extra === 'device' ? devicePage : null} below={quickBar} belowOn={extra !== 'actions' && extra !== 'screens'} />
+    <DisplayShell {page} onpage={selectPage} {bar} canStart={false} buttons={!!pad && showActions} {lost} lanNote={lanNoteOf(telemetry.status)} hero={(h) => remoteHero(h, lanNoteOf(telemetry.status))} where="on the PC" above={banners.length || fillOffer ? band : null} extra={extra === 'actions' ? actionsPage : extra === 'screens' ? screensPage : extra === 'device' ? devicePage : null} below={quickBar} belowOn={extra !== 'actions' && extra !== 'screens'} />
   {:else}
     <div class="grid justify-items-start gap-2 p-4">
       <p class="text-muted-foreground text-[15px]" role="status">Connecting to your PC…</p>

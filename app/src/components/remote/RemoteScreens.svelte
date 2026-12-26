@@ -13,6 +13,8 @@
    * - The open screen: DesignViewer, touch (swipe between pages, page logic, 44 px). Its panels
    *   and looks go through the same parsers as the app's own file (`loadLayouts`), into this
    *   page's designer store: nothing here can save.
+   *   Its bar has "Full screen" where the browser offers it, beside the way back; not on an
+   *   upright phone, where the page tabs need the room (the list's own bar has it).
    * - The theme is picked here and kept on this device: it has every built-in look in its own page,
    *   so the PC is asked for nothing (the user's own looks come only with a screen that names them).
    * - Its values: only the signals the design reads (`api.want`), 5 times a second at most, none
@@ -23,6 +25,7 @@
   import '@/components/designer/designer.css';
   import { onDestroy, untrack } from 'svelte';
   import ChevronLeft from '@lucide/svelte/icons/chevron-left';
+  import RemoteFullscreen from '@/components/remote/RemoteFullscreen.svelte';
   import DesignViewer from '@/components/designer/DesignViewer.svelte';
   import { BUILTIN_DESIGNS } from '@/lib/designer/builtins/designs';
   import { SHAPE_LABEL, parseDesign, type Design } from '@/lib/designer/designs';
@@ -148,13 +151,20 @@
   </button>
 {/snippet}
 
+{#snippet viewerBar()}
+  <span class="relative flex shrink-0 gap-2">
+    <RemoteFullscreen class="hidden rounded-md border border-current/25 min-[600px]:inline-flex focus-visible:ring-current/70" word="hidden min-[900px]:inline" />
+    {@render back()}
+  </span>
+{/snippet}
+
 {#if open !== null}
   {#if design}
     <div class="flex h-full min-h-0 flex-col" data-remote-screen={design.id}>
       {#if lost}<p class="bg-warning/15 border-warning/40 text-foreground shrink-0 border-b px-4 py-2 text-[14px]" role="status">Lost the connection to your PC. Trying again… What is shown is from before.</p>{/if}
       <div class="min-h-0 flex-1">
         {#key design.id}
-          <DesignViewer {design} win="device" {theme} input="touch" {context} bar={back} />
+          <DesignViewer {design} win="device" {theme} input="touch" {context} bar={viewerBar} />
         {/key}
       </div>
     </div>

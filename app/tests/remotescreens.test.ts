@@ -4,10 +4,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { REMOTE_SCREEN_KEY, ScreenChoice, fitsShape, isScreenId, parsePcScreen, parseScreens, sortScreens, type ScreenItem } from '../src/lib/remote/screens.ts';
+import { FILL_MIN_WIDTH, FILL_SCREEN, REMOTE_SCREEN_KEY, ScreenChoice, fitsShape, isScreenId, offersFill, parsePcScreen, parseScreens, sortScreens, type ScreenItem } from '../src/lib/remote/screens.ts';
 import { signalsForDesign } from '../src/lib/designer/deviceSignals.ts';
 import { BUILTIN_DESIGNS } from '../src/lib/designer/builtins/designs.ts';
 import { parseDesign } from '../src/lib/designer/designs.ts';
+import { FIRST_SCREEN } from '../src/lib/displaySets.ts';
 import { heldFromDevices } from '../src/lib/designer/surfaces.ts';
 import { signalDef } from '../src/lib/designer/signals.ts';
 import { createRemoteTransport } from '../src/lib/remote/transport.ts';
@@ -31,6 +32,22 @@ test('best for this shape first, touch before others, else as given', () => {
   assert.deepEqual(sortScreens(l, null).map((s) => s.id), ['tall-touch', 'wide', 'any', 'tall']);
   assert.equal(fitsShape(l[1]!, 'tall'), true);
   assert.equal(fitsShape(l[0]!, null), false);
+});
+
+test('a large screen is offered the screen that fills it, until one was opened or it was put away', () => {
+  const o = { on: true, last: null, hidden: false, width: 1920, height: 945 };
+  assert.equal(offersFill(o), true);
+  assert.equal(offersFill({ ...o, width: FILL_MIN_WIDTH - 1, height: 800 }), false, 'a small tablet');
+  assert.equal(offersFill({ ...o, width: 1440, height: 2560 }), false, 'upright');
+  assert.equal(offersFill({ ...o, on: false }), false, 'screens off on the PC');
+  assert.equal(offersFill({ ...o, on: null }), false, 'before the PC answered');
+  assert.equal(offersFill({ ...o, last: 'builtin-design-flight' }), false);
+  assert.equal(offersFill({ ...o, hidden: true }), false);
+  // It opens a ready-made screen that is there, arranged for a monitor.
+  assert.deepEqual(FILL_SCREEN, FIRST_SCREEN);
+  const d = BUILTIN_DESIGNS.find((b) => b.design.id === FILL_SCREEN.id)!.design;
+  assert.equal(d.name, FILL_SCREEN.name);
+  assert.ok(d.pages.every((p) => p.forms.wide));
 });
 
 test('an open design asks for the signals it reads, its page logic included', () => {

@@ -2410,6 +2410,13 @@ paired before this version. While it is on, the device's page has a **Screens** 
 - It lists the ready-made screens and your own from Cockpits > Designer > Screens, the best for
   the way you hold the device first. Tap one: it takes the whole page. The arrow at the top right
   goes back. After a reload the same screen opens again.
+- **On a second monitor or a large tablet** lying down, the Cockpit page offers **Fill this
+  screen**: one press opens *Full dashboard*, which fills the window without scrolling and follows
+  what you do. It is offered until you open any screen or press **Not now**.
+- Ready-made screens arrange themselves for the window's shape, from a long strip to an upright
+  phone: nothing to set up. A phone lying on its side scrolls, so its keys stay large enough.
+- **Full screen**, beside the way back, hides the browser's bars where the browser allows it (on an
+  upright phone it is on the page's own bar, before you open a screen).
 - **Theme** above the list draws the screens on this device in one theme. It is picked and kept on the
   device, not set from the PC, and offers the built-in themes and the ship maker's colours.
 - Swipe between pages, or let the page follow what you do if the screen has page rules. Turning
