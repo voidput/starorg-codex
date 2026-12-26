@@ -428,6 +428,12 @@ export function createRemoteTransport(o: RemoteOptions): RemoteTransport {
     async onGameOverlay() {
       return () => {};
     },
+    async onGameOverlayArrange() {
+      return () => {};
+    },
+    async onGameOverlayPage() {
+      return () => {};
+    },
   };
 }
 
@@ -455,5 +461,7 @@ export function unpairedTransport(): Transport {
     onDesignDrafts: none,
     onPacks: none,
     onGameOverlay: none,
+    onGameOverlayArrange: none,
+    onGameOverlayPage: none,
   };
 }
