@@ -36,6 +36,10 @@ Settings: its switch (still never saved; turning it on asks about memory first),
 address, the token, the copy buttons and **How to connect**. Same tools, same token rules. The
 command-line server is not a plugin and is not in that list.
 
+It answers 8 connections at once; one more waits for a free one, up to 12 seconds, then gets
+`503`. Each connection carries one request and closes, so that is 8 requests in flight. A server
+many clients share (one behind an MCP gateway) raises it with `--max-connections N` (1 to 1024).
+
 ## Let Claude set it up
 
 Paste this into Claude Code. It checks that the command line tool is there, finds your game,
@@ -748,8 +752,9 @@ in the app shows these numbers first. Details: addendum 7.18.
   `localhost`/`127.0.0.1` (DNS rebinding), caps request bodies at 1 MiB, and answers one
   endpoint, `/mcp`. A request must arrive whole within 10 seconds of its connection, and the
   body is read only after the origin and token checks, so a program without the token cannot
-  hold one of the 8 connections for longer or make the server read more than 16 KiB. A ninth
-  request at the same time waits for a free connection, up to 12 seconds, then gets `503`.
+  hold one of the connections (8 unless `--max-connections`) for longer or make the server read
+  more than 16 KiB. One request more than that waits for a free connection, up to 12 seconds,
+  then gets `503`.
 - Answers and errors write your home folder as `~`, so a path in them does not carry your
   account's name.
 - Your owned blueprints, character names and fleet are personal data. They are answered only to
