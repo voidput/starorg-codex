@@ -293,9 +293,12 @@ const onPage = (d: OverlayDesign, pi: number, f: (p: OverlayPage) => OverlayPage
 /** The safe margin: 3 % of the canvas's shorter side, in pixels. */
 export const safePx = (d: Pick<OverlayDesign, 'w' | 'h'>): number => Math.round(Math.min(d.w, d.h) * 0.03);
 
-/** A panel's size on an overlay at first: 40 px a page cell on a 1080-high canvas. */
+/** How much larger a look's type is drawn: 1 on a canvas 1080 px on its shorter side, 2 at 4K. */
+export const overlayScale = (d: Pick<OverlayDesign, 'w' | 'h'>): number => Math.round(clamp(Math.min(d.w, d.h) / 1080, 1, 2.2) * 100) / 100;
+
+/** A panel's size on an overlay at first: 50 px a page cell on a 1080-high canvas. */
 export function partSize(d: Pick<OverlayDesign, 'w' | 'h'>, cells: readonly [number, number]): { w: number; h: number } {
-  const k = (Math.min(d.w, d.h) / 1080) * 40;
+  const k = (Math.min(d.w, d.h) / 1080) * 50;
   return { w: r5(clamp((cells[0] * k) / d.w, MIN_PART, 1)), h: r5(clamp((cells[1] * k) / d.h, MIN_PART, 1)) };
 }
 

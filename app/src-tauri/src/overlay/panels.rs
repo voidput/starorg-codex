@@ -41,7 +41,7 @@ pub const VALUES_INTERVAL: Duration = Duration::from_millis(250);
 /// A `beat` goes to each page this often.
 pub const BEAT: Duration = Duration::from_secs(1);
 /// A page that opens takes a document read less than this ago.
-const OPEN_AGE: Duration = Duration::from_millis(250);
+pub(super) const OPEN_AGE: Duration = Duration::from_millis(250);
 
 /// What one source serves now: its page config, the signals its stream may carry and its
 /// switches (not in the config: a page has no use for them).
