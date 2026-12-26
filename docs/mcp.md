@@ -1,7 +1,7 @@
 ---
 title: Local MCP server (experimental)
 tags: [docs, mcp, experimental]
-updated: 2026-12-24
+updated: 2026-12-25
 ---
 
 # Local MCP server (experimental)
@@ -281,11 +281,13 @@ previous page as `cursor`. Answers are compact JSON.
 | `planet` | a planet, moon, belt or Lagrange point: atmosphere (pressure, temperature at altitude 0, gases), gravity, day length, weather, and what spawns there. A body with a planet file (Nyx I) lists its ground layers (terrain and ecosystem layers, the nearest thing to biomes in the data) with the mining rocks (deposit, tier, scan signature, density) and hand pickups on each; others list their spawn-table groups with shares. No creature spawns are extracted | bodies, mining-spawns |
 | `voice_guide` | every player-facing name, for a voice assistant's speech recognition and name matching: ores (the game's commodity name, with mining kinds), harvestables, systems, bodies (with map key), stations, ships, weapons, components, commodities, factions (contractors). Skins folded into the base name (`Vendetta "Snow Camo" HMG` -> `Vendetta HMG`); string keys, class names and test records left out; alphabetical (the data gives no use counts). `spoken` has say-forms for Roman numerals (`Nyx I` -> `Nyx One`). `kinds` picks lists, `limit` caps each. Meant for a program at start-up | mining-spawns, commodities, item-tags, starmap, ships, weapons, contracts |
 | `reward_pools` | the pools missions award crafting blueprints from (`owned_by`: `owned` count and the `missing` names): per pool matching `query` (pool name, a blueprint in it, or a contract, mission or generator awarding from it) its blueprints with weight and share, and `awardedBy` (contract, mission, generator, chance). Share = weight / pool total, one blueprint per award (inferred). Pools nothing awards from say so | blueprints |
-| `how_to_obtain` | every source, easiest first: buy, contract/Wikelo reward, craft, loot; `owned_by` marks blueprints a character owns; `carriedBy` and `harvested` as `where_found` | item-tags, loot, item-sources, blueprints, wikelo-trades, UEX; the owned-blueprint store; npc-loadouts, strings-english for `carriedBy`; mining-spawns, bodies for `harvested` |
+| `how_to_obtain` | every source, easiest first: buy, contract/Wikelo reward, craft, loot; `wikelo`: the trades that give the item or ship, with their first hand-ins; `owned_by` marks blueprints a character owns; `carriedBy` and `harvested` as `where_found` | item-tags, loot, item-sources, blueprints, wikelo-trades, UEX; the owned-blueprint store; npc-loadouts, strings-english for `carriedBy`; mining-spawns, bodies for `harvested` |
+| `blueprint` | a crafting recipe (`item`): craft time, slots with materials and amounts, what quality changes per slot (`quality`: at one quality), where the materials and the blueprint come from; or a list by `material` or `category`; `owned_by` marks owned ones (below) | blueprints, item-tags, commodities, refining; loot and item-sources when an item is among the materials; the owned-blueprint store |
+| `wikelo` | Wikelo's trades, by what they give (`reward`), what he takes (`wants`, with totals), what a stock covers (`have`) or one `trade` in full (below) | wikelo-trades, blueprints, item-tags, strings-english, contracts, reputation; loot and item-sources for one trade |
 | `mission` | missions and contracts by name, giver, type, with the blueprints (each with its reward pool, the contract's chance to award from it, its weight and the pool's total) and items contracts award | missions, blueprints, item-sources |
 | `compare` | 2 to 4 items or ships side by side, every numeric stat they share (FPS weapons with the joined stats) | as `item` |
 | `string` | a localization key, or a text search: stock text, and the text StarOrg Codex applied to that channel | strings-english; the channel's `global.ini` |
-| `diff` | a dataset between two channels (`to`), or against an older cached build (`from_build`) | that dataset, twice |
+| `diff` | a dataset between two channels (`to`), or against an older cached build (`from_build`); `match` tests the key and the name; `blueprints` and `wikelo` also get a readable change list (below) | that dataset, twice |
 | `status` | channels, cached builds and datasets, what extracting each cost, server memory | nothing |
 
 `owned_by` is a character name, `active` (the channel's character setting; default the newest
@@ -384,6 +386,47 @@ modifiers, ranges that start at 500) takes the value at the nearest range end. A
 factor below 0.25 or above 4 is marked `suspect`, shown as recorded and applied to no stat. Local extraction
 reads the modifiers (`modifiers[]` on cost nodes, `slot` on choices, `summary.withModifiers`),
 with sc-gamedata's field names; a dataset written before that answers a note instead.
+
+### Crafting recipes
+
+`blueprint` answers one blueprint: `craftTimeSeconds`, `slots[]` (each option with `amount` in
+SCU or pieces and `minQuality`), `materials[]` summed per material with the slots that offer a
+choice apart in `choices[]`, and `sources` (the contracts that award it, ten of them, with
+`missionCount` for all). A slot's `quality[]` holds the recorded ranges. With `quality`,
+`atQuality` adds the value at that quality and its `basis`: the recorded step of a step band, or
+this server's straight line between the two recorded ends. A quality no range holds has no value
+here, unlike `crafted` in `item`, which extends the nearest end and combines the slots.
+`notStated` lists what the records leave open: how slots combine, which stat a property changes,
+which fabricator makes it.
+
+A refined material names its ore (`refinedFrom`), an item its first ways to get it. "None in the
+game data read" and "names no source" mean just that: starter blueprints and event rewards are
+not extracted yet.
+
+### Wikelo trades
+
+`wikelo` gives each trade's rewards, hand-ins, reputation, blueprints and `requires`: the
+CrimeStat range, the contracts to finish first and the standing, joined from the trade's
+contract in `game-contracts` by its codename. One trade (`trade`, or a `reward` only one gives)
+adds Wikelo's text, where each hand-in comes from, and the raw materials when the crafted ones
+are crafted. `have` takes `[{"item", "count"}]` and lists the trades the stock covers, then the
+others with what is `missing`. It counts each trade alone and does not know what the player
+unlocked; a name that fits several hand-ins is returned under `unclear` and not counted.
+
+Trades flagged not for release, or whose contracts all are, stay out unless
+`include_unreleased`; `hiddenUnreleased` counts them. A reward marked `inferred` is read from the
+record's name, `unresolved` has no name in the data. `notStated` says what is not known: whether
+a trade comes back after it is done, among others. The numbers come from the game files; no trade
+was tried in game.
+
+### What a build changed
+
+`diff` of `blueprints` adds `crafting`: per blueprint the craft time, materials, quality ranges
+and sources that differ. `diff` of `wikelo` adds `trades`: hand-ins, rewards, blueprints,
+reputation and the release flag of each trade. Both lists use the same `limit` and `cursor` as
+`changes`. When only one of the two builds was read with a field (quality modifiers, the trades
+that come from contracts), it is left out of both and named in `notes`: it tells which extractor
+read the build, not what changed.
 
 ### Shop prices
 

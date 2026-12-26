@@ -2961,7 +2961,8 @@ says how many it hides). Changes save as you make them.
 - **Storage:** what the app keeps on this PC, per area, and the cache folder's cap
   ([below](#storage)); with Developer tools on, **Clear asset cache** (refused while an export runs).
 - **Add-ons > Plugins > Local MCP server** (experimental, off): read-only game data tools for
-  Claude Code or Claude Desktop ([mcp](mcp.md)). Its page holds the switch and, while it runs,
+  Claude Code or Claude Desktop ([mcp](mcp.md)): where to get an item, crafting recipes, Wikelo's
+  trades, contracts, what a patch changed. Its page holds the switch and, while it runs,
   the address, token, **How to connect** and the memory limit of its workers. **Let an assistant
   draft cockpit designs** (off) is there with the server off too, see
   [Drafts from your assistant](#drafts-from-your-assistant).
