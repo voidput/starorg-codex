@@ -126,4 +126,6 @@ export const gameOverlayApi = {
   retry: () => call('game_overlay_retry', {}),
   /** KDE without the library: add or remove our KWin rule, from the player's own button. */
   rule: (install: boolean) => call('game_overlay_rule', { req: { install } }),
+  /** The overlay's own window: its page listens. */
+  ready: () => call('game_overlay_ready', {}),
 };
