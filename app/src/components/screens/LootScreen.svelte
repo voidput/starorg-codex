@@ -55,6 +55,7 @@
     oddsText,
     placesText,
     rowHasSource,
+    sourcesFor,
     rowPer,
     saveSources,
     sourcesParam,
@@ -208,6 +209,8 @@
       pendingReveal = null;
       const row = lists[v]?.list.rows.find((r) => r.id === id);
       if (!row) return;
+      // Sources switched off would hide the row asked for (the switches as saved stay).
+      sources = sourcesFor(row, sources);
       const up = ancestorsOf(row);
       if (up.some((a) => !open[v].has(a))) setOpen(v, new Set([...open[v], ...up]));
       // Keyboard focus follows the jump to the revealed row.

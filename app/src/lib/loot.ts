@@ -125,6 +125,11 @@ export function rowHasSource(r: Pick<LootSummary, 'id' | 'count' | 'npcs'> & { w
   return (sources.includes('containers') && boxes > 0) || (sources.includes('loose') && loose > 0) || (sources.includes('npcs') && npcs > 0);
 }
 
+/** The switches a jump to `r` needs: as they are when they show it, else all on (a hidden row would open nothing). */
+export function sourcesFor(r: Parameters<typeof rowHasSource>[0], sources: readonly LootSource[]): LootSource[] {
+  return rowHasSource(r, sources) ? [...sources] : [...ALL_SOURCES];
+}
+
 /** The container line of a drop: `Large weapons crate · Rare · always in it`, `Helmet · can spawn wearing · if AI/NpcClass/Heavy`, `Carried · can spawn carrying`; without the container when its group header already says it (`noContainer`). */
 export function dropWhere(d: Pick<LootDrop, 'container' | 'rarity' | 'kind'> & { note?: string | null }, noContainer = false): string {
   const how = d.kind === 'worn' && d.container === CARRIED_SLOT ? 'can spawn carrying' : KIND_LABEL[d.kind];
