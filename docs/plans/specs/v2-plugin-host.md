@@ -137,6 +137,8 @@ trusted = []                                   # see the table below
 |---|---|
 | `install` | reads the game install folder |
 | `user-cfg` | adds and removes its own line in `USER.cfg` |
+| `user-folder` | writes a channel's `user/` folder and `USER.cfg`, on a restore the player confirmed ([Settings backup](v2-settings-backup-plugin.md)) |
+| `pick-folder` | writes into the one folder the player picked with the system dialog; the path never comes from the plugin |
 | `game-log` | reads `Game.log` and `logbackups/` |
 | `game-exe` | reads the schema from `StarCitizen.exe` |
 | `game-port` | connects to the game's loopback service |

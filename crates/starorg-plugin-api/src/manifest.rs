@@ -191,6 +191,11 @@ pub enum Trusted {
     Install,
     /// Adds and removes its own line in `USER.cfg`.
     UserCfg,
+    /// Writes a channel's `user/` folder and `USER.cfg`: a restore the player confirmed.
+    UserFolder,
+    /// Writes into the one folder the player picked with the system's dialog. The path never
+    /// comes from the plugin.
+    PickFolder,
     /// Reads `Game.log` and `logbackups/`.
     GameLog,
     /// Reads the schema from `StarCitizen.exe`.
@@ -213,9 +218,11 @@ pub enum Trusted {
 }
 
 impl Trusted {
-    pub const ALL: [Trusted; 11] = [
+    pub const ALL: [Trusted; 13] = [
         Trusted::Install,
         Trusted::UserCfg,
+        Trusted::UserFolder,
+        Trusted::PickFolder,
         Trusted::GameLog,
         Trusted::GameExe,
         Trusted::GamePort,
@@ -231,6 +238,8 @@ impl Trusted {
         match self {
             Trusted::Install => "install",
             Trusted::UserCfg => "user-cfg",
+            Trusted::UserFolder => "user-folder",
+            Trusted::PickFolder => "pick-folder",
             Trusted::GameLog => "game-log",
             Trusted::GameExe => "game-exe",
             Trusted::GamePort => "game-port",

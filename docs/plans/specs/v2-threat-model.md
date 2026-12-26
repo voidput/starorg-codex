@@ -132,13 +132,19 @@ Five places carry the model. Sketches show the shape, not final code. Owners are
    ```toml
    # Refused for a third-party plugin, whatever the user answers:
    [capabilities]
-   trusted = ["install", "user-cfg", "game-log", "game-port", "app-data"]   # built-in only
+   trusted = ["install", "user-cfg", "user-folder", "pick-folder", "app-data"]   # built-in only, as is every `trusted` name
    publish = ["control.*"]         # built-in only, as is `frames`
    signals = ["identity.*"]        # wildcard on identity: must be listed by name
    net = ["127.0.0.1", "localhost", "10.0.0.5", "printer.local"]
    # kind = ["device"] together with any `signals`
    # inputs together with `signals`, `net` or `[depends]`
    ```
+
+   `user-folder` can change a player's binds. Its one user, Settings backup, writes only on a restore
+   the player confirmed against a comparison (a stamp of the files shown), with the game closed, after
+   a copy of the files in place, and only to paths under `user/` or `USER.cfg` whose links stay
+   inside the install or the shared `user/`. `pick-folder` writes only below a folder from the
+   system dialog, and deletes there only files its own `copy.json` lists.
 
 ### Threats
 
