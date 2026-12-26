@@ -1,4 +1,4 @@
-//! Dumper's Repo upload in the real backend (spec dumpers-repo-upload): the API key, "Sync
+//! Dumper's Repo upload in the real backend (spec dumpers-repo-upload): the sync key, "Sync
 //! now" and the run that sends new unlocks, over [`starorg_net::dumpers`].
 //!
 //! - Nothing is sent while "Upload blueprints to Dumper's Repo" is off (`network-off`).
@@ -24,7 +24,7 @@ const CHANNEL: &str = "LIVE";
 /// What the upload needs from outside; tests swap the transport.
 pub struct DumpersDeps {
     pub transport: Arc<dyn DumpersTransport>,
-    /// Waited between two uploads, so a first run does not hammer the site.
+    /// Waited between two single uploads, to stay under the site's limit a minute.
     pub pause: Duration,
     /// Held while a run is on: a second one is `busy`.
     running: Mutex<()>,
@@ -34,10 +34,7 @@ pub struct DumpersDeps {
 
 impl Default for DumpersDeps {
     fn default() -> Self {
-        Self::with(
-            Arc::new(net::HttpTransport::new()),
-            Duration::from_millis(250),
-        )
+        Self::with(Arc::new(net::HttpTransport::new()), net::PAUSE)
     }
 }
 
@@ -104,7 +101,7 @@ impl RealBackend {
             Some(k) => {
                 let kind = tokens
                     .set(Slot::Dumpers, &k)
-                    .map_err(|e| err(ErrorCode::Internal, format!("API key not saved: {e}")))?;
+                    .map_err(|e| err(ErrorCode::Internal, format!("Sync key not saved: {e}")))?;
                 a.dumpers = DumpersCard {
                     store: Some(kind),
                     ..DumpersCard::default()
@@ -121,7 +118,7 @@ impl RealBackend {
                     return Err(err(
                         ErrorCode::Internal,
                         format!(
-                            "API key no longer used, but it could not be removed from {place} ({e}); remove it there by hand"
+                            "Sync key no longer used, but it could not be removed from {place} ({e}); remove it there by hand"
                         ),
                     ));
                 }
@@ -205,7 +202,12 @@ impl RealBackend {
         let Ok(_running) = self.dumpers.running.try_lock() else {
             return Err(err(ErrorCode::Busy, "A Dumper's Repo upload is running"));
         };
-        let no_key = || err(ErrorCode::Invalid, "Save your Dumper's Repo API key first.");
+        let no_key = || {
+            err(
+                ErrorCode::Invalid,
+                "Save your Dumper's Repo sync key first.",
+            )
+        };
         if self.app_file().dumpers.store.is_none() {
             return Err(no_key());
         }
@@ -213,9 +215,19 @@ impl RealBackend {
             .starorg
             .tokens
             .get(Slot::Dumpers)
-            .map_err(|e| err(ErrorCode::Internal, format!("cannot read the API key: {e}")))?
+            .map_err(|e| {
+                err(
+                    ErrorCode::Internal,
+                    format!("cannot read the sync key: {e}"),
+                )
+            })?
             .ok_or_else(no_key)?
             .0;
+        // A key of the BP Dumper saved by an earlier build: asking with it only counts as a
+        // failed sign-in.
+        if let Err(m) = net::clean_key(&key) {
+            return Err(err(ErrorCode::Invalid, m));
+        }
         let f = self.dumpers_target().ok_or_else(|| {
             err(
                 ErrorCode::NeedsDecision,

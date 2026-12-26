@@ -494,7 +494,7 @@ export interface UexTokenRequest {
   token: string | null;
 }
 
-/** Dumper's Repo upload. Never the API key itself. */
+/** Dumper's Repo upload. Never the sync key itself. */
 export interface DumpersStatus {
   key_set: boolean;
   store: TokenStoreKind | null;
@@ -504,7 +504,7 @@ export interface DumpersStatus {
   last_error: string | null;
 }
 
-/** Save (`key`) or remove (`null` or empty) the Dumper's Repo API key. */
+/** Save (`key`) or remove (`null` or empty) the Dumper's Repo sync key. */
 export interface DumpersKeyRequest {
   key: string | null;
 }

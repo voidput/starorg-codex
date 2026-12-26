@@ -1,7 +1,7 @@
 ---
 title: User guide
 tags: [docs]
-updated: 2026-12-25
+updated: 2026-12-26
 ---
 
 # User guide
@@ -649,10 +649,10 @@ window), the sheet also names the file each layer comes from.
 
 Settings > Online and privacy > **Upload blueprints to Dumper's Repo** (off by default) marks
 your LIVE blueprints as acquired on dumpers-repo.com, a community site not run by StarOrg Codex.
-Create an API key there, save it, then **Sync now** sends what your account is missing. **Send
+On the site open **Dumper Apps > StarOrg Codex**, click **Create sync key** (it starts with `tp_`; the BP Dumper's `dr_` key does not work here), save it in the app, then **Sync now** sends what your account is missing. **Send
 new blueprints automatically** does the same for each new unlock while the app runs. Names
-several blueprints share are listed for you to mark on the site. The first sync can bring many
-notifications there, one per new blueprint. What is sent:
+several blueprints share are listed for you to mark on the site. A first sync goes as one list
+and brings one notification there. **Revoke sync key** on the site stops the app. What is sent:
 [privacy](privacy.md#network).
 
 ## Ships

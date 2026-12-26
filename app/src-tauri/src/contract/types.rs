@@ -911,7 +911,7 @@ pub struct UexTokenRequest {
     pub token: Option<String>,
 }
 
-/// Dumper's Repo upload (`dumpers_status`). Never the API key itself.
+/// Dumper's Repo upload (`dumpers_status`). Never the sync key itself.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct DumpersStatus {
     pub key_set: bool,
@@ -922,7 +922,7 @@ pub struct DumpersStatus {
     pub last_error: Option<String>,
 }
 
-/// Save (`key`) or remove (`null` or empty) the Dumper's Repo API key.
+/// Save (`key`) or remove (`null` or empty) the Dumper's Repo sync key.
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct DumpersKeyRequest {
     pub key: Option<String>,

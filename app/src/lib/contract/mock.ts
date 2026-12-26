@@ -1529,13 +1529,13 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
     dumpers_status: () => clone(dumpers),
     set_dumpers_key: ({ req }) => {
       const k = req.key?.trim() ?? '';
-      if (k && !/^dr_[0-9a-f]{48}$/i.test(k)) fail('invalid', "A Dumper's Repo API key is dr_ followed by 48 characters.");
+      if (k && !/^tp_[0-9a-f]{48}$/i.test(k)) fail('invalid', "A Dumper's Repo sync key is tp_ followed by 48 characters.");
       dumpers = clone(k ? SAMPLES.set_dumpers_key : SAMPLES.dumpers_status);
       return clone(dumpers);
     },
     dumpers_sync: () => {
       if (!settings.network.dumpers) fail('network-off', 'Turn on "Upload blueprints to Dumper\'s Repo" under Settings -> Online and privacy first.');
-      if (!dumpers.key_set) fail('invalid', "Save your Dumper's Repo API key first.");
+      if (!dumpers.key_set) fail('invalid', "Save your Dumper's Repo sync key first.");
       dumpers = clone(SAMPLES.dumpers_sync.status);
       return { ...clone(SAMPLES.dumpers_sync), status: clone(dumpers) };
     },

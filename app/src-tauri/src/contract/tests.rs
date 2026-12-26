@@ -2472,7 +2472,7 @@ fn dumpers_samples() -> (DumpersStatus, DumpersStatus, DumpersSyncReport) {
     let off = b.dumpers_status().unwrap();
     let on = b
         .set_dumpers_key(DumpersKeyRequest {
-            key: Some(format!("dr_{}", "0".repeat(48))),
+            key: Some(format!("tp_{}", "0".repeat(48))),
         })
         .unwrap();
     let mut s = b.get_settings().unwrap();

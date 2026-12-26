@@ -2277,7 +2277,7 @@ impl Backend for MockBackend {
         if self.lock().dumpers.0.is_none() {
             return Err(AppError::new(
                 ErrorCode::Invalid,
-                "Save your Dumper's Repo API key first.".to_string(),
+                "Save your Dumper's Repo sync key first.".to_string(),
             ));
         }
         self.lock().dumpers.1 = Some("2026-12-24T12:00:00Z".into());

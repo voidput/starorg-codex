@@ -158,9 +158,9 @@ pub trait Backend:
     /// "Fetch now": download both UEX files into the UEX folder (`network-off` while
     /// "Download UEX market prices" is off).
     fn fetch_uex(&self) -> CmdResult<ObtainStatus>;
-    /// Whether a Dumper's Repo API key is saved, and the last upload run; never the key.
+    /// Whether a Dumper's Repo sync key is saved, and the last upload run; never the key.
     fn dumpers_status(&self) -> CmdResult<DumpersStatus>;
-    /// Save the API key; `null` or empty removes it.
+    /// Save the sync key; `null` or empty removes it.
     fn set_dumpers_key(&self, req: DumpersKeyRequest) -> CmdResult<DumpersStatus>;
     /// "Sync now": upload the owned LIVE blueprints the account is missing (`network-off`
     /// while "Upload blueprints to Dumper's Repo" is off).

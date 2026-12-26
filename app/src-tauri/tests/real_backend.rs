@@ -4602,7 +4602,7 @@ fn dumpers_upload_needs_the_switch_and_key_and_sends_each_blueprint_once() {
     let b = Arc::into_inner(backend)
         .unwrap()
         .with_dumpers(DumpersDeps::with(site.clone(), std::time::Duration::ZERO));
-    let key = format!("dr_{}", "a".repeat(48));
+    let key = format!("tp_{}", "a".repeat(48));
     b.set_dumpers_key(DumpersKeyRequest {
         key: Some(key.clone()),
     })

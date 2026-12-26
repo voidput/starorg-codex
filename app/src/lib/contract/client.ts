@@ -667,7 +667,7 @@ export const api = {
   /** "Fetch now": download both UEX files (network-off unless "Download UEX market prices" is on). */
   fetchUex: () => call('fetch_uex', none),
   dumpersStatus: () => call('dumpers_status', none),
-  /** Save the Dumper's Repo API key; null or empty removes it. */
+  /** Save the Dumper's Repo sync key; null or empty removes it. */
   setDumpersKey: (key: string | null) => call('set_dumpers_key', { req: { key } }),
   /** "Sync now": upload the owned LIVE blueprints the account is missing. */
   dumpersSync: () => call('dumpers_sync', none),

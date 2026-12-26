@@ -12,7 +12,7 @@ addendum [[specs/starorg-codex-v1-addendum]] ([plain](../specs/starorg-codex-v1-
 
 Release 2.1
 
-- [ ] Dumper's Repo blueprint upload ([[specs/dumpers-repo-upload]], [plain](../specs/dumpers-repo-upload.md)): built, off by default, on `dev`; waits for upstream to accept the `starorg-codex` client id (dumpers_repo PR 540), then a check against a real account
+- [ ] Dumper's Repo blueprint upload ([[specs/dumpers-repo-upload]], [plain](../specs/dumpers-repo-upload.md)): built, off by default; upstream took the `starorg-codex` app (dumpers_repo PR 542, its `third-party-blueprints` API); release 2.2; left: a real upload check (no app secret: upstream dropped it, PR 543)
 
 Release and Windows
 
