@@ -144,6 +144,10 @@ windows = { version = "0.62", features = [
   "Win32_UI_WindowsAndMessaging",
 ] }
 
+[[example]]
+name = "game-overlay-host-proof"
+required-features = ["mock-backend"]
+
 [features]
 # The real backend (src/contract/real/) over starorg-core and starorg-data is the default.
 # `mock-backend` runs the window on the in-memory mock (src/contract/mock.rs) instead, for

@@ -11,6 +11,13 @@ is started from.
     python3 scripts/game-overlay-proof.py layer-shell --lib DIR --shot out.png
     python3 scripts/game-overlay-proof.py kwin-rule --shot out.png
 
+`host` runs the whole of it instead (examples/game-overlay-host-proof.rs): the game starts and
+stops, hide and show by a second launch, a page that is killed, another monitor, a preview. With
+--lib by the layer shell, without by the KWin rule.
+
+    cargo build -p starorg-codex-app --example game-overlay-host-proof --features mock-backend
+    python3 scripts/game-overlay-proof.py host --lib DIR
+
 DIR holds libgtk-layer-shell.so.0 when the system has none. Needs KWin 6, python-dbus,
 python-gobject (GTK 3) and Pillow. Rendering is on the CPU.
 """
@@ -351,7 +358,7 @@ def inner(args):
                 stdout=kwin_log, stderr=kwin_log,
             )  # fmt: skip
             time.sleep(1)
-        prove(args, runtime, started)
+        (prove_host if args.route == "host" else prove)(args, runtime, started)
     finally:
         for p in reversed(started):
             p.stop() if isinstance(p, Process) else p.terminate()
@@ -546,6 +553,155 @@ def prove(args, runtime, started):
     check("it ends by itself", code == 0, code)
 
 
+def prove_host(args, runtime, started):
+    kwin, fake = Kwin(), FakeInput(str(runtime / SOCKET))
+    under = Process([sys.executable, __file__, "--game"])
+    started.append(under)
+    time.sleep(2)
+    fake.click(800, 600)
+    env = {"LD_LIBRARY_PATH": args.lib} if args.lib else {}
+    app = Process([args.example], env, open(runtime / "overlay.log", "w"))
+    started.append(app)
+
+    def ask(command):
+        got = app.tell(command, 60)
+        return json.loads(got[3:]) if got.startswith("ok ") else {"refused": got}
+
+    def pages():
+        return [p for p, name in children(app.p.pid) if name.startswith("WebKitWebProces")]
+
+    def overlay():
+        return next((w for w in kwin.windows() or [] if w["pid"] == app.p.pid), None)
+
+    def until(what, test, wait=12):
+        """Waits for it; the seconds it took, or None."""
+        start = time.time()
+        while time.time() < start + wait:
+            if test():
+                took = round(time.time() - start, 1)
+                check(what, True, f"{took} s")
+                return took
+            time.sleep(0.1)
+        check(what, False, ask("status"))
+        return None
+
+    def is_on(state="shown"):
+        return lambda: ask("status").get("state") == state and overlay()
+
+    def why():
+        return ask("status").get("reason")
+
+    st = ask("status")
+    check("off at first", (st["state"], st["reason"]) == ("off", "off"), st)
+    check("off: no page process and no window", not pages() and not overlay())
+    st = ask('set {"enabled": true, "design": "overlay-1"}')
+    if not args.lib:
+        check("without the library it says so and offers the rule",
+              (st["reason"], st["rule_installed"]) == ("library-missing", False), st)  # fmt: skip
+        ask("game on")
+        time.sleep(4)
+        check("no window and no rule by itself", not overlay() and not pages()
+              and not (Path(os.environ["XDG_CONFIG_HOME"]) / "kwinrulesrc").exists())  # fmt: skip
+        ask("game off")
+        time.sleep(4)
+        st = ask("rule on")
+        check("the player's button adds it", st["rule_installed"] is True, st)
+        time.sleep(1)
+    check("on: it waits for the game", why() == "game-not-running", st)
+    check("waiting: no page process", not pages())
+
+    under.lines.clear()
+    ask("game on")
+    until("the game starts: it shows", is_on())
+    time.sleep(1.5)
+    seen = overlay()
+    print("      KWin: " + json.dumps(seen))
+    print("      status: " + json.dumps(ask("status")))
+    if not seen:
+        return check("KWin has the window", False)
+    image = kwin.shot(args.shot)
+    # 1920 x 1080 on 1640 x 692: 0.6407, so 1230 wide with 205 free at each side. The parts are at
+    # 205 and at 205 + 861, 69 from the top; the stand-in page paints 60 px of each.
+    spots = [image.getpixel((x, 100)) for x in (235, 1096)]
+    check("its page got the design, the place, the values and the team, and not the settings",
+          spots == [(250, 200, 150)] * 2, spots)  # fmt: skip
+    if args.lib:
+        check("the window is the box around the parts",
+              [seen[k] for k in "xywh"] == [196, 61, 1248, 224], [seen[k] for k in "xywh"])  # fmt: skip
+    fake.click(235, 100)
+    check("a click on a part reaches the game", "click 235 100" in under.lines, under.lines)
+    check("the game kept the focus", kwin.active() == GAME and "focus-out" not in under.lines)
+
+    def second(word):
+        p = subprocess.run([args.example, "--overlay", word], env={**os.environ, **env},
+                           timeout=20, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)  # fmt: skip
+        return p.returncode
+
+    second("toggle")
+    until("a second launch with --overlay toggle hides it", lambda: why() == "hidden")
+    time.sleep(0.5)
+    check("hidden, no surface is left", overlay() is None)
+    second("toggle")
+    until("and shows it again", is_on(), 4)
+
+    # As the settings page does it: a choice from the app's own list.
+    listed = ask("monitors")
+    print("      monitors: " + json.dumps(listed))
+    side = max(listed, key=lambda m: m["x"])
+    choice = {"monitor_name": side["name"], "monitor_x": int(side["x"]), "monitor_y": int(side["y"])}
+    ask("set " + json.dumps(choice))
+    until("it moves to the other monitor", lambda: (overlay() or {}).get("output") == "Virtual-1")
+    doctor = {**os.environ, "KSCREEN_BACKEND_INPROCESS": "1"}
+    subprocess.run(["kscreen-doctor", "output.Virtual-1.disable"], env=doctor, timeout=20,
+                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)  # fmt: skip
+    until("that monitor goes: the primary one, and the status says so",
+          lambda: ask("status").get("monitor_missing")
+          and (overlay() or {}).get("output") == "Virtual-0")  # fmt: skip
+    ask('set {"monitor_name": null, "monitor_x": null, "monitor_y": null}')
+
+    def kill_page():
+        for pid in pages():
+            os.kill(pid, signal.SIGKILL)
+        time.sleep(0.5)
+
+    for n in (1, 2):
+        kill_page()
+        check(f"page killed, time {n}: the app lives", app.p.poll() is None and not overlay())
+        took = until("... and it opens again after a wait", is_on(), 20)
+        check("... not at once", took and took > (1 if n == 1 else 8), took)
+    kill_page()
+    time.sleep(15)
+    check("the third time it stays closed and says so", why() == "page-failed" and not pages())
+    ask("retry")
+    until("until the player asks", is_on())
+
+    ask("game off")
+    until("the game stops: window and page process are gone", lambda: not overlay() and not pages())
+    ask('set {"enabled": false}')
+    st = ask("preview")
+    check("a preview needs no game and no switch", st.get("preview_left_s") == 20, st)
+    until("it shows", is_on("preview"))
+    time.sleep(1)
+    spot = kwin.shot(None).getpixel((235, 100))
+    check("with made-up values", spot == (250, 100, 150), spot)
+    until("and goes by itself", lambda: ask("status")["state"] == "off" and not pages(), 25)
+    if not args.lib:
+        check("the rule comes out", ask("rule off")["rule_installed"] is False)
+        ask("rule on")
+
+    # Ended while it shows, as when the app closes over a running game.
+    ask('set {"enabled": true}')
+    ask("game on")
+    until("on again", is_on())
+    app.p.stdin.write("quit\n")
+    app.p.stdin.flush()
+    try:
+        code = app.p.wait(10)
+    except subprocess.TimeoutExpired:
+        code = "hangs"
+    check("it ends by itself", code == 0, code)
+
+
 def outer(args):
     """Start over with a clean environment, a throwaway HOME and a session bus of its own."""
     home = Path(tempfile.mkdtemp(prefix="overlay-proof-"))
@@ -598,14 +754,16 @@ def main():
         return game()
     p = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     p.add_argument("--inner", action="store_true", help=argparse.SUPPRESS)
-    p.add_argument("route", choices=["layer-shell", "kwin-rule"])
+    p.add_argument("route", choices=["layer-shell", "kwin-rule", "host"])
     p.add_argument("--lib", help="folder with libgtk-layer-shell.so.0")
     p.add_argument("--shot", help="save a picture of the nested screens here")
     p.add_argument("--cycles", type=int, default=10)
     p.add_argument("--scale", type=float, default=1, help="scale of the nested screens (needs kscreen-doctor)")
     p.add_argument("--keep-logs", help="copy the logs to this folder")
-    p.add_argument("--example", default=str(REPO / "target/debug/examples/game-overlay-proof"))
+    p.add_argument("--example", help="the built example, when it is not in target/debug/examples")
     args = p.parse_args()
+    name = "game-overlay-host-proof" if args.route == "host" else "game-overlay-proof"
+    args.example = args.example or str(REPO / "target/debug/examples" / name)
     (inner if args.inner else outer)(args)
 
 
