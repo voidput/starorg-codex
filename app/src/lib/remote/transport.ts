@@ -297,11 +297,21 @@ export function createRemoteTransport(o: RemoteOptions): RemoteTransport {
   async function sound(id: string): Promise<ArrayBuffer> {
     if (!isSoundId(id)) throw new RemoteError('not-found', 'Not a sound of the PC.');
     const ctl = new AbortController();
-    const t = setTimeout(() => ctl.abort(), SOUND_FETCH_MS);
-    try {
+    const read = async () => {
       const r = await signed('POST', '/api/c/alert_sound', JSON.stringify({ id }), { signal: ctl.signal });
       if (!r.ok) throw new RemoteError(r.status === 429 ? 'busy' : 'not-found', 'The PC did not send this sound.');
-      return await r.arrayBuffer();
+      return r.arrayBuffer();
+    };
+    // The time counts from now, also while the request waits its turn behind a stalled one.
+    let t: ReturnType<typeof setTimeout> | undefined;
+    const late = new Promise<never>((_, reject) => {
+      t = setTimeout(() => {
+        ctl.abort();
+        reject(new RemoteError('network-off', 'The sound did not come in time.'));
+      }, SOUND_FETCH_MS);
+    });
+    try {
+      return await Promise.race([read(), late]);
     } finally {
       clearTimeout(t);
     }

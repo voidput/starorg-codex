@@ -124,9 +124,11 @@ export class AlertGate {
     });
   }
 
-  /** Of those, the ones no page of this browser has played yet; they count as played now. */
-  claim(fired: readonly TelemetryAlert[], sent: number | null): TelemetryAlert[] {
-    if (sent === null || !fired.length) return [...fired];
+  /** Of those, the ones no page of this browser has played yet; they count as played now. Only
+   *  what this page `plays` counts: a muted tab never takes an alert from one that is not. */
+  claim(list: readonly TelemetryAlert[], sent: number | null, plays: (a: TelemetryAlert) => boolean = () => true): TelemetryAlert[] {
+    const fired = list.filter(plays);
+    if (sent === null || !fired.length) return fired;
     try {
       const v: unknown = JSON.parse(this.storage?.getItem(PLAYED_KEY) ?? '[]');
       const played = Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : [];
@@ -134,7 +136,7 @@ export class AlertGate {
       if (mine.length) this.storage?.setItem(PLAYED_KEY, JSON.stringify([...played, ...mine.map((a) => `${sent}:${a.rule}`)].slice(-SEEN_MAX)));
       return mine;
     } catch {
-      return [...fired];
+      return fired;
     }
   }
 }
