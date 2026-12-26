@@ -205,10 +205,10 @@ line, through the same playback code as the app (`soundPlan.ts` `playbackSteps`,
 
 - The sound rides on an alert card the overlay already shows (`overlay_alert` first), so the
   overlay's severity filter, categories and privacy switches decide what is heard as well as
-  seen. Only with Notifications on In app + sound does an alert carry a sound plan.
+  seen. Only with Notifications on In app + sound does an alert carry a sound plan for the stream.
 - `project::overlay_sound` serves `{tone, voice: {pack, rule} | null, fallback_tone, spoken}`:
   ids of the app's own tones and a voice line only when the bundle has it. Never the spoken
-  words, an own file's name or the volume. An own file plays its fallback tone, as on LAN view.
+  words, an own file's name or the volume. An own file plays its fallback tone.
 - The page turns speech synthesis off (`allowSpeech(false)`): a spoken alert plays its voice
   line, else the stand-in tone (the rule `speak` already uses when no voice is there). OBS's
   browser usually has no voice, and the words could name a place.
