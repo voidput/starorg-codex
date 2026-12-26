@@ -65,7 +65,7 @@ backlinks and the remaining Lab links; [alert sounds on a paired device](alert-s
 | Party fleet on the relay | [relay party fleet](relay-party-fleet.md) | a relay message and a subscriber role |
 | Ship deck map | [ship deck map](ship-deck-map.md) | the 2.2 trial |
 | Private patch repos ([#64](https://github.com/voidput/starorg-codex/issues/64)) | - | - |
-| Ordnance, paints and law text | - | - |
+| Ordnance, paints and law text (built, in-game check left) | [item text data](item-text-data.md) | - |
 | Mining auto-read | [mining auto-read](mining-auto-read.md) | the `screen` permission in the [threat model](v2-threat-model.md) |
 
 Any release, when unblocked: community packs

@@ -154,6 +154,27 @@ pub struct MinMax {
     pub max: f64,
 }
 
+/// A countermeasure round (`AmmoParams.projectileParams.typeParams`).
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Countermeasure {
+    /// Chaff (`CounterMeasureChaffParams`); otherwise a flare (`CounterMeasureFlareParams`).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub chaff: bool,
+    /// Seconds the round flies (`AmmoParams.lifetime`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub lifetime: Option<f64>,
+    /// Chaff cloud radius in metres (`radiusRange`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub radius: Option<MinMax>,
+    /// Seconds until the chaff cloud forms (`volumeSpawnDelay`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cloud_delay: Option<f64>,
+    /// Seconds the chaff cloud lasts (`volumeLifetime`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cloud_lifetime: Option<f64>,
+}
+
 /// Radar sensitivity entry (`signatureDetection[]`), positional.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -193,6 +214,9 @@ pub struct ComponentDetail {
     /// Cargo grid inventory container short name.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub container: Option<String>,
+    /// Countermeasure launchers: what `ammo` does once launched, joined in.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub countermeasure: Option<Countermeasure>,
 }
 
 impl ComponentDetail {
@@ -442,6 +466,9 @@ pub struct Ammo {
     pub damage_total: Option<f64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub falloff: Option<BTreeMap<String, Falloff>>,
+    /// Flares and chaff only.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub countermeasure: Option<Countermeasure>,
 }
 
 impl Ammo {
@@ -607,6 +634,9 @@ pub struct Missile {
     pub max_lifetime: Option<f64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub explosion_radius: Option<f64>,
+    /// Bombs: seconds after release before it can go off (`SCItemBombParams.armTime`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub arm_time: Option<f64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub health: Option<f64>,
 }

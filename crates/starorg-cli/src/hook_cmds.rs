@@ -12,7 +12,7 @@ use crate::commands::{JSON_SCHEMA, fail, run_discovery};
 use crate::obtain_src::Obtain;
 use crate::{GlobalOpts, HookCmd, HookScripts, exit};
 use serde_json::{Value, json};
-use starorg_core::apply::{ApplyOpts, OBTAIN_LATER, Outcome, Report};
+use starorg_core::apply::{ApplyOpts, Outcome, Report};
 use starorg_core::hooks::{self, BlockOpts, BlockState, Kind};
 use starorg_core::source::Budget;
 use std::path::{Path, PathBuf};
@@ -204,9 +204,7 @@ fn launch_hook(g: &GlobalOpts, kind: Kind, timeout: Option<u64>) -> ExitCode {
 fn left_for_later(r: &Report) -> bool {
     let late = |s: &str| s.contains("out of time") || s.contains(OBTAIN_LATER);
     (r.result == Outcome::Skipped && r.reason.as_deref().is_some_and(late))
-        || r.warnings
-            .iter()
-            .any(|w| w.kind == "obtain-hints" && w.detail.contains(OBTAIN_LATER))
+        || r.warnings.iter().any(starorg_core::apply::left_for_later)
 }
 
 /// The background job's lock (one at a time) and log, in the cache folder.

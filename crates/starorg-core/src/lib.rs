@@ -108,7 +108,12 @@ pub mod validate;
 /// clothing and undersuit descriptions gain WHERE TO GET lines (`Loot:`, `Buy:`, `Carried by:`)
 /// they were left out of for having no name, and the `Carried by:` counts include those items.
 /// Only where the game data is read on this computer; text made from published data is the same.
-pub const OUTPUT_VERSION: u32 = 21;
+/// 22 = five kinds of lines, each its own setting, on in Everything only (spec
+/// item-text-data): bombs, bomb slots, launch delay and countermeasures in stat blocks
+/// (`ordnance`), `Fits:` on paints (`paint_ships`), `Illegal in:` and `Controlled:` on
+/// commodities (`law`), `Restores:` and `Effects:` on consumables (`consumables`), `Storage:`
+/// on armour and clothing (`containers`).
+pub const OUTPUT_VERSION: u32 = 22;
 
 /// What is new in the generated text, per [`OUTPUT_VERSION`], in words for players: status
 /// shows them under the `enhancer update` reason ([`output_notes`]). Every version above 1
@@ -182,6 +187,13 @@ pub const OUTPUT_NOTES: &[(u32, &[&str])] = &[
     (
         21,
         &["WHERE TO GET on about 125 more armour and clothing items"],
+    ),
+    (
+        22,
+        &[
+            "Bombs, bomb racks and countermeasures in stat blocks (on in Everything)",
+            "Ships a paint fits, where goods are illegal, what food and medicine do, storage of clothing (on in Everything)",
+        ],
     ),
 ];
 

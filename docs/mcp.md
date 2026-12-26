@@ -1,7 +1,7 @@
 ---
 title: Local MCP server (experimental)
 tags: [docs, mcp, experimental]
-updated: 2026-12-24
+updated: 2026-12-25
 ---
 
 # Local MCP server (experimental)
@@ -462,7 +462,8 @@ name.
 *The inputs* are what the code declares (`starorg-gamedata/src/inputs.rs` collects them; nothing
 is listed twice): `Data/Game2.dcb` (`Data/Game.dcb`), `Data/Localization/english/global.ini`, and
 each domain's `files()` and `follows()`: every `.socpak` below `Data/ObjectContainers/` (the star
-map follows containers from file to file), `**/Libs/Planets/resources/*.resource` and
+map follows containers from file to file), `**/Libs/Planets/resources/*.resource`,
+`**/Scripts/Entities/Vehicles/Implementations/Xml/**` (paint ports) and
 `Data/Scripts/Loadouts/**`. A domain is handed only the files it declares, so reading anything
 else fails its dataset (and a test) instead of going stale unseen. The checksum is the entry's
 CRC-32C of the content; an entry with content whose field is 0 counts by the archive's SHA-256 of
@@ -660,6 +661,7 @@ entry when they change for that dataset only; refining, manufacturers and starma
 | `game-mining-spawns` | 1 | | `locations`, `rocks`, `oreSpawns`, `oreLocations`, `summary.withClusters`, `summary.planetFileLocations` (mining spawns) | | dumps without patch sizes (`entries[].cluster`) or without the planet-file places (Nyx I from 5.0: `source: "planetFile"`, `ground`, `density`; LIVE 4.10.201.48085-r8, PTU 5.0.202.46035-r4 onwards) are not taken: extracted locally. Reading the planet files makes the local extraction open the archive (about 8 s and 1.6 GB on PTU 5.0, from 2 s and 0.9 GB) |
 | `game-missions` | 1 | 4.10.200.58746 | `missions`, `byGiver`, `summary` | `description` (not long titles: they change `name`) | compatible; redacted dumps filled |
 | `game-npc-loadouts` | 1 | | `actors`, `byLootTable`, `summary` (NPC loadouts) | | not published yet |
+| `game-paints` | 1 | | `paints`, `byVehicle`, `summary` | | dumps that have it |
 | `game-quantum` | 1 | 4.10.200.58746 | `rules`, `summary` | | compatible |
 | `game-refining` | 1 | 4.10.200.58746 | `processes`, `refinables`, `workloadTiers`, `settings`, `summary` | `description`, `rawDescription`, `refinedDescription` | compatible; redacted dumps filled |
 | `game-reputation` | 1 | 4.10.200.58746 | `standings`, `byOrganisation`, `summary` | | compatible |

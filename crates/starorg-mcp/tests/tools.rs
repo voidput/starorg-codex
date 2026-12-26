@@ -304,6 +304,16 @@ fn datasets(ptu: bool) -> BTreeMap<&'static str, Value> {
         json!({"manifests": [], "loading": {"cargoDeckLoadingTimePerSCU": 0.024}, "byCategory": {}, "summary": {"manifests": 0}}),
     );
     d.insert(
+        "game-paints",
+        json!({"paints": [{"className": "Paint_Zz_Red", "vehicles": [{"className": "ZZ_A", "name": "Zz Alpha"}]}],
+               "byVehicle": {"ZZ_A": ["Paint_Zz_Red"]}, "summary": {"paints": 1}}),
+    );
+    d.insert(
+        "game-consumables",
+        json!({"consumables": [{"recordName": "EntityClassDefinition.Zz_Bar", "stats": {"Hunger": 21}}],
+               "subtypes": {}, "summary": {"consumables": 1}}),
+    );
+    d.insert(
         "game-strings-english",
         json!({"language": "english", "strings": {
             "item_NameBEHR_LMG_FS9": fs9_name,
@@ -2318,6 +2328,62 @@ fn obtain_hints_without_npc_loadouts_are_kept_and_rebuilt_when_they_appear() {
     assert!(!items.contains_key("zz_town_hat"));
     // A restart reads the new answer from disk.
     assert!(fresh.stored_obtain_hints("LIVE").unwrap().notes.is_empty());
+}
+
+/// Item facts (spec item-text-data): an apply extracts what its switches ask for and no more,
+/// a preview reads only the cache, and the launch hooks leave what is not cached for later.
+#[test]
+fn item_facts_extract_only_what_is_asked_for() {
+    use starorg_core::apply::OBTAIN_LATER;
+    use starorg_core::model::FactsWanted;
+    use starorg_mcp::hints::ToolsObtain;
+    let w = World::new();
+    let tools = || {
+        let store = starorg_mcp::store::Store::new(w.config());
+        Arc::new(starorg_mcp::tools::Tools::new(store))
+    };
+    let want = FactsWanted {
+        paint_ships: true,
+        law: true,
+        ..Default::default()
+    };
+    let hooks = ToolsObtain::provider_stored(tools());
+    assert!(!hooks.0.facts_ready("LIVE", want));
+    let (f, left) = hooks.0.facts("LIVE", want);
+    assert!(f.is_empty());
+    assert_eq!(left.len(), 2, "{left:?}");
+    assert!(left.iter().all(|l| l.contains(OBTAIN_LATER)), "{left:?}");
+    let (f, left) = ToolsObtain::provider(tools(), false).0.facts("LIVE", want);
+    assert!(f.is_empty() && left.len() == 2, "{left:?}");
+    assert!(left[0].starts_with("paint ships left out: "), "{left:?}");
+    assert_eq!(w.fake.runs.load(Ordering::SeqCst), 0);
+
+    let apply = ToolsObtain::provider(tools(), true);
+    let (f, left) = apply.0.facts("LIVE", want);
+    assert!(left.is_empty(), "{left:?}");
+    assert_eq!(f.paint_ships["paint_zz_red"], ["Zz Alpha"]);
+    assert_eq!(f.law["zzweed"].illegal_in, ["Zz Corporation"]);
+    let sap = vec![(0.125, vec!["Zz Corporation".to_string()])];
+    assert_eq!(f.law["zzdust"].limits, sap);
+    assert!(f.consumables.is_empty() && f.storage.is_empty());
+    assert_eq!(w.fake.runs.load(Ordering::SeqCst), 2);
+
+    // Cached now, also for the hooks; a kind asked for since is still left.
+    let hooks = ToolsObtain::provider_stored(tools());
+    assert!(hooks.0.facts_ready("LIVE", want));
+    assert_eq!(hooks.0.facts("LIVE", want), (f, Vec::new()));
+    let more = FactsWanted {
+        consumables: true,
+        ..want
+    };
+    assert!(!hooks.0.facts_ready("LIVE", more));
+
+    // Out of time before it starts: nothing is extracted, and it is left for later.
+    let past = std::time::Instant::now();
+    let late = ToolsObtain::provider_until(tools(), true, Some(past));
+    let (_, left) = late.0.facts("LIVE", more);
+    assert!(left.iter().all(|l| l.contains(OBTAIN_LATER)), "{left:?}");
+    assert_eq!(w.fake.runs.load(Ordering::SeqCst), 2);
 }
 
 /// The launch hooks' budget: one deadline for every dataset of the obtain hints, not one

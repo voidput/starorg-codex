@@ -99,7 +99,7 @@ pub fn category_of(generator: &str) -> &'static str {
         "branding" | "colour-test" => "ui",
         "ship-names" => "ships",
         "quest-hints" => "items",
-        "obtain-hints" => "items",
+        "obtain-hints" | "item-facts" => "items",
         "missing-names" => "items",
         _ => "other",
     }
@@ -175,6 +175,7 @@ pub fn build(i: &Inputs<'_>) -> Table {
         missions: n(&[Category::MissionTitles, Category::MissionDescriptions]),
         // Counted with its extensions: most blocks go after another category's stats.
         obtain_hints: n(&[Category::ObtainHints]),
+        item_facts: n(&[Category::ItemFacts]),
         missing_names: n(&[Category::MissingNames]),
         overrides: c.overrides as u32,
         dropped: c.dropped as u32,

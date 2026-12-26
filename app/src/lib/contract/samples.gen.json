@@ -147,6 +147,7 @@
       "components": 1840,
       "dropped": 0,
       "fps_weapons": 318,
+      "item_facts": 0,
       "missiles": 96,
       "missing_names": 421,
       "missions": 2140,
@@ -6600,6 +6601,34 @@
       "result": "A synthetic unstable ore.\\n\\n<EM3>WHERE TO GET</EM3>\\n<EM4>Sell:</EM4> ~9.6k aUEC/SCU at HUR-L2 (HUR-L2 Faithful Dream Station, Stanton)  |  ~9.2k at Rod's Fuel (Rod's Fuel 'N Supplies, Pyro)  |  ~9k at TDD Area 18 (Stanton)  |  +1 (UEX, 21 Nov)\\n<EM4>Mined:</EM4> Lyria, Stanton (ship) 12–30%  |  Aaron Halo, Stanton (ship) 8–22%  |  Pyro I, Pyro (ship) 5–18%  |  +1\\n<EM4>Quality:</EM4> 1–1,000, most near 500 ± 150; Aaron Halo 300–1,000"
     },
     {
+      "category": "item-facts",
+      "key": "item_DescSYN_Paint",
+      "label": "Paint",
+      "original": "A synthetic livery.",
+      "result": "A synthetic livery.\\n\\nFits: Sample Fighter, Sample Fighter Mk II"
+    },
+    {
+      "category": "item-facts",
+      "key": "items_commodities_syn_goods_desc",
+      "label": "Commodity (law)",
+      "original": "Synthetic goods.",
+      "result": "Synthetic goods.\\n\\nIllegal in: Sample Corporation\\nControlled: 0.125 SCU limit in Sample City"
+    },
+    {
+      "category": "item-facts",
+      "key": "item_DescSYN_Ration",
+      "label": "Food, drink or medicine",
+      "original": "A synthetic ration.",
+      "result": "A synthetic ration.\\n\\nRestores: Hunger 21\\nEffects: Energizing (20 min)"
+    },
+    {
+      "category": "item-facts",
+      "key": "item_DescSYN_Coat",
+      "label": "Armour or clothing",
+      "original": "A synthetic coat.",
+      "result": "A synthetic coat.\\n\\nStorage: 1,500 µSCU"
+    },
+    {
       "category": "missing-names",
       "key": "item_Name_syn_flightsuit_01_01_02",
       "label": "Item name (missing in stock)",
@@ -6646,8 +6675,8 @@
       "game_files_unread": false,
       "game_now": "4.10.0",
       "game_was": "4.10.0",
-      "output_version_now": 21,
-      "output_version_was": 21,
+      "output_version_now": 22,
+      "output_version_was": 22,
       "owned_now": 0,
       "owned_was": 0,
       "patches": {
@@ -22122,8 +22151,11 @@
     "branding": false,
     "colour_test": false,
     "components": true,
+    "consumables": false,
+    "containers": false,
     "fps_weapons": true,
     "header": "--- STATS ---",
+    "law": false,
     "lines_off": [],
     "missiles": true,
     "missing_names": true,
@@ -22157,6 +22189,8 @@
     "obtain_mode": "normal",
     "obtain_prices": false,
     "obtain_shops": false,
+    "ordnance": false,
+    "paint_ships": false,
     "patches_disabled": [],
     "patches_enabled": [],
     "preset": "recommended",
@@ -31363,8 +31397,8 @@
               "game_files_unread": false,
               "game_now": "4.10.0",
               "game_was": "4.10.0",
-              "output_version_now": 21,
-              "output_version_was": 21,
+              "output_version_now": 22,
+              "output_version_was": 22,
               "owned_now": 0,
               "owned_was": 0,
               "patches": {
@@ -32682,6 +32716,7 @@
           "components": 1840,
           "dropped": 0,
           "fps_weapons": 318,
+          "item_facts": 0,
           "missiles": 96,
           "missing_names": 421,
           "missions": 2140,
@@ -32705,6 +32740,7 @@
           "components": 1840,
           "dropped": 0,
           "fps_weapons": 318,
+          "item_facts": 0,
           "missiles": 96,
           "missing_names": 421,
           "missions": 2140,
@@ -37114,7 +37150,19 @@
           },
           {
             "key": "components.slots",
-            "label": "Missile rack slots"
+            "label": "Missile and bomb rack slots"
+          },
+          {
+            "key": "components.launch_delay",
+            "label": "Launch delay of racks"
+          },
+          {
+            "key": "components.countermeasures",
+            "label": "Countermeasures"
+          },
+          {
+            "key": "components.repair",
+            "label": "Self-repair time"
           }
         ]
       },
@@ -37138,6 +37186,10 @@
           {
             "key": "ship_weapons.ammo",
             "label": "Ammo"
+          },
+          {
+            "key": "ship_weapons.repair",
+            "label": "Self-repair time"
           }
         ]
       },
@@ -37259,6 +37311,10 @@
           {
             "id": "grade",
             "label": "Grade"
+          },
+          {
+            "id": "repair",
+            "label": "Self-repair time"
           }
         ],
         "kind": "components",
@@ -40236,6 +40292,7 @@
       "components": 0,
       "dropped": 0,
       "fps_weapons": 0,
+      "item_facts": 0,
       "missiles": 0,
       "missing_names": 0,
       "missions": 0,

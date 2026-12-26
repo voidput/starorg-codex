@@ -161,8 +161,16 @@ data** button. A dataset that could not be read is named there and in Activity.
 
 - **Ships, Components, Ship weapons, FPS weapons, Missiles:** a stats block in descriptions
   (speeds, shields, damage, fire rate, range, ...). Each line can be switched on or off.
+  - `Self-repair: 91s` on components and ship weapons is how long one self-repair takes
+    (**Add self-repair time** under General; on in Recommended and Everything). The
+    **Self-repair time** line on the Components and Ship weapons pages switches it per kind.
+  - **Add bombs, bomb racks and countermeasures** (Missiles page; on in Everything only) adds
+    stats to more bombs, bomb slots and the launch delay to racks, and to flare and chaff
+    launchers how many they hold and how long they last. Racks and launchers are components, so
+    the Components switch must be on too.
 - **Name tags:** short tags in item names, such as `[IND-S2-A]` (class, size, grade), built in
-  the Tag Builder.
+  the Tag Builder. Ship components can also show their self-repair time: tick **Self-repair
+  time**, and the tag becomes `[IND-S2-A-91s]`. It is in no preset.
 - **Missions:** tags in contract titles (reputation, `[BP]`) and sections in contract
   descriptions: item rewards, spawns, mission details, with colours for headers, labels and
   rewards. Missions whose title or description is filled in by the game at run time (the
@@ -329,6 +337,20 @@ data** button. A dataset that could not be read is named there and in Activity.
   colour. An item with no such sibling, or whose siblings' text names their own colour, keeps
   the code: the switch never invents a description. Stats and WHERE TO GET go on the filled
   text like on any other description.
+
+- **Item facts** (General; four switches, on in Everything only): short lines after an item's
+  description.
+  - **Ships a paint fits:** `Fits: ...` on paints, worked out from the same tags the game matches
+    paints with. After 12 ships the rest are counted.
+  - **Where goods are illegal:** `Illegal in: ...` on commodities, and `Controlled: 0.125 SCU
+    limit in ...` for goods you may carry a little of. It names only what each jurisdiction
+    lists itself; a place can also follow the laws of the one above it, such as the UEE.
+  - **What food, drink and medicine do:** `Restores: Hunger 21`, blood drug level and effects.
+  - **Storage of armour and clothing:** `Storage: 1,500 µSCU`.
+
+  What the game's own text already says is left out. The first apply with one of them on, per game
+  build, reads its data from `Data.p4k` and takes longer. A quick apply before the game starts
+  leaves what is not read yet for the next one.
 
 Colours marked "look not verified" are our guess of how the game draws that style: switch on
 the colour test line, check in game and tell us (Support). **Save** keeps the settings, **Save &
