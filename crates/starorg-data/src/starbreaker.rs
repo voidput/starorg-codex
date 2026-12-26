@@ -457,6 +457,7 @@ mod tests {
 // Developer mode (addendum 7): the explorer's view of the whole DataCore
 // ---------------------------------------------------------------------------------------
 
+use starorg_core::dev::backlinks::Backlinks;
 use starorg_core::dev::explorer::{Entry, ExplorerIndex};
 
 /// A parsed DataCore with an [`ExplorerIndex`] over every record. Entry `i` of the index is
@@ -1160,7 +1161,143 @@ pub fn scan_events_for_test() -> RawFacets {
     k.out
 }
 
+/// Collects the records a record names and drops everything else.
+struct RefSink<'m> {
+    /// Record ids of the build, sorted, with their index entries.
+    ids: &'m [([u8; 16], u32)],
+    /// The object being read is a link to a record inside another file.
+    file_link: bool,
+    out: Vec<u32>,
+}
+
+impl RefSink<'_> {
+    fn id(&mut self, g: &starbreaker_datacore::types::CigGuid) {
+        if let Ok(at) = self.ids.binary_search_by_key(&g.bytes, |x| x.0) {
+            self.out.push(self.ids[at].1);
+        }
+    }
+}
+
+/// Values that name no record.
+macro_rules! ignore_values {
+    ($($f:ident($t:ty);)+) => {
+        $(fn $f(&mut self, _: Option<&str>, _: $t) -> Result<(), Self::Error> {
+            Ok(())
+        })+
+    };
+}
+
+impl starbreaker_datacore::sink::ExportSink for RefSink<'_> {
+    type Error = std::io::Error;
+
+    fn extension(&self) -> &str {
+        "json"
+    }
+    fn begin_object(&mut self, _: Option<&str>) -> Result<(), Self::Error> {
+        self.file_link = false;
+        Ok(())
+    }
+    fn end_object(&mut self) -> Result<(), Self::Error> {
+        self.file_link = false;
+        Ok(())
+    }
+    fn begin_array(&mut self, _: &str) -> Result<(), Self::Error> {
+        Ok(())
+    }
+    fn end_array(&mut self) -> Result<(), Self::Error> {
+        Ok(())
+    }
+    fn write_null(&mut self, _: Option<&str>) -> Result<(), Self::Error> {
+        Ok(())
+    }
+    ignore_values! {
+        write_bool(bool);
+        write_i8(i8);
+        write_i16(i16);
+        write_i32(i32);
+        write_i64(i64);
+        write_u8(u8);
+        write_u16(u16);
+        write_u32(u32);
+        write_u64(u64);
+        write_f32(f32);
+        write_f64(f64);
+    }
+    fn write_str(&mut self, name: Option<&str>, _: &str) -> Result<(), Self::Error> {
+        self.file_link |= name == Some("_RecordPath_");
+        Ok(())
+    }
+    fn write_guid(
+        &mut self,
+        name: Option<&str>,
+        id: &starbreaker_datacore::types::CigGuid,
+    ) -> Result<(), Self::Error> {
+        // `_RecordId_` is the record's own id (or one written inline in it), except in a link.
+        if name != Some("_RecordId_") || self.file_link {
+            self.id(id);
+        }
+        Ok(())
+    }
+    fn write_record_ref(
+        &mut self,
+        _: Option<&str>,
+        id: &starbreaker_datacore::types::CigGuid,
+        _: &str,
+        _: &str,
+    ) -> Result<(), Self::Error> {
+        self.id(id);
+        Ok(())
+    }
+}
+
 impl DevDatabase<'_> {
+    /// Which main records name which records, from one walk over the whole build. Stops
+    /// collecting near `max` links ([`Backlinks::partial`]).
+    pub fn backlinks(&self, max: usize) -> Backlinks {
+        use rayon::prelude::*;
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        let db = &self.db;
+        let mut ids: Vec<([u8; 16], u32)> = db
+            .records()
+            .iter()
+            .enumerate()
+            .map(|(i, r)| (r.id.bytes, i as u32))
+            .collect();
+        ids.sort_unstable();
+        let kept = AtomicUsize::new(0);
+        let pairs = small_pool(|| {
+            db.records()
+                .par_iter()
+                .enumerate()
+                .filter(|(_, r)| db.is_main_record(r))
+                .fold(Vec::new, |mut acc: Vec<(u32, u32)>, (i, r)| {
+                    if kept.load(Ordering::Relaxed) >= max {
+                        return acc;
+                    }
+                    let mut sink = RefSink {
+                        ids: &ids,
+                        file_link: false,
+                        out: Vec::new(),
+                    };
+                    // A record the walker cannot finish still gives what it named so far.
+                    let _ = starbreaker_datacore::walker::walk_record(db, r, &mut sink);
+                    sink.out.sort_unstable();
+                    sink.out.dedup();
+                    kept.fetch_add(sink.out.len(), Ordering::Relaxed);
+                    acc.extend(sink.out.into_iter().map(|to| (to, i as u32)));
+                    acc
+                })
+                .reduce(Vec::new, |mut a, mut b| {
+                    if a.len() < b.len() {
+                        std::mem::swap(&mut a, &mut b);
+                    }
+                    a.append(&mut b);
+                    a
+                })
+        });
+        Backlinks::new(pairs, kept.into_inner() >= max)
+    }
+
     /// [`RawFacets`] of every main `EntityClassDefinition` record, read in parallel and
     /// turned into `T` by `f` right away (so the raw strings never pile up), as (index entry,
     /// `T`) in index order. Entities the walker cannot read are left out.
