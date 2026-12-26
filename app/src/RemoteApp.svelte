@@ -7,7 +7,9 @@
    *   (DisplayShell.svelte) through the remote transport (lib/remote/transport.ts), which
    *   calls only the read-only views the PC serves.
    * - No Start, no window controls, no settings, no toast here (`quietAlerts`). Alerts show as
-   *   banners (RemoteAlerts.svelte), visual only until the player taps "Sound on this device".
+   *   banners (RemoteAlerts.svelte), visual only until the player turns on "Sound on this device"; then
+   *   each new alert plays here what the PC chose for it, whatever the PC itself plays. Old and
+   *   repeated alerts are dropped (`AlertGate`, lib/remote/sound.ts).
    * - Actions (stage 5, ActionsPad.svelte, shared with the PC's display window; `remotePad`): a tab only while the PC allows this device to
    *   press (`/api/me`, asked every 4 s); the PC's switch, its "Allow game actions" and a
    *   running game decide, and the page shows why a press cannot go through.
@@ -25,7 +27,7 @@
    *   for this device: it opens over the page once, each time it is set (`ScreenChoice`); after
    *   that Back or another pick here stands.
    * - "This device" (RemoteDevice.svelte): its name on the PC, the PC's address, "Sound on this
-   *   device" (there at any time, not only while a banner shows), and "Forget this device",
+   *   device" with its own volumes, Mute and Critical only (RemoteSound.svelte, kept here), and "Forget this device",
    *   which deletes the key this browser keeps; removing the device on the PC ends it there,
    *   and the page says so ("Removed on the PC") with a way back to pairing.
    * - The PC dropped away: a banner says the page is trying again and the bar's link badge
@@ -39,6 +41,7 @@
    *   allowed), `&screens=1` one that may show screens, `&view=actions|device|screens` opens that
    *   view, `&screen=<id>` that ready-made screen, `&alerts=1` shows alert banners (and the
    *   edge frame, critical), `&alerts=warn` a warning's banner and frame alone.
+   *   `&sound=1` starts with "Sound on this device" on.
    * - Each alert that fires with a banner blinks the page's edge in its colour for a few seconds
    *   (AlertFrame.svelte; the most severe of an event's, a lesser one leaves a stronger frame).
    */
@@ -63,8 +66,10 @@
   import { lanNoteOf, remoteHero, takeBanners, type AlertBanner } from '@/lib/remote/view';
   import LinkDiagram from '@/components/telemetry/LinkDiagram.svelte';
   import { LINK_DIAGRAM } from '@/lib/linkDiagram';
-  import { DEFAULT_PREFS, planOfAlert, playbackSteps } from '@/lib/soundPlan';
-  import { keepAudioAlive, playSteps, stopAll, unlock, warmVoices } from '@/lib/alertSound';
+  import { AlertGate, forgetSound, loadSound, saveSound, SOUND_OFF, type SoundPrefs } from '@/lib/remote/sound';
+  import RemoteSound from '@/components/remote/RemoteSound.svelte';
+  import { planOfAlert, playbackSteps } from '@/lib/soundPlan';
+  import { canPlay, ensureRunning, keepAudioAlive, onAudioState, playSteps, setFileLoader, stopAll, unlock, warmVoices } from '@/lib/alertSound';
   import { AlertPlayer } from '@/lib/telemetryAlerts';
   import { telemetry } from '@/lib/stores/telemetry.svelte';
   import { useMakerTheme } from '@/lib/makerThemeApply.svelte';
@@ -128,41 +133,56 @@
   let removed = $state(demoLink === 'removed');
   const onLink = (up: boolean) => (lost = !up);
 
-  // ---- alerts: banners, and a sound only after the player turned it on here ----------------
+  // ---- alerts: banners, and a sound once the player turned it on here (kept on this device) --
   let banners = $state<AlertBanner[]>([]);
-  let sound = $state(false);
+  let sound = $state.raw<SoundPrefs>(mock ? { ...SOUND_OFF, on: params.get('sound') === '1' } : loadSound(storage));
+  /** The browser lets this page play now (it waits for a tap after a load). */
+  let audible = $state(canPlay());
+  const gate = new AlertGate(mock ? null : storage);
   /** The edge frame's latest alert (AlertFrame.svelte). */
   let frameFire = $state.raw<NowFire | null>(null);
-  const onAlerts = (fired: TelemetryAlert[]) => {
+  const onAlerts = (list: TelemetryAlert[], sent: number | null = null) => {
     // Removed on the PC: a late event from the old session shows nothing.
     if (removed) return;
+    const fired = gate.take(list, sent, Date.now());
+    if (!fired.length) return;
     banners = takeBanners(banners, fired, Date.now());
     const top = topFired(fired);
     if (top) frameFire = { ...top, seq: (frameFire?.seq ?? 0) + 1, at: Date.now() };
-    if (sound) player.submit(fired);
+    // Only a page that can play claims an alert: another tab of this browser may be the one.
+    if (sound.on) void ensureRunning().then((ok) => ok && sound.on && player.submit(gate.claim(fired, sent)));
   };
   // One alert at a time, as in the app's windows: critical alerts and higher missile stages cut in.
   const player = new AlertPlayer({
     steps(a) {
-      const p = planOfAlert(a);
-      // An own sound file stays on the PC: its severity's tone plays instead.
-      const plan = p ? { ...p, file: null, tone: p.tone ?? (p.file ? p.fallback_tone : null) } : null;
-      return playbackSteps(plan, a.severity, DEFAULT_PREFS).steps;
+      return playbackSteps(planOfAlert(a), a.severity, sound).steps;
     },
     play: (steps, severity) => playSteps(steps, severity),
     stopAll,
   });
-  function setSound(on: boolean) {
-    if (on) unlock();
-    else player.stop();
-    sound = on;
+  // The user's own files, from the PC by id; what it does not send plays its tone.
+  setFileLoader((id) => (remote && !removed ? remote.sound(id) : Promise.reject(new Error('no PC'))));
+  function setSound(p: SoundPrefs) {
+    if (p.on) unlock();
+    // Off or muted: what sounds stops now; critical only holds for the next alert.
+    if (!p.on || p.muted) player.stop();
+    sound = p;
+    if (!mock) saveSound(storage, p);
   }
-  // Sound stays on once turned on: a tap, focus or the page coming back resumes the audio the
-  // OS suspended, and runs what a hidden page's late timer held back. Turning it on still
-  // takes the "Sound on this device" tap.
-  const stopAlive = keepAudioAlive({ wants: () => sound, onWake: () => player.wake() });
+  function testSound() {
+    unlock();
+    const plan = { tone: 'critical', speech: null, file: null, fallback_tone: 'critical', voice: null };
+    void playSteps(playbackSteps(plan, 'critical', sound).steps, 'critical');
+  }
+  // Sound stays on once turned on, also after a reload: a tap, focus or the page coming back
+  // resumes the audio (browsers start it only after a tap), and runs what a hidden page's late
+  // timer held back.
+  const stopAlive = keepAudioAlive({ wants: () => sound.on, onWake: () => player.wake() });
+  const stopState = onAudioState((running) => (audible = running));
   onDestroy(() => {
     stopAlive();
+    stopState();
+    setFileLoader(null);
     player.stop();
   });
   const dismiss = (rule: string) => (banners = banners.filter((b) => b.rule !== rule));
@@ -284,6 +304,7 @@
         answered = n;
         deviceName = m.name;
         actions = m.actions;
+        if (m.ahead_ms !== undefined) gate.ahead = m.ahead_ms;
         onScreens(m.screens === true, m.screen ?? null);
       } catch {
         /* asked again below */
@@ -359,6 +380,7 @@
 
   function unpair() {
     forgetPaired(storage);
+    forgetSound(storage);
     // A fresh page: no store keeps the old device's data.
     window.location.replace(window.location.pathname);
   }
@@ -371,6 +393,11 @@
     // frame again ("Pair again" also reloads the page).
     frameFire = null;
     banners = [];
+    // And its sounds: nothing plays on, and what was read from the PC is dropped.
+    player.stop();
+    setFileLoader(null);
+    forgetSound(storage);
+    sound = { ...SOUND_OFF };
   }
 
   /** The demo's PC (renders): the mock's own action list, or a few made-up ones. */
@@ -401,8 +428,8 @@
   }
 
   const DEMO_ALERTS: TelemetryAlert[] = [
-    { rule: 'demo-fuel', severity: 'warn', text: 'Quantum fuel below 25 %', speech: null, sound: null, value: 24, at_ms: 0, test: false, plan: null, sound_only: false },
-    { rule: 'demo-shields', severity: 'critical', text: 'Shields down', speech: null, sound: null, value: 0, at_ms: 0, test: false, plan: null, sound_only: false },
+    { rule: 'demo-fuel', severity: 'warn', text: 'Quantum fuel below 25 %', speech: null, sound: null, value: 24, at_ms: 0, test: false, plan: null, pc_sound: false, sound_only: false },
+    { rule: 'demo-shields', severity: 'critical', text: 'Shields down', speech: null, sound: null, value: 0, at_ms: 0, test: false, plan: null, pc_sound: false, sound_only: false },
   ];
 
   /** No context menu on a long press: nothing here offers one. */
@@ -458,8 +485,12 @@
   {#if pad && showActions}<QuickBar surface="phone" touch />{/if}
 {/snippet}
 
+{#snippet deviceSound()}
+  <RemoteSound prefs={sound} waiting={sound.on && !audible} onchange={setSound} ontest={testSound} />
+{/snippet}
+
 {#snippet devicePage()}
-  <RemoteDevice name={deviceName} pc={base.replace(/^https?:\/\//, '')} {actions} {sound} onsound={setSound} onforget={unpair} onclose={() => (extra = null)} />
+  <RemoteDevice name={deviceName} pc={base.replace(/^https?:\/\//, '')} {actions} sound={deviceSound} onforget={unpair} onclose={() => (extra = null)} />
 {/snippet}
 
 <div class="remote-root bg-background text-foreground h-full">
