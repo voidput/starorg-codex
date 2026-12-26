@@ -103,6 +103,16 @@ test('the zoom rule is the same in Rust', () => {
   assert.match(rs, /\* 20\.0\)\.round\(\) \/ 20\.0/);
 });
 
+test('a tap on a display never takes the focus from the game on Windows', () => {
+  const rs = readFileSync(new URL('../src-tauri/src/display.rs', import.meta.url), 'utf8');
+  assert.match(rs, /const TAP_TAKES_FOCUS: bool = !cfg!\(windows\);/);
+  // Every window display.rs builds (opened by hand, and with the game), not its tests' windows.
+  const code = rs.slice(0, rs.indexOf('\nmod tests'));
+  const built = code.match(/WebviewWindowBuilder::new\(/g)?.length ?? 0;
+  assert.equal(built, 2);
+  assert.equal(code.match(/\.focusable\(TAP_TAKES_FOCUS\)/g)?.length, built);
+});
+
 test('the display joins the main window\'s stream once per channel and never starts one itself', () => {
   const ptu = { install: 'inst-mock', channel: 'PTU' };
   const live = { install: 'inst-mock', channel: 'LIVE' };

@@ -2,7 +2,7 @@
 title: "Telemetry display: a second window for the Corsair Xeneon Edge"
 tags: [docs, plans, specs]
 status: active
-updated: 2026-12-24
+updated: 2026-12-26
 ---
 
 # Telemetry display: a second window for the Corsair Xeneon Edge
@@ -201,7 +201,10 @@ All scoped to the display's root, so the main window is unchanged:
   code; no drag and drop;
 - the shown page is in the Tab order (`tabindex=0`, a 3 px inset focus ring), so arrows and
   Page Up/Down scroll it once focused: WebKitGTK does not focus a scroller by itself;
-- reduced motion: tab taps jump instead of scrolling smoothly.
+- reduced motion: tab taps jump instead of scrolling smoothly;
+- on Windows a tap never activates the window (`TAP_TAKES_FOCUS` in display.rs, built
+  `WS_EX_NOACTIVATE`): the game lets go of the mouse when it stops being the active window. Not
+  verified with WebView2 and a real touch panel yet.
 
 ### Type size: webview zoom
 
