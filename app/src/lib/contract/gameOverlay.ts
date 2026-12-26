@@ -158,4 +158,13 @@ export const gameOverlayApi = {
   rule: (install: boolean) => call('game_overlay_rule', { req: { install } }),
   /** The overlay's own window: its page listens. */
   ready: () => call('game_overlay_ready', {}),
+  /** Arrange on screen, from the player's own button in the main window. */
+  arrange: (slot: string, kit: ArrangeKit, resume: boolean) => call('game_overlay_arrange', { req: { slot, kit, resume } }),
+  arrangeStop: () => call('game_overlay_arrange_stop', {}),
+  /** The main window's answer to `save`. */
+  arrangeSaved: (session: number, outcome: ArrangeOutcome) => call('game_overlay_arrange_saved', { req: { session, outcome } }),
+  /** The overlay's own window, each second while arranging. `draft`: only when it changed. */
+  arrangeBeat: (session: number, active: boolean, draft: unknown | null) => call('game_overlay_arrange_beat', { req: { session, active, draft } }),
+  arrangeSave: (session: number, design: unknown, copy: boolean, force: boolean) => call('game_overlay_arrange_save', { req: { session, design, copy, force } }),
+  arrangeEnd: (session: number, why: 'cancel' | 'esc') => call('game_overlay_arrange_end', { req: { session, why } }),
 };

@@ -13,6 +13,7 @@
   import Trash2 from '@lucide/svelte/icons/trash-2';
   import { Button } from '@/components/ui/button';
   import ToneBadge from '@/components/common/ToneBadge.svelte';
+  import ArrangeButton from './ArrangeButton.svelte';
   import ImportDialog from './ImportDialog.svelte';
   import OverlayCard from './OverlayCard.svelte';
   import OverlayDesignObs from './OverlayDesignObs.svelte';
@@ -156,6 +157,7 @@
               <Button size="sm" variant="outline" aria-label="Edit {d.name}" onclick={() => open(d.id as OverlaySlot, d)}><Pencil aria-hidden="true" /> Edit</Button>
               <Button size="sm" variant="outline" aria-label="Add {d.name} to OBS" onclick={() => (inObs = d)}>Add to OBS</Button>
               <Button size="sm" variant="outline" aria-label="Show {d.name} in game" onclick={() => void showInGame(d)}><MonitorUp aria-hidden="true" /> Show in game</Button>
+              <ArrangeButton slot={d.id} name={d.name} />
               <Button size="sm" variant="ghost" aria-label="Copy the address of {d.name}" onclick={() => void copyUrl(d.id)}>Copy address</Button>
               <span class="flex-1"></span>
               <Button size="icon-sm" variant="ghost" aria-label="Duplicate {d.name}" disabled={full} onclick={() => open(null, copy(d))}><Copy aria-hidden="true" /></Button>

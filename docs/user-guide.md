@@ -1,7 +1,7 @@
 ---
 title: User guide
 tags: [docs]
-updated: 2026-12-25
+updated: 2026-12-26
 ---
 
 # User guide
@@ -2369,7 +2369,7 @@ Members who are down come first, then the dead, then the rest. At most 12 are sh
 
 **Need help**: hold the key. It sends the name of the place you are at to your room, never
 coordinates, and only when you hold it. Press again to take it back; it also ends by itself. It works while
-you share. An overlay has no key: overlays take no clicks.
+you share. An overlay has no key: overlays take no clicks (the game overlay only while you arrange it, and it has no key then either).
 
 The team's data stays in this PC's memory and is gone when you stop. It never goes to a phone or
 tablet. A [stream overlay](telemetry-overlay.md#panel-overlay-sources-your-own-panels) shows it only
@@ -2662,7 +2662,8 @@ settings, so showing it on stream is safe.
 The game overlay is **off until you turn it on**.
 
 It shows one of [your own overlays](#your-own-stream-overlay) on top of the running game, on your
-own screen. It is see-through and takes no click and no key: everything goes on to the game.
+own screen. It is see-through and takes no click and no key: everything goes on to the game
+(except while you [arrange it on screen](#arrange-on-screen)).
 Nothing is put into the game, and neither its memory nor its picture is read. It needs Live
 telemetry on; the Stream overlay switch and OBS are not needed.
 
@@ -2688,6 +2689,29 @@ On the page you also choose:
 Party, called target, fleet and need help parts show your teammates here, which they never do in OBS.
 Need help shows the calls of others; it has no button. Buttons on a panel are lamps, and an
 overlay makes no sound here.
+
+#### Arrange on screen
+
+**Arrange on screen** (on an overlay's card, in the overlay editor and on the Game overlay page)
+lets you place the parts where you will see them, over the game or the desktop. Only this button
+starts it.
+
+- Every part gets a frame and shows made-up values and teammates, also parts that a rule hides
+  right now. Drag a part to move it, a corner or side to size it; it snaps to the screen's edges and
+  centre and to the other parts (hold Alt to place freely).
+- A small bar, which you can drag out of the way, has **Save**, **Save as a copy**, **Cancel**,
+  **Undo**, **Redo**, **Add panel**, **Remove**, and the pages when the overlay has several.
+- While it is on, the window takes the mouse, and keys once you clicked it: the game gets neither.
+  It ends with Save, Cancel, Esc, **Stop arranging** in the app, your show and hide command, or two
+  minutes without input (the bar counts the last 30 seconds down). Then every click goes to the
+  game again. What you had not saved is offered again by **Arrange on screen (continue)**, except
+  after Cancel; it is kept until you close the app.
+- **Save** gives the overlay your monitor's shape and leaves every part where and as large as you
+  see it; the size setting of this page goes back to 100 %. If the overlay is also on your stream,
+  the bar asks first, because its shape changes there too: **Save for both**, **Save as a copy** or
+  **Keep arranging**. **Save as a copy** leaves the original as it is and shows the copy in game.
+- If the overlay was changed in the app meanwhile, nothing is written over it until you press
+  **Save over it**. In the overlay editor, unsaved changes are saved before arranging starts.
 
 **A key for it.** The app takes no key of its own. The page shows a command that shows and hides the
 overlay, with **Copy**: bind it to a shortcut of your desktop (KDE: System Settings > Keyboard >

@@ -156,6 +156,9 @@ test('bundle budget: the game overlay page is small, silent and loads no screen 
   };
   walk('game-overlay.html');
   assert.ok(files.size > 0);
+  // Loaded only while arranging.
+  const layer = m['src/components/designer/ArrangeLayer.svelte'];
+  assert.ok(layer && !files.has(layer.file), 'ArrangeLayer is a chunk of its own');
   assert.ok(!files.has(m['index.html']!.file));
   const text = [...files].filter((f) => f.endsWith('.js')).map((f) => readFileSync(new URL(f, dist), 'utf8')).join('\n');
   assert.ok(!text.includes('AudioContext') && !text.includes('speechSynthesis'), 'no sound code');

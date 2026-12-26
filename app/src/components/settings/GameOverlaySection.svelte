@@ -19,6 +19,7 @@
   import SelectField from '@/components/common/SelectField.svelte';
   import SwitchRow from '@/components/common/SwitchRow.svelte';
   import ToneBadge from '@/components/common/ToneBadge.svelte';
+  import ArrangeButton from '@/components/designer/ArrangeButton.svelte';
   import OverlayCard from '@/components/designer/OverlayCard.svelte';
   import '@/components/designer/designer.css';
   import { toContractError } from '@/lib/contract/client';
@@ -60,7 +61,7 @@
   const chosen = $derived(designer.overlays.find((d) => d.id === p?.design) ?? null);
   const at = $derived(p ? chosenMonitor(p, monitors) : null);
   const monitorName = $derived((at !== null ? monitors[at] : monitors.find((m) => m.primary))?.name ?? null);
-  const line = $derived(s ? gameOverlayLine(s, { design: chosen?.name ?? null, monitor: monitorName }) : null);
+  const line = $derived(s ? gameOverlayLine(s, { design: (s.arrange ? designer.overlays.find((d) => d.id === s.arrange?.slot) : chosen)?.name ?? null, monitor: monitorName }) : null);
   const mon = $derived(p ? monitorOptions(p, monitors) : null);
   const full = $derived(freeOverlaySlot(designer.data.overlayDesigns, designer.data.unread.overlayDesigns) === null);
 
@@ -162,7 +163,7 @@
       <SwitchRow
         id="game-overlay-on"
         label="Show over the game"
-        hint="One of your overlays on top of the running game. It is see-through and takes no click and no key: everything goes on to the game. Nothing is put into the game or read from its memory or picture."
+        hint="One of your overlays on top of the running game. It is see-through and takes no click and no key: everything goes on to the game, but for the time you arrange it. Nothing is put into the game or read from its memory or picture."
         checked={p.enabled}
         onchange={(on) => void gameOverlay.set({ enabled: on })}
       />
@@ -172,12 +173,17 @@
       </div>
       <div class="flex flex-wrap items-center gap-2">
         {#if line.step}{const step = $derived(STEPS[line.step])}<Button size="sm" class={ROW} onclick={step.run}>{#if line.step === 'show'}<Eye aria-hidden="true" />{:else}<RotateCw aria-hidden="true" />{/if} {step.label}</Button>{/if}
-        <Button size="sm" variant="outline" class={ROW} disabled={!p.design} title={p.design ? undefined : 'Pick an overlay first'} onclick={() => void gameOverlay.preview()}><Eye aria-hidden="true" /> {s.state === 'preview' ? 'Preview again' : 'Preview for 20 s'}</Button>
+        <Button size="sm" variant="outline" class={ROW} disabled={!p.design || !!s.arrange} title={!p.design ? 'Pick an overlay first' : s.arrange ? 'Not while you arrange an overlay' : undefined} onclick={() => void gameOverlay.preview()}><Eye aria-hidden="true" /> {s.state === 'preview' ? 'Preview again' : 'Preview for 20 s'}</Button>
         {#if (s.state === 'shown' || s.state === 'preview' || s.reason === 'nothing-to-show') && s.reason !== 'hidden'}
           <Button size="sm" variant="outline" class={ROW} onclick={() => void gameOverlay.hide(true)}><EyeOff aria-hidden="true" /> {s.state === 'preview' ? 'End preview' : 'Hide now'}</Button>
         {/if}
+        {#if s.arrange && s.arrange.slot !== p.design}
+          <ArrangeButton slot={s.arrange.slot} name="the other overlay" class={ROW} />
+        {:else if p.design}
+          <ArrangeButton slot={p.design} name={chosen?.name ?? 'the overlay'} class={ROW} />
+        {/if}
       </div>
-      {#if gameOverlay.error}<p class="text-destructive" role="alert">{gameOverlay.error}</p>{/if}
+      {#if gameOverlay.error && !s.arrange}<p class="text-destructive" role="alert">{gameOverlay.error}</p>{/if}
       {#if s.monitor_missing}<p class="text-warning" role="status">The monitor you chose is not connected, so the main one is used until it is back.</p>{/if}
       <p class="text-muted-foreground">A screen capture of this monitor shows this window, teammates and CrimeStat included. A game capture does not.{onWindows ? ' Run the game in borderless: exclusive full screen may cover this window.' : ''}</p>
     </Card.Content>

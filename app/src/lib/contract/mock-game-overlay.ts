@@ -7,13 +7,20 @@
  * rule, game-not-running, game-not-in-front, hidden, opening, nothing-to-show,
  * page-failed, error, shown, monitor-missing, preview. The buttons change it as in the app; the
  * browser has no game, so a switch turned on waits for one.
+ *
+ * Arrange on screen: `&gameoverlay=arrange` (`arrange-saving`, `arrange-draft`) for the app's pages;
+ * the button starts it too, without a window. `game-overlay.html?arrange` is that window's page
+ * (mock-arrange.ts gives its message): it is answered here as the host and the app would.
  */
-import type { GameOverlayCommandMap, GameOverlayPatch, GameOverlayPrefs, GameOverlayStatus } from './gameOverlay';
+import type { ArrangeEnd, ArrangeOutcome, ArrangeStart, GameOverlayArrangeMessage, GameOverlayCommandMap, GameOverlayMessage, GameOverlayPatch, GameOverlayPrefs, GameOverlayStatus } from './gameOverlay';
 
 type Handlers = { [K in keyof GameOverlayCommandMap]: (args: GameOverlayCommandMap[K][0]) => GameOverlayCommandMap[K][1] };
 
 /** How long a preview shows (`PREVIEW_MS` in game_overlay/host.rs). */
 export const GAME_OVERLAY_PREVIEW_S = 20;
+/** Without input arranging ends after this long, counted down from the last 30 s (game_overlay/arrange.rs). */
+export const ARRANGE_IDLE_S = 120;
+export const ARRANGE_WARN_S = 30;
 
 const DEFAULTS: GameOverlayPrefs = {
   enabled: false,
@@ -55,9 +62,16 @@ export function createGameOverlayMock(
   fail: (code: 'invalid' | 'not-found', message: string) => never,
   /** Whether an overlay is saved in this place; every place counts when the caller cannot say. */
   hasDesign: (slot: string) => boolean = () => true,
+  /** The overlay window's page: what it is sent when it listens, and the app's answer to a save. */
+  page: { start: () => Promise<ArrangeStart>; idleS?: number; answer?: ArrangeOutcome } | null = null,
 ) {
   const scenes = samples.game_overlay_scenes;
   let st: GameOverlayStatus | undefined = structuredClone(scenes?.[param ?? ''] ?? samples.game_overlay_status);
+  if (st && param?.startsWith('arrange') && !scenes?.[param]) {
+    const shown = structuredClone(scenes?.shown ?? st);
+    const slot = shown.prefs.design ?? 'overlay-1';
+    st = param === 'arrange-draft' ? { ...shown, arrange: null, arrange_draft: slot } : { ...shown, state: 'arrange', reason: null, arrange: { session: 7, slot, phase: param === 'arrange-saving' ? 'saving' : 'on', idle_left_s: null }, arrange_draft: null };
+  }
   const listeners = new Set<(s: GameOverlayStatus) => void>();
   let timer: ReturnType<typeof setTimeout> | undefined;
 
@@ -83,6 +97,47 @@ export function createGameOverlayMock(
     timer = setTimeout(tick, 1000);
   };
 
+  // ---- Arrange on screen
+  const toMain = new Set<(m: GameOverlayArrangeMessage) => void>();
+  const toPage = new Set<(m: GameOverlayMessage) => void>();
+  let sessions = st?.arrange?.session ?? 0;
+  let draft: unknown = null;
+  let quiet = 0;
+  let clock: ReturnType<typeof setInterval> | undefined;
+  const send = (m: GameOverlayMessage) => toPage.forEach((f) => f(structuredClone(m)));
+  const phase = (to: 'on' | 'saving') => st?.arrange && put({ arrange: { ...st.arrange, phase: to } });
+  /** The mode is on and it is this one, as the host checks each time. */
+  const mine = (session: number) => {
+    const a = st?.arrange;
+    if (!a || a.session !== session) return fail('invalid', 'Nothing is being arranged.');
+    return a;
+  };
+  const endArrange = (why: ArrangeEnd) => {
+    const a = st?.arrange;
+    if (!a) return now();
+    clearInterval(clock);
+    const kept = why === 'saved' || why === 'cancel' || why === 'design-gone' ? null : draft;
+    draft = null;
+    const s = put({ ...idle(now().prefs), arrange: null, arrange_draft: kept ? a.slot : null });
+    send({ kind: 'arrange-end', data: { why } });
+    toMain.forEach((f) => f({ kind: 'ended', data: { slot: a.slot, why, draft: !!kept } }));
+    return s;
+  };
+  const answer = (outcome: ArrangeOutcome) => {
+    if (outcome.ok) {
+      put({ prefs: { ...now().prefs, design: outcome.slot, scale: 1 } });
+      return endArrange('saved');
+    }
+    phase('on');
+    send({ kind: 'arrange-saved', data: outcome });
+    return now();
+  };
+  const second = () => {
+    const left = (page?.idleS ?? ARRANGE_IDLE_S) - ++quiet;
+    if (left <= 0) return void endArrange('idle');
+    if (left <= ARRANGE_WARN_S) send({ kind: 'arrange-idle', data: { left_s: left } });
+  };
+
   const handlers: Handlers = {
     game_overlay_status: () => now(),
     game_overlay_set: ({ req }) => {
@@ -100,6 +155,7 @@ export function createGameOverlayMock(
     },
     game_overlay_preview: () => {
       if (!now().prefs.design) return fail('invalid', 'Choose an overlay first.');
+      if (now().arrange) return fail('invalid', 'Not while you arrange an overlay.');
       clearTimeout(timer);
       timer = setTimeout(tick, 1000);
       return put({ state: 'preview', reason: null, error: null, preview_left_s: GAME_OVERLAY_PREVIEW_S });
@@ -116,13 +172,70 @@ export function createGameOverlayMock(
       put({ rule_installed: req.install });
       return put(idle(now().prefs));
     },
-    game_overlay_ready: () => fail('invalid', "Only the game overlay's own window says this."),
+    game_overlay_ready: () => {
+      if (!page) return fail('invalid', "Only the game overlay's own window says this.");
+      void page.start().then((data) => {
+        sessions = data.session;
+        put({ state: 'arrange', reason: null, arrange: { session: data.session, slot: data.slot, phase: 'starting', idle_left_s: null } });
+        send({ kind: 'arrange', data });
+      });
+      return null;
+    },
+    game_overlay_arrange: ({ req }) => {
+      if (now().arrange) return fail('invalid', 'An overlay is being arranged already.');
+      if (!hasDesign(req.slot)) return fail('not-found', 'There is no overlay in that place.');
+      clearTimeout(timer);
+      if (!req.resume) draft = null;
+      timer = setTimeout(() => phase('on'), 400);
+      return put({ state: 'arrange', reason: null, error: null, preview_left_s: null, arrange: { session: ++sessions, slot: req.slot, phase: 'starting', idle_left_s: null }, arrange_draft: null });
+    },
+    game_overlay_arrange_stop: () => endArrange('stopped'),
+    game_overlay_arrange_saved: ({ req }) => {
+      if (mine(req.session).phase !== 'saving') return fail('invalid', 'Nothing is being saved.');
+      return answer(req.outcome);
+    },
+    game_overlay_arrange_beat: ({ req }) => {
+      const a = mine(req.session);
+      if (a.phase === 'starting') {
+        phase('on');
+        clearInterval(clock);
+        if (page) clock = setInterval(second, 1000);
+      }
+      if (req.draft) draft = req.draft;
+      if (req.active) {
+        if ((page?.idleS ?? ARRANGE_IDLE_S) - quiet <= ARRANGE_WARN_S) send({ kind: 'arrange-idle', data: { left_s: null } });
+        quiet = 0;
+      }
+      return null;
+    },
+    game_overlay_arrange_save: ({ req }) => {
+      const a = mine(req.session);
+      if (a.phase !== 'on') return fail('invalid', 'It is being saved already.');
+      phase('saving');
+      toMain.forEach((f) => f(structuredClone({ kind: 'save', data: { ...req, slot: a.slot } })));
+      // No app beside this page: a forced save and a copy always go through.
+      if (page) setTimeout(() => answer(page.answer && !req.force && !req.copy ? page.answer : { ok: true, slot: a.slot }), 300);
+      return null;
+    },
+    game_overlay_arrange_end: ({ req }) => {
+      mine(req.session);
+      endArrange(req.why);
+      return null;
+    },
   };
   return {
     handlers,
     onChange: (cb: (s: GameOverlayStatus) => void) => {
       listeners.add(cb);
       return () => void listeners.delete(cb);
+    },
+    onArrange: (cb: (m: GameOverlayArrangeMessage) => void) => {
+      toMain.add(cb);
+      return () => void toMain.delete(cb);
+    },
+    onPage: (cb: (m: GameOverlayMessage) => void) => {
+      toPage.add(cb);
+      return () => void toPage.delete(cb);
     },
   };
 }

@@ -8,6 +8,8 @@ import {
   patchPart, playsSound, removeOverlayPage, removePart, renameRefs, safePx, slideFrom, snapMove, snapResize, type OverlayDesign,
 } from '../src/lib/designer/overlayDesigns.ts';
 import { monitorCanvases } from '../src/lib/designer/monitorCanvases.ts';
+import { addOffer, panelOffers, placePart, takeOffPart } from '../src/lib/designer/overlayEdit.ts';
+import { BUILTIN_PANELS } from '../src/lib/designer/builtins/index.ts';
 import { docForSave, dropOverlayDesign, loadLayouts, putOverlayDesign } from '../src/lib/designer/layouts.ts';
 import { builtinLogic, followStep, parseLogic, startFollow } from '../src/lib/designer/pageLogic.ts';
 import { ruleValue } from '../src/lib/designer/values.ts';
@@ -152,4 +154,24 @@ test('from a panel overlay; references; sliding from the nearest edge', () => {
   assert.deepEqual([overlayPanelRefs(r), overlayLookRefs(r)], [['panel-b'], ['look-b']]);
   assert.deepEqual([slideFrom({ x: 0.7, y: 0.4, w: 0.29, h: 0.2 }), slideFrom({ x: 0.4, y: 0.9, w: 0.2, h: 0.1 })], ['right', 'bottom']);
   assert.deepEqual(fitRect({ x: -1, y: 2, w: 3, h: 0 }), { x: 0, y: 0.99, w: 1, h: 0.01 });
+});
+
+test('the edits both editors share say what they did, or why nothing changed', () => {
+  const names = (p: { id: string }) => p.id;
+  const speed = { ref: 'builtin-speed', name: 'Speed', cells: [6, 4] as const };
+  const offers = panelOffers({ mine: { panel: BUILTIN_PANELS['builtin-speed']! } }, []);
+  assert.deepEqual([offers[0]!.ref, offers[0]!.from, offers.length], ['mine', 'yours', 1 + Object.keys(BUILTIN_PANELS).length]);
+  let d = blankOverlay('overlay-1');
+  const a = addOffer(d, 0, speed, { x: 0.5, y: 0.5 });
+  assert.deepEqual([a.say, a.id], ['Added Speed.', 'part']);
+  d = a.design!;
+  const m = placePart(d, 0, 'part', { x: 0.1, y: 0.1, w: 0.25, h: 0.25 }, names);
+  assert.equal(m.say, 'part: 192, 108, 480 by 270 pixels.');
+  const off = takeOffPart(m.design, 0, 'part', names);
+  assert.deepEqual([off.design.pages[0]!.parts, off.say], [[], 'part taken off. Undo brings it back.']);
+  const alerts = { ref: null, name: 'Alerts in words', cells: [1, 1] as const };
+  d = addOffer(d, 0, alerts).design!;
+  assert.deepEqual(addOffer(d, 0, alerts), { design: null, id: null, say: 'This page already shows the alerts.' });
+  while (d.pages[0]!.parts.length < MAX_PARTS) d = addOffer(d, 0, speed).design!;
+  assert.deepEqual(addOffer(d, 0, speed), { design: null, id: null, say: `A page holds ${MAX_PARTS} parts at most.` });
 });

@@ -15,7 +15,7 @@ import type { LanCommandMap, LanEvent } from './lan';
 import type { OverlayCommandMap } from './overlay';
 import type { PluginCommandMap, PluginList } from './plugins';
 import type { DeviceCommandMap } from './devices';
-import type { GameOverlayCommandMap, GameOverlayStatus } from './gameOverlay';
+import type { GameOverlayArrangeMessage, GameOverlayCommandMap, GameOverlayStatus } from './gameOverlay';
 import type { JoystickCommandMap } from './joysticks';
 import type { NavCommandMap } from './nav';
 import type { RefineryCommandMap } from './refinery';
@@ -534,6 +534,10 @@ export interface Transport {
   onPacks(cb: () => void): Promise<() => void>;
   /** Subscribe to the game overlay's status, on each change. */
   onGameOverlay(cb: (s: GameOverlayStatus) => void): Promise<() => void>;
+  /** The main window: an arrangement to save, and that arranging ended. */
+  onGameOverlayArrange(cb: (m: GameOverlayArrangeMessage) => void): Promise<() => void>;
+  /** The game overlay's own window: what the app sends its page. */
+  onGameOverlayPage(cb: (m: unknown) => void): Promise<() => void>;
 }
 
 /** Thrown by `call` for every failure, so the UI can switch on `code`. */
@@ -617,6 +621,12 @@ async function tauriTransport(): Promise<Transport> {
     async onGameOverlay(cb) {
       // gameOverlay.ts `GAME_OVERLAY_EVENT` (not imported: gameOverlay.ts imports this module).
       return listen<GameOverlayStatus>('game-overlay-status', (ev) => cb(ev.payload));
+    },
+    async onGameOverlayArrange(cb) {
+      return listen<GameOverlayArrangeMessage>('game-overlay-arrange', (ev) => cb(ev.payload));
+    },
+    async onGameOverlayPage(cb) {
+      return listen<unknown>('game-overlay-page', (ev) => cb(ev.payload));
     },
   };
 }
