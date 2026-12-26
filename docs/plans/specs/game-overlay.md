@@ -25,10 +25,12 @@ when a part is not in its picture. Not run yet: the proof since the changes of 2
 (a window the desktop closes, a monitor that blinks), and with gtk-layer-shell 0.7. Never
 tried: Windows, X11, GNOME, a real GPU, a real game.
 
-**[Arrange on screen](#arrange-on-screen):** built on both sides. The host's proof
-(`scripts/game-overlay-proof.py arrange`) passes in the off-screen KWin by both routes with a
-stand-in page; the page passes against the mock (`app/scripts/render-arrange.cjs` drags, saves and
-cancels with a real pointer in a headless Chromium).
+**[Arrange on screen](#arrange-on-screen):** built, host and page together. `scripts/game-overlay-proof.py`
+passes in the off-screen KWin with the layer shell and with the KWin rule: `arrange` (a stand-in page:
+every way it ends, a killed page, a page and a host that hang) and `arrange-page` (the app's own built
+pages: its button, a drag with the pointer, Save, Esc and continue, Save as a copy, Cancel, Stop
+arranging, and what the app saved). `app/scripts/render-arrange.cjs` tries the bar's other answers
+against the mock in a headless Chromium. Not tried: a real desktop or game, Windows, X11.
 
 ## Decisions
 
@@ -600,6 +602,7 @@ On `feat/game-overlay`, by another builder, not designed here:
 | `arrangeSave`: ok, copy, full, conflict then force, a design that is not one | the same, with a fake store |
 | `overlayEdit`: the editor's cases, unchanged | `app/tests/overlaydesigns.test.ts` |
 | The page's static size, and that `ArrangeLayer` is not in it | `gameoverlaypage.test.ts` |
+| The app's own button, bar and save with the real host; the saved overlay shows where it was placed; the copy leaves the original | `scripts/game-overlay-proof.py arrange-page`, the same |
 | A click reaches a window under the overlay before and after, not while; Esc ends; a killed page and a stopped host leave it click-through; focus is back | `scripts/game-overlay-proof.py arrange`, off-screen KWin only, through `nogpu.sh` |
 
 By hand, by the owner: over the real game on KDE (does the game keep its picture while it is not
