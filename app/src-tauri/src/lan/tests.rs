@@ -3750,7 +3750,7 @@ fn a_device_file_from_before_screens_reads_as_off_and_the_pairing_question_can_t
 fn a_teammates_part_reaches_no_device() {
     let v = screens::rebuild(
         &json!({"elements": [
-            {"kind": "party", "at": [0, 0, 6, 6], "label": "CANARY", "max": 12, "size": "full"},
+            {"kind": "party", "at": [0, 0, 6, 6], "label": "CANARY", "max": 12, "size": "full", "hide_me": true, "hide_empty": true},
             {"kind": "stack", "at": [6, 0, 6, 6], "else": [
                 {"kind": "help", "at": [0, 0, 6, 6], "label": "CANARY"}]},
             {"kind": "fleet", "at": [0, 6, 6, 6], "text": "CANARY"},
