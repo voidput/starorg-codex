@@ -1,7 +1,7 @@
 ---
 title: Privacy policy
 tags: [docs]
-updated: 2026-12-24
+updated: 2026-12-25
 ---
 
 # Privacy policy
@@ -190,9 +190,25 @@ built into the app: none is downloaded, and nothing in the list can add one.
 
 ## Navigation (experimental, off by default)
 
-Places and planet data come with the app; the page downloads and sends nothing. It gets your position
-only when you paste a `/showlocation` line into it. That is used for the answer on the page and is not
-saved, logged or shared. A place link (`starorg-codex://nav/go`) opens the page on a place and does
+Places and planet data come with the app; Navigation downloads and sends nothing. It knows where you are
+only from a `/showlocation` line: the one you paste, or, with the option below on, the one the game puts
+on the clipboard.
+
+- **Clipboard** (option **Read /showlocation from the clipboard**, off by default). The app looks at the
+  clipboard only while the option and Navigation are on and the game runs. Any text that is not that one
+  line is dropped at once: not kept, logged or sent. What was on the clipboard before is ignored. On
+  Wayland and Windows, what a password manager marks as secret is not read at all; the X11 tools do
+  not pass that mark on.
+- **Your position and destination** stay in memory. The position goes when you jump, respawn, change
+  server, press **Forget it**, turn Navigation off or close the app. Neither is written to a file, a log,
+  Activity, the diagnostics report or a recording.
+- **Who sees it:** the Navigation page. Cockpit screens and the display window only with **Show my
+  position on this PC's cockpit**; paired phones and tablets only with **Show my position on paired
+  devices**. Both are off by default. It never goes to a stream overlay, the relay, the bridge, device
+  lights, another plugin or the MCP server.
+- **I am here** saves one thing: by how many degrees a planet or moon was off, in the app's data folder.
+
+A place link (`starorg-codex://nav/go`) opens the page on a place and does
 nothing else; Activity does not name the place.
 
 ## Joystick slots (experimental, off by default)

@@ -2682,10 +2682,38 @@ opens on Nyx I.
 - **Where you are:** type `/showlocation` in the game's chat and paste the line into the search box right
   away (the ground turns, so a minute late is up to 45 km off on Nyx I). With a place open, the page
   gives the distance along the ground and the bearing.
+- **The way there:** press **Go** on a place, then type `/showlocation` in the game. The page shows where
+  to turn, how far it is, when you arrive, your speed and the difference in height.
+
+### The way to a place
+
+1. Press **Go** on a place or a link's card. **End guidance** stops it.
+2. In the game, type `/showlocation`. Paste the line into the search box, or turn on **Read /showlocation
+   from the clipboard** in Settings > Add-ons > Navigation and the app picks it up by itself while the
+   game runs. Any other text you copy is dropped at once.
+3. Fly. With **Live telemetry** on, the app works out your position from your heading and speed until the
+   next line, and marks those figures with **≈**. Sideways flight is not seen, so the estimate gets worse
+   with distance: type `/showlocation` again when it asks, and near the end. Without Live telemetry you
+   get the compass bearing and the distance from the last line only.
+4. A quantum jump, a respawn or another server ends the position: type `/showlocation` again.
+
+**If it leads you to the side of the place:** the app's clock of how far the planet has turned can be some
+km off. Stand at the place, type `/showlocation`, then press **I am here**. That corrects this planet or
+moon on this PC until you remove the correction.
+
+On Linux the pickup needs `wl-clipboard` (Wayland) or `xclip` or `xsel` (X11, and GNOME). The page says so
+when none is there. The turn and the accuracy have **not been checked in the game yet**.
+
+### The way on your cockpit or phone
+
+The ready-made screen **Navigation** and the Designer parts **Heading strip** and **Planet radar** show the
+same on a cockpit screen or a paired device. They tell where you are, so they read *Position is hidden*
+until you allow it in Settings > Add-ons > Navigation: **Show my position on this PC's cockpit** and
+**Show my position on paired devices**, each on its own. A stream overlay never shows them.
 
 Times are worked out from the game's data for a level horizon. Hills and height shift them, and **no
-sunrise or sunset has been timed in the game yet**. The app does not read your position: only the line
-you paste, which it does not keep or send.
+sunrise or sunset has been timed in the game yet**. The game's data feed has no position, so the app knows
+only the `/showlocation` line, and does not save or send it ([privacy](privacy.md)).
 
 ### A place from a website
 

@@ -10,7 +10,10 @@ updated: 2026-12-25
 Owner ask (2026-12-25): overlays for travelling like an existing map tool's video, and other overlays,
 as a plugin, tied to the Lab's map by deep links, and for Snares too. **Built:** the
 `crates/starorg-nav` crate (maths, places, daylight), the plugin with its Navigation page, and the
-`nav/go` link. Not built: the widgets, `nav.*` signals, the window over the game and the Snares link.
+`nav/go` link; and live guidance (#178): the clipboard pickup, the turn, distance, time, speed and height
+with the estimate, "I am here", the `nav.*` signals, the heading strip and the planet radar in the Designer
+with a ready-made screen. Not built: the window over the game (#179), the Snares link, daylight as a
+widget (`nav.sun`). **Not checked in the game:** the accuracy (step 0b) and which way the turn goes.
 
 Builds on the [plugin framework](v2-plugin-framework.md), the [stream overlay](obs-overlay.md),
 the overlay designer (#160) and Open in Lab (#163). The Lab's side builds on its `live-position`
@@ -68,8 +71,14 @@ for OBS can be shown over the game, and the other way round.
 heading), `nav.eta`, `nav.altitude_diff`, `nav.fix_age`, `nav.quality` (`fix`, `estimate`, `poor`,
 `none`), `nav.step`, `nav.sun` (later). For a snare: `nav.spot_offset`, `nav.in_position`.
 
-They tell where the player is, so: masked by default, own grant, **off on every stream overlay**
-until switched on there, never sent to the relay.
+They tell where the player is, so: masked by default, own grant, **never on a stream overlay**, never sent
+to the relay.
+
+**As built** (`crates/starorg-signals`, version 5; `app/src-tauri/src/navlive/`): the first nine above without
+`nav.sun`, `nav.dest.body`, `nav.heading`, `nav.speed` and `nav.near1` to `nav.near6` (`name`, `distance`,
+`bearing`). All are identity class, so they go by exact name only. Two options of the plugin, both off, serve
+them: **Show my position on this PC's cockpit** and **Show my position on paired devices**. A stream has no
+switch: the parts are dropped from the served panel and the values are never in its list.
 
 ## How the guidance works
 
@@ -81,6 +90,17 @@ until switched on there, never sent to the relay.
    (`sqrt(speed² - vertical speed²)`). Marked with "≈". Sideways flight is not seen, so quality
    falls with distance flown; at `poor` the card asks for a new `/showlocation`.
 5. **Lost.** Quantum travel, a respawn or a change of system drops the fix.
+
+As built (`crates/starorg-nav/src/live.rs`):
+
+- The estimate runs only on frames of the running game, never a replay. With none for 60 seconds the
+  position counts as poor. On foot nothing moves it.
+- Within 500 m of the destination the card says "You are there".
+- Joining or leaving a server drops the fix as well. A change of system is seen only through a jump, a
+  spawn or the next fix: nothing the app reads names the system.
+- **I am here** needs a fix that has not moved since, within 4 km of the place. It keeps the correction in
+  degrees per body in the plugin's own storage.
+- A `/showlocation` line inside an opened link is shown but does not set the position: only the player does.
 
 **The main risk is step 2.** Nyx I (radius 1,000 km, one turn in 2.48 h) moves about 700 m/s at the
 equator. The clock's checked error of 0.01 to 0.14 degrees would be 0.2 to 2.4 km there, and Nyx I's
@@ -102,6 +122,17 @@ automation).
 
 Read only while the game runs and Navigation is on. Text that is not a `/showlocation` line is
 dropped at once: not kept, logged or sent. The privacy page and the plugin's consent say so.
+
+**As built:** an option of the plugin, off by default. No new dependency.
+
+| Desktop | Reader | Password managers' "do not read" mark |
+|---|---|---|
+| Wayland (KDE, wlroots) | `wl-paste --watch` tells of each change | kept |
+| X11, GNOME | `xclip` or `xsel`, asked twice a second | not passed on by these tools |
+| Windows | the clipboard's change number, ten times a second | kept |
+
+What was on the clipboard before is ignored: its time is not known. On X11 a line can be half a second
+old, up to 350 m on Nyx I. With none of the tools installed the page says so.
 
 ## Places in the app
 
@@ -243,7 +274,7 @@ in a browser before release. Another tool doing it is not permission.
 | 0b | Clock check: `/showlocation` parked at 2 known sites on Nyx I and 2 other unchecked bodies | Error per body written down |
 | 1 | Navigation core in Rust: parser, turn clock, bearing, estimate; same answers as the Lab's on shared samples | Tests pass, no UI |
 | 2 | Links both ways, for places and points; #163 id fix | Click on the Lab's map, card in the app |
-| 3 | Navigation page and `nav.*`; heading strip and radar as Designer parts | Works on a cockpit, phone and Edge |
+| 3 | Navigation page and `nav.*`; heading strip and radar as Designer parts. **Built**, not tried in the game | Works on a cockpit, phone and Edge |
 | 4 | In-game overlay plugin | Step 3's cards over the game |
 | 5 | Snares links and cards | A plan flown from the Lab to "In position" |
 | 6 | The other overlays | - |
@@ -254,7 +285,8 @@ Steps 1 to 3 are useful even if 0a fails on some desktop.
 
 1. **Release.** Recommended: 2.2. #160 says "a click-through window over the game: not in 2.1", and
    step 4 needs #160's canvas. Links (step 2) could come in 2.1 with #163.
+   Taken for step 3 until the owner says otherwise.
 2. **Estimate between fixes on by default?** Recommended: yes when Live telemetry is on, always
-   marked "≈".
+   marked "≈". Built that way.
 3. **Snare cards for everyone?** Recommended: yes, in the same plugin; the planner is public already.
 4. ~~Site list in the app?~~ Yes (owner, 2026-12-25): "Places in the app" above.

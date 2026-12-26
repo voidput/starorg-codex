@@ -2,7 +2,7 @@
 title: "2.x signals: the catalogue and the bus (P1)"
 tags: [docs, plans, specs]
 status: active
-updated: 2026-12-23
+updated: 2026-12-25
 ---
 
 # 2.x signals: the catalogue and the bus (P1)
@@ -393,6 +393,12 @@ parsed. They read `NoData` while "Read Game.log events" is off, and the contract
   no stream golden changed.
 
 The family `actor` is the seventh. A plugin that reads `game.*` does not get it: it is its own grant.
+
+**Version 5** (`CATALOGUE_VERSION` 5, 30 signals, all `Class::Identity`, appended): `nav.*`, from the plugin
+Navigation ([nav-game-overlay.md](nav-game-overlay.md)): the step, the destination, the way to it and six
+places around the pilot. They say where the player is, so no wildcard, stream, relay, light or bridge gets
+them; a cockpit window and a paired device get them only through the plugin's own two switches
+(`OwnScreens.position`, `telemetry_signals_device`).
 
 **Version 4** (`CATALOGUE_VERSION` 4, 18 signals, all plain, appended): the two new alert rules, and the seat's
 first eight guns in the game's order, `weapons.weapons[]`.

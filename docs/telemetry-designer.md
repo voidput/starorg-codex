@@ -1,7 +1,7 @@
 ---
 title: "Designer: your own panels, looks and screens for Live telemetry"
 tags: [docs]
-updated: 2026-12-24
+updated: 2026-12-25
 ---
 
 # Designer: your own panels, looks and screens for Live telemetry
@@ -127,6 +127,13 @@ since a panel shows no names or places, and sends nothing to the game. A paired 
 *On the PC*, and a stream overlay leaves it out. The ready-made panel **Current contract**, under
 Missions, has it beside the steps done and the time left.
 
+**Heading strip** and **Planet radar** come from the plugin [Navigation](user-guide.md#the-way-to-a-place): which
+way to turn to your destination, how far, how long and the height, and the places around you with your
+heading up (north up while it is not known). Figures worked out since your last `/showlocation` have a
+**≈**. They tell where you are, so they and every other `nav.*` value read *Position is hidden* until you
+allow this PC's cockpit, or paired devices, in Settings > Add-ons > Navigation. A stream overlay leaves
+the parts out and never gets the values.
+
 **Less and more** is a minus and a plus round a value. **Can be pressed when** on any of them takes a
 rule and a short reason ("Only in a ship") that a dimmed key shows.
 
@@ -217,6 +224,7 @@ Best first:
 - **Controls pad**: large keys by group, a page for landing and doors, and one for on foot.
 - **Pocket**: the dashboard for a phone, with page keys under your thumb.
 - **Quantum travel**: the phases, the arrival and the checks before a jump.
+- **Navigation**: the way to a place on a planet and what is around you. Needs the plugin and its switch.
 - **Landing**: height over the ground, vertical speed, gear and speed.
 - **Ship systems**: what is left, the warning lights, every power switch, the last ten minutes.
 - **On foot**: your body, the air, the law and the everyday keys.

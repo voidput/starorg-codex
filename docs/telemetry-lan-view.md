@@ -1,7 +1,7 @@
 ---
 title: "LAN view: Live telemetry on your own phone or tablet"
 tags: [docs]
-updated: 2026-12-24
+updated: 2026-12-25
 ---
 
 # LAN view: Live telemetry on your own phone or tablet
@@ -124,7 +124,8 @@ app adds no firewall rule itself.
   from a list of field names) at most 2 a second, and `POST /api/c/cockpit_signals` (the values
   the open screen reads) at most 10 a second, else `429`. Held back there: CrimeStat and its
   alerts, places, jurisdiction changes and the last log event, log watches and the words around
-  them, everything of identity class. Served: armistice and monitored-space readings. Not
+  them, everything of identity class; of that only `nav.*` (where the player is) is served, while the
+  Navigation plugin's **Show my position on paired devices** is on. Served: armistice and monitored-space readings. Not
   offered: a pack's screens. Nothing here writes; keys press through the section below. Details:
   [the spec](plans/specs/telemetry-lan-view.md#screens-on-devices). The switch takes nothing away
   from what the other routes serve.

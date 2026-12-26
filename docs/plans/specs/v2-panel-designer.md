@@ -2,7 +2,7 @@
 title: "2.x panel designer: user-made panels, looks and overlays"
 tags: [docs, plans, specs]
 status: draft
-updated: 2026-12-24
+updated: 2026-12-25
 ---
 
 # 2.x panel designer: user-made panels, looks and overlays
@@ -120,6 +120,8 @@ by id) and exportable alone. Field names are this app's own.
 | `timer` | a countdown or count-up | time, duration | `label`, `done_text` |
 | `list` | newest lines of a feed | alerts, events, objectives | `rows` |
 | `guns` | the seat's guns by name with their state, equal ones as one ("2× …"), as many as fit and "+3 more" | fixed: `ship.gun1` to `ship.gun8`, `ship.guns.total` | `rows` (1-8); no signal, no text |
+| `nav_strip` | which way to turn to the destination, with distance, time and height | fixed: `nav.*` (nav.ts `STRIP_SIGNALS`); hidden until the player shows their position there, never on a stream | none |
+| `nav_radar` | the destination and up to six places around the pilot | fixed: `nav.*` (`RADAR_SIGNALS`); the same | none |
 | `button` | a stateful action button | `state` optional | `action`, `label`, `icon` |
 | `stack` | the first child whose rule holds | none | `cases[] { when, elements[] }`, `else` |
 | `frame` | a border or divider | none | `edge` |
