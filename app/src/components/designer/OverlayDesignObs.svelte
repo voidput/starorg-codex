@@ -26,7 +26,7 @@
     {#if view}
       <Dialog.Header>
         <Dialog.Title>{view.name} in OBS</Dialog.Title>
-        <Dialog.Description>The whole overlay as one Browser Source on this PC. Changes you save here show in OBS at once.</Dialog.Description>
+        <Dialog.Description>The whole overlay as one Browser Source on this PC. Changes you save here show in OBS within about two seconds.</Dialog.Description>
       </Dialog.Header>
       {#if status && !status.available}
         <p class="text-warning text-[12.5px]" role="status">The stream overlay is not part of this build, so nothing serves this design.</p>

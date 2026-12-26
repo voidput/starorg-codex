@@ -62,7 +62,7 @@ my-pack/
   looks/<name>.json
   panels/<name>.json
   mfds/<name>.json
-  overlays/<name>.json               (2.1, kind `overlay`; see overlay-designer)
+  overlays/<name>.json               (2.2, kind `overlay`; see overlay-designer)
 ```
 
 ```json
