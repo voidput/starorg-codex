@@ -161,6 +161,35 @@ mod tests {
         );
     }
 
+    /// The packages bring it along, and never insist on it.
+    #[test]
+    fn every_linux_package_offers_the_library() {
+        let read = |s: &str| serde_json::from_str::<serde_json::Value>(s).unwrap();
+        let conf = read(include_str!("../../tauri.conf.json"));
+        for (kind, names) in [
+            ("deb", &["libgtk-layer-shell0"][..]),
+            ("rpm", &["gtk-layer-shell", "libgtk-layer-shell0"]),
+        ] {
+            let pkg = &conf["bundle"]["linux"][kind];
+            let has = |key: &str, name| {
+                let list = pkg[key].as_array();
+                list.is_some_and(|l| l.iter().any(|x| x == name))
+            };
+            for name in names {
+                assert!(has("recommends", *name), "{kind}: {name}");
+                assert!(!has("depends", *name), "{kind}: {name}");
+            }
+        }
+        // Only the release build reads this file: other machines may not have the library.
+        let appimage = read(include_str!("../../tauri.appimage.conf.json"));
+        let files = &appimage["bundle"]["linux"]["appimage"]["files"];
+        assert!(files[format!("/usr/lib/{LIBRARY}")].is_string());
+        assert!(
+            include_str!("../../../../.github/workflows/release.yml")
+                .contains("--config src-tauri/tauri.appimage.conf.json")
+        );
+    }
+
     #[test]
     fn a_library_without_the_functions_is_too_old() {
         // libc is open in every process and has none of them.

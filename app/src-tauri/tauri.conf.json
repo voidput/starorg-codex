@@ -77,7 +77,8 @@
       "deb": {
         "recommends": [
           "gstreamer1.0-plugins-good",
-          "libayatana-appindicator3-1"
+          "libayatana-appindicator3-1",
+          "libgtk-layer-shell0"
         ],
         "files": {
           "/usr/share/applications/starorg-codex-app.desktop": "linux/starorg-codex-app.desktop"
@@ -88,7 +89,9 @@
           "gstreamer1-plugins-good",
           "gstreamer-plugins-good",
           "libayatana-appindicator-gtk3",
-          "libayatana-appindicator3-1"
+          "libayatana-appindicator3-1",
+          "gtk-layer-shell",
+          "libgtk-layer-shell0"
         ],
         "files": {
           "/usr/share/applications/starorg-codex-app.desktop": "linux/starorg-codex-app.desktop"
