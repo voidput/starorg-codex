@@ -13,6 +13,7 @@ import f_quantum from './panels/quantum.ts';
 import f_showcase from './panels/showcase.ts';
 import f_status from './panels/status.ts';
 import f_systems from './panels/systems.ts';
+import f_team from './panels/team.ts';
 import f_wheels from './panels/wheels.ts';
 
 export const PANEL_FILES: readonly PanelGroup[] = [
@@ -29,5 +30,6 @@ export const PANEL_FILES: readonly PanelGroup[] = [
   f_showcase,
   f_status,
   f_systems,
+  f_team,
   f_wheels,
 ];

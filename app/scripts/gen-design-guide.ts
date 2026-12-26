@@ -35,8 +35,8 @@ import { MIN_WORD_PX, SIZE_FACTOR } from '../src/lib/designer/fit.ts';
 import { MAX_LOGIC_RULES, WAIT_MS_DEFAULT, WAIT_MS_MAX } from '../src/lib/designer/pageLogic.ts';
 import {
   ALIGNS, BAR_DIRS, CLOCKS, CONTEXTS, DANGEROUS_ACTIONS, ELEMENT_KINDS, FORMATS, FRAME_EDGES, GAUGE_SWEEPS, ICONS, KEY_LOOKS, LEVEL_STYLES, MAX_BANNERS, MAX_BANNER_TEXT, MAX_CASES, MAX_CHART_LINES,
-  MAX_CHOICES, MAX_DEPTH, MAX_ELEMENTS, MAX_LABEL, MAX_LAMPS, MAX_LEVELS, MAX_MAP, MAX_MARKS, MAX_NAME, MAX_SHIP_MARKS, MAX_SLICES, MAX_STATES, MIN_SLICES, MAX_STEPS, MAX_TEXT, MAX_TONES, MAX_UNIT, PAGE_COLS, PAGE_GOES,
-  PAGE_MAX_ROWS, PANEL_FORMAT, PANEL_GRID, PANEL_VERSION, PROGRESS_STYLES, SIZED_KINDS, SIZES, TEXT_ROLES, TONES, accepts, buttonsOf, parsePanel, type ElementKind, type SignalUse,
+  MAX_CHOICES, MAX_DEPTH, MAX_ELEMENTS, MAX_LABEL, MAX_LAMPS, MAX_LEVELS, MAX_MAP, MAX_MARKS, MAX_NAME, MAX_SHIP_MARKS, MAX_SLICES, MAX_STATES, MIN_SLICES, MAX_STEPS, MAX_TEAM_ROWS, MAX_TEXT, MAX_TONES, MAX_UNIT, PAGE_COLS, PAGE_GOES,
+  PAGE_MAX_ROWS, PANEL_FORMAT, PANEL_GRID, PANEL_VERSION, PROGRESS_STYLES, SIZED_KINDS, SIZES, TEAM_SIZES, TEXT_ROLES, TONES, accepts, buttonsOf, parsePanel, type ElementKind, type SignalUse,
 } from '../src/lib/designer/panel.ts';
 import { RULE_MAX_DEPTH, RULE_MAX_LEAVES, RULE_MAX_TEXT } from '../src/lib/designer/rules.ts';
 import { INPUT_KINDS, SHAPES, SHAPE_RATIO, TOUCH_MIN_PX } from '../src/lib/designer/shapes.ts';
@@ -141,6 +141,10 @@ export const ELEMENTS: Record<ElementKind, { about: string; fields: Fields }> = 
   page: { about: 'Goes to another page of the design. Sends nothing to the game.', fields: { go: { ...req(oneOf(PAGE_GOES)), ex: 'named' }, page: text(MAX_NAME, 'The page\'s name, for `named`.'), label, icon } },
   sounds: { about: 'On, Critical only or Off for the alert sounds of the player\'s PC. Sends nothing to the game.', fields: { label } },
   map: { about: 'Opens the tracked contract\'s place on StarOrg Lab\'s map, in the browser of the player\'s PC. Never names the place; sends nothing to the game.', fields: { label } },
+  party: { about: 'The members of the player\'s room on a relay, the urgent first: ship, hull, shield, health, who is down. Binds no signal; empty unless the player has "See my team" on. Give such a panel no `title`: the part has its own header.', fields: { size: oneOf(TEAM_SIZES, 'Two lines a member, one line, or a chip.'), max: int(1, MAX_TEAM_ROWS, 'Members at most; as many as fit without it.'), hide_empty: bool('Draw nothing while there is nothing to show.'), label } },
+  fleet: { about: 'The room\'s ships, the worst hull first. As `party`; `strip` is the three worst.', fields: { size: oneOf(TEAM_SIZES), max: int(1, MAX_TEAM_ROWS), hide_empty: bool(), label } },
+  target: { about: 'The target someone in the room called. As `party`.', fields: { hide_empty: bool(), label } },
+  help: { about: 'Who in the room called for help and where, and the key that calls (held 0.6 s; it sends the name of the player\'s place to the room, nothing to the game).', fields: { max: int(1, MAX_TEAM_ROWS), hide_empty: bool(), label } },
   guns: { about: 'The seat\'s guns by name with their state.', fields: { rows: int(1, 8) } },
 };
 

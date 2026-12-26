@@ -60,7 +60,7 @@ export const MAX_REPORT = 200;
 /** Longest JSON text of one panel document (the file cap of cockpit 8.2). */
 export const PANEL_MAX_TEXT = 256 * 1024;
 
-export const ELEMENT_KINDS = ['readout', 'text', 'bar', 'gauge', 'tape', 'compass', 'lamp', 'lamps', 'shield', 'spark', 'timer', 'list', 'button', 'stack', 'frame', 'levels', 'dial', 'steps', 'progress', 'chart', 'banner', 'clock', 'ship', 'toggle', 'selector', 'stepper', 'page', 'guns', 'sounds', 'map', 'wheel'] as const;
+export const ELEMENT_KINDS = ['readout', 'text', 'bar', 'gauge', 'tape', 'compass', 'lamp', 'lamps', 'shield', 'spark', 'timer', 'list', 'button', 'stack', 'frame', 'levels', 'dial', 'steps', 'progress', 'chart', 'banner', 'clock', 'ship', 'toggle', 'selector', 'stepper', 'page', 'guns', 'sounds', 'map', 'wheel', 'party', 'fleet', 'target', 'help'] as const;
 export type ElementKind = (typeof ELEMENT_KINDS)[number];
 
 export const FORMATS = ['int', '1dp', 'percent', 'distance', 'speed', 'heading', 'duration', 'clock', 'credits_delta', 'text'] as const;
@@ -73,6 +73,13 @@ export const TEXT_ROLES = ['title', 'label', 'note'] as const;
 export type TextRole = (typeof TEXT_ROLES)[number];
 export const BAR_DIRS = ['right', 'up'] as const;
 export const GAUGE_SWEEPS = [180, 240, 270] as const;
+/** The kinds that show the player's team (team.ts). They bind no signal; a stream source draws them only with its Teammates switch on, a paired device never. */
+export const TEAM_KINDS: readonly ElementKind[] = ['party', 'fleet', 'target', 'help'];
+/** Three sizes of one design (`size` of `party` and `fleet`): two lines a member, one line, a chip. */
+export const TEAM_SIZES = ['full', 'compact', 'strip'] as const;
+export type TeamSize = (typeof TEAM_SIZES)[number];
+/** Members one part shows at most: what the relay client hands on. */
+export const MAX_TEAM_ROWS = 12;
 /** The kinds with a text size (`size`): those that draw words or figures. */
 export const SIZED_KINDS: readonly ElementKind[] = ['readout', 'text', 'bar', 'gauge', 'tape', 'compass', 'lamp', 'lamps', 'shield', 'timer', 'list', 'levels', 'dial', 'steps', 'progress', 'chart', 'banner', 'clock', 'ship', 'guns'];
 /** Text sizes: the look's own (`m`), or larger for the value a panel is about (fit.ts `SIZE_FACTOR`). */
@@ -446,6 +453,32 @@ export interface ShipEl extends Base {
   hull?: string;
   marks?: LampItem[];
 }
+interface TeamBase extends Omit<Base, 'size'> {
+  label?: string;
+  /** Draw nothing while there is no team, target or call. */
+  hide_empty?: boolean;
+}
+/** Party frames: everyone in the room, the urgent ones first. */
+export interface PartyEl extends TeamBase {
+  kind: 'party';
+  size?: TeamSize;
+  max?: number;
+}
+/** The room's ships, the worst hull first. */
+export interface FleetEl extends TeamBase {
+  kind: 'fleet';
+  size?: TeamSize;
+  max?: number;
+}
+/** The target someone in the room called. */
+export interface TargetEl extends TeamBase {
+  kind: 'target';
+}
+/** Who called for help, and the key that calls. The key sends a place name to the room, nothing to the game. */
+export interface HelpEl extends TeamBase {
+  kind: 'help';
+  max?: number;
+}
 /** An element kind this build does not know: its place only, drawn as "needs a newer version". */
 export interface PlaceholderEl {
   kind: 'placeholder';
@@ -459,7 +492,7 @@ export interface PlaceholderEl {
   raw?: Record<string, unknown>;
 }
 
-export type Element = ReadoutEl | TextEl | BarEl | GaugeEl | TapeEl | CompassEl | LampEl | LampsEl | ShieldEl | SparkEl | TimerEl | ListEl | GunsEl | ButtonEl | StackEl | FrameEl | LevelsEl | DialEl | StepsEl | ProgressEl | ChartEl | BannerEl | ClockEl | ShipEl | ToggleEl | SelectorEl | StepperEl | PageEl | SoundsEl | MapEl | WheelEl | PlaceholderEl;
+export type Element = ReadoutEl | TextEl | BarEl | GaugeEl | TapeEl | CompassEl | LampEl | LampsEl | ShieldEl | SparkEl | TimerEl | ListEl | GunsEl | ButtonEl | StackEl | FrameEl | LevelsEl | DialEl | StepsEl | ProgressEl | ChartEl | BannerEl | ClockEl | ShipEl | ToggleEl | SelectorEl | StepperEl | PageEl | SoundsEl | MapEl | WheelEl | PartyEl | FleetEl | TargetEl | HelpEl | PlaceholderEl;
 
 export interface PanelSize {
   default: [number, number];
@@ -1108,6 +1141,13 @@ function element(v: unknown, path: string, within: Rect, depth: number, ctx: Ctx
       return set({ kind, ...base } as SoundsEl, { label: label() });
     case 'map':
       return set({ kind, ...base } as MapEl, { label: label() });
+    case 'party':
+    case 'fleet':
+      return set({ kind, ...base } as PartyEl | FleetEl, { size: pick(o, 'size', TEAM_SIZES, path, ctx), max: bounded(o, 'max', 1, MAX_TEAM_ROWS, true, path, ctx), hide_empty: flag(o, 'hide_empty', path, ctx), label: label() });
+    case 'target':
+      return set({ kind, ...base } as TargetEl, { hide_empty: flag(o, 'hide_empty', path, ctx), label: label() });
+    case 'help':
+      return set({ kind, ...base } as HelpEl, { max: bounded(o, 'max', 1, MAX_TEAM_ROWS, true, path, ctx), hide_empty: flag(o, 'hide_empty', path, ctx), label: label() });
     case 'stack': {
       if (depth >= MAX_DEPTH) {
         issue(ctx, { path, code: 'too_deep' });
@@ -1450,10 +1490,10 @@ export function buttonsOf(panel: Panel, opts: { dangerous?: readonly string[] } 
   return out;
 }
 
-/** Drawn without its title and plate: page keys alone, or a message line that was given no title. */
+/** Drawn without its title and plate: page keys alone, or a message line or team parts (they have their own plates) given no title. */
 export function isBare(p: Pick<Panel, 'elements' | 'title'>): boolean {
   if (!p.elements.length) return false;
-  return p.elements.every((e) => e.kind === 'page') || (!p.title && p.elements.every((e) => e.kind === 'banner'));
+  return p.elements.every((e) => e.kind === 'page') || (!p.title && (p.elements.every((e) => e.kind === 'banner') || p.elements.every((e) => TEAM_KINDS.includes(e.kind as ElementKind))));
 }
 
 /** Every signal id the panel reads (bindings, button states, rules), once each, in order of first use. */
@@ -1523,6 +1563,10 @@ export function signalsOf(panel: Panel): string[] {
         break;
       case 'text':
       case 'frame':
+      case 'party':
+      case 'fleet':
+      case 'target':
+      case 'help':
       case 'placeholder':
         break;
       default:

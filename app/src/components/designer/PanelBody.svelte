@@ -22,7 +22,7 @@
   import type { Snippet } from 'svelte';
   import type { FollowPage } from '@/lib/followPage';
   import type { TelemetrySignals } from '@/lib/contract/telemetry';
-  import { accepts, elementsFor, type ControlEl, type DrawElement, type Panel, type SparkEl, SESSION_SIGNAL, signalsOf, isBare } from '@/lib/designer/panel';
+  import { accepts, elementsFor, type ControlEl, type DrawElement, type Panel, type SparkEl, type TextSize, SESSION_SIGNAL, signalsOf, isBare } from '@/lib/designer/panel';
   import { FACE_STACK, lookToCssVars, type Look } from '@/lib/designer/look';
   import { elementTurn, elementVars, rowVars, turnLook } from '@/lib/designer/palette';
   import { pressable as canPress, shapeOf, type InputKind } from '@/lib/designer/shapes';
@@ -30,6 +30,7 @@
   import type { ChartHistory } from '@/lib/designer/instruments';
   import { FACE_WIDTH, MIN_WORD_PX, SIZE_FACTOR, labelSize, namesTight, wordPx, textWidth } from '@/lib/designer/fit';
   import type { RuleValues } from '@/lib/designer/rules';
+  import { NO_TEAM, type HelpHost, type TeamFeed } from '@/lib/designer/team';
   import { SILENT_SHORT, readSignal, toneFor, whySilent, type Reading } from '@/lib/designer/values';
   import { cn } from '@/lib/utils';
   import ReadoutElement from './elements/ReadoutElement.svelte';
@@ -42,6 +43,9 @@
   import LampsElement from './elements/LampsElement.svelte';
   import ShieldElement from './elements/ShieldElement.svelte';
   import TimerElement from './elements/TimerElement.svelte';
+  import PartyElement from './elements/PartyElement.svelte';
+  import TargetElement from './elements/TargetElement.svelte';
+  import HelpElement from './elements/HelpElement.svelte';
   import GunsElement from './elements/GunsElement.svelte';
   import ListElement from './elements/ListElement.svelte';
   import FrameElement from './elements/FrameElement.svelte';
@@ -75,6 +79,9 @@
     button = undefined,
     spark = undefined,
     history = undefined,
+    team = NO_TEAM,
+    teamNow = undefined,
+    help = null,
     class: klass = '',
   }: {
     panel: Panel;
@@ -96,6 +103,11 @@
     spark?: Snippet<[SparkEl, boolean]>;
     /** The samples a chart draws; undefined: a chart keeps what it sees itself (the overlay). */
     history?: ChartHistory | null;
+    /** The player's team, for the team parts (lib/designer/team.ts), and the clock its times run by (`now` when not given). */
+    team?: TeamFeed;
+    teamNow?: number;
+    /** What the Need help key calls; null: no key. */
+    help?: HelpHost | null;
     class?: string;
   } = $props();
 
@@ -135,15 +147,17 @@
   const titlePlain = $derived(wide > 1 && w > 0 && textWidth(title.length, MIN_WORD_PX, true) * wide > titleW);
   const pressable = $derived(canPress(input));
 
+  /** Its text size; a team part's `size` is how much of a member it shows, not a text size. */
+  const sizeOf = (e: DrawElement): TextSize | undefined => ('size' in e && e.kind !== 'party' && e.kind !== 'fleet' ? e.size : undefined);
   /** An element's own type sizes: the look's, times its `size`. */
   const typeOf = (e: DrawElement) => {
-    const f = SIZE_FACTOR[('size' in e && e.size) || 'm'];
+    const f = SIZE_FACTOR[sizeOf(e) ?? 'm'];
     return { label: Math.round(labelPx * f.label * 10) / 10, value: Math.round(valuePx * f.value * 10) / 10 };
   };
   /** The element's place on the 24 by 24 grid, and its type sizes when it has its own. */
   const place = (e: DrawElement) => {
     const t = typeOf(e);
-    const own = 'size' in e && e.size && e.size !== 'm' ? `; --look-label-size: ${t.label}px; --look-value-size: ${t.value}px` : '';
+    const own = (sizeOf(e) ?? 'm') !== 'm' ? `; --look-label-size: ${t.label}px; --look-value-size: ${t.value}px` : '';
     return `grid-column: ${e.at[0] + 1} / span ${e.at[2]}; grid-row: ${e.at[1] + 1} / span ${e.at[3]}${own}${elementVars(look, elementTurn(look, turn, e))}`;
   };
 
@@ -222,7 +236,7 @@
       {#each items as { k, e } (k)}
         <!-- Its own reading: another signal of the panel does not redraw it. -->
         {@const b = boundOf(e)}
-        <div class="cp-el" data-kind={e.kind} data-size={'size' in e ? e.size : undefined} style={place(e)}>
+        <div class="cp-el" data-kind={e.kind} data-size={sizeOf(e)} style={place(e)}>
           {#if e.kind === 'readout'}
             <ReadoutElement el={e} r={b.r} def={b.def} tone={toneFor(b.r, e.tones, b.def)} wrong={b.wrong} {now} labelPx={typeOf(e).label} valuePx={typeOf(e).value} variant={vars['--look-readout-variant'] ?? 'plain'} rows={vars['--look-rows'] === 'on'} wide={cellWide} />
           {:else if e.kind === 'text'}
@@ -249,6 +263,12 @@
             <ListElement el={e} r={b.r} wrong={b.wrong} {now} />
           {:else if e.kind === 'guns'}
             <GunsElement el={e} {values} labelPx={typeOf(e).label} />
+          {:else if e.kind === 'party' || e.kind === 'fleet'}
+            <PartyElement el={e} feed={team} now={teamNow ?? now} labelPx={typeOf(e).label} wide={cellWide} />
+          {:else if e.kind === 'target'}
+            <TargetElement el={e} feed={team} now={teamNow ?? now} labelPx={typeOf(e).label} valuePx={typeOf(e).value} wide={cellWide} />
+          {:else if e.kind === 'help'}
+            <HelpElement el={e} feed={team} now={teamNow ?? now} host={help} pressable={pressable && !preview} {preview} labelPx={typeOf(e).label} />
           {:else if e.kind === 'button'}
             {#if button}{@render button(e, { values, rule, now, pressable: pressable && !preview, preview, px: labelPx * 1.05, wide: cellWide })}{:else}<LampFace label={e.label ?? 'Button'} icon={e.icon} r={e.state ? readSignal(values, e.state) : { t: 'na' }} def={e.state ? signalDef(e.state) : undefined} tone={null} />{/if}
           {:else if e.kind === 'toggle' || e.kind === 'selector' || e.kind === 'stepper' || e.kind === 'page' || e.kind === 'sounds' || e.kind === 'map' || e.kind === 'wheel'}

@@ -81,10 +81,14 @@ const EVERY_KIND = [
   { kind: 'sounds', at: [8, 16, 8, 4], label: 'Alert sounds' },
   { kind: 'map', at: [16, 16, 8, 4], label: 'Go there' },
   { kind: 'wheel', at: [16, 20, 8, 4], label: 'Ship', items: [{ label: 'Lights', action: 'v_lights', when: { signal: 'control.lights', is: 'ON' }, icon: 'flashlight' }, { label: 'Wave', action: 'emote_wave' }] },
+  { kind: 'party', at: [0, 20, 4, 4], size: 'strip', max: 5, hide_empty: true, label: 'Wing' },
+  { kind: 'fleet', at: [4, 20, 4, 4], size: 'compact', max: 12 },
+  { kind: 'target', at: [8, 20, 4, 4], label: 'Called' },
+  { kind: 'help', at: [12, 20, 4, 4], max: 3, hide_empty: true },
 ];
 
-test('all 31 element kinds parse with all their own fields kept and nothing to report', () => {
-  assert.equal(ELEMENT_KINDS.length, 31);
+test('all 35 element kinds parse with all their own fields kept and nothing to report', () => {
+  assert.equal(ELEMENT_KINDS.length, 35);
   const r = ok(parsePanel(doc(EVERY_KIND)));
   assert.deepEqual(r.issues, []);
   assert.deepEqual(r.panel.elements, EVERY_KIND);
