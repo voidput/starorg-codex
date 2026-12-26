@@ -33,6 +33,7 @@ updated: 2026-12-23
 - [Release notes 2.0.0 (draft)](release-notes-2.0.0.md)
 - [CI and security checks](ci.md)
 - [Windows real-install test checklist](windows-test-checklist.md)
+- [Windows overlay test checklist (2.2, draft)](windows-overlay-test-checklist.md)
 - [Microsoft Store listing draft](store-listing.md)
 
 ## Plans and decisions
