@@ -406,7 +406,9 @@ pub(crate) mod tests {
     #[test]
     fn ts_mirror_lists_every_variant_and_command() {
         use super::super::tests::{app_src, names, ts_union};
-        let ts = std::fs::read_to_string(app_src().join("designDrafts.ts")).unwrap();
+        let ts = std::fs::read_to_string(app_src().join("designDrafts.ts"))
+            .unwrap()
+            .replace("\r\n", "\n");
         assert_eq!(ts_union(&ts, "DesignDraftKind"), names(&Kind::ALL));
         assert_eq!(
             ts_union(&ts, "DesignDraftState"),
