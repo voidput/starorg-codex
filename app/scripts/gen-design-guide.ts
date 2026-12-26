@@ -140,6 +140,7 @@ export const ELEMENTS: Record<ElementKind, { about: string; fields: Fields }> = 
   wheel: { about: 'Two to twelve round keys on a ring, the first at the top, clockwise; each slice one action, lit while its rule holds (none for an emote). `label` is written in the hub.', fields: { items: req(list(MAX_SLICES, { label: req(label), action: req(action), when: rule('It is in force.'), icon }, undefined, MIN_SLICES)), label, enabled } },
   page: { about: 'Goes to another page of the design. Sends nothing to the game.', fields: { go: { ...req(oneOf(PAGE_GOES)), ex: 'named' }, page: text(MAX_NAME, 'The page\'s name, for `named`.'), label, icon } },
   sounds: { about: 'On, Critical only or Off for the alert sounds of the player\'s PC. Sends nothing to the game.', fields: { label } },
+  map: { about: 'Opens the tracked contract\'s place on StarOrg Lab\'s map, in the browser of the player\'s PC. Never names the place; sends nothing to the game.', fields: { label } },
   guns: { about: 'The seat\'s guns by name with their state.', fields: { rows: int(1, 8) } },
 };
 

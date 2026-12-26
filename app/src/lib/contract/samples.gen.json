@@ -58596,7 +58596,7 @@
         "giver": "Salvage",
         "key": "613513e3d228",
         "mission_type": "Salvage",
-        "objective": "Reach the wreck",
+        "objective": "Reach the wreck near Mock Harbor",
         "objectives_done": 0,
         "objectives_total": 1,
         "shared": false,
@@ -59008,8 +59008,18 @@
         "expires_ms": 1795125256789,
         "giver": "Salvage",
         "key": "613513e3d228",
+        "map": {
+          "places": [
+            {
+              "name": "Mock Harbor",
+              "record": "Mock1_Harbor",
+              "system": "Stanton"
+            }
+          ],
+          "system": null
+        },
         "mission_type": "Salvage",
-        "objective": "Reach the wreck",
+        "objective": "Reach the wreck near Mock Harbor",
         "objectives_done": 0,
         "objectives_total": 2,
         "rewards": {
@@ -59345,7 +59355,7 @@
       "ends_at_ms": 1795125256789,
       "has_details": true,
       "matched": "title",
-      "objective": "Reach the wreck",
+      "objective": "Reach the wreck near Mock Harbor",
       "objectives_completed": 0,
       "objectives_total": 2,
       "present": true,

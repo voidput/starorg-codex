@@ -60,7 +60,7 @@ export const MAX_REPORT = 200;
 /** Longest JSON text of one panel document (the file cap of cockpit 8.2). */
 export const PANEL_MAX_TEXT = 256 * 1024;
 
-export const ELEMENT_KINDS = ['readout', 'text', 'bar', 'gauge', 'tape', 'compass', 'lamp', 'lamps', 'shield', 'spark', 'timer', 'list', 'button', 'stack', 'frame', 'levels', 'dial', 'steps', 'progress', 'chart', 'banner', 'clock', 'ship', 'toggle', 'selector', 'stepper', 'page', 'guns', 'sounds', 'wheel'] as const;
+export const ELEMENT_KINDS = ['readout', 'text', 'bar', 'gauge', 'tape', 'compass', 'lamp', 'lamps', 'shield', 'spark', 'timer', 'list', 'button', 'stack', 'frame', 'levels', 'dial', 'steps', 'progress', 'chart', 'banner', 'clock', 'ship', 'toggle', 'selector', 'stepper', 'page', 'guns', 'sounds', 'map', 'wheel'] as const;
 export type ElementKind = (typeof ELEMENT_KINDS)[number];
 
 export const FORMATS = ['int', '1dp', 'percent', 'distance', 'speed', 'heading', 'duration', 'clock', 'credits_delta', 'text'] as const;
@@ -320,6 +320,11 @@ export interface SoundsEl extends Base {
   kind: 'sounds';
   label?: string;
 }
+/** The tracked contract's place on StarOrg Lab's map, without its name (contractMap.ts). It sends nothing to the game. */
+export interface MapEl extends Base {
+  kind: 'map';
+  label?: string;
+}
 /**
  * A radial wheel: 2 to 12 keys round a hub, the first at the top, clockwise (wheel.ts). Each slice
  * is one action, pressed like a selector's choice; `when` lights the slice in force (a state),
@@ -332,7 +337,7 @@ export interface WheelEl extends Base {
   enabled?: Enabled;
 }
 /** The elements a player presses. */
-export type ControlEl = ButtonEl | ToggleEl | SelectorEl | StepperEl | PageEl | SoundsEl | WheelEl;
+export type ControlEl = ButtonEl | ToggleEl | SelectorEl | StepperEl | PageEl | SoundsEl | MapEl | WheelEl;
 export interface StackCase {
   when: Rule;
   elements: Element[];
@@ -454,7 +459,7 @@ export interface PlaceholderEl {
   raw?: Record<string, unknown>;
 }
 
-export type Element = ReadoutEl | TextEl | BarEl | GaugeEl | TapeEl | CompassEl | LampEl | LampsEl | ShieldEl | SparkEl | TimerEl | ListEl | GunsEl | ButtonEl | StackEl | FrameEl | LevelsEl | DialEl | StepsEl | ProgressEl | ChartEl | BannerEl | ClockEl | ShipEl | ToggleEl | SelectorEl | StepperEl | PageEl | SoundsEl | WheelEl | PlaceholderEl;
+export type Element = ReadoutEl | TextEl | BarEl | GaugeEl | TapeEl | CompassEl | LampEl | LampsEl | ShieldEl | SparkEl | TimerEl | ListEl | GunsEl | ButtonEl | StackEl | FrameEl | LevelsEl | DialEl | StepsEl | ProgressEl | ChartEl | BannerEl | ClockEl | ShipEl | ToggleEl | SelectorEl | StepperEl | PageEl | SoundsEl | MapEl | WheelEl | PlaceholderEl;
 
 export interface PanelSize {
   default: [number, number];
@@ -1101,6 +1106,8 @@ function element(v: unknown, path: string, within: Rect, depth: number, ctx: Ctx
     }
     case 'sounds':
       return set({ kind, ...base } as SoundsEl, { label: label() });
+    case 'map':
+      return set({ kind, ...base } as MapEl, { label: label() });
     case 'stack': {
       if (depth >= MAX_DEPTH) {
         issue(ctx, { path, code: 'too_deep' });
@@ -1478,6 +1485,7 @@ export function signalsOf(panel: Panel): string[] {
         break;
       case 'page':
       case 'sounds':
+      case 'map':
         break;
       case 'lamps':
         e.items.forEach((i) => add(i.signal));

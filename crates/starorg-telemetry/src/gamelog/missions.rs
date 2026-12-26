@@ -46,7 +46,8 @@
 //!   UNVERIFIED) are kept [`NET_FRESH_MS`] and served with the view and the health.
 //! - **Read time additions** (step M6, applied by the host to a [`MissionsView`]): the
 //!   tracked contract of the latest live frame ([`tracked`]) and details and blueprint
-//!   rewards from game data ([`details`]).
+//!   rewards from game data ([`details`]), then the place a contract's words name
+//!   ([`places`]).
 //!
 //! Tests use synthetic lines with fake ids and handles only.
 
@@ -565,6 +566,10 @@ pub struct ActiveMission {
     /// none or game data is not read.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub rewards: Option<details::ContractRewards>,
+    /// The star map place its words name, else its one system ([`places`]); `None` when
+    /// neither is sure. Read time only: never kept, written, or sent to a paired device.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub map: Option<places::ContractMap>,
 }
 
 /// A finished contract (also a row of the run history file, [`store`]): no mission id,
@@ -960,6 +965,7 @@ impl MissionsState {
                     tracked: Some(false),
                     details: None,
                     rewards: None,
+                    map: None,
                 }
             })
             .collect();
@@ -1478,6 +1484,7 @@ pub mod cooldowns;
 pub mod details;
 pub mod farm;
 pub mod health;
+pub mod places;
 pub mod store;
 pub mod summary;
 pub mod tracked;

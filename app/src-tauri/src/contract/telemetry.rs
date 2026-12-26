@@ -1387,7 +1387,8 @@ pub trait TelemetryBackend {
     /// dropped on read. Its `wallet` holds the session's wallet changes and payouts from live
     /// frames (step M7), never the balance. Laid over on each call, nothing kept (step M6): the tracked contract
     /// of the latest live frame, then details and blueprint rewards from the streamed
-    /// channel's game data and owned blueprints ([`Self::telemetry_mission_join`]).
+    /// channel's game data and owned blueprints ([`Self::telemetry_mission_join`]), then the
+    /// star map place each contract's words name.
     fn telemetry_missions(&self) -> CmdResult<Option<MissionsView>> {
         use starorg_telemetry::gamelog::missions::tracked;
         let host = self.telemetry_host();
@@ -1400,6 +1401,9 @@ pub trait TelemetryBackend {
             && let Some(j) = self.telemetry_mission_join()
         {
             j.index.annotate(&mut v, j.owned.as_ref());
+        }
+        if let Some(p) = host.mission_places() {
+            p.annotate(&mut v);
         }
         Ok(Some(v))
     }

@@ -672,7 +672,8 @@ the same).
 countermeasures* or *Fire targets*, with that ship as the target. LIVE and PTU only, the versions
 the Lab has; while its PTU data is older than LIVE, some Lab pages show LIVE instead. No button shows when several game records share the ship's name. If the Lab does
 not have a ship yet, its page says *Ship not found* and names the ship it shows instead. On **Mining**, *Open in Lab
-map* shows where an ore is found.
+map* shows where an ore is found. An open contract's place opens there too
+([Missions](#the-missions-panel)).
 
 ## Shops
 
@@ -1624,6 +1625,14 @@ The open contracts also carry two things worked out on each look, never saved:
   the mission text; a faction's affinity, `+50 Company affinity`, after its standing), once-only, systems, and the blueprints it can award with
   how many of them your character owns (as Apply counts them for `[Owned]`). Game data has no
   contract time limits yet, so only the tracked contract has an end time.
+- **Place.** When the current step, else the title, names a place of the star map, the row shows
+  its name with an **Open on map** button: it opens that place on the
+  [StarOrg Lab](https://lab.starorg.tools) map in your browser. Up to three places, in the order of
+  the text. Without a place, a contract that game data has in one star system only gets **Open
+  Stanton map** (or its own system). The app never guesses: a name several places share, a name that
+  is also an everyday word, and a site the game makes up for the contract get no button. LIVE and PTU
+  only, the versions the Lab has. It needs the star map from **Read game data**: read it once more
+  after updating to 2.1. A paired phone or tablet does not get the places.
 
 **Earnings.** While live telemetry streams with Missions on, the app also follows how your
 wallet changes during the current server connection: how much came in, how much went out, and
@@ -1643,7 +1652,8 @@ With Read Game.log events and Missions on, the Live telemetry page has a **Missi
 
 - **Server:** one line with the health badge (below) and its first reason, and a **Session
   and server** button that opens the Session tab.
-- **Open contracts:** title, type, giver, since when, objectives, the tracked mark, and the
+- **Open contracts:** title, type, giver, since when, objectives, the tracked mark, its place with
+  **Open on map**, and the
   details (cooldown, how long until the board offers it again, the star systems, how many
   item rewards) and blueprint rewards from game data. Game data has no time limits, so only the
   tracked contract shows an end time.

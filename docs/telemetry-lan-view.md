@@ -117,7 +117,7 @@ app adds no firewall rule itself.
 - `POST /api/c/<name>` for `REMOTE_SERVED` only: `telemetry_status`, `telemetry_missions`,
   `telemetry_mission_cooldowns`, `telemetry_sessions`, `telemetry_usage`, `telemetry_history`,
   `telemetry_control_states`; built by allowlist or scrubbed (every `path` and `giver` emptied,
-  error texts replaced). `POST /api/me`: its name and whether its actions are ready.
+  error texts replaced; an open contract's `map`, its place, taken out). `POST /api/me`: its name and whether its actions are ready.
 - **Screens**, only while the device's own **Screens on this device** switch is on (asked at
   pairing, ticked; off for a device paired before 2.0; read at every request, `403 screens_off`):
   `POST /api/c/cockpit_screens` (the user's own screens by name, then the one it opens, rebuilt

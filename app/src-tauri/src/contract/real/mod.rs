@@ -3115,7 +3115,19 @@ impl Backend for RealBackend {
                 );
             }
             sources = self.log_step_sources(&f, &ch.name, "Mining data", sources);
-            // The cockpit's quantum floors come from game-bodies, read just now.
+            // The star map, for the places open contracts name. A failure is only a warning:
+            // contracts then link to no place.
+            if let Err(e) = self.warm_starmap(&f, &ch.name) {
+                self.log(
+                    LogLevel::Warn,
+                    Some(JobKind::Extract),
+                    Some(&ch.name),
+                    &format!("{}: star map: {e}", ch.name),
+                );
+            }
+            sources = self.log_step_sources(&f, &ch.name, "Star map", sources);
+            // The cockpit's quantum floors come from game-bodies, the contracts' places from
+            // game-starmap, both read just now.
             self.telemetry_game_data_refresh();
             // NPC gear: what each NPC type can spawn wearing (game-npc-loadouts), for the Loot
             // screen's worn-gear rows. A failure is only a warning: the screen then says the

@@ -24,6 +24,7 @@ the server health only.
 | Mission history | contracts that ended, from `Game.log` and the older logs in `logbackups` | `<data>/telemetry/missions/runs.json`, 2000 rows and 1 MiB at most |
 | Cooldowns | the history, the channel's game data, `[mission_cooldowns]` in `config.toml` | nothing: worked out on each look |
 | Tracked contract, details, blueprint rewards | the latest live frame, the channel's game data, owned blueprints | nothing |
+| Place of an open contract | its step or title, the channel's star map (`game-starmap`), strings and contracts | nothing |
 | Earnings (wallet changes, payouts) | the live frames' wallet balance | memory, this server connection only |
 | Server health | inventory requests, dropped connections and the hub link, from `Game.log` | memory |
 | Mission stats | the shard history and the mission history files | nothing: worked out in the window |
@@ -43,6 +44,30 @@ reader prunes stale ones at every poll. When Game.log has not been written for 5
 `/api/missions` treat the game as closed (a crash logs no leave line): open contracts go, the
 place is the menu, the health reads `unknown`. A `runs.json` that cannot be read is not
 written over while the app runs, and Clear then fails and says so.
+
+## The place of a contract
+
+`missions/places.rs`, pure ([spec](plans/specs/mission-places.md)). `PlaceIndex::build` takes the
+build's `game-starmap` document, stock strings and contracts; `annotate` puts `map` on each open
+contract: up to three `places` (`name`, `record`, `system`) from the step, else the title, or `system`
+when neither names one and game data gives the contract exactly one. The rules, each against a false match seen in real contract texts:
+
+- whole words, letter case ignored, the longest name at a spot wins and uses up its words;
+- only a name with exactly one star map entry, within the contract's systems when they are known;
+  entries without a system (generic: "Salvage") never link and make a name they share ambiguous;
+- a name the stock strings also write in small letters ("elsewhere"), one shorter than 4 letters,
+  or one word shorter than 6 is skipped;
+- a planet or moon that is a company too, an ordinary word or short counts only right after "on",
+  "above", "near", "around", "orbiting" or "over" with nothing after it;
+- the title of a contract that names a person (`~mission(TargetName)`) is not read;
+- a name at the very end of a text cut at 120 characters is not trusted.
+
+The index is built from cached data when a stream or replay starts and after **Read game data**, which
+also reads `game-starmap`. `telemetry_missions` adds the places on each call. Not in `runs.json`, the
+bridge, the relay or a stream overlay, and `lan/project.rs` takes `map` out for a paired device.
+
+A press names the place (`LabTarget::Place` or `System`) and Rust builds the address from plain ids
+(`starorg_core::lab::place`): channel, system and place, nothing else.
 
 ## Server health
 
@@ -78,7 +103,7 @@ times. `MissionsView.backfill_pending` counts the files left; the panel shows it
 On the Live telemetry page (section `missions` of `sectionPlan`, on the Missions and Session tabs):
 
 - **Missions** (`components/telemetry/MissionsPanel.svelte`): a one-line health badge with
-  its first reason and a button to the Session tab, open contracts (tracked mark, details with
+  its first reason and a button to the Session tab, open contracts (tracked mark, place with **Open on map**, details with
   respawn time, systems and item reward count, rewards), cooldowns
   (the latest time firm, the earliest marked as an estimate, never "available" before the
   latest; a timer with no latest, such as a `config.toml` entry with `cooldown_min` only,

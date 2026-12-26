@@ -78,6 +78,7 @@ updated: 2026-12-23
 - [2.x devices and bindings (P3)](plans/specs/v2-devices-and-bindings.md)
 - [2.x Virpil LEDs: the first device plugin (P3)](plans/specs/v2-virpil-leds.md)
 - [2.1 / 2.2: hangar timers, sounds, StarOrg Tools and Lab links](plans/specs/v21-timers-sounds-links.md)
+- [2.1 missions show their place and open the Lab map](plans/specs/mission-places.md)
 - [2.x plugin repo structure: built-ins, third-party repos and the plugin index](plans/specs/v2-plugin-repo-structure.md)
 - [2.1 overlay designer: whole stream overlays, built like cockpits](plans/specs/overlay-designer.md)
 - [2.1 cockpit designs over MCP: let Claude draft and edit them](plans/specs/mcp-cockpit-designs.md)

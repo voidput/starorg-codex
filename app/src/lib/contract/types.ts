@@ -2490,7 +2490,10 @@ export type LabTarget =
   /** `record`: `FleetHull.record`. */
   | { kind: 'ship'; page: LabShipPage; record: string }
   /** `ore`: one of `MineralDetail.ores`. */
-  | { kind: 'ore'; ore: string };
+  | { kind: 'ore'; ore: string }
+  /** A place on the star map: `ContractPlace.system` and `.record`. */
+  | { kind: 'place'; system: string; record: string }
+  | { kind: 'system'; system: string };
 
 // Developer mode (addendum 7): dev.ts ---------------------------------------------------
 export type * from './dev';
