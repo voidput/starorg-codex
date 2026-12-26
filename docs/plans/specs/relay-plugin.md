@@ -322,6 +322,10 @@ Local work only until the owner creates the repositories.
 
 ## 10. Open (recommended answer first)
 
+**Owner's answers (2026-12-25):** 1, accepted. 2, build and sign on the public side with the
+owner's approval. 3, **no**: 2.1 gets no stop list, so 2.0.x and 2.1 can be stopped only by an app
+update. The rest stands as recommended until the owner says otherwise.
+
 1. **What stays in the app** (section 1): accept that the network client, the filter, the consent,
    the join link and four relay-shaped paths stay compiled in. The sandbox gives no other way; the
    companion program that would was not chosen.

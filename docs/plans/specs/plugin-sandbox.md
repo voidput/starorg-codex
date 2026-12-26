@@ -716,6 +716,11 @@ hosts, author keys pinned at first install, the settings form renderer, PR14.
 
 ## 21. Open (recommended answer first)
 
+**Owner's answers (2026-12-25):** 1, the split is accepted as described here. 2, yes: the sandbox
+is on in the Store build, with the constant to turn it off. 7, in the public repository's release
+environment, with the owner's approval. The rest stands as recommended until the owner says
+otherwise.
+
 1. **What "leaves the app" means.** Decision 4 is met for the relay protocol, the token logic and
    the room picture. The generic network client, the filter, the consent, the join link and four
    relay-shaped paths stay compiled in, because a sandboxed plugin has no I/O of its own (section
