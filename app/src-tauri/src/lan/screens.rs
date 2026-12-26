@@ -41,9 +41,10 @@ pub const SIGNALS_ROUTE: &str = "/api/c/cockpit_signals";
 /// fit [`super::BODY_MAX`] (a test checks both).
 pub const MAX_IDS: usize = 320;
 /// Requests one device may send in [`RATE_WINDOW`]: values (the page asks 5 times a second) and
-/// screens (each one reads the layouts file).
-pub const SIGNALS_PER_SECOND: usize = 10;
-pub const SCREENS_PER_SECOND: usize = 2;
+/// screens (each one reads the layouts file). Counted per device, so with room for each window it
+/// may have open.
+pub const SIGNALS_PER_SECOND: usize = 10 * super::STREAMS_PER_DEVICE;
+pub const SCREENS_PER_SECOND: usize = 2 * super::STREAMS_PER_DEVICE;
 pub const RATE_WINDOW: Duration = Duration::from_secs(1);
 
 /// The answered requests of the last [`RATE_WINDOW`] per device and route. Memory only.

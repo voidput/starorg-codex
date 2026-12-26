@@ -63,6 +63,7 @@
   import { forgetPaired, loadPaired, savePaired, forgetPending, loadSecret, saveSecret, secretFromHash, type Paired } from '@/lib/remote/protocol';
   import { createRemoteTransport, unpairedTransport, type RemoteTransport } from '@/lib/remote/transport';
   import { ScreenChoice, isScreenId, type PcScreen, type RemoteScreensApi } from '@/lib/remote/screens';
+  import { windowStore } from '@/lib/remote/windowStore';
   import { lanNoteOf, remoteHero, takeBanners, type AlertBanner } from '@/lib/remote/view';
   import LinkDiagram from '@/components/telemetry/LinkDiagram.svelte';
   import { LINK_DIAGRAM } from '@/lib/linkDiagram';
@@ -113,6 +114,8 @@
       return null;
     }
   })();
+  /** This window's own first: two windows of one device each keep their screen and page. */
+  const own = windowStore(tab, storage);
   const firstSecret = secretFromHash(window.location.hash);
   if (firstSecret) saveSecret(tab, firstSecret, Date.now());
   let secret = $state(firstSecret ?? loadSecret(tab, Date.now()));
@@ -240,8 +243,8 @@
   let screensApi = $state.raw<RemoteScreensApi | null>(null);
   /** The PC shows screens on this device; null: not answered yet. */
   let screensOn = $state<boolean | null>(null);
-  /** Kept on this device, so a reload opens the open screen again. */
-  const choice = new ScreenChoice(mock ? null : storage);
+  /** Kept for this window, so a reload opens the open screen again. */
+  const choice = new ScreenChoice(mock ? null : own);
   if (mock && isScreenId(params.get('screen'))) choice.pick(params.get('screen'));
   let screen = $state<string | null>(choice.open);
   let lastScreen = $state<string | null>(choice.last);
@@ -328,7 +331,7 @@
 
   function readPage(): DisplayPage {
     try {
-      return parsePage(storage?.getItem(DISPLAY_PAGE_KEY), DISPLAY_PAGES);
+      return parsePage(own.getItem(DISPLAY_PAGE_KEY), DISPLAY_PAGES);
     } catch {
       return 'cockpit';
     }
@@ -346,7 +349,7 @@
     extra = null;
     page = p;
     try {
-      storage?.setItem(DISPLAY_PAGE_KEY, p);
+      own.setItem(DISPLAY_PAGE_KEY, p);
     } catch {
       /* remembered while open only */
     }

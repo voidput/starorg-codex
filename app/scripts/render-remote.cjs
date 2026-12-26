@@ -504,6 +504,27 @@ const subContrast = (arg) => {
     await c2.close();
   }
 
+  // Two windows of one device (a PC with two monitors): each keeps its own page over a refresh.
+  if (wanted('two-windows')) {
+    const ctx = await browser.newContext({ viewport: { width: 1920, height: 945 }, colorScheme: 'dark' });
+    const [left, right] = [await ctx.newPage(), await ctx.newPage()];
+    const at = (page) => page.evaluate(() => document.querySelector('[role="tab"][aria-selected="true"]')?.id ?? '');
+    const load = async (page) => {
+      await page.goto(`${BASE}remote.html?backend=mock&state=ready&telemetry=missions`);
+      await page.locator('.remote-root [role="tab"]').first().waitFor();
+      await page.waitForTimeout(800);
+    };
+    for (const [page, tab] of [[left, 'missions'], [right, 'session']]) {
+      await load(page);
+      await page.locator(`#td-tab-${tab}`).click();
+    }
+    for (const [page, tab] of [[left, 'missions'], [right, 'session']]) {
+      await load(page);
+      if ((await at(page)) !== `td-tab-${tab}`) fail('two-windows', `a refresh opened ${await at(page)}, not ${tab}`);
+    }
+    await ctx.close();
+  }
+
   // The quick bar on a device (docs/plans/specs/telemetry-interactive-cockpit.md, stage 1): pinned
   // under the pages, one scrolling row; a press goes pending at once, and a verified group whose
   // state does not move rolls back with "No change" (the demo PC answers every press OK).

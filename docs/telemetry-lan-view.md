@@ -121,8 +121,9 @@ app adds no firewall rule itself.
 - **Screens**, only while the device's own **Screens on this device** switch is on (asked at
   pairing, ticked; off for a device paired before 2.0; read at every request, `403 screens_off`):
   `POST /api/c/cockpit_screens` (the user's own screens by name, then the one it opens, rebuilt
-  from a list of field names) at most 2 a second, and `POST /api/c/cockpit_signals` (the values
-  the open screen reads) at most 10 a second, else `429`. Held back there: CrimeStat and its
+  from a list of field names) at most 4 a second, and `POST /api/c/cockpit_signals` (the values
+  the open screen reads) at most 20 a second, else `429` (room for the two event streams, so two
+  windows, a device may have). Held back there: CrimeStat and its
   alerts, places, jurisdiction changes and the last log event, log watches and the words around
   them, everything of identity class. Served: armistice and monitored-space readings. Not
   offered: a pack's screens. Nothing here writes; keys press through the section below. Details:
@@ -135,7 +136,9 @@ app adds no firewall rule itself.
   an empty `me` event on its stream and asks at once; else at its next turn (4 s) or when it comes
   back. The page follows a number it has not seen once (`ScreenChoice`, `lib/remote/screens.ts`):
   after that Back or another pick there stands until the PC sets one again. It keeps the open
-  screen, the last one and the number followed in its storage, so a refresh changes nothing.
+  screen, the last one and the number followed in the window's own storage, then the device's
+  (`lib/remote/windowStore.ts`), so a refresh changes nothing and two windows of one device each
+  keep their screen; both follow the PC's choice.
   Refused: a screen no device can open (gone, or a pack's) and a device whose screens are off. A
   screen deleted later is `404 no_screen`: the page goes to its list and says so. In
   `lan-devices.json` a missing field reads as "the device chooses" and so does a value that is no

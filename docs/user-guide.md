@@ -2486,6 +2486,11 @@ paired before this version. While it is on, the device's page has a **Screens** 
   contract's text and everything about who you are show no value on a device's screens.
   Armistice and monitored-space readings do show.
 - A device cannot change, save or delete a screen.
+- **A PC with two monitors**: open the page in two browser windows, one per monitor, and pick a
+  screen in each. Each window keeps its own screen and page through a refresh. After the browser
+  was closed, a new window starts with the last pick. A screen set from the PC opens in both. Two
+  windows per device are served; for more, or to set each one from the PC, pair a second browser
+  as a device of its own.
 
 **Pick the screen from the PC.** Each device has a cockpit screen of its own, never this PC's or
 another device's. In the device list, under **Screens on this device**, **Cockpit screen** says
