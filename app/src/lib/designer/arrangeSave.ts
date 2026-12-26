@@ -74,3 +74,41 @@ export async function saveArrangement(store: ArrangeStore, m: ArrangeSaveRequest
   }
   return { outcome: { ok: true, slot: to }, name, copied };
 }
+
+/** What the main window knows of the arranging it started: one session, its saves, and what was kept. */
+export class ArrangeTrack {
+  #started: ArrangeStarted | null = null;
+  /** The design a kept arrangement was made from: a change since then is a conflict, not lost. */
+  #kept: { slot: string; base: OverlayDesign } | null = null;
+  #saving: Promise<boolean> | null = null;
+
+  begin(session: number, slot: string, d: OverlayDesign, resume: boolean): void {
+    this.#started = { session, slot, base: resume && this.#kept?.slot === slot ? this.#kept.base : d };
+  }
+
+  async save(store: ArrangeStore, m: ArrangeSaveRequest): Promise<ArrangeSaved> {
+    const started = this.#started;
+    const work = saveArrangement(store, m, started);
+    const saving = work.then((r) => r.outcome.ok, () => false);
+    this.#saving = saving;
+    try {
+      const r = await work;
+      // The host gave up waiting and it is still arranged: its next save is no conflict with this one.
+      const now = store.data.overlayDesigns[m.slot as OverlaySlot];
+      if (r.outcome.ok && !m.copy && started && now) started.base = now;
+      return r;
+    } finally {
+      if (this.#saving === saving) this.#saving = null;
+    }
+  }
+
+  /** The host ended it. False: a save that was under way went through, so nothing is left to offer. */
+  async ended(slot: string, draft: boolean): Promise<boolean> {
+    const kept = draft && this.#started?.slot === slot ? { slot, base: this.#started.base } : null;
+    this.#kept = kept;
+    this.#started = null;
+    if (!(await this.#saving)) return true;
+    if (this.#kept === kept) this.#kept = null;
+    return false;
+  }
+}

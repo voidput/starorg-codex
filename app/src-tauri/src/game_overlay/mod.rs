@@ -511,6 +511,28 @@ mod linux {
             })
         }
 
+        /// KWin leaves no window active when a layer surface goes with its monitor while it has the
+        /// focus, and gives the focus back when one is hidden. So this one, click-through as ever,
+        /// takes it once and is hidden again. Other windows need none of it.
+        pub fn focus_back(&self) -> Result<(), OverlayError> {
+            if self.route != Route::LayerShell {
+                return Ok(());
+            }
+            let took = self.keys(true).and_then(|()| self.show()).and_then(|()| {
+                for _ in 0..20 {
+                    if self.on_gtk(|w| Ok(w.is_active()))? {
+                        break;
+                    }
+                    std::thread::sleep(Duration::from_millis(50));
+                }
+                Ok(())
+            });
+            // Both, whatever came before.
+            let shut = self.keys(false);
+            let hidden = self.hide();
+            took.and(shut).and(hidden)
+        }
+
         /// What the [`Guard`] does: everything off and the window hidden, on the event loop, without
         /// the host. A window that is gone from the screen takes nothing, whatever the compositor
         /// still owes it.

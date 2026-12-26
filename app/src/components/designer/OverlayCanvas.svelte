@@ -174,6 +174,9 @@
         onfocus={() => selected !== p.id && onselect(p.id)}
       >
         <span class="oc-tag" data-in={(p.y * width * d.h) / d.w < 20 || undefined}>{names(p)}</span>
+        {#if bare && selected === p.id}
+          <span class="oc-size" data-up={p.y + p.h > 1 - 40 / ((width * d.h) / d.w) || undefined} aria-hidden="true"><b>X</b> {Math.round(p.x * d.w)} <b>Y</b> {Math.round(p.y * d.h)} <b>W</b> {Math.round(p.w * d.w)} <b>H</b> {Math.round(p.h * d.h)}</span>
+        {/if}
         {#if selected === p.id}
           {#each HANDLES as h (h.cursor + h.x + h.y)}
             <span
@@ -267,31 +270,87 @@
     background: var(--primary);
     touch-action: none;
   }
-  /* Over the game: a dark line beside the light one, so a frame shows on any picture. */
+  /* Over the game (Arrange on screen): the arranging chrome's --arr-* values of ArrangeLayer.svelte,
+     an accent line beside a dark one so a frame shows on any picture, square handles. */
   [data-bare] .oc-part {
-    border: 1px dashed rgb(255 255 255 / 0.85);
-    outline: 1px solid rgb(0 0 0 / 0.55);
+    border: 1px dashed var(--arr-line-control);
+    outline: 1px solid var(--arr-shadow);
+    transition: border-color var(--arr-fast) var(--arr-ease);
   }
   [data-bare] .oc-part:hover {
     border-style: solid;
+    border-color: var(--arr-line-hover);
   }
   [data-bare] .oc-part[data-selected] {
-    border: 2px solid var(--primary);
+    border: 1px solid var(--arr-accent);
+  }
+  [data-bare] .oc-part:focus-visible {
+    outline: 2px solid var(--arr-focus);
+    outline-offset: -2px;
+    box-shadow: none;
+  }
+  [data-bare] .oc-safe {
+    border-color: var(--arr-line-panel);
   }
   [data-bare] .oc-tag {
     opacity: 1;
+    background: var(--arr-fill);
+    color: var(--arr-text);
     font-size: 12px;
-    line-height: 19px;
+    font-weight: 600;
+    line-height: 20px;
+    padding: 0 6px;
   }
   /* Above the part, not over its own title; inside where the screen ends. */
   [data-bare] .oc-tag:not([data-in]) {
     top: auto;
     bottom: 100%;
   }
+  /* Where the picked part is and how large, in the canvas's pixels: label beside value. */
+  .oc-size {
+    position: absolute;
+    left: 0;
+    /* Clear of the lower handles. */
+    top: calc(100% + 12px);
+    padding: 0 6px;
+    background: var(--arr-fill);
+    color: var(--arr-text);
+    font-size: 12px;
+    line-height: 20px;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+    pointer-events: none;
+    z-index: 2;
+  }
+  .oc-size[data-up] {
+    top: auto;
+    bottom: 12px;
+    left: 12px;
+  }
+  .oc-size b {
+    margin-left: 6px;
+    color: var(--arr-key);
+    font-weight: 600;
+  }
+  .oc-size b:first-child {
+    margin-left: 0;
+  }
   [data-bare] .oc-handle {
     width: 16px;
     height: 16px;
     margin: -8px 0 0 -8px;
+    border: 1px solid var(--arr-on-accent);
+    border-radius: 0;
+    background: var(--arr-accent);
+  }
+  [data-bare] .oc-handle:hover {
+    background: var(--arr-accent-hover);
+  }
+  /* 44 px to hit, 16 px drawn. */
+  [data-bare] .oc-handle::before {
+    content: '';
+    position: absolute;
+    inset: -15px;
   }
   .oc-guide {
     position: absolute;
@@ -302,6 +361,12 @@
   }
   [data-bare] .oc-guide {
     border-width: 2px;
+    border-color: var(--arr-accent-hover);
+  }
+  @media (prefers-reduced-motion: reduce) {
+    [data-bare] .oc-part {
+      transition: none;
+    }
   }
   @media (pointer: coarse) {
     .oc-handle,

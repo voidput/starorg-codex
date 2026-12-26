@@ -6,7 +6,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { test } from 'node:test';
 import type { ArrangeEnd, ArrangeStart, GameOverlayArrangeMessage, GameOverlayMessage, GameOverlayStatus } from '../src/lib/contract/gameOverlay.ts';
 import { ARRANGE_IDLE_S, ARRANGE_WARN_S, createGameOverlayMock } from '../src/lib/contract/mock-game-overlay.ts';
-import { saveArrangement, type ArrangeStore } from '../src/lib/designer/arrangeSave.ts';
+import { ArrangeTrack, saveArrangement, type ArrangeStore } from '../src/lib/designer/arrangeSave.ts';
 import { EMPTY_GAME_OVERLAY, gameOverlayPage, type GameOverlayView } from '../src/lib/designer/gameOverlayPage.ts';
 import { emptyLayouts, type LayoutsParts, type LoadedLayouts } from '../src/lib/designer/layouts.ts';
 import { LIMITS, arrangeKit, offerGroups, readStart, screenCanvas, toScreen, typeOnScreen } from '../src/lib/designer/overlayArrange.ts';
@@ -73,7 +73,7 @@ test('an arrangement is on its own canvas already: arranging it again moves noth
 
 test('the window reads the host’s message into the design it works on', () => {
   const a = readStart(START)!;
-  assert.deepEqual([a.session, a.keys, a.inObs, a.page, a.draft], [7, true, true, 0, null]);
+  assert.deepEqual([a.session, a.keys, a.inObs, a.page, a.draft], [7, true, 'on', 0, null]);
   assert.deepEqual([a.start.w, a.start.h, a.start.id], [2560, 1080, 'overlay-2']);
   const saved = (FIX.requests.game_overlay_arrange_save as { design: unknown }).design as OverlayDesign;
   const beat = (FIX.requests.game_overlay_arrange_beat as { draft: OverlayDesign | null }[])[1]!.draft!;
@@ -98,15 +98,15 @@ test('the kit holds the player’s panels and reads back; one too large keeps wh
   const own = { mine: { panel: { ...speed, name: 'Mine' } }, other: { panel: { ...speed, name: 'Other' } } };
   const d = blankOverlay('overlay-2');
   d.pages[0]!.parts.push({ id: 'a', panel: 'mine', x: 0, y: 0, w: 0.2, h: 0.2, effect: 'fade' });
-  const kit = arrangeKit(d, { own, panels: own, looks: {}, packs: [] }, false);
+  const kit = arrangeKit(d, { own, panels: own, looks: {}, packs: [] }, 'off');
   assert.deepEqual(Object.keys(kit.panels), ['mine', 'other']);
   assert.deepEqual(kit.catalogue.slice(0, 3).map((c) => [c.ref, c.name, c.from]), [[null, 'Alerts in words', 'cards, only while an alert shows'], ['mine', 'Mine', 'yours'], ['other', 'Other', 'yours']]);
   assert.equal(kit.catalogue.length, 3 + Object.keys(BUILTIN_PANELS).length);
   const a = readStart({ ...START, kit })!;
-  assert.deepEqual([a.panels.mine!.panel.name, a.start.pages[0]!.parts.length, a.inObs], ['Mine', 1, false]);
+  assert.deepEqual([a.panels.mine!.panel.name, a.start.pages[0]!.parts.length, a.inObs], ['Mine', 1, 'off']);
   assert.equal(offerGroups(a.catalogue)[1]!.items.length, 2);
   const big = { ...own, other: { panel: { ...speed, name: 'Other', pad: 'x'.repeat(2_000_000) } as typeof speed } };
-  const small = arrangeKit(d, { own: big, panels: big, looks: {}, packs: [] }, false);
+  const small = arrangeKit(d, { own: big, panels: big, looks: {}, packs: [] }, 'off');
   assert.deepEqual([Object.keys(small.panels), small.catalogue.some((c) => c.ref === 'other'), small.catalogue.some((c) => c.ref === 'builtin-speed')], [['mine'], false, true]);
 });
 
@@ -198,6 +198,46 @@ test('Save writes the arrangement into its place, through the store', async () =
   const r = await saveArrangement(s, SAVE, began);
   assert.deepEqual([r.outcome, r.name, s.saves], [{ ok: true, slot: 'overlay-2' }, 'Mine', 1]);
   assert.deepEqual(s.data.overlayDesigns['overlay-2'], arrangedNow);
+});
+
+test('with the stream overlay off, OBS is worth a word only when the shape changes', () => {
+  const kit = (in_obs: unknown, design = START.kit.design) => readStart({ ...START, kit: { ...START.kit, design, in_obs } })!;
+  const { start } = kit(null);
+  assert.notDeepEqual([start.w, start.h], [base.w, base.h]);
+  const shaped = { ...base, w: start.w, h: start.h };
+  const now = { w: start.w, h: start.h };
+  const same = readStart({ ...START, monitor: { ...START.monitor, ...now }, kit: { ...START.kit, design: shaped, in_obs: 'off' }, k: 1 })!;
+  assert.deepEqual([same.start.w, same.start.h], [start.w, start.h]);
+  assert.deepEqual([kit('on').inObs, kit('off').inObs, same.inObs, kit(null).inObs, kit(undefined).inObs, kit('x').inObs], ['on', 'off', null, null, null, null]);
+});
+
+test('a save that outlives the arranging leaves nothing to offer; one that fails does', async () => {
+  const run = async (designs: Partial<Record<OverlaySlot, OverlayDesign>>) => {
+    const s = store(designs);
+    const t = new ArrangeTrack();
+    t.begin(7, 'overlay-2', base, false);
+    const saving = t.save(s, SAVE);
+    const offer = t.ended('overlay-2', true);
+    return { t, s, ok: (await saving).outcome.ok, offer: await offer };
+  };
+  const done = await run({ 'overlay-2': base });
+  assert.deepEqual([done.ok, done.offer], [true, false]);
+  // Nothing of the old base is left: an arranging that goes on starts from what is saved.
+  done.t.begin(8, 'overlay-2', arrangedNow, true);
+  assert.ok((await done.t.save(done.s, { ...SAVE, session: 8 })).outcome.ok);
+  const failed = await run({ 'overlay-2': { ...base, name: 'Changed' } });
+  assert.deepEqual([failed.ok, failed.offer], [false, true]);
+  failed.t.begin(8, 'overlay-2', failed.s.data.overlayDesigns['overlay-2']!, true);
+  assert.equal((await failed.t.save(failed.s, { ...SAVE, session: 8 })).outcome.ok, false, 'still made from the old one');
+});
+
+test('a save the host gave up on is no conflict for the next one', async () => {
+  const s = store({ 'overlay-2': base });
+  const t = new ArrangeTrack();
+  t.begin(7, 'overlay-2', base, false);
+  assert.ok((await t.save(s, SAVE)).outcome.ok);
+  assert.ok((await t.save(s, { ...SAVE, design: { ...(SAVE.design as object), name: 'Again' } })).outcome.ok);
+  assert.equal(await t.ended('overlay-2', true), true);
 });
 
 test('Save as a copy leaves the original and takes the first free place; with none it says so', async () => {

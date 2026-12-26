@@ -21,7 +21,7 @@ use starorg_core::running::{Exe, scan};
 use std::collections::BTreeMap;
 use std::sync::mpsc::Sender;
 use std::sync::{Arc, Weak};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 use tauri::{AppHandle, Emitter, Manager, Runtime};
 
 struct TauriDesk<R: Runtime> {
@@ -35,6 +35,8 @@ struct TauriDesk<R: Runtime> {
     before: Option<u32>,
     /// The window in front before the overlay's own.
     back_to: Option<isize>,
+    /// From here on KWin has read the rule [`Desk::shut_rule`] changed.
+    rule_read: Option<Instant>,
 }
 
 impl<R: Runtime> TauriDesk<R> {
@@ -44,6 +46,13 @@ impl<R: Runtime> TauriDesk<R> {
     ) -> Result<(), String> {
         let s = self.surface.as_ref().ok_or("the overlay window is gone")?;
         f(s).map_err(|e| e.to_string())
+    }
+
+    /// A window shown before KWin read the changed rule would get the focus and keep it.
+    fn wait_for_rule(&mut self) {
+        if let Some(t) = self.rule_read.take() {
+            std::thread::sleep(t.saturating_duration_since(Instant::now()));
+        }
     }
 }
 
@@ -113,11 +122,16 @@ impl<R: Runtime> Desk for TauriDesk<R> {
         }
         self.own = s.handle();
         self.surface = Some(s);
+        self.wait_for_rule();
         Ok(())
     }
 
     fn place(&mut self, place: &Place, keys: bool) -> Result<(), String> {
-        self.on_surface(|s| s.place(place, keys))
+        self.on_surface(|s| s.place(place, keys))?;
+        if !keys {
+            self.wait_for_rule();
+        }
+        Ok(())
     }
 
     fn commands(&mut self, open: bool) {
@@ -141,6 +155,33 @@ impl<R: Runtime> Desk for TauriDesk<R> {
             front::give_back(self.own, self.back_to.take());
         }
         done
+    }
+
+    #[cfg(target_os = "linux")]
+    fn shut_rule(&mut self) -> Result<(), String> {
+        use super::kwin_rule::{READ_AGAIN, rules_file, shut_keys};
+        if rules_file()
+            .and_then(|f| shut_keys(&f))
+            .map_err(|e| e.to_string())?
+        {
+            self.rule_read = Some(Instant::now() + READ_AGAIN);
+        }
+        Ok(())
+    }
+
+    #[cfg(not(target_os = "linux"))]
+    fn shut_rule(&mut self) -> Result<(), String> {
+        Ok(())
+    }
+
+    #[cfg(target_os = "linux")]
+    fn focus_back(&mut self) -> Result<(), String> {
+        self.on_surface(Surface::focus_back)
+    }
+
+    #[cfg(not(target_os = "linux"))]
+    fn focus_back(&mut self) -> Result<(), String> {
+        Ok(())
     }
 
     fn renew(&mut self) -> bool {
@@ -319,6 +360,7 @@ impl Host {
             own: None,
             before: None,
             back_to: None,
+            rule_read: None,
         };
         self.start(desk, source);
     }

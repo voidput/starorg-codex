@@ -103,6 +103,12 @@ impl Desk for Fake {
     fn keys(&mut self, on: bool) -> Result<(), String> {
         self.did(&format!("keys {on}"))
     }
+    fn shut_rule(&mut self) -> Result<(), String> {
+        self.did("shut rule")
+    }
+    fn focus_back(&mut self) -> Result<(), String> {
+        self.did("focus back")
+    }
     fn renew(&mut self) -> bool {
         !lock(&self.0).let_go
     }
@@ -763,7 +769,10 @@ fn a_fault_in_the_thread_takes_the_window_with_it() {
     r.e.run_guarded(&rx, || 5_000);
     let w = lock(&w);
     assert!(!w.visible && w.place.is_none());
-    assert_eq!(w.log[w.log.len() - 2..], ["close", "commands false"]);
+    assert_eq!(
+        w.log[w.log.len() - 3..],
+        ["close", "commands false", "shut rule"]
+    );
     assert!(w.lines.last().unwrap().contains("Restart the app"));
     assert!(!wants.load(Ordering::SeqCst), "the stream is let go");
 }
@@ -1170,7 +1179,17 @@ fn arranging_takes_the_pointer_only_once_its_page_beats() {
     assert!(r.done().is_empty(), "only beats");
     r.leave(ArrangeLeave::Cancel).unwrap();
     let mut out = OUT.map(str::to_owned).to_vec();
-    out.extend(["place", "send hello", "send place", "send view", "show"].map(str::to_owned));
+    out.extend(
+        [
+            "shut rule",
+            "place",
+            "send hello",
+            "send place",
+            "send view",
+            "show",
+        ]
+        .map(str::to_owned),
+    );
     assert_eq!(r.done(), out, "and then as before");
     assert_eq!(r.ended(), Some((ArrangeEnd::Cancel, false)));
     assert_eq!(r.state(), State::Shown);
@@ -1568,7 +1587,10 @@ fn a_fault_while_arranging_closes_the_window_and_shuts_its_commands() {
     e.run_guarded(&rx, || 1_020);
     let w = lock(&w);
     assert!(!w.takes && !w.visible && w.place.is_none());
-    assert_eq!(w.log[w.log.len() - 2..], ["close", "commands false"]);
+    assert_eq!(
+        w.log[w.log.len() - 3..],
+        ["close", "commands false", "shut rule"]
+    );
 }
 
 #[test]
@@ -1579,4 +1601,106 @@ fn a_quit_while_arranging_closes_the_window() {
     tx.send(Msg::Quit).unwrap();
     r.e.run_guarded(&rx, || 1_020);
     assert!(!lock(&w).takes && lock(&w).place.is_none());
+    assert_eq!(lock(&w).log.last().unwrap(), "shut rule");
+}
+
+/// The answer to Save that comes after Esc, the switch or a crash: the design is written by then.
+#[test]
+fn a_save_that_is_answered_after_the_end_still_counts() {
+    let ending = |why: ArrangeEnd| {
+        let mut r = Rig::arranged();
+        r.world().prefs.scale = 0.8;
+        r.e.prefs.scale = 0.8;
+        let session = r.session();
+        r.save(json!({"w": 7})).unwrap();
+        match why {
+            ArrangeEnd::Esc => drop(r.leave(ArrangeLeave::Esc).unwrap()),
+            ArrangeEnd::SwitchOff => drop(r.set(json!({"enabled": false})).unwrap()),
+            _ => {
+                let side = json!({"monitor_name": "MOCK-SIDE", "monitor_x": 4096, "monitor_y": 0});
+                drop(r.set(side).unwrap());
+            }
+        }
+        assert_eq!(r.ended(), Some((why, true)));
+        assert_eq!(r.draft().as_deref(), Some("overlay-1"));
+        (r, session)
+    };
+    let answer = |r: &mut Rig, session, outcome| {
+        r.ask(Ask::ArrangeSaved(GameOverlayArrangeSavedRequest {
+            session,
+            outcome,
+        }))
+    };
+    let yes = |slot: &str| ArrangeOutcome::Saved(slot.into());
+    let copied = |r: &Rig| {
+        let mut w = r.world();
+        let all = &mut w.doc.as_mut().unwrap().overlay_designs;
+        let d = all["overlay-1"].clone();
+        all.insert("overlay-3".into(), d);
+    };
+    for why in [ArrangeEnd::Esc, ArrangeEnd::SwitchOff, ArrangeEnd::Settings] {
+        let (mut r, session) = ending(why);
+        let st = answer(&mut r, session, yes("overlay-1")).unwrap();
+        assert_eq!((st.arrange_draft, st.prefs.scale), (None, 1.0), "{why:?}");
+        assert_eq!(st.preview_left_s, None, "{why:?}: nothing opens by itself");
+        assert!(answer(&mut r, session, yes("overlay-1")).is_err(), "once");
+    }
+    let (mut r, session) = ending(ArrangeEnd::Esc);
+    copied(&r);
+    let st = answer(&mut r, session, yes("overlay-3")).unwrap();
+    assert_eq!(st.prefs.design.as_deref(), Some("overlay-3"));
+    // Another choice of the player stays, and only what was kept goes.
+    let (mut r, session) = ending(ArrangeEnd::Settings);
+    copied(&r);
+    let st = answer(&mut r, session, yes("overlay-3")).unwrap();
+    assert_eq!(st.prefs.design.as_deref(), Some("overlay-1"));
+    assert_eq!((st.arrange_draft, st.prefs.scale), (None, 0.8));
+    // Not saved: what was arranged is still offered.
+    let (mut r, session) = ending(ArrangeEnd::Esc);
+    let no = ArrangeOutcome::Refused(ArrangeRefusal::Conflict, "Changed.".into());
+    let st = answer(&mut r, session, no).unwrap();
+    assert_eq!(st.arrange_draft.as_deref(), Some("overlay-1"));
+    // A new arranging hears nothing of the old one.
+    let (mut r, session) = ending(ArrangeEnd::Esc);
+    r.ask(start("overlay-1", true)).unwrap();
+    assert!(answer(&mut r, session, yes("overlay-1")).is_err());
+}
+
+/// Our KWin rule lets keys in only while arranging, also when nothing shows after it.
+#[test]
+fn every_end_shuts_the_rule_at_once() {
+    let mut r = Rig::arranged();
+    r.set(json!({"enabled": false})).unwrap();
+    let log = r.done();
+    assert_eq!(log[..6], OUT);
+    assert_eq!(log[6], "shut rule");
+    assert!(!log.iter().any(|l| l.starts_with("place")), "{log:?}");
+    // It fails: said, and nothing else changes.
+    let mut r = Rig::arranged();
+    r.world().broken = Some("shut rule");
+    r.leave(ArrangeLeave::Esc).unwrap();
+    assert_eq!(r.ended(), Some((ArrangeEnd::Esc, true)));
+    assert!(r.world().lines.last().unwrap().contains("KWin rule"));
+}
+
+/// The monitor went with the focused window: the focus goes back once, before it shows again.
+#[test]
+fn a_lost_monitor_gives_the_focus_back_once() {
+    let mut r = Rig::arranged();
+    r.world().screens.retain(|s| s.primary);
+    r.e.monitors_changed();
+    assert_eq!(r.ended(), Some((ArrangeEnd::MonitorGone, true)));
+    r.go(500);
+    let log = r.done();
+    let at = log.iter().position(|l| l == "focus back").unwrap();
+    assert_eq!(log[at + 1], "show", "{log:?}");
+    r.e.monitors_changed();
+    r.go(500);
+    let log = r.done();
+    assert!(!log.contains(&"focus back".to_owned()), "{log:?}");
+    // The desktop does it by itself at every other end.
+    let mut r = Rig::arranged();
+    r.leave(ArrangeLeave::Esc).unwrap();
+    r.go(500);
+    assert!(r.visible() && !r.done().contains(&"focus back".to_owned()));
 }

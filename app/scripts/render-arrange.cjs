@@ -211,6 +211,17 @@ const PAGE = [
     await press(p, 'Save for both');
     await gone(p);
   }],
+  ['obs-off', 'arrange=combat-corners&obs=off', REAL, async (p) => {
+    await press(p, 'Save');
+    await until(p, barHas('If this overlay is a source in OBS'));
+    await press(p, 'Save anyway');
+    await gone(p);
+  }],
+  // The canvas has the monitor's shape already: nothing changes in OBS but what was moved.
+  ['obs-off-same', 'arrange=flight-strip&obs=off', HD, async (p) => {
+    await press(p, 'Save');
+    await gone(p);
+  }],
   ['copy', 'arrange=flight-strip&obs', HD, async (p) => {
     await press(p, 'Save as a copy');
     ok((await p.run(`${CALLS}.find((c) => c[0] === 'game_overlay_arrange_save')[1].copy`)) === true, 'a copy');
@@ -237,10 +248,21 @@ const PAGE = [
     // With a part chosen and the list open: one press is enough.
     const [id] = await p.run(`[...document.querySelectorAll('[data-part]')].map((e) => e.dataset.part)`);
     await click(p, ...mid(await rect(p, part(id))));
+    await key(p, 'ArrowRight', 39);
     await press(p, 'Add panel');
     await key(p, 'Escape', 27);
     await gone(p);
     ok((await p.run(`${CALLS}.at(-1)[1].why`)) === 'esc', 'ended by Esc');
+    ok(await p.run(`${CALLS}.some((c) => c[0] === 'game_overlay_arrange_beat' && c[1].draft)`), 'the last move was told first');
+  }],
+  ['esc-unchanged', 'arrange=flight-strip', HD, async (p) => {
+    const [id] = await p.run(`[...document.querySelectorAll('[data-part]')].map((e) => e.dataset.part)`);
+    const at = mid(await rect(p, part(id)));
+    await drag(p, at, [at[0] - 90, at[1] - 200]);
+    await key(p, 'z', 90, 2);
+    await key(p, 'Escape', 27);
+    await gone(p);
+    ok((await p.run(`${CALLS}.at(-1)[1].why`)) === 'cancel', 'with every change undone there is nothing to keep');
   }],
   ['add-remove', 'arrange=combat-corners', HD, async (p, shoot) => {
     const n = () => p.run(`document.querySelectorAll('[data-part]').length`);

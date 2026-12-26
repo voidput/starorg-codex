@@ -9,9 +9,9 @@
 import { getTransport, toContractError } from '@/lib/contract/client';
 import { gameOverlayApi, type ArrangeOutcome, type GameOverlayArrangeMessage, type GameOverlayPatch, type GameOverlayStatus } from '@/lib/contract/gameOverlay';
 import { overlayApi } from '@/lib/contract/overlay';
-import { saveArrangement, type ArrangeSaveRequest, type ArrangeStarted } from '@/lib/designer/arrangeSave';
+import { ArrangeTrack, type ArrangeSaveRequest } from '@/lib/designer/arrangeSave';
 import { arrangeKit } from '@/lib/designer/overlayArrange';
-import { isOverlaySlot, type OverlayDesign } from '@/lib/designer/overlayDesigns';
+import { isOverlaySlot } from '@/lib/designer/overlayDesigns';
 import { designer } from '@/lib/designer/store.svelte';
 import { arrangeEnded } from '@/lib/gameOverlayCard';
 import { toast } from '@/lib/stores/toast.svelte';
@@ -25,9 +25,7 @@ class GameOverlayState {
   #asked = false;
   /** Goes up with every status taken: an answer that was overtaken is dropped. */
   #seq = 0;
-  #started: ArrangeStarted | null = null;
-  /** The design a kept arrangement was made from: a change since then is a conflict, not lost. */
-  #kept: { slot: string; base: OverlayDesign } | null = null;
+  #track = new ArrangeTrack();
 
   ensure(): void {
     if (this.#asked) return;
@@ -95,11 +93,11 @@ class GameOverlayState {
       const d = isOverlaySlot(slot) ? designer.data.overlayDesigns[slot] : undefined;
       if (!d) throw new Error('There is no overlay in that place.');
       // When it cannot be asked, the bar warns rather than stays silent.
-      const inObs = await overlayApi.status().then((o) => o.enabled, () => true);
+      const inObs = await overlayApi.status().then((o) => (!o.available ? null : o.enabled ? 'on' : 'off'), () => 'on' as const);
       const resume = this.status?.arrange_draft === slot;
       const kit = arrangeKit(d, { own: designer.data.panels, panels: designer.panels, looks: designer.looks, packs: designer.packItems }, inObs);
       const s = await gameOverlayApi.arrange(slot, kit, resume);
-      if (s.arrange) this.#started = { session: s.arrange.session, slot, base: resume && this.#kept?.slot === slot ? this.#kept.base : d };
+      if (s.arrange) this.#track.begin(s.arrange.session, slot, d, resume);
       this.#take(s);
       return true;
     } catch (e) {
@@ -113,14 +111,13 @@ class GameOverlayState {
 
   #hear(m: GameOverlayArrangeMessage): void {
     if (m.kind === 'save') void this.#save(m.data);
-    else if (m.kind === 'ended') {
-      const { slot, why, draft } = m.data;
-      this.#kept = draft && this.#started?.slot === slot ? { slot, base: this.#started.base } : null;
-      this.#started = null;
-      const text = arrangeEnded(why, draft);
-      const name = designer.overlays.find((d) => d.id === slot)?.name ?? 'The overlay';
-      if (text) toast(draft || why === 'esc' ? 'info' : 'warning', `${name}: arranging ended`, text, draft ? { label: 'Continue', run: () => void this.#again(slot) } : undefined, draft ? null : undefined);
-    }
+    else if (m.kind === 'ended') void this.#ended(m.data);
+  }
+  async #ended({ slot, why, draft }: Extract<GameOverlayArrangeMessage, { kind: 'ended' }>['data']): Promise<void> {
+    if (!(await this.#track.ended(slot, draft))) return;
+    const text = arrangeEnded(why, draft);
+    const name = designer.overlays.find((d) => d.id === slot)?.name ?? 'The overlay';
+    if (text) toast(draft || why === 'esc' ? 'info' : 'warning', `${name}: arranging ended`, text, draft ? { label: 'Continue', run: () => void this.#again(slot) } : undefined, draft ? null : undefined);
   }
   async #again(slot: string): Promise<void> {
     if (!(await this.arrange(slot))) toast('error', 'Not arranged', this.error);
@@ -128,7 +125,7 @@ class GameOverlayState {
   async #save(m: ArrangeSaveRequest): Promise<void> {
     let outcome: ArrangeOutcome = { ok: false, why: 'error', message: 'Not saved.' };
     try {
-      const r = await saveArrangement(designer, m, this.#started);
+      const r = await this.#track.save(designer, m);
       outcome = r.outcome;
       if (outcome.ok) toast('success', `Saved ${r.name}`, r.copied.length ? `Copied into yours: ${r.copied.join(', ')}.` : 'It shows over the game as you placed it.');
     } finally {

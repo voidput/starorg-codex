@@ -92,7 +92,21 @@ fn ask() -> Told {
     if crate::gpu::session_now() != crate::gpu::Session::Wayland {
         return Told::default();
     }
-    wayland::ask().unwrap_or_default()
+    static LAST: std::sync::Mutex<Option<Told>> = std::sync::Mutex::new(None);
+    let mut last = LAST
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    known(&mut last, wayland::ask())
+}
+
+/// A compositor too busy to answer once does not make another monitor the main one: what it said
+/// last still holds. Monitors that moved meanwhile are not found in it, and are guessed.
+#[cfg(target_os = "linux")]
+fn known(last: &mut Option<Told>, now: Option<Told>) -> Told {
+    if now.is_some() {
+        *last = now;
+    }
+    last.clone().unwrap_or_default()
 }
 
 #[cfg(not(target_os = "linux"))]
@@ -558,6 +572,18 @@ mod tests {
         let twins = [area(0, 0, 1920, 1080), area(1920, 0, 1920, 1080)];
         assert_eq!(choose(None, &twins, &Told::default()), Some(0));
         assert_eq!(choose(None, &[], &told(&["DP-2"])), None);
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn one_missed_answer_does_not_change_the_main_monitor() {
+        let mut last = None;
+        assert_eq!(known(&mut last, None), Told::default());
+        let t = told(&["DP-5"]);
+        assert_eq!(known(&mut last, Some(t.clone())), t);
+        assert_eq!(known(&mut last, None), t);
+        let u = told(&["DP-3"]);
+        assert_eq!(known(&mut last, Some(u.clone())), u);
     }
 
     #[test]

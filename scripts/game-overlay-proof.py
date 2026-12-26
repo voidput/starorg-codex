@@ -376,6 +376,13 @@ def children(pid):
     return out
 
 
+def screen_two(*words):
+    """The second monitor, as from the desktop's settings."""
+    subprocess.run(["kscreen-doctor", *(f"output.Virtual-1.{w}" for w in words)], timeout=20,
+                   env={**os.environ, "KSCREEN_BACKEND_INPROCESS": "1"},
+                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)  # fmt: skip
+
+
 def footprint(pid):
     rss = re.search(r"VmRSS:\s+(\d+)", Path(f"/proc/{pid}/status").read_text())
     pages = [p for p, name in children(pid) if name.startswith("WebKitWebProces")]
@@ -747,11 +754,6 @@ def prove_host(args, runtime, started):
     choice = {"monitor_name": side["name"], "monitor_x": int(side["x"]), "monitor_y": int(side["y"])}
     ask("set " + json.dumps(choice))
     until("it moves to the other monitor", lambda: (overlay() or {}).get("output") == "Virtual-1")
-    doctor = {**os.environ, "KSCREEN_BACKEND_INPROCESS": "1"}
-
-    def screen_two(*words):
-        subprocess.run(["kscreen-doctor", *(f"output.Virtual-1.{w}" for w in words)], env=doctor, timeout=20,
-                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)  # fmt: skip
 
     # Off and on before the list of monitors is read again (every 3 s): the surface went with it.
     screen_two("disable")
@@ -930,6 +932,54 @@ def prove_arrange(args, runtime, started):
     until("it shows again", is_shown)
     reaches_the_game("after Save")
 
+    def rule_has_keys():
+        file = Path(os.environ["XDG_CONFIG_HOME"]) / "kwinrulesrc"
+        return "acceptfocus=true" in (file.read_text() if file.exists() else "")
+
+    ask('set {"scale": 0.8}')
+    begin(", saved and left before the answer")
+    fake.click(900, 330)
+    page("(P.call('game_overlay_arrange_save', { session: P.on.session, design: { w: 1 }, copy: false, force: false }), 1)")
+    until("the main window is asked again", lambda: told()[-1]["kind"] == "save")
+    late = told()[-1]["data"]["session"]
+    fake.key(1)
+    ended("esc", True)
+    st = ask("saved " + json.dumps({"session": late, "outcome": {"ok": True, "slot": "overlay-1"}}))
+    check("the late answer counts", st.get("arrange_draft") is None and st.get("prefs", {}).get("scale") == 1, st)
+    until("it shows after that", is_shown)
+
+    begin(", then the switch goes off")
+    fake.click(900, 330)
+    check("the KWin rule lets keys in meanwhile" if not args.lib else "no KWin rule", rule_has_keys() == (not args.lib))
+    ask('set {"enabled": false}')
+    ended("switch-off", True)
+    check("the rule is shut although nothing shows", not rule_has_keys() and not overlay())
+    reaches_the_game("after the switch")
+    ask('set {"enabled": true}')
+    until("shown when it is on again", is_shown)
+    reaches_the_game("after that")
+
+    one, two = (json.dumps({"monitor_name": m["name"], "monitor_x": int(m["x"]), "monitor_y": int(m["y"])})
+                for m in sorted(ask("monitors"), key=lambda m: m["x"]))  # fmt: skip
+    ask("set " + two)
+    until("it goes to the other monitor", lambda: (overlay() or {}).get("output") == "Virtual-1")
+    begin(" there, and that monitor goes")
+    fake.click(SIZE[0] + 900, 330)
+    time.sleep(1.5)
+    screen_two("disable")
+    until("it ends", lambda: phase() is None and told()[-1]["kind"] == "ended")
+    check("... for the monitor, kept", told()[-1]["data"]["why"] in ("monitor-gone", "window-gone") and told()[-1]["data"]["draft"], told()[-1])
+    until("it shows on the one left", lambda: is_shown() and overlay()["output"] == "Virtual-0", 25)
+    until("the game has the focus again", lambda: kwin.active() == GAME)
+    reaches_the_game("after a lost monitor")
+    time.sleep(3.5)
+    reaches_the_game("and later")
+    screen_two("enable", f"position.{SIZE[0]},0")
+    # By its name: KWin made the other one the main monitor as it came back.
+    ask("set " + one)
+    time.sleep(1)
+    until("shown on the first monitor", lambda: is_shown() and overlay()["output"] == "Virtual-0", 25)
+
     begin(", then its page is killed")
     fake.click(900, 330)
     time.sleep(1.5)
@@ -1054,6 +1104,8 @@ def prove_pictures(args, runtime, started):
         return False
 
     ask('set {"enabled": true, "design": "overlay-1"}')
+    if not args.lib:
+        ask("rule on")
     ask("game on")
     check("the overlay shows", wait(lambda: ask("status").get("state") == "shown" and overlay()), ask("status"))
     before = pages()
@@ -1250,6 +1302,9 @@ def prove_arrange_page(args, runtime, started):
     moved = place("speed", ".oc-part")
     check("a drag moves the part and keeps its size", moved and moved[1] < y - 100 and near(moved[2:], [w, h]), moved)
     press("Save")
+    # The stream overlay is off, and the canvas takes the monitor's shape: it asks once.
+    until("it says that a source in OBS changes too", lambda: "source in OBS" in str(page("document.querySelector('[role=toolbar]')?.textContent")))
+    press("Save anyway")
     over("saved", False)
     until("it shows again", lambda: ask("status").get("state") == "shown" and shown("speed"))
     time.sleep(1)

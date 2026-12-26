@@ -2,7 +2,7 @@
  * What the game overlay's own page is sent in the in-browser mock when it is asked to arrange:
  * `game-overlay.html?arrange` plays the shared fixture's message; `?arrange=<ready-made overlay>`
  * one of the ready-made overlays (`stream`: any id of builtins/overlays.ts without its prefix) on
- * the browser's own window as the monitor. `&obs`: the stream overlay is on; `&answer=conflict|full|error`: what a save
+ * the browser's own window as the monitor. `&obs`: the stream overlay is on (`&obs=off`: the build has it, its switch is off); `&answer=conflict|full|error`: what a save
  * is answered; `&idle=<s>`: the time without input; `&nokeys`; `&draft`: something was kept.
  */
 import type { ArrangeOutcome, ArrangeStart } from './gameOverlay';
@@ -34,7 +34,7 @@ async function start(which: string, params: URLSearchParams): Promise<ArrangeSta
   const left = (monitor.w - d.w * k) / 2;
   const top = (monitor.h - d.h * k) / 2;
   const rects = Object.fromEntries(d.pages.map((p) => [p.id, Object.fromEntries(p.parts.map((x) => [x.id, [left + x.x * d.w * k, top + x.y * d.h * k, x.w * d.w * k, x.h * d.h * k] as [number, number, number, number]]))]));
-  const kit = arrangeKit(d, { own: {}, panels: {}, looks: {}, packs: [] }, params.has('obs'));
+  const kit = arrangeKit(d, { own: {}, panels: {}, looks: {}, packs: [] }, !params.has('obs') ? null : params.get('obs') === 'off' ? 'off' : 'on');
   const draft = params.has('draft') ? toScreen({ ...d, pages: d.pages.map((p, i) => (i ? p : { ...p, parts: p.parts.slice(1) })) }, { monitor, k, rects }) : null;
   return { session: 7, slot: 'overlay-2', monitor, k, page: d.pages[0]!.id, rects, keys: !params.has('nokeys'), idle_s: 120, kit, draft };
 }

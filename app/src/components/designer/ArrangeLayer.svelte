@@ -85,22 +85,27 @@
     note = refused;
     say = '';
   });
-  function end(why: 'cancel' | 'esc') {
+  /** Esc keeps what was moved, also in the last second; with every change undone there is nothing to keep. */
+  async function end(why: 'cancel' | 'esc') {
+    if (!a) return;
+    const keep = why === 'esc' && !sameJson(d, a.start);
+    // It ends whatever becomes of the beat.
+    if (keep && !sameJson(d, sent)) await Promise.race([beat(), new Promise((r) => setTimeout(r, 300))]);
     // Refused only when it ended already.
-    if (a) void gameOverlayApi.arrangeEnd(a.session, why).catch(() => {});
+    await gameOverlayApi.arrangeEnd(a.session, keep ? 'esc' : 'cancel').catch(() => {});
   }
 
   /** A pointer or a key since the last beat: the app ends arranging after two minutes without. */
   let active = false;
   /** What the app holds of the unsaved arrangement. */
   let sent: OverlayDesign | null = a?.draft ?? a?.start ?? null;
-  function beat() {
+  function beat(): Promise<unknown> | undefined {
     if (!a) return;
     const draft = d && !sameJson(d, sent) ? d : null;
     const was = active;
     active = false;
     if (draft) sent = draft;
-    void gameOverlayApi.arrangeBeat(a.session, was, draft).catch(() => {});
+    return gameOverlayApi.arrangeBeat(a.session, was, draft).catch(() => {});
   }
   function input() {
     active = true;
@@ -110,12 +115,16 @@
     // Each drag is a step of its own to undo.
     if (hist) hist = seal(hist);
   }
+  /** A drag is over: told at once, so an end from outside keeps it too. */
+  function released() {
+    void tick().then(() => !sameJson(d, sent) && beat());
+  }
   function key(e: KeyboardEvent) {
     input();
     if (e.key === 'Escape') {
       e.preventDefault();
       e.stopPropagation();
-      return end('esc');
+      return void end('esc');
     }
     if (!(e.ctrlKey || e.metaKey) || saving) return;
     const k = e.key.toLowerCase();
@@ -133,6 +142,7 @@
     window.addEventListener('pointermove', input, on);
     window.addEventListener('wheel', input, on);
     window.addEventListener('pointerdown', pressed, on);
+    window.addEventListener('pointerup', released, on);
     window.addEventListener('keydown', key, true);
     // The first one shows the window and gives it the mouse, so only once the parts are drawn.
     void tick().then(beat);
@@ -142,6 +152,7 @@
       window.removeEventListener('pointermove', input, on);
       window.removeEventListener('wheel', input, on);
       window.removeEventListener('pointerdown', pressed, on);
+      window.removeEventListener('pointerup', released, on);
       window.removeEventListener('keydown', key, true);
     };
   });
@@ -193,7 +204,7 @@
       onredo={() => back(redo)}
       onsave={(copy, force) => void save(copy, force)}
       onkeep={() => (note = null)}
-      oncancel={() => end('cancel')}
+      oncancel={() => void end('cancel')}
     />
   </div>
 {/if}
@@ -203,10 +214,35 @@
     --primary: #52d6ff;
     --ring: #52d6ff;
     --background: #0a0e14;
+    /* The arranging chrome only (handles, the picked frame, the bar, its words): values of the
+       overlay interface system shared with the owner. 0.92 keeps every grade of text at 4.5:1 over
+       a white planet; never lower. The overlay's own panels do not use these. */
+    --arr-fill: rgb(8 17 26 / 0.92);
+    --arr-text: #eaf6fb;
+    --arr-text-2: #b9cdd8;
+    --arr-key: #8fa8b6;
+    --arr-accent: #5fd8f5;
+    --arr-accent-hover: #8eeaff;
+    --arr-accent-press: #47c3e6;
+    --arr-on-accent: #04080d;
+    --arr-line-panel: rgb(95 216 245 / 0.16);
+    --arr-line-control: rgb(95 216 245 / 0.48);
+    --arr-line-hover: rgb(95 216 245 / 0.62);
+    --arr-raised: #0c1822;
+    --arr-hover: rgb(95 216 245 / 0.08);
+    --arr-press: rgb(95 216 245 / 0.14);
+    --arr-chosen: rgb(95 216 245 / 0.2);
+    --arr-focus: #ffd84d;
+    --arr-ok: #45e29b;
+    --arr-warn: #ffb63f;
+    --arr-danger: #ff4c5f;
+    --arr-shadow: rgb(4 8 13 / 0.6);
+    --arr-ease: cubic-bezier(0.22, 1, 0.36, 1);
+    --arr-fast: 120ms;
     position: fixed;
     inset: 0;
     /* Not quite see-through: Windows hands a click on nothing at all to the window below. */
-    background: rgb(0 0 0 / 0.02);
+    background: rgb(4 8 13 / 0.02);
     font-family: 'Inter Variable', system-ui, sans-serif;
     user-select: none;
   }
@@ -216,8 +252,18 @@
     position: absolute;
     inset: 0;
     box-shadow:
-      inset 0 0 0 2px var(--primary),
-      inset 0 0 0 3px rgb(0 0 0 / 0.6);
+      inset 0 0 0 2px var(--arr-accent),
+      inset 0 0 0 3px var(--arr-shadow);
     pointer-events: none;
+  }
+  @media (prefers-reduced-transparency: reduce) {
+    .ar {
+      --arr-fill: #08111a;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .ar {
+      --arr-fast: 0ms;
+    }
   }
 </style>

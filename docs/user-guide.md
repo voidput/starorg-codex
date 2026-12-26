@@ -2646,8 +2646,9 @@ like, placed anywhere.
 
 1. Press **Use this** on a ready-made one (Flight strip, Combat corners, Quantum banner, Mining,
    Mission tracker, Quiet; pick a theme above them first), or **New overlay**.
-2. **Canvas**: the size of your stream, 1920 x 1080 to start with. For an overlay over the game pick
-   your monitor from the list, or type a size up to 7680 each way. **Copy for another size** makes a
+2. **Canvas**: one size for both uses, 1920 x 1080 to start with. Over the game, pick your monitor
+   from the list so the parts reach its corners; in OBS it is the Browser Source's size, so take your
+   stream's. Or type a size up to 7680 each way. **Copy for another size** makes a
    second one, for example upright.
 3. Click a panel in the list, or drag it onto the canvas. Drag a part to move it, its corners and
    sides to size it, or type the pixels; arrow keys move it too. Parts snap to the edges, the centre, a margin and each
@@ -2692,9 +2693,11 @@ telemetry on; the Stream overlay switch and OBS are not needed.
 On the page you also choose:
 
 - the **monitor** (**The main monitor** says which one that is now), the **size** and the **opacity**;
-- what happens on a screen wider or taller than the overlay: **Keep together** keeps the parts as you
-  placed them, at the place you pick; **Use the whole screen** moves parts in the corners to the
-  corners of your screen. Nothing is stretched;
+- what happens on a screen wider or taller than the overlay, shown in a small picture of the monitor:
+  **Keep the overlay's shape** keeps the panels the size and distance you designed, and you click
+  in the picture where the block sits; **Spread to the screen's edges** moves panels near an edge out
+  to the screen's edge, and those in the middle stay in the middle. Nothing is stretched. When the
+  overlay already has the monitor's shape, the page says so and there is nothing to pick;
 - **CrimeStat**, off by default. This switch counts here, not the overlay's own, which is for your stream;
 - on Windows, **Only while the game is in front**. On Linux it shows while the game runs, also over
   other windows on that monitor.
@@ -2719,11 +2722,12 @@ starts it.
   It ends with Save, Cancel, Esc, **Stop arranging** in the app, your show and hide command, or two
   minutes without input (the bar counts the last 30 seconds down). Then every click goes to the
   game again. What you had not saved is offered again by **Arrange on screen (continue)**, except
-  after Cancel; it is kept until you close the app.
+  after Cancel or when you had undone every change; it is kept until you close the app.
 - **Save** gives the overlay your monitor's shape and leaves every part where and as large as you
   see it; the size setting of this page goes back to 100 %. If the overlay is also on your stream,
   the bar asks first, because its shape changes there too: **Save for both**, **Save as a copy** or
-  **Keep arranging**. **Save as a copy** leaves the original as it is and shows the copy in game.
+  **Keep arranging**. With the stream overlay off it asks only when the shape changes, in case the
+  overlay is a source in OBS. **Save as a copy** leaves the original as it is and shows the copy in game.
 - If the overlay was changed in the app meanwhile, nothing is written over it until you press
   **Save over it**. In the overlay editor, unsaved changes are saved before arranging starts.
 

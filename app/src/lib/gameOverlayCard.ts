@@ -81,7 +81,7 @@ const ENDED: Readonly<Record<ArrangeEnd, string | null>> = {
   idle: 'There was no input for two minutes.',
   'page-quiet': PAGE_STOPPED,
   'page-ended': PAGE_STOPPED,
-  'window-gone': PAGE_STOPPED,
+  'window-gone': 'The desktop closed its window.',
   error: 'The window could not be shown, or could not take the mouse.',
 };
 
@@ -134,3 +134,53 @@ export function pickMonitor(id: string, list: readonly MonitorInfo[]): Pick<Game
   const m = id === GONE ? undefined : list[Number(id)];
   return m ? { monitor_name: m.name, monitor_x: Math.round(m.x), monitor_y: Math.round(m.y) } : null;
 }
+
+/** A rectangle as fractions of the monitor: x, y, width, height. */
+export type ScreenRect = [number, number, number, number];
+
+/** The canvas and the monitor have one shape (within a hundredth), so neither choice moves anything. */
+export function sameShape(canvas: { w: number; h: number }, monitor: { w: number; h: number }): boolean {
+  const a = canvas.w / canvas.h;
+  const b = monitor.w / monitor.h;
+  return Math.abs(a - b) / b < 0.01;
+}
+
+/**
+ * The small picture of "On a wider or taller screen": where the overlay's block and its parts land
+ * on the monitor, as fractions of it. Only a picture: the host places the window
+ * (game_overlay/fit.rs), and this follows the same rule for one page.
+ */
+export function screenPicture(
+  monitor: { w: number; h: number },
+  canvas: { w: number; h: number },
+  parts: readonly { x: number; y: number; w: number; h: number }[],
+  p: Pick<GameOverlayPrefs, 'fit' | 'anchor' | 'scale'>,
+): { block: ScreenRect; parts: ScreenRect[] } {
+  const { w: mw, h: mh } = monitor;
+  const { w: dw, h: dh } = canvas;
+  let k = Math.min(mw / dw, mh / dh) * p.scale;
+  for (const r of parts) k = Math.min(k, mw / (r.w * dw), mh / (r.h * dh));
+  const [rw, rh] = p.fit === 'keep' ? [Math.min(dw * k, mw), Math.min(dh * k, mh)] : [mw, mh];
+  const [ax, ay] = ANCHOR_AT[p.anchor];
+  const [rx, ry] = [(mw - rw) * ax, (mh - rh) * ay];
+  const along = (at: number, len: number, room: number, size: number) => Math.min(1, Math.max(0, len < 1 ? at / (1 - len) : 0.5)) * (room - size);
+  return {
+    block: [rx / mw, ry / mh, rw / mw, rh / mh],
+    parts: parts.map((r) => {
+      const [pw, ph] = [r.w * dw * k, r.h * dh * k];
+      return [(rx + along(r.x, r.w, rw, pw)) / mw, (ry + along(r.y, r.h, rh, ph)) / mh, pw / mw, ph / mh];
+    }),
+  };
+}
+
+const ANCHOR_AT: Record<GameOverlayPrefs['anchor'], [number, number]> = {
+  'top-left': [0, 0],
+  top: [0.5, 0],
+  'top-right': [1, 0],
+  left: [0, 0.5],
+  center: [0.5, 0.5],
+  right: [1, 0.5],
+  'bottom-left': [0, 1],
+  bottom: [0.5, 1],
+  'bottom-right': [1, 1],
+};

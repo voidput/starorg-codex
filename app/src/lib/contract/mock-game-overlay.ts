@@ -116,6 +116,7 @@ export function createGameOverlayMock(
     const a = st?.arrange;
     if (!a) return now();
     clearInterval(clock);
+    late = a.phase === 'saving' && why !== 'saved' ? a.session : null;
     const kept = why === 'saved' || why === 'cancel' || why === 'design-gone' ? null : draft;
     draft = null;
     const s = put({ ...idle(now().prefs), arrange: null, arrange_draft: kept ? a.slot : null });
@@ -123,6 +124,8 @@ export function createGameOverlayMock(
     toMain.forEach((f) => f({ kind: 'ended', data: { slot: a.slot, why, draft: !!kept } }));
     return s;
   };
+  /** Ended while it was being saved: the answer still comes (`Late` in host.rs). */
+  let late: number | null = null;
   const answer = (outcome: ArrangeOutcome) => {
     if (outcome.ok) {
       put({ prefs: { ...now().prefs, design: outcome.slot, scale: 1 } });
@@ -185,12 +188,18 @@ export function createGameOverlayMock(
       if (now().arrange) return fail('invalid', 'An overlay is being arranged already.');
       if (!hasDesign(req.slot)) return fail('not-found', 'There is no overlay in that place.');
       clearTimeout(timer);
+      late = null;
       if (!req.resume) draft = null;
       timer = setTimeout(() => phase('on'), 400);
       return put({ state: 'arrange', reason: null, error: null, preview_left_s: null, arrange: { session: ++sessions, slot: req.slot, phase: 'starting', idle_left_s: null }, arrange_draft: null });
     },
     game_overlay_arrange_stop: () => endArrange('stopped'),
     game_overlay_arrange_saved: ({ req }) => {
+      if (late === req.session) {
+        late = null;
+        if (!req.outcome.ok) return now();
+        return put({ prefs: { ...now().prefs, design: req.outcome.slot, scale: 1 }, arrange_draft: null });
+      }
       if (mine(req.session).phase !== 'saving') return fail('invalid', 'Nothing is being saved.');
       return answer(req.outcome);
     },

@@ -133,6 +133,11 @@ pub trait Desk {
     fn pointer(&mut self, on: bool) -> Result<(), String>;
     /// A click gives the window the keyboard, or nothing does.
     fn keys(&mut self, on: bool) -> Result<(), String>;
+    /// Our KWin rule, if there is one, lets the window have no keys, now and not at its next place.
+    fn shut_rule(&mut self) -> Result<(), String>;
+    /// The window was taken away with the focus on it, and the desktop then left it on nothing:
+    /// give it back to the program before. The window is in place and hidden, before and after.
+    fn focus_back(&mut self) -> Result<(), String>;
     /// False: the desk let go of the pointer by itself.
     fn renew(&mut self) -> bool;
     /// One message to the main window.
@@ -288,6 +293,13 @@ struct Preview {
     card: bool,
 }
 
+/// Arranging ended while the main window was saving.
+struct Late {
+    session: u32,
+    /// The player chose another overlay or monitor instead: that choice stays.
+    chose: bool,
+}
+
 struct Engine<D, S> {
     desk: D,
     src: S,
@@ -318,6 +330,9 @@ struct Engine<D, S> {
     arrange: Option<Arrange>,
     /// The last arrangement that was not saved.
     kept: Option<Kept>,
+    late: Option<Late>,
+    /// The window went with its monitor while it was arranged ([`Desk::focus_back`]).
+    refocus: bool,
     session: u32,
 }
 
@@ -359,6 +374,8 @@ impl<D: Desk, S: Source> Engine<D, S> {
             last: None,
             arrange: None,
             kept: None,
+            late: None,
+            refocus: false,
             session: 0,
         }
     }
@@ -372,6 +389,7 @@ impl<D: Desk, S: Source> Engine<D, S> {
         // Not `close`: the fault may have come between the window and the note of it.
         let _ = catch_unwind(AssertUnwindSafe(|| self.desk.close()));
         let _ = catch_unwind(AssertUnwindSafe(|| self.desk.commands(false)));
+        let _ = catch_unwind(AssertUnwindSafe(|| self.desk.shut_rule()));
         let _ = catch_unwind(AssertUnwindSafe(|| {
             self.stream(false);
             self.src.activity(
@@ -417,6 +435,9 @@ impl<D: Desk, S: Source> Engine<D, S> {
             }
         }
         self.close();
+        if self.arrange.is_some() {
+            self.shut_rule();
+        }
     }
 
     // ---- What was asked ----------------------------------------------------------------------
@@ -507,6 +528,7 @@ impl<D: Desk, S: Source> Engine<D, S> {
             (r.resume && fits).then_some(k.design)
         });
         self.end_preview();
+        (self.late, self.refocus) = (None, false);
         self.session = a.session;
         if !same {
             self.follow = Follow::default();
@@ -576,6 +598,13 @@ impl<D: Desk, S: Source> Engine<D, S> {
 
     /// The main window's answer.
     fn saved(&mut self, r: GameOverlayArrangeSavedRequest, now: i64) -> CmdResult<()> {
+        if let Some(l) = self.late.take_if(|l| l.session == r.session) {
+            return match r.outcome {
+                ArrangeOutcome::Saved(slot) => self.saved_late(&l, &slot, now),
+                // What was arranged is kept.
+                ArrangeOutcome::Refused(..) => Ok(()),
+            };
+        }
         let a = self.arranged(r.session)?;
         if a.phase() != ArrangePhase::Saving {
             return Err(invalid("Nothing is being saved."));
@@ -588,6 +617,25 @@ impl<D: Desk, S: Source> Engine<D, S> {
             ArrangeOutcome::Saved(slot) => slot,
         };
         self.end_arrange(ArrangeEnd::Saved);
+        self.take_saved(&slot, now)?;
+        if self.serving.is_some() && !(self.prefs.enabled && !self.game.is_empty()) {
+            self.start_preview(now);
+        }
+        Ok(())
+    }
+
+    /// It ended before the answer, but the design is written: nothing is left to offer again, and
+    /// it shows as large as it was placed.
+    fn saved_late(&mut self, l: &Late, slot: &str, now: i64) -> CmdResult<()> {
+        self.kept = None;
+        if l.chose && self.prefs.design.as_deref() != Some(slot) {
+            return Ok(());
+        }
+        self.take_saved(slot, now)
+    }
+
+    /// The saved design is the one shown in game.
+    fn take_saved(&mut self, slot: &str, now: i64) -> CmdResult<()> {
         // The saved canvas is the monitor's shape: at its own size it is what the player saw.
         let mut patch = Map::new();
         patch.insert("design".into(), json!(slot));
@@ -598,9 +646,6 @@ impl<D: Desk, S: Source> Engine<D, S> {
         self.follow = Follow::default();
         self.read_doc(now, 0);
         self.project();
-        if self.serving.is_some() && !(self.prefs.enabled && !self.game.is_empty()) {
-            self.start_preview(now);
-        }
         Ok(())
     }
 
@@ -647,6 +692,12 @@ impl<D: Desk, S: Source> Engine<D, S> {
         if self.prefs.design.as_ref() != Some(&a.slot) {
             self.follow = Follow::default();
         }
+        self.late = (a.phase() == ArrangePhase::Saving && why != ArrangeEnd::Saved).then(|| Late {
+            session: a.session,
+            chose: why == ArrangeEnd::Settings,
+        });
+        self.refocus = a.phase() != ArrangePhase::Starting
+            && matches!(why, ArrangeEnd::MonitorGone | ArrangeEnd::WindowGone);
         let slot = a.slot.clone();
         self.kept = a.keep(why);
         let draft = self.kept.is_some();
@@ -655,6 +706,16 @@ impl<D: Desk, S: Source> Engine<D, S> {
         self.src
             .activity("Game overlay: no longer being arranged", false);
         self.project();
+        self.shut_rule();
+    }
+
+    /// The player's desktop never holds a rule that lets the window have keys for longer than
+    /// arranging lasts. Only logged: the window is click-through and hidden by now.
+    fn shut_rule(&mut self) {
+        if let Err(e) = self.desk.shut_rule() {
+            let line = format!("Game overlay: the KWin rule still lets keys in: {e}");
+            self.src.activity(&line, true);
+        }
     }
 
     /// One round of arranging.
@@ -1323,10 +1384,15 @@ impl<D: Desk, S: Source> Engine<D, S> {
                 w.last_beat = now;
                 self.desk.send("beat", json!({}));
             }
-            if !std::mem::replace(&mut w.visible, true)
-                && let Err(e) = self.desk.show()
-            {
-                self.fail(e);
+            if !std::mem::replace(&mut w.visible, true) {
+                let back = if std::mem::take(&mut self.refocus) {
+                    self.desk.focus_back()
+                } else {
+                    Ok(())
+                };
+                if let Err(e) = back.and_then(|()| self.desk.show()) {
+                    self.fail(e);
+                }
             }
         } else if w.visible {
             let at = *w.hide_at.get_or_insert(now + FADE_MS);

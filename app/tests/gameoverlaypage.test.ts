@@ -6,7 +6,7 @@ import { gzipSync } from 'node:zlib';
 import { test } from 'node:test';
 import type { GameOverlayMessage, GameOverlayPlace, GameOverlayPrefs, GameOverlayStatus } from '../src/lib/contract/gameOverlay.ts';
 import { EMPTY_GAME_OVERLAY, gameOverlayPage, nextLook, placedParts, readPlace, readsTeam, type GameOverlayView } from '../src/lib/designer/gameOverlayPage.ts';
-import { chosenMonitor, desktopLine, gameOverlayLine, monitorOptions, pickMonitor } from '../src/lib/gameOverlayCard.ts';
+import { chosenMonitor, desktopLine, gameOverlayLine, monitorOptions, pickMonitor, sameShape, screenPicture } from '../src/lib/gameOverlayCard.ts';
 import type { Card } from '../src/lib/overlay/cards.ts';
 
 const json = (p: string) => JSON.parse(readFileSync(new URL(p, import.meta.url), 'utf8'));
@@ -136,6 +136,23 @@ test('the monitor list keeps one that is not connected, and finds one that moved
   assert.equal(pickMonitor(gone.value, list), null);
   assert.deepEqual(pickMonitor('1', list), { monitor_name: 'B', monitor_x: 1920, monitor_y: 0 });
   assert.deepEqual(pickMonitor('main', list), { monitor_name: null, monitor_x: null, monitor_y: null });
+});
+
+test('the picture of a wider screen: the block where it sits, or the panels out at the edges', () => {
+  assert.ok(sameShape({ w: 1920, h: 1080 }, { w: 2560, h: 1440 }));
+  assert.ok(!sameShape({ w: 1920, h: 1080 }, { w: 2560, h: 720 }));
+  const wide = { w: 3840, h: 1080 };
+  const hd = { w: 1920, h: 1080 };
+  const corner = [{ x: 0, y: 0, w: 0.25, h: 0.25 }];
+  const at = (fit: 'keep' | 'spread', anchor: GameOverlayPrefs['anchor'] = 'center') => screenPicture(wide, hd, corner, { fit, anchor, scale: 1 });
+  assert.deepEqual(at('keep').block, [0.25, 0, 0.5, 1]);
+  assert.deepEqual(at('keep', 'top-left').block, [0, 0, 0.5, 1]);
+  assert.deepEqual(at('keep', 'right').parts[0], [0.5, 0, 0.125, 0.25]);
+  // Spread: the room is the whole screen, and the part in the corner reaches its corner.
+  assert.deepEqual(at('spread').block, [0, 0, 1, 1]);
+  assert.deepEqual(at('spread').parts[0], [0, 0, 0.125, 0.25]);
+  const far = screenPicture(wide, hd, [{ x: 0.75, y: 0.75, w: 0.25, h: 0.25 }], { fit: 'spread', anchor: 'center', scale: 1 }).parts[0]!;
+  assert.ok(Math.abs(far[0] + far[2] - 1) < 1e-9 && Math.abs(far[1] + far[3] - 1) < 1e-9);
 });
 
 test('bundle budget: the game overlay page is small, silent and loads no screen of the app', (t) => {

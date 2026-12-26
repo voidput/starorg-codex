@@ -199,7 +199,7 @@
     current = id;
     closePeek(false);
   }
-  const ITEM = 'hover:bg-sidebar-accent focus-visible:ring-ring/60 flex h-8 w-full min-w-0 items-center gap-2.5 rounded-md px-2 text-left outline-none focus-visible:ring-2 pointer-coarse:h-11 [@media(max-height:820px)_and_(pointer:fine)]:h-7';
+  const ITEM = 'hover:bg-sidebar-accent focus-visible:ring-sidebar-foreground/70 cursor-pointer transition-colors duration-[120ms] ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none flex h-8 w-full min-w-0 items-center gap-2.5 rounded-md px-2 text-left outline-none focus-visible:ring-2 pointer-coarse:h-11 [@media(max-height:820px)_and_(pointer:fine)]:h-7';
   /** What a page is besides its name: "(experimental, off)". */
   const notes = (i: NavItem) => [i.badge?.toLowerCase(), i.off && 'off'].filter(Boolean).join(', ');
   const named = (i: NavItem) => (notes(i) ? `${i.label} (${notes(i)})` : i.label);
@@ -228,7 +228,7 @@
     type="button"
     data-nav-item={key}
     tabindex={tabStop === key ? 0 : -1}
-    class={cn('eyebrow hover:text-sidebar-foreground focus-visible:ring-ring/60 flex h-6 w-full min-w-0 items-center gap-1 rounded-md pr-1.5 pl-2 text-[10px] tracking-[0.03em] text-left outline-none focus-visible:ring-2 pointer-coarse:h-11', shut && groupOf(current) === id ? 'text-sidebar-primary' : 'text-muted-foreground')}
+    class={cn('eyebrow hover:text-sidebar-foreground focus-visible:ring-sidebar-foreground/70 cursor-pointer transition-colors duration-[120ms] ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none flex h-6 w-full min-w-0 items-center gap-1 rounded-md pr-1.5 pl-2 text-[10px] tracking-[0.03em] text-left outline-none focus-visible:ring-2 pointer-coarse:h-11', shut && groupOf(current) === id ? 'text-sidebar-primary' : 'text-muted-foreground')}
     aria-expanded={!shut}
     aria-controls="nav-group-{id}"
     onclick={() => setFolded(id, !shut)}
@@ -247,7 +247,7 @@
     type="button"
     data-nav-item={item.id}
     tabindex={tabStop === item.id ? 0 : -1}
-    class={cn(ITEM, active ? 'bg-sidebar-accent text-sidebar-primary font-medium' : inside ? 'text-sidebar-primary' : item.off ? 'text-muted-foreground' : 'text-sidebar-foreground/85', rail && 'justify-center px-0', !rail && item.children?.length && 'gap-2 pr-1', level > 0 && 'gap-2 px-1.5 text-[12.5px]')}
+    class={cn(ITEM, 'aria-[current=page]:bg-sidebar-accent aria-[current=page]:text-sidebar-primary aria-[current=page]:font-medium', inside ? 'text-sidebar-primary' : item.off ? 'text-muted-foreground' : 'text-sidebar-foreground/85', rail && 'justify-center px-0', !rail && item.children?.length && 'gap-2 pr-1', level > 0 && 'gap-2 px-1.5 text-[12.5px]')}
     aria-current={active ? 'page' : undefined}
     aria-label={rail ? named(item) : undefined}
     title={rail ? (item.key ? `${item.label} (Alt+${item.key})` : item.off ? `${item.label} (off)` : item.label) : undefined}
@@ -345,7 +345,7 @@
                     <button
                       type="button"
                       tabindex="-1"
-                      class="text-muted-foreground hover:text-sidebar-foreground hover:bg-sidebar-accent focus-visible:ring-ring/60 grid size-6 shrink-0 place-items-center rounded-md outline-none focus-visible:ring-2 pointer-coarse:size-11"
+                      class="text-muted-foreground hover:text-sidebar-foreground hover:bg-sidebar-accent focus-visible:ring-sidebar-foreground/70 cursor-pointer transition-colors duration-[120ms] ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none grid size-6 shrink-0 place-items-center rounded-md outline-none focus-visible:ring-2 pointer-coarse:size-11"
                       aria-expanded={open.includes(item.id)}
                       aria-controls="nav-{item.id}"
                       aria-label="{open.includes(item.id) ? 'Hide' : 'Show'} the pages under {item.label}"

@@ -13,6 +13,7 @@
   import Trash2 from '@lucide/svelte/icons/trash-2';
   import Undo2 from '@lucide/svelte/icons/undo-2';
   import X from '@lucide/svelte/icons/x';
+  import type { ArrangeKit } from '@/lib/contract/gameOverlay';
   import type { ArrangeRefused } from '@/lib/designer/gameOverlayPage';
   import { offerGroups } from '@/lib/designer/overlayArrange';
   import { MAX_PARTS, type OverlayPage } from '@/lib/designer/overlayDesigns';
@@ -57,8 +58,8 @@
     idle: number | null;
     /** Why the last save did not go through. */
     note: ArrangeRefused | null;
-    /** The stream overlay is on, so OBS shows what is saved. */
-    inObs: boolean;
+    /** What to say about OBS before a save (overlayArrange.ts). */
+    inObs: ArrangeKit['in_obs'];
     /** Keys reach this window. */
     keys: boolean;
     onpage: (i: number) => void;
@@ -78,7 +79,6 @@
   let asking = $state(false);
   const groups = $derived(offerGroups(catalogue));
   const full = $derived((pages[page]?.parts.length ?? 0) >= MAX_PARTS);
-  const hint = $derived(`Drag a part to move it, its sides and corners to size it. Alt places freely.${keys ? ' Esc ends it and keeps what you moved.' : ''}`);
 
   function save() {
     adding = false;
@@ -141,9 +141,9 @@
     <button type="button" class="icon" aria-label="Undo" title="Undo" disabled={!canUndo || saving} onclick={onundo}><Undo2 size={16} aria-hidden="true" /></button>
     <button type="button" class="icon" aria-label="Redo" title="Redo" disabled={!canRedo || saving} onclick={onredo}><Redo2 size={16} aria-hidden="true" /></button>
     <button type="button" aria-expanded={adding} aria-controls="{uid}-add" disabled={saving} title={full ? `A page holds ${MAX_PARTS} parts at most` : undefined} onclick={() => (adding = !adding)}><Plus size={16} aria-hidden="true" /> Add panel</button>
-    <button type="button" aria-label={chosen ? `Remove ${chosen}` : 'Remove'} title={chosen ? `Remove ${chosen}` : 'Click a part first'} disabled={!chosen || saving} onclick={onremove}><Trash2 size={16} aria-hidden="true" /> Remove</button>
+    <button type="button" class="danger" aria-label={chosen ? `Remove ${chosen}` : 'Remove'} title={chosen ? `Remove ${chosen}` : 'Click a part first'} disabled={!chosen || saving} onclick={onremove}><Trash2 size={16} aria-hidden="true" /> Remove</button>
     <span class="cut"></span>
-    <button type="button" title="Ends it; nothing is changed" onclick={oncancel}><X size={16} aria-hidden="true" /> Cancel</button>
+    <button type="button" title={saving ? 'Ends it; what is being saved stays saved' : 'Ends it; nothing is changed'} onclick={oncancel}><X size={16} aria-hidden="true" /> Cancel</button>
     <button type="button" title="Leaves the overlay as it is, also in OBS" disabled={saving} onclick={() => go(true, false)}><Copy size={16} aria-hidden="true" /> Save as a copy</button>
     <button type="button" class="main" disabled={saving} onclick={save}><Save size={16} aria-hidden="true" /> Save</button>
   </div>
@@ -157,14 +157,14 @@
     </div>
   {:else if asking}
     <div class="row ask" role="alert">
-      <span class="words">This overlay is also on your stream. Its shape changes there too.</span>
-      <button type="button" class="main" onclick={() => go(false, false)}>Save for both</button>
+      <span class="words">{inObs === 'on' ? 'This overlay is also on your stream. Its shape changes there too.' : 'If this overlay is a source in OBS, its shape changes there too.'}</span>
+      <button type="button" class="main" onclick={() => go(false, false)}>{inObs === 'on' ? 'Save for both' : 'Save anyway'}</button>
       <button type="button" onclick={() => go(true, false)}>Save as a copy</button>
       <button type="button" onclick={() => (asking = false)}>Keep arranging</button>
     </div>
   {:else}
     <div class="row">
-      <span class="words" aria-live="polite">{say || hint}</span>
+      <span class="words" aria-live="polite">{#if say}{say}{:else}Drag a part to move it, its sides and corners to size it. <kbd>Alt</kbd> places freely.{#if keys}{' '}<kbd>Esc</kbd> ends it and keeps what you moved.{/if}{/if}</span>
     </div>
   {/if}
   {#if idle !== null}
@@ -185,20 +185,29 @@
 </div>
 
 <style>
+  /* Values from ArrangeLayer.svelte's --arr-*: the arranging chrome's own, square, one cut corner. */
   .bar {
     position: absolute;
     z-index: 5;
     display: grid;
-    gap: 6px;
+    gap: 8px;
     width: max-content;
     max-width: calc(100vw - 16px);
     padding: 8px;
-    border: 1px solid rgb(82 214 255 / 0.55);
-    border-radius: 8px;
-    background: rgb(10 14 20 / 0.94);
-    color: #f2f6fa;
+    color: var(--arr-text);
     font-size: 13px;
     line-height: 1.35;
+  }
+  /* The plate is drawn behind, so its cut corner does not clip the list that opens out of it. */
+  .bar::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    border: 1px solid var(--arr-line-panel);
+    background: var(--arr-fill);
+    clip-path: polygon(0 0, calc(100% - 12px) 0, 100% 12px, 100% 100%, 0 100%);
+    pointer-events: none;
   }
   .bar.first {
     left: 50%;
@@ -209,13 +218,13 @@
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 6px;
+    gap: 8px;
   }
   .cut {
     align-self: stretch;
     width: 1px;
-    margin: 2px 2px;
-    background: rgb(255 255 255 / 0.2);
+    margin: 4px 0;
+    background: var(--arr-line-panel);
   }
   .name {
     display: inline-flex;
@@ -223,11 +232,11 @@
     gap: 8px;
     max-width: 240px;
     overflow: hidden;
-    font-weight: 650;
+    font-weight: 600;
     white-space: nowrap;
   }
   .name small {
-    color: #ffc83d;
+    color: var(--arr-warn);
     font-size: 12px;
     font-weight: 500;
   }
@@ -235,46 +244,74 @@
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    gap: 6px;
-    min-height: 32px;
-    padding: 0 10px;
-    border: 1px solid rgb(255 255 255 / 0.22);
-    border-radius: 6px;
-    background: rgb(255 255 255 / 0.06);
+    gap: 8px;
+    min-height: 44px;
+    padding: 0 12px;
+    border: 1px solid var(--arr-line-control);
+    border-radius: 0;
+    background: var(--arr-raised);
     color: inherit;
     font: inherit;
-    font-weight: 550;
+    font-size: 12px;
+    font-weight: 600;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
     white-space: nowrap;
     cursor: pointer;
+    clip-path: polygon(0 0, calc(100% - 4px) 0, 100% 4px, 100% 100%, 0 100%);
+    transition:
+      background-color var(--arr-fast) var(--arr-ease),
+      border-color var(--arr-fast) var(--arr-ease),
+      color var(--arr-fast) var(--arr-ease);
   }
   button:hover:not(:disabled) {
-    background: rgb(255 255 255 / 0.16);
+    border-color: var(--arr-line-hover);
+    background: var(--arr-hover);
+  }
+  button:active:not(:disabled) {
+    background: var(--arr-press);
+  }
+  button[aria-checked='true'],
+  button[aria-expanded='true'] {
+    border-color: var(--arr-accent);
+    background: var(--arr-chosen);
   }
   button:focus-visible {
-    outline: 2px solid #52d6ff;
-    outline-offset: 1px;
+    outline: 2px solid var(--arr-focus);
+    outline-offset: -2px;
   }
   button:disabled {
     opacity: 0.45;
     cursor: default;
   }
   .icon {
-    width: 32px;
+    width: 44px;
     padding: 0;
   }
   .main {
-    border-color: #52d6ff;
-    background: #52d6ff;
-    color: #04121a;
+    border-color: var(--arr-accent);
+    background: var(--arr-accent);
+    color: var(--arr-on-accent);
   }
   .main:hover:not(:disabled) {
-    background: #8be4ff;
+    border-color: var(--arr-accent-hover);
+    background: var(--arr-accent-hover);
+  }
+  .main:active:not(:disabled) {
+    border-color: var(--arr-accent-press);
+    background: var(--arr-accent-press);
+  }
+  /* Red only while the pointer is on it, and the word says what it does. */
+  .danger:hover:not(:disabled) {
+    border-color: var(--arr-danger);
+    color: var(--arr-danger);
   }
   .grip {
-    width: 24px;
+    width: 28px;
     padding: 0;
     border-color: transparent;
     background: none;
+    color: var(--arr-key);
     cursor: grab;
     touch-action: none;
   }
@@ -286,61 +323,72 @@
     flex-wrap: wrap;
     gap: 4px;
   }
-  .pages button[aria-checked='true'] {
-    border-color: #52d6ff;
-    background: rgb(82 214 255 / 0.2);
-  }
   .words {
     flex: 1 1 260px;
     min-width: 0;
     padding: 0 4px;
-    color: #c4d8e6;
+    color: var(--arr-text-2);
   }
   .ask .words {
-    color: #fff;
+    color: var(--arr-text);
+  }
+  kbd {
+    padding: 0 4px;
+    border: 1px solid var(--arr-line-control);
+    color: var(--arr-key);
+    font: inherit;
+    font-size: 12px;
+    font-variant-numeric: tabular-nums;
   }
   .late {
-    color: #ffc83d;
+    color: var(--arr-warn);
     font-weight: 600;
+    font-variant-numeric: tabular-nums;
   }
   .list {
     position: absolute;
     left: 0;
     right: 0;
-    top: calc(100% + 6px);
+    top: calc(100% + 8px);
     max-height: min(46vh, 460px);
     overflow-y: auto;
-    padding: 10px 12px 12px;
-    border: 1px solid rgb(82 214 255 / 0.55);
-    border-radius: 8px;
-    background: rgb(10 14 20 / 0.96);
+    padding: 12px;
+    border: 1px solid var(--arr-line-panel);
+    background: var(--arr-fill);
+    clip-path: polygon(0 0, calc(100% - 12px) 0, 100% 12px, 100% 100%, 0 100%);
   }
   .list.up {
     top: auto;
-    bottom: calc(100% + 6px);
+    bottom: calc(100% + 8px);
   }
   .list h3 {
-    margin: 10px 0 5px;
-    color: #c4d8e6;
+    margin: 12px 0 4px;
+    color: var(--arr-key);
     font-size: 12px;
-    font-weight: 550;
+    font-weight: 600;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
   }
   .list h3:first-child {
     margin-top: 0;
   }
   .list p {
     margin: 0 0 8px;
+    color: var(--arr-text-2);
   }
   .offers {
     display: flex;
     flex-wrap: wrap;
-    gap: 5px;
+    gap: 4px;
+  }
+  /* The panels to add are names, not commands: in their own case. */
+  .offers button {
+    letter-spacing: normal;
+    text-transform: none;
+    font-size: 13px;
+    font-weight: 500;
   }
   @media (pointer: coarse) {
-    button {
-      min-height: 44px;
-    }
-    .icon,
     .grip {
       width: 44px;
     }

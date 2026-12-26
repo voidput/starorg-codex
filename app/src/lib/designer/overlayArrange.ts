@@ -76,7 +76,7 @@ export interface KitItems {
 }
 
 /** The design as saved, the panels and looks it can name, and the list Add panel shows. */
-export function arrangeKit(d: OverlayDesign, items: KitItems, in_obs: boolean): ArrangeKit {
+export function arrangeKit(d: OverlayDesign, items: KitItems, in_obs: ArrangeKit['in_obs']): ArrangeKit {
   const looks = Object.fromEntries(overlayLookRefs(d).flatMap((r) => (Object.hasOwn(items.looks, r) ? [[r, items.looks[r]]] : [])));
   const make = (all: boolean): ArrangeKit => {
     const used = overlayPanelRefs(d);
@@ -113,7 +113,8 @@ export interface Arranging {
   panels: Record<string, { panel: Panel }>;
   looks: Record<string, Look>;
   catalogue: (PartOffer & { from: string })[];
-  inObs: boolean;
+  /** What Save says about OBS first: it shows there (`on`), it changes its shape there should it be a source (`off`), or nothing. */
+  inObs: ArrangeKit['in_obs'];
   /** Type comes out larger than it showed: the canvas has a limit. */
   largerType: boolean;
 }
@@ -162,7 +163,7 @@ export function readStart(v: unknown): Arranging | null {
     panels,
     looks,
     catalogue,
-    inObs: kit.in_obs === true,
+    inObs: kit.in_obs === 'on' || (kit.in_obs === 'off' && (start.w !== saved.w || start.h !== saved.h)) ? kit.in_obs : null,
     largerType: typeOnScreen(start, monitor) > overlayScale(saved) * o.k * 1.01,
   };
 }

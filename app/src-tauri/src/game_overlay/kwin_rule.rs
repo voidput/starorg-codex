@@ -21,7 +21,7 @@ pub const GROUP: &str = "starorg-codex-overlay";
 const GENERAL: &str = "General";
 const ORDER: &str = "Order";
 /// KWin answers a reconfigure at once and reads its rules 200 ms later (6.8).
-const READ_AGAIN: Duration = Duration::from_millis(600);
+pub const READ_AGAIN: Duration = Duration::from_millis(600);
 /// Far more than any real rules file.
 const MAX_BYTES: u64 = 4 << 20;
 
@@ -216,6 +216,23 @@ pub fn without_rule(text: &str) -> Result<String, RuleError> {
     Ok(rules.text())
 }
 
+/// `text` with our rule, if there, letting no key in. Nothing else changes.
+fn without_keys(text: &str) -> String {
+    let mut ours = false;
+    text.split_inclusive('\n')
+        .map(|line| {
+            if let Some(h) = header(line) {
+                ours = h == GROUP;
+            }
+            if ours && line.trim_end() == "acceptfocus=true" {
+                line.replace("true", "false")
+            } else {
+                line.to_owned()
+            }
+        })
+        .collect()
+}
+
 /// Whether `text` holds our rule and KWin would apply it.
 pub fn has_rule(text: &str) -> bool {
     text.lines().any(|l| header(l) == Some(GROUP))
@@ -262,11 +279,22 @@ pub fn update(file: &Path, area: Area, keys: bool) -> Result<bool, RuleError> {
         reconfigure()?;
         // Shown while the rule in force still lets it have the keyboard, KWin would give it the
         // focus, and leave it there: the game would hear no key.
-        if !keys && old.lines().any(|l| l == "acceptfocus=true") {
+        if !keys && without_keys(&old) != old {
             std::thread::sleep(READ_AGAIN);
         }
     }
     Ok(true)
+}
+
+/// Arranging is over: shut the keys out again, wherever the window is. True: KWin was told, and
+/// has read it [`READ_AGAIN`] from now.
+pub fn shut_keys(file: &Path) -> Result<bool, RuleError> {
+    let old = read(file)?;
+    let changed = write(file, &old, &without_keys(&old))?;
+    if changed {
+        reconfigure()?;
+    }
+    Ok(changed)
 }
 
 /// Undo [`install`].
@@ -365,6 +393,23 @@ wmclass=mpv
         let open = with_rule(&shut, AREA, true).unwrap();
         assert_eq!(open, shut.replace("acceptfocus=false", "acceptfocus=true"));
         assert_eq!(with_rule(&open, AREA, false).unwrap(), shut);
+        assert_eq!(without_keys(&open), shut);
+        assert_eq!(without_keys(&shut), shut);
+    }
+
+    /// Only our group, and no rule is made.
+    #[test]
+    fn shutting_the_keys_out_touches_no_rule_of_the_player() {
+        let own = OTHERS.replace("wmclass=mpv", "acceptfocus=true");
+        assert_eq!(without_keys(&own), own);
+        let open = with_rule(&own, AREA, true).unwrap() + "\n[last]\nacceptfocus=true";
+        assert_eq!(without_keys(&open).matches("acceptfocus=true").count(), 2);
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("kwinrulesrc");
+        assert!(!shut_keys(&file).unwrap() && !file.exists());
+        std::fs::write(&file, &own).unwrap();
+        assert!(!shut_keys(&file).unwrap());
+        assert_eq!(std::fs::read_to_string(&file).unwrap(), own);
     }
 
     #[test]

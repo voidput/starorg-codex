@@ -1,7 +1,7 @@
 <script lang="ts">
   /**
-   * The overlay design editor (docs/plans/specs/overlay-designer.md): a whole stream overlay on a
-   * canvas the size of the stream. Panels, built-in and yours, and the alerts in words are placed
+   * The overlay design editor (docs/plans/specs/overlay-designer.md): a whole overlay, for the
+   * stream and over the game, on a canvas the size of the stream or the monitor. Panels, built-in and yours, and the alerts in words are placed
    * freely (OverlayCanvas.svelte); each may show only while a rule holds and comes and goes with an
    * effect; pages follow what you do by the cockpit's page logic. Drawn with made-up values for a
    * moment you pick. Undo and redo, 50 steps; Save goes through the designer store. A picture to
@@ -380,7 +380,7 @@
         onremove={takeOff}
       />
       <p class="sr-only" aria-live="polite">{say}</p>
-      <p class="text-muted-foreground min-h-[1.2em] text-[12px]" aria-hidden="true">{say || `${d.w} x ${d.h}, drawn with made-up values. The checkerboard is see-through on stream.`}</p>
+      <p class="text-muted-foreground min-h-[1.2em] text-[12px]" aria-hidden="true">{say || `${d.w} x ${d.h}, drawn with made-up values. The checkerboard is see-through, on stream and over the game.`}</p>
 
       <PageLogicEditor design={d} surface="overlay" onchange={(l, key) => commit(l ? { ...d, logic: l } : (({ logic: _l, ...rest }) => rest)(d), '', key ?? null)} />
     </section>
@@ -408,7 +408,7 @@
 {#snippet settings()}
   <h3 class="text-[14px] font-semibold">Overlay</h3>
   <CanvasSize id={uid} w={d.w} h={d.h} onchange={(w, h) => commit(forSize(d, w, h), `${w} by ${h} pixels.`)} />
-  <p class="text-muted-foreground text-[11.5px]">What you place the parts on. In OBS it is the size of the Browser Source, so take your stream's. Over the game it is made to fit the monitor: take your monitor's, and the parts reach its corners.</p>
+  <p class="text-muted-foreground text-[11.5px]">What you place the parts on, for both uses. Over the game: take your monitor's size, and the parts reach its corners. In OBS it is the Browser Source's size: take your stream's.</p>
   <div class="grid gap-1">
     <label for="{uid}-look" class="text-[12px] font-medium">Theme or look</label>
     <select id="{uid}-look" class={sel} value={d.look} onchange={(e) => commit({ ...d, look: e.currentTarget.value })}>
