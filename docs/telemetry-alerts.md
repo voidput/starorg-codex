@@ -196,6 +196,20 @@ Notes on the table:
 - `heart_rate_high` is off by default: how high a sprint alone takes the pulse is not known. 160 is
   where the panels turn the pulse red.
 
+## Alerts about your team
+
+Three rules come from your [relay's room](user-guide.md#see-my-team), not from the game's stream. They run only
+while See my team is on, and follow the same Notifications choice. Their words are fixed: no name, ship or
+place. They stay on this PC: no paired device, stream overlay, bridge or voice pack gets them.
+
+| Rule | Says | Severity |
+|---|---|---|
+| `team_down` | Teammate down | critical |
+| `team_dead` | Teammate dead (only when the game itself said so; no sound) | info |
+| `team_help` | A teammate needs help | warning |
+
+A member who was already down when you joined raises none.
+
 ## Kept different from sc-telemetry on purpose
 
 - Opt-in: nobody is told of anything until the user picks a Notifications choice; only the

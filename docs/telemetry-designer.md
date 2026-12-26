@@ -37,15 +37,15 @@ file that cannot be read is named in the Designer; the first save keeps it besid
 ## Panels
 
 The Panels tab lists your panels and the built-in ones, by what they are for (on foot, flight, ship
-systems, combat, quantum, missions, controls, status). Built-in panels are read-only: open one to
+systems, combat, quantum, missions, controls, status, team). Built-in panels are read-only: open one to
 look at it, or **Duplicate** it and change the copy. Yours can be edited, duplicated, shared and
 deleted (a toast offers **Undo**).
 
 The panel editor has three columns:
 
 - **Catalogue** (left). *Signals*: every value the game sends that a panel may show, by family,
-  with its type and the value it reads now. *Elements*: the 31 kinds in four groups, each with a
-  drawn sample: values, instruments, controls, and words and logic (see below). Click one to add it at the first free place, or drag it onto the canvas. A signal
+  with its type and the value it reads now. *Elements*: the 35 kinds in five groups, each with a
+  drawn sample: values, instruments, controls, team, and words and logic (see below). Click one to add it at the first free place, or drag it onto the canvas. A signal
   becomes the element that suits it (a level a bar, a state a lamp, a heading a tape); an
   element is added without a signal and asks for one.
 - **Canvas** (centre): the panel at its real size on the screen you pick, scaled to fit, over
@@ -140,6 +140,24 @@ one that cannot know what it would press without data is
 hatched and says so. A key that does one thing whatever the state is stays a normal key with a small
 "State unknown". The word on it always says the state too. A key whose label
 is not what it presses says the real action under it.
+
+### Team
+
+Four parts show the room of your relay while **See my team** is on
+([user guide](user-guide.md#see-my-team)). They read no signal of the game, so they need none.
+
+- **Party**: the members. **Size**: *Full* (two lines a member, bars and numbers), *Compact* (one line)
+  or *Strip* (a small tile a member, for a corner).
+- **Fleet list**: the members in a ship, the worst hull first.
+- **Called target**: the target your room called.
+- **Need help**: the calls for help, and your own key on a screen that takes presses.
+
+**At most** limits how many are drawn (12 at the most); what does not fit is counted as "+3 more". **Draw
+nothing while there is nothing to show** hides an empty part. They follow the look like every other part. A
+state always has a sign and a word, never a colour alone, and a value always has its number.
+
+A paired phone or tablet never gets them. On a stream overlay they are left out until the source's
+**Show teammates on stream** is on. While you design, they draw a made-up team.
 
 ## Looks
 
@@ -284,4 +302,5 @@ which keeps the version before it.
   this device" is on for it, but none from a pack. Pop-outs show no designs; the stream overlay shows single
   panels (**Use as overlay**, see the stream overlay guide), not whole designs.
 - "Save as file" hands the file to the window's download; there is no native save dialog yet.
-- Panels draw only the signals the game sends: no radar, no contacts, no targets.
+- Panels draw only the signals the game sends: no radar, no contacts, no targets. The team parts
+  are the one exception: they show what your relay's room shares.

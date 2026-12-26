@@ -91,7 +91,7 @@ network, port 8766; the overlay on this PC only, port 8768), as the table says:
 | Connect StarOrg Tools | Nothing until you sign in, and then only to the environment chosen in Settings > Online and privacy > StarOrg Tools: `starorg.tools` (Production, the default) or `dev.starorg.tools` (Dev, the test server). Details below. |
 | Download UEX market prices | Nothing until you press **Fetch now** (Settings > Online and privacy, or Enhancements > Where to get > Shops and sell prices). Then three requests to `api.uexcorp.space` (`terminals`, `items_prices_all`, `commodities_prices_all`: where items are sold and what commodity kiosks pay, player-reported), written to the UEX folder in the app's cache. They send the app name and version as the user agent and, only if you saved one, your UEX token (`Authorization: Bearer`); nothing else: no install id, no game data, no character. The token is kept in the system keyring (or, when there is none, a file only your user can read in the app's config folder), never in settings, logs or diagnostics, never shown again, and sent only to `api.uexcorp.space` (no redirect is followed). **Remove** deletes it. If the keyring refuses the delete (for example, it is locked and you dismiss the unlock prompt), the app forgets the token all the same and never sends it again, and says plainly where it is still kept (the keyring, the token file, or both); the card then shows it as no longer saved. |
 | Upload blueprints to Dumper's Repo | Nothing until you save your own Dumper's Repo API key and press **Sync now** or turn on **Send new blueprints automatically**. Then requests to `dcyugmcvlmhlfmillzma.supabase.co`, the server of dumpers-repo.com (a community site not run by StarOrg Codex): your API key, the app name and version, one request for the blueprints your account already has, and one per missing blueprint with its record key or display name. Never a character id, account id or handle. The site keeps what you upload under your account there. |
-| Share live telemetry with a relay (Live telemetry > Relay settings, off by default) | Nothing until you start sharing: you type a relay address (empty by default, no suggested host), set a room and its password or accept an invite link, sign in to that relay and switch on at least one data group (every one is off), and only while Live telemetry streams your game. Then one WebSocket connection to the address you typed (`wss://` only; `ws://` only to this computer) carrying the fields of the groups you switched on, at most about once a second. Signing in is separate: **Sign in** opens that relay's login page in your browser and the app then makes one HTTPS request to it to fetch the token; while sharing, one more request about 5 minutes before the token expires renews it (it carries the token, to that relay only). Details [below](#telemetry-relay-off-by-default). |
+| Share live telemetry with a relay (Live telemetry > Relay settings, off by default) | Nothing until you start sharing: you type a relay address (empty by default, no suggested host), set a room and its password or accept an invite link, sign in to that relay and switch on at least one data group (every one is off), and only while Live telemetry streams your game. Then one WebSocket connection to the address you typed (`wss://` only; `ws://` only to this computer) carrying the fields of the groups you switched on, at most about once a second. Signing in is separate: **Sign in** opens that relay's login page in your browser and the app then makes one HTTPS request to it to fetch the token; while sharing, one more request about 5 minutes before the token expires renews it (it carries the token, to that relay only). **See my team** (its own switch, off by default) opens the same connection to receive what your teammates share, also while you share nothing: no game data is sent then, but the room sees that you are there. Details [below](#telemetry-relay-off-by-default). |
 | Telemetry bridge (Settings > Add-ons > Telemetry bridge, off by default) | Nothing is sent anywhere. It opens a listening socket on `127.0.0.1` only (port 8765 unless you change it), and only while it and Live telemetry are both on. Programs on this PC can then read your live telemetry from it, and press game keys through it only with its own key-press switch on as well (off by default); other computers cannot reach it. Details [below](#telemetry-bridge-off-by-default). |
 | LAN view (Settings > LAN view, or COCKPIT > Sharing; off by default) | Nothing is sent to the internet. Only while it and Live telemetry are both on, it opens a listening socket on this PC's private network address (10.x, 172.16-31.x or 192.168.x: found by itself or typed by you; never `0.0.0.0`, loopback or a public address), port 8766 unless you change it, and answers only peers with private addresses. Every device on that network can reach it, but an unpaired one gets only the pairing page; a phone or tablet you paired and accepted on this PC gets your live telemetry, over plain HTTP (not encrypted). Details [below](#lan-view-off-by-default). |
 | Stream overlay (OBS) (Cockpit > Stream overlay, off by default) | Nothing is sent anywhere. Only while it and Live telemetry are both on, it opens a listening socket on `127.0.0.1` only (port 8768 unless you change it). Programs on this PC, such as OBS, can read the overlay data you switched on; other computers cannot reach it. Details [below](#stream-overlay-obs-off-by-default). |
@@ -704,7 +704,8 @@ off until you turn it on; the switch, the port and each overlay's settings are s
   the number and severity of active alerts leave the CrimeStat alerts out, and the counter of all
   alerts is not served, so neither tells that you have one. Sample data replaces every real value
   there too. A page whose connection or game stream ends drops its values instead of keeping the
-  last ones on stream.
+  last ones on stream. Your relay's teammates are on a source only with that source's own switch
+  on (off by default), and never where they are ([See my team](#see-my-team-its-own-switch-off-by-default)).
 - **Alert sounds** (per overlay, off by default): with **Play alert sounds in the overlay** on,
   an alert card the overlay shows also carries which tone or recorded voice line to play (ids
   of the app's own sounds). The words of a spoken alert, the names of your own sound files and
@@ -781,7 +782,7 @@ leave the PC):
 | Group | Fields |
 |---|---|
 | Ship | ship class, hull, shield level, shield generators and power plants on, hydrogen and quantum fuel, the ship's display name from Game.log |
-| Pilot | health, oxygen, heart rate, crew role, operator mode, breathable atmosphere |
+| Pilot | health, oxygen, heart rate, crew role, operator mode, breathable atmosphere; while [See my team](#see-my-team-its-own-switch-off-by-default) is on also whether you are incapacitated, down or dead, and for how long |
 | Flight (with Ship only) | speed, boost, master mode, landed, gear |
 | Location (needs Game.log events) | the zone text and armistice from Game.log, the star system |
 | Crime, Contract | nothing yet: the relay's page reads neither, so they send nothing even when on |
@@ -832,6 +833,38 @@ A diagnostics report copies the last Activity lines, so it can show the relay's 
 
 Like any connection, the relay sees your IP address; what it keeps is up to whoever runs it.
 The command-line tool and the MCP server never connect to a relay.
+
+### See my team (its own switch, off by default)
+
+**See my team** (Live telemetry > Relay settings) receives what the other members of your room share and
+shows it in the team parts of a panel. It is apart from sharing: each works without the other.
+
+- **It connects to the relay.** With the switch on, the app opens the same data connection to the
+  address you typed while the game streams, also when you share nothing. It then signs in with your token and
+  the room's password or invite and **sends no game data at all**. The relay sees your IP address,
+  and everyone in the room can see that you are there, with your Discord user id and the name the
+  relay shows. It needs the plugin, an address, a room and a sign-in, as sharing does, but no data
+  group.
+- **One thing more is sent while you share the Pilot group**: whether you are incapacitated, down
+  or dead, and for how long, so the team sees that you need help. It goes only while See my team is on too.
+- **What comes in**: the fields each member chose to share (name, ship, hull, shields, fuel, health,
+  place, whether they are down), the target the room called, and calls for help. The app shows at
+  most 12 members.
+- **It stays in memory.** Teammates' data is never written to a file, `config.toml`, a recording, the
+  Activity log or a diagnostics report, and never goes to LAN view, a paired device, the telemetry
+  bridge or the MCP server. It is gone when you switch See my team off, stop the stream or close the
+  app. Alerts about teammates have fixed words with no name, ship or place, and only this PC shows
+  them.
+- **Need help** sends only when you press it: your star system and the name of the place you are at,
+  never coordinates. It needs a connection that shares. The room sees it for a short time, then it ends by
+  itself; a second press takes it back.
+- **On a stream** the team parts are empty until you switch **Show teammates on stream** on for that
+  one overlay source. Viewers then see your teammates' names, ships, hull, shields, fuel, health,
+  whether they are down, that they called for help, and the called target. Where they are is never
+  served to a stream. Ask your team before you switch it on.
+
+Entering another relay address, or accepting a join link to another relay or room, switches See my
+team off too.
 
 ## Things outside the app
 
