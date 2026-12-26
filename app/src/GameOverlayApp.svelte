@@ -86,8 +86,12 @@
     inset: 0;
     overflow: hidden;
   }
-  /* A danger banner breathes for as long as it lasts: a frame of the game each time. It stands still here. */
-  .gov :global(.cp-banner::before) {
+  /* What moves for as long as a state lasts costs a frame of the game each time, so it stands still
+     here: a danger banner's breath, the stripes of a key on its way, a new call's blinking edge.
+     gameoverlaypage.test.ts knows every endless animation of the panels. */
+  .gov :global(.cp-banner::before),
+  .gov :global(.cp-key .ab-btn::after),
+  .gov :global(.cp-tm::after) {
     animation: none !important;
   }
 </style>

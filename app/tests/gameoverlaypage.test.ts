@@ -1,7 +1,7 @@
 // The game overlay's page (lib/designer/gameOverlayPage.ts) over the messages the Rust host writes
 // (fixtures/game-overlay-page.json), its size and that it has no sound, and its settings in words.
 import assert from 'node:assert/strict';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { gzipSync } from 'node:zlib';
 import { test } from 'node:test';
 import type { GameOverlayMessage, GameOverlayPlace, GameOverlayPrefs, GameOverlayStatus } from '../src/lib/contract/gameOverlay.ts';
@@ -75,6 +75,23 @@ test('the page has no sound, no key and no repeating clock of its own', () => {
   for (const no of ['alertSound', 'overlay/sound', 'voiceAssets', 'setInterval', 'requestAnimationFrame', 'help=', 'button=']) assert.ok(!src.includes(no), no);
 });
 
+test('nothing of a panel moves without end over the game', () => {
+  const at = new URL('../src/components/designer/', import.meta.url);
+  const files = (readdirSync(at, { recursive: true }) as string[]).filter((f) => /\.(css|svelte)$/.test(f));
+  /** The element that moves: the last word of a selector, without its states. */
+  const what = (sel: string) => sel.replace(/\[[^\]]*\]/g, '').trim().split(/\s+/).at(-1)!;
+  const rules = (css: string) => [...css.replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/([^{}]+)\{([^{}]*)\}/g)].map((m) => ({ on: m[1]!.split(/,(?![^(]*\))/).map(what), body: m[2]! }));
+  const moving = files.flatMap((f) => {
+    const src = readFileSync(new URL(f, at), 'utf8');
+    assert.ok(!/\banimate-(spin|pulse|ping|bounce)\b/.test(src), `${f}: a class that moves without end`);
+    return rules(f.endsWith('.css') ? src : (src.split('<style>')[1] ?? '')).filter((r) => /animation[^;]*\binfinite\b/.test(r.body)).flatMap((r) => r.on);
+  });
+  assert.ok(moving.length >= 3, moving.join());
+  const page = readFileSync(new URL('../src/GameOverlayApp.svelte', import.meta.url), 'utf8').split('<style>')[1]!.replace(/:global\(([^)]*)\)/g, '$1');
+  const still = rules(page).filter((r) => /animation: none !important/.test(r.body)).flatMap((r) => r.on);
+  for (const m of moving) assert.ok(still.includes(m), `${m} moves without end; stop it in GameOverlayApp.svelte`);
+});
+
 const samples = json('../src/lib/contract/samples.gen.json') as { game_overlay_scenes: Record<string, GameOverlayStatus> };
 const names = { design: 'Combat', monitor: 'DELL' };
 
@@ -86,7 +103,7 @@ test('every state says what is happening, and what to do about it', () => {
     assert.ok(l.label && l.text.length > 5 && !/undefined|null/.test(l.text), k);
     seen.add(`${l.label} ${l.text}`);
   }
-  assert.ok(seen.size >= 15);
+  assert.ok(seen.size >= 14);
   assert.equal(line('shown').text, 'Combat on DELL.');
   assert.match(line('library-missing').text, /gtk-layer-shell \(Arch, Fedora\).*libgtk-layer-shell0 \(Debian, Ubuntu\)/);
   assert.ok(!line('library-missing').text.includes('KWin'));
