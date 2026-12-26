@@ -29,6 +29,9 @@ interface Samples {
   uex_token_status: T.UexTokenStatus;
   set_uex_token: T.UexTokenStatus;
   fetch_uex: T.ObtainStatus;
+  dumpers_status: T.DumpersStatus;
+  set_dumpers_key: T.DumpersStatus;
+  dumpers_sync: T.DumpersSyncReport;
   loot_list_missing: T.LootList;
   loot_list: T.LootList;
   loot_detail: T.LootDetail;

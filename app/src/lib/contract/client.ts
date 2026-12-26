@@ -67,6 +67,9 @@ export interface CommandMap extends DevCommandMap, AssetCommandMap, TelemetryCom
   uex_token_status: [Record<string, never>, T.UexTokenStatus];
   set_uex_token: [{ req: T.UexTokenRequest }, T.UexTokenStatus];
   fetch_uex: [Record<string, never>, T.ObtainStatus];
+  dumpers_status: [Record<string, never>, T.DumpersStatus];
+  set_dumpers_key: [{ req: T.DumpersKeyRequest }, T.DumpersStatus];
+  dumpers_sync: [Record<string, never>, T.DumpersSyncReport];
   loot_list: [{ req: T.LootListRequest }, T.LootList];
   loot_detail: [{ req: T.LootDetailRequest }, T.LootDetail];
   wikelo_list: [{ req: { target: T.ChannelRef | null } }, T.WikeloList];
@@ -190,6 +193,9 @@ export const COMMANDS = [
   'uex_token_status',
   'set_uex_token',
   'fetch_uex',
+  'dumpers_status',
+  'set_dumpers_key',
+  'dumpers_sync',
   'loot_list',
   'loot_detail',
   'wikelo_list',
@@ -654,6 +660,11 @@ export const api = {
   setUexToken: (token: string | null) => call('set_uex_token', { req: { token } }),
   /** "Fetch now": download both UEX files (network-off unless "Download UEX market prices" is on). */
   fetchUex: () => call('fetch_uex', none),
+  dumpersStatus: () => call('dumpers_status', none),
+  /** Save the Dumper's Repo API key; null or empty removes it. */
+  setDumpersKey: (key: string | null) => call('set_dumpers_key', { req: { key } }),
+  /** "Sync now": upload the owned LIVE blueprints the account is missing. */
+  dumpersSync: () => call('dumpers_sync', none),
   /** The Loot screen's list: every loot area or every item that drops in one, summaries only (`state: missing` until the game data is read). */
   wikeloList: (target: T.ChannelRef | null) => call('wikelo_list', { req: { target } }),
   wikeloDetail: (target: T.ChannelRef | null, id: string) => call('wikelo_detail', { req: { target, id } }),

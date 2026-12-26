@@ -141,6 +141,9 @@ const SAMPLES = samples as unknown as {
   uex_token_status: T.UexTokenStatus;
   set_uex_token: T.UexTokenStatus;
   fetch_uex: T.ObtainStatus;
+  dumpers_status: T.DumpersStatus;
+  set_dumpers_key: T.DumpersStatus;
+  dumpers_sync: T.DumpersSyncReport;
   shop_inventory: T.ShopDirectory;
   shop_inventory_missing: T.ShopDirectory;
   shop_inventory_linked: T.ShopDirectory;
@@ -724,7 +727,7 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
     }
   }
   const defaultSync = (): T.StarOrgSettings => ({ environment: 'production', import_game_log: true, push_blueprints: false, pull_blueprints: false, pull_fleet: false, auto_sync: false });
-  let settings: T.Settings = { ...clone(SAMPLES.get_settings), network: { check_updates: false, published_dumps: false, starorg: false, uex: false }, starorg: defaultSync(), patch_repos: { download: params.get('repos') !== 'off' } };
+  let settings: T.Settings = { ...clone(SAMPLES.get_settings), network: { check_updates: false, published_dumps: false, starorg: false, uex: false, dumpers: false, dumpers_auto: false }, starorg: defaultSync(), patch_repos: { download: params.get('repos') !== 'off' } };
   // Interface size: 100% unless `&scale=<percent>` (samples from before the key have none).
   settings.appearance.ui_scale = normalizeUiScale(Number(params.get('scale') ?? settings.appearance.ui_scale));
   // `&maker=<id>` (renders, docs/plans/specs/maker-theme.md): Appearance > Ship maker on Auto and
@@ -760,6 +763,7 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
   // `?uex=fetched` (and `?state=ready` unless `&uex=missing`): every UEX file there (as after "Fetch now").
   let uex: T.ObtainStatus = clone(params.get('uex') === 'fetched' || (startReady && params.get('uex') !== 'missing') ? SAMPLES.fetch_uex : SAMPLES.obtain_status);
   let uexToken: T.UexTokenStatus = clone(SAMPLES.uex_token_status);
+  let dumpers: T.DumpersStatus = clone(SAMPLES.dumpers_status);
   const log: T.LogEntry[] = [];
   let nextLog = 1;
   let nextJob = 1;
@@ -1515,6 +1519,19 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
       return clone(uexToken);
     },
     // No network here: the three files appear with the sample's time.
+    dumpers_status: () => clone(dumpers),
+    set_dumpers_key: ({ req }) => {
+      const k = req.key?.trim() ?? '';
+      if (k && !/^dr_[0-9a-f]{48}$/i.test(k)) fail('invalid', "A Dumper's Repo API key is dr_ followed by 48 characters.");
+      dumpers = clone(k ? SAMPLES.set_dumpers_key : SAMPLES.dumpers_status);
+      return clone(dumpers);
+    },
+    dumpers_sync: () => {
+      if (!settings.network.dumpers) fail('network-off', 'Turn on "Upload blueprints to Dumper\'s Repo" under Settings -> Online and privacy first.');
+      if (!dumpers.key_set) fail('invalid', "Save your Dumper's Repo API key first.");
+      dumpers = clone(SAMPLES.dumpers_sync.status);
+      return { ...clone(SAMPLES.dumpers_sync), status: clone(dumpers) };
+    },
     fetch_uex: () => {
       if (!settings.network.uex) fail('network-off', 'Turn on "Download UEX market prices" under Settings > Online and privacy first.');
       uex = clone(SAMPLES.fetch_uex);

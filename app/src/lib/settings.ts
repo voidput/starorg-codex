@@ -3,7 +3,7 @@
  * two-level tree (each category opens one page; its children are the sections on that page,
  * jump points in the rail), the searchable index of every setting and action ("Find a setting"),
  * which category holds a section id that other screens jump to (`app.settingsSection`), the live
- * summary line under each category, the "downloads on" count and the "N developer settings
+ * summary line under each category, the "connections on" count and the "N developer settings
  * hidden" note. Spec: docs/plans/specs/settings-tree.md.
  * Pure: no Svelte, no contract client, so node tests import it directly.
  */
@@ -193,6 +193,7 @@ export const SETTINGS_INDEX: readonly SettingEntry[] = [
   { id: 'release-repo', cat: 'online', sec: 'Downloads', label: 'Release repository', one: 'Where updates are looked for on github.com.', words: 'mirror owner name', anchor: 'net-repo', fallback: 'net-updates' },
   { id: 'patch-repos', cat: 'online', sec: 'Downloads', label: 'Download text fixes from patch repositories', one: 'Gets new text fixes from the official repository and any you added.', words: 'patches github repository network internet online privacy', anchor: 'net-patch-repos' },
   { id: 'uex', cat: 'online', sec: 'Downloads', label: 'Download UEX market prices', one: 'Adds player-reported shop and kiosk prices to Where to get.', words: 'uexcorp token fetch now prices market data network internet online privacy', anchor: 'net-uex' },
+  { id: 'dumpers', cat: 'online', sec: 'Downloads', label: "Upload blueprints to Dumper's Repo", one: 'Marks the blueprints you own as acquired on dumpers-repo.com.', words: 'dumpers repo blueprint upload sync api key network internet online privacy', anchor: 'net-dumpers' },
   { id: 'starorg-net', cat: 'online', sec: 'Downloads', label: 'Connect StarOrg Tools', one: 'Lets you sign in to starorg.tools to sync blueprints and your hangar.', words: 'starorg account network internet online privacy', anchor: 'net-starorg' },
   { id: 'dumps', cat: 'online', sec: 'Downloads', label: 'Download published LIVE builds for Diff', one: 'Lets Diff compare old and new LIVE builds.', words: 'diff dumps github network internet online privacy', dev: true, anchor: 'net-dumps' },
   { id: 'starorg-signin', cat: 'online', sec: 'StarOrg Tools', label: 'StarOrg Tools sign-in', one: 'Sign in with Discord, characters to push, Sync now.', words: 'discord login logout sign out sync now', anchor: 'starorg' },
@@ -342,7 +343,7 @@ export interface DownloadRow {
 
 /** The parts of Settings the downloads list reads (structural, so tests need no full Settings). */
 export interface DownloadInputs {
-  network: { check_updates: boolean; published_dumps: boolean; starorg: boolean; uex: boolean };
+  network: { check_updates: boolean; published_dumps: boolean; starorg: boolean; uex: boolean; dumpers: boolean };
   data?: { prebuilt_dumps?: boolean } | null;
   patch_repos?: { download?: boolean } | null;
   starorg?: { environment?: string } | null;
@@ -358,6 +359,7 @@ export function downloadRows(s: DownloadInputs, opts: { storeManaged?: boolean }
   rows.push(
     { id: 'net-patch-repos', label: 'Download text fixes', host: 'github.com', on: s.patch_repos?.download ?? true, cat: 'online' },
     { id: 'net-uex', label: 'Download UEX market prices', host: 'api.uexcorp.space', on: s.network.uex, cat: 'online' },
+    { id: 'net-dumpers', label: "Upload blueprints to Dumper's Repo", host: 'dcyugmcvlmhlfmillzma.supabase.co', on: s.network.dumpers, cat: 'online' },
     { id: 'net-starorg', label: 'Connect StarOrg Tools', host: s.starorg?.environment === 'dev' ? 'dev.starorg.tools' : 'starorg.tools', on: s.network.starorg, cat: 'online' },
     { id: 'data-prebuilt', label: 'Download prebuilt game data', host: 'github.com', on: s.data?.prebuilt_dumps ?? true, cat: 'game' },
   );
@@ -367,7 +369,7 @@ export function downloadRows(s: DownloadInputs, opts: { storeManaged?: boolean }
 }
 
 export function downloadsSummary(rows: readonly DownloadRow[]): string {
-  return `${rows.filter((r) => r.on).length} of ${rows.length} downloads on`;
+  return `${rows.filter((r) => r.on).length} of ${rows.length} connections on`;
 }
 
 // Category summary lines -----------------------------------------------------------------

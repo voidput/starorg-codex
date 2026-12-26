@@ -104,6 +104,8 @@ struct MockState {
     ship_names: starorg_core::fleet::store::ShipNames,
     /// Where the UEX token was saved (the mock keeps no value).
     uex_token: Option<TokenStoreKind>,
+    /// Dumper's Repo: where the key is, and the last run.
+    dumpers: (Option<TokenStoreKind>, Option<String>),
     /// When "Fetch now" last wrote the UEX files.
     uex_fetched: Option<String>,
     /// Channels (`install/channel`) whose game data `read_game_data` read: their ship items
@@ -475,6 +477,8 @@ impl MockBackend {
                     published_dumps: false,
                     starorg: false,
                     uex: false,
+                    dumpers: false,
+                    dumpers_auto: false,
                 },
                 data: DataSettings::default(),
                 default_channel: None,
@@ -529,6 +533,7 @@ impl MockBackend {
             fleet: Default::default(),
             ship_names: Default::default(),
             uex_token: None,
+            dumpers: (None, None),
             uex_fetched: None,
             shop_read: BTreeSet::new(),
             repos: RepoMock::default(),
@@ -2241,6 +2246,47 @@ impl Backend for MockBackend {
             },
         );
         self.uex_token_status()
+    }
+
+    fn dumpers_status(&self) -> CmdResult<DumpersStatus> {
+        let (store, last_sync) = self.lock().dumpers.clone();
+        Ok(DumpersStatus {
+            key_set: store.is_some(),
+            store,
+            last_sync,
+            last_error: None,
+        })
+    }
+
+    fn set_dumpers_key(&self, req: DumpersKeyRequest) -> CmdResult<DumpersStatus> {
+        let key = starorg_net::dumpers::clean_key(req.key.as_deref().unwrap_or(""))
+            .map_err(|m| AppError::new(ErrorCode::Invalid, m))?;
+        self.lock().dumpers = (key.map(|_| TokenStoreKind::Keyring), None);
+        self.dumpers_status()
+    }
+
+    /// No network here: a fixed outcome.
+    fn dumpers_sync(&self) -> CmdResult<DumpersSyncReport> {
+        if !self.lock().settings.network.dumpers {
+            return Err(AppError::new(
+                ErrorCode::NetworkOff,
+                "Turn on \"Upload blueprints to Dumper's Repo\" under Settings -> Online and privacy first.".to_string(),
+            ));
+        }
+        if self.lock().dumpers.0.is_none() {
+            return Err(AppError::new(
+                ErrorCode::Invalid,
+                "Save your Dumper's Repo API key first.".to_string(),
+            ));
+        }
+        self.lock().dumpers.1 = Some("2026-12-24T12:00:00Z".into());
+        Ok(DumpersSyncReport {
+            added: 3,
+            already: 41,
+            ambiguous: vec!["Lynx Core".into()],
+            unknown: Vec::new(),
+            status: self.dumpers_status()?,
+        })
     }
 
     /// No network here: the three files appear with a fixed time.

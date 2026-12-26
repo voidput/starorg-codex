@@ -911,6 +911,35 @@ pub struct UexTokenRequest {
     pub token: Option<String>,
 }
 
+/// Dumper's Repo upload (`dumpers_status`). Never the API key itself.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DumpersStatus {
+    pub key_set: bool,
+    pub store: Option<TokenStoreKind>,
+    /// RFC 3339, the last run that went through.
+    pub last_sync: Option<String>,
+    /// Why the last run stopped.
+    pub last_error: Option<String>,
+}
+
+/// Save (`key`) or remove (`null` or empty) the Dumper's Repo API key.
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DumpersKeyRequest {
+    pub key: Option<String>,
+}
+
+/// One "Sync now".
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DumpersSyncReport {
+    pub added: u32,
+    pub already: u32,
+    /// Names several blueprints share: to be marked on the site by hand.
+    pub ambiguous: Vec<String>,
+    /// Names the site does not know.
+    pub unknown: Vec<String>,
+    pub status: DumpersStatus,
+}
+
 // The Wikelo screen (`wikelo_list`, `wikelo_detail`): every trade Wikelo offers and, for one,
 // what to bring down to raw materials, from the channel's cached data
 // (`starorg_mcp::wikelo`).
@@ -1844,6 +1873,12 @@ pub struct NetworkSettings {
     /// shop line reads from api.uexcorp.space. Missing in older saved settings = off.
     #[serde(default)]
     pub uex: bool,
+    /// "Upload blueprints to Dumper's Repo". Missing in older saved settings = off.
+    #[serde(default)]
+    pub dumpers: bool,
+    /// Its "Send new blueprints automatically".
+    #[serde(default)]
+    pub dumpers_auto: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

@@ -136,6 +136,9 @@ fn backend() -> (
                     loop {
                         std::thread::sleep(std::time::Duration::from_secs(20));
                         bg.starorg_auto_tick();
+                        // "Send new blueprints automatically" (Dumper's Repo): does nothing
+                        // unless both switches are on and a key is saved.
+                        bg.dumpers_auto_tick();
                     }
                 })
                 .expect("cannot start the StarOrg sync watcher");

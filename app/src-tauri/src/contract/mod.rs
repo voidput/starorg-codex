@@ -158,6 +158,13 @@ pub trait Backend:
     /// "Fetch now": download both UEX files into the UEX folder (`network-off` while
     /// "Download UEX market prices" is off).
     fn fetch_uex(&self) -> CmdResult<ObtainStatus>;
+    /// Whether a Dumper's Repo API key is saved, and the last upload run; never the key.
+    fn dumpers_status(&self) -> CmdResult<DumpersStatus>;
+    /// Save the API key; `null` or empty removes it.
+    fn set_dumpers_key(&self, req: DumpersKeyRequest) -> CmdResult<DumpersStatus>;
+    /// "Sync now": upload the owned LIVE blueprints the account is missing (`network-off`
+    /// while "Upload blueprints to Dumper's Repo" is off).
+    fn dumpers_sync(&self) -> CmdResult<DumpersSyncReport>;
     /// The Loot screen's list: every loot area or every item that drops in one, summaries
     /// only (`state: missing` while the channel's loot data is not cached). Built once per
     /// build from the cached datasets; nothing is extracted.
@@ -433,6 +440,9 @@ commands! {
     uex_token_status() -> UexTokenStatus;
     set_uex_token(req: UexTokenRequest) -> UexTokenStatus;
     fetch_uex() -> ObtainStatus;
+    dumpers_status() -> DumpersStatus;
+    set_dumpers_key(req: DumpersKeyRequest) -> DumpersStatus;
+    dumpers_sync() -> DumpersSyncReport;
     loot_list(req: LootListRequest) -> LootList;
     loot_detail(req: LootDetailRequest) -> LootDetail;
     wikelo_list(req: WikeloListRequest) -> WikeloList;
@@ -584,6 +594,9 @@ macro_rules! contract_handler {
             $crate::contract::uex_token_status,
             $crate::contract::set_uex_token,
             $crate::contract::fetch_uex,
+            $crate::contract::dumpers_status,
+            $crate::contract::set_dumpers_key,
+            $crate::contract::dumpers_sync,
             $crate::contract::loot_list,
             $crate::contract::loot_detail,
             $crate::contract::wikelo_list,
@@ -887,6 +900,9 @@ pub const COMMAND_NAMES: &[&str] = &[
     "uex_token_status",
     "set_uex_token",
     "fetch_uex",
+    "dumpers_status",
+    "set_dumpers_key",
+    "dumpers_sync",
     "loot_list",
     "loot_detail",
     "wikelo_list",

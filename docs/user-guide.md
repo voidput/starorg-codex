@@ -645,6 +645,16 @@ each layer comes from.
   [--before 2026-05-01] [--dry-run]`.
 - **Markers in game** sums up which markers are on and links to Enhancements > Blueprints.
 
+### Upload to Dumper's Repo
+
+Settings > Online and privacy > **Upload blueprints to Dumper's Repo** (off by default) marks
+your LIVE blueprints as acquired on dumpers-repo.com, a community site not run by StarOrg Codex.
+Create an API key there, save it, then **Sync now** sends what your account is missing. **Send
+new blueprints automatically** does the same for each new unlock while the app runs. Names
+several blueprints share are listed for you to mark on the site. The first sync can bring many
+notifications there, one per new blueprint. What is sent:
+[privacy](privacy.md#network).
+
 ## Ships
 
 Import your fleet from the RSI+ export (Hangar, ships, **Export fleet**, HangarXPLOR JSON):

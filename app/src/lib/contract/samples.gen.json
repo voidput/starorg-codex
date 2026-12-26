@@ -20967,6 +20967,26 @@
       }
     ]
   },
+  "dumpers_status": {
+    "key_set": false,
+    "last_error": null,
+    "last_sync": null,
+    "store": null
+  },
+  "dumpers_sync": {
+    "added": 3,
+    "already": 41,
+    "ambiguous": [
+      "Lynx Core"
+    ],
+    "status": {
+      "key_set": true,
+      "last_error": null,
+      "last_sync": "2026-12-24T12:00:00Z",
+      "store": "keyring"
+    },
+    "unknown": []
+  },
   "error": {
     "code": "needs-decision",
     "detail": "starorg-codex setup --channel PTU --preset recommended --yes",
@@ -22205,6 +22225,8 @@
     "default_channel": "LIVE",
     "network": {
       "check_updates": false,
+      "dumpers": false,
+      "dumpers_auto": false,
       "published_dumps": false,
       "starorg": true,
       "uex": false
@@ -39824,6 +39846,12 @@
     "stdio_prompt": "Set up the StarOrg Codex MCP server for me in Claude Code. It answers questions about my Star Citizen game data from the files on this computer. It is local and changes nothing in my game or my settings. If I allow it in the app, it also takes drafts of cockpit designs, which only I can save. It makes no network request.\n\nDo these steps in order and tell me what each one showed:\n\n1. Run `starorg-codex --version`. If the command is not found, stop and tell me to install the StarOrg Codex command line tool from https://github.com/voidput/starorg-codex/releases/latest and to put it on my PATH. Do not download or install anything yourself.\n2. Run `starorg-codex channels`. It lists the Star Citizen installs it found (LIVE, PTU, ...). If it finds none, ask me for the folder that contains LIVE and use it as `--game-dir \"<folder>\"` in step 4.\n3. Run `claude mcp list`. If a server named `starorg-codex` is already there and connected, skip step 4.\n4. Run `claude mcp add --scope user starorg-codex -- starorg-codex mcp` (with a game folder from step 2: `claude mcp add --scope user starorg-codex -- starorg-codex --game-dir \"<folder>\" mcp`).\n5. Run `claude mcp list` again and check that `starorg-codex` shows as connected. If it does not, show me the error and stop.\n6. Tell me to start a new Claude Code session (or run `/mcp`) so the tools load. Then I can ask things like \"where do I get the FS-9?\" or \"what changed in ships between LIVE and PTU?\".\n\nGood to know: the first question about a game build reads the game files once and can take up to a minute; later answers are fast. To undo all of this: `claude mcp remove starorg-codex`.\n",
     "token": null,
     "url": null
+  },
+  "set_dumpers_key": {
+    "key_set": true,
+    "last_error": null,
+    "last_sync": null,
+    "store": "keyring"
   },
   "set_mcp_enabled": {
     "channels": [

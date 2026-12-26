@@ -329,6 +329,10 @@ fn samples() -> Value {
     v["uex_token_status"] = json!(token_off);
     v["set_uex_token"] = json!(token_on);
     v["fetch_uex"] = json!(fetched);
+    let (off, on, report) = dumpers_samples();
+    v["dumpers_status"] = json!(off);
+    v["set_dumpers_key"] = json!(on);
+    v["dumpers_sync"] = json!(report);
     for (k, x) in shop_samples() {
         v[k] = x;
     }
@@ -2409,6 +2413,21 @@ fn obtain_schema_lines_are_the_core_lines() {
         .collect();
     let got: Vec<String> = c.lines.iter().map(|l| l.key.clone()).collect();
     assert_eq!(got, want);
+}
+
+/// No key, then saved; one "Sync now" with the switch on.
+fn dumpers_samples() -> (DumpersStatus, DumpersStatus, DumpersSyncReport) {
+    let b = MockBackend::default();
+    let off = b.dumpers_status().unwrap();
+    let on = b
+        .set_dumpers_key(DumpersKeyRequest {
+            key: Some(format!("dr_{}", "0".repeat(48))),
+        })
+        .unwrap();
+    let mut s = b.get_settings().unwrap();
+    s.network.dumpers = true;
+    b.save_settings(s).unwrap();
+    (off, on, b.dumpers_sync().unwrap())
 }
 
 /// Token not set, then saved; "Fetch now" with the switch on (the mock writes nothing).
