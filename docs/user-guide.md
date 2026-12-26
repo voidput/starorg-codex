@@ -1753,7 +1753,7 @@ more of a name; the results come in groups, a few of each, with the number found
 | Items in shops | Shops, with that item's comparison open |
 | Items in loot | Loot, with that item's drops |
 | Settings | the setting |
-| Game records | the Explorer (only while its plugin is on) |
+| Game records | the Explorer (items by name or class, only while the Developer tools are on; *Find record* searches every record) |
 
 Up, Down, Page Up and Page Down move, Enter opens, Esc closes. It searches the selected channel
 and only what the app has read already: typing never reads the game files. When something was not
