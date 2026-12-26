@@ -8,14 +8,16 @@
    *
    * It draws on a message, when a card runs out, when the app goes quiet, and once a second while a
    * team part is on. Nothing else runs: it costs the game a frame only when something changed.
+   *
+   * Arrange on screen (`arrange`): the overlay gives way to ArrangeLayer.svelte, loaded only then.
    */
   import { onDestroy } from 'svelte';
   import DesignOverlayView from '@/components/designer/DesignOverlayView.svelte';
   import { EMPTY_GAME_OVERLAY, gameOverlayPage, nextLook, placedParts, readsTeam } from '@/lib/designer/gameOverlayPage';
   import { QUIET_MS } from '@/lib/designer/panelOverlay';
   import { SAMPLE_TEAM, type TeamFeed } from '@/lib/designer/team';
-  import { inTauri } from '@/lib/contract/client';
-  import { GAME_OVERLAY_PAGE_EVENT, gameOverlayApi } from '@/lib/contract/gameOverlay';
+  import { getTransport } from '@/lib/contract/client';
+  import { gameOverlayApi } from '@/lib/contract/gameOverlay';
   import { addCard, liveCards, type Card } from '@/lib/overlay/cards';
   import { team } from '@/lib/stores/team.svelte';
 
@@ -43,9 +45,7 @@
   let off: (() => void) | undefined;
   let ended = false;
   async function listen() {
-    if (!inTauri()) return;
-    const { listen: on } = await import('@tauri-apps/api/event');
-    const stop = await on<unknown>(GAME_OVERLAY_PAGE_EVENT, (e) => hear(e.payload));
+    const stop = await (await getTransport()).onGameOverlayPage(hear);
     if (ended) return stop();
     off = stop;
     // Only now: nothing the app sends is lost.
@@ -64,6 +64,14 @@
     if (teamed && !madeUp) return team.hold();
   });
   const made: TeamFeed = { state: 'ok', team: SAMPLE_TEAM, at: 0 };
+
+  // Loaded only to arrange. When it does not load there is no beat, and the host ends it by itself.
+  const arranging = $derived(!!view.arrange);
+  let Layer = $state.raw<typeof import('@/components/designer/ArrangeLayer.svelte').default | null>(null);
+  $effect(() => {
+    if (!arranging || Layer) return;
+    import('@/components/designer/ArrangeLayer.svelte').then((m) => (Layer = m.default), (e: unknown) => console.error('arranging cannot start:', e));
+  });
 </script>
 
 <div class="gov" style:opacity={view.place?.opacity ?? 1}>
@@ -79,6 +87,9 @@
     teamNow={madeUp ? 0 : team.now}
   />
 </div>
+{#if view.arrange && Layer}
+  {#key view.arrange.start}<Layer start={view.arrange.start} idle={view.arrange.idle} refused={view.arrange.refused} />{/key}
+{/if}
 
 <style>
   .gov {
@@ -89,9 +100,9 @@
   /* What moves for as long as a state lasts costs a frame of the game each time, so it stands still
      here: a danger banner's breath, the stripes of a key on its way, a new call's blinking edge.
      gameoverlaypage.test.ts knows every endless animation of the panels. */
-  .gov :global(.cp-banner::before),
-  .gov :global(.cp-key .ab-btn::after),
-  .gov :global(.cp-tm::after) {
+  :global(.cp-banner::before),
+  :global(.cp-key .ab-btn::after),
+  :global(.cp-tm::after) {
     animation: none !important;
   }
 </style>

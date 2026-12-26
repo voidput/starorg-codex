@@ -24,6 +24,7 @@
   import { Input } from '@/components/ui/input';
   import * as Dialog from '@/components/ui/dialog';
   import Segmented from '@/components/common/Segmented.svelte';
+  import ArrangeButton from './ArrangeButton.svelte';
   import CanvasSize from './CanvasSize.svelte';
   import LookOptions from './LookOptions.svelte';
   import OverlayCanvas from './OverlayCanvas.svelte';
@@ -39,7 +40,6 @@
     MAX_OVERLAY_PAGES,
     MAX_PARTS,
     addOverlayPage,
-    addPart,
     duplicateOverlayPage,
     forSize,
     freeOverlaySlot,
@@ -49,16 +49,15 @@
     partName,
     patchPart,
     removeOverlayPage,
-    removePart,
     type Effect,
     type OverlayDesign,
     type OverlayPart,
     type OverlaySlot,
     type PartRect,
   } from '@/lib/designer/overlayDesigns';
+  import { addOffer, panelOffers, placePart, takeOffPart, type PartOffer } from '@/lib/designer/overlayEdit';
   import { otherSounds, overlaySample, partShows, sampleRules, withOwnItems } from '@/lib/designer/overlayUse';
   import { shareOverlay, type DesignShare } from '@/lib/designer/packItems';
-  import { PANEL_GROUPS } from '@/lib/designer/builtins/index';
   import { MAX_NAME } from '@/lib/designer/panel';
   import { copyName, sameJson } from '@/lib/designer/editor';
   import { putOverlayDesign } from '@/lib/designer/layouts';
@@ -108,11 +107,7 @@
   const others = $derived(otherSounds(saved, designer.overlays, status?.views ?? []));
   const DRAFT = 'This overlay';
   const sel = 'border-input bg-background h-8 w-full rounded-md border px-2 text-[12.5px] outline-none focus-visible:ring-2 focus-visible:ring-ring/50';
-  const catalogue = $derived([
-    ...Object.entries(designer.data.panels).map(([k, p]) => ({ ref: k, panel: p.panel, from: 'yours' })),
-    ...PANEL_GROUPS.flatMap((g) => Object.entries(g.panels).map(([k, p]) => ({ ref: k, panel: p, from: `built-in, ${g.label}` }))),
-    ...designer.packItems.flatMap((it) => (it.panel && !Object.hasOwn(designer.data.panels, it.ref) ? [{ ref: it.ref, panel: it.panel.panel, from: `pack: ${it.packName}` }] : [])),
-  ]);
+  const catalogue = $derived(panelOffers(designer.data.panels, designer.packItems));
 
   $effect(() => {
     let live = true;
@@ -129,23 +124,20 @@
     hist = record(hist, next, key);
     if (words) say = words;
   }
-  function add(ref: string | null, name: string, cells: readonly [number, number] = [1, 1], where?: { x: number; y: number }) {
-    const r = addPart(d, at, ref ? { panel: ref, cells } : 'alerts', where);
-    if (!r) {
-      say = page.parts.length >= MAX_PARTS ? `A page holds ${MAX_PARTS} parts at most.` : 'This page already shows the alerts.';
-      return;
-    }
-    commit(r.design, `Added ${name}.`);
+  function add(it: PartOffer, where?: { x: number; y: number }) {
+    const r = addOffer(d, at, it, where);
+    say = r.say;
+    if (!r.design) return;
+    commit(r.design);
     selected = r.id;
   }
   function place(id: string, r: PartRect, how: 'move' | 'size') {
-    commit(patchPart(d, at, id, r), '', `${how}-${at}-${id}`);
-    const p = page.parts.find((x) => x.id === id);
-    if (p) say = `${names(p)}: ${Math.round(p.x * d.w)}, ${Math.round(p.y * d.h)}, ${Math.round(p.w * d.w)} by ${Math.round(p.h * d.h)} pixels.`;
+    const n = placePart(d, at, id, r, names);
+    commit(n.design, n.say, `${how}-${at}-${id}`);
   }
   function takeOff(id: string) {
-    const p = page.parts.find((x) => x.id === id);
-    commit(removePart(d, at, id), `${p ? names(p) : 'The part'} taken off. Undo brings it back.`);
+    const n = takeOffPart(d, at, id, names);
+    commit(n.design, n.say);
     selected = null;
   }
   const px = (k: 'x' | 'y' | 'w' | 'h') => Math.round(part![k] * (k === 'x' || k === 'w' ? d.w : d.h));
@@ -159,11 +151,10 @@
   }
 
   // A panel dragged from the list onto the canvas (pointer events).
-  type Item = { ref: string | null; name: string; cells: readonly [number, number] };
   let carry = $state<{ label: string; x: number; y: number } | null>(null);
-  let pending: { sx: number; sy: number; it: Item; pid: number; touch: boolean } | null = null;
+  let pending: { sx: number; sy: number; it: PartOffer; pid: number; touch: boolean } | null = null;
   let dragged = false;
-  function grab(e: PointerEvent, it: Item) {
+  function grab(e: PointerEvent, it: PartOffer) {
     if (e.pointerType === 'mouse' && e.button !== 0) return;
     pending = { sx: e.clientX, sy: e.clientY, it, pid: e.pointerId, touch: e.pointerType === 'touch' };
     dragged = false;
@@ -183,7 +174,7 @@
     if (p && carry) {
       dragged = true;
       const where = canvas?.pointAt(e.clientX, e.clientY);
-      if (where) add(p.it.ref, p.it.name, p.it.cells, where);
+      if (where) add(p.it, where);
       else say = 'Dropped outside the canvas: nothing added.';
     }
     cEnd();
@@ -216,6 +207,10 @@
       toast('error', 'Not saved', `You have ${MAX_OVERLAYS} overlays: delete one first.`);
       return null;
     }
+    if (!force && saved && !sameJson(designer.data.overlayDesigns[saved], before)) {
+      conflict = true;
+      return null;
+    }
     saving = true;
     try {
       const mine = d;
@@ -234,6 +229,8 @@
         },
         force,
       );
+      // As the file holds it now, so a later look at the file finds the same.
+      done = designer.data.overlayDesigns[target] ?? done;
       origin = done;
       hist = { ...seal(hist), now: done };
       saved = target;
@@ -248,6 +245,18 @@
       saving = false;
     }
   }
+  /** Saved from elsewhere (Arrange on screen, another window) with nothing unsaved here: this editor goes on from it. */
+  $effect(() => {
+    const now = saved ? designer.data.overlayDesigns[saved] : undefined;
+    if (!now) return;
+    untrack(() => {
+      if (saving || dirty || sameJson(now, origin)) return;
+      hist = record(seal(hist), now);
+      origin = now;
+    });
+  });
+  /** Arrange on screen works on what is saved. */
+  const savedNow = async () => (dirty ? await save() : origin)?.id ?? null;
   /** Add to OBS: what is saved is what the source shows, so unsaved edits are saved first. */
   async function addToObs() {
     const now = dirty ? await save() : origin;
@@ -303,6 +312,7 @@
     <Button variant="ghost" size="sm" disabled={!canRedo(hist)} onclick={() => (hist = redo(hist))}><Redo2 aria-hidden="true" /> Redo</Button>
     <Button variant="outline" size="sm" onclick={() => ((size = { w: d.w > d.h ? 1080 : 1920, h: d.w > d.h ? 1920 : 1080, name: copyName(d.name, designer.overlays.map((x) => x.name)) }), (sizing = true))}><Copy aria-hidden="true" /> Copy for another size</Button>
     <Button variant="outline" size="sm" onclick={() => (share = shareOverlay(d, app.overview?.app_version ?? '', designer.data.panels, designer.data.looks, designer.packItems))}><Share2 aria-hidden="true" /> Share</Button>
+    <ArrangeButton slot={saved} name={d.name} disabled={saving} title={dirty ? 'Saves your changes first' : undefined} ready={savedNow} />
     <Button variant="outline" size="sm" disabled={saving} onclick={() => void addToObs()}>Add to OBS</Button>
     <Button size="sm" disabled={saving || !dirty} onclick={() => void save()}><Save aria-hidden="true" /> Save</Button>
   </div>
@@ -375,12 +385,12 @@
   </div>
 </div>
 
-{#snippet entry(it: Item, from: string, bell: boolean)}
+{#snippet entry(it: PartOffer, from: string, bell: boolean)}
   <button
     type="button"
     class="hover:bg-accent/50 focus-visible:ring-ring/60 w-full touch-pan-y rounded-md border px-2 py-1 text-left outline-none select-none focus-visible:ring-2"
     onpointerdown={(e) => grab(e, it)}
-    onclick={() => (dragged ? (dragged = false) : add(it.ref, it.name, it.cells))}
+    onclick={() => (dragged ? (dragged = false) : add(it))}
   >
     <span class="flex items-center gap-1.5 text-[12.5px] font-medium">{#if bell}<Bell class="size-3.5 shrink-0" aria-hidden="true" />{/if}<span class="truncate">{it.name}</span></span>
     <span class="text-muted-foreground block truncate text-[10.5px]">{from}</span>
