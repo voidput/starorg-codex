@@ -509,7 +509,11 @@ impl Check<'_> {
                     self.unknown(&path, k);
                 }
             }
-            self.fields(&path, o, common);
+            // A kind's own field stands in for the one of its name every kind has: a team part's
+            // `size` is no text size.
+            let shared = o.iter().filter(|(k, _)| !own.contains_key(*k));
+            let shared = shared.map(|(k, x)| (k.clone(), x.clone())).collect();
+            self.fields(&path, &shared, common);
             let at = o.get("at").and_then(rect);
             match at.filter(|a| inside(a, &within)) {
                 Some(a) if taken.iter().any(|t| over(t, &a)) => {
