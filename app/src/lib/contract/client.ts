@@ -15,6 +15,7 @@ import type { LanCommandMap, LanEvent } from './lan';
 import type { OverlayCommandMap } from './overlay';
 import type { PluginCommandMap, PluginList } from './plugins';
 import type { DeviceCommandMap } from './devices';
+import type { GameOverlayCommandMap, GameOverlayStatus } from './gameOverlay';
 import type { JoystickCommandMap } from './joysticks';
 import type { NavCommandMap } from './nav';
 import type { RefineryCommandMap } from './refinery';
@@ -45,7 +46,7 @@ const LAN_EVENT = 'lan';
 const PLUGINS_EVENT = 'plugins';
 
 /** Command name -> [arguments object, result]. Argument names match the Rust parameters. */
-export interface CommandMap extends DevCommandMap, AssetCommandMap, TelemetryCommandMap, RelayCommandMap, LanCommandMap, OverlayCommandMap, PluginCommandMap, PacksCommandMap, CockpitCommandMap, DesignDraftCommandMap, DeviceCommandMap, JoystickCommandMap, NavCommandMap, RefineryCommandMap, OpenCommandMap {
+export interface CommandMap extends DevCommandMap, AssetCommandMap, TelemetryCommandMap, RelayCommandMap, LanCommandMap, OverlayCommandMap, GameOverlayCommandMap, PluginCommandMap, PacksCommandMap, CockpitCommandMap, DesignDraftCommandMap, DeviceCommandMap, JoystickCommandMap, NavCommandMap, RefineryCommandMap, OpenCommandMap {
   overview: [Record<string, never>, T.Overview];
   discover_installs: [{ deep: boolean }, T.InstallSummary[]];
   pick_install_folder: [Record<string, never>, T.InstallSummary | null];
@@ -458,6 +459,13 @@ export const COMMANDS = [
   'overlay_obs_info',
   'overlay_obs_add',
   'overlay_obs_forget',
+  'game_overlay_status',
+  'game_overlay_set',
+  'game_overlay_preview',
+  'game_overlay_hide',
+  'game_overlay_retry',
+  'game_overlay_rule',
+  'game_overlay_ready',
   'packs_list',
   'packs_preview_file',
   'packs_preview_folder',
@@ -518,6 +526,8 @@ export interface Transport {
   onDesignDrafts(cb: () => void): Promise<() => void>;
   /** Subscribe to "a content pack was added, removed or switched" (no payload). */
   onPacks(cb: () => void): Promise<() => void>;
+  /** Subscribe to the game overlay's status, on each change. */
+  onGameOverlay(cb: (s: GameOverlayStatus) => void): Promise<() => void>;
 }
 
 /** Thrown by `call` for every failure, so the UI can switch on `code`. */
@@ -597,6 +607,10 @@ async function tauriTransport(): Promise<Transport> {
     async onPacks(cb) {
       // packs.ts `PACKS_EVENT` (not imported: packs.ts imports this module).
       return listen<null>('packs', () => cb());
+    },
+    async onGameOverlay(cb) {
+      // gameOverlay.ts `GAME_OVERLAY_EVENT` (not imported: gameOverlay.ts imports this module).
+      return listen<GameOverlayStatus>('game-overlay-status', (ev) => cb(ev.payload));
     },
   };
 }

@@ -880,6 +880,8 @@ pub struct TelemetryHost {
     lan_tap: Arc<Mutex<Option<crate::lan::LanTap>>>,
     /// The stream overlay (crate::overlay): its loopback server, reading `hub`.
     overlay: crate::overlay::OverlayHost,
+    /// The game overlay (crate::game_overlay): its window's thread, once the app runs.
+    game_overlay: crate::game_overlay::Host,
     /// The cooldown timers and titles the farm's ready alert uses ([`Self::set_farm_inputs`]).
     farm_inputs: Arc<Mutex<FarmInputs>>,
     /// The quantum floors of the streamed build's planets and moons ([`Self::set_qt_floors`]).
@@ -1273,6 +1275,7 @@ impl TelemetryHost {
             signals: Arc::default(),
             bridge: crate::bridge::BridgeHost::new(hub.clone()),
             overlay: crate::overlay::OverlayHost::new(hub.clone()),
+            game_overlay: Default::default(),
             hub,
             lan_tap: Arc::new(Mutex::new(Some(lan.tap()))),
             lan,
@@ -1396,6 +1399,11 @@ impl TelemetryHost {
     /// The stream overlay's host (shared: a clone drives the same one).
     pub fn overlay(&self) -> &crate::overlay::OverlayHost {
         &self.overlay
+    }
+
+    /// The game overlay's host (shared: a clone drives the same one).
+    pub fn game_overlay(&self) -> &crate::game_overlay::Host {
+        &self.game_overlay
     }
 
     /// Swap the stream overlay's host (tests: an available one).

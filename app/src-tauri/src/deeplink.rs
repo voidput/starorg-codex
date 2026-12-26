@@ -381,6 +381,8 @@ pub const WORKER_SUBCOMMANDS: &[&str] = &[
 pub enum Launch {
     /// A worker subcommand (handled in `main.rs`, never a link).
     Worker,
+    /// `--overlay toggle | show | hide`: the game overlay (crate::game_overlay) of the running app.
+    Overlay(crate::game_overlay::Switch),
     /// The window.
     Window {
         /// `--minimized` (Settings -> Look and window).
@@ -404,6 +406,20 @@ fn is_link_arg(a: &str) -> bool {
         .is_some_and(|p| p.eq_ignore_ascii_case(&format!("{SCHEME}:")))
 }
 
+/// Exactly `[exe, --overlay, word]`; anything else is a launch like any other.
+fn overlay_flag(args: &[OsString]) -> Option<crate::game_overlay::Switch> {
+    use crate::game_overlay::Switch;
+    match args {
+        [_, flag, word] if flag == "--overlay" => match word.to_str()? {
+            "toggle" => Some(Switch::Toggle),
+            "show" => Some(Switch::Show),
+            "hide" => Some(Switch::Hide),
+            _ => None,
+        },
+        _ => None,
+    }
+}
+
 /// Classify a command line (`args[0]` is the program).
 pub fn classify(args: &[OsString]) -> Launch {
     if args
@@ -412,6 +428,9 @@ pub fn classify(args: &[OsString]) -> Launch {
         .is_some_and(|a| WORKER_SUBCOMMANDS.contains(&a))
     {
         return Launch::Worker;
+    }
+    if let Some(s) = overlay_flag(args) {
+        return Launch::Overlay(s);
     }
     let minimized = crate::tray::minimized_flag(args);
     let found = args
@@ -671,11 +690,18 @@ pub fn at_setup<R: tauri::Runtime>(app: &tauri::AppHandle<R>) {
 /// The single-instance callback: another launch of the app, in this (the first) process.
 /// A link the plugin takes arrives by the open-url event (fired just before this); any other
 /// link is refused here. A link never brings the window forward unless it is held. A plain
-/// launch shows the window; `--minimized` (an autostart) changes nothing.
+/// launch shows the window; `--minimized` (an autostart) changes nothing; `--overlay` shows or
+/// hides the game overlay and leaves the window where it is, in or out of the tray.
 pub fn on_second_instance<R: tauri::Runtime>(app: &tauri::AppHandle<R>, args: Vec<String>) {
     let args: Vec<OsString> = args.into_iter().map(OsString::from).collect();
     match classify(&args) {
         Launch::Worker => {}
+        Launch::Overlay(s) => {
+            use tauri::Manager;
+            if let Some(b) = app.try_state::<crate::contract::BackendState>() {
+                b.0.telemetry_host().game_overlay().switch(s);
+            }
+        }
         Launch::Window {
             link: LinkArg::Link(l),
             ..

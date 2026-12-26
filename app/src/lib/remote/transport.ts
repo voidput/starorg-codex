@@ -424,6 +424,10 @@ export function createRemoteTransport(o: RemoteOptions): RemoteTransport {
     async onPacks() {
       return () => {};
     },
+    // The game overlay is a window of the PC: nothing of it on a paired screen.
+    async onGameOverlay() {
+      return () => {};
+    },
   };
 }
 
@@ -450,5 +454,6 @@ export function unpairedTransport(): Transport {
     onCockpitLayouts: none,
     onDesignDrafts: none,
     onPacks: none,
+    onGameOverlay: none,
   };
 }

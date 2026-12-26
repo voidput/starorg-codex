@@ -544,3 +544,27 @@ fn an_overlay_link_is_never_read_as_a_join_link() {
     // The plugin hands every one of the three over itself (one arrival per launch).
     assert!(plugin_takes("starorg-codex://overlay/sample"));
 }
+
+/// Three words and no more: a link or a path beside the flag is a launch like any other.
+#[test]
+fn the_overlay_flag_is_read_exactly() {
+    use crate::game_overlay::Switch;
+    for (word, s) in [
+        ("toggle", Switch::Toggle),
+        ("show", Switch::Show),
+        ("hide", Switch::Hide),
+    ] {
+        let a = args(&["app", "--overlay", word]);
+        assert_eq!(classify(&a), Launch::Overlay(s));
+    }
+    for a in [
+        &["app", "--overlay"][..],
+        &["app", "--overlay", "on"],
+        &["app", "--overlay", "TOGGLE"],
+        &["app", "--overlay", "toggle", LINK],
+        &["app", "--overlay=toggle"],
+        &["app", "toggle", "--overlay"],
+    ] {
+        assert!(!matches!(classify(&args(a)), Launch::Overlay(_)), "{a:?}");
+    }
+}

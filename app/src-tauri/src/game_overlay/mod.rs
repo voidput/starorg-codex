@@ -2,8 +2,8 @@
 //! focus and lets every click and key through (issue #179). Nothing is injected into the game.
 //!
 //! [`Surface`] is the whole interface: [`Surface::init`], `place`, `show`, `hide`, `close`, and
-//! [`supported`] with the reason when this desktop cannot do it. What is drawn in the window, when
-//! it shows and what is remembered belong to its caller.
+//! [`supported`] with the reason when this desktop cannot do it. When it shows, what its page is
+//! told and what is remembered belong to its one caller, [`Host`].
 //!
 //! How it gets over the game ([`Route`]):
 //!
@@ -20,13 +20,26 @@
 //! tao's own `set_ignore_cursor_events` is not used on Linux: it panics on a window that was
 //! never shown and leaves one pixel in the corner that takes clicks.
 
+mod desk;
+pub mod fit;
+pub mod front;
+mod host;
 #[cfg(target_os = "linux")]
 pub mod kwin_rule;
 #[cfg(target_os = "linux")]
 mod layer_shell;
+pub mod plan;
+
+pub use desk::{FindGame, find_game};
+pub use host::{Ask, Host, Switch};
 
 use serde::{Deserialize, Serialize};
 use tauri::{Manager, Runtime, WebviewWindow, WebviewWindowBuilder};
+
+/// The window's label: its capability, its own command list and its events go by it.
+pub const LABEL: &str = "game-overlay";
+/// Its page, a Vite entry of its own.
+pub const PAGE: &str = "game-overlay.html";
 
 /// The window's title. Nobody sees it, but the KWin rule finds the window by it.
 pub const TITLE: &str = "StarOrg Codex game overlay";

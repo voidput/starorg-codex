@@ -179,6 +179,8 @@ pub struct TelemetryMock {
     pub lan: starorg_core::config::LanPrefs,
     /// `[overlay]` (the stream overlay; off by default).
     pub overlay: starorg_core::config::OverlayPrefs,
+    /// `[game_overlay]`.
+    pub game_overlay: starorg_core::config::GameOverlayPrefs,
     /// The alert sound library (in memory): each import adds a synthetic WAV.
     pub sounds: Vec<(TelemetrySoundFile, Vec<u8>)>,
     /// The Game.log watches (in memory).
@@ -230,6 +232,7 @@ impl Default for TelemetryMock {
             bridge: starorg_core::config::BridgePrefs::default(),
             lan: starorg_core::config::LanPrefs::default(),
             overlay: starorg_core::config::OverlayPrefs::default(),
+            game_overlay: starorg_core::config::GameOverlayPrefs::default(),
             watches: Vec::new(),
             sounds: Vec::new(),
             port_kept_over: None,
@@ -733,7 +736,7 @@ impl TelemetryBackend for MockBackend {
         crate::contract::overlay::overlay_wants_background(
             &self.tele().overlay,
             self.telemetry.overlay(),
-        )
+        ) || self.telemetry.game_overlay().wants_stream()
     }
 
     fn telemetry_bridge_activity(&self, line: &str, warn: bool) {

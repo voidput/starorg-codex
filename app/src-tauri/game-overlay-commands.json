@@ -1,0 +1,4 @@
+{
+  "about": "The app commands the game overlay's window may call (docs/plans/specs/game-overlay.md, The overlay window). Rust refuses every other app command from it (display.rs display_may_call). Neither sends anything anywhere: the first says that its page listens, the second reads the teammates from memory.",
+  "commands": ["game_overlay_ready", "relay_team"]
+}

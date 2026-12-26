@@ -24,6 +24,7 @@ mod diag;
 pub mod dialogs;
 mod dumpers;
 mod first_seen;
+mod game_overlay;
 pub mod jobfeed;
 mod joysticks;
 mod lan;

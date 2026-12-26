@@ -18,6 +18,7 @@ pub mod dev;
 pub mod devices;
 pub mod finder;
 pub mod fleet;
+pub mod game_overlay;
 pub mod joysticks;
 pub mod lan;
 #[cfg(any(test, feature = "mock-backend"))]
@@ -32,6 +33,8 @@ pub mod mock_dev;
 pub mod mock_devices;
 #[cfg(any(test, feature = "mock-backend"))]
 pub mod mock_finder;
+#[cfg(any(test, feature = "mock-backend"))]
+pub mod mock_game_overlay;
 #[cfg(any(test, feature = "mock-backend"))]
 pub mod mock_joysticks;
 #[cfg(any(test, feature = "mock-backend"))]
@@ -86,7 +89,7 @@ pub type Progress<'a> = &'a (dyn Fn(JobProgress) + Send + Sync);
 /// [`assets::AssetBackend`] half; live telemetry (experimental) the
 /// [`telemetry::TelemetryBackend`] half; the telemetry relay the [`relay::RelayBackend`] half;
 /// LAN view the [`lan::LanBackend`] half; the stream overlay the [`overlay::OverlayBackend`]
-/// half; the Plugins list the [`plugins::PluginBackend`] half; device lights the
+/// half; the game overlay the [`game_overlay::GameOverlayBackend`] half; the Plugins list the [`plugins::PluginBackend`] half; device lights the
 /// [`devices::DeviceBackend`] half; joystick slots the [`joysticks::JoystickBackend`] half; Navigation the
 /// [`nav::NavBackend`] half; content packs the
 /// [`packs::PacksBackend`] half;
@@ -100,6 +103,7 @@ pub trait Backend:
     + relay::RelayBackend
     + lan::LanBackend
     + overlay::OverlayBackend
+    + game_overlay::GameOverlayBackend
     + plugins::PluginBackend
     + devices::DeviceBackend
     + joysticks::JoystickBackend
@@ -879,6 +883,13 @@ macro_rules! contract_handler {
             $crate::contract::overlay::overlay_obs_info,
             $crate::contract::overlay::overlay_obs_add,
             $crate::contract::overlay::overlay_obs_forget,
+            $crate::contract::game_overlay::game_overlay_status,
+            $crate::contract::game_overlay::game_overlay_set,
+            $crate::contract::game_overlay::game_overlay_preview,
+            $crate::contract::game_overlay::game_overlay_hide,
+            $crate::contract::game_overlay::game_overlay_retry,
+            $crate::contract::game_overlay::game_overlay_rule,
+            $crate::contract::game_overlay::game_overlay_ready,
             $crate::contract::packs::packs_list,
             $crate::contract::packs::packs_preview_file,
             $crate::contract::packs::packs_preview_folder,
@@ -1191,6 +1202,13 @@ pub const COMMAND_NAMES: &[&str] = &[
     "overlay_obs_info",
     "overlay_obs_add",
     "overlay_obs_forget",
+    "game_overlay_status",
+    "game_overlay_set",
+    "game_overlay_preview",
+    "game_overlay_hide",
+    "game_overlay_retry",
+    "game_overlay_rule",
+    "game_overlay_ready",
     "packs_list",
     "packs_preview_file",
     "packs_preview_folder",
@@ -1222,6 +1240,8 @@ mod tests_assets;
 mod tests_dev;
 #[cfg(test)]
 mod tests_devices;
+#[cfg(test)]
+mod tests_game_overlay;
 #[cfg(test)]
 mod tests_joysticks;
 #[cfg(test)]

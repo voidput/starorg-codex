@@ -44,6 +44,7 @@
  * Device lights (the Devices screen; on, with the Rust samples' made-up devices, by default):
  * `&devices=off|unavailable|store|waiting|telemetryoff|empty|live|readonly|busy|error` (mock-devices.ts).
  * Navigation (off by default): `&nav=on` (mock-nav.ts).
+ * Game overlay (off by default): `&gameoverlay=<state>` starts it in that state (mock-game-overlay.ts).
  * Joystick slots (off by default): `&joysticks=<state>` turns it on in that state (mock-joysticks.ts).
  * Content packs (none by default): `&packs=demo` (an installed pack, a local folder and one
  * that does not read: the Settings > Add-ons > Packs list).
@@ -82,6 +83,7 @@ import { createOverlayMock, overlayMockFor } from './mock-overlay';
 import { OWN_SETS, createPluginsMock, pluginsMockFor } from './mock-plugins';
 import type * as R from './relay';
 import { createDevicesMock, devicesMockFor } from './mock-devices';
+import { createGameOverlayMock } from './mock-game-overlay';
 import { createJoysticksMock } from './mock-joysticks';
 import { createNavMock } from './mock-nav';
 import type { RefineryList } from './refinery';
@@ -212,6 +214,9 @@ const SAMPLES = samples as unknown as {
   device_outputs_unknown?: T.DeviceDetail;
   device_bindings?: T.DeviceBindings;
   joystick_slots_scenes?: Record<string, T.JoystickSlots>;
+  /** Absent from samples written before the game overlay. */
+  game_overlay_status?: T.GameOverlayStatus;
+  game_overlay_scenes?: Record<string, T.GameOverlayStatus>;
   nav_daylight?: T.NavDaylight;
   nav_daylight_places?: T.NavDaylight;
   nav_read?: T.NavSpot;
@@ -1275,6 +1280,7 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
   // it with a demo panel, look and two-page design of the user's own (synthetic, for renders).
   const designerParam = params.get('designer');
   const cockpit = createCockpitMock((c, m) => fail(c, m), designerParam === 'demo' ? demoCockpitDoc() : null, designerParam === 'damaged' || designerParam === 'newer' ? designerParam : null);
+  const gameOverlayMock = createGameOverlayMock(SAMPLES, params.get('gameoverlay'), (c, m) => fail(c, m), (slot) => !!cockpit.handlers.cockpit_layouts_get().doc.overlay_designs?.[slot]);
 
   // An assistant's drafts (mock-drafts.ts): `&drafts=new|change|danger|panel|unreadable|round|twice|many|crowded`.
   const designDrafts = createDraftsMock(params.get('drafts'), (req) => cockpit.handlers.cockpit_layouts_save({ req }));
@@ -1290,6 +1296,7 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
     ...relay.handlers,
     ...lan.handlers,
     ...overlayMock.handlers,
+    ...gameOverlayMock.handlers,
     ...pluginsMock.handlers,
     ...devicesMock.handlers,
     ...joysticksMock.handlers,
@@ -2527,6 +2534,9 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
     },
     async onPacks(cb) {
       return packsMock.onChange(cb);
+    },
+    async onGameOverlay(cb) {
+      return gameOverlayMock.onChange(cb);
     },
   };
 }

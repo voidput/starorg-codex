@@ -2561,6 +2561,7 @@ export type * from './designDrafts';
 export type * from './overlay';
 export type * from './plugins';
 export type * from './devices';
+export type * from './gameOverlay';
 export type * from './joysticks';
 export type * from './nav';
 export type * from './packs';
