@@ -15,9 +15,11 @@ picture is read.**
 Tracking issue: [#179](https://github.com/voidput/starorg-codex/issues/179). Branch
 `feat/game-overlay`. Release 2.2.
 
-**Built:** the window (`app/src-tauri/src/game_overlay/`: `Surface`, `supported`, `layer_shell.rs`,
-`kwin_rule.rs`), proven in an off-screen KWin 6.8 by `scripts/game-overlay-proof.py`. **Not built:**
-everything below. Never tried: Windows, X11, a real GPU, a real game.
+**Built:** the window and part A of the [work split](#work-split) (`app/src-tauri/src/game_overlay/`,
+`contract/game_overlay.rs`), proven in an off-screen KWin 6.8 by `scripts/game-overlay-proof.py`;
+the packages' share (the AppImage's is not built yet). **Not built:** part B, so `game-overlay.html`
+does not exist and the window has nothing to load. Never tried: Windows, X11, a real GPU, a real
+game.
 
 ## Decisions
 
@@ -63,14 +65,14 @@ Each round it reads the inputs, asks the pure `plan(&Inputs) -> Want`, and makes
 | Game starts | Window built hidden, page loads, shown once the page said `ready` and a part shows |
 | Nothing to show (no part by rule, no live alert card) | Hidden 400 ms later, so a fade can end. No surface while hidden |
 | Game not in front (Windows) | Hidden at once; shown again when it is |
-| `--overlay hide` / `toggle`, or **Hide now** | Hidden; the status says so. Cleared when the game stops and when the switch is turned on |
+| `--overlay hide` / `toggle`, or **Hide now** | Hidden; the status says so. Cleared when the game stops and when the switch is turned on. Does nothing while the game is not running; during a Preview, `hide` and `toggle` end it |
 | Game stops | Window closed (its web process ends). Hidden-by-player cleared |
 | **Preview** | As if the game ran for 20 s, with the made-up values (`sample_values`), then as before. Hidden-by-player and "in front" do not count |
 | Design edited | `config` to the page; the place worked out again |
 | Design deleted, or its place now empty | `design` cleared in the settings, window closed, reason `no-design` |
 | Page shown changes, settings change | New place: **hide, place, tell the page, show**, in that order, always |
 | Monitor unplugged or changed | The same. A chosen monitor that is gone: the primary one, and the page says so. gtk-layer-shell 0.10 does not close the surface by itself |
-| The page's web process ends by itself | Window closed. Opened again after 2 s, then 10 s, then 60 s. The third end inside 10 minutes stops it: reason `page-failed`, until **Try again**, the switch or a restart. Pure: `retry(ends, now)` |
+| The page's web process ends by itself | Window closed. Opened again after 2 s, then 10 s. The third end inside 10 minutes stops it (a page that has not said `ready` after 30 s counts as ended): reason `page-failed`, until **Try again**, the switch or a restart. Pure: `retry(ends, now)`. Windows reports no such end yet |
 | Switch off | Window closed |
 | Main window closed for real, app exit | Window closed first (`display::Reaction::CloseDisplays`, `RunEvent::Exit`), thread joined. It never keeps the app alive |
 | Main window in the tray | Nothing: the overlay goes on |
@@ -201,7 +203,7 @@ size   = w*dw*k x h*dh*k
 - The aspect is kept: one `k` for both ways, nothing is stretched. Type and effects scale with it.
 - **Keep** gives the design's own places. **Spread** keeps each part's size and its distance from
   the nearest edges, so corner parts reach the corners of a wider screen. Two parts that did not
-  overlap never do.
+  overlap do not, up to `scale` 1; larger, they can meet.
 - Owner's monitor: 4096 x 1728 at 1.25 is 3277 x 1382. A 1920 x 1080 design: `k` 1.28, room
   2457 x 1382, 410 px free on each side when centred.
 
@@ -252,6 +254,7 @@ CrimeStat included. A game capture does not."
 | `needs-rule` | Waiting for the KWin rule below. |
 | `game-not-running` | Waiting for the game. Preview shows it now. |
 | `game-not-in-front` | The game is not in front. |
+| `opening` | Opening. |
 | `hidden` | Hidden by you. Show again, or run the command. |
 | `nothing-to-show` | On. No part of this overlay shows right now. |
 | `page-failed` | The overlay's page stopped three times. The app is fine. Try again. |
@@ -308,9 +311,11 @@ empty input region, set again on every map.
 
 ## Packaging
 
-- AppImage: bundle `libgtk-layer-shell.so.0` (`bundle.linux.appimage.files`); check its licence and
-  add it to the notices first.
-- deb `recommends`: `libgtk-layer-shell0`. rpm: `gtk-layer-shell`. Never a hard dependency.
+- AppImage: `tauri.appimage.conf.json` (`bundle.linux.appimage.files`) adds the release runner's
+  `libgtk-layer-shell.so.0` (Ubuntu 22.04: 0.7.0) with its licence texts (LGPL 3 or later, mostly
+  MIT; also in the notices). Only release.yml passes that file, so a local build needs no library.
+- deb `recommends`: `libgtk-layer-shell0`. rpm: `gtk-layer-shell` (Fedora) and
+  `libgtk-layer-shell0` (openSUSE). Never a hard dependency.
 - Windows "in front" needs `windows` 0.62 with `Win32_UI_WindowsAndMessaging` for every build, not
   only the Store one. Already in the lock file.
 
@@ -334,7 +339,7 @@ Between them: this section's tables, `GameOverlayStatus`, the fixture, and
 |---|---|
 | `plan`: every row of Window life and every reason | `game_overlay` unit tests |
 | `fit`: the owner's monitor, upright canvas, a part as wide as the canvas, no new overlap, box and cut | the same |
-| `retry`: 2 s, 10 s, 60 s, stop, and counting again after 10 minutes | the same |
+| `retry`: 2 s, 10 s, stop, and counting again after 10 minutes | the same |
 | Settings: defaults, bad values, round trip | `starorg-core` config tests |
 | Team parts in the window's config; `teammates_are_in_no_design` and the LAN test unchanged | `designer::overlay_design` |
 | Sound never in a message; CrimeStat by the window's switch | `game_overlay` feed tests |
