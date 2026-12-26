@@ -534,6 +534,12 @@ pub fn alert_test_with(
     rule: &str,
 ) -> Result<Alert, (crate::contract::types::ErrorCode, String)> {
     use crate::contract::types::ErrorCode;
+    // A timer's alert: behind its own switch, not Notifications.
+    if let Some(d) = starorg_core::timers::alert_def(rule) {
+        let text = format!("TEST: {}", d.label);
+        let t = crate::contract::timers::alert(rule, text, now_ms() as i64, true, &a.sounds, packs);
+        return t.ok_or_else(|| (ErrorCode::NotFound, format!("No alert {rule}")));
+    }
     if a.notifications == Notifications::Off {
         return Err((
             ErrorCode::Invalid,
@@ -1005,8 +1011,9 @@ pub fn alerts_normalize(a: &AlertSettings) -> Result<AlertSettings, String> {
             errors.push(format!("{what}: a recorded voice is chosen per rule"));
         }
     }
+    // The timers' alerts take a sound choice like a rule's (contract/timers.rs).
     for (id, c) in &snd.rules {
-        if !defaults.iter().any(|r| &r.id == id) {
+        if !defaults.iter().any(|r| &r.id == id) && starorg_core::timers::alert_def(id).is_none() {
             errors.push(format!("{id}: no such alert rule"));
         } else if !c.is_valid() {
             errors.push(format!("{id}: no such sound"));

@@ -1538,6 +1538,11 @@ pub trait TelemetryBackend {
     fn telemetry_refinery_orders(&self) -> Option<Vec<super::refinery::RefineryOrder>> {
         None
     }
+    /// The hangar and zone timers (the telemetry bridge's `/api/timers`); `None` when they cannot
+    /// be read.
+    fn telemetry_timers(&self) -> Option<starorg_core::timers::Timers> {
+        None
+    }
     /// The stream host of this backend.
     fn telemetry_host(&self) -> &crate::telemetry::TelemetryHost;
     /// `[bridge]`: the telemetry bridge's switches (off by default).
