@@ -4,7 +4,7 @@
  * Off by default (the Rust sample `game_overlay_status`). `&gameoverlay=<scene>` starts in one of
  * the page's states, from the Rust samples (`scenes()` in tests_game_overlay.rs): off,
  * telemetry-off, no-design, library-missing, library-missing-kde, library-too-old, desktop-cannot,
- * needs-rule, rule, game-not-running, game-not-in-front, hidden, opening, nothing-to-show,
+ * rule, game-not-running, game-not-in-front, hidden, opening, nothing-to-show,
  * page-failed, error, shown, monitor-missing, preview. The buttons change it as in the app; the
  * browser has no game, so a switch turned on waits for one.
  */
@@ -71,7 +71,7 @@ export function createGameOverlayMock(
   const idle = (prefs: GameOverlayPrefs): Partial<GameOverlayStatus> => ({
     prefs,
     state: prefs.enabled ? 'waiting' : 'off',
-    reason: !prefs.enabled ? 'off' : !prefs.design ? 'no-design' : st?.rule_installed === false ? 'needs-rule' : 'game-not-running',
+    reason: !prefs.enabled ? 'off' : !prefs.design ? 'no-design' : st?.rule_installed === false ? 'library-missing' : 'game-not-running',
     preview_left_s: null,
     error: null,
   });

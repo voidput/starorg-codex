@@ -173,7 +173,15 @@ fn decide(p: Probe) -> Support {
     }
     let reason = match p.layer_shell {
         Ok(true) => return on(Route::LayerShell),
-        Ok(false) => Reason::DesktopCannot,
+        // KWin has layer surfaces: this is another compositor, whatever the desktop is called, and
+        // a KWin rule would do nothing there.
+        Ok(false) => {
+            return Support {
+                route: None,
+                reason: Some(Reason::DesktopCannot),
+                needs_rule: false,
+            };
+        }
         // Installing the library would not help there, so do not say so.
         Err(_) if p.gnome => Reason::DesktopCannot,
         Err(why) => why,
@@ -287,9 +295,30 @@ impl<R: Runtime> Surface<R> {
         Ok(self.window.destroy()?)
     }
 
+    #[cfg(not(windows))]
     pub fn hide(&self) -> Result<(), OverlayError> {
         Ok(self.window.hide()?)
     }
+}
+
+/// Run `f` each time a monitor comes or goes. A surface goes with its monitor, and one that is back
+/// within seconds leaves the list of monitors as it was. Windows keeps a window whatever its
+/// monitor does, so nothing is told there.
+pub fn on_monitors<R: Runtime>(
+    app: &tauri::AppHandle<R>,
+    f: impl Fn() + Clone + Send + 'static,
+) -> Result<(), OverlayError> {
+    #[cfg(target_os = "linux")]
+    app.run_on_main_thread(move || {
+        if let Some(d) = gtk::gdk::Display::default() {
+            let g = f.clone();
+            d.connect_monitor_added(move |_, _| g());
+            d.connect_monitor_removed(move |_, _| f());
+        }
+    })?;
+    #[cfg(not(target_os = "linux"))]
+    let _ = (app, f);
+    Ok(())
 }
 
 #[cfg(target_os = "linux")]
@@ -398,6 +427,11 @@ mod linux {
             Ok(self.window.show()?)
         }
 
+        /// Windows only: nothing here tells what is in front.
+        pub fn handle(&self) -> Option<isize> {
+            None
+        }
+
         /// Run `f` (on the GTK thread) each time the page's process ends by itself, a crash of
         /// the graphics driver for one. The app goes on and the window turns empty; whether to
         /// load the page again, and how often, is the caller's decision.
@@ -443,10 +477,57 @@ impl<R: Runtime> Surface<R> {
         Ok(())
     }
 
+    /// tao shows a window with `SW_SHOW` once it was created, which may take the focus from the
+    /// game. So the window is shown, raised (a fullscreen game may have pushed it down) and hidden
+    /// here, never activated, and tao is never told: it takes the window for hidden throughout.
+    #[cfg(windows)]
+    pub fn show(&self) -> Result<(), OverlayError> {
+        self.set_shown(windows::Win32::UI::WindowsAndMessaging::SWP_SHOWWINDOW)
+    }
+
+    #[cfg(windows)]
+    pub fn hide(&self) -> Result<(), OverlayError> {
+        self.set_shown(windows::Win32::UI::WindowsAndMessaging::SWP_HIDEWINDOW)
+    }
+
+    #[cfg(windows)]
+    #[allow(unsafe_code)]
+    fn set_shown(
+        &self,
+        how: windows::Win32::UI::WindowsAndMessaging::SET_WINDOW_POS_FLAGS,
+    ) -> Result<(), OverlayError> {
+        use windows::Win32::Foundation::HWND;
+        use windows::Win32::UI::WindowsAndMessaging::{
+            HWND_TOPMOST, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SetWindowPos,
+        };
+        let window = self.handle().ok_or(OverlayError::Gone)?;
+        let (tx, rx) = std::sync::mpsc::channel();
+        // On the event loop, after the move and the resize `place` queued there.
+        self.window.run_on_main_thread(move || {
+            let flags = how | SWP_NOACTIVATE | SWP_NOMOVE | SWP_NOSIZE;
+            // SAFETY: plain numbers and a window handle; one that went stale is an error.
+            let done =
+                unsafe { SetWindowPos(HWND(window as _), Some(HWND_TOPMOST), 0, 0, 0, 0, flags) };
+            let _ = tx.send(done.is_ok());
+        })?;
+        match rx.recv() {
+            Ok(true) => Ok(()),
+            _ => Err(OverlayError::Gone),
+        }
+    }
+
+    #[cfg(not(windows))]
     pub fn show(&self) -> Result<(), OverlayError> {
         self.window.show()?;
-        // A fullscreen game that was in front may have pushed it down.
         Ok(self.window.set_always_on_top(true)?)
+    }
+
+    /// The window's handle, to know it among the windows in front.
+    pub fn handle(&self) -> Option<isize> {
+        #[cfg(windows)]
+        return self.window.hwnd().ok().map(|h| h.0 as isize);
+        #[cfg(not(windows))]
+        None
     }
 
     /// Never told here yet: WebView2 reports a failed page process its own way.
@@ -507,6 +588,17 @@ mod tests {
             });
             assert_eq!((s.route, s.reason), (None, Some(Reason::DesktopCannot)));
         }
+    }
+
+    /// A desktop that calls itself KDE on a compositor without layer surfaces is not KWin.
+    #[test]
+    fn the_rule_is_offered_only_where_the_library_is_what_is_missing() {
+        let s = decide(Probe {
+            layer_shell: Ok(false),
+            ..WAYLAND
+        });
+        assert_eq!((s.route, s.reason), (None, Some(Reason::DesktopCannot)));
+        assert!(!s.needs_rule);
     }
 
     #[test]

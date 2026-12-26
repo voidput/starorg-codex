@@ -38,8 +38,6 @@ export function gameOverlayLine(s: GameOverlayStatus, names: { design: string | 
       return { tone: 'warning', label: 'Something is too old', text: `gtk-layer-shell is older than 0.6. Update it, then check again.${kde ? OR_RULE : ''}`, step: 'check' };
     case 'desktop-cannot':
       return { tone: 'warning', label: 'Not on this desktop', text: 'This desktop cannot put a window over a fullscreen game. Use a phone, a second screen or OBS.' };
-    case 'needs-rule':
-      return { tone: 'warning', label: 'Waiting', text: 'It needs the KWin rule below.' };
     case 'game-not-running':
       return { tone: 'info', label: 'Waiting for the game', text: 'It shows when the game runs. Preview shows it now.' };
     case 'game-not-in-front':

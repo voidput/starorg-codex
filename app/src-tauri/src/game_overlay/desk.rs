@@ -2,9 +2,9 @@
 //! [`Surface`], and the app's backend.
 
 use super::host::{Desk, Host, Msg, Screen, Source};
-use super::{Area, LABEL, PAGE, Place, Support, Surface, front, supported};
+use super::{Area, LABEL, PAGE, Place, Support, Surface, front, on_monitors, supported};
 use crate::contract::Backend;
-use crate::contract::cockpit::CockpitDoc;
+use crate::contract::cockpit::{CockpitDoc, CockpitFileState, CockpitLayoutsView};
 use crate::contract::game_overlay::{
     GAME_OVERLAY_EVENT, GAME_OVERLAY_PAGE_EVENT, GameOverlayStatus,
 };
@@ -27,6 +27,11 @@ struct TauriDesk<R: Runtime> {
     app: AppHandle<R>,
     surface: Option<Surface<R>>,
     back: Sender<Msg>,
+    /// The monitors are watched (from the first window on).
+    watched: bool,
+    /// The overlay window's own handle, and the program that was in front before it.
+    own: Option<isize>,
+    before: Option<u32>,
 }
 
 impl<R: Runtime> TauriDesk<R> {
@@ -65,7 +70,8 @@ impl<R: Runtime> Desk for TauriDesk<R> {
     }
 
     fn front(&mut self) -> Option<u32> {
-        front::process()
+        self.before = front::program(front::window(), self.own, self.before);
+        self.before
     }
 
     fn open(&mut self, place: &Place, n: u64) -> Result<(), String> {
@@ -80,6 +86,22 @@ impl<R: Runtime> Desk for TauriDesk<R> {
         let builder = tauri::WebviewWindowBuilder::new(&self.app, LABEL, url)
             .additional_browser_args(WEBVIEW_BROWSER_ARGS);
         let s = Surface::init(&self.app, builder, place).map_err(|e| e.to_string())?;
+        // The desktop closes it (its monitor went away): never by itself, the host does it.
+        let back = self.back.clone();
+        s.window().on_window_event(move |e| {
+            match e {
+                tauri::WindowEvent::CloseRequested { api, .. } => api.prevent_close(),
+                tauri::WindowEvent::Destroyed => {}
+                _ => return,
+            }
+            let _ = back.send(Msg::WindowGone(n));
+        });
+        if !std::mem::replace(&mut self.watched, true) {
+            let back = self.back.clone();
+            let _ = on_monitors(&self.app, move || {
+                let _ = back.send(Msg::Monitors);
+            });
+        }
         let back = self.back.clone();
         let told = s.on_page_gone(move || {
             let _ = back.send(Msg::PageGone(n));
@@ -88,6 +110,7 @@ impl<R: Runtime> Desk for TauriDesk<R> {
             let _ = s.close();
             return Err(e.to_string());
         }
+        self.own = s.handle();
         self.surface = Some(s);
         Ok(())
     }
@@ -105,6 +128,7 @@ impl<R: Runtime> Desk for TauriDesk<R> {
     }
 
     fn close(&mut self) {
+        self.own = None;
         if let Some(s) = self.surface.take() {
             let _ = s.close();
         }
@@ -165,6 +189,12 @@ impl AppSource {
     }
 }
 
+/// The designs, unless the file is damaged or a newer version's: then it reads as empty, and every
+/// design would count as deleted.
+fn readable(v: CockpitLayoutsView) -> Option<CockpitDoc> {
+    matches!(v.state, CockpitFileState::None | CockpitFileState::Ok).then_some(v.doc)
+}
+
 impl Source for AppSource {
     fn prefs(&self) -> GameOverlayPrefs {
         self.with(|b| b.game_overlay_prefs())
@@ -185,7 +215,8 @@ impl Source for AppSource {
     }
 
     fn doc(&self) -> Option<CockpitDoc> {
-        self.with(|b| b.telemetry_cockpit_doc())
+        let b = self.backend.upgrade()?;
+        readable(b.cockpit_layouts_get().ok()?)
     }
 
     fn values(&self) -> BTreeMap<String, Json> {
@@ -245,6 +276,9 @@ impl Host {
             app,
             surface: None,
             back,
+            watched: false,
+            own: None,
+            before: None,
         };
         self.start(desk, source);
     }
@@ -256,5 +290,22 @@ impl Host {
         if let Some(w) = app.get_webview_window(LABEL) {
             let _ = w.destroy();
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_file_that_cannot_be_used_is_no_answer_and_no_file_is_an_empty_one() {
+        let of = |state| {
+            readable(CockpitLayoutsView {
+                doc: CockpitDoc::empty(),
+                state,
+            })
+        };
+        assert!(of(CockpitFileState::Ok).is_some() && of(CockpitFileState::None).is_some());
+        assert!(of(CockpitFileState::Damaged).is_none() && of(CockpitFileState::Newer).is_none());
     }
 }

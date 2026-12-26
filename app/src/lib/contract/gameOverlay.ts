@@ -40,7 +40,6 @@ export type GameOverlayReason =
   | 'library-missing'
   | 'library-too-old'
   | 'desktop-cannot'
-  | 'needs-rule'
   | 'page-failed'
   | 'error'
   | 'game-not-running'

@@ -51,9 +51,9 @@ test('the buttons change the mock as they change the app', () => {
   assert.equal(seen.length, 2);
   stop();
   assert.equal(mock('page-failed').handlers.game_overlay_retry({}).reason, 'opening');
-  const kde = mock('needs-rule').handlers;
+  const kde = mock('library-missing-kde').handlers;
   assert.equal(kde.game_overlay_rule({ req: { install: true } }).rule_installed, true);
-  assert.equal(kde.game_overlay_rule({ req: { install: false } }).reason, 'needs-rule');
+  assert.equal(kde.game_overlay_rule({ req: { install: false } }).reason, 'library-missing');
   assert.equal(code(() => mock('shown').handlers.game_overlay_rule({ req: { install: true } })), 'invalid');
 });
 

@@ -14,8 +14,6 @@ pub enum NotShown {
     LibraryMissing,
     LibraryTooOld,
     DesktopCannot,
-    /// The library is there and still the KWin rule is wanted.
-    NeedsRule,
     PageFailed,
     /// The window could not be opened or placed; the status carries the text.
     Error,
@@ -83,7 +81,6 @@ pub fn plan(i: &Inputs) -> Result<(), NotShown> {
         return Err(match s.reason {
             Some(Reason::LibraryMissing) => N::LibraryMissing,
             Some(Reason::LibraryTooOld) => N::LibraryTooOld,
-            _ if s.needs_rule => N::NeedsRule,
             _ => N::DesktopCannot,
         });
     }
@@ -127,6 +124,17 @@ pub fn retry(ends: &mut Vec<i64>, now: i64) -> Option<i64> {
         2 => Some(10_000),
         _ => None,
     }
+}
+
+/// Losses of the window older than this do not count.
+const CALM_MS: i64 = 60 * 1000;
+
+/// How long to wait before the window is opened again after the desktop took it away at the times
+/// `lost` (the last one just now): a second, and twice as long each time while it goes on, so a
+/// desktop that refuses it is not asked in a loop. It never gives up: monitors come back.
+pub fn settle(lost: &mut Vec<i64>, now: i64) -> i64 {
+    lost.retain(|t| now - t < CALM_MS);
+    1_000 << lost.len().clamp(1, 6) - 1
 }
 
 #[cfg(test)]
@@ -176,7 +184,6 @@ mod tests {
             (with(not(Reason::LibraryMissing, true)), N::LibraryMissing),
             (with(not(Reason::LibraryTooOld, true)), N::LibraryTooOld),
             (with(not(Reason::DesktopCannot, false)), N::DesktopCannot),
-            (with(not(Reason::DesktopCannot, true)), N::NeedsRule),
             (Inputs { failed: true, error: true, ..ON }, N::PageFailed),
             (Inputs { error: true, game: false, ..ON }, N::Error),
             (Inputs { game: false, hidden: true, ..ON }, N::GameNotRunning),
@@ -241,6 +248,23 @@ mod tests {
         ] {
             assert!(!wants_stream(&no), "{no:?}");
         }
+    }
+
+    #[test]
+    fn a_window_taken_away_waits_longer_each_time_until_it_is_calm() {
+        let (mut lost, mut now, mut waits) = (Vec::new(), 0, Vec::new());
+        for _ in 0..5 {
+            lost.push(now);
+            waits.push(settle(&mut lost, now));
+            now += waits.last().unwrap();
+        }
+        assert_eq!(waits, [1_000, 2_000, 4_000, 8_000, 16_000]);
+        now += CALM_MS;
+        lost.push(now);
+        assert_eq!(settle(&mut lost, now), 1_000);
+        // A thousand at once are still a wait, not an overflow.
+        let mut many = vec![now; 1_000];
+        assert_eq!(settle(&mut many, now), 32_000);
     }
 
     #[test]

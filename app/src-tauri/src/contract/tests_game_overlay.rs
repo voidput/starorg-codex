@@ -65,7 +65,6 @@ fn scenes() -> Map<String, Value> {
         ("library-missing-kde", kde(N::LibraryMissing, false)),
         ("library-too-old", none(N::LibraryTooOld)),
         ("desktop-cannot", none(N::DesktopCannot)),
-        ("needs-rule", kde(N::NeedsRule, false)),
         ("rule", kde(N::GameNotRunning, true)),
         ("game-not-running", waiting(N::GameNotRunning)),
         (
@@ -154,7 +153,7 @@ fn every_reason_has_a_scene() {
         .filter(|l| !l.is_empty() && !l.starts_with("//"))
         .map(|l| l.trim_end_matches(','))
         .collect();
-    assert!(names.len() >= 14, "{names:?}");
+    assert!(names.len() >= 13, "{names:?}");
     assert_eq!(seen.len(), names.len(), "{seen:?} {names:?}");
 }
 

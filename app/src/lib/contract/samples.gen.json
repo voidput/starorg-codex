@@ -22368,30 +22368,6 @@
       "rule_installed": null,
       "state": "shown"
     },
-    "needs-rule": {
-      "can_front": false,
-      "command": "starorg-codex-app --overlay toggle",
-      "error": null,
-      "monitor_missing": false,
-      "prefs": {
-        "anchor": "center",
-        "crime_stat": false,
-        "design": "overlay-1",
-        "enabled": true,
-        "fit": "keep",
-        "front_only": true,
-        "monitor_name": null,
-        "monitor_x": null,
-        "monitor_y": null,
-        "opacity": 1.0,
-        "scale": 1.0
-      },
-      "preview_left_s": null,
-      "reason": "needs-rule",
-      "route": "kwin-rule",
-      "rule_installed": false,
-      "state": "waiting"
-    },
     "no-design": {
       "can_front": false,
       "command": "starorg-codex-app --overlay toggle",

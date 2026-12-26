@@ -12,7 +12,7 @@
 //! window's own choice, and there is no sound.
 
 use super::fit::{Canvas, Layout, layout};
-use super::plan::{Inputs, NotShown, plan, retry, wants_stream};
+use super::plan::{Inputs, NotShown, plan, retry, settle, wants_stream};
 use super::{Area, Place, Route, Support};
 use crate::contract::cockpit::CockpitDoc;
 use crate::contract::game_overlay::{
@@ -26,6 +26,7 @@ use crate::telemetry_hub::HubAlert;
 use serde_json::{Map, Value as Json, json};
 use starorg_core::config::GameOverlayPrefs;
 use std::collections::BTreeMap;
+use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
 use std::sync::{Arc, Mutex, PoisonError};
@@ -72,6 +73,10 @@ pub(super) enum Msg {
     Ready,
     /// The page's process ended, in the window opened as number `.0`.
     PageGone(u64),
+    /// The desktop closed the window opened as number `.0`: its monitor went away, for one.
+    WindowGone(u64),
+    /// A monitor came or went, also when the list looks the same afterwards.
+    Monitors,
     Quit,
 }
 
@@ -112,7 +117,7 @@ pub trait Source {
     fn save(&self, p: &GameOverlayPrefs) -> CmdResult<()>;
     fn command(&self) -> String;
     fn telemetry_on(&self) -> bool;
-    /// `None`: it could not be read now.
+    /// `None`: it could not be read now, or its file is damaged or a newer version's.
     fn doc(&self) -> Option<CockpitDoc>;
     fn values(&self) -> BTreeMap<String, Json>;
     fn link(&self) -> &'static str;
@@ -169,7 +174,7 @@ impl Host {
                 let _end = end;
                 let base = Instant::now();
                 let now = move || base.elapsed().as_millis() as i64;
-                Engine::new(desk(back), source, wants).run(&rx, now);
+                Engine::new(desk(back), source, wants).run_guarded(&rx, now);
             });
         if spawned.is_ok() {
             *slot = Some(tx);
@@ -265,6 +270,8 @@ struct Engine<D, S> {
     error: Option<String>,
     /// When the page's process ended by itself.
     ends: Vec<i64>,
+    /// When the desktop took the window away.
+    lost: Vec<i64>,
     failed: bool,
     reopen_at: Option<i64>,
     slow_at: i64,
@@ -294,6 +301,7 @@ impl<D: Desk, S: Source> Engine<D, S> {
             preview: None,
             error: None,
             ends: Vec::new(),
+            lost: Vec::new(),
             failed: false,
             reopen_at: None,
             slow_at: 0,
@@ -307,7 +315,24 @@ impl<D: Desk, S: Source> Engine<D, S> {
         }
     }
 
-    fn run(mut self, rx: &Receiver<Msg>, now: impl Fn() -> i64) {
+    /// [`Self::run`]; a fault in it never leaves the window over the game, where nothing could take
+    /// it away any more.
+    fn run_guarded(mut self, rx: &Receiver<Msg>, now: impl Fn() -> i64) {
+        if catch_unwind(AssertUnwindSafe(|| self.run(rx, now))).is_ok() {
+            return;
+        }
+        // Not `close`: the fault may have come between the window and the note of it.
+        let _ = catch_unwind(AssertUnwindSafe(|| self.desk.close()));
+        let _ = catch_unwind(AssertUnwindSafe(|| {
+            self.stream(false);
+            self.src.activity(
+                "Game overlay: stopped by a fault in it. Restart the app to use it again",
+                true,
+            );
+        }));
+    }
+
+    fn run(&mut self, rx: &Receiver<Msg>, now: impl Fn() -> i64) {
         let mut waiting: Option<(Reply, CmdResult<()>)> = None;
         loop {
             let wait = self.round(now());
@@ -328,6 +353,15 @@ impl<D: Desk, S: Source> Engine<D, S> {
                     if self.win.as_ref().is_some_and(|w| w.n == n) {
                         self.page_ended(now());
                     }
+                }
+                Ok(Msg::WindowGone(n)) => {
+                    if self.win.as_ref().is_some_and(|w| w.n == n) {
+                        self.window_gone(now());
+                    }
+                }
+                Ok(Msg::Monitors) => {
+                    self.slow_at = now();
+                    self.monitors_changed();
                 }
                 Ok(Msg::Quit) | Err(RecvTimeoutError::Disconnected) => break,
                 Err(RecvTimeoutError::Timeout) => {}
@@ -486,7 +520,32 @@ impl<D: Desk, S: Source> Engine<D, S> {
         }
     }
 
-    /// The window cannot be opened or placed: closed until something changes.
+    /// The desktop took the window away, or it is not where it can be placed. No fault of the page:
+    /// it opens again after a moment, where the monitors are by then.
+    fn window_gone(&mut self, now: i64) {
+        self.close();
+        self.lost.push(now);
+        self.reopen_at = Some(now + settle(&mut self.lost, now));
+        self.slow_at = now;
+        self.support = None;
+        if self.lost.len() == 1 {
+            self.src.activity(
+                "Game overlay: the desktop closed its window; it opens again",
+                false,
+            );
+        }
+    }
+
+    /// Errors may be over, and a surface goes with its monitor: the window is put in place again.
+    fn monitors_changed(&mut self) {
+        self.error = None;
+        self.support = None;
+        if let Some(w) = &mut self.win {
+            w.at = None;
+        }
+    }
+
+    /// The window cannot be opened: closed until something changes.
     fn fail(&mut self, why: String) {
         self.close();
         self.src
@@ -596,11 +655,7 @@ impl<D: Desk, S: Source> Engine<D, S> {
         let screens = self.desk.screens();
         if screens != self.screens {
             self.screens = screens;
-            self.error = None;
-            self.support = None;
-            if let Some(w) = &mut self.win {
-                w.at = None;
-            }
+            self.monitors_changed();
         }
     }
 
@@ -827,8 +882,9 @@ impl<D: Desk, S: Source> Engine<D, S> {
         // new place.
         if self.win.as_ref().is_some_and(|w| w.at != Some(l.place)) {
             self.conceal();
-            if let Err(e) = self.desk.place(&l.place) {
-                self.fail(e);
+            if self.desk.place(&l.place).is_err() {
+                // The window or its monitor went a moment ago. What stays wrong fails as it opens.
+                self.window_gone(now);
                 return false;
             }
         }

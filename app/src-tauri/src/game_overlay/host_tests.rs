@@ -21,6 +21,9 @@ struct World {
     /// `None`: this desktop cannot tell.
     front: Option<u32>,
     open_error: Option<&'static str>,
+    place_error: Option<&'static str>,
+    /// Reading the values ends in a panic.
+    fault: bool,
     /// What was done to the window and its page, in order.
     log: Vec<String>,
     sent: Vec<(String, Json)>,
@@ -67,6 +70,9 @@ impl Desk for Fake {
     fn place(&mut self, place: &Place) -> Result<(), String> {
         let mut w = lock(&self.0);
         assert!(!w.visible, "never moved while shown");
+        if let Some(e) = w.place_error {
+            return Err(e.into());
+        }
         w.place = Some(*place);
         drop(w);
         self.did("place")
@@ -118,7 +124,9 @@ impl Source for Fake {
         lock(&self.0).doc.clone()
     }
     fn values(&self) -> BTreeMap<String, Json> {
-        lock(&self.0).values.clone()
+        let w = lock(&self.0);
+        assert!(!w.fault, "a fault in a round (this test's own)");
+        w.values.clone()
     }
     fn link(&self) -> &'static str {
         lock(&self.0).link
@@ -233,6 +241,8 @@ impl Rig {
             ],
             front: None,
             open_error: None,
+            place_error: None,
+            fault: false,
             log: Vec::new(),
             sent: Vec::new(),
             place: None,
@@ -589,6 +599,114 @@ fn a_new_place_is_hidden_placed_told_and_shown_and_a_new_opacity_only_told() {
     r.world().screens = vec![screen("MOCK-WIDE", 0, 3277, 1382, true)];
     r.go(3_000);
     assert_eq!(r.done(), ["open"]);
+}
+
+/// The desktop closes the window with its monitor (gtk-layer-shell before 0.10).
+#[test]
+fn a_window_the_desktop_closed_opens_again_and_is_no_page_that_stopped() {
+    let mut r = Rig::shown();
+    let at = json!({"monitor_name": "MOCK-SIDE", "monitor_x": 4096, "monitor_y": 0});
+    r.set(at).unwrap();
+    r.done();
+    r.world().screens.pop();
+    r.e.window_gone(r.now);
+    r.go(0);
+    assert_eq!(r.done(), ["close"]);
+    assert_eq!(r.reason(), Some(NotShown::Opening));
+    r.go(1_000);
+    assert_eq!(r.done(), ["open"]);
+    assert_eq!(r.world().place.unwrap().monitor.width, 3277, "the primary");
+    assert!(r.e.last.as_ref().unwrap().monitor_missing);
+    assert!(r.e.ends.is_empty(), "not counted as a stopped page");
+    // Taken away each time: longer waits, never a loop, and one line in Activity.
+    let mut opened = 0;
+    for _ in 0..1_200 {
+        if r.e.win.is_some() {
+            r.e.window_gone(r.now);
+        }
+        r.go(100);
+        opened += r.done().iter().filter(|l| *l == "open").count();
+    }
+    assert!((3..=10).contains(&opened), "{opened} in two minutes");
+    let said = |r: &Rig| {
+        let w = r.world();
+        w.lines
+            .iter()
+            .filter(|l| l.contains("the desktop closed"))
+            .count()
+    };
+    assert_eq!(said(&r), 1);
+}
+
+/// The monitor went between the look at the list and the move.
+#[test]
+fn a_window_that_cannot_be_placed_opens_again_where_it_can() {
+    let mut r = Rig::shown();
+    let at = json!({"monitor_name": "MOCK-SIDE", "monitor_x": 4096, "monitor_y": 0});
+    r.set(at).unwrap();
+    r.done();
+    r.world().place_error = Some("the monitor is not there");
+    r.world().screens.pop();
+    r.go(3_000);
+    assert_eq!(r.done(), ["hide", "close"]);
+    assert_ne!(
+        r.reason(),
+        Some(NotShown::Error),
+        "not for the player to solve"
+    );
+    r.world().place_error = None;
+    r.go(1_000);
+    r.e.page_ready();
+    r.go(10);
+    assert!(r.visible());
+    assert_eq!(r.world().place.unwrap().monitor.width, 3277);
+}
+
+/// Off and on within a moment: the list is the same, the surface is gone.
+#[test]
+fn a_monitor_that_blinks_has_the_window_put_back() {
+    let r = Rig::shown();
+    let (tx, rx) = channel();
+    let w = r.w.clone();
+    let mut e = r.e;
+    tx.send(Msg::Monitors).unwrap();
+    tx.send(Msg::WindowGone(99)).unwrap();
+    tx.send(Msg::Quit).unwrap();
+    e.run(&rx, || 2_000);
+    let log = lock(&w).log.clone();
+    let log: Vec<_> = log.iter().filter(|l| !l.contains("beat")).collect();
+    // The last one is the end of the thread; another window's number closed nothing.
+    assert_eq!(log[..3], ["hide", "place", "show"], "{log:?}");
+    assert_eq!(log.iter().filter(|l| **l == "close").count(), 1);
+}
+
+#[test]
+fn a_new_monitor_ends_an_error() {
+    let mut r = Rig::on();
+    r.world().game = vec![7];
+    r.world().open_error = Some("no window today");
+    r.go(0);
+    assert_eq!(r.reason(), Some(NotShown::Error));
+    r.world().open_error = None;
+    r.e.monitors_changed();
+    r.go(0);
+    assert_eq!(r.reason(), Some(NotShown::Opening));
+}
+
+/// Nothing could take the window away any more.
+#[test]
+fn a_fault_in_the_thread_takes_the_window_with_it() {
+    let r = Rig::shown();
+    let wants = r.e.wants.clone();
+    r.world().fault = true;
+    let w = r.w.clone();
+    let (_tx, rx) = channel();
+    r.e.run_guarded(&rx, || 5_000);
+    let w = lock(&w);
+    assert!(!w.visible && w.place.is_none());
+    assert_eq!(w.log.last().unwrap(), "close");
+    assert!(w.lines.last().unwrap().contains("Restart the app"));
+    assert!(!wants.load(Ordering::SeqCst), "the stream is let go");
 }
 
 #[test]
