@@ -28,7 +28,7 @@ telemetry off the row reads "Waiting", and a port that cannot be used is its own
 reason.
 
 - **Off by default.** Settings > Add-ons > **Telemetry bridge** turns it on; its settings are
-  there, on Cockpit > Sharing > Programs on this PC and, while it is on, under **Telemetry
+  there, on Live > Sharing > Programs on this PC and, while it is on, under **Telemetry
   settings** on the Live telemetry page. The switch
   and the port are saved in `config.toml` (`[bridge] enabled`, `[bridge] port`).
 - It listens only while three things are true: the bridge switch is on, **Live telemetry** is

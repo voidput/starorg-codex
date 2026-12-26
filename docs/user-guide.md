@@ -684,7 +684,7 @@ have none.
 
 ## Shops
 
-**Shops** (Game group, or Ctrl+K) shows where to buy or sell an item and what each shop sells.
+**Shops** (Game data group, or Ctrl+K) shows where to buy or sell an item and what each shop sells.
 Shop stock is in no game file, so the list is UEX market data (player-reported): turn on
 *Download UEX market prices* in Settings > Online and privacy and press **Fetch now** (the screen
 offers both while the files are missing, and **Network settings** when downloads are off). The
@@ -728,7 +728,7 @@ or ask the MCP server (`where_to_buy`); `shop_inventory` lists one shop's items 
 
 ## Commodities
 
-**Commodities** and **Mining** (Game group, or Ctrl+K) are one screen with two views; each
+**Commodities** and **Mining** (Game data group, or Ctrl+K) are one screen with two views; each
 sidebar entry opens its view, **Open in Mining** on a mineable resource goes from one to the
 other, and both read the same cached game data, once per build. List and detail sit side by
 side unless the window is narrow. "Game data of LIVE not read yet" means nothing is cached for
@@ -898,7 +898,7 @@ as a dashboard tile, can read each order's station, due time and status; not its
 
 ## Loot
 
-**Loot** (Game group, or Ctrl+K) shows what drops where, from the channel's game data (loot
+**Loot** (Game data group, or Ctrl+K) shows what drops where, from the channel's game data (loot
 tables and where they spawn). It reads only what is already read: while the loot data of a build
 is missing the screen says so and offers **Read game data** (the same job as in Enhancements and
 Shops; nothing is written to the game). Nothing loads before you open the screen.
@@ -1020,7 +1020,7 @@ drops load when you pick a row.
 
 ## Wikelo
 
-**Wikelo** (Game group) lists every trade Wikelo offers on the channel, grouped by what you get
+**Wikelo** (Game data group) lists every trade Wikelo offers on the channel, grouped by what you get
 (ships and vehicles, weapons, armour and suits, items, favours), in a list on the left (on a
 narrower window, behind a **Trade** button at the top). Search finds a trade by its title, its
 reward or anything it asks for (`tiburon`, `metamaterial`, `savrilium`); arrow keys move the
@@ -1058,7 +1058,7 @@ lists every channel and why one is not offered (an older version, or no build ma
 Nothing leaves the computer unless you share it: the app talks to `127.0.0.1` only, refuses
 any other address, records nothing unless you turn on **Record sessions**, and sends nothing
 anywhere ([privacy](privacy.md)) until you turn on a way of sharing (LAN view, the stream
-overlay for OBS on this PC, or the relay in a build with it; the Cockpit group). The screen and its Settings section say it in one line:
+overlay for OBS on this PC, or the relay in a build with it; the groups Live and Overlays & screens). The screen and its Settings section say it in one line:
 "Live data comes from your own game on this PC, through the game's local telemetry API new in
 5.0. Nothing leaves this PC." The Game.log panels and settings add the same for Game.log: "Read
 from the game's own log file on this PC. Nothing leaves this PC." While LAN view is on, these
@@ -1168,9 +1168,9 @@ stays after the main menu, another program may hold 2942 to 2945 (pin a free por
 optional `GRPC_CLIENT_SERVER_ENABLED=1`, and restart the game; when the `USER.cfg` echo is
 missing too, the game has not read the line (check it in Settings, restart the game).
 
-Then the sidebar's **Cockpit** group, between Game and App (and Dev, with Developer tools on), fills
-with its pages ([below](#the-cockpit-group-in-the-sidebar)): **Live telemetry** (experimental) with
-**Missions & stats** under it, **Sharing** and **Screens**. Opening Live telemetry or Missions &
+Then the sidebar shows two more groups ([below](#the-sidebar)): **Live**, with **Live telemetry**
+(experimental), **Missions & stats** and **Sharing**, and **Overlays & screens**, with the
+**Designer**, the two overlays and **Cockpits**. Opening Live telemetry or Missions &
 stats starts reading; leaving both stops (moving between the two keeps it running). A strip on
 top of both shows the connection (Connecting, Connected, Game not running: it retries by
 itself every few seconds), the channel, the frame number and **Start** / **Stop**, with the
@@ -1762,34 +1762,46 @@ and only what the app has read already: typing never reads the game files. When 
 read yet, a row at the end says so and does it for you (*Read game data*, or the setting for shop
 prices).
 
-### The Cockpit group in the sidebar
+### The sidebar
 
-The sidebar's **Cockpit** group, after Game, is a small tree:
+The sidebar is one list in groups, by what you are there to do. Home is on top, without a heading.
 
-- **Live telemetry** > Missions & stats
-- **Sharing** > Programs on this PC, Team relay, Phone or tablet
-- **Stream overlay**
-- **Game overlay**
-- **Cockpits** > Designer
-- **Devices**, only while the **Virpil LEDs** plugin is on
-- **Joysticks**, only while the **Joystick slots** plugin is on: under Devices, or on its own while
-  Devices does not show ([Joysticks](#joysticks-experimental))
+- **Game text**: Enhancements, Strings, Patches, Backups
+- **My stuff**: Ships, Blueprints
+- **Game data**: Shops, Commodities, Mining, Loot, Wikelo, and Navigation while its plugin is on
+- **Live**: Live telemetry, Missions & stats, and **Sharing** with Programs on this PC, Team relay
+  and Phone or tablet under it
+- **Overlays & screens**: Designer, Game overlay, Stream overlay, Cockpits
+- **Devices**: **Lights**, only while the **Virpil LEDs** plugin is on ([Devices](#devices-experimental)),
+  and **Joysticks**, only while the **Joystick slots** plugin is on
+  ([Joysticks](#joysticks-experimental)). Without either there is no such group
+- **Dev**: Explorer, Datasets, Diff and Files, only with [Developer tools](#developer-tools) on
+- **App**: Activity, Settings
 
-Click a name to open its page. The arrow beside it opens or closes what is under it, without
-leaving the page you are on; what is open is kept for the next start, and going to a page opens
-the branch it is in, or its own. What is off is not
-in the list: a way of sharing, the stream overlay or the game overlay shows there once it is on. **Sharing** lists the
-ways to share with a way to each, and Ctrl+K finds every page. With the keyboard: Up and Down move, Right opens a branch or steps into it, Left closes it or steps back up, Home and
-End. Collapsed to icons, only the top pages show; one with pages under it opens them as a menu
-when you click it. Ctrl+K finds each page with its place in the name, as **Go to Sharing: Team
-relay**.
+Click a name to open its page, or a group's heading to fold the group away and to bring it back.
+The arrow beside Sharing opens or closes what is under it, without leaving the page you are on.
+What you folded or opened is kept for the next start. Going to a page unfolds its group and opens the
+branch it is in, or its own.
 
-**While Live telemetry is off** the group is not in the sidebar (only Joysticks, which does not need
-it, while that is on). Turn it on under Settings > Add-ons > **Plugins**. Ctrl+K still finds **Live
+What is off is not in the list: a way of sharing shows there once it is on. The two overlays are the
+exception. While Live telemetry is on, **Game overlay** and **Stream overlay** are always there,
+dimmed and with the word **off** while they are off, and a click opens the page that turns them on.
+**Sharing** lists the ways to share with a way to each, and Ctrl+K finds every page.
+
+With the keyboard: Up and Down move over headings and pages, Right opens a group or a branch or steps
+into it, Left closes it or steps back up, Home and End. Collapsed to icons, every page shows without
+headings, a folded group's too; Sharing opens the pages under it as a menu when you click it, and an
+overlay that is off has a line through its icon. Ctrl+K finds each page with its place in the name
+where that helps, as **Go to Sharing: Team relay** or **Go to Devices: Lights**.
+
+**While Live telemetry is off**, Live and Overlays & screens are not in the sidebar, and neither is
+Lights (Joysticks does not need it). Turn it on under Settings > Add-ons > **Plugins**. Ctrl+K still finds **Live
 telemetry**: its page says so in one line, with a button to where you turn it on, and one to the
 Designer, which works without it. An old link or shortcut to one of the other pages shows the same
 line. A page you are on stays in the sidebar until you leave it. Nothing else in the app
 mentions what is off ([Plugins](#plugins)).
+
+What the pages of Live and Overlays & screens hold:
 
 - **Live telemetry**: the Now and Actions tabs ([above](#live-telemetry)).
 - **Missions & stats**: the Missions, Session, Stats and Recordings tabs, with the same strip
@@ -1799,7 +1811,7 @@ mentions what is off ([Plugins](#plugins)).
   the telemetry bridge ([below](#telemetry-bridge)), **Team relay** the relay for your team (a
   build with the relay only, [below](#share-with-a-relay)), and **Phone or tablet** LAN view, with
   pairing and its QR code ([below](#lan-view-phone-or-tablet)). **Stream overlay**, for OBS on this
-  PC ([below](#stream-overlay-obs)), has a page of its own, in the sidebar while it is on. Each is off until you turn it on. While it is
+  PC ([below](#stream-overlay-obs)), has a page of its own, under Overlays & screens. Each is off until you turn it on. While it is
   off its page is short: the bridge and the relay are plugins, so one line links to the switch in
   Settings; LAN view and the overlay have their switch there.
   **Pair a device** (on Phone or tablet and in the Live telemetry strip) opens a
@@ -1941,7 +1953,7 @@ playing, beside the cockpit (docked on a wide window, over the page on a narrow 
 X closes it; only one drawer shows at a time, so it closes Relay settings or Pair a device when
 it opens, and the other way round):
 
-- **Notifications**: Off, In app or In app + sound. Also a tab of the Designer (Cockpit > Designer > **Notifications**).
+- **Notifications**: Off, In app or In app + sound. Also a tab of the Designer (Overlays & screens > Designer > **Notifications**).
 - With sound: **Mute**, **Critical alerts only**, the **Volume**, and a link to every alert
   sound in Settings.
 - **LAN view** ([below](#lan-view-phone-or-tablet)): the **LAN view** switch, one line saying
@@ -2135,8 +2147,8 @@ and press **Save as a set** at the top of Cockpits, or make one in Display setti
   The menu, loading screens and replays switch nothing, and Missions & stats is never switched.
   On the display's **Actions** page following waits until you leave that page: it never takes
   the buttons away while you press them.
-- **Open the display when the game starts.** Off by default; the switch is on Cockpit > Display
-  window. With it and Live telemetry on, the display or display set you opened last opens once per game (also when the app
+- **Open the display when the game starts.** Off by default; the switch is on Cockpits > Display
+  settings. With it and Live telemetry on, the display or display set you opened last opens once per game (also when the app
   starts while the game already runs), where and how it was, without taking the focus
   from the game (on Windows a display set to open fullscreen still takes it). **Open it** picks
   when: **When I am in the game on a server** (the default: once you have been in the world for
@@ -2238,7 +2250,7 @@ nothing until all of these are true:
 
 With the plugin off, the Team relay page only says "Telemetry relay is off." with a link to its
 switch, and the relay is nowhere else in the app. With it on, the same relay panel is on
-**Cockpit > Sharing > Team relay**, on the plugin's page in Settings and behind **Relay settings** on the **Live telemetry** page (the gear button
+**Live > Sharing > Team relay**, on the plugin's page in Settings and behind **Relay settings** on the **Live telemetry** page (the gear button
 in the status strip; the drawer docks on the right of a wide window and covers a narrower one; Esc,
 the X or a click beside it closes it), so you can change it while you play:
 
@@ -2260,7 +2272,7 @@ account that relay lets in. Then:
 
 1. **Settings > Add-ons > Plugins**: turn **Telemetry relay** on. This shows the relay's parts in
    the app and sends nothing.
-2. **Set up step by step** on the plugin's page (or on Cockpit > Sharing > Team relay). It opens at the
+2. **Set up step by step** on the plugin's page (or on Live > Sharing > Team relay). It opens at the
    first thing still missing.
 3. Fill in the five steps below and click **Turn on sharing** in the last one. Nothing is sent
    before that.
@@ -2385,7 +2397,7 @@ telemetry, for example Stream Deck keys or a dashboard. Another program that ser
 routes should not run on the same port.
 
 It is a plugin: turn it on with its switch in **Settings > Add-ons > Plugins > Telemetry
-bridge**. Its settings are on the same page and on **Cockpit > Sharing > Programs on this PC**;
+bridge**. Its settings are on the same page and on **Live > Sharing > Programs on this PC**;
 while it is on, **Telemetry settings** on the Live telemetry page has them too. Your choice and the port are kept for the next start. It works only
 while Live telemetry is on, for the channel set up for it; the Live telemetry page does not
 need to be open. With Live telemetry off its row reads "Waiting" and the bridge keeps its
@@ -2455,7 +2467,7 @@ that blocks incoming connections must allow the port ([Linux](linux.md)).
 the device list has the same switch, **Screens on this device**. It is off for a device you
 paired before this version. While it is on, the device's page has a **Screens** tab:
 
-- It lists the ready-made screens and your own from Cockpits > Designer > Screens, the best for
+- It lists the ready-made screens and your own from Overlays & screens > Designer > Screens, the best for
   the way you hold the device first. Tap one: it takes the whole page. The arrow at the top right
   goes back. After a reload the same screen opens again.
 - **Theme** above the list draws the screens on this device in one theme. It is picked and kept on the
@@ -2494,7 +2506,7 @@ transparent **Browser Source** in OBS on the same PC. It is served only on `127.
 PC); other computers cannot reach it, and it can never press a key or change anything in the
 game.
 
-1. Under Cockpit > **Stream overlay** (just its switch until it is on; the switch is also under **Telemetry settings** on the Live
+1. Under Overlays & screens > **Stream overlay** (just its switch until it is on; the switch is also under **Telemetry settings** on the Live
    telemetry page), turn on **Stream overlay**. It listens
    while Live telemetry is on: **Listening on 127.0.0.1:8768**, **Waiting for Live telemetry**,
    **Port in use** (another program holds the port: close it or pick another; the app never
@@ -2629,7 +2641,7 @@ game.
 
 #### Your own stream overlay
 
-**Cockpits > Designer > Overlays** makes a whole overlay of your own: one Browser Source, any panels you
+**Overlays & screens > Designer > Overlays** makes a whole overlay of your own: one Browser Source, any panels you
 like, placed anywhere.
 
 1. Press **Use this** on a ready-made one (Flight strip, Combat corners, Quantum banner, Mining,
@@ -2665,8 +2677,8 @@ own screen. It is see-through and takes no click and no key: everything goes on 
 Nothing is put into the game, and neither its memory nor its picture is read. It needs Live
 telemetry on; the Stream overlay switch and OBS are not needed.
 
-1. In Cockpit > Designer > **Overlays**, press **Show in game** on one of your overlays. That chooses
-   it, turns the game overlay on and shows a preview for 20 seconds. Or open Cockpit > **Game overlay**
+1. In Overlays & screens > Designer > **Overlays**, press **Show in game** on one of your overlays. That chooses
+   it, turns the game overlay on and shows a preview for 20 seconds. Or open Overlays & screens > **Game overlay**
    (Ctrl+K, "game overlay", finds it while it is off), pick one of your overlays or a ready-made one
    and turn on **Show over the game**.
 2. Start the game. The overlay comes with it and goes when the game stops. The line under the
@@ -2714,12 +2726,12 @@ off and on.
 
 ## Devices (experimental)
 
-**Devices** (Cockpit group, Experimental) is where you say what the LEDs on your own hardware
+**Devices** (**Lights** in the sidebar's Devices group, Experimental) is where you say what the LEDs on your own hardware
 show: the gear light green when the gear is down, a red blink on a missile lock. **No light
 changes yet:** this version lists supported devices and keeps the lights you set up, and sends
 nothing to a device. What the points below say a light does holds from the version that adds
 measured support. Devices is off until you turn it on, and only a version of the app built with
-device support has it. While it is off, Devices is not in the sidebar and nothing else mentions
+device support has it. While it is off, Lights is not in the sidebar and nothing else mentions
 it; an old link to it shows one line with the way to turn it on.
 
 - **Not in this version.** A build without device support, and the Microsoft Store version, show
@@ -2788,7 +2800,7 @@ gives it back.
 
 The game keeps your binds per joystick slot (js1, js2, and so on), not per stick. After a replug, a
 driver change or another start order, a stick can land in another slot. Its binds are then on the
-wrong stick. **Cockpit > Joysticks** shows which stick is in which slot, how many binds each slot
+wrong stick. **Devices > Joysticks** shows which stick is in which slot, how many binds each slot
 has, and whether that is the order you saved as good.
 
 - **Turn it on:** Settings > Add-ons > Plugins > **Joystick slots** (off by default; saved as
@@ -3209,7 +3221,7 @@ over sooner.
 The window can be as small as 520 x 480, for a portrait monitor or a column beside the game:
 
 - **Narrow window** (under 768 px at the current size): the sidebar becomes a row of icons
-  (each says its name on hover and to screen readers; one with pages under it opens them as a
+  (each says its name on hover and to screen readers; Sharing opens the pages under it as a
   menu). The expand button opens it over the page
   until you pick a screen, press Escape or click beside it; your sidebar width for wide windows
   stays as you set it. The header drops the page description and wraps its buttons; the footer

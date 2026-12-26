@@ -18,6 +18,8 @@ Release 2.2
 
 - [ ] Designer for whole stream overlays ([#160](https://github.com/voidput/starorg-codex/issues/160)): built with sharing, packs and assistant drafts; owner: a stream in OBS on Windows and Linux with a design added by **Add to OBS**, a run of some hours, a look at the editor in the app, and the owner's word on the choices table — [[specs/overlay-designer]] ([plain](../specs/overlay-designer.md))
 
+- [ ] Sidebar groups by task ([[specs/cockpit-group]], [plain](../specs/cockpit-group.md)): built on `feat/sidebar-groups`; owner: fold a few groups, restart, and look at it at the default window size with everything on
+
 Release and Windows
 
 - [ ] Windows tester (Q19) ([#9](https://github.com/voidput/starorg-codex/issues/9)); the release location (Q1) is settled: the repo is public and the update check's default works ([updates](../../updates.md#release-location-spec-q1))

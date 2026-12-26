@@ -20,7 +20,7 @@ The design is in [the spec](plans/specs/obs-overlay.md).
 
 ## Where it is
 
-The **Stream overlay (OBS)** card has its own page in the sidebar: Cockpit > Stream overlay. The
+The **Stream overlay (OBS)** card has its own page in the sidebar: Overlays & screens > Stream overlay. The
 switch is off by default. With it on, the server listens on `127.0.0.1:8768` (or the port you
 set) while Live telemetry is on. It stops when either goes off, and when the app quits. A port
 in use is an error; the overlay never moves to another port, because the OBS URL must not change.
@@ -352,7 +352,7 @@ only at times: an overlay design, next.
 The same designs can also show over the game itself, in a window of the app instead of OBS:
 [Game overlay](user-guide.md#game-overlay-experimental).
 
-**Cockpits > Designer > Overlays** makes a whole stream overlay on a canvas the size of the stream
+**Overlays & screens > Designer > Overlays** makes a whole stream overlay on a canvas the size of the stream
 ([user guide](user-guide.md#your-own-stream-overlay)). Up to eight, kept with your panels and looks,
 each at a fixed address: `http://127.0.0.1:<port>/d/overlay-<n>`, on the same server, guard and switch
 as the overlays above. **Add to OBS** makes one Browser Source with the canvas's size; pressed again it

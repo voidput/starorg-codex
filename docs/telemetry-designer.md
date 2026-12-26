@@ -19,8 +19,8 @@ Written from the code: `app/src/components/screens/DesignerScreen.svelte`,
 
 ## Where it is
 
-Sidebar, COCKPIT group (shown while Live telemetry is on): **Cockpits**, with
-the **Designer** under it. The
+Sidebar, group Overlays & screens (shown while Live telemetry is on): the **Designer** first and
+**Cockpits** last. The
 Live telemetry page's Now tab has a **Your own cockpits** card with both, and your designs one
 press away.
 
@@ -184,7 +184,7 @@ turns in them by their place, keys by what they do (flying, weapons, power, sens
 | Chart Room | the light one: navy, teal and plum on paper |
 | Beacon | the highest contrast and the largest type |
 
-A **theme picker** changes the whole cockpit without a copy: see [Cockpits](user-guide.md#the-cockpit-group-in-the-sidebar). Which look a
+A **theme picker** changes the whole cockpit without a copy: see [Cockpits](user-guide.md#the-sidebar). Which look a
 page is drawn in, first match first: the theme you picked for that place, the page's own look, the
 look of the ship you fly (if the design follows it), the design's look. A picked look that is gone
 is skipped. **Duplicate** takes the picked theme into the copy.
