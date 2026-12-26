@@ -25,7 +25,10 @@ when a part is not in its picture. Not run yet: the proof since the changes of 2
 (a window the desktop closes, a monitor that blinks), and with gtk-layer-shell 0.7. Never
 tried: Windows, X11, GNOME, a real GPU, a real game.
 
-**Not built:** [Arrange on screen](#arrange-on-screen), specified below for two builders.
+[Arrange on screen](#arrange-on-screen): **the page's half is built and tested against the mock**
+(`app/scripts/render-arrange.cjs` drags, saves and cancels with a real pointer in a headless
+Chromium). Its host half is written on `feat/game-overlay`; the two have not met yet, and WebKit,
+Windows and a real desktop have not shown the page.
 
 ## Decisions
 
@@ -308,7 +311,7 @@ from `/dev/input` without grabbing them (needs the `input` group). Not in this s
 Owner ask (2026-12-26): place the parts where they are seen, over the game. A button, **Arrange on
 screen**, on the overlay's card (Designer > Overlays), in the overlay editor and on the Game overlay
 page. The overlay stays on its monitor and becomes editable in place; a small bar saves or cancels.
-Not built. Two builders work from this section at the same time: **host** (Rust, branch
+Two builders work from this section at the same time: **host** (Rust, branch
 `feat/game-overlay`) and **page** (Svelte and TypeScript, branch `feat/overlay-arrange-page`).
 `fixtures/game-overlay-arrange.json` holds one of every message, request and status below, and the
 canvas cases: both sides test against it and neither changes it alone.
@@ -485,7 +488,9 @@ canvas = mw * c / m  x  mh * c / m, whole px; both sides by one factor into CANV
 
 A 1920 x 1080 design on a 4096 x 1728 monitor gets 2560 x 1080. Where the limit cuts it, type
 comes out larger than before and the bar says so once. The limits are read from the two constants,
-never written as numbers (the larger canvas raises them). A kept arrangement is used only when its canvas is this one.
+never written as numbers (the larger canvas raises them), and so is the 2.2, the most
+`overlayScale` grows a look's type. The fixture's cases are for 2.2: a test hands the limits in, so
+raising them does not change the fixture. A kept arrangement is used only when its canvas is this one.
 
 ### Save
 
@@ -497,7 +502,7 @@ with the app, not with the Designer):
 2. `copy`: `freeOverlaySlot`, none: `full`; the name by `copyName`. Else the place itself.
 3. `designer.change` with `withOwnItems` and `putOverlayDesign`, as `OverlayEditor.save`. "Unchanged"
    means the place still holds the design the kit was built from; else `conflict`, and the bar
-   offers **Save over it** (`force`), **Save as a copy**, Cancel.
+   offers **Save over it** (`force`), **Save as a copy**, **Keep arranging**.
 4. Answers `game_overlay_arrange_saved`.
 
 On yes the host ends with `saved` (click-through first), then sets `design` to the saved place and
@@ -506,7 +511,8 @@ the result is seen. A copy becomes the overlay shown in game; the original, in O
 
 `kit.in_obs` is the Stream overlay switch as the main window saw it: every saved design is served
 then. With it on, **Save** first says "This overlay is also on your stream. Its shape changes there
-too." with **Save**, **Save as a copy**, Cancel.
+too." with **Save for both**, **Save as a copy**, **Keep arranging** (a second Cancel beside the
+bar's own would read as the one that ends it).
 
 ### The page and what it shares
 
@@ -522,12 +528,13 @@ size budget and "no screen of the app" hold as tested. No second copy:
 
 The bar (`ArrangeBar.svelte`): Save, Save as a copy, Cancel, Undo, Redo, Add panel (from
 `kit.catalogue`), Remove, the page picker when there are two pages or more, the idle countdown, one
-line of words (`aria-live`). Dragged by its grip, kept on screen, it starts top centre.
+line of words (`aria-live`). Dragged by its grip, kept on screen, it starts top centre. Esc ends it at
+once, also with a part chosen or the list open. Every drag is an undo step of its own.
 
 The main window: `stores/gameOverlay.svelte.ts` gets `arrange(slot)` (loads the designer, builds
 the kit with `arrangeKit`, sets `resume` when `arrange_draft` is that place) and `stopArranging()`;
 the three buttons; while arranging they read **Stop arranging**. In the editor a changed design is
-saved first, as **Add to OBS** does. `ended` becomes a toast, with **Continue** when `draft`.
+saved first, as **Add to OBS** does; an open editor with nothing unsaved takes over what was arranged. `ended` becomes a toast, with **Continue** when `draft`.
 Status line: "Arranging (name) on (monitor). Save or Cancel on the bar."
 
 ### Who writes which file

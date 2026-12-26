@@ -756,7 +756,7 @@ game ([details](user-guide.md#game-overlay-experimental)). It is off until you t
 - It takes no click and no key, and cannot press anything in the game. The one exception is
   **Arrange on screen**, which only your own button in the app starts: until you save, cancel, press
   Esc or leave it alone for two minutes, the window takes the mouse and keys so you can move its
-  parts. It shows made-up values and teammates then, sends nothing, and the app itself makes it let
+  parts. What you did not save is kept in memory until you close the app. It shows made-up values and teammates then, sends nothing, and the app itself makes it let
   clicks through again, also when its page stops.
 - **A capture of the whole monitor shows this window**, with teammates, and CrimeStat if you turned it
   on: a screen share, or Display Capture in OBS. A capture of the game alone does not.

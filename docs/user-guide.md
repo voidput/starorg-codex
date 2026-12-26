@@ -2704,11 +2704,13 @@ starts it.
   It ends with Save, Cancel, Esc, **Stop arranging** in the app, your show and hide command, or two
   minutes without input (the bar counts the last 30 seconds down). Then every click goes to the
   game again. What you had not saved is offered again by **Arrange on screen (continue)**, except
-  after Cancel.
+  after Cancel; it is kept until you close the app.
 - **Save** gives the overlay your monitor's shape and leaves every part where and as large as you
   see it; the size setting of this page goes back to 100 %. If the overlay is also on your stream,
-  the bar says so first: its shape changes there too. **Save as a copy** leaves the original as it
-  is and shows the copy in game.
+  the bar asks first, because its shape changes there too: **Save for both**, **Save as a copy** or
+  **Keep arranging**. **Save as a copy** leaves the original as it is and shows the copy in game.
+- If the overlay was changed in the app meanwhile, nothing is written over it until you press
+  **Save over it**. In the overlay editor, unsaved changes are saved before arranging starts.
 
 **A key for it.** The app takes no key of its own. The page shows a command that shows and hides the
 overlay, with **Copy**: bind it to a shortcut of your desktop (KDE: System Settings > Keyboard >
