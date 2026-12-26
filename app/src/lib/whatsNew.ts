@@ -18,7 +18,7 @@ export interface NewLine {
 
 /** Five at most, in plain words. */
 export const WHATS_NEW: readonly NewLine[] = [
-  { label: 'Cockpit in the sidebar', text: 'Live telemetry, sharing and your cockpits are together there. The arrows open what is under each.', to: { screen: 'telemetry' } },
+  { label: 'Live in the sidebar', text: 'Live telemetry, missions and sharing are together there. Overlays and cockpits are under it.', to: { screen: 'telemetry' } },
   { label: 'Plugins', text: 'Live telemetry, the local MCP server and more each have one switch. MCP moved here from Advanced.', to: { setting: 'plugins' } },
   { label: 'Cockpits', text: 'Open a ready-made one on a second screen or a paired phone, or make your own in the Designer.', to: { screen: 'tele-screens' } },
   { label: 'Packs', text: 'Add sounds, looks and panels from a file, and share your own.', to: { setting: 'packs' } },

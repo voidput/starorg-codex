@@ -1,7 +1,7 @@
 <script lang="ts">
   /**
    * LAN view card (docs/plans/specs/telemetry-lan-view.md), a titled card like Connection: on
-   * Settings > LAN view (rail child `lan`, anchor `lan-view`) and on Cockpit > Sharing, the
+   * Settings > LAN view (rail child `lan`, anchor `lan-view`) and on Live > Sharing, the
    * same component in both. Every shipped build has it (the
    * app's `lan` cargo feature, in `default`); it renders nothing when `lan_status` says it is
    * not `available` (a build without the feature). What it is, off until the user turns it on,
@@ -12,7 +12,7 @@
    *
    * State: the one shared LAN state (`lan`, kept fresh while this card shows); only the typed
    * address and port are this card's own, until saved.
-   * `drawer`: the page has the "Pair a device" drawer (PairDrawer.svelte; Cockpit > Sharing).
+   * `drawer`: the page has the "Pair a device" drawer (PairDrawer.svelte; Live > Sharing).
    * "Pair a device" then opens it, and the pairing (and the shared error line) shows there, not
    * twice on the page. That page has the title, so the card has none there.
    *

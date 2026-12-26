@@ -54,7 +54,7 @@ pub const DEVTOOLS_MANIFEST: &str = include_str!("devtools/plugin.toml");
 pub const TELEMETRY_SETUP: &str = "telemetry";
 pub const BRIDGE_SETUP: &str = "telemetry-bridge";
 pub const MCP_SETUP: &str = "mcp-server";
-/// The relay's entry (the Plugins list opens its setup, or Cockpit > Sharing).
+/// The relay's entry (the Plugins list opens its setup, or Live > Sharing).
 pub const RELAY_SETUP: &str = "tele-relay";
 
 /// The last sentence of Live telemetry's pause confirm.

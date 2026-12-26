@@ -38,7 +38,7 @@
  * view turned off with paired devices: the "Pair a device" drawer's "Turn on LAN view"),
  * `&lan=unavailable` (a build without LAN view: no LAN control).
  * Stream overlay (switched off by default): `&overlay=on` (switched on and listening: the
- * Cockpit > Stream overlay card), `&overlay=unavailable` (a build without it).
+ * Overlays & screens > Stream overlay card), `&overlay=unavailable` (a build without it).
  * Plugins (Settings > Add-ons): `&plugins=none` (no plugin: the card is hidden), `&plugins=error`
  * (the host refused the compiled-in plugins: the card shows why and no rows).
  * Device lights (the Devices screen; on, with the Rust samples' made-up devices, by default):

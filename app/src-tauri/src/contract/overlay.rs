@@ -640,7 +640,7 @@ pub trait OverlayBackend {
         };
         if !prefs.enabled {
             message.push_str(if made_in_designer(&req.id) {
-                " Turn on Stream overlay (Cockpit > Stream overlay) so it shows something."
+                " Turn on Stream overlay (Overlays & screens > Stream overlay) so it shows something."
             } else {
                 " Turn on Stream overlay above so it shows something."
             });

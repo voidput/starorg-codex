@@ -1,6 +1,6 @@
 <script lang="ts">
   /**
-   * Cockpit > Game overlay (docs/plans/specs/game-overlay.md): one of the player's overlays over the
+   * Overlays & screens > Game overlay (docs/plans/specs/game-overlay.md): one of the player's overlays over the
    * running game. Top to bottom: the switch with what is happening now, Preview and Hide; the KWin
    * rule where the desktop needs one; the overlay; where it shows; what it shows; the command to
    * bind to a key. Every change saves at once through the one store (`gameOverlay`).

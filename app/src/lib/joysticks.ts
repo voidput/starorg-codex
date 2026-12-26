@@ -1,5 +1,5 @@
 /**
- * Words for Cockpit > Joysticks (the plugin Joystick slots; components/screens/JoysticksScreen.svelte).
+ * Words for Devices > Joysticks (the plugin Joystick slots; components/screens/JoysticksScreen.svelte).
  * Rust compares (app/src-tauri/src/joysticks/order.rs); every sentence of the page is here.
  * Pure: no store, no DOM, so node tests read it.
  */
