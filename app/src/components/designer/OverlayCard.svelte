@@ -27,14 +27,15 @@
     o.observe(node);
     return { destroy: () => o.disconnect() };
   }
-  const fit = $derived(Math.min(320 / d.w, 180 / d.h));
+  let room = $state(320);
+  const fit = $derived(Math.min(Math.min(320, room || 320) / d.w, 180 / d.h));
   const sample = $derived(overlaySample(step, PREVIEW_T, alerts));
   const page = $derived(pageNow(d, sampleRules(sample)));
   const parts = $derived(d.pages.reduce((n, p) => n + p.parts.length, 0));
 </script>
 
 <li class="dz-box grid min-w-0 grid-cols-[minmax(0,1fr)] content-start gap-2 p-2.5" use:watch data-overlay-card={d.id}>
-  <div class="grid h-[180px] place-items-center">
+  <div class="grid h-[180px] place-items-center" bind:clientWidth={room}>
     <div class="dz-see-through overflow-hidden rounded border" style:width="{d.w * fit}px" style:height="{d.h * fit}px">
       {#if near}<OverlayFace design={d} {page} width={d.w * fit} {sample} {panels} {looks} />{/if}
     </div>

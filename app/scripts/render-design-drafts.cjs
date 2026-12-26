@@ -115,6 +115,18 @@ const STATES = [
   ],
   ['danger-narrow', 'drafts=danger', { w: 420, light: true }],
   ['panel', 'drafts=panel'],
+  ['overlay', 'drafts=overlay'],
+  [
+    'overlay-saved',
+    'drafts=overlay',
+    {
+      act: async (p) => {
+        await click(p, 'Save as new');
+        await until(p, `!${SECTION} && document.body.textContent.includes('Saved Friday stream')`);
+      },
+      whole: true,
+    },
+  ],
   ['unreadable', 'drafts=unreadable'],
   ['crowded', 'drafts=crowded'],
   [
@@ -276,7 +288,7 @@ const pictures = [
       }
       await p.close();
     }
-    if (!only || pictures.some(([n]) => only.includes(n))) {
+    if (!only || only.includes('picture-overlay') || pictures.some(([n]) => only.includes(n))) {
       const p = await open(chrome.port, `${base}drafts=change&designer=demo`);
       await until(p, 'globalThis.__designDrafts');
       for (const [name, ask] of pictures) {
@@ -298,6 +310,24 @@ const pictures = [
           console.error(`${name}: ${a.error}`);
           code = 1;
         }
+      }
+      if (!only || only.includes('picture-overlay')) {
+        const o = await open(chrome.port, `${base}drafts=overlay`);
+        await until(o, 'globalThis.__designDrafts');
+        const a = await o.run(`(async () => {
+          const m = globalThis.__designDrafts;
+          m.ask({ id: 'overlay', shape: null, page: 1, width: 1280, document: m.handlers.design_drafts_get().drafts[0].document });
+          for (let i = 0; i < 120 && !m.answers.length; i++) await new Promise((r) => setTimeout(r, 100));
+          return m.answers[0] ?? { error: 'no answer in 12 s' };
+        })()`);
+        if (a.png) {
+          writeFileSync(join(out, 'picture-overlay.png'), Buffer.from(a.png, 'base64'));
+          console.log(join(out, 'picture-overlay.png'), a.png.length);
+        } else {
+          console.error(`picture-overlay: ${a.error}`);
+          code = 1;
+        }
+        await o.close();
       }
       if (!only) {
         // Times in a picture do not say where the player lives.

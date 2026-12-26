@@ -7,6 +7,7 @@ import { BUILTIN_PANELS } from '../src/lib/designer/builtins/index.ts';
 import { isBuiltinLookId } from '../src/lib/designer/look.ts';
 import { overlayLookRefs, overlayPanelRefs, parseOverlay, safePx } from '../src/lib/designer/overlayDesigns.ts';
 import { overlaySample, pageNow, partShows, sampleRules } from '../src/lib/designer/overlayUse.ts';
+import { buttonsOf } from '../src/lib/designer/panel.ts';
 import { ruleSignals, type Rule } from '../src/lib/designer/rules.ts';
 import { signalDef } from '../src/lib/designer/signals.ts';
 import { PREVIEW_T } from '../src/lib/designer/viewer.ts';
@@ -25,6 +26,8 @@ for (const b of BUILTIN_OVERLAYS) {
     assert.deepEqual([d.crime_stat, d.sound], [false, false]);
     assert.ok(overlayPanelRefs(d).every((p) => Object.hasOwn(BUILTIN_PANELS, p)), overlayPanelRefs(d).join());
     assert.ok(overlayLookRefs(d).every(isBuiltinLookId));
+    // Nothing presses on a stream: a panel of keys would be a row of lamps called "Button".
+    for (const p of overlayPanelRefs(d)) assert.deepEqual(buttonsOf(BUILTIN_PANELS[p]!), [], p);
     const m = safePx(d) - 1;
     const rules: Rule[] = (d.logic?.rules ?? []).map((x) => x.when);
     for (const pg of d.pages) {

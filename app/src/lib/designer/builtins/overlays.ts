@@ -75,11 +75,11 @@ export const BUILTIN_OVERLAYS: readonly BuiltinOverlay[] = [
     }),
   },
   {
-    about: 'Operator mode and mining controls as lamps while you mine, speed and reserves on the way home, and a note when a refinery job is done.',
+    about: 'Height over the ground, speed and power while you mine, speed and reserves on the way home, and a note when a refinery job is done.',
     sample: 'mining',
     design: design('mining', 'Mining', {
       pages: [
-        { id: 'mining', name: 'Mining', parts: [at('controls', 'mining-controls', 32, 708, 780, 340), at('reserves', 'reserve-bars', 1508, 808, 380, 240), at('refinery', 'refinery', 1568, 32, 320, 160, { show: REFINED, effect: 'slide' })] },
+        { id: 'mining', name: 'Mining', parts: [at('hover', 'hover', 32, 798, 450, 250), at('power', 'power', 498, 848, 400, 200), at('reserves', 'reserve-bars', 1508, 808, 380, 240), at('refinery', 'refinery', 1568, 32, 320, 160, { show: REFINED, effect: 'slide' })] },
         { id: 'way', name: 'On the way', parts: [at('speed', 'speed', 32, 848, 300, 200, { show: IN_SHIP }), at('reserves', 'reserve-bars', 1508, 808, 380, 240, { show: IN_SHIP }), at('refinery', 'refinery', 1568, 32, 320, 160, { show: REFINED, effect: 'slide' })] },
       ],
       logic: { on: true, rules: [{ when: when('mining'), page: 'mining' }], default: 'way', wait_ms: 1000 },
