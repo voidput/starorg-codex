@@ -14,6 +14,7 @@
   import ChevronRight from '@lucide/svelte/icons/chevron-right';
   import Copy from '@lucide/svelte/icons/copy';
   import Image from '@lucide/svelte/icons/image';
+  import MonitorUp from '@lucide/svelte/icons/monitor-up';
   import Plus from '@lucide/svelte/icons/plus';
   import Redo2 from '@lucide/svelte/icons/redo-2';
   import Save from '@lucide/svelte/icons/save';
@@ -67,6 +68,7 @@
   import { designer, DesignerConflict } from '@/lib/designer/store.svelte';
   import { overlayApi, type OverlayStatus } from '@/lib/contract/overlay';
   import type { MockSignalStep } from '@/lib/contract/mock-signals';
+  import { showInGame } from '@/lib/showInGame';
   import { app } from '@/lib/stores/app.svelte';
   import { toast } from '@/lib/stores/toast.svelte';
   import { toContractError } from '@/lib/contract/client';
@@ -253,6 +255,11 @@
     const now = dirty ? await save() : origin;
     if (now) inObs = now;
   }
+  /** Show in game: the window reads what is saved, so unsaved edits are saved first here too. */
+  async function toGame() {
+    const now = dirty ? await save() : origin;
+    if (now) await showInGame(now);
+  }
   function copyForSize() {
     sizing = false;
     oncopy({ ...forSize(d, size.w, size.h), id: 'overlay', name: size.name.trim().slice(0, MAX_NAME) || copyName(d.name, designer.overlays.map((x) => x.name)) });
@@ -304,6 +311,7 @@
     <Button variant="outline" size="sm" onclick={() => ((size = { w: d.w > d.h ? 1080 : 1920, h: d.w > d.h ? 1920 : 1080, name: copyName(d.name, designer.overlays.map((x) => x.name)) }), (sizing = true))}><Copy aria-hidden="true" /> Copy for another size</Button>
     <Button variant="outline" size="sm" onclick={() => (share = shareOverlay(d, app.overview?.app_version ?? '', designer.data.panels, designer.data.looks, designer.packItems))}><Share2 aria-hidden="true" /> Share</Button>
     <Button variant="outline" size="sm" disabled={saving} onclick={() => void addToObs()}>Add to OBS</Button>
+    <Button variant="outline" size="sm" disabled={saving} title={dirty ? 'Saves your changes first' : undefined} onclick={() => void toGame()}><MonitorUp aria-hidden="true" /> {dirty ? 'Save and show in game' : 'Show in game'}</Button>
     <Button size="sm" disabled={saving || !dirty} onclick={() => void save()}><Save aria-hidden="true" /> Save</Button>
   </div>
 
