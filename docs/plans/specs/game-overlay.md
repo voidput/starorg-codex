@@ -19,7 +19,9 @@ Tracking issue: [#179](https://github.com/voidput/starorg-codex/issues/179). Bra
 **Show in game** and the guides (part B). `scripts/game-overlay-proof.py` runs it in an off-screen
 KWin 6.8; its `pictures` runs the app's own built pages. The packages' share is written; the AppImage
 is not built yet. The proof hides the graphics card: KWin then gives each window one frame, so the
-proof asks for the next ones itself, and a moving picture on a real desktop is not proven. Never
+proof asks for the next ones itself, and a moving picture on a real desktop is not proven. It fails
+when a part is not in its picture. Not run yet: the proof since the changes of 2026-12-26 below
+(a window the desktop closes, a monitor that blinks), and with gtk-layer-shell 0.7. Never
 tried: Windows, X11, GNOME, a real GPU, a real game.
 
 ## Decisions
@@ -53,7 +55,7 @@ Each round it reads the inputs, asks the pure `plan(&Inputs) -> Want`, and makes
 | Settings | `[game_overlay]` | on change |
 | What this desktop can do | `supported()` | at start, on a monitor change, after the rule button |
 | Game runs; its process id | `starorg_core::running::scan()`, any `Exe::Game` | every 3 s while the switch is on |
-| Game in front | Windows only: the foreground window's process id | every 250 ms while the game runs |
+| Game in front | Windows only: the foreground window's process id; the overlay's own window counts as the program before it | every 250 ms while the game runs |
 | Monitors | `app.available_monitors()` | every 3 s while the switch is on |
 | The design, the view, values | the feed (below) | at most every 250 ms |
 | Hidden by the player | the flag or the page's button; not saved | on change |
@@ -70,16 +72,20 @@ Each round it reads the inputs, asks the pure `plan(&Inputs) -> Want`, and makes
 | Game stops | Window closed (its web process ends). Hidden-by-player cleared |
 | **Preview** | As if the game ran for 20 s, with the made-up values (`sample_values`), then as before. Hidden-by-player and "in front" do not count |
 | Design edited | `config` to the page; the place worked out again |
+| The designs file is damaged or a newer version's | What was read stays, and the choice too |
 | Design deleted, or its place now empty | `design` cleared in the settings, window closed, reason `no-design` |
 | Page shown changes, settings change | New place: **hide, place, tell the page, show**, in that order, always |
-| Monitor unplugged or changed | The same. A chosen monitor that is gone: the primary one, and the page says so. gtk-layer-shell 0.10 does not close the surface by itself |
+| Monitor unplugged or changed | The same, also when it is back within a moment and the list looks as before (GDK's `monitor-added` and `monitor-removed`). A chosen monitor that is gone: the primary one, and the page says so |
+| The desktop closes the window (gtk-layer-shell before 0.10 does, as its monitor goes), or it cannot be placed | Window closed and opened again after 1 s, twice as long each time while that goes on, 32 s at most; counting again after a calm minute. Pure: `settle(lost, now)`. Not counted as a page that ended |
+| A fault in the host's own thread | Window closed; the app says to restart it |
 | The page's web process ends by itself | Window closed. Opened again after 2 s, then 10 s. The third end inside 10 minutes stops it (a page that has not said `ready` after 30 s counts as ended): reason `page-failed`, until **Try again**, the switch or a restart. Pure: `retry(ends, now)`. Windows reports no such end yet |
 | Switch off | Window closed |
 | Main window closed for real, app exit | Window closed first (`display::Reaction::CloseDisplays`, `RunEvent::Exit`), thread joined. It never keeps the app alive |
 | Main window in the tray | Nothing: the overlay goes on |
 
 Built on the host's thread, never in a synchronous command (Windows deadlocks there). The builder
-takes `display::WEBVIEW_BROWSER_ARGS`, as every window must on Windows.
+takes `display::WEBVIEW_BROWSER_ARGS`, as every window must on Windows. There the window is shown and
+hidden with `SetWindowPos` and `SWP_NOACTIVATE`: tao's own way may take the focus. Not tried yet.
 
 The stream: while the plan's only missing thing is the game (or it shows), the host counts as a
 background reader in `background_wanted`, like the Stream overlay, and calls
@@ -220,6 +226,8 @@ from its upper left.
   reconfigure, and KWin 6.8 grows a window about its middle (GameHail, `docs/ui.md`).
 - Any surface over a fullscreen game stops the desktop from handing the game's picture straight to
   the screen. So: no surface whenever nothing shows.
+- Nothing of a panel moves without end here: a danger banner's breath, a moving key's stripes and a
+  new call's blinking edge stand still (`gameoverlaypage.test.ts` finds a new one).
 - The page draws only on a message, a card running out, the feed going quiet (one timeout, set
   again by each message), or a team clock tick while a team part shows. The stream page's 500 ms
   timer is not used here, and there is no animation loop.
@@ -254,7 +262,6 @@ CrimeStat included. A game capture does not."
 | `library-missing` or `library-too-old`, KDE | The same, and: "Or let KWin keep the window on top" (the rule card) |
 | `library-too-old`, not KDE | gtk-layer-shell is older than 0.6. Update it. |
 | `desktop-cannot` | This desktop cannot put a window over a fullscreen game. Use a phone, a second screen or OBS. |
-| `needs-rule` | Waiting for the KWin rule below. |
 | `game-not-running` | Waiting for the game. Preview shows it now. |
 | `game-not-in-front` | The game is not in front. |
 | `opening` | Opening. |
@@ -270,8 +277,10 @@ the page says to use borderless.
 
 Says what it does before the button: "Adds one rule, `starorg-codex-overlay`, to your KWin window
 rules and its name to their order, then asks KWin to read them. KWin tidies that file when it
-reads it and drops rules that force nothing. **Remove** takes ours out again." Install and Remove
-only; nothing else writes that file. Tests and the proof use a throwaway `XDG_CONFIG_HOME`.
+reads it and drops rules that force nothing. Nothing is added
+unless you press the button. Once it is there, the app keeps the place and size in it right when you
+change the monitor, the size or the overlay. **Remove** takes ours out again." So Install and Remove, and
+`kwin_rule::update` as the window is placed, which moves a rule that is there and never adds one. Tests and the proof use a throwaway `XDG_CONFIG_HOME`.
 
 ## `--overlay`
 
@@ -280,7 +289,8 @@ only; nothing else writes that file. Tests and the proof use a throwaway `XDG_CO
 - `deeplink::classify` gives `Launch::Overlay(..)`; `on_second_instance` hands it to the host. The
   main window is not shown or raised.
 - It sets hidden-by-player. With the switch off it does nothing: the flag is not consent.
-- App not running: it starts as usual and the flag does nothing.
+- App not running: it starts as with `--minimized`, in the tray or minimized, so nothing opens over the
+  game. `hide` also hides the overlay of the game that runs; `toggle` and `show` do nothing more.
 - The page shows the line with this install's path (the AppImage's own) and **Copy**, and how to
   bind it: a desktop shortcut that runs a command, or a Stream Deck key.
 
@@ -294,7 +304,7 @@ from `/dev/input` without grabbing them (needs the `input` group). Not in this s
 | The overlay window | The design, the values its shown parts read, alert cards, teammates | This PC, IPC only. No port, no file |
 | `config.toml` | The settings above | No value from the game |
 | Activity and logs | State changes, errors | Never a value, a teammate, or a message's content |
-| `kwinrulesrc` | Title, layer, place, size | Only by the player's button |
+| `kwinrulesrc` | Title, layer, place, size | Added and removed only by the player's button; place and size kept up to date while it is there |
 | Relay, bridge, LAN, OBS pages | Nothing | Unchanged; their tests keep passing |
 
 Identity signals never reach the page. `nav.*`, when it comes, stays off here too until switched on.
@@ -342,7 +352,7 @@ Between them: this section's tables, `GameOverlayStatus`, the fixture, and
 |---|---|
 | `plan`: every row of Window life and every reason | `game_overlay` unit tests |
 | `fit`: the owner's monitor, upright canvas, a part as wide as the canvas, no new overlap, box and cut | the same |
-| `retry`: 2 s, 10 s, stop, and counting again after 10 minutes | the same |
+| `retry`: 2 s, 10 s, stop, and counting again after 10 minutes; `settle`: longer each time | the same |
 | Settings: defaults, bad values, round trip | `starorg-core` config tests |
 | Team parts in the window's config; `teammates_are_in_no_design` and the LAN test unchanged | `designer::overlay_design` |
 | Sound never in a message; CrimeStat by the window's switch | `game_overlay` feed tests |

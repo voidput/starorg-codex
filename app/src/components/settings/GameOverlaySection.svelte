@@ -190,7 +190,7 @@
         <Card.Description>{desktopLine(s.route)} Installing gtk-layer-shell is the other way, and changes no desktop setting.</Card.Description>
       </Card.Header>
       <Card.Content class="grid gap-3 text-[12.5px]">
-        <p>Adds one rule, <span class="mono">starorg-codex-overlay</span>, to your KWin window rules and its name to their order, then asks KWin to read them. KWin tidies that file when it reads it and drops rules that force nothing. <b>Remove</b> takes ours out again.</p>
+        <p>Adds one rule, <span class="mono">starorg-codex-overlay</span>, to your KWin window rules and its name to their order, then asks KWin to read them. KWin tidies that file when it reads it and drops rules that force nothing. Nothing is added unless you press the button. Once it is there, the app keeps the place and size in it right when you change the monitor, the size or the overlay. <b>Remove</b> takes ours out again.</p>
         <div class="flex flex-wrap items-center gap-3">
           {#if s.rule_installed}
             <ToneBadge tone="success" label="Added" />

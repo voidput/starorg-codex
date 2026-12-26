@@ -2691,7 +2691,8 @@ overlay makes no sound here.
 **A key for it.** The app takes no key of its own. The page shows a command that shows and hides the
 overlay, with **Copy**: bind it to a shortcut of your desktop (KDE: System Settings > Keyboard >
 Shortcuts > Add New > Command), or to a Stream Deck key that runs a program. It works while the game
-runs and the switch is on.
+runs and the switch is on. If the app is not running, the key starts it in the tray (minimized where
+there is no tray), so nothing opens over the game.
 
 **What your desktop needs.**
 
@@ -2699,14 +2700,17 @@ runs and the switch is on.
 - **Linux, Wayland** (KDE Plasma, Hyprland, Sway and others with the layer shell): the small library
   gtk-layer-shell ([Linux](linux.md)). The page says so when it is missing.
 - **KDE without that library**: the page offers a window rule for KWin. **Add the rule** writes one
-  rule to your KWin window rules; **Remove the rule** takes it out again. Nothing is written unless you press it.
+  rule to your KWin window rules; **Remove the rule** takes it out again. The app
+  never adds it by itself. While it is there, the app keeps the place and size in it right when you
+  change the monitor, the size or the overlay.
 - **GNOME on Wayland** cannot put a window over a fullscreen game. Use a phone, a second screen or OBS.
 
 A capture of the whole monitor (a screen share, or Display Capture in OBS) shows this window,
 with your teammates, and CrimeStat if you turned it on. A capture of the game alone does not.
 
-If the overlay's page stops, the app goes on and opens it again by itself; after the third time it
-waits for **Try again**.
+If the overlay's page stops, the app goes on. On Linux it opens the page again by itself; after the
+third time it waits for **Try again**. On Windows it does not notice yet: turn **Show over the game**
+off and on.
 
 ## Devices (experimental)
 

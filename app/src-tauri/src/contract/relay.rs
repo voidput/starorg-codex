@@ -290,7 +290,7 @@ pub struct RelayTeamStatus {
     pub link: TeamLink,
 }
 
-/// `relay_team` (the main window and the display windows only): the teammates
+/// `relay_team` (the main window, the display windows and the game overlay's window): the teammates
 /// ([`starorg_relay::team`]; empty without a connection that receives) and the Need help key.
 /// Ages are seconds at the moment of the answer.
 #[derive(Debug, Clone, PartialEq, Default, Serialize)]
@@ -513,8 +513,10 @@ pub trait RelayBackend {
         self.relay_host().links().dismiss();
         Ok(())
     }
-    /// The teammates in the room now, from memory. Only the app's own windows may ask
-    /// (`display-commands.json`); no LAN, bridge or MCP route knows it.
+    /// The teammates in the room now, from memory. Only the app's own windows may ask: the main
+    /// one, the displays (`display-commands.json`) and the game overlay
+    /// (`game-overlay-commands.json`), the one that draws them over the game, where a capture of
+    /// the monitor sees them. No LAN, OBS, bridge or MCP route knows it.
     /// A build without the relay refuses, so a design's team parts can say why they are empty.
     fn relay_team(&self) -> CmdResult<RelayTeam> {
         self.relay().team_for_window()

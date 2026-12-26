@@ -761,7 +761,8 @@ game ([details](user-guide.md#game-overlay-experimental)). It is off until you t
 - Its settings (on or off, which overlay, monitor, size, opacity) are saved in `config.toml`
   (`[game_overlay]`). Activity and the logs get no value and no teammate.
 - On KDE without gtk-layer-shell it can add one rule to your KWin window rules, only when you press
-  **Add the rule**; **Remove the rule** takes it out.
+  **Add the rule**; **Remove the rule** takes it out. While it is there, the app updates the place and
+  size in it when you change the monitor, the size or the overlay.
 
 ## Telemetry relay (off by default)
 
