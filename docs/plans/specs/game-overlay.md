@@ -25,7 +25,9 @@ when a part is not in its picture. Not run yet: the proof since the changes of 2
 (a window the desktop closes, a monitor that blinks), and with gtk-layer-shell 0.7. Never
 tried: Windows, X11, GNOME, a real GPU, a real game.
 
-**Not built:** [Arrange on screen](#arrange-on-screen), specified below for two builders.
+**[Arrange on screen](#arrange-on-screen):** the host's half is built, and its proof
+(`scripts/game-overlay-proof.py arrange`) passes in the off-screen KWin by both routes, with a
+stand-in page.
 
 ## Decisions
 
@@ -351,7 +353,7 @@ shown, the bar. The main window owns the save.
 | Phase | Window | Leaves by |
 |---|---|---|
 | none | click-through | `game_overlay_arrange` from the main window |
-| `starting` | hidden; whole monitor; page told `arrange` | the page's first beat: shown, then pointer, then keys: `on`. None within 30 s: `page-quiet` |
+| `starting` | hidden; whole monitor; page told `arrange` | the page's first beat: pointer, then keys, then shown: `on`. None within 30 s: `page-quiet` |
 | `on` | takes pointer and keys | any end below; `game_overlay_arrange_save`: `saving` |
 | `saving` | the same; the idle clock stands | the main window's answer: yes ends with `saved`, no goes back to `on`. None in 15 s: back to `on`, the page told `no-answer` |
 
@@ -383,16 +385,22 @@ deleted, exit. While it is there the buttons read **Arrange on screen (continue)
 
 ### Pointer and keys, per route
 
-One call each way on `Desk` (`input(on)`), done by `Surface`. **On**, after the page's first beat:
+Small calls on `Desk` (`commands`, `pointer`, `keys`), done by `Surface`; the host keeps their order.
+**On**, after the page's first beat, pointer and keys while the window is still hidden: its first
+picture is then the first moment it takes anything, and no later frame of the compositor is waited for.
 
 | | Layer shell | KWin rule | Plain, X11 | Plain, Windows |
 |---|---|---|---|---|
 | 1. Whole monitor | margins 0, size | rule: place, size, `acceptfocus=true`; one write, one reconfigure | move, resize | `set_position`, `set_size` |
-| 2. Show | as today | as today | as today | `SetWindowPos`, no activate |
-| 3. Pointer | input region whole | the same | the same | `set_ignore_cursor_events(false)` |
-| 4. Keys | `gtk_layer_set_keyboard_mode` on-demand (2) when `gtk_layer_get_protocol_version` is 4 or more, else none | GTK `accept_focus` | GTK `accept_focus` | `set_focusable(true)` |
+| 2. Pointer | input region whole | the same | the same | `WS_EX_TRANSPARENT` off |
+| 3. Keys | `gtk_layer_set_keyboard_mode` on-demand (2) when `gtk_layer_get_protocol_version` is 4 or more, else none | GTK `accept_focus` | GTK `accept_focus` | `WS_EX_NOACTIVATE` off |
+| 4. Show | as today | as today | as today | `SetWindowPos`, no activate |
 
-No call asks for the focus: it comes with the player's first click on the window, and so do keys.
+On Windows the two styles are set directly: tao takes the window for hidden and hides it at each
+change of a flag of its own.
+
+No call asks for the focus. KWin 6.8 gives it to the layer surface as it shows (so Esc works at
+once), and with the KWin rule at the player's first click.
 `arrange.keys` tells the page whether keys can come at all; without them the bar's hint leaves Esc
 out. Keys used: Esc, and what `OverlayCanvas` and the editor take already (arrows, Delete, Ctrl+Z,
 Ctrl+Y). No text field in the window.
@@ -400,17 +408,20 @@ Ctrl+Y). No text field in the window.
 **Off** (`Engine::end_arrange(why)`, the only way out), in this order:
 
 1. Pointer off: the flag the `map` handler reads, then the empty region now (`queue_draw` so it is
-   committed); Windows `set_ignore_cursor_events(true)`. If that fails the window is destroyed.
+   committed); Windows `WS_EX_TRANSPARENT`. If that fails the window is destroyed.
 2. `display::arranging(false)`: the three commands are refused again.
-3. Keys off: keyboard mode none; `accept_focus(false)`; `set_focusable(false)`.
-4. Hide. The desktop gives the focus back to the window before, the game. Windows, if ours is still
-   in front: `SetForegroundWindow` on the window `front.rs` saw before. Not tried.
-5. KWin rule back (`acceptfocus=false`) with the next place; `arrange-end` to the page, `ended` to
-   the main window; then a round as ever: place, `hello`, show.
+3. Keys off: keyboard mode none; `accept_focus(false)`; `WS_EX_NOACTIVATE`. Windows, if ours is in
+   front: `SetForegroundWindow` on the window `front.rs` saw before. Not tried.
+4. Hide. The desktop gives the focus back to the window before, the game. Should 3 or 4 fail, the
+   window is destroyed too.
+5. `arrange-end` to the page, `ended` to the main window; then a round as ever: place (with the KWin
+   rule back to `acceptfocus=false`), `hello`, show. KWin reads a changed rule 200 ms after it was
+   asked, and a window shown before that got the focus and kept it, so this place waits 600 ms.
 
 A guard beside the host: while the pointer is on, `Surface` runs a thread
-(`starorg-game-overlay-guard`) that the host renews each round; 5 s without, it does step 1 on the
-event loop by itself. So a host that hangs does not leave a window that eats clicks.
+(`starorg-game-overlay-guard`) that the host renews each round; 5 s without, it does steps 1 to 4 on
+the event loop by itself. So a host that hangs does not leave a window that eats clicks. The host
+that goes on finds that out and ends with `error`.
 
 While arranging the game is not the focused window once the player clicked: a panel of the desktop
 may show over it, and on Windows exclusive full screen may minimise. Borderless, as the guide says.
@@ -587,7 +598,7 @@ On `feat/game-overlay`, by another builder, not designed here:
 | A click reaches a window under the overlay before and after, not while; Esc ends; a killed page and a stopped host leave it click-through; focus is back | `scripts/game-overlay-proof.py arrange`, off-screen KWin only, through `nogpu.sh` |
 
 By hand, by the owner: over the real game on KDE (does the game keep its picture while it is not
-focused; is the focus back after Save). Never tried: Windows, X11, the KWin rule route with keys.
+focused; is the focus back after Save). Never tried: Windows, X11.
 
 ### Out of this step
 
