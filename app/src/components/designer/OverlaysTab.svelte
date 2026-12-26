@@ -143,7 +143,7 @@
       <Button variant="outline" disabled={full} onclick={() => (importing = true)}><FileUp aria-hidden="true" /> Import…</Button>
       <p class="text-muted-foreground min-w-0 flex-1 text-[12.5px]">A whole overlay for your stream or over the game: place panels anywhere on a canvas, say when each shows, then add it to OBS or show it in game.{full ? ` You have ${MAX_OVERLAYS}: delete one to add another.` : ''}</p>
     </div>
-    {#if status && !status.enabled && designer.overlays.length}<p class="text-warning text-[12.5px]" role="status">The stream overlay is off (Cockpit > Stream overlay): these show nothing in OBS until it is on.</p>{/if}
+    {#if status && !status.enabled && designer.overlays.length}<p class="text-warning text-[12.5px]" role="status">The stream overlay is off (Overlays & screens > Stream overlay): these show nothing in OBS until it is on.</p>{/if}
     {#if unread}<p class="text-warning text-[12.5px]" role="status">{unread === 1 ? '1 overlay was' : `${unread} overlays were`} made by a newer version, or cannot be read: kept as they are.</p>{/if}
 
     {#if !designer.overlays.length}

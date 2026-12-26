@@ -1697,7 +1697,7 @@ export function tabBadges(s: {
   return { now, actions: NO_BADGE, missions, events, stats: NO_BADGE, recordings };
 }
 
-/** Each page's name, as in the sidebar (nav.ts COCKPIT_GROUP). */
+/** Each page's name, as in the sidebar (nav.ts LIVE_GROUP). */
 export const PAGE_LABEL: Record<TelemetryPage, string> = { live: 'Live telemetry', missions: 'Missions & stats' };
 
 /** The other page's tabs with a dot, folded into one: the strongest dot and every hint. */

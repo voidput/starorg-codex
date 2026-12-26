@@ -27,5 +27,5 @@
       <Button size="xs" variant="link" class="h-auto p-0" onclick={() => (onleave(), app.go('share-overlay'))}>Open Stream overlay</Button>
     </p>
   {/if}
-  <div class="max-h-[60dvh] overflow-y-auto text-[12.5px]"><OverlayObsSetup {view} overlayOn={status?.enabled ?? false} where="in Cockpit > Stream overlay" /></div>
+  <div class="max-h-[60dvh] overflow-y-auto text-[12.5px]"><OverlayObsSetup {view} overlayOn={status?.enabled ?? false} where="in Overlays & screens > Stream overlay" /></div>
 {/if}

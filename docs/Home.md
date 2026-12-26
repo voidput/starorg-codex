@@ -31,6 +31,7 @@ updated: 2026-12-23
 - [[release-notes-2.0.0|Release notes 2.0.0 (draft)]] ([plain](release-notes-2.0.0.md))
 - [[ci|CI and security checks]] ([plain](ci.md))
 - [[windows-test-checklist|Windows real-install test checklist]] ([plain](windows-test-checklist.md))
+- [[windows-overlay-test-checklist|Windows overlay test checklist (2.2, draft)]] ([plain](windows-overlay-test-checklist.md))
 - [[store-listing|Microsoft Store listing draft]] ([plain](store-listing.md))
 
 ## Plans

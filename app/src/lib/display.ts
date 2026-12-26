@@ -47,8 +47,8 @@ export const DISPLAY_ACTIONS_KEY = 'starorg.telemetry.display.actionsPage';
 export const DISPLAY_PAGE_KEY = 'starorg.telemetry.display.page';
 /**
  * The page the open display shows right now (localStorage, written by the display only), which
- * following can make differ from [`DISPLAY_PAGE_KEY`] (it does not save). Cockpit > Display
- * window reads it while the display is open.
+ * following can make differ from [`DISPLAY_PAGE_KEY`] (it does not save). Cockpits > Display
+ * settings reads it while the display is open.
  */
 export const DISPLAY_SHOWN_KEY = 'starorg.telemetry.display.shown';
 /** The window's last size, position, fullscreen and monitor (localStorage, shared by both windows). */

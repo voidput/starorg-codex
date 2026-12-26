@@ -557,7 +557,7 @@ pub fn windows<R: tauri::Runtime>(app: &tauri::AppHandle<R>) -> Vec<DisplayWindo
         .collect()
 }
 
-/// One monitor as `telemetry_display_monitors` lists it (Cockpit > Display window's monitor
+/// One monitor as `telemetry_display_monitors` lists it (Cockpits > Display settings, the monitor
 /// choice). Rectangle in physical px, `scale` its scale factor.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct DisplayMonitor {

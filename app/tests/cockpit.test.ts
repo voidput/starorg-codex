@@ -1,4 +1,4 @@
-// The Cockpit group (docs/plans/specs/cockpit-group.md): the tabs split over Live telemetry and
+// The live data's pages (docs/plans/specs/cockpit-group.md): the tabs split over Live telemetry and
 // Missions & stats with each page's remembered tab (and the one-time move of an old Live value),
 // the display window's monitor choice, and source checks that the pages embed the same
 // components as Settings. Synthetic values only. Run: npm test.

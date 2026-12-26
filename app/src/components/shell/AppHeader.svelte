@@ -21,7 +21,7 @@
   import { app } from '@/lib/stores/app.svelte';
   import { TRIGGER_WORDS } from '@/lib/applyQueue';
   import { needsApply } from '@/lib/home';
-  import type { NavItem } from '@/lib/nav';
+  import { titleOf, type NavItem } from '@/lib/nav';
 
   let { page }: { page: NavItem } = $props();
   const ch = $derived(app.channel);
@@ -34,7 +34,7 @@
 
 <header class="flex flex-wrap items-center gap-x-4 gap-y-2 border-b px-3 py-2 sm:px-6 sm:py-3">
   <div class="flex-[1_1_0%]">
-    <h1 id="page-title" class="text-h1 whitespace-nowrap">{page.label}</h1>
+    <h1 id="page-title" class="text-h1 whitespace-nowrap">{titleOf(page)}</h1>
     <p class="text-muted-foreground max-w-[80ch] max-lg:hidden">{page.description}</p>
   </div>
   {#if ch && app.install}

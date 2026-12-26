@@ -94,8 +94,8 @@ network, port 8766; the overlay on this PC only, port 8768), as the table says:
 | Share live telemetry with a relay (Live telemetry > Relay settings, off by default) | Nothing until you start sharing: you type a relay address (empty by default, no suggested host), set a room and its password or accept an invite link, sign in to that relay and switch on at least one data group (every one is off), and only while Live telemetry streams your game. Then one WebSocket connection to the address you typed (`wss://` only; `ws://` only to this computer) carrying the fields of the groups you switched on, at most about once a second. Signing in is separate: **Sign in** opens that relay's login page in your browser and the app then makes one HTTPS request to it to fetch the token; while sharing, one more request about 5 minutes before the token expires renews it (it carries the token, to that relay only). **See my team** (its own switch, off by default) opens the same connection to receive what your teammates share, also while you share nothing: no game data is sent then, but the room sees that you are there. Details [below](#telemetry-relay-off-by-default). |
 | Telemetry bridge (Settings > Add-ons > Telemetry bridge, off by default) | Nothing is sent anywhere. It opens a listening socket on `127.0.0.1` only (port 8765 unless you change it), and only while it and Live telemetry are both on. Programs on this PC can then read your live telemetry from it, and press game keys through it only with its own key-press switch on as well (off by default); other computers cannot reach it. Details [below](#telemetry-bridge-off-by-default). |
 | LAN view (Settings > LAN view, or COCKPIT > Sharing; off by default) | Nothing is sent to the internet. Only while it and Live telemetry are both on, it opens a listening socket on this PC's private network address (10.x, 172.16-31.x or 192.168.x: found by itself or typed by you; never `0.0.0.0`, loopback or a public address), port 8766 unless you change it, and answers only peers with private addresses. Every device on that network can reach it, but an unpaired one gets only the pairing page; a phone or tablet you paired and accepted on this PC gets your live telemetry, over plain HTTP (not encrypted). Details [below](#lan-view-off-by-default). |
-| Stream overlay (OBS) (Cockpit > Stream overlay, off by default) | Nothing is sent anywhere. Only while it and Live telemetry are both on, it opens a listening socket on `127.0.0.1` only (port 8768 unless you change it). Programs on this PC, such as OBS, can read the overlay data you switched on; other computers cannot reach it. Details [below](#stream-overlay-obs-off-by-default). |
-| Game overlay (Cockpit > Game overlay, off by default) | Nothing is sent anywhere, and nothing listens: it is a window of the app on your own screen. Details [below](#game-overlay-off-by-default). |
+| Stream overlay (OBS) (Overlays & screens > Stream overlay, off by default) | Nothing is sent anywhere. Only while it and Live telemetry are both on, it opens a listening socket on `127.0.0.1` only (port 8768 unless you change it). Programs on this PC, such as OBS, can read the overlay data you switched on; other computers cannot reach it. Details [below](#stream-overlay-obs-off-by-default). |
+| Game overlay (Overlays & screens > Game overlay, off by default) | Nothing is sent anywhere, and nothing listens: it is a window of the app on your own screen. Details [below](#game-overlay-off-by-default). |
 | Download published LIVE builds for Diff (Developer mode only) | Only for Developer mode's Diff, to compare an old LIVE build with a new one: the Datasets and Diff screens ask `api.github.com` for the release list of `voidput/sc-gamedata-dumps` when they open or the channel changes (kept for 15 minutes), and **Download** on Datasets, or picking a published build that is not downloaded yet in Diff's **A** or **B** list, fetches that one build's tag, file list and data files from `api.github.com` and `raw.githubusercontent.com`, each checked by checksum and read as data only (the repository checked by its GitHub id first, no redirect followed). It sends only the app name and version as its user agent: nothing about you, no token, no install id. Downloaded builds stay in the app's cache until you delete them and work with the switch off. Applying never uses them: it always reads `Data.p4k` on this computer. |
 
 Like any web request, these reveal your IP address to the server (GitHub, StarOrg Tools, UEX
@@ -198,7 +198,7 @@ nothing else; Activity does not name the place.
 
 ## Joystick slots (experimental, off by default)
 
-**Nothing leaves this PC.** Cockpit > Joysticks ([user guide](user-guide.md#joysticks-experimental))
+**Nothing leaves this PC.** Devices > Joysticks ([user guide](user-guide.md#joysticks-experimental))
 reads the names and product ids of your joysticks and the binds per slot from `Game.log` and
 `actionmaps.xml`, only while its plugin is on and the page is used. It writes nothing in the game
 folder. When you save an order, the app keeps each slot's stick name, product id and a 32-bit mark
@@ -677,7 +677,7 @@ switch, an address you typed (none: automatic) and the port are saved in `config
 
 ## Stream overlay (OBS) (off by default)
 
-Cockpit > **Stream overlay** serves small transparent pages of your live
+Overlays & screens > **Stream overlay** serves small transparent pages of your live
 telemetry to OBS Browser Sources on this PC ([details](user-guide.md#stream-overlay-obs)). It is
 off until you turn it on; the switch, the port and each overlay's settings are saved in
 `config.toml` (`[overlay]`).
@@ -741,7 +741,7 @@ off until you turn it on; the switch, the port and each overlay's settings are s
 
 ## Game overlay (off by default)
 
-Cockpit > **Game overlay** shows one of your own overlays in a see-through window over the running
+Overlays & screens > **Game overlay** shows one of your own overlays in a see-through window over the running
 game ([details](user-guide.md#game-overlay-experimental)). It is off until you turn it on.
 
 - It is a window of the app on this PC. It opens no port, makes no network request and writes
@@ -841,7 +841,7 @@ confirm; it never turns on Live telemetry, the relay or a group and never carrie
 When sharing is on and the link names another relay or room, accepting it turns sharing off:
 nothing goes to the new room until you turn sharing on again.
 
-**To stop**: click **Stop sharing** (Live telemetry > Relay settings, Cockpit > Sharing, or
+**To stop**: click **Stop sharing** (Live telemetry > Relay settings, Live > Sharing, or
 the Telemetry relay row in Settings > Add-ons > Plugins), or turn the plugin off, which keeps the
 address, room, sign-in and choices. The connection closes at once and
 stays closed until you start it again. **To remove the sign-in** from this PC, click **Sign out**.

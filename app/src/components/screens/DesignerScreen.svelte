@@ -1,6 +1,6 @@
 <script lang="ts">
   /**
-   * Cockpit > Designer (docs/plans/specs/v2-panel-designer.md 5, decision 1): make your own panels,
+   * Overlays & screens > Designer (docs/plans/specs/v2-panel-designer.md 5, decision 1): make your own panels,
    * looks, screen designs and stream overlays. Five tabs: Panels (the panel editor), Looks (the look editor),
    * Screens (designs: pages of panels per screen shape, input kind and look; 5.4), Overlays (whole stream overlays; docs/plans/specs/overlay-designer.md), Notifications (alerts and their sounds, the settings of Live telemetry, the same
    * ones as under Settings > Add-ons). A design is

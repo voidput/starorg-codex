@@ -1073,7 +1073,7 @@ fn add_to_obs_takes_an_overlay_design_at_its_own_address_canvas_and_sound() {
     let r = add("overlay-3").unwrap();
     assert_eq!(r.source_name, "StarOrg Codex: Whole stream");
     assert!(
-        r.message.contains("Cockpit > Stream overlay"),
+        r.message.contains("Overlays & screens > Stream overlay"),
         "{}",
         r.message
     );
