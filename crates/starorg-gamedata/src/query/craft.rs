@@ -105,6 +105,8 @@ pub struct CostNode {
     pub item: Option<String>,
     /// `item`: how many.
     pub quantity: Option<f64>,
+    /// `resource`: a factor on the amount a few records carry; what it does is not stated.
+    pub quantity_multiplier: Option<f64>,
     /// The lowest material quality the recipe takes on this leaf.
     pub min_quality: Option<f64>,
     pub modifiers: Vec<QualityModifier>,
@@ -734,7 +736,11 @@ pub struct RecipeSlot<'a> {
     pub pick: usize,
     /// Resource and item leaves.
     pub options: Vec<&'a CostNode>,
+    /// The slot's own modifiers; with `parts`, theirs are not among them.
     pub modifiers: Vec<&'a QualityModifier>,
+    /// A slot that takes some of several slots (two of `PANELING`, `LINER`, `COVERING`): those,
+    /// so that each material keeps its own name and effects. Empty otherwise.
+    pub parts: Vec<RecipeSlot<'a>>,
 }
 
 /// The first tier's slots. A choice of all its options that only groups other choices
@@ -767,11 +773,17 @@ pub fn recipe_slots(bp: &CraftBlueprint) -> Vec<RecipeSlot<'_>> {
         }
         let (mut options, mut modifiers) = (Vec::new(), Vec::new());
         leaves(n, &mut options, &mut modifiers);
+        let mut parts = Vec::new();
+        if choice && pick < n.options.len() && n.options.iter().any(|o| o.kind == "choice") {
+            n.options.iter().for_each(|o| walk(o, None, &mut parts));
+            modifiers = n.modifiers.iter().collect();
+        }
         out.push(RecipeSlot {
             slot: own,
             pick: if choice { pick.min(options.len()) } else { 1 },
             options,
             modifiers,
+            parts,
         });
     }
     let mut out = Vec::new();
@@ -792,6 +804,9 @@ pub struct MaterialAmount {
     pub amount: f64,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub min_quality: Option<f64>,
+    /// As recorded, not applied to `amount`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub quantity_multiplier: Option<f64>,
 }
 
 impl MaterialAmount {
@@ -807,6 +822,7 @@ impl MaterialAmount {
             unit,
             amount,
             min_quality: n.min_quality,
+            quantity_multiplier: n.quantity_multiplier,
         })
     }
 }
@@ -858,6 +874,7 @@ pub fn materials(bp: &CraftBlueprint) -> Materials {
                         (Some(a), Some(b)) => Some(a.max(b)),
                         (a, b) => a.or(b),
                     };
+                    x.quantity_multiplier = x.quantity_multiplier.or(m.quantity_multiplier);
                 }
                 None => out.fixed.push(m),
             }
@@ -927,6 +944,32 @@ mod tests {
         ] {
             assert_eq!(recorded_at(q, at), want, "{at}");
         }
+    }
+
+    /// Two of three slots: a choice, each part with its own material and effect.
+    #[test]
+    fn some_of_several_slots_keep_their_own_effects() {
+        let part = |label: &str, res: &str, prop: &str| {
+            json!({"kind": "choice", "count": 1, "label": label, "modifiers": [linear(prop, &[(0.0, 1000.0, 0.8, 1.2)])],
+                "options": [{"kind": "resource", "resource": res, "scu": 0.04, "quantityMultiplier": 1.15}]})
+        };
+        let bp: CraftBlueprint = serde_json::from_value(json!({"name": "Zz", "tiers": [{"costs": [
+            {"kind": "choice", "count": 2, "label": "ASPECTS", "options":
+                [part("Plate", "Zzium", "p1"), part("Liner", "Zzite", "p2"), part("Cover", "Zzon", "p3")]}]}]}))
+        .unwrap();
+        let slots = recipe_slots(&bp);
+        assert_eq!((slots.len(), slots[0].pick), (1, 2));
+        assert!(slots[0].modifiers.is_empty());
+        let liner = &slots[0].parts[1];
+        assert_eq!(liner.slot.as_deref(), Some("Liner"));
+        assert_eq!(liner.options[0].resource.as_deref(), Some("Zzite"));
+        assert_eq!(liner.modifiers[0].property, "p2");
+        let m = materials(&bp);
+        assert!(m.fixed.is_empty());
+        assert_eq!((m.choices[0].pick, m.choices[0].options.len()), (2, 3));
+        // The multiplier is told, not applied.
+        let x = &m.choices[0].options[0];
+        assert_eq!((x.amount, x.quantity_multiplier), (0.04, Some(1.15)));
     }
 
     fn linear(property: &str, ranges: &[(f64, f64, f64, f64)]) -> Value {

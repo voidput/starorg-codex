@@ -25,8 +25,8 @@ On the data the local extractor and the published files already carry:
 - `how_to_obtain`: `craftTimeSeconds`, and "names no source" in place of "no mission awards it".
 
 Not built, because the data is not there yet (upstream phases 2 to 4): starter blueprints,
-scenario rewards, fabricators and their times, the crafting rules, `quantityMultiplier` and
-`composition`, property units, `game-item-obtain` rows. `where_mined` does not count the
+scenario rewards, fabricators and their times, the crafting rules, what `quantityMultiplier`
+(shown as recorded) and `composition` do, property units, `game-item-obtain` rows. `where_mined` does not count the
 blueprints an ore is used by; `blueprint` with `material` lists them.
 
 Choices made with the proposed answer of an open question below, for the owner to confirm:
