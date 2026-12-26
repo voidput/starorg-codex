@@ -67,6 +67,8 @@ const check = (name, ok, info = '') => results.push(`${ok ? 'PASS' : 'FAIL'} ${n
   // Loot is not read yet: the row that says so reads the game data, then the item is found.
   await pick('viper', 'Not searched');
   await settle(1500);
+  // Only the loose spots switched on, where no Viper lies: the pick shows it all the same.
+  await page.evaluate(() => localStorage.setItem('starorg.loot.sources', '["loose"]'));
   await pick('viper', 'Items in loot');
   check('a loot item opens Loot on it', (await title()).includes('Loot') && (await page.getByRole('heading', { name: /Viper/ }).count()) > 0, await title());
 
