@@ -1,7 +1,7 @@
 /**
  * Built-in panels: missions and the session (docs/plans/specs/v2-panel-designer.md, "Adding
  * built-ins"). Counts and times only: contract titles, givers and money can name a person or a
- * place, so no panel has them. Read-only data; one author at a time owns this file.
+ * place, so no panel has them (the map key opens the contract's place without naming it). Read-only data; one author at a time owns this file.
  */
 import type { Element, GaugeEl, ProgressEl, ReadoutEl, Rect, StackEl, TextSize, TimerEl } from '../../panel.ts';
 import type { Rule } from '../../rules.ts';
@@ -84,6 +84,15 @@ const TRACKER_DOWN: { elements: Element[] } = {
   ),
 };
 
+const map = (at: Rect): Element => ({ kind: 'map', at });
+/** Steps, time left and the map key under each other. */
+const CURRENT_DOWN: { elements: Element[] } = {
+  elements: tracked(
+    [nothing([0, 0, 24, 14]), { ...active, size: 'l', at: [0, 15, 24, 9] }],
+    [stepBar([0, 0, 24, 8]), left([0, 8, 24, 7], 'l'), map([0, 16, 24, 8])],
+  ),
+};
+
 export default panels({
   id: 'missions',
   label: 'Missions',
@@ -108,6 +117,25 @@ export default panels({
         [ring([0, 0, 13, 24]), left([14, 0, 10, 12], 'xl'), { ...active, size: 'l', at: [14, 12, 10, 12] }],
       ),
       shapes: { tall: TRACKER_DOWN, column: TRACKER_DOWN },
+    },
+    'builtin-current-contract': {
+      name: 'Current contract',
+      title: 'Current contract',
+      size: { default: [12, 5], min: [10, 4], max: [24, 8] },
+      elements: tracked(
+        [nothing([0, 0, 13, 24]), { ...active, size: 'l', at: [13, 0, 11, 24] }],
+        [stepBar([0, 0, 13, 12]), left([0, 12, 13, 12], 'l'), map([14, 0, 10, 24])],
+      ),
+      shapes: {
+        strip: {
+          elements: tracked(
+            [nothing([0, 0, 13, 24]), { ...active, size: 'l', at: [13, 0, 11, 24] }],
+            [stepBar([0, 0, 9, 24]), left([10, 0, 6, 24], 'l'), map([16, 0, 8, 24])],
+          ),
+        },
+        tall: CURRENT_DOWN,
+        column: CURRENT_DOWN,
+      },
     },
     'builtin-cooldowns': {
       name: 'Contract cooldowns',

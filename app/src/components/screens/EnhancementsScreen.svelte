@@ -303,7 +303,8 @@
     uexFetching = false;
   }
   /** Raw folder paths only with Developer mode on. */
-  const devOn = $derived(!!app.settings?.advanced.developer_mode);
+  // Settings > Look > "Show internal names" (ids, class names, paths, raw codes).
+  const internal = $derived(app.internalNames);
   const UEX_FILE: Record<string, string> = { 'uex-item-prices.json': 'Item prices', 'uex-commodity-prices.json': 'Commodity prices', 'uex-terminals.json': 'Terminals' };
   /** Prices older than this many days are flagged. */
   const UEX_OLD_DAYS = 7;
@@ -611,7 +612,7 @@
                 {:else if !uex}
                   <Skeleton class="h-4 w-64" />
                 {:else}
-                  {#if devOn}
+                  {#if internal}
                     <span>
                       UEX folder: <span class="mono select-all break-all">{uex.uex_folder}</span>
                     </span>
@@ -621,7 +622,7 @@
                       {@const old = f.present && (daysOld(f.modified) ?? 0) > UEX_OLD_DAYS}
                       <li class="flex flex-wrap items-center gap-x-2">
                         {#if !f.present}<Circle class="text-muted-foreground size-3" aria-hidden="true" />{:else if old}<TriangleAlert class="text-warning size-3" aria-hidden="true" />{:else}<CircleCheck class="text-success size-3" aria-hidden="true" />{/if}
-                        <span class={cn(devOn && 'mono')}>{devOn ? f.name : (UEX_FILE[f.name] ?? f.name)}</span>
+                        <span class={cn(internal && 'mono')}>{internal ? f.name : (UEX_FILE[f.name] ?? f.name)}</span>
                         <span class={old ? 'text-warning' : 'text-muted-foreground'}>{f.present ? (fileAge(f.modified) ?? 'present') : 'missing'}</span>
                       </li>
                     {/each}
@@ -630,7 +631,7 @@
                     <span class="text-warning">Prices older than a week may be off. {uexOn ? 'Fetch now gets fresh ones; then apply again.' : 'Turn on downloads in Online settings to refresh them.'}</span>
                   {/if}
                   <span class="text-muted-foreground">
-                    {uex.shops_ready && uex.prices_ready ? 'Every file is there; apply again after you replace them.' : uexOn ? 'Fetch now downloads them, then apply.' : devOn ? 'Turn on "Download UEX market prices" in Settings, or put the files in this folder (the sc-gamedata fetch output), then apply.' : 'Turn on "Download UEX market prices" in Settings, then apply.'}
+                    {uex.shops_ready && uex.prices_ready ? 'Every file is there; apply again after you replace them.' : uexOn ? 'Fetch now downloads them, then apply.' : internal ? 'Turn on "Download UEX market prices" in Settings, or put the files in this folder (the sc-gamedata fetch output), then apply.' : 'Turn on "Download UEX market prices" in Settings, then apply.'}
                   </span>
                   <div class="flex flex-wrap gap-1.5">
                     {#if uexOn}

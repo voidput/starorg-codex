@@ -29,6 +29,7 @@ updated: 2026-12-23
 ## Maintainers
 
 - [Release process](release.md)
+- [Release notes 2.1.0](release-notes-2.1.0.md)
 - [Release notes 2.0.0 (draft)](release-notes-2.0.0.md)
 - [CI and security checks](ci.md)
 - [Windows real-install test checklist](windows-test-checklist.md)
@@ -38,6 +39,7 @@ updated: 2026-12-23
 
 - [v1 spec](plans/specs/starorg-codex-v1.md)
 - [v1 addendum: dumps, LUG hooks, Smart Citizen import, StarOrg Tools sync, fleet and ships, dev mode (explorer item finder, assets, memory limit), strings grouping and owners, gamedata port, local MCP server, stale reasons, blueprint markers, quest item hints](plans/specs/starorg-codex-v1-addendum.md)
+- [Dumper's Repo blueprint upload](plans/specs/dumpers-repo-upload.md)
 - [Model export: 3D print processing (experimental)](plans/specs/model-print.md)
 - [Obtain hints: where to get it, in descriptions](plans/specs/obtain-hints.md)
 - [Missing names: names for item keys stock lacks, and a raw-key guard](plans/specs/missing-names.md)
@@ -77,6 +79,7 @@ updated: 2026-12-23
 - [2.x devices and bindings (P3)](plans/specs/v2-devices-and-bindings.md)
 - [2.x Virpil LEDs: the first device plugin (P3)](plans/specs/v2-virpil-leds.md)
 - [2.1 / 2.2: hangar timers, sounds, StarOrg Tools and Lab links](plans/specs/v21-timers-sounds-links.md)
+- [2.1 missions show their place and open the Lab map](plans/specs/mission-places.md)
 - [2.x plugin repo structure: built-ins, third-party repos and the plugin index](plans/specs/v2-plugin-repo-structure.md)
 - [2.1 overlay designer: whole stream overlays, built like cockpits](plans/specs/overlay-designer.md)
 - [2.1 cockpit designs over MCP: let Claude draft and edit them](plans/specs/mcp-cockpit-designs.md)

@@ -8,6 +8,8 @@ import type { ChannelRef } from '@/lib/contract/types';
 import { AudioLru, base64Blob, playFailure } from '@/lib/audiolru';
 import { toContractError } from '@/lib/contract/client';
 import { toast } from '@/lib/stores/toast.svelte';
+import { plugins } from '@/lib/stores/plugins.svelte';
+import { DEVTOOLS_PLUGIN, SOUND_EXPORTS } from '@/lib/plugins';
 
 /** A decoded sound in the LRU: its object URL and what to say when it does not play. */
 interface PlayItem {
@@ -37,7 +39,8 @@ class AssetPlayer {
       return;
     }
     this.stop();
-    const exportIt = { label: 'Export…', run: () => void exportOne(target, sound, trigger, label) };
+    // "Export…" on a toast only while Developer tools' Sound exports option is on.
+    const exportIt = plugins.option(DEVTOOLS_PLUGIN, SOUND_EXPORTS) ? { label: 'Export…', run: () => void exportOne(target, sound, trigger, label) } : undefined;
     let item = this.lru.get(key);
     if (!item) {
       this.loading = key;

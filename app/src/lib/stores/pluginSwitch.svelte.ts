@@ -5,16 +5,19 @@
  * - off, while others that are on need it: what else pauses (`needs_confirm`);
  * - on, while the one it needs is off: the switch is saved, then the way to that one;
  * - the relay off while it shares: that sharing stops and how to start it again;
- * - the local MCP server: how much memory its workers can take.
+ * - the local MCP server and Developer tools: how much memory their workers can take; model
+ *   exports, an option of Developer tools, the same for an export.
+ * Developer tools' switch is Developer mode's: after it, app.settings is read again.
  * Live telemetry is never one click: switching it on opens its Connection section (`settingUp`).
  */
 import { tick } from 'svelte';
 import { SvelteSet } from 'svelte/reactivity';
 import { toContractError } from '@/lib/contract/client';
 import { pluginsApi, type PluginInfo } from '@/lib/contract/plugins';
-import { MCP_PLUGIN, RELAY_PLUGIN, offProvider, pauseConfirm, pluginAnchor, providerConfirm, type ConfirmText } from '@/lib/plugins';
+import { DEVTOOLS_PLUGIN, MCP_PLUGIN, RELAY_PLUGIN, offProvider, optionQuestion, pauseConfirm, pluginAnchor, providerConfirm, type ConfirmText } from '@/lib/plugins';
 import { offConfirm } from '@/lib/relayplugin';
 import { settingsNav } from '@/lib/settingsNav.svelte';
+import { app } from './app.svelte';
 import { plugins } from './plugins.svelte';
 import { relay } from './relay.svelte';
 
@@ -30,12 +33,42 @@ class PluginSwitch {
   confirm = $state.raw<Confirm | null>(null);
   /** The memory question of the local MCP server is open. */
   mcpAsk = $state(false);
+  /** The memory question of Developer tools is open. */
+  devAsk = $state(false);
   /** A plugin that is off and is being set up: its own page shows the settings it needs first. */
   settingUp = $state<string | null>(null);
+  /** An option whose question is open (`optionQuestion`): it shows on until answered. */
+  optionAsk = $state.raw<{ id: string; key: string } | null>(null);
+
+  /**
+   * One of a plugin's options. Turning on an option that has a question (`optionQuestion`)
+   * opens it first; `ok` is its answer. Busy per option: `<id>#<key>`.
+   */
+  async setOption(p: PluginInfo, key: string, on: boolean, ok = false): Promise<void> {
+    if (on && !ok && optionQuestion(p.id, key)) {
+      this.optionAsk = { id: p.id, key };
+      return;
+    }
+    const k = `${p.id}#${key}`;
+    this.busy.add(k);
+    this.error = null;
+    try {
+      plugins.take(await pluginsApi.setOption(p.id, key, on));
+    } catch (e) {
+      this.error = toContractError(e).message;
+      await plugins.load();
+    } finally {
+      this.busy.delete(k);
+    }
+  }
 
   async set(p: PluginInfo, on: boolean, ok = false): Promise<void> {
     if (on && !ok && p.id === MCP_PLUGIN) {
       this.mcpAsk = true;
+      return;
+    }
+    if (on && !ok && p.id === DEVTOOLS_PLUGIN) {
+      this.devAsk = true;
       return;
     }
     this.busy.add(p.id);
@@ -51,6 +84,7 @@ class PluginSwitch {
       const r = await pluginsApi.setEnabled(p.id, on, ok);
       plugins.take(r.list);
       if (p.id === RELAY_PLUGIN) await relay.load(true);
+      if (p.id === DEVTOOLS_PLUGIN) await app.loadSettings();
       if (this.settingUp === p.id) this.settingUp = null;
       if (r.outcome === 'needs_confirm') {
         this.confirm = { text: pauseConfirm(p, r.pauses), run: () => this.set(p, false, true) };

@@ -498,6 +498,7 @@ fn only_the_actions_module_presses_and_the_pump_cannot() {
         ("lan/pairing.rs", include_str!("pairing.rs")),
         ("lan/devices.rs", include_str!("devices.rs")),
         ("lan/assets.rs", include_str!("assets.rs")),
+        ("lan/sounds.rs", include_str!("sounds.rs")),
     ] {
         for bad in pressing {
             assert!(!src.contains(bad), "{file} calls {bad}");
@@ -907,6 +908,20 @@ fn givers_are_emptied_at_any_depth_and_the_tracked_contract_never_leaves_the_fra
         json!("ACTOR_CREW_ROLE_PILOT"),
         "the rest stays"
     );
+}
+
+#[test]
+fn a_contracts_place_stays_on_the_pc() {
+    let v = project::missions(json!({
+        "active": [{"title": "Haul", "giver": OTHER_HANDLE,
+            "map": {"places": [{"name": "Mock Harbor", "record": "Mock1_Harbor", "system": "Stanton"}], "system": null}}],
+        "recent": [],
+    }));
+    assert_eq!(
+        v,
+        json!({"active": [{"title": "Haul", "giver": null}], "recent": []})
+    );
+    assert_eq!(project::missions(Value::Null), Value::Null, "no view");
 }
 
 /// Sends a request with extra header lines (each ending in `\r\n`).
@@ -2749,9 +2764,11 @@ fn a_press_needs_the_device_switch_game_actions_and_a_running_game() {
         reason(&d.call("telemetry_actions", &json!({}))),
         (403, json!("device_off"))
     );
+    let mut said = me(&mut d).json();
+    assert!(said["now_ms"].take().is_u64(), "the PC's clock");
     assert_eq!(
-        me(&mut d).json(),
-        json!({"name": "Test tablet", "actions": "device_off"})
+        said,
+        json!({"name": "Test tablet", "actions": "device_off", "now_ms": null})
     );
 
     // Device on, "Allow game actions" off.
@@ -3484,6 +3501,7 @@ fn served_of(hidden: bool) -> Value {
             at_ms: now as u64,
             test: false,
             plan: None,
+            pc_sound: false,
             stream_plan: None,
             sound_only: false,
         })
@@ -4100,4 +4118,198 @@ fn a_set_screen_is_kept_old_files_read_fine_and_junk_is_dropped() {
     assert!(v.set_screen(&ids[1], None).is_err());
     let d = v.get(&ids[1]).unwrap();
     assert_eq!((d.screen, d.screen_rev), (mine(), 10));
+}
+
+/// A sound of the mock's library, chosen for critical alerts when `chosen`.
+fn own_sound(lan: &Lan, chosen: bool) -> String {
+    use starorg_core::telemetry::Notifications;
+    use starorg_core::telemetry::sounds::SoundChoice;
+    let id = lan
+        .b
+        .telemetry_sound_import()
+        .unwrap()
+        .files
+        .pop()
+        .unwrap()
+        .id;
+    let mut t = lan.b.tele();
+    t.alerts.notifications = Notifications::InApp;
+    if chosen {
+        t.alerts.sounds.critical = SoundChoice::File { file: id.clone() };
+    }
+    id
+}
+
+/// A signed request whose answer is bytes: the status, the head and the body.
+fn fetch_sound(d: &mut Dev, id: &str) -> (u16, String, Vec<u8>) {
+    let body = json!({"id": id}).to_string();
+    let auth = d.auth("POST", sounds::SOUND_ROUTE, body.as_bytes());
+    let mut c = connect(d.port);
+    write!(
+        c,
+        "POST {} HTTP/1.1\r\nHost: 127.0.0.1:{p}\r\nOrigin: http://127.0.0.1:{p}\r\nContent-Type: application/json\r\nAuthorization: {auth}\r\nContent-Length: {}\r\n\r\n{body}",
+        sounds::SOUND_ROUTE,
+        body.len(),
+        p = d.port
+    )
+    .unwrap();
+    let mut out = Vec::new();
+    let _ = c.read_to_end(&mut out);
+    let at = out
+        .windows(4)
+        .position(|w| w == b"\r\n\r\n")
+        .expect("a head");
+    let bytes = out.split_off(at + 4);
+    let head = String::from_utf8(out).unwrap();
+    let status = head.split(' ').nth(1).unwrap().parse().unwrap();
+    (status, head, bytes)
+}
+
+#[test]
+fn an_own_sound_goes_to_a_paired_device_only_and_only_while_it_is_chosen() {
+    let lan = Lan::new();
+    let chosen = own_sound(&lan, true);
+    let other = own_sound(&lan, false);
+    assert_ne!(chosen, other);
+    let lines = activity_lines(&lan);
+    let mut d = lan.pair("Sound phone");
+    lock(&lines).clear();
+
+    // The file as the library has it, its type, and nothing kept by the browser.
+    let (status, head, bytes) = fetch_sound(&mut d, &chosen);
+    assert_eq!(status, 200, "{head}");
+    let want = lan.b.tele().sounds[0].1.clone();
+    assert_eq!(bytes, want);
+    let head = head.to_ascii_lowercase();
+    assert!(head.contains("content-type: audio/wav"), "{head}");
+    assert!(head.contains("cache-control: no-store"), "{head}");
+    assert!(head.contains("x-content-type-options: nosniff"), "{head}");
+    // No name, id or path in the head.
+    for bad in ["mock beep", chosen.as_str(), "/synthetic", "disposition"] {
+        assert!(!head.contains(bad), "{bad}: {head}");
+    }
+
+    // In the library but not chosen, and not there at all: the same answer.
+    let mut answers = Vec::new();
+    for id in [other.as_str(), "0123456789abcdef"] {
+        let (status, _, body) = fetch_sound(&mut d, id);
+        assert_eq!(status, 404, "{id}");
+        answers.push(body);
+    }
+    assert_eq!(answers[0], answers[1]);
+    std::thread::sleep(screens::RATE_WINDOW);
+    // Never a path, a name or a pack's sound.
+    for id in ["../library", "Mock beep 1", "pack:some-pack:hull_half"] {
+        assert_eq!(fetch_sound(&mut d, id).0, 400, "{id}");
+    }
+    // The id is taken from the signed body only: no such path, and no GET.
+    let p = format!("{}/{chosen}", sounds::SOUND_ROUTE);
+    assert_eq!(raw(lan.port, "GET", &p, None, b"").status, 404);
+    assert_eq!(
+        raw(lan.port, "GET", sounds::SOUND_ROUTE, None, b"").status,
+        405
+    );
+
+    // Notifications off, then another choice: refused at once.
+    std::thread::sleep(screens::RATE_WINDOW);
+    let set = |n| lan.b.tele().alerts.notifications = n;
+    set(starorg_core::telemetry::Notifications::Off);
+    assert_eq!(fetch_sound(&mut d, &chosen).0, 404);
+    set(starorg_core::telemetry::Notifications::InAppSound);
+    assert_eq!(fetch_sound(&mut d, &chosen).0, 200);
+    lan.b.tele().alerts.sounds.critical = starorg_core::telemetry::sounds::SoundChoice::Silent;
+    assert_eq!(fetch_sound(&mut d, &chosen).0, 404);
+    assert!(lock(&lines).is_empty(), "Activity says nothing of sounds");
+}
+
+#[test]
+fn an_unsigned_a_forged_and_a_removed_device_get_no_sound() {
+    let lan = Lan::new();
+    let id = own_sound(&lan, true);
+    let body = json!({"id": id}).to_string();
+    assert_eq!(
+        raw(lan.port, "POST", sounds::SOUND_ROUTE, None, body.as_bytes()).status,
+        401
+    );
+    let mut d = lan.pair("Gone phone");
+    // Signed for another sound, and the same request twice.
+    let auth = d.auth(
+        "POST",
+        sounds::SOUND_ROUTE,
+        b"{\"id\":\"0123456789abcdef\"}",
+    );
+    let send = |auth: &str| {
+        raw(
+            lan.port,
+            "POST",
+            sounds::SOUND_ROUTE,
+            Some(auth),
+            body.as_bytes(),
+        )
+        .status
+    };
+    assert_eq!(send(&auth), 401);
+    // A device that is still paired keeps its access when another one is removed.
+    let mut kept = lan.pair("Kept phone");
+    assert_eq!(fetch_sound(&mut d, &id).0, 200);
+    lan.host().device_remove(&d.id).unwrap();
+    assert_eq!(fetch_sound(&mut d, &id).0, 401, "removed: refused at once");
+    assert_eq!(
+        post(lan.port, "/api/session", &d.open_body()).status,
+        401,
+        "and it opens no new session"
+    );
+    assert_eq!(fetch_sound(&mut kept, &id).0, 200);
+}
+
+#[test]
+fn sounds_have_a_rate_per_device() {
+    let lan = Lan::new();
+    let id = own_sound(&lan, true);
+    let (mut a, mut b) = (lan.pair("Phone A"), lan.pair("Phone B"));
+    let codes: Vec<u16> = (0..sounds::SOUNDS_PER_SECOND * 3)
+        .map(|_| fetch_sound(&mut a, &id).0)
+        .collect();
+    assert_eq!(codes[..2], [200, 200]);
+    assert!(codes.contains(&429), "{codes:?}");
+    assert_eq!(fetch_sound(&mut b, &id).0, 200, "the other has its own");
+}
+
+/// The page tells old alerts by the PC's clock: when an alert was sent, and the time in `me`.
+#[test]
+fn an_alert_says_when_it_was_sent_and_me_says_the_time() {
+    let lan = Lan::new();
+    let mut d = lan.pair("Clock phone");
+    let (mut c, _) = d.events();
+    until("the stream counted", || lan.host().open_streams() == 1);
+    let t0 = now_ms();
+    let mut e = plain_frame(1);
+    e.alerts = vec![starorg_telemetry::alerts::event_sound(
+        "qt_route",
+        "Quantum route set",
+        5,
+        false,
+    )];
+    let tap = lan.host().tap();
+    tap.offer(&e);
+    let (got, _) = read_until(&mut c, |b| b.contains("event:qt_route"));
+    let rest: Value = got
+        .lines()
+        .filter_map(|l| l.strip_prefix("data: "))
+        .map(|l| serde_json::from_str::<Value>(l).unwrap())
+        .find(|v| v["alerts"].as_array().is_some_and(|a| !a.is_empty()))
+        .expect("the alert");
+    let me = d.signed("/api/me", &json!({})).json()["now_ms"]
+        .as_u64()
+        .unwrap();
+    let sent = rest["sent_ms"].as_u64().unwrap();
+    assert!(t0 <= sent && sent <= me, "{t0} {sent} {me}");
+    // A device that comes back gets what holds now, never the alerts again.
+    drop(c);
+    until("the stream gone", || lan.host().open_streams() == 0);
+    let (mut c, _) = d.events();
+    until("the stream counted", || lan.host().open_streams() == 1);
+    tap.offer(&plain_frame(2));
+    let (got, _) = read_until(&mut c, |b| b.contains("heart_rate"));
+    assert!(got.contains("heart_rate") && !got.contains("event:qt_route"));
 }

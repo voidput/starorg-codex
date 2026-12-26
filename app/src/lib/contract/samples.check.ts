@@ -5,6 +5,7 @@
  * String-union values are checked by the Rust test `ts_unions_list_every_variant`.
  */
 import samples from './samples.gen.json';
+import type { RefineryView } from './refinery';
 import type * as T from './types';
 
 interface Samples {
@@ -28,6 +29,9 @@ interface Samples {
   uex_token_status: T.UexTokenStatus;
   set_uex_token: T.UexTokenStatus;
   fetch_uex: T.ObtainStatus;
+  dumpers_status: T.DumpersStatus;
+  set_dumpers_key: T.DumpersStatus;
+  dumpers_sync: T.DumpersSyncReport;
   loot_list_missing: T.LootList;
   loot_list: T.LootList;
   loot_detail: T.LootDetail;
@@ -131,6 +135,8 @@ interface Samples {
   dev_list_filters: T.ListPage;
   dev_list_changed: T.ListPage;
   dev_owner: T.SearchHit[];
+  dev_referenced_by: T.ReferrerPage;
+  dev_referenced_by_none: T.ReferrerPage;
   dev_compare: T.DevCompare | null;
   dev_compare_clear: T.DevCompare | null;
   dev_status_compared: T.DevStatus;
@@ -234,6 +240,10 @@ interface Samples {
   set_window_settings: T.WindowSettings;
   open_link: null;
   open_lab: null;
+  lab_item: T.LabTarget | null;
+  palette_search: T.PaletteSearch;
+  palette_search_not_set_up: T.PaletteSearch;
+  lab_items: Record<string, T.LabTarget>;
   telemetry_event: string;
   telemetry_status: T.TelemetryStatus;
   telemetry_configure: T.TelemetryConfigureResult;
@@ -341,6 +351,7 @@ interface Samples {
   plugin_set_enabled_needs_setup: T.PluginSetResult;
   plugin_set_enabled_refused: T.PluginSetResult;
   plugin_retry: T.PluginList;
+  plugin_set_option: T.PluginList;
   plugins_audit: T.PluginAudit;
   devices_list: T.DevicesStatus;
   devices_list_off: T.DevicesStatus;
@@ -374,6 +385,8 @@ interface Samples {
   nav_read: T.NavSpot;
   nav_read_here: T.NavSpot;
   nav_way: T.NavWay;
+  refinery_orders_get: RefineryView;
+  refinery_orders_save: null;
   overlay_obs_info: T.OverlayObsInfo;
   overlay_obs_added: T.OverlayObsAdded;
   packs_list_empty: T.PacksStatus;

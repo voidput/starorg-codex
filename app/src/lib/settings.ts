@@ -3,12 +3,12 @@
  * two-level tree (each category opens one page; its children are the sections on that page,
  * jump points in the rail), the searchable index of every setting and action ("Find a setting"),
  * which category holds a section id that other screens jump to (`app.settingsSection`), the live
- * summary line under each category, the "downloads on" count and the "N developer settings
+ * summary line under each category, the "connections on" count and the "N developer settings
  * hidden" note. Spec: docs/plans/specs/settings-tree.md.
  * Pure: no Svelte, no contract client, so node tests import it directly.
  */
 
-import { BRIDGE_PLUGIN, MCP_PLUGIN, RELAY_PLUGIN, TELEMETRY_PLUGIN, pluginOfAnchor, type PluginNode } from './plugins.ts';
+import { BRIDGE_PLUGIN, DEVTOOLS_PLUGIN, MCP_PLUGIN, MODEL_EXPORTS, RELAY_PLUGIN, SOUND_EXPORTS, TELEMETRY_PLUGIN, pluginAnchor, pluginOfAnchor, type PluginNode } from './plugins.ts';
 import type { TreeItem } from './navTree.ts';
 
 export type SettingsCat = 'game' | 'telemetry' | 'look' | 'online' | 'addons' | 'storage' | 'advanced';
@@ -93,9 +93,9 @@ export const SETTINGS_CATEGORIES: readonly SettingsCategory[] = [
   {
     id: 'advanced',
     name: 'Advanced',
-    desc: 'Developer mode and the command line.',
+    desc: 'The command line, and where Developer mode went: the Developer tools plugin, under Add-ons.',
     children: [
-      { id: 'dev-mode', label: 'Developer mode', anchor: 'advanced' },
+      { id: 'devtools', label: 'Developer tools', anchor: 'advanced' },
       { id: 'cli', label: 'Command line', anchor: 'cli' },
     ],
   },
@@ -129,7 +129,7 @@ export interface SettingEntry {
   one: string;
   /** Extra search words (what the Details say), never shown. */
   words?: string;
-  /** Shown only with Developer mode on. */
+  /** Shown only while the Developer tools plugin is on (`settings.advanced.developer_mode`). */
   dev?: boolean;
   /** Shown only in a build with the relay (`RelayStatus.available`; every shipped build). */
   relay?: boolean;
@@ -183,6 +183,7 @@ export const SETTINGS_INDEX: readonly SettingEntry[] = [
   { id: 'maker-accent', cat: 'look', sec: 'Appearance', label: 'Ship maker accent', one: 'Auto: the accent and cockpit frames follow the maker of the ship you fly.', words: 'ship maker manufacturer auto theme hud aegis anvil drake esperia gatac kruger mirai origin rsi misc border', anchor: 'set-maker-accent', fallback: 'appearance' },
   { id: 'palette', cat: 'look', sec: 'Appearance', label: 'Palette', one: 'Void or Black (OLED).', words: 'oled black background', anchor: 'set-palette', fallback: 'appearance' },
   { id: 'ui-scale', cat: 'look', sec: 'Appearance', label: 'Interface size', one: 'The whole window, from 80 to 200%.', words: 'zoom scale font size bigger smaller ctrl', anchor: 'set-ui-scale', fallback: 'appearance' },
+  { id: 'internal-names', cat: 'look', sec: 'Appearance', label: 'Show internal names', one: 'Ids, class names, file paths and raw codes beside the readable names.', words: 'ids guid class name path folder raw code debug technical developer', anchor: 'show-internal-names', fallback: 'appearance' },
   { id: 'reduce-effects', cat: 'look', sec: 'Appearance', label: 'Reduce effects', one: 'Solid surfaces instead of see-through blur.', words: 'blur performance smooth linux', anchor: 'reduce-effects' },
   { id: 'close-tray', cat: 'look', sec: 'Window', label: 'Close to tray', one: 'Closing the window hides it; quit from the tray menu.', words: 'system tray', anchor: 'win-close-tray', fallback: 'window' },
   { id: 'min-tray', cat: 'look', sec: 'Window', label: 'Minimize to tray', one: 'Minimizing hides the window in the tray.', words: 'system tray taskbar', anchor: 'win-min-tray', fallback: 'window' },
@@ -193,6 +194,7 @@ export const SETTINGS_INDEX: readonly SettingEntry[] = [
   { id: 'release-repo', cat: 'online', sec: 'Downloads', label: 'Release repository', one: 'Where updates are looked for on github.com.', words: 'mirror owner name', anchor: 'net-repo', fallback: 'net-updates' },
   { id: 'patch-repos', cat: 'online', sec: 'Downloads', label: 'Download text fixes from patch repositories', one: 'Gets new text fixes from the official repository and any you added.', words: 'patches github repository network internet online privacy', anchor: 'net-patch-repos' },
   { id: 'uex', cat: 'online', sec: 'Downloads', label: 'Download UEX market prices', one: 'Adds player-reported shop and kiosk prices to Where to get.', words: 'uexcorp token fetch now prices market data network internet online privacy', anchor: 'net-uex' },
+  { id: 'dumpers', cat: 'online', sec: 'Downloads', label: "Upload blueprints to Dumper's Repo", one: 'Marks the blueprints you own as acquired on dumpers-repo.com.', words: 'dumpers repo blueprint upload sync api key network internet online privacy', anchor: 'net-dumpers' },
   { id: 'starorg-net', cat: 'online', sec: 'Downloads', label: 'Connect StarOrg Tools', one: 'Lets you sign in to starorg.tools to sync blueprints and your hangar.', words: 'starorg account network internet online privacy', anchor: 'net-starorg' },
   { id: 'dumps', cat: 'online', sec: 'Downloads', label: 'Download published LIVE builds for Diff', one: 'Lets Diff compare old and new LIVE builds.', words: 'diff dumps github network internet online privacy', dev: true, anchor: 'net-dumps' },
   { id: 'starorg-signin', cat: 'online', sec: 'StarOrg Tools', label: 'StarOrg Tools sign-in', one: 'Sign in with Discord, characters to push, Sync now.', words: 'discord login logout sign out sync now', anchor: 'starorg' },
@@ -212,9 +214,12 @@ export const SETTINGS_INDEX: readonly SettingEntry[] = [
   { id: 'doctor', cat: 'storage', sec: 'Diagnostics', label: 'Run doctor', one: 'Checks installs, paths and the graphics session. Changes nothing.', words: 'diagnose problem check', anchor: 'diagnostics' },
   { id: 'export-diag', cat: 'storage', sec: 'Diagnostics', label: 'Export diagnostics', one: 'Saves a report for a bug report; personal values are replaced.', words: 'report bug support', anchor: 'diagnostics' },
   // Advanced
-  { id: 'dev-mode', cat: 'advanced', sec: 'Developer mode', label: 'Developer mode', one: 'Adds Explorer, Datasets, Diff and Files, and shows developer settings.', words: 'explorer datasets diff files developer', anchor: 'dev-mode' },
-  { id: 'asset-cache', cat: 'advanced', sec: 'Developer mode', label: 'Asset cache', one: 'Where decoded sounds, exported models and texture previews are kept.', words: 'folder browse', dev: true, anchor: 'asset-cache', fallback: 'advanced' },
-  { id: 'memory-limit', cat: 'advanced', sec: 'Developer mode', label: 'Memory limit', one: 'How much RAM a developer job or MCP extraction may use.', words: 'ram gb', dev: true, anchor: 'memory-limit', fallback: 'advanced' },
+  { id: 'dev-mode-moved', cat: 'advanced', sec: 'Developer tools', label: 'Developer mode', one: 'Now the Developer tools plugin, under Add-ons › Plugins.', words: 'developer mode dev tools explorer moved', anchor: 'advanced' },
+  { id: 'devtools', cat: 'addons', sec: 'Developer tools', plugin: DEVTOOLS_PLUGIN, label: 'Developer tools', one: 'Adds Explorer, Datasets, Diff and Files, and shows developer settings.', words: 'developer mode dev tools explorer datasets diff files records plugin', anchor: pluginAnchor(DEVTOOLS_PLUGIN) },
+  { id: 'asset-cache', cat: 'addons', sec: 'Developer tools', plugin: DEVTOOLS_PLUGIN, label: 'Asset cache', one: 'Where decoded sounds, exported models and texture previews are kept.', words: 'folder browse', dev: true, anchor: 'asset-cache', fallback: pluginAnchor(DEVTOOLS_PLUGIN) },
+  { id: 'memory-limit', cat: 'addons', sec: 'Developer tools', plugin: DEVTOOLS_PLUGIN, label: 'Memory limit', one: 'How much RAM a developer job or MCP extraction may use.', words: 'ram gb', dev: true, anchor: 'memory-limit', fallback: pluginAnchor(DEVTOOLS_PLUGIN) },
+  { id: 'model-exports', cat: 'addons', sec: 'Developer tools', plugin: DEVTOOLS_PLUGIN, label: 'Model exports', one: 'Export model… in the Explorer: GLB, STL and 3MF files.', words: 'glb stl 3mf 3d print starbreaker export', dev: true, anchor: `${pluginAnchor(DEVTOOLS_PLUGIN)}-${MODEL_EXPORTS}`, fallback: pluginAnchor(DEVTOOLS_PLUGIN) },
+  { id: 'sound-exports', cat: 'addons', sec: 'Developer tools', plugin: DEVTOOLS_PLUGIN, label: 'Sound exports', one: 'Export sounds… in the Explorer: .ogg, .wav and .opus files.', words: 'audio wem ogg wav opus export', dev: true, anchor: `${pluginAnchor(DEVTOOLS_PLUGIN)}-${SOUND_EXPORTS}`, fallback: pluginAnchor(DEVTOOLS_PLUGIN) },
   { id: 'plugins', cat: 'addons', sec: 'Plugins', label: 'Plugins', one: 'What runs inside the app, its switches, states and what each may do.', words: 'plugin built-in extension grant audit activity pause relay team share sharing virpil leds lights devices', anchor: 'plugins' },
   { id: 'mcp', cat: 'addons', sec: 'Local MCP server', plugin: MCP_PLUGIN, label: 'Local MCP server', one: 'Lets an AI assistant on this PC ask read-only questions about your game data.', words: 'claude code desktop ai assistant mcp token experimental plugin', anchor: 'mcp-server' },
   { id: 'mcp-drafts', cat: 'addons', sec: 'Local MCP server', plugin: MCP_PLUGIN, label: 'Let an assistant draft cockpit designs', one: 'Your assistant reads your designs and hands in drafts; you save them.', words: 'claude ai assistant mcp cockpit design draft panel look', anchor: 'mcp-drafts' },
@@ -236,10 +241,13 @@ const PLUGIN_SECTIONS: Record<string, string> = {
   'telemetry-bridge': BRIDGE_PLUGIN,
   'tele-relay': RELAY_PLUGIN,
   experimental: MCP_PLUGIN,
+  'dev-mode': DEVTOOLS_PLUGIN,
+  'devtools-workers': DEVTOOLS_PLUGIN,
+  'devtools-elsewhere': DEVTOOLS_PLUGIN,
 };
 
 /** Old anchors that moved: where they land now. */
-const ANCHOR_MOVES: Record<string, string> = { experimental: 'mcp-server' };
+const ANCHOR_MOVES: Record<string, string> = { experimental: 'mcp-server', 'dev-mode': pluginAnchor(DEVTOOLS_PLUGIN) };
 
 /** The plugin whose own page has this section or setting; null for one on a category's page. */
 export function pluginOfSection(id: string | null | undefined): string | null {
@@ -322,7 +330,7 @@ export function hiddenDevText(n: number): string {
 }
 
 export function hiddenDevMatchText(n: number): string {
-  return `${n} more ${n === 1 ? 'match' : 'matches'} with Developer mode on.`;
+  return `${n} more ${n === 1 ? 'match' : 'matches'} with Developer tools on.`;
 }
 
 export function resultsTitle(n: number, query: string): string {
@@ -342,7 +350,7 @@ export interface DownloadRow {
 
 /** The parts of Settings the downloads list reads (structural, so tests need no full Settings). */
 export interface DownloadInputs {
-  network: { check_updates: boolean; published_dumps: boolean; starorg: boolean; uex: boolean };
+  network: { check_updates: boolean; published_dumps: boolean; starorg: boolean; uex: boolean; dumpers: boolean };
   data?: { prebuilt_dumps?: boolean } | null;
   patch_repos?: { download?: boolean } | null;
   starorg?: { environment?: string } | null;
@@ -358,16 +366,17 @@ export function downloadRows(s: DownloadInputs, opts: { storeManaged?: boolean }
   rows.push(
     { id: 'net-patch-repos', label: 'Download text fixes', host: 'github.com', on: s.patch_repos?.download ?? true, cat: 'online' },
     { id: 'net-uex', label: 'Download UEX market prices', host: 'api.uexcorp.space', on: s.network.uex, cat: 'online' },
+    { id: 'net-dumpers', label: "Upload blueprints to Dumper's Repo", host: 'dcyugmcvlmhlfmillzma.supabase.co', on: s.network.dumpers, cat: 'online' },
     { id: 'net-starorg', label: 'Connect StarOrg Tools', host: s.starorg?.environment === 'dev' ? 'dev.starorg.tools' : 'starorg.tools', on: s.network.starorg, cat: 'online' },
     { id: 'data-prebuilt', label: 'Download prebuilt game data', host: 'github.com', on: s.data?.prebuilt_dumps ?? true, cat: 'game' },
   );
-  // Shown while it is on even with Developer mode off, so nothing online stays out of view.
+  // Shown while it is on even with Developer tools off, so nothing online stays out of view.
   if (dev || s.network.published_dumps) rows.push({ id: 'net-dumps', label: 'Download published LIVE builds', host: 'github.com', on: s.network.published_dumps, cat: 'online' });
   return rows;
 }
 
 export function downloadsSummary(rows: readonly DownloadRow[]): string {
-  return `${rows.filter((r) => r.on).length} of ${rows.length} downloads on`;
+  return `${rows.filter((r) => r.on).length} of ${rows.length} connections on`;
 }
 
 // Category summary lines -----------------------------------------------------------------
@@ -403,8 +412,9 @@ export function lanSummary(on: boolean | null): string {
   return on === null ? '' : on ? 'On' : 'Off';
 }
 
-export function advancedSummary(devMode: boolean): string {
-  return devMode ? 'Developer mode on' : 'Developer mode off';
+/** Advanced holds the command line only; Developer tools is a plugin with its own line under Add-ons. */
+export function advancedSummary(): string {
+  return 'Command line';
 }
 
 /**

@@ -17,6 +17,7 @@ import type { PluginCommandMap, PluginList } from './plugins';
 import type { DeviceCommandMap } from './devices';
 import type { JoystickCommandMap } from './joysticks';
 import type { NavCommandMap } from './nav';
+import type { RefineryCommandMap } from './refinery';
 import type { PacksCommandMap } from './packs';
 import type { DesignDraftCommandMap } from './designDrafts';
 import type { CockpitCommandMap, CockpitLayoutsEvent } from './cockpit';
@@ -43,7 +44,7 @@ const LAN_EVENT = 'lan';
 const PLUGINS_EVENT = 'plugins';
 
 /** Command name -> [arguments object, result]. Argument names match the Rust parameters. */
-export interface CommandMap extends DevCommandMap, AssetCommandMap, TelemetryCommandMap, RelayCommandMap, LanCommandMap, OverlayCommandMap, PluginCommandMap, PacksCommandMap, CockpitCommandMap, DesignDraftCommandMap, DeviceCommandMap, JoystickCommandMap, NavCommandMap, OpenCommandMap {
+export interface CommandMap extends DevCommandMap, AssetCommandMap, TelemetryCommandMap, RelayCommandMap, LanCommandMap, OverlayCommandMap, PluginCommandMap, PacksCommandMap, CockpitCommandMap, DesignDraftCommandMap, DeviceCommandMap, JoystickCommandMap, NavCommandMap, RefineryCommandMap, OpenCommandMap {
   overview: [Record<string, never>, T.Overview];
   discover_installs: [{ deep: boolean }, T.InstallSummary[]];
   pick_install_folder: [Record<string, never>, T.InstallSummary | null];
@@ -66,6 +67,9 @@ export interface CommandMap extends DevCommandMap, AssetCommandMap, TelemetryCom
   uex_token_status: [Record<string, never>, T.UexTokenStatus];
   set_uex_token: [{ req: T.UexTokenRequest }, T.UexTokenStatus];
   fetch_uex: [Record<string, never>, T.ObtainStatus];
+  dumpers_status: [Record<string, never>, T.DumpersStatus];
+  set_dumpers_key: [{ req: T.DumpersKeyRequest }, T.DumpersStatus];
+  dumpers_sync: [Record<string, never>, T.DumpersSyncReport];
   loot_list: [{ req: T.LootListRequest }, T.LootList];
   loot_detail: [{ req: T.LootDetailRequest }, T.LootDetail];
   wikelo_list: [{ req: { target: T.ChannelRef | null } }, T.WikeloList];
@@ -147,6 +151,8 @@ export interface CommandMap extends DevCommandMap, AssetCommandMap, TelemetryCom
   install_update: [Record<string, never>, T.UpdateStatus];
   open_link: [{ link: T.ExternalLink }, null];
   open_lab: [{ req: T.LabRequest }, null];
+  lab_item: [{ req: T.LabItemRequest }, T.LabTarget | null];
+  palette_search: [{ req: T.PaletteSearchRequest }, T.PaletteSearch];
   mcp_status: [Record<string, never>, T.McpStatus];
   set_mcp_enabled: [{ req: T.McpToggle }, T.McpStatus];
   set_mcp_design_drafts: [{ req: T.McpToggle }, T.McpStatus];
@@ -189,6 +195,9 @@ export const COMMANDS = [
   'uex_token_status',
   'set_uex_token',
   'fetch_uex',
+  'dumpers_status',
+  'set_dumpers_key',
+  'dumpers_sync',
   'loot_list',
   'loot_detail',
   'wikelo_list',
@@ -270,6 +279,8 @@ export const COMMANDS = [
   'install_update',
   'open_link',
   'open_lab',
+  'lab_item',
+  'palette_search',
   'dev_status',
   'dev_open',
   'dev_close',
@@ -277,6 +288,7 @@ export const COMMANDS = [
   'dev_tree',
   'dev_list',
   'dev_owner',
+  'dev_referenced_by',
   'dev_compare',
   'dev_search',
   'dev_record',
@@ -420,6 +432,7 @@ export const COMMANDS = [
   'plugin_set_enabled',
   'plugin_retry',
   'plugins_audit',
+  'plugin_set_option',
   'devices_list',
   'device_outputs',
   'device_bindings',
@@ -461,6 +474,8 @@ export const COMMANDS = [
   'design_draft_answer',
   'design_draft_save',
   'design_picture_answer',
+  'refinery_orders_get',
+  'refinery_orders_save',
 ] as const satisfies readonly Command[];
 
 // Compile-time: COMMANDS covers every key of CommandMap.
@@ -651,6 +666,11 @@ export const api = {
   setUexToken: (token: string | null) => call('set_uex_token', { req: { token } }),
   /** "Fetch now": download both UEX files (network-off unless "Download UEX market prices" is on). */
   fetchUex: () => call('fetch_uex', none),
+  dumpersStatus: () => call('dumpers_status', none),
+  /** Save the Dumper's Repo API key; null or empty removes it. */
+  setDumpersKey: (key: string | null) => call('set_dumpers_key', { req: { key } }),
+  /** "Sync now": upload the owned LIVE blueprints the account is missing. */
+  dumpersSync: () => call('dumpers_sync', none),
   /** The Loot screen's list: every loot area or every item that drops in one, summaries only (`state: missing` until the game data is read). */
   wikeloList: (target: T.ChannelRef | null) => call('wikelo_list', { req: { target } }),
   wikeloDetail: (target: T.ChannelRef | null, id: string) => call('wikelo_detail', { req: { target, id } }),
@@ -750,6 +770,10 @@ export const api = {
   /** Support / Buy me a coffee in the system browser. An allowlist: the URLs live in Rust. */
   openLink: (link: T.ExternalLink) => call('open_link', { link }),
   openLab: (req: T.LabRequest) => call('open_lab', { req }),
+  /** The Lab page of an item; `null` when it has none or the game data was not read. Reads nothing. */
+  labItem: (req: T.LabItemRequest) => call('lab_item', { req }),
+  /** Ctrl+K: ships, missions, blueprints and items by name, from cached data only. */
+  paletteSearch: (req: T.PaletteSearchRequest) => call('palette_search', { req }),
   /** Experimental local MCP server: off at every start, 127.0.0.1 only. */
   mcpStatus: () => call('mcp_status', none),
   setMcpEnabled: (enabled: boolean) => call('set_mcp_enabled', { req: { enabled } }),

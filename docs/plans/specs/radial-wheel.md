@@ -1,7 +1,7 @@
 ---
 title: Radial wheel element and wheel pack
 tags: [docs, plans, specs]
-status: active
+status: done
 updated: 2026-12-25
 ---
 

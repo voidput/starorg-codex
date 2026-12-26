@@ -9,6 +9,8 @@ class ShopsState {
   mode = $state<ShopsMode>('items');
   /** The item search box. */
   itemQuery = $state('');
+  /** An item picked in Ctrl+K (`OfferRow.key`): its comparison opens once the rows are there. */
+  itemKey = $state<string | null>(null);
   /**
    * Items -> Shops hand-off: the offer row it came from and the comparison open then, so "Back
    * to item results" reopens it and focuses that row. Cleared when the mode is switched by hand.

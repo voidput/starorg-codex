@@ -7,6 +7,7 @@
  */
 import type * as T from './types';
 import type * as D from './dev';
+import { places } from '../backlinks.ts';
 import { unitOf } from '../readable.ts';
 
 export { unitOf };
@@ -1457,7 +1458,7 @@ export function createDevMock(data: DevMockData, ctx: DevMockCtx): DevMock {
   const toDataset = (file: string, v: Json) => infer(file, stringify(v).length, v);
 
   const on = (r: T.ChannelRef) => {
-    if (!ctx.devOn()) ctx.fail('dev-disabled', 'Developer mode is off (Settings > Advanced).');
+    if (!ctx.devOn()) ctx.fail('dev-disabled', 'Developer tools is off (Settings > Add-ons > Plugins > Developer tools).');
     if (!ctx.hasChannel(r)) ctx.fail('not-found', `No channel ${r.channel} in install ${r.install}`);
   };
   const explorer = (r: T.ChannelRef) => {
@@ -1613,6 +1614,19 @@ export function createDevMock(data: DevMockData, ctx: DevMockCtx): DevMock {
           const e = i === null ? undefined : ix.entries[i];
           return e ? [{ guid: e.guid, name: e.name, type: e.type, path: e.path, main: e.main }] : [];
         });
+    },
+    dev_referenced_by: ({ req }) => {
+      const ix = explorer(req.target);
+      const to = ix.find(req.what) ?? ctx.fail('not-found', `no record "${req.what}"`);
+      const guid = ix.entries[to]!.guid;
+      const all = ix.entries
+        .flatMap((e, i) => {
+          if (!e.main || i === to) return [];
+          const p = places(values[i]!, guid);
+          return p.places ? [{ guid: e.guid, name: e.name, type: e.type, path: e.path, main: e.main, label: null, ...p }] : [];
+        })
+        .sort((a, b) => cmp(a.type.toLowerCase(), b.type.toLowerCase()) || cmp(a.name.toLowerCase(), b.name.toLowerCase()));
+      return { total: all.length, items: all.slice(req.offset, req.offset + Math.min(req.limit, 100)), partial: false };
     },
     dev_compare: ({ req }) => {
       explorer(req.target);

@@ -42,7 +42,10 @@
   let fetching = $state(false);
   let noteHidden = $state(false);
 
+  /** Developer tools is on: the Explorer links of the shop lists. */
   const devOn = $derived(!!app.settings?.advanced.developer_mode);
+  /** Settings > Look > "Show internal names": the UEX folder. */
+  const internal = $derived(app.internalNames);
   const uexOn = $derived(!!app.settings?.network.uex);
 
   // An open link's search (starorg-codex://open/shops?q=): the Items search with that text, as
@@ -53,6 +56,16 @@
     untrack(() => {
       shopsState.mode = 'items';
       shopsState.itemQuery = q;
+    });
+  });
+
+  // An item picked in Ctrl+K: ItemsMode searches for it and opens its comparison.
+  $effect(() => {
+    const p = app.takePick('shops');
+    if (p?.to !== 'shop-item') return;
+    untrack(() => {
+      shopsState.mode = 'items';
+      shopsState.itemKey = p.key;
     });
   });
 
@@ -180,7 +193,7 @@
   <FullEmpty icon={Store} title="No shop data yet">
     Shop stock is not in the game files. This page shows the prices players report to UEX. Turn on "Download UEX market prices" in
     Online settings, then press Fetch now.
-    {#if dir.folder && devOn}<span class="mt-2 block text-[12px]">Or put <span class="mono">uex-item-prices.json</span> and <span class="mono">uex-terminals.json</span> in <span class="mono select-all break-all">{dir.folder}</span>.</span>{/if}
+    {#if dir.folder && internal}<span class="mt-2 block text-[12px]">Or put <span class="mono">uex-item-prices.json</span> and <span class="mono">uex-terminals.json</span> in <span class="mono select-all break-all">{dir.folder}</span>.</span>{/if}
     {#snippet actions()}
       {#if uexOn}
         <Button onclick={fetchNow} disabled={fetching}>

@@ -322,7 +322,7 @@ export interface Group {
 }
 
 /** Id of a mission: by what it is, not its index (a selection outlives a reload). */
-export const missionGroupId = (m: BlueprintMission) => `m:${m.title ?? ''}|${m.record}|${m.generator}`;
+export const missionGroupId = (m: Pick<BlueprintMission, 'title' | 'record' | 'generator'>) => `m:${m.title ?? ''}|${m.record}|${m.generator}`;
 
 export interface FinderView {
   /** Matching rows, sorted. */

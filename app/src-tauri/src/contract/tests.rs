@@ -298,6 +298,30 @@ fn samples() -> Value {
     }
     v["open_link"] = json!(b.open_link(ExternalLink::Support).unwrap());
     v["open_lab"] = json!(b.open_lab(lab_ship("LIVE", "AEGS_Gladius")).unwrap());
+    // Every synthetic loot item with a Lab page, by lower-case class: the TS mock answers these.
+    let lab_items: std::collections::BTreeMap<String, LabTarget> =
+        super::mock_loot::mock_loot_items()
+            .into_iter()
+            .filter_map(|i| {
+                let t = super::mock_loot::mock_lab_item(&i.class_name)?;
+                Some((i.class_name.to_lowercase(), t))
+            })
+            .collect();
+    let palette = |channel: &str, query: &str| {
+        b.palette_search(PaletteSearchRequest {
+            target: Some(ChannelRef {
+                channel: channel.into(),
+                ..live()
+            }),
+            query: query.into(),
+            limit: 5,
+        })
+        .unwrap()
+    };
+    v["palette_search"] = json!(palette("LIVE", "syn"));
+    v["palette_search_not_set_up"] = json!(palette("NONE", "syn"));
+    v["lab_item"] = json!(lab_items.values().next());
+    v["lab_items"] = json!(lab_items);
     // Open links (contract/open.rs): the event's payload is the link `open_pending_link` returns.
     v["open_link_event"] = json!(super::open::OPEN_LINK_EVENT);
     v["open_pending_link"] = json!(Some(super::open::OpenLink {
@@ -329,6 +353,10 @@ fn samples() -> Value {
     v["uex_token_status"] = json!(token_off);
     v["set_uex_token"] = json!(token_on);
     v["fetch_uex"] = json!(fetched);
+    let (off, on, report) = dumpers_samples();
+    v["dumpers_status"] = json!(off);
+    v["set_dumpers_key"] = json!(on);
+    v["dumpers_sync"] = json!(report);
     for (k, x) in shop_samples() {
         v[k] = x;
     }
@@ -347,6 +375,7 @@ fn samples() -> Value {
         .chain(super::tests_packs::packs_samples())
         .chain(super::cockpit::tests::cockpit_samples())
         .chain(super::design_drafts::tests::design_draft_samples())
+        .chain(super::refinery::tests::refinery_samples())
     {
         v[k] = x;
     }
@@ -1850,7 +1879,8 @@ fn ts_client_lists_every_command() {
                 || src.contains(&format!("$crate::contract::nav::{name},"))
                 || src.contains(&format!("$crate::contract::packs::{name},"))
                 || src.contains(&format!("$crate::contract::cockpit::{name},"))
-                || src.contains(&format!("$crate::contract::design_drafts::{name},")),
+                || src.contains(&format!("$crate::contract::design_drafts::{name},"))
+                || src.contains(&format!("$crate::contract::refinery::{name},")),
             "{name} missing from contract_handler!"
         );
     }
@@ -2407,6 +2437,21 @@ fn obtain_schema_lines_are_the_core_lines() {
         .collect();
     let got: Vec<String> = c.lines.iter().map(|l| l.key.clone()).collect();
     assert_eq!(got, want);
+}
+
+/// No key, then saved; one "Sync now" with the switch on.
+fn dumpers_samples() -> (DumpersStatus, DumpersStatus, DumpersSyncReport) {
+    let b = MockBackend::default();
+    let off = b.dumpers_status().unwrap();
+    let on = b
+        .set_dumpers_key(DumpersKeyRequest {
+            key: Some(format!("dr_{}", "0".repeat(48))),
+        })
+        .unwrap();
+    let mut s = b.get_settings().unwrap();
+    s.network.dumpers = true;
+    b.save_settings(s).unwrap();
+    (off, on, b.dumpers_sync().unwrap())
 }
 
 /// Token not set, then saved; "Fetch now" with the switch on (the mock writes nothing).
@@ -3723,6 +3768,11 @@ fn open_lab_builds_the_address_in_rust() {
         json!({ "channel": "LIVE", "target": { "kind": "ship", "page": "missiles", "record": "AEGS_Gladius" } }),
         json!({ "channel": "PTU", "target": { "kind": "ship", "page": "fire-targets", "record": "AEGS_Gladius" } }),
         json!({ "channel": "LIVE", "target": { "kind": "ore", "ore": "gold_ore" } }),
+        json!({ "channel": "LIVE", "target": { "kind": "place", "system": "Stanton", "record": "Mock1_Harbor" } }),
+        json!({ "channel": "PTU", "target": { "kind": "system", "system": "Pyro" } }),
+        json!({ "channel": "LIVE", "target": { "kind": "missile", "record": "MISL_S02_IR_TEST" } }),
+        json!({ "channel": "PTU", "target": { "kind": "armor", "slot": "core", "record": "syn_core_01" } }),
+        json!({ "channel": "LIVE", "target": { "kind": "fps-weapon", "slot": "sidearm", "record": "syn_pistol_01" } }),
     ] {
         assert_eq!(open(ok.clone()).unwrap(), Value::Null, "{ok}");
     }
@@ -3732,8 +3782,60 @@ fn open_lab_builds_the_address_in_rust() {
         json!({ "channel": "LIVE", "target": { "kind": "ore", "ore": "gold&x=1" } }),
         json!({ "channel": "LIVE", "target": { "kind": "ship", "page": "home", "record": "AEGS_Gladius" } }),
         json!({ "channel": "LIVE", "target": { "kind": "url", "url": "https://example.com" } }),
+        json!({ "channel": "EPTU", "target": { "kind": "system", "system": "Pyro" } }),
+        json!({ "channel": "LIVE", "target": { "kind": "place", "system": "Stanton", "record": "a&b=c" } }),
+        // The Lab lists guided missiles only, and an item needs its slot.
+        json!({ "channel": "LIVE", "target": { "kind": "missile", "record": "RCKT_S02_TEST" } }),
+        json!({ "channel": "LIVE", "target": { "kind": "armor", "record": "syn_core_01" } }),
+        json!({ "channel": "LIVE", "target": { "kind": "armor", "slot": "core", "record": "a\"b" } }),
+        json!({ "channel": "EPTU", "target": { "kind": "fps-weapon", "slot": "primary", "record": "syn_rifle_01" } }),
+        // Nothing else fits in: the title, the step or the player's name.
+        json!({ "channel": "LIVE", "target": { "kind": "place", "system": "Stanton", "record": "Mock1_Harbor", "title": "x" } }),
     ] {
         assert!(open(bad.clone()).is_err(), "{bad}");
+    }
+}
+
+#[test]
+fn palette_search_finds_each_kind_from_cached_data_only() {
+    let b = MockBackend::default();
+    let ask = |query: &str, target: Option<ChannelRef>| {
+        b.palette_search(PaletteSearchRequest {
+            target,
+            query: query.into(),
+            limit: 3,
+        })
+        .unwrap()
+    };
+    // Nothing set up: said, not an error, and no build data in the answer.
+    let none = ask("a", None);
+    assert_eq!(none.game_data, PaletteDataState::NotSetUp);
+    assert!(none.groups.is_empty());
+    set_up(&b);
+    let hull = &b
+        .fleet_view(FleetViewRequest {
+            target: live(),
+            read_game_data: true,
+        })
+        .unwrap()
+        .catalog[0];
+    let r = ask(hull.name.trim(), Some(live()));
+    assert_eq!(r.game_data, PaletteDataState::Ready);
+    let ships = &r.groups[0];
+    assert_eq!(ships.kind, HitKind::Ship);
+    assert_eq!(
+        ships.hits[0].target,
+        HitTarget::Ship {
+            hull: hull.hull.clone()
+        }
+    );
+    for q in ["mission", "laser", "a", "e r"] {
+        let r = ask(q, Some(live()));
+        assert!(r.groups.iter().all(|g| g.hits.len() <= 3), "{q}");
+        assert!(
+            r.groups.iter().all(|g| g.kind != HitKind::Record),
+            "game records need Developer mode"
+        );
     }
 }
 

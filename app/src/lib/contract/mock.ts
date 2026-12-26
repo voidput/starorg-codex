@@ -84,9 +84,11 @@ import type * as R from './relay';
 import { createDevicesMock, devicesMockFor } from './mock-devices';
 import { createJoysticksMock } from './mock-joysticks';
 import { createNavMock } from './mock-nav';
+import type { RefineryList } from './refinery';
 import { createPacksMock } from './mock-packs';
 import { createCockpitMock, demoCockpitDoc } from './mock-cockpit';
 import { createDraftsMock } from './mock-drafts';
+import { mockPalette } from './mock-palette';
 import { mockItemSearch, type ShopItemCatalogue } from './mock-shops';
 import { createRepoMock, REPLACED, switchPatch } from './mock-repos';
 
@@ -140,6 +142,9 @@ const SAMPLES = samples as unknown as {
   uex_token_status: T.UexTokenStatus;
   set_uex_token: T.UexTokenStatus;
   fetch_uex: T.ObtainStatus;
+  dumpers_status: T.DumpersStatus;
+  set_dumpers_key: T.DumpersStatus;
+  dumpers_sync: T.DumpersSyncReport;
   shop_inventory: T.ShopDirectory;
   shop_inventory_missing: T.ShopDirectory;
   shop_inventory_linked: T.ShopDirectory;
@@ -147,6 +152,7 @@ const SAMPLES = samples as unknown as {
   shop_items_all: T.ShopItems[];
   shop_items_all_linked: T.ShopItems[];
   shop_item_search: T.ShopItemSearch;
+  lab_items: Record<string, T.LabTarget>;
   shop_item_search_missing: T.ShopItemSearch;
   shop_item_catalogue: ShopItemCatalogue;
   shop_item_catalogue_linked: ShopItemCatalogue;
@@ -723,7 +729,7 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
     }
   }
   const defaultSync = (): T.StarOrgSettings => ({ environment: 'production', import_game_log: true, push_blueprints: false, pull_blueprints: false, pull_fleet: false, auto_sync: false });
-  let settings: T.Settings = { ...clone(SAMPLES.get_settings), network: { check_updates: false, published_dumps: false, starorg: false, uex: false }, starorg: defaultSync(), patch_repos: { download: params.get('repos') !== 'off' } };
+  let settings: T.Settings = { ...clone(SAMPLES.get_settings), network: { check_updates: false, published_dumps: false, starorg: false, uex: false, dumpers: false, dumpers_auto: false }, starorg: defaultSync(), patch_repos: { download: params.get('repos') !== 'off' } };
   // Interface size: 100% unless `&scale=<percent>` (samples from before the key have none).
   settings.appearance.ui_scale = normalizeUiScale(Number(params.get('scale') ?? settings.appearance.ui_scale));
   // `&maker=<id>` (renders, docs/plans/specs/maker-theme.md): Appearance > Ship maker on Auto and
@@ -759,6 +765,7 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
   // `?uex=fetched` (and `?state=ready` unless `&uex=missing`): every UEX file there (as after "Fetch now").
   let uex: T.ObtainStatus = clone(params.get('uex') === 'fetched' || (startReady && params.get('uex') !== 'missing') ? SAMPLES.fetch_uex : SAMPLES.obtain_status);
   let uexToken: T.UexTokenStatus = clone(SAMPLES.uex_token_status);
+  let dumpers: T.DumpersStatus = clone(SAMPLES.dumpers_status);
   const log: T.LogEntry[] = [];
   let nextLog = 1;
   let nextJob = 1;
@@ -1193,11 +1200,17 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
     mcp = clone(SAMPLES.set_mcp_enabled);
   }
   // Joystick slots (mock-joysticks.ts): off; `&joysticks=<state>` turns it on in that state.
+  let refineryList: RefineryList | null = null;
   const joysticksMock = createJoysticksMock(SAMPLES.joystick_slots_scenes, params.get('joysticks'), (c, m) => fail(c, m));
   const navMock = createNavMock(SAMPLES, params.get('nav'), (c, m) => fail(c, m));
   const pluginsMock = createPluginsMock(pluginsMockFor(params.get('plugins'), SAMPLES.plugins_list), SAMPLES.plugins_audit, {
     relay: () => relay.handlers.relay_status({}) as R.RelayStatus,
     setRelayPlugin: (on) => relay.setPlugin(on),
+    // Developer tools is Developer mode, as in the app: off stops the explorer mock's workers.
+    devtools: {
+      get: () => settings.advanced.developer_mode,
+      set: (on: boolean) => void (settings = { ...settings, advanced: { ...settings.advanced, developer_mode: on } }),
+    },
     telemetryRuns: !!params.get('relay') || params.get('telemetry') === 'on',
     joysticks: joysticksMock,
     nav: navMock,
@@ -1513,6 +1526,19 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
       return clone(uexToken);
     },
     // No network here: the three files appear with the sample's time.
+    dumpers_status: () => clone(dumpers),
+    set_dumpers_key: ({ req }) => {
+      const k = req.key?.trim() ?? '';
+      if (k && !/^dr_[0-9a-f]{48}$/i.test(k)) fail('invalid', "A Dumper's Repo API key is dr_ followed by 48 characters.");
+      dumpers = clone(k ? SAMPLES.set_dumpers_key : SAMPLES.dumpers_status);
+      return clone(dumpers);
+    },
+    dumpers_sync: () => {
+      if (!settings.network.dumpers) fail('network-off', 'Turn on "Upload blueprints to Dumper\'s Repo" under Settings -> Online and privacy first.');
+      if (!dumpers.key_set) fail('invalid', "Save your Dumper's Repo API key first.");
+      dumpers = clone(SAMPLES.dumpers_sync.status);
+      return { ...clone(SAMPLES.dumpers_sync), status: clone(dumpers) };
+    },
     fetch_uex: () => {
       if (!settings.network.uex) fail('network-off', 'Turn on "Download UEX market prices" under Settings > Online and privacy first.');
       uex = clone(SAMPLES.fetch_uex);
@@ -2235,6 +2261,24 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
       addLog('info', null, null, `Opened the ${names[link]} link`);
       return null;
     },
+    refinery_orders_get: () => (refineryList ? { list: clone(refineryList), state: 'ok' } : { list: { orders: [], seen: [] }, state: 'none' }),
+    refinery_orders_save: ({ req }) => {
+      refineryList = clone(req);
+      return null;
+    },
+    // Ctrl+K: the mock screens' own rows, matched as in Rust (mock-palette.ts).
+    palette_search: async ({ req }) => {
+      const t = req.target;
+      const on = t ? installs.find((i) => i.id === t.install)?.channels.find((c) => c.channel === t.channel) : undefined;
+      const state = !on?.set_up ? 'not-set-up' : fleetMode === 'nodata' ? 'missing' : 'ready';
+      const records = settings.advanced.developer_mode ? (devData as unknown as DevMockData).entries.filter((e) => e.main).map((e) => ({ name: e.name, detail: e.type, target: { to: 'record' as const, name: e.name } })) : [];
+      const finder = state === 'ready' && t ? await h.blueprint_finder({ req: { install: t.install, channels: [t.channel] } }) : SAMPLES.blueprint_finder;
+      const [shops, loot] = [await h.shop_item_search({ req: { target: t, query: req.query, key: null } }), await h.loot_list({ req: { target: t, view: 'items' } })];
+      const ships = catalog.map((s) => ({ name: s.name.trim(), detail: `${s.ground ? 'Ground vehicle' : 'Ship'}${s.maker ? `, ${s.maker.toUpperCase()}` : ''}`, target: { to: 'ship' as const, hull: s.hull } }));
+      return clone(mockPalette(state, { ships, finder, shops, loot, records }, req.query, req.limit));
+    },
+    // The synthetic loot items' pages once the channel's game data was read, as in the Rust mock.
+    lab_item: ({ req }) => (dataRead.has(id(req.target)) && ['LIVE', 'PTU'].includes(req.target.channel) ? clone(SAMPLES.lab_items[req.record.toLowerCase()] ?? null) : null),
     open_lab: () => {
       addLog('info', null, null, 'Opened StarOrg Lab');
       return null;
@@ -2405,6 +2449,11 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
   );
   if (params.get('dev')) {
     settings.advanced = { developer_mode: true };
+    settings.appearance = { ...settings.appearance, show_internal_names: true };
+    // A 1.x user with Developer mode on: both exports on (the app's migration).
+    // (`?plugins=none` has no row to set.)
+    const hasDevtools = pluginsMock.handlers.plugins_list().plugins.some((p) => p.id === 'tools.starorg.devtools');
+    if (hasDevtools) for (const key of ['model_exports', 'sound_exports']) pluginsMock.handlers.plugin_set_option({ req: { id: 'tools.starorg.devtools', key, on: true } });
     dev.addFolder();
     if (params.get('dev') === 'open' && installs[0]) void dev.handlers.dev_types({ req: { install: installs[0].id, channel: 'LIVE' } });
   }

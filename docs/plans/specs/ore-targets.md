@@ -1,7 +1,7 @@
 ---
 title: "Ore targets: from the Blueprints plan to Mining"
 tags: [docs, plans, specs]
-status: active
+status: done
 updated: 2026-12-25
 ---
 

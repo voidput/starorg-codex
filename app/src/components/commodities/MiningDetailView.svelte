@@ -60,7 +60,8 @@
   const picks = $derived(bestPicks(m.places));
   const key = placeKey;
   /** Raw ids show only with Developer mode on. */
-  const devOn = $derived(!!app.settings?.advanced.developer_mode);
+  // Settings > Look > "Show internal names" (ids, class names, paths, raw codes).
+  const internal = $derived(app.internalNames);
   // The place column keeps a readable minimum; below that the table scrolls inside its card.
   const PLACE_GRID = 'grid grid-cols-[1rem_1.5rem_minmax(7rem,1.4fr)_3.5rem_3rem_3.5rem_3rem_4.5rem_5.5rem_4rem_minmax(0,1.3fr)_4rem_5rem_minmax(0,1.3fr)_4.5rem] gap-x-2';
   const SPOT_GRID = 'grid grid-cols-[minmax(0,1.3fr)_minmax(0,1.2fr)_4.5rem_4.5rem] gap-x-2';
@@ -105,7 +106,7 @@
       {/if}
     </div>
     <p class="text-muted-foreground text-[12px]">
-      {m.kinds.map(kindLabel).join(', ') || 'No place in the mining data'}{m.tier ? ` · ${m.tier}` : ''}{#if devOn}{' · '}<span class="mono select-all">{m.ores.join(', ') || m.id}</span>{/if}
+      {m.kinds.map(kindLabel).join(', ') || 'No place in the mining data'}{m.tier ? ` · ${m.tier}` : ''}{#if internal}{' · '}<span class="mono select-all">{m.ores.join(', ') || m.id}</span>{/if}
     </p>
     {#if m.commodity}
       <p class="m-0 text-[12.5px]">Prices, cargo and volatility: {@render ref(m.commodity.id, `${m.commodity.name} on Commodities`)}</p>

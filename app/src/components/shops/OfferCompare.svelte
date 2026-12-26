@@ -10,6 +10,7 @@
   import Check from '@lucide/svelte/icons/check';
   import ExternalLink from '@lucide/svelte/icons/external-link';
   import { Button } from '@/components/ui/button';
+  import LabItemButton from '@/components/common/LabItemButton.svelte';
   import { CATEGORY_LABEL, compareItem, type OfferRow } from '@/lib/shops';
   import { int } from '@/lib/format';
   import { cn } from '@/lib/utils';
@@ -106,6 +107,7 @@
   <Button size="sm" variant="ghost" class="h-7" onclick={copy}>
     {#if copied}<Check aria-hidden="true" /> Copied{:else}<Copy aria-hidden="true" /> Copy name{/if}
   </Button>
+  {#if row.record}<LabItemButton record={row.record.class_name} variant="ghost" class="h-7" />{/if}
   {#if devOn && row.record}
     {@const rec = row.record}
     <Button size="sm" variant="ghost" class="h-7" title="Open {rec.class_name} in the Explorer" onclick={() => onrecord(rec.guid)}><ExternalLink aria-hidden="true" /> Open record in Explorer</Button>

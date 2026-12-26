@@ -32,7 +32,9 @@ The game-context tracker the Live screen shows sits beside it in
 - A replay never fires an alert: alerts are of the live game only.
 - Delivery is the webview's: a toast, and with "In app + sound" a tone made in code and, with
   speech on, a callout in one of the computer's own voices. The host strips the tone and the
-  speech text the user did not choose. No sound file and no process is started.
+  speech text the user did not choose. No process is started. With "In app" the alert still
+  carries its sound plan, marked as not for the PC (`pc_sound` false): a paired device with its
+  own sound on plays it ([spec](plans/specs/alert-sounds.md#paired-devices-built)).
 
 ## How a rule fires
 

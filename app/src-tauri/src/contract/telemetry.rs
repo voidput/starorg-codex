@@ -1387,7 +1387,8 @@ pub trait TelemetryBackend {
     /// dropped on read. Its `wallet` holds the session's wallet changes and payouts from live
     /// frames (step M7), never the balance. Laid over on each call, nothing kept (step M6): the tracked contract
     /// of the latest live frame, then details and blueprint rewards from the streamed
-    /// channel's game data and owned blueprints ([`Self::telemetry_mission_join`]).
+    /// channel's game data and owned blueprints ([`Self::telemetry_mission_join`]), then the
+    /// star map place each contract's words name.
     fn telemetry_missions(&self) -> CmdResult<Option<MissionsView>> {
         use starorg_telemetry::gamelog::missions::tracked;
         let host = self.telemetry_host();
@@ -1400,6 +1401,9 @@ pub trait TelemetryBackend {
             && let Some(j) = self.telemetry_mission_join()
         {
             j.index.annotate(&mut v, j.owned.as_ref());
+        }
+        if let Some(p) = host.mission_places() {
+            p.annotate(&mut v);
         }
         Ok(Some(v))
     }
@@ -1491,6 +1495,12 @@ pub trait TelemetryBackend {
             .telemetry_host()
             .control_states(|class| self.telemetry_ship_caps(class)))
     }
+    /// One of the user's own alert sounds for a paired device (LAN view,
+    /// `crate::lan::sounds`): its format and bytes, only while Notifications is not Off and one
+    /// of this PC's sound choices names `id`. Not a command; never a path or a name.
+    fn telemetry_device_sound(&self, _id: &str) -> Option<(TelemetrySoundFormat, Vec<u8>)> {
+        None
+    }
     /// The cockpit layouts document as saved (the stream overlay's panel sources, their panels
     /// and looks; crate::overlay::panels). `None`: this backend keeps none.
     fn telemetry_cockpit_doc(&self) -> Option<crate::contract::cockpit::CockpitDoc> {
@@ -1528,6 +1538,11 @@ pub trait TelemetryBackend {
     /// bridge's `/api/ships`); empty while none is loaded.
     fn telemetry_ship_classes(&self) -> Vec<String> {
         Vec::new()
+    }
+    /// The player's refinery orders (the telemetry bridge's `/api/refinery`); `None` when they
+    /// cannot be read.
+    fn telemetry_refinery_orders(&self) -> Option<Vec<super::refinery::RefineryOrder>> {
+        None
     }
     /// The stream host of this backend.
     fn telemetry_host(&self) -> &crate::telemetry::TelemetryHost;

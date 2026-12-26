@@ -203,6 +203,7 @@ fn alert(rule: &str, text: &str) -> Alert {
         at_ms: 1_700_000_000_123,
         test: false,
         plan: None,
+        pc_sound: false,
         stream_plan: None,
         sound_only: false,
     }
@@ -284,6 +285,31 @@ fn every_served_route_never_carries_the_balance_the_name_or_a_handle() {
     // The hub's frame is untouched.
     let raw = hub.snapshot(|_| None).frame.unwrap();
     assert_eq!(raw["actor"]["state"]["player_name"], json!(FAKE_NAME));
+}
+
+/// The player's refinery orders as saved now: station, time and status, never the note or ores.
+#[test]
+fn refinery_serves_the_saved_orders_without_their_note() {
+    use crate::contract::refinery::RefineryBackend as _;
+    use crate::contract::refinery::tests::{list, order};
+    let s = Served::new();
+    let v = get(s.port, "/api/refinery").json();
+    assert_eq!(v["available"], json!(true));
+    assert_eq!(v["orders"], json!([]));
+    s.b.refinery_orders_save(list(vec![
+        order("r1", "Test Station", now_ms() + 3_600_000, false),
+        order("r2", "Other Station", 1, true),
+    ]))
+    .unwrap();
+    let a = get(s.port, "/api/refinery");
+    assert_eq!(a.status, 200);
+    assert!(!a.body.contains("private note") && !a.body.contains("Mockite"));
+    let v = a.json();
+    assert_eq!(v["orders"][0]["station"], json!("Other Station"));
+    assert_eq!(v["orders"][0]["status"], json!("ready"));
+    assert_eq!(v["orders"][1]["status"], json!("running"));
+    let left = v["orders"][1]["left_s"].as_i64().unwrap();
+    assert!((3_500..=3_600).contains(&left), "{left}");
 }
 
 #[test]

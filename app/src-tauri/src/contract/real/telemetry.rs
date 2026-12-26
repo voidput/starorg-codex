@@ -96,10 +96,34 @@ impl RealBackend {
         starorg_telemetry::guns::GunNames::from_game_weapons(&doc).map(Arc::new)
     }
 
-    /// Hand the stream what `target`'s cached game data adds to its frames.
+    /// The places of `target`'s star map, for its open contracts: its cached `game-starmap`, on
+    /// the same terms, with the strings and contracts loaded or cached for it.
+    fn mission_places_of(
+        &self,
+        target: &ChannelRef,
+    ) -> Option<Arc<starorg_telemetry::gamelog::missions::places::PlaceIndex>> {
+        // Only the missions view reads them; without it the game data stays unloaded.
+        if !self.telemetry_settings().missions_active() {
+            return None;
+        }
+        let (tools, ch) = self.shop_tools(Some(target));
+        let doc = tools.cached_starmap(ch.as_deref()?)?;
+        let (f, ch) = self.telemetry_target(target).ok()?;
+        let d = self.loaded(&f, &ch, false).ok()?;
+        starorg_telemetry::gamelog::missions::places::PlaceIndex::build(
+            &doc,
+            &d.stock,
+            &d.game_data.contracts,
+        )
+        .map(Arc::new)
+    }
+
+    /// Hand the stream what `target`'s cached game data adds to its frames and contracts.
     fn set_frame_data(&self, target: &ChannelRef) {
         self.telemetry.set_qt_floors(self.qt_floors_of(target));
         self.telemetry.set_gun_names(self.gun_names_of(target));
+        self.telemetry
+            .set_mission_places(self.mission_places_of(target));
     }
 
     /// Game data (`read`) for a replay of `name`: of the channel the screen streamed last (the
@@ -125,7 +149,7 @@ impl RealBackend {
         })
     }
 
-    /// The streamed channel's quantum floors and gun names again (after "Read game data").
+    /// The streamed channel's quantum floors, gun names and places again (after "Read game data").
     pub(super) fn telemetry_game_data_refresh(&self) {
         if let Some(t) = self.telemetry.target() {
             self.set_frame_data(&t);
@@ -362,8 +386,21 @@ impl RealBackend {
 }
 
 impl TelemetryBackend for RealBackend {
+    fn telemetry_refinery_orders(&self) -> Option<Vec<crate::contract::refinery::RefineryOrder>> {
+        crate::contract::refinery::RefineryBackend::refinery_for_bridge(self)
+    }
     fn telemetry_plugins_changed(&self) {
         self.plugins.host().refresh();
+    }
+    fn telemetry_device_sound(
+        &self,
+        id: &str,
+    ) -> Option<(crate::contract::telemetry::TelemetrySoundFormat, Vec<u8>)> {
+        if !crate::lan::sounds::chosen(&self.telemetry_alert_settings(), id) {
+            return None;
+        }
+        let (f, bytes) = self.sound_library().read(id).ok()?;
+        Some((f.format, bytes))
     }
     fn telemetry_cockpit_doc(&self) -> Option<crate::contract::cockpit::CockpitDoc> {
         crate::contract::cockpit::CockpitBackend::cockpit_layouts_get(self)
@@ -665,6 +702,11 @@ impl TelemetryBackend for RealBackend {
                 None,
                 &format!("Telemetry bridge: stream not started: {}", e.message),
             );
+        }
+        // Missions turned on while a stream runs: its contracts get their places too.
+        if self.telemetry_settings().missions_active() && self.telemetry.mission_places().is_none()
+        {
+            self.telemetry_game_data_refresh();
         }
         Ok(TelemetryConfigureResult {
             status: self.telemetry_view(),
@@ -1025,6 +1067,9 @@ impl TelemetryBackend for RealBackend {
             .set_qt_floors(self.for_replay(target.as_ref(), &req.name, |t| self.qt_floors_of(t)));
         self.telemetry
             .set_gun_names(self.for_replay(target.as_ref(), &req.name, |t| self.gun_names_of(t)));
+        self.telemetry.set_mission_places(
+            self.for_replay(target.as_ref(), &req.name, |t| self.mission_places_of(t)),
+        );
         self.telemetry
             .start_replay(&req.name, sink)
             .map_err(|m| err(ErrorCode::Invalid, m))?;

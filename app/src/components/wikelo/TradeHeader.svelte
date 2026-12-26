@@ -15,7 +15,7 @@
   import type { WikeloTrade } from '@/lib/contract/types';
   import { durationText, limitText, qty, repeatsName, type TradePlan } from '@/lib/wikelo';
 
-  let { trade, plan, name, devOn }: { trade: WikeloTrade; plan: TradePlan; name: string; devOn: boolean } = $props();
+  let { trade, plan, name, internal }: { trade: WikeloTrade; plan: TradePlan; name: string; internal: boolean } = $props();
 
   const KIND_ICON = { ship: Rocket, weapon: Crosshair, armour: Shirt, item: Package, favour: Handshake } as const;
   const RewardIcon = $derived(KIND_ICON[trade.summary.kind as keyof typeof KIND_ICON] ?? Package);
@@ -41,7 +41,7 @@
     trade.blueprints.flatMap((b) => {
       const chance = b.chance !== null && b.chance < 1 ? ` (${Math.round(b.chance * 100)}% chance)` : '';
       if (b.blueprints.length) return b.blueprints.map((n) => `${n}${chance}`);
-      return [devOn ? `${b.pool}${chance}` : `A blueprint${chance}`];
+      return [internal ? `${b.pool}${chance}` : `A blueprint${chance}`];
     }),
   );
 </script>

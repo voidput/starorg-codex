@@ -24,6 +24,8 @@
 //!   on the cockpit screen the PC set for it;
 //! - screen designs ([`screens`]): `POST /api/c/cockpit_screens` and
 //!   `/api/c/cockpit_signals`, answered only while the PC's switch for that device is on;
+//! - `POST /api/c/alert_sound` ([`sounds`]): one of the user's own alert sound files by its
+//!   opaque id, only one that a sound choice on the PC names now;
 //! - game actions ([`actions`], stage 5): `POST /api/c/telemetry_actions` and
 //!   `/api/c/telemetry_trigger`, answered only while the device's own "Allow actions" (off
 //!   when paired, turned on only on the PC), the app's "Allow game actions" and a running game
@@ -51,6 +53,7 @@ pub mod pairing;
 pub mod project;
 pub mod qr;
 pub mod screens;
+pub mod sounds;
 
 #[cfg(test)]
 mod harness;
@@ -623,7 +626,13 @@ impl Core {
             return;
         }
         let auto = self.maker_auto.load(Ordering::SeqCst);
-        let (frame, other) = split_frame(project::remote_event(e, auto));
+        let mut v = project::remote_event(e, auto);
+        // When it was sent (this PC's clock, as `/api/me` gives it): a page that gets it late
+        // (asleep, a dropped Wi-Fi) or twice plays no old alert (lib/remote/sound.ts).
+        if !e.alerts.is_empty() {
+            v["sent_ms"] = now_ms().into();
+        }
+        let (frame, other) = split_frame(v);
         let named = |v: Value| SseEvent::named("telemetry", &v.to_string());
         let mut o = lock(&self.outbox);
         if let Some(v) = other {
@@ -661,6 +670,7 @@ fn split_frame(mut v: Value) -> (Option<Value>, Option<Value>) {
         "gamelog": v["gamelog"].take(),
         "context": v["context"].clone(),
         "maker": v["maker"].clone(),
+        "sent_ms": v["sent_ms"].take(),
     });
     (Some(v), Some(rest))
 }
@@ -896,7 +906,7 @@ pub fn serve(
             v["lan_note"] = b.telemetry_host().lan().stream_note().into();
             v
         }
-        "telemetry_missions" => project::scrub(to(serde_json::to_value(
+        "telemetry_missions" => project::missions(to(serde_json::to_value(
             b.telemetry_missions().map_err(fail)?,
         ))?),
         "telemetry_mission_cooldowns" => project::scrub(to(serde_json::to_value(
@@ -975,6 +985,10 @@ fn routes(core: &Arc<Core>) -> Router {
     let c = core.clone();
     r = r.post_json(screens::SIGNALS_ROUTE, BODY_MAX, move |req| {
         screens::values(&c, req)
+    });
+    let c = core.clone();
+    r = r.post_json(sounds::SOUND_ROUTE, PAIR_BODY_MAX, move |req| {
+        sounds::sound(&c, req)
     });
     for name in project::REMOTE_SERVED {
         let c = core.clone();

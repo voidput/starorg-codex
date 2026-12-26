@@ -38,7 +38,8 @@
   let { c, uexOn, fetching, onpick, onfetch, onnetwork, onmining }: Props = $props();
 
   /** Raw ids and class names show only with Developer mode on. */
-  const devOn = $derived(!!app.settings?.advanced.developer_mode);
+  // Settings > Look > "Show internal names" (ids, class names, paths, raw codes).
+  const internal = $derived(app.internalNames);
   const tiles = $derived(factTiles(c));
   const plan = $derived(detailPlan(c));
   const age = $derived(priceAge(c.market.fetched));
@@ -113,7 +114,7 @@
         {#if isRaw}<Badge variant="muted" class="h-4.5 px-1.5 text-[10.5px]" title="Raw: refine it to get {c.refined?.name}">Raw</Badge>{/if}
         {#if c.volatility}<Badge variant="warning" class="h-4.5 px-1.5 text-[10.5px]">Volatile</Badge>{/if}
         {#if tier}<Badge variant="info" class="h-4.5 px-1.5 text-[10.5px]">{tier}</Badge>{/if}
-        {#if devOn}<span class="mono text-[11px] select-all">{c.id}</span>{/if}
+        {#if internal}<span class="mono text-[11px] select-all">{c.id}</span>{/if}
       </div>
       {#if c.description}<p class="m-0 text-[12.5px] leading-relaxed">{c.description}</p>{/if}
     </div>
@@ -248,21 +249,21 @@
         {#each c.mined as m (m.ore)}
           {@const bars = beltBars(m.belts)}
           <div class="grid min-w-0 gap-1.5">
-            {#if c.mined.length > 1 || devOn}
+            {#if c.mined.length > 1 || internal}
               <p class="m-0 text-[12.5px] font-medium">
-                {#if c.mined.length > 1}{m.name}{/if}{#if devOn}{c.mined.length > 1 ? ' ' : ''}<span class="text-muted-foreground mono text-[11px] font-normal">{m.ore}</span>{/if}
+                {#if c.mined.length > 1}{m.name}{/if}{#if internal}{c.mined.length > 1 ? ' ' : ''}<span class="text-muted-foreground mono text-[11px] font-normal">{m.ore}</span>{/if}
               </p>
             {/if}
             {#if m.belts.length}
               <div class="overflow-x-auto">
                 <table class="w-full min-w-[26rem] table-fixed border-collapse text-[12.5px]" aria-label="Bodies and belts that spawn {m.name}">
-                  <colgroup><col /><col class="w-18" /><col class="w-24" />{#if devOn}<col class="w-56" />{/if}<col class="w-[22%]" /></colgroup>
+                  <colgroup><col /><col class="w-18" /><col class="w-24" />{#if internal}<col class="w-56" />{/if}<col class="w-[22%]" /></colgroup>
                   <thead>
                     <tr>
                       <th scope="col" class={TH}>Body or belt</th>
                       <th scope="col" class={TH}>Mining</th>
                       <th scope="col" class={TH}>Tier</th>
-                      {#if devOn}<th scope="col" class={TH}>Rock</th>{/if}
+                      {#if internal}<th scope="col" class={TH}>Rock</th>{/if}
                       <th scope="col" class={TH} title="Spawn weight against the heaviest place of the same mining kind">How common</th>
                     </tr>
                   </thead>
@@ -272,7 +273,7 @@
                         <td class="truncate py-1 pr-2" title={b.location}>{beltPlace(b)}</td>
                         <td class="text-muted-foreground py-1">{kindLabel(b.kind)}</td>
                         <td class="truncate py-1 pr-2">{tierText(b.tier) ?? '–'}</td>
-                        {#if devOn}<td class="mono text-muted-foreground truncate py-1 pr-2 text-[11px]" title={b.rock}>{b.rock}</td>{/if}
+                        {#if internal}<td class="mono text-muted-foreground truncate py-1 pr-2 text-[11px]" title={b.rock}>{b.rock}</td>{/if}
                         <td class="py-1" title={b.spawn_share === null ? 'No weight' : `Weight ${b.spawn_share}`}>
                           <span class="bg-muted block h-1.5 overflow-hidden rounded-full" aria-hidden="true">
                             <span class="bg-primary/70 block h-full rounded-full" style:width="{Math.round((bars[i] ?? 0) * 100)}%"></span>
@@ -341,8 +342,8 @@
             </p>
             {#each c.damage as d (d.configs.join())}
               {@const boom = explosionText(d)}
-              <p class="text-muted-foreground m-0 mt-0.5 text-[12px]" title={devOn ? d.configs.join(', ') : undefined}>
-                {#if d.minimum_speed !== null}Impacts above {numText(d.minimum_speed, 1)} m/s damage it{d.grace_period !== null ? ` (after ${numText(d.grace_period, 1)} s)` : ''}.{/if}{#if boom}{' '}Explodes: {boom}.{/if}{#if devOn}{' '}<span class="mono text-[11px]">{d.configs.join(', ')}</span>{/if}
+              <p class="text-muted-foreground m-0 mt-0.5 text-[12px]" title={internal ? d.configs.join(', ') : undefined}>
+                {#if d.minimum_speed !== null}Impacts above {numText(d.minimum_speed, 1)} m/s damage it{d.grace_period !== null ? ` (after ${numText(d.grace_period, 1)} s)` : ''}.{/if}{#if boom}{' '}Explodes: {boom}.{/if}{#if internal}{' '}<span class="mono text-[11px]">{d.configs.join(', ')}</span>{/if}
               </p>
             {/each}
           </section>
@@ -354,7 +355,7 @@
               {#each c.cargo as i (i.class_name)}
                 <li class="flex flex-wrap items-baseline gap-x-2">
                   <span>{i.name}</span>
-                  {#if devOn}<span class="mono text-muted-foreground text-[11px]">{i.class_name}</span>{/if}
+                  {#if internal}<span class="mono text-muted-foreground text-[11px]">{i.class_name}</span>{/if}
                   <span class="text-muted-foreground ml-auto tabular-nums">{#if i.kind}{i.kind}{' · '}{/if}{scuText(i.capacity_scu)}</span>
                 </li>
               {/each}

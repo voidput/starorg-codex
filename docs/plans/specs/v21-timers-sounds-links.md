@@ -7,7 +7,7 @@ updated: 2026-12-25
 
 # 2.1 / 2.2: hangar timers, sounds, StarOrg Tools and Lab links
 
-Owner picks, 2026-12-25. Nothing here is built. #158 (designs over MCP), #160 (overlay designer)
+Owner picks, 2026-12-25. Built: 6 (all but ship weapons), 7 and 8. #158 (designs over MCP), #160 (overlay designer)
 and the Dumper's Repo upload are 2.1 too and keep their own plans. The timers and their sounds
 moved to 2.2 or later (owner, 2026-12-25): 2.1 keeps the rest of its scope.
 
@@ -65,8 +65,7 @@ confirmed. Record the 34 in the same style, then the "Adding a voice pack" check
 
 ## 4. Sounds on a paired device
 
-As written in `alert-sounds.md`, "Remote stage": authenticated file route by id, choices per
-device, tap to enable (browsers block sound before a tap).
+Built: see `alert-sounds.md`, "Paired devices". Left: hear it on a real phone and tablet.
 
 ## 5. Community packs in the app
 
@@ -84,12 +83,33 @@ link builder out of `starorg-mcp` (`labs_map`) so the app and the MCP server sha
 | From | Lab page |
 |---|---|
 | ore, place | map |
-| ship | time to kill, repair |
-| ship weapon, missile | time to kill, missiles |
-| armour, FPS weapon | FPS kit |
+| ship | time to kill, missiles, fire targets |
+| guided missile, torpedo | missiles, with it picked |
+| armour, FPS weapon | FPS kit, with it worn or carried |
+| ship weapon | none, see below |
 
 LIVE and PTU only. First step: write down each page's query parameters and id format, and add a
 test in `starorg-lab` that pins them. No link where the page cannot open on that record.
+
+**Address forms** (read from the `starorg-lab` source, 2026-12-25; a test there is still to do):
+
+- Missile: `ordnance.html?channel=live&attacker=&missile=<id>`. The id is the class name in lower
+  case. The empty `attacker` matters: the page's default ship would swap a missile it cannot carry.
+  The Lab lists guided `misl_` records only, so rockets and bombs get no link.
+- Armour and FPS weapon: `kit.html?channel=live&k=<kit>`, the kit as JSON in base64url:
+  `{"v":1,"ch":"live","armor":{"core":"<id>"}}` or `{"v":1,"ch":"live","guns":{"primary":{"id":"<id>"}}}`.
+  Slots: undersuit, helmet, core, arms, legs, backpack; primary, sidearm (size 1 and not a `Gun`).
+  A sidearm adds `s=` with `{"test":"sidearm"}` so the page tests that one.
+- Ship weapon: **no page takes one in its address.** Time to kill reads a gun only from its whole
+  shared state (`s=`), by display name, and that would replace the visitor's saved builds. It
+  needs a parameter in the Lab first.
+
+`lab_item` decides from the build's cached game data, by the Lab's own list rules, whether an item
+has a page (`starorg_core::lab::item`). The button is on the blueprint detail, a shop item's
+comparison, a loot item and the Explorer record.
+
+**Chosen:** a kit link replaces the kit open in the Lab (its saved kits stay); the button's hint
+says so.
 
 ## 7. Refinery on the bridge
 
@@ -98,8 +118,14 @@ due time and READY. Send the route and JSON shape to the Edge mining tile.
 
 ## 8 to 10 (2.2)
 
-- **Search:** results in the existing palette, grouped, from datasets already loaded; it never
-  starts an extraction.
+- **Search (built 2026-12-25):** results in the existing palette, grouped, from datasets already
+  loaded; it never starts an extraction. `palette_search` answers ships, missions, blueprints and,
+  with the Developer tools on, item records from the cached game data (`starorg_core::palette`, one
+  index per build), and items from the Shops and Loot screens' own indexes; settings are searched
+  in the window. 150 ms after a key, two characters or more, 5 rows per group with the total.
+  **Chosen:** a mission that awards blueprints opens in the Plan view, any other one opens its
+  title in Strings, because no screen lists every mission; items are two groups (shops, loot), so
+  each row opens one place; what is not read is a row with the way to read it.
 - **What changed:** the existing Diff, filtered to own ships and blueprints, after a game update.
 - **StarOrg Tools:** read-only first. The app's token reaches the account, blueprints and hangar
   only. SC-ORG-BOT needs new routes on that list and a new consent text; people already signed in

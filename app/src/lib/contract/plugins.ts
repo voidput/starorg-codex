@@ -76,6 +76,8 @@ export interface PluginInfo {
   setup: string | null;
   /** Providers: the last sentence of the pause confirm. */
   note: string | null;
+  /** Its options (extra switches under the main one), in key order. */
+  options: PluginOption[];
 }
 
 export interface PluginList {
@@ -109,6 +111,14 @@ export interface PluginAuditEntry {
   count: number;
 }
 
+/** One of a plugin's options: an extra switch on its Settings page, kept by the app. */
+export interface PluginOption {
+  key: string;
+  label: string;
+  help: string | null;
+  on: boolean;
+}
+
 export interface PluginAudit {
   entries: PluginAuditEntry[];
 }
@@ -118,6 +128,7 @@ export interface PluginCommandMap {
   plugin_set_enabled: [{ req: PluginSetRequest }, PluginSetResult];
   plugin_retry: [{ req: { id: string } }, PluginList];
   plugins_audit: [Record<string, never>, PluginAudit];
+  plugin_set_option: [{ req: { id: string; key: string; on: boolean } }, PluginList];
 }
 
 /** Same order as `PLUGIN_COMMAND_NAMES` in contract/plugins.rs (a Rust test compares them). */
@@ -126,6 +137,7 @@ export const PLUGIN_COMMANDS = [
   'plugin_set_enabled',
   'plugin_retry',
   'plugins_audit',
+  'plugin_set_option',
 ] as const satisfies readonly (keyof PluginCommandMap)[];
 
 const none = {} as Record<string, never>;
@@ -135,4 +147,5 @@ export const pluginsApi = {
   setEnabled: (id: string, enabled: boolean, confirm = false) => call('plugin_set_enabled', { req: { id, enabled, confirm } }),
   retry: (id: string) => call('plugin_retry', { req: { id } }),
   audit: () => call('plugins_audit', none),
+  setOption: (id: string, key: string, on: boolean) => call('plugin_set_option', { req: { id, key, on } }),
 };

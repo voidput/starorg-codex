@@ -205,10 +205,10 @@ line, through the same playback code as the app (`soundPlan.ts` `playbackSteps`,
 
 - The sound rides on an alert card the overlay already shows (`overlay_alert` first), so the
   overlay's severity filter, categories and privacy switches decide what is heard as well as
-  seen. Only with Notifications on In app + sound does an alert carry a sound plan.
+  seen. Only with Notifications on In app + sound does an alert carry a sound plan for the stream.
 - `project::overlay_sound` serves `{tone, voice: {pack, rule} | null, fallback_tone, spoken}`:
   ids of the app's own tones and a voice line only when the bundle has it. Never the spoken
-  words, an own file's name or the volume. An own file plays its fallback tone, as on LAN view.
+  words, an own file's name or the volume. An own file plays its fallback tone.
 - The page turns speech synthesis off (`allowSpeech(false)`): a spoken alert plays its voice
   line, else the stand-in tone (the rule `speak` already uses when no voice is there). OBS's
   browser usually has no voice, and the words could name a place.
@@ -259,6 +259,33 @@ and the passphrase. There is no route that changes anything and none that presse
 - **Sample data** shows made-up values on every overlay and panel source (never mixed with real ones) and turns
   itself off after 5 minutes.
 
+## Links from another program
+
+A program on this PC can press the card's two test buttons by opening one of three links (the
+[OBS plugin](https://github.com/voidput/starorg-codex-obs) does, from its own dialog):
+
+| Link | Does |
+| --- | --- |
+| `starorg-codex://overlay/sample` | Sample data on (off again by itself after 5 minutes) |
+| `starorg-codex://overlay/sample-off` | Sample data off |
+| `starorg-codex://overlay/test-alert` | One Test alert on every overlay that shows alerts |
+
+- A link acts only while the overlay is on and listening. It never turns on the overlay, Live
+  telemetry or anything else, changes no setting, and does not bring the window forward.
+- There are no other links and no options: a query, a fragment or any other path is ignored.
+- `sample` while Sample data is on changes nothing: the 5 minutes are not started again.
+- `test-alert` needs an OBS page that is connected, as the button does.
+- Each link writes one Activity line. An ignored link is noted with its length and the reason,
+  never the link.
+- Opened while the app is not running, a link starts the app and is then ignored, unless the
+  overlay is already listening by the time the link is read.
+- The overlay server itself stays read only: these links do not go through it.
+
+Any program, and a web page once you confirm the browser's question, can open such a link. The
+most it can do is show made-up values on your overlays for 5 minutes, or one sample alert card.
+
+Source: `app/src-tauri/src/deeplink.rs` (`parse_overlay_link`, `receive_overlay`).
+
 ## Not verified
 
 - **Add to OBS has not been run against a real OBS.** It is tested against a fake
@@ -268,6 +295,11 @@ and the passphrase. There is no route that changes anything and none that presse
 - **Alert sounds in OBS's browser are unheard so far:** autoplay without a click in OBS's CEF,
   `reroute_audio` mixing, and the Audio Mixer entry.
 
+- The three links on Windows (a `start`, the plugin's buttons in OBS on Windows). On Linux
+  they were opened through the system on 2026-12-23 (`xdg-open`, and the OBS plugin's three
+  buttons in OBS 33) against a debug build with the overlay on: sample data on, a repeat (no
+  change), a test alert, sample data off, and a link with a query (ignored). With the app
+  closed, the link starts the app and is then ignored (the overlay is not listening yet).
 - No run in a real OBS yet: CEF's behaviour (transparency with OBS's default custom CSS, what
   a failed first load draws, reconnects after an app restart, the connection limit, CPU at
   4 Hz) is untested. The renders use Chromium with a stand-in stream.

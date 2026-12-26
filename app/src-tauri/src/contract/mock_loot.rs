@@ -57,6 +57,21 @@ fn title(s: &str) -> String {
         .unwrap_or_default()
 }
 
+/// The Lab page of a synthetic loot item: armour pieces and personal weapons have one.
+pub fn mock_lab_item(record: &str) -> Option<LabTarget> {
+    use starorg_core::lab::{ArmorSlot, GunSlot, Item};
+    let i = mock_loot_items()
+        .into_iter()
+        .find(|i| i.class_name.eq_ignore_ascii_case(record))?;
+    let ty = i.ty.as_deref()?;
+    let item = if ty == "WeaponPersonal" {
+        Item::Gun(GunSlot::Primary)
+    } else {
+        Item::Armor(ArmorSlot::of_type(ty)?)
+    };
+    Some(LabTarget::of_item(item, i.class_name))
+}
+
 /// Every item the mock's loot can hold: catalogue loot types, 36 armour pieces (one with a
 /// placeholder name, shown by its readable class name) and six rations.
 pub fn mock_loot_items() -> Vec<ItemTags> {

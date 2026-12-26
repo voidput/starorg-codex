@@ -22,6 +22,7 @@ mod dev;
 mod devices;
 mod diag;
 pub mod dialogs;
+mod dumpers;
 mod first_seen;
 pub mod jobfeed;
 mod joysticks;
@@ -31,8 +32,10 @@ mod memory;
 mod nav;
 mod overlay;
 mod packs;
+mod palette;
 mod patch_repos;
 mod plugins;
+mod refinery;
 mod relay;
 mod starorg;
 mod storage;
@@ -43,6 +46,7 @@ mod uex;
 pub use assets::{AssetSpawner, AssetWorkerSpawner};
 pub use dev::{DevSpawner, WorkerSpawner};
 pub use dialogs::{DialogSlot, Dialogs, FileFilter, TauriDialogs};
+pub use dumpers::DumpersDeps;
 pub use starorg::{Browser, StarOrgDeps};
 pub use uex::UexDeps;
 
@@ -298,6 +302,9 @@ struct AppFile {
     /// Where the UEX token is (no token; see `uex`).
     #[serde(default)]
     uex_token: Option<TokenStoreKind>,
+    /// The Dumper's Repo upload card (no key; see `dumpers`).
+    #[serde(default)]
+    dumpers: dumpers::DumpersCard,
     /// Live telemetry's "Remember passphrase on this PC" (off by default; stored as no key).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     telemetry_remember_passphrase: bool,
@@ -310,6 +317,73 @@ struct AppFile {
 }
 
 const APP_JSON: &str = "app.json";
+
+/// `app.json` as saved by any version. Appearance's `show_internal_names` came in 2.1: a file
+/// without it takes Developer mode's value, which showed the same ids before. A file that does
+/// not parse reads as the defaults, as before.
+fn app_file_from_json(mut v: serde_json::Value) -> AppFile {
+    let dev = v
+        .pointer("/dev/developer_mode")
+        .and_then(serde_json::Value::as_bool)
+        .unwrap_or(false);
+    if let Some(ap) = v
+        .get_mut("appearance")
+        .and_then(serde_json::Value::as_object_mut)
+    {
+        ap.entry("show_internal_names")
+            .or_insert(serde_json::Value::Bool(dev));
+    }
+    serde_json::from_value(v).unwrap_or_default()
+}
+
+#[cfg(test)]
+mod app_file_tests {
+    use super::*;
+
+    fn names(text: &str) -> Option<bool> {
+        let a = app_file_from_json(serde_json::from_str(text).unwrap());
+        a.appearance.map(|ap| ap.show_internal_names)
+    }
+
+    const AP: &str = r#""theme":"dark","accent":"cyan","palette":"void","reduce_effects":false"#;
+
+    /// A settings file without the field takes Developer mode's value; one with it keeps its own.
+    #[test]
+    fn show_internal_names_missing_takes_developer_modes_value() {
+        assert_eq!(
+            names(&format!(
+                r#"{{"appearance":{{{AP}}},"dev":{{"developer_mode":true}}}}"#
+            )),
+            Some(true)
+        );
+        assert_eq!(
+            names(&format!(
+                r#"{{"appearance":{{{AP}}},"dev":{{"developer_mode":false}}}}"#
+            )),
+            Some(false)
+        );
+        assert_eq!(names(&format!(r#"{{"appearance":{{{AP}}}}}"#)), Some(false));
+        assert_eq!(
+            names(&format!(
+                r#"{{"appearance":{{{AP},"show_internal_names":false}},"dev":{{"developer_mode":true}}}}"#
+            )),
+            Some(false),
+            "a saved value wins"
+        );
+        assert_eq!(
+            names(&format!(
+                r#"{{"appearance":{{{AP},"show_internal_names":true}}}}"#
+            )),
+            Some(true)
+        );
+        // No appearance at all: the defaults are built from Developer mode in `settings()`.
+        let a = app_file_from_json(serde_json::json!({"dev": {"developer_mode": true}}));
+        assert!(a.appearance.is_none() && a.dev.developer_mode);
+        // Junk reads as the defaults, as before.
+        let a = app_file_from_json(serde_json::json!({"appearance": 3}));
+        assert!(a.appearance.is_none() && !a.dev.developer_mode);
+    }
+}
 /// Our record of the last apply's numbers (M1's `applied.json` keeps no counts).
 const LAST_APPLY_JSON: &str = "app-last-apply.json";
 const LOG_KEEP: usize = 500;
@@ -519,10 +593,14 @@ pub struct RealBackend {
     mem: Mutex<Mem>,
     /// Held while this app reads a channel's game data (see `loaded`) or applies.
     reads: Mutex<()>,
+    /// Ctrl+K's index of one build, by [`palette`]'s key; held while it is built.
+    palette: Mutex<Option<(String, Arc<starorg_core::palette::PaletteIndex>)>>,
     /// Held while an install is saved to config.toml (`register`).
     registering: Mutex<()>,
-    /// [`Self::config_lock`].
-    config_writes: Mutex<()>,
+    /// [`Self::config_lock`]; shared with the plugin options store (`[plugins]`).
+    config_writes: Arc<Mutex<()>>,
+    /// Plugin options (`[plugins]` in config.toml); the plugin host reads the same store.
+    plugin_options: Arc<crate::plugins::options::ConfigOptions>,
     /// Held across a blueprint log scan in this process (and `list_characters` noting the
     /// channel it scanned): a second caller waits for the running scan instead of losing the
     /// store lock and reading the store mid-scan.
@@ -536,6 +614,7 @@ pub struct RealBackend {
     starorg: starorg::StarOrgDeps,
     starorg_mem: starorg::StarOrgMem,
     uex: uex::UexDeps,
+    dumpers: dumpers::DumpersDeps,
     /// Job progress on its way to the window (real/jobfeed.rs).
     feed: Arc<jobfeed::JobFeed>,
     /// Longest one patch repo check may take ([`patch_repos::CHECK_BUDGET`]).
@@ -735,13 +814,21 @@ impl RealBackend {
             )),
         );
         let devices = devices::runtime(&telemetry);
-        let plugins = plugins::runtime(&telemetry, &devices, &cfg.ctx.dirs);
+        let config_writes = Arc::new(Mutex::new(()));
+        let developer_mode = fsutil::read_json::<AppFile>(&cfg.ctx.dirs.config.join(APP_JSON))
+            .ok()
+            .flatten()
+            .is_some_and(|a| a.dev.developer_mode);
+        let plugin_options = plugins::options(&cfg.ctx.dirs, &config_writes, developer_mode);
+        let plugins = plugins::runtime(&telemetry, &devices, &cfg.ctx.dirs, &plugin_options);
         let b = Self {
             cfg,
             mem: Mutex::new(Mem::default()),
             reads: Mutex::new(()),
+            palette: Mutex::default(),
             registering: Mutex::new(()),
-            config_writes: Mutex::new(()),
+            config_writes,
+            plugin_options,
             scans: Mutex::new(()),
             update,
             dev: dev::DevState::default(),
@@ -751,6 +838,7 @@ impl RealBackend {
             starorg,
             starorg_mem: starorg::StarOrgMem::default(),
             uex: uex::UexDeps::default(),
+            dumpers: dumpers::DumpersDeps::default(),
             feed: Arc::default(),
             repo_check_budget: patch_repos::CHECK_BUDGET,
             official_repo_id: starorg_core::source::patch_repo::OFFICIAL_REPO_ID,
@@ -789,6 +877,12 @@ impl RealBackend {
     pub fn with_relay(mut self, deps: crate::relay::RelayDeps) -> Self {
         self.relay = crate::relay::RelayHost::new(deps);
         self.telemetry.set_relay_tap(self.relay.tap());
+        self
+    }
+
+    /// Swap how the Dumper's Repo upload is sent (tests: a fake transport).
+    pub fn with_dumpers(mut self, deps: DumpersDeps) -> Self {
+        self.dumpers = deps;
         self
     }
 
@@ -1681,9 +1775,10 @@ impl RealBackend {
     // -----------------------------------------------------------------------------------
 
     fn app_file(&self) -> AppFile {
-        fsutil::read_json(&self.dirs().config.join(APP_JSON))
+        fsutil::read_json::<serde_json::Value>(&self.dirs().config.join(APP_JSON))
             .ok()
             .flatten()
+            .map(app_file_from_json)
             .unwrap_or_default()
     }
 
@@ -1733,6 +1828,7 @@ impl RealBackend {
                     reduce_effects: false,
                     ui_scale: DEFAULT_UI_SCALE,
                     maker_accent: MakerAccent::Default,
+                    show_internal_names: a.dev.developer_mode,
                 }),
             // published_dumps: Developer mode's Diff may download published LIVE builds
             // (addendum §1). An older app.json could only store it off.
@@ -1741,6 +1837,8 @@ impl RealBackend {
                 published_dumps: a.network.as_ref().is_some_and(|n| n.published_dumps),
                 starorg: a.network.as_ref().is_some_and(|n| n.starorg),
                 uex: a.network.as_ref().is_some_and(|n| n.uex),
+                dumpers: a.network.as_ref().is_some_and(|n| n.dumpers),
+                dumpers_auto: a.network.as_ref().is_some_and(|n| n.dumpers_auto),
             },
             // config.toml `[data]`: the command-line tool and the MCP server read it too.
             data: DataSettings {
@@ -3099,7 +3197,19 @@ impl Backend for RealBackend {
                 );
             }
             sources = self.log_step_sources(&f, &ch.name, "Mining data", sources);
-            // The cockpit's quantum floors come from game-bodies, read just now.
+            // The star map, for the places open contracts name. A failure is only a warning:
+            // contracts then link to no place.
+            if let Err(e) = self.warm_starmap(&f, &ch.name) {
+                self.log(
+                    LogLevel::Warn,
+                    Some(JobKind::Extract),
+                    Some(&ch.name),
+                    &format!("{}: star map: {e}", ch.name),
+                );
+            }
+            sources = self.log_step_sources(&f, &ch.name, "Star map", sources);
+            // The cockpit's quantum floors come from game-bodies, the contracts' places from
+            // game-starmap, both read just now.
             self.telemetry_game_data_refresh();
             // NPC gear: what each NPC type can spawn wearing (game-npc-loadouts), for the Loot
             // screen's worn-gear rows. A failure is only a warning: the screen then says the
@@ -3159,6 +3269,18 @@ impl Backend for RealBackend {
 
     fn fetch_uex(&self) -> CmdResult<ObtainStatus> {
         self.run_fetch_uex()
+    }
+
+    fn dumpers_status(&self) -> CmdResult<DumpersStatus> {
+        Ok(self.dumpers_view())
+    }
+
+    fn set_dumpers_key(&self, req: DumpersKeyRequest) -> CmdResult<DumpersStatus> {
+        self.save_dumpers_key(req)
+    }
+
+    fn dumpers_sync(&self) -> CmdResult<DumpersSyncReport> {
+        self.dumpers_sync_impl()
     }
 
     fn loot_list(&self, req: LootListRequest) -> CmdResult<LootList> {
@@ -3716,6 +3838,10 @@ impl Backend for RealBackend {
         Ok(self.settings())
     }
 
+    fn developer_mode(&self) -> bool {
+        self.app_file().dev.developer_mode
+    }
+
     fn save_settings(&self, req: Settings) -> CmdResult<Settings> {
         if !UI_SCALES.contains(&req.appearance.ui_scale) {
             return Err(err(ErrorCode::Invalid, "Pick one of the interface sizes."));
@@ -3729,6 +3855,12 @@ impl Backend for RealBackend {
         a.show_older_channels = req.show_older_channels;
         a.auto_apply = req.auto_apply;
         let dev_off = a.dev.developer_mode && !req.advanced.developer_mode;
+        if a.dev.developer_mode != req.advanced.developer_mode {
+            // Developer tools' exports stop following Developer mode (their migration).
+            self.plugin_options
+                .freeze(crate::plugins::DEVTOOLS_ID)
+                .map_err(|m| err(ErrorCode::Internal, m))?;
+        }
         a.dev.developer_mode = req.advanced.developer_mode;
         self.save_app_file(&a)?;
         self.telemetry
@@ -4667,6 +4799,25 @@ impl Backend for RealBackend {
             "Opened StarOrg Lab in the browser",
         );
         Ok(())
+    }
+
+    fn palette_search(&self, req: PaletteSearchRequest) -> CmdResult<PaletteSearch> {
+        self.palette_search_of(req)
+    }
+
+    fn lab_item(&self, req: LabItemRequest) -> CmdResult<Option<LabTarget>> {
+        use starorg_core::lab;
+        if lab::channel(&req.target.channel).is_none() {
+            return Ok(None);
+        }
+        let f = self.resolve(&req.target)?;
+        let ch = f.channel(&req.target.channel)?.clone();
+        // GameData as cached; nothing is extracted for a link.
+        let Ok(d) = self.loaded(&f, &ch, false) else {
+            return Ok(None);
+        };
+        let class = lab::item_class(&d.game_data, &req.record);
+        Ok(lab::item(&d.game_data, &d.stock, &class).map(|i| LabTarget::of_item(i, class)))
     }
 
     fn install_update(&self) -> CmdResult<UpdateStatus> {

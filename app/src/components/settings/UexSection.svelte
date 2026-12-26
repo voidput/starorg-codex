@@ -17,7 +17,8 @@
   import { cn } from '@/lib/utils';
   import { app } from '@/lib/stores/app.svelte';
 
-  const dev = $derived(app.settings?.advanced.developer_mode ?? false);
+  /** Settings > Look > "Show internal names": the folder the UEX files are saved in. */
+  const internal = $derived(app.internalNames);
 
   let { checked, onchange }: { checked: boolean; onchange: (v: boolean) => void } = $props();
 
@@ -98,6 +99,6 @@
       <Button variant="outline" size="sm" disabled={fetching} onclick={fetchNow}><Download class={cn(fetching && 'animate-pulse')} aria-hidden="true" /> {fetching ? 'Downloading…' : 'Fetch now'}</Button>
       {#if files}<p class="text-muted-foreground text-[12px]" role="status">{uexFilesText(files)}</p>{/if}
     </div>
-    {#if files}<p class="text-muted-foreground text-[12px]">Apply again afterwards to put the new prices into the game text.{#if dev}{' '}Saved in <span class="mono select-all break-all">{files.uex_folder}</span>, shared with the Explorer Sources card and the local MCP server.{/if}</p>{/if}
+    {#if files}<p class="text-muted-foreground text-[12px]">Apply again afterwards to put the new prices into the game text.{#if internal}{' '}Saved in <span class="mono select-all break-all">{files.uex_folder}</span>, shared with the Explorer Sources card and the local MCP server.{/if}</p>{/if}
   </div>
 {/if}

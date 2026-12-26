@@ -236,7 +236,9 @@ data** button. A dataset that could not be read is named there and in Activity.
     Available to salvage › Smallest`). Variants that spawn different ships get a line each, named
     as in MISSION DETAILS (`Salvage target (Hard): ...`, `Hostiles (Wave 2; Hard): ...`); a
     variant without the group is left off its line. The role (target, friendly, hostiles) comes
-    from the names in the game data, so a rare group can land under `Ships`.
+    from the names in the game data, so a rare group can land under `Ships`. A contract that
+    can bring an ace pilot ends the section with its chance from the game data: `Ace pilot
+    chance: 25%`, or a line per variant when they differ (`Ace pilot chance (Super): 33%`).
 - **Blueprints** (right after Missions): what a contract can reward and whether you own it.
   - The **blueprint list** under a contract's text, optionally with name tags.
   - **[Owned]** marks a blueprint the chosen character owns (blue, EM4, by default; *Colour the
@@ -447,8 +449,8 @@ and more (**Group by** type or manufacturer). Filter by **Kind** (*Unmodified*, 
 *Patched*, *Edited*) and **Sort**; **Clear all** resets every filter. Space opens a row in place
 with the full text and **Edit text**, **Copy key** and the records that use it; Enter opens the
 key's sheet to edit its text for this channel. Edits are checked against the game's rules as you
-type and are written on the next apply. With Developer mode on, the sheet also names the file
-each layer comes from.
+type and are written on the next apply. With **Show internal names** on (Settings -> Look and
+window), the sheet also names the file each layer comes from.
 
 ## Blueprints
 
@@ -550,7 +552,7 @@ each layer comes from.
   already own has nothing to win, so its detail says **Where it comes from** instead: no best
   bet and no chance, each mission saying what is left for you there (*Nothing new for you
   here: you own all 5*), with the pool facts for reference. **Also awards** lists the mission's
-  other blueprints: click one to show it. With Developer mode on, **Find in Explorer**
+  other blueprints: click one to show it. With [Developer tools](#developer-tools) on, **Find in Explorer**
   searches the Explorer for the contract's record. A blueprint no mission awards says so;
   until a build's contracts have been read (a local read of the game data) its missions are
   *not known*. **Who owns it** lists the characters (source and since when). In All channels
@@ -643,6 +645,16 @@ each layer comes from.
   [--before 2026-05-01] [--dry-run]`.
 - **Markers in game** sums up which markers are on and links to Enhancements > Blueprints.
 
+### Upload to Dumper's Repo
+
+Settings > Online and privacy > **Upload blueprints to Dumper's Repo** (off by default) marks
+your LIVE blueprints as acquired on dumpers-repo.com, a community site not run by StarOrg Codex.
+Create an API key there, save it, then **Sync now** sends what your account is missing. **Send
+new blueprints automatically** does the same for each new unlock while the app runs. Names
+several blueprints share are listed for you to mark on the site. The first sync can bring many
+notifications there, one per new blueprint. What is sent:
+[privacy](privacy.md#network).
+
 ## Ships
 
 Import your fleet from the RSI+ export (Hangar, ships, **Export fleet**, HangarXPLOR JSON):
@@ -660,7 +672,15 @@ the same).
 countermeasures* or *Fire targets*, with that ship as the target. LIVE and PTU only, the versions
 the Lab has; while its PTU data is older than LIVE, some Lab pages show LIVE instead. No button shows when several game records share the ship's name. If the Lab does
 not have a ship yet, its page says *Ship not found* and names the ship it shows instead. On **Mining**, *Open in Lab
-map* shows where an ore is found.
+map* shows where an ore is found. An open contract's place opens there too
+([Missions](#the-missions-panel)).
+
+One item opens there too: *Open in Lab* on an open blueprint, a shop item's comparison, a loot
+item or an Explorer record. A guided missile or torpedo opens *Missiles and countermeasures* with
+it picked; an armor piece or an FPS weapon opens *Personal kit* with it worn or carried. That
+replaces the kit you had open there; kits you saved in the Lab stay. The button needs the
+channel's game data and shows only for items the Lab lists, so ship weapons, rockets and grenades
+have none.
 
 ## Shops
 
@@ -693,7 +713,7 @@ The **Items | Shops** switch at the top picks the mode; the screen opens on **It
   shop pays you, **Updated** the day UEX last confirmed the row ("14 Nov"; a warning icon after
   30 days).
 - An item the game data knows carries the game's name (UEX's name below it when it differs);
-  with Developer mode on, the name opens its record in the Explorer. Personal items link once
+  with [Developer tools](#developer-tools) on, the name opens its record in the Explorer. Personal items link once
   the channel's game data has been read (any apply or preview). Ship guns, missiles and
   components come from a second dataset: while it is missing the screen says so and offers
   **Read game data** (the same job as in Enhancements; nothing is written to the game, the
@@ -873,7 +893,8 @@ place an order, so you type it in:
   holds it), and with it the marking; the countdown still runs and **Mark ready** works by hand.
 
 The orders stay in this app on this PC (one list for every channel, up to 100) and are never
-sent anywhere.
+sent anywhere. With the [telemetry bridge](#telemetry-bridge) on, other programs on this PC, such
+as a dashboard tile, can read each order's station, due time and status; not its ores or note.
 
 ## Loot
 
@@ -954,7 +975,7 @@ typing a few letters jumps to the next row starting with them.
   drops in, grouped by kind of place (Caves, Outposts, Stations, ...); the NPCs that carry it
   are a group of their own, **NPCs (body loot)**, so searching an item answers which NPC drops
   it, and the NPCs that can spawn wearing it another, **NPCs (worn gear)** (searching `Ace
-  Interceptor` finds the flight suit the Ace pilot wears). With Developer mode on,
+  Interceptor` finds the flight suit the Ace pilot wears). With [Developer tools](#developer-tools) on,
   **Open in Explorer** opens its record. Items that share a name (seven `Standard Container`s)
   show their class name beside it, in the tree and in the drops.
 - **Group by** beside the filter picks how the drops are grouped: for an area **Where in it**
@@ -1147,7 +1168,7 @@ stays after the main menu, another program may hold 2942 to 2945 (pin a free por
 optional `GRPC_CLIENT_SERVER_ENABLED=1`, and restart the game; when the `USER.cfg` echo is
 missing too, the game has not read the line (check it in Settings, restart the game).
 
-Then the sidebar's **Cockpit** group, between Game and App (and Dev, in Developer mode), fills
+Then the sidebar's **Cockpit** group, between Game and App (and Dev, with Developer tools on), fills
 with its pages ([below](#the-cockpit-group-in-the-sidebar)): **Live telemetry** (experimental) with
 **Missions & stats** under it, **Sharing** and **Screens**. Opening Live telemetry or Missions &
 stats starts reading; leaving both stops (moving between the two keeps it running). A strip on
@@ -1195,7 +1216,7 @@ Each tab lists its own **Not active** rows. What the panels show:
   line or a build it cannot read, those stay instead); in an Arena Commander match it names
   the mode and map with this match's deaths and ships lost. On foot it also shows **Food**
   and **Drink** when the game sends them. In a ship:
-  - a header: the ship's name (its class in Developer mode), your seat and operator mode
+  - a header: the ship's name (its class with **Show internal names** on), your seat and operator mode
     (pilot, gunner, crew; guns, missiles...), the vehicle type and since when, and where you
     are from the frame's place (the system down to the station), with an **Armistice zone**
     badge and a **CrimeStat** badge from 1 up;
@@ -1261,7 +1282,7 @@ Each tab lists its own **Not active** rows. What the panels show:
     screens have the same list, and the Designer has it as **Guns by name**;
   - **Ship model**, closed by default (the app remembers whether you left it open): the ship
     you are in, in 3D, as the Explorer's Model tab draws it (geometry only), at its lightest
-    detail. It needs Developer mode and reads the model from the game files of the channel
+    detail. It needs [Developer tools](#developer-tools) and reads the model from the game files of the channel
     you stream from. Nothing loads while it is closed; closing it or changing ship frees the
     view, and stops an export it started. A model already in the asset cache at any detail
     the Explorer's Model tab offers shows at once (the lightest cached one); otherwise **Load
@@ -1418,7 +1439,9 @@ a phone you allowed to show them, still light up while a warning holds. A rule y
 reads *Alert switched off* there, and a warning line then says *Some alerts are off* in place of
 *All clear* when it was one of the most serious.
 
-**Sounds** (with In app + sound; [spec](plans/specs/alert-sounds.md)):
+**Sounds** (with In app + sound; [spec](plans/specs/alert-sounds.md)). To hear them on a paired
+phone or tablet only, choose them here, then set Notifications to **In app** and turn on
+**Sound on this device** there:
 
 - **What plays.** Each severity (Info, Warning, Critical) has a sound: *Silent*, one of ten
   tones the app makes itself, *Spoken callout*, a tone then the callout, or one of **your
@@ -1611,6 +1634,14 @@ The open contracts also carry two things worked out on each look, never saved:
   the mission text; a faction's affinity, `+50 Company affinity`, after its standing), once-only, systems, and the blueprints it can award with
   how many of them your character owns (as Apply counts them for `[Owned]`). Game data has no
   contract time limits yet, so only the tracked contract has an end time.
+- **Place.** When the current step, else the title, names a place of the star map, the row shows
+  its name with an **Open on map** button: it opens that place on the
+  [StarOrg Lab](https://lab.starorg.tools) map in your browser. Up to three places, in the order of
+  the text. Without a place, a contract that game data has in one star system only gets **Open
+  Stanton map** (or its own system). The app never guesses: a name several places share, a name that
+  is also an everyday word, and a site the game makes up for the contract get no button. LIVE and PTU
+  only, the versions the Lab has. It needs the star map from **Read game data**: read it once more
+  after updating to 2.1. A paired phone or tablet does not get the places.
 
 **Earnings.** While live telemetry streams with Missions on, the app also follows how your
 wallet changes during the current server connection: how much came in, how much went out, and
@@ -1630,7 +1661,8 @@ With Read Game.log events and Missions on, the Live telemetry page has a **Missi
 
 - **Server:** one line with the health badge (below) and its first reason, and a **Session
   and server** button that opens the Session tab.
-- **Open contracts:** title, type, giver, since when, objectives, the tracked mark, and the
+- **Open contracts:** title, type, giver, since when, objectives, the tracked mark, its place with
+  **Open on map**, and the
   details (cooldown, how long until the board offers it again, the star systems, how many
   item rewards) and blueprint rewards from game data. Game data has no time limits, so only the
   tracked contract shows an end time.
@@ -1709,6 +1741,26 @@ ended. Arena Commander matches and seat time are not counted yet.
 **Stream Deck.** With the telemetry bridge on, `/api/missions` serves the server health only
 (level and score, for the OpenDeck server key); nothing else of the missions
 ([bridge](telemetry-bridge.md)).
+
+### Find anything with Ctrl+K
+
+Ctrl+K opens one search box over the whole app. Type a screen or a command, or two characters or
+more of a name; the results come in groups, a few of each, with the number found:
+
+| Group | Opens |
+|---|---|
+| Ships | Ships, *All ships of this build*, with that ship marked |
+| Missions | the mission in the Blueprints Plan view when it awards blueprints, else its text in Strings |
+| Blueprints | Blueprints, with that one open |
+| Items in shops | Shops, with that item's comparison open |
+| Items in loot | Loot, with that item's drops |
+| Settings | the setting |
+| Game records | the Explorer (items by name or class, only while the Developer tools are on; *Find record* searches every record) |
+
+Up, Down, Page Up and Page Down move, Enter opens, Esc closes. It searches the selected channel
+and only what the app has read already: typing never reads the game files. When something was not
+read yet, a row at the end says so and does it for you (*Read game data*, or the setting for shop
+prices).
 
 ### The Cockpit group in the sidebar
 
@@ -1810,7 +1862,12 @@ mentions what is off ([Plugins](#plugins)).
   **Sound on this device** and **Forget this device** (deletes the key that browser keeps;
   remove it on the PC too). The alerts the PC's rules fire show as banners there, silent
   until you turn on **Sound on this device** (under **This device** at any time, or next to
-  the banners), and the page's edge blinks in the alert's colour for a few seconds (see
+  the banners). It then plays what you chose for each alert on the PC, your own sound files
+  too, also when the PC itself is silent (Notifications on **In app**); with Notifications
+  **Off** there are no alerts anywhere. **Mute**, **Critical only**, the volumes and **Test
+  sound** are the device's own and are kept there; after the page loads again, tap it once to
+  start the sound (browsers ask for that). An alert that reaches the device late, such as after
+  it slept, is dropped. When an alert fires, the page's edge blinks in the alert's colour for a few seconds (see
   **Alert edge**, under the cockpit display). Where the browser allows it, the bar has
   **Full screen** (and **Exit full screen**) beside **This device**; iPhone Safari has no full
   screen for pages, so the button is not there. While the page waits (connecting to the PC,
@@ -2473,6 +2530,10 @@ game.
   playing. It turns itself off after 5 minutes.
 - **Test alert** shows one sample card on an overlay with alerts that is open in OBS (the button
   waits until a page is connected).
+- The [OBS plugin](https://github.com/voidput/starorg-codex-obs) has **Sample data on**,
+  **Sample data off** and **Test alert** buttons of its own. They ask the app with a link
+  (`starorg-codex://overlay/...`) that works only while the overlay is on and turns nothing
+  else on ([details](telemetry-overlay.md#links-from-another-program)).
 - **Alerts in this overlay** picks the lowest severity shown (default: Warning and up) and the
   kinds: Ship, Combat, Missions and Session (Session is off by default; Leaving armistice shows
   only with Location on).
@@ -2745,7 +2806,7 @@ Settings > Storage and help shows how much the app keeps and where:
 | Game data cache | `~/.cache/starorg-codex/<install>/<CHANNEL>/` | one entry per channel, gzip (LIVE about 3.8 MB) |
 | WHERE TO GET datasets | `~/.cache/starorg-codex/mcp/<CHANNEL>/` | the last 2 builds per channel |
 | UEX market data | `~/.cache/starorg-codex/mcp/uex/` | 3 files, replaced on download |
-| Asset exports (Developer mode) | `~/.cache/starorg-codex/assets/` or your folder | 1 GB, least recently used first |
+| Asset exports (Developer tools) | `~/.cache/starorg-codex/assets/` or your folder | 1 GB, least recently used first |
 | Temporary extraction folders | `~/.cache/starorg-codex/work/` | removed after each read; leftovers older than an hour at the next start |
 | Live telemetry schemas (experimental) | `~/.cache/starorg-codex/telemetry/` | the last 3 game builds, a few hundred KB each |
 | Live telemetry recordings (experimental, Record sessions) | `~/.local/share/starorg-codex/telemetry/recordings/` (Windows: `%APPDATA%\StarOrg Tools\Codex\data\telemetry\recordings\`) | 20 files, 256 MB in all; not in the cache folder or its cap |
@@ -2763,7 +2824,7 @@ again (a re-read of `Data.p4k`).
 
 **Old game data caches** (WHERE TO GET datasets, `<cache>/mcp/<CHANNEL>/<build>-<id>/`) go by
 themselves when the app or the CLI next reads game data, for the channels of the install it
-reads: per channel the current build and the previous one stay (Developer mode's Diff compares
+reads: per channel the current build and the previous one stay (Developer tools' Diff compares
 them); older builds go once unused for a day; another copy of the current build (a `Data.p4k`
 from before a launcher Verify, or another install) goes once nobody used it for 7 days. The
 folders of a channel that is no longer installed (an old PTU wave, a hotfix channel) never go by
@@ -2825,10 +2886,10 @@ The game usually runs while StarOrg Codex works, so nothing it does runs at full
 
 | Work | Priority (Linux nice; Windows workers) | Threads at most | Time |
 |---|---|---|---|
-| You started it: Apply, Read game data, Developer mode, `apply` or `build` in a terminal | below normal (nice 10; `BELOW_NORMAL`) | all cores but two, at most 8 | until done |
+| You started it: Apply, Read game data, Developer tools, `apply` or `build` in a terminal | below normal (nice 10; `BELOW_NORMAL`) | all cores but two, at most 8 | until done |
 | Nobody waits for it: the launch hooks, their post-exit background job, WHERE TO GET datasets an MCP client asks for (app or `starorg-codex mcp`) | lowest (nice 19, which also puts disk reads at the lowest level; `IDLE`) | a quarter of the cores, at most 4 | hooks: their `--timeout`; the background job stops when the game starts ([linux: launch hooks](linux.md#launch-hooks)) |
 
-The extraction workers (`extract-worker`, `mcp-extract-worker`, the Developer mode workers) get
+The extraction workers (`extract-worker`, `mcp-extract-worker`, the Developer tools workers) get
 the same priority and thread cap as the job that started them; the app's own window does not
 slow down. `STARORG_THREADS=<n>` sets the thread cap for both rows (at least 1), and
 `STARORG_PRIORITY=background` makes a CLI run from a script or timer (for example
@@ -2842,7 +2903,7 @@ screens and Where to get need into the dataset cache, `<cache>/mcp/<CHANNEL>/<bu
 once per game build. Each dataset is extracted from `Data.p4k` on this computer in a short-lived
 worker, and stamped with the code that wrote it. After an app update only the datasets whose
 extraction code changed are read again; the rest stay. The cache keeps the current build and
-the previous one per channel (for Developer mode's Diff), and removes older builds and copies
+the previous one per channel (for Developer tools' Diff), and removes older builds and copies
 written by other app versions once they go unused by itself; channels no longer installed go with **Clean up old game
 data caches**. Activity says what it removed ([Storage](#storage)). When a screen says "Game
 data of LIVE needs reading again for this version", the data is cached but another version of
@@ -2873,7 +2934,8 @@ Settings has seven categories on the left, one shown at a time: **Game** (instal
 **Show older channels**, launch hooks, game data), **LAN view** (a phone or tablet), **Look and window**, **Online and
 privacy** (every download switch, StarOrg Tools, and a count of what is on), **Add-ons**
 ([Plugins](#plugins), [content packs](content-packs.md)), **Storage and
-help** (storage, diagnostics) and **Advanced** (Developer mode, the command line). The list is a
+help** (storage, diagnostics) and **Advanced** (the command line; Developer mode is now the
+[Developer tools](#developer-tools) plugin, under Add-ons). The list is a
 tree: the arrow beside a category shows its sections, and a section takes you to it on that
 category's page; the section in view is marked. Under Add-ons, **Plugins** is a branch of its own:
 each plugin is under the one it needs, with a mark for on, off or needs attention, and opens its
@@ -2881,11 +2943,17 @@ own page. Which
 categories are open is kept for the next start. With the keyboard: Up and Down move, Right
 opens a category or steps into it, Left closes it or steps back up, Home and End, Enter opens.
 **Find a setting** ("/" jumps to it) searches them all and takes you to the row. Each switch has
-one sentence; the rest sits behind **Details**. Paths, ids and developer-only settings show only
-with Developer mode on (a card says how many it hides). Changes save as you make them.
+one sentence; the rest sits behind **Details**. Paths, ids and raw codes show with **Show internal
+names** on; developer-only settings show only while [Developer tools](#developer-tools) is on (a card
+says how many it hides). Changes save as you make them.
 
 - **Look and window > Appearance:** dark (default) or light theme, accent colour, **Ship maker**
-  ([below](#ship-maker-theme)), palette, and [Interface size](#interface-size-and-narrow-windows).
+  ([below](#ship-maker-theme)), palette, [Interface size](#interface-size-and-narrow-windows),
+  **Reduce effects** and **Show internal names** (off): ids, class names, file paths and raw codes
+  beside the readable names, such as a backup's id, a patch's id, an item's class name or the
+  folder the app reads. Display only. A settings file from before 2.1 starts with it as Developer
+  mode was, since Developer mode showed them then (`show_internal_names` under `appearance` in
+  `app.json`).
 - **Window and tray:** three switches, all off by default: *Close to tray* (closing hides the
   window instead of quitting), *Minimize to tray* and *Start minimized* (the app starts without
   showing its window). While one is on, the app has an icon in the system tray: click it to
@@ -2918,14 +2986,17 @@ with Developer mode on (a card says how many it hides). Changes save as you make
 - **Launch hooks** (Linux): install, update or remove the LUG Helper hook blocks. The block
   calls the `starorg-codex` found on `PATH` by its absolute path ([linux: launch
   hooks](linux.md#launch-hooks)).
-- **Advanced > Developer mode:** adds the Dev group (below). **Memory limit** caps each
-  Developer mode and MCP worker (default 5 GB or half the RAM, minimum 1.5 GB; a worker stops
-  at 90% of it). **Asset cache:** where decoded sounds, exported models and previews go (1 GB,
-  Clear, or a folder you choose).
+- **Add-ons > Plugins > Developer tools** (off; Developer mode before 2.1): adds the Dev group
+  ([below](#developer-tools)). Its page has the **Memory limit**, which caps each Developer tools
+  and MCP worker (default 5 GB or half the RAM, minimum 1.5 GB; a worker stops at 90% of it; the
+  Local MCP server's page shows it too), the **Asset cache**: where
+  decoded sounds, exported models and previews go (1 GB, Clear, or a folder you choose), and two
+  options: **Model exports** and **Sound exports**.
 - **Storage:** what the app keeps on this PC, per area, and the cache folder's cap
-  ([below](#storage)); with Developer mode on, **Clear asset cache** (refused while an export runs).
+  ([below](#storage)); with Developer tools on, **Clear asset cache** (refused while an export runs).
 - **Add-ons > Plugins > Local MCP server** (experimental, off): read-only game data tools for
-  Claude Code or Claude Desktop ([mcp](mcp.md)). Its page holds the switch and, while it runs,
+  Claude Code or Claude Desktop ([mcp](mcp.md)): where to get an item, crafting recipes, Wikelo's
+  trades, contracts, what a patch changed. Its page holds the switch and, while it runs,
   the address, token, **How to connect** and the memory limit of its workers. **Let an assistant
   draft cockpit designs** (off) is there with the server off too, see
   [Drafts from your assistant](#drafts-from-your-assistant).
@@ -2945,10 +3016,16 @@ the place. **Close** puts it away for good. A new install never shows it.
 **Settings > Add-ons > Plugins** lists what runs inside the app as plugins: **Live
 telemetry**, the **Telemetry bridge**, the **Local MCP server**, **Virpil LEDs** (device
 lights, [Devices](#devices-experimental); "Not in this version" in a build without device
-support), the **Telemetry relay** ([set it up](#set-up-the-relay)) and **Joystick slots**
-([Joysticks](#joysticks-experimental)). All of them are part of the app ("Built-in"); nothing is downloaded. The switches are saved in the same place in
-`config.toml` as before (`[experimental] telemetry`, `[bridge] enabled`; the MCP server's switch is
-never saved: it is off at every start, and turning it on first notes the memory its workers use).
+support), the **Telemetry relay** ([set it up](#set-up-the-relay)), **Joystick slots**
+([Joysticks](#joysticks-experimental)), **Navigation** and **Developer tools**
+([below](#developer-tools)). All of them are part of the app ("Built-in"); nothing is downloaded. The switches are saved in the same place as
+before (`config.toml`: `[experimental] telemetry`, `[bridge] enabled`; `app.json`: Developer
+mode; the MCP server's switch is never saved: it is off at every start). Turning on the MCP
+server or Developer tools first notes the memory their workers use.
+
+**Options.** A plugin can have a few switches of its own under its main one, shown as
+**Options** on its page while it is on, such as Developer tools' **Model exports**. They are
+kept in `config.toml` under `[plugins."<plugin id>"]` and never start or stop the plugin.
 
 A plugin that is **off** is its switch and one line. Everything else of it is gone from the app, or
 is one line such as "Telemetry bridge is off." with a link to that switch. Turn it **on** and its
@@ -3013,12 +3090,22 @@ The window can be as small as 520 x 480, for a portrait monitor or a column besi
 - **Live telemetry on a very wide page** (1500 px of content and up, at the current size): the
   flight and pilot columns get more room, the four ship gauges sit in one row, and Actions takes
   the wider half of its row.
-- Some Developer mode screens (Datasets, Diff, Explorer, Files) are side-by-side panes made for
+- Some Developer tools screens (Datasets, Diff, Explorer, Files) are side-by-side panes made for
   a wide window; give them a wider window or a smaller interface size.
 
-## Developer mode
+## Developer tools
 
-For players who want to look things up in the game data. Read only on the game.
+For players who want to look things up in the game data. Read only on the game. A built-in
+plugin, off by default: **Settings -> Add-ons -> Plugins -> Developer tools** (Developer mode
+before 2.1; the switch is the same and stays as you had it). Turning it on first shows the memory
+its workers can use. While it is off, Explorer, Datasets, Diff and Files are gone from the
+sidebar, and so are the developer-only settings.
+
+Two options on its page, off by default: **Model exports** (Export model… in the Explorer, Export
+.glb in the Model tab) and **Sound exports** (Export sounds… in the Explorer's Sounds and audio
+trigger panels). Their buttons show only while the option is on; playing sounds and viewing
+models need neither. Turning on Model exports shows the memory an export can use. If you had
+Developer mode on before 2.1, both start on.
 
 - **Explorer:** the item finder (sections such as Ships & vehicles, Ship weapons, Armor & clothing;
   search with prefixes like `type:cooler maker:alpha`, typo-tolerant; quick filters such as
@@ -3093,6 +3180,10 @@ For players who want to look things up in the game data. Read only on the game.
   reads the loot and mining data from Data.p4k, which takes a minute or two and about 1.3 GB
   of memory. That data is cached and shared with the MCP server. The odds assume an even pick
   inside a loot pool, which the game data does not state.
+
+  Every record has a **Referenced by** card, closed until you open it: the records that name this
+  one, 50 at a time, each with the field that does. Click one to open it; Alt+Left goes back. The
+  first one per session reads every record of the build, so it takes a moment.
 - **Datasets:** the game data as tables, with group trees; also any folder of JSON files.
 - **Diff:** compare two builds, two dataset folders, or an old LIVE build against a new one;
   or compare a channel's current build with the previous one the app read (kept in the cache).
@@ -3162,7 +3253,7 @@ command lists its options; `--json` gives one JSON object for scripts.
 | In-game text unchanged | The game reads the file only at start: restart it. `USER.cfg` must have `g_language = english` |
 | No `[Owned]` markers, or a character twice | Blueprints > Character for [Owned] tags and Fix owned blueprints; then apply |
 | Update check says it can't see releases | [updates](updates.md) |
-| Developer mode or MCP refuses a dataset (memory) | Settings > Advanced > Memory limit ([mcp: memory limit](mcp.md#memory-limit)) |
+| Developer tools or MCP refuses a dataset (memory) | Settings > Add-ons > Plugins > Developer tools > Memory limit ([mcp: memory limit](mcp.md#memory-limit)) |
 | Alert sounds stop now and then, or the first one after start is silent | Sound starts again on its own when a window gets focus, is shown again, or the headset changes; a click or key in the app also starts it. With the display window playing, the main window takes over while the display's sound has not started. Still silent: check Mute, Critical alerts only and the volumes, then Test a rule |
 
 Still stuck: the [Discord server](https://discord.gg/GCkYhbFYNq) or an

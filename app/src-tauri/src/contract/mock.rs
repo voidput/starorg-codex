@@ -104,6 +104,8 @@ struct MockState {
     ship_names: starorg_core::fleet::store::ShipNames,
     /// Where the UEX token was saved (the mock keeps no value).
     uex_token: Option<TokenStoreKind>,
+    /// Dumper's Repo: where the key is, and the last run.
+    dumpers: (Option<TokenStoreKind>, Option<String>),
     /// When "Fetch now" last wrote the UEX files.
     uex_fetched: Option<String>,
     /// Channels (`install/channel`) whose game data `read_game_data` read: their ship items
@@ -181,6 +183,8 @@ pub struct MockBackend {
     pub(crate) packs: super::mock_packs::PacksMock,
     /// The cockpit layouts document, in memory (contract/cockpit.rs).
     cockpit: Mutex<Option<Vec<u8>>>,
+    /// The refinery orders, in memory (contract/refinery.rs).
+    refinery: Mutex<Option<Vec<u8>>>,
     /// How often the stream overlay's panel sources read that document (a test counts it).
     pub(crate) cockpit_doc_reads: std::sync::atomic::AtomicUsize,
 }
@@ -467,12 +471,15 @@ impl MockBackend {
                     reduce_effects: true,
                     ui_scale: DEFAULT_UI_SCALE,
                     maker_accent: MakerAccent::Default,
+                    show_internal_names: false,
                 },
                 network: NetworkSettings {
                     check_updates: false,
                     published_dumps: false,
                     starorg: false,
                     uex: false,
+                    dumpers: false,
+                    dumpers_auto: false,
                 },
                 data: DataSettings::default(),
                 default_channel: None,
@@ -527,6 +534,7 @@ impl MockBackend {
             fleet: Default::default(),
             ship_names: Default::default(),
             uex_token: None,
+            dumpers: (None, None),
             uex_fetched: None,
             shop_read: BTreeSet::new(),
             repos: RepoMock::default(),
@@ -558,6 +566,7 @@ impl MockBackend {
             nav_on: Default::default(),
             packs: super::mock_packs::PacksMock::new(),
             cockpit: Mutex::new(None),
+            refinery: Mutex::new(None),
             cockpit_doc_reads: Default::default(),
         };
         me.log(
@@ -2240,6 +2249,47 @@ impl Backend for MockBackend {
         self.uex_token_status()
     }
 
+    fn dumpers_status(&self) -> CmdResult<DumpersStatus> {
+        let (store, last_sync) = self.lock().dumpers.clone();
+        Ok(DumpersStatus {
+            key_set: store.is_some(),
+            store,
+            last_sync,
+            last_error: None,
+        })
+    }
+
+    fn set_dumpers_key(&self, req: DumpersKeyRequest) -> CmdResult<DumpersStatus> {
+        let key = starorg_net::dumpers::clean_key(req.key.as_deref().unwrap_or(""))
+            .map_err(|m| AppError::new(ErrorCode::Invalid, m))?;
+        self.lock().dumpers = (key.map(|_| TokenStoreKind::Keyring), None);
+        self.dumpers_status()
+    }
+
+    /// No network here: a fixed outcome.
+    fn dumpers_sync(&self) -> CmdResult<DumpersSyncReport> {
+        if !self.lock().settings.network.dumpers {
+            return Err(AppError::new(
+                ErrorCode::NetworkOff,
+                "Turn on \"Upload blueprints to Dumper's Repo\" under Settings -> Online and privacy first.".to_string(),
+            ));
+        }
+        if self.lock().dumpers.0.is_none() {
+            return Err(AppError::new(
+                ErrorCode::Invalid,
+                "Save your Dumper's Repo API key first.".to_string(),
+            ));
+        }
+        self.lock().dumpers.1 = Some("2026-12-24T12:00:00Z".into());
+        Ok(DumpersSyncReport {
+            added: 3,
+            already: 41,
+            ambiguous: vec!["Lynx Core".into()],
+            unknown: Vec::new(),
+            status: self.dumpers_status()?,
+        })
+    }
+
     /// No network here: the three files appear with a fixed time.
     fn fetch_uex(&self) -> CmdResult<ObtainStatus> {
         if !self.lock().settings.network.uex {
@@ -3755,6 +3805,71 @@ impl Backend for MockBackend {
         Ok(())
     }
 
+    /// The mock screens' own synthetic ships, missions, blueprints and items.
+    fn palette_search(&self, req: PaletteSearchRequest) -> CmdResult<PaletteSearch> {
+        use starorg_core::model::{GameData, ItemName};
+        use starorg_core::palette::PaletteIndex;
+        let (game_data, records) = {
+            let s = self.lock();
+            let c = req
+                .target
+                .as_ref()
+                .and_then(|t| s.channels.get(&(t.install.clone(), t.channel.clone())));
+            let state = match c {
+                Some(c) if c.summary.set_up => PaletteDataState::Ready,
+                _ => PaletteDataState::NotSetUp,
+            };
+            (state, s.settings.advanced.developer_mode)
+        };
+        let limit = req.limit as usize;
+        let mut groups = Vec::new();
+        if let (PaletteDataState::Ready, Some(t)) = (game_data, &req.target) {
+            let gd = GameData {
+                item_names: (0..super::mock_dev::CATALOGUE.len())
+                    .map(|n| ItemName {
+                        class: super::mock_dev::catalogue_name(n),
+                        name: String::new(),
+                        desc: None,
+                        kind: super::mock_dev::CATALOGUE[n].1.into(),
+                    })
+                    .collect(),
+                ..GameData::default()
+            };
+            let stock = starorg_core::ini::StockIni::parse(Vec::new());
+            let blueprints = super::mock_finder::catalog(&t.channel).unwrap_or_default();
+            groups = PaletteIndex::build(&gd, &stock, &mock_catalog().hulls, &blueprints, records)
+                .search(&req.query, limit);
+            // The mock Explorer's record names have no type in front.
+            for h in groups.iter_mut().flat_map(|g| &mut g.hits) {
+                if let HitTarget::Record { name } = &mut h.target {
+                    *name = starorg_core::model::short_name(name).to_string();
+                }
+            }
+        }
+        let shops = self.shop_item_search(ShopItemSearchRequest {
+            target: req.target.clone(),
+            query: req.query.clone(),
+            key: None,
+        })?;
+        let loot = self.loot_list(LootListRequest {
+            target: req.target,
+            view: LootView::Items,
+        })?;
+        Ok(palette_result(
+            game_data, groups, shops, &loot, &req.query, limit,
+        ))
+    }
+
+    /// The synthetic loot items' pages, once the channel's game data was read.
+    fn lab_item(&self, req: LabItemRequest) -> CmdResult<Option<LabTarget>> {
+        let (_, read) = self.shop_state(Some(&req.target));
+        Ok(
+            (read && starorg_core::lab::channel(&req.target.channel).is_some())
+                .then(|| super::mock_loot::mock_lab_item(&req.record))
+                .flatten(),
+        )
+    }
+
     fn open_lab(&self, req: LabRequest) -> CmdResult<()> {
         let url = req.checked_url()?;
         self.log(
@@ -4727,5 +4842,11 @@ impl super::design_drafts::DesignDraftsBackend for MockBackend {
 impl super::cockpit::CockpitBackend for MockBackend {
     fn cockpit_store(&self) -> super::cockpit::CockpitStore<'_> {
         super::cockpit::CockpitStore::Memory(&self.cockpit)
+    }
+}
+
+impl super::refinery::RefineryBackend for MockBackend {
+    fn refinery_store(&self) -> super::refinery::RefineryStore<'_> {
+        super::refinery::RefineryStore::Memory(&self.refinery)
     }
 }

@@ -2,11 +2,16 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { LAB_SHIP_PAGES, labHas } from '../src/lib/lab.ts';
+import { LAB_SHIP_PAGES, labHas, labItemHint } from '../src/lib/lab.ts';
 
 test('only LIVE and PTU have Lab pages', () => {
   for (const c of ['LIVE', 'PTU', 'live']) assert.ok(labHas(c), c);
   for (const c of ['EPTU', 'TECH-PREVIEW', 'HOTFIX', '', null, undefined]) assert.ok(!labHas(c), String(c));
+});
+
+test('an item says which Lab page it opens', () => {
+  assert.match(labItemHint({ kind: 'missile', record: 'misl_x' }), /Missiles and countermeasures/);
+  assert.match(labItemHint({ kind: 'armor', slot: 'core', record: 'x' }), /Personal kit/);
 });
 
 test('the ship pages are the variants of LabShipPage', () => {

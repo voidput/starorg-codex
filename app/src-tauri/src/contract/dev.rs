@@ -13,6 +13,7 @@ use super::{BackendState, Progress, run};
 use serde::{Deserialize, Serialize};
 use tauri::Emitter;
 
+pub use starorg_core::dev::backlinks::{Referrer, ReferrerPage};
 pub use starorg_core::dev::combat::{
     Combat, CombatFact, CombatKind, CombatMode, CombatRef, CombatRow,
 };
@@ -109,6 +110,17 @@ pub struct DevOwnerRequest {
     pub target: ChannelRef,
     /// Archive path (`Data\Objects\...\x.cga`).
     pub path: String,
+}
+
+/// "Referenced by" of one record (Q-D2). The first one of a build reads every record once.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DevReferencedByRequest {
+    pub target: ChannelRef,
+    /// A GUID, a record path or a record name.
+    pub what: String,
+    pub offset: u32,
+    /// At most [`starorg_core::dev::backlinks::MAX_PAGE`].
+    pub limit: u32,
 }
 
 /// Compare the explorer's channel with another channel's build (7.17): GameData tables
@@ -504,6 +516,8 @@ pub trait DevBackend {
     fn dev_list(&self, req: DevListRequest) -> CmdResult<ListPage>;
     /// Entities whose geometry is an archive file (7.17).
     fn dev_owner(&self, req: DevOwnerRequest) -> CmdResult<Vec<SearchHit>>;
+    /// The records that name a record, one page (Q-D2).
+    fn dev_referenced_by(&self, req: DevReferencedByRequest) -> CmdResult<ReferrerPage>;
     /// Compare with another channel (or clear it) (7.17).
     fn dev_compare(&self, req: DevCompareRequest) -> CmdResult<Option<DevCompare>>;
     fn dev_search(&self, req: DevSearchRequest) -> CmdResult<SearchPage>;
@@ -554,7 +568,7 @@ pub trait DevBackend {
 pub fn disabled() -> AppError {
     AppError::new(
         ErrorCode::DevDisabled,
-        "Developer mode is off (Settings > Advanced).",
+        "Developer tools is off (Settings > Add-ons > Plugins > Developer tools).",
     )
 }
 
@@ -677,6 +691,7 @@ dev_commands! {
     dev_tree(req: DevTreeRequest) -> TreePage;
     dev_list(req: DevListRequest) -> ListPage;
     dev_owner(req: DevOwnerRequest) -> Vec<SearchHit>;
+    dev_referenced_by(req: DevReferencedByRequest) -> ReferrerPage;
     dev_compare(req: DevCompareRequest) -> Option<DevCompare>;
     dev_search(req: DevSearchRequest) -> SearchPage;
     dev_record(req: DevRecordRequest) -> RecordView;

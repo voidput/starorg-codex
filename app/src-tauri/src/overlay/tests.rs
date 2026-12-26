@@ -476,6 +476,7 @@ fn mission_in_reads_the_tracked_row_and_never_the_giver() {
         tracked: Some(true),
         details: None,
         rewards: None,
+        map: None,
     });
     let m = mission_in(&view, &|c| c == "CanaryContract").unwrap();
     assert!(m.known && m.done == Some(1) && m.total == Some(3));
@@ -1432,6 +1433,7 @@ fn notifications_gate_lets_only_test_alerts_through_without_a_backend() {
         at_ms: 1,
         test: false,
         plan: None,
+        pc_sound: false,
         stream_plan: None,
         sound_only: false,
     }]);
@@ -1610,6 +1612,7 @@ fn real_alert(rule: &str, severity: Severity, value: f64) -> Alert {
         at_ms: 1,
         test: false,
         plan: None,
+        pc_sound: false,
         stream_plan: None,
         sound_only: false,
     }
