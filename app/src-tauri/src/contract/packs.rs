@@ -618,6 +618,14 @@ pub fn dangling(
                             then
                         }
                     ),
+                    Place::OverlayDesign { name: overlay } => format!(
+                        "The overlay design \"{overlay}\" uses the {what} \"{name}\": {}.",
+                        if item == Item::Panel {
+                            "its place stays empty"
+                        } else {
+                            then
+                        }
+                    ),
                 });
             }
         }

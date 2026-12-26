@@ -1,0 +1,255 @@
+//! Tests of overlay_design.rs: the cases shared with TypeScript, and what a page gets.
+
+use super::*;
+
+fn fixture() -> Json {
+    serde_json::from_str(include_str!("../../../../fixtures/overlay-design.json")).unwrap()
+}
+
+/// Numbers as `f64`, so 1 and 1.0 are the same.
+fn norm(v: &Json) -> Json {
+    match v {
+        Json::Number(n) => json!(n.as_f64().unwrap()),
+        Json::Array(a) => a.iter().map(norm).collect(),
+        Json::Object(o) => o.iter().map(|(k, v)| (k.clone(), norm(v))).collect(),
+        v => v.clone(),
+    }
+}
+
+/// A design as the TypeScript side writes it, without its kind.
+fn written(d: &Design) -> Json {
+    let pages: Vec<Json> = d
+        .pages
+        .iter()
+        .map(|p| {
+            let parts: Vec<Json> = p
+                .parts
+                .iter()
+                .map(|x| {
+                    let mut j = json!({"id": x.id, "x": x.at[0], "y": x.at[1], "w": x.at[2], "h": x.at[3], "effect": x.effect});
+                    match &x.panel {
+                        Some(r) => j["panel"] = json!(r),
+                        None => j["alerts"] = json!(true),
+                    }
+                    if let Some(r) = &x.show {
+                        j["show"] = rules::to_json(r);
+                    }
+                    j
+                })
+                .collect();
+            let mut j = json!({"id": p.id, "name": p.name, "parts": parts});
+            if let Some(l) = &p.look {
+                j["look"] = json!(l);
+            }
+            j
+        })
+        .collect();
+    let mut j = json!({"id": d.id, "name": d.name, "w": d.w, "h": d.h, "look": d.look, "crime_stat": d.privacy.crime_stat, "sound": d.sound, "pages": pages});
+    if d.follow_maker {
+        j["follow_maker"] = json!(true);
+    }
+    if let Some(l) = &d.logic {
+        let rules: Vec<Json> = l
+            .rules
+            .iter()
+            .map(|(r, p)| json!({"when": rules::to_json(r), "page": p}))
+            .collect();
+        j["logic"] =
+            json!({"on": l.on, "rules": rules, "default": l.default, "wait_ms": l.wait_ms});
+    }
+    j
+}
+
+#[test]
+fn a_saved_design_reads_as_in_typescript() {
+    let f = fixture();
+    for c in f["read"].as_array().unwrap() {
+        let d = read("overlay-1", &c["input"]).unwrap();
+        assert_eq!(norm(&written(&d)), norm(&c["read"]), "{}", c["name"]);
+    }
+    for v in f["not_a_design"].as_array().unwrap() {
+        assert!(read("overlay-1", v).is_none(), "{v}");
+    }
+}
+
+#[test]
+fn a_rule_reads_a_served_value_as_in_typescript() {
+    for c in fixture()["rule_values"].as_array().unwrap() {
+        assert_eq!(rule_value(&c["wire"]).unwrap_or(Json::Null), c["reads"]);
+    }
+}
+
+#[test]
+fn page_logic_steps_as_in_typescript() {
+    for c in fixture()["follow"].as_array().unwrap() {
+        let ids: Vec<&str> = c["pages"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|p| p.as_str().unwrap())
+            .collect();
+        let pages: Vec<Json> = ids.iter().map(|p| json!({"id": p, "parts": []})).collect();
+        let d = read(
+            "overlay-1",
+            &json!({"kind": "overlay", "pages": pages, "logic": c["logic"]}),
+        )
+        .unwrap();
+        let mut s = Follow {
+            shown: ids[0].into(),
+            pending: None,
+        };
+        for step in c["steps"].as_array().unwrap() {
+            let values: BTreeMap<String, Json> =
+                serde_json::from_value(step["values"].clone()).unwrap();
+            s = follow(&d, s, &values, step["t"].as_i64().unwrap());
+            assert_eq!(s.shown, step["shown"], "{} at {}", c["name"], step["t"]);
+        }
+    }
+}
+
+fn design(parts: Json, more: Json) -> Design {
+    let mut v = json!({"kind": "overlay", "name": "T", "pages": [{"id": "a", "parts": parts}]});
+    for (k, x) in more.as_object().unwrap() {
+        v[k] = x.clone();
+    }
+    read("overlay-1", &v).unwrap()
+}
+
+fn panel(elements: Json) -> Json {
+    json!({"format": "starorg-codex-panel", "version": 1, "name": "T", "size": {"default": [8, 6]}, "elements": elements})
+}
+
+fn values(v: Json) -> BTreeMap<String, Json> {
+    serde_json::from_value(v).unwrap()
+}
+
+#[test]
+fn caps_hold_on_a_hostile_design() {
+    let part = |i: usize| json!({"id": format!("p{i}"), "panel": "builtin-speed", "x": 0, "y": 0, "w": 0.1, "h": 0.1});
+    let page =
+        |i: usize| json!({"id": format!("g{i}"), "parts": (0..5000).map(part).collect::<Vec<_>>()});
+    let rule = json!({"when": {"signal": "game.on_foot", "is": true}, "page": "g0"});
+    let d = read(
+        "overlay-1",
+        &json!({"kind": "overlay", "name": "x".repeat(9000), "pages": (0..50).map(page).collect::<Vec<_>>(), "logic": {"rules": vec![rule; 500]}}),
+    )
+    .unwrap();
+    assert_eq!(d.pages.len(), MAX_PAGES);
+    assert!(d.pages.iter().all(|p| p.parts.len() == MAX_PARTS));
+    assert_eq!(d.logic.as_ref().unwrap().rules.len(), MAX_LOGIC_RULES);
+    assert_eq!(d.name.len(), 40);
+    // Each panel is served once however often it is placed.
+    let s = serve(d, &BTreeMap::new(), &BTreeMap::new());
+    assert_eq!(s.config["panels"].as_array().unwrap().len(), 1);
+}
+
+#[test]
+fn a_config_says_no_rule_no_action_and_leaves_out_a_panel_that_is_gone() {
+    let at = json!({"x": 0, "y": 0, "w": 0.5, "h": 0.5});
+    let mk = |id: &str, more: Json| {
+        let mut v = at.clone();
+        v["id"] = json!(id);
+        for (k, x) in more.as_object().unwrap() {
+            v[k] = x.clone();
+        }
+        v
+    };
+    let d = design(
+        json!([
+            mk(
+                "mine",
+                json!({"panel": "p-1", "show": {"signal": "ship.g", "above": 3}})
+            ),
+            mk("ready", json!({"panel": "builtin-speed"})),
+            mk("gone", json!({"panel": "p-9"})),
+            mk("cards", json!({"alerts": true}))
+        ]),
+        json!({"look": "l-1", "sound": true}),
+    );
+    let panels = values(json!({"p-1": panel(json!([
+        {"kind": "button", "at": [0, 0, 12, 12], "action": "v_self_destruct", "state": "control.lights"},
+        {"kind": "readout", "at": [12, 0, 12, 12], "signal": "identity.balance"}
+    ]))}));
+    let s = serve(d, &panels, &BTreeMap::new());
+    let text = s.config.to_string();
+    assert!(!text.contains("v_self_destruct") && !text.contains("action"));
+    assert!(
+        !text.contains("ship.g\"") && !text.contains("show"),
+        "{text}"
+    );
+    let ids: Vec<&str> = s.config["pages"][0]["parts"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|p| p["id"].as_str().unwrap())
+        .collect();
+    assert_eq!(ids, ["mine", "ready", "cards"]);
+    assert_eq!(s.config["look"], json!({"builtin": "l-1"}));
+    assert_eq!(s.config["sound"], true);
+    // The built-in panel's own document came from the app's list.
+    assert_eq!(s.config["panels"][1]["name"], "Speed");
+}
+
+#[test]
+fn values_are_those_of_the_parts_that_show() {
+    let d = design(
+        json!([
+            {"id": "a", "panel": "p-1", "x": 0, "y": 0, "w": 0.5, "h": 0.5},
+            {"id": "b", "panel": "p-2", "x": 0, "y": 0, "w": 0.5, "h": 0.5, "show": {"signal": "ship.quantum.state", "is": "traveling"}}
+        ]),
+        json!({}),
+    );
+    let panels = values(json!({
+        "p-1": panel(json!([{"kind": "readout", "at": [0, 0, 12, 12], "signal": "ship.speed"}, {"kind": "readout", "at": [12, 0, 12, 12], "signal": "identity.balance"}])),
+        "p-2": panel(json!([{"kind": "readout", "at": [0, 0, 12, 12], "signal": "ship.g"}]))
+    }));
+    let s = serve(d, &panels, &BTreeMap::new());
+    let mut v = values(
+        json!({"ship.speed": 200, "ship.g": 1, "identity.balance": 9876, "game.link": {"key": "streaming"}, "ship.quantum.state": {"key": "off"}, "ship.class": "x"}),
+    );
+    let (f, now) = view(&s, Follow::default(), &v, true, 0);
+    assert_eq!(now.to_json(), json!({"page": "a", "parts": ["a"]}));
+    let got = view_values(&s, &now, &v);
+    assert_eq!(got.keys().collect::<Vec<_>>(), ["game.link", "ship.speed"]);
+    v.insert("ship.quantum.state".into(), json!({"key": "traveling"}));
+    let (f, now) = view(&s, f, &v, true, 1);
+    assert_eq!(now.parts, ["a", "b"]);
+    assert_eq!(
+        view_values(&s, &now, &v).keys().collect::<Vec<_>>(),
+        ["game.link", "ship.g", "ship.speed"],
+        "the rule's own signal is not on the page"
+    );
+    // Nothing streams: nothing shows.
+    let (_, now) = view(&s, f, &v, false, 2);
+    assert!(now.parts.is_empty());
+}
+
+#[test]
+fn with_crime_stat_off_a_rule_on_it_never_holds() {
+    let parts = json!([{"id": "a", "alerts": true, "x": 0, "y": 0, "w": 0.5, "h": 0.5, "show": {"signal": "game.crime_stat", "above": 0}},
+        {"id": "b", "panel": "builtin-speed", "x": 0, "y": 0, "w": 0.5, "h": 0.5, "show": {"signal": "alert.active.count", "above": 0}},
+        {"id": "c", "panel": "builtin-speed", "x": 0, "y": 0, "w": 0.5, "h": 0.5, "show": {"signal": "identity.shard", "not": "x"}}]);
+    let v = values(
+        json!({"game.crime_stat": 3, "alert.crimestat_high": {"active": true, "value": null}, "alert.active.count": 1, "identity.shard": "s"}),
+    );
+    let show = |on: bool| {
+        let d = design(parts.clone(), json!({"crime_stat": on}));
+        let s = serve(d, &BTreeMap::new(), &BTreeMap::new());
+        view(&s, Follow::default(), &v, true, 0).1.parts
+    };
+    assert!(show(false).is_empty());
+    assert_eq!(show(true), ["a", "b"], "an identity rule never holds");
+}
+
+#[test]
+fn a_part_can_ask_for_the_link_while_nothing_streams() {
+    let d = design(
+        json!([{"id": "a", "panel": "builtin-clocks", "x": 0, "y": 0, "w": 0.5, "h": 0.5, "show": {"any": [{"signal": "game.link", "is": "off"}, {"signal": "ship.speed", "above": 0}]}}]),
+        json!({"follow_maker": true}),
+    );
+    let s = serve(d, &BTreeMap::new(), &BTreeMap::new());
+    let v = values(json!({"game.link": {"key": "off"}, "ship.speed": 5}));
+    assert_eq!(view(&s, Follow::default(), &v, false, 0).1.parts, ["a"]);
+    let v = values(json!({"game.link": {"key": "stale"}, "ship.speed": 5}));
+    assert!(view(&s, Follow::default(), &v, false, 0).1.parts.is_empty());
+}
