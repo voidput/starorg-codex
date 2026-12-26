@@ -70,7 +70,7 @@ class DesignerStore {
   async loadPacks(): Promise<void> {
     const n = ++this.#packLoads;
     try {
-      const docs: PackDocument[] = (await Promise.all([packsApi.documents('panel'), packsApi.documents('look'), packsApi.documents('mfd')])).flat();
+      const docs: PackDocument[] = (await Promise.all([packsApi.documents('panel'), packsApi.documents('look'), packsApi.documents('mfd'), packsApi.documents('overlay')])).flat();
       if (n !== this.#packLoads) return;
       this.packError = null;
       const seen = JSON.stringify(docs);

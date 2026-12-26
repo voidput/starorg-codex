@@ -139,6 +139,7 @@ pub struct PackRemovePlan {
     pub looks: u32,
     pub panels: u32,
     pub screens: u32,
+    pub overlays: u32,
     /// Plain sentences: a setting or a saved layout that names the pack or one of its items,
     /// and how it falls back. Empty: nothing dangles.
     pub dangling: Vec<String>,
@@ -265,6 +266,7 @@ pub struct PackExported {
     pub looks: u32,
     pub panels: u32,
     pub screens: u32,
+    pub overlays: u32,
 }
 
 /// Event name: a window installed, removed or switched a pack (no payload; read
@@ -600,7 +602,7 @@ pub fn dangling(
                 ),
                 PackKind::Panel => (Item::Panel, "panel", "its place shows \"missing\""),
                 // A design holds no screen; where one is shown is the window's to say.
-                PackKind::Sounds | PackKind::Mfd => continue,
+                PackKind::Sounds | PackKind::Mfd | PackKind::Overlay => continue,
             };
             for place in refs::uses(doc, item, id) {
                 out.push(match place {
@@ -848,6 +850,7 @@ pub trait PacksBackend {
             looks: count(PackKind::Look),
             panels: count(PackKind::Panel),
             screens: count(PackKind::Mfd),
+            overlays: count(PackKind::Overlay),
             dangling: dangling(&p, &sounds, self.packs_layouts().as_ref()),
         })
     }
@@ -1074,6 +1077,7 @@ pub trait PacksBackend {
             looks: docs.iter().filter(|d| d.kind == PackKind::Look).count() as u32,
             panels: docs.iter().filter(|d| d.kind == PackKind::Panel).count() as u32,
             screens: docs.iter().filter(|d| d.kind == PackKind::Mfd).count() as u32,
+            overlays: docs.iter().filter(|d| d.kind == PackKind::Overlay).count() as u32,
         }))
     }
 }

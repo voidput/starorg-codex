@@ -31743,6 +31743,7 @@
     "bytes": 902,
     "file_name": "my.sounds.codexpack",
     "looks": 0,
+    "overlays": 0,
     "panels": 0,
     "screens": 0,
     "sounds": 1
@@ -32354,6 +32355,7 @@
     "id": "example.night-flight",
     "looks": 1,
     "name": "Night flight",
+    "overlays": 0,
     "panels": 1,
     "screens": 1,
     "sounds": 2,

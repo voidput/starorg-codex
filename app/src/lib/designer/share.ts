@@ -5,12 +5,13 @@
  * File (`<name>.codexlayout.json`): the cockpit layout file's envelope with the kinds this spec
  * adds:
  *
- *   { "format": "starorg-codex-layout", "version": 1, "kind": "panel" | "look" | "mfd",
- *     "name", "app", "panels": [...], "looks": [...], "layouts": [...] }
+ *   { "format": "starorg-codex-layout", "version": 1, "kind": "panel" | "look" | "mfd" | "overlay",
+ *     "name", "app", "panels": [...], "looks": [...], "layouts": [...], "overlays": [...] }
  *
  * `mfd` is one design with the user panels and the user look it uses. Ids are replaced by short
  * indexes (`u0`: the file's first panel, `l0`: its first look; built-in ids stay). No author, no
- * date, no input kind of a screen. A bare panel or look document is read too.
+ * date, no input kind of a screen. `overlay` is one overlay design (docs/plans/specs/overlay-designer.md)
+ * in `overlays` the same way, without its CrimeStat and sound switches: an import leaves both off. A bare panel or look document is read too.
  *
  * Code: `SCL1.` + base64url(deflate-raw(minified JSON)) + `.` + CRC-32 of the JSON's UTF-8 bytes
  * (8 lower-case hex); `SCL0.` the same without compression where the webview has no
@@ -31,12 +32,13 @@ import { BUILTIN_PANELS } from './builtins/index.ts';
 import { DESIGN_KIND, designLookRefs, designPanelRefs, parseDesign, type Design, type DesignIssue } from './designs.ts';
 import { copyName, freshId } from './editor.ts';
 import { BUILTIN_LOOKS, LOOK_FORMAT, checkLook, isBuiltinLookId, parseLook, type Look, type LookFailure, type LookIssue } from './look.ts';
+import { overlayLookRefs, overlayPanelRefs, parseOverlay, renameRefs, type OverlayDesign, type OverlayIssue } from './overlayDesigns.ts';
 import { DANGEROUS_ACTIONS, PANEL_FORMAT, buttonsOf, parsePanel, toStored, type ButtonEntry, type NewerItem, type Panel, type PanelIssue } from './panel.ts';
 import type { InputKind } from './shapes.ts';
 
 export const SHARE_FORMAT = 'starorg-codex-layout';
 export const SHARE_VERSION = 1;
-export type ShareKind = 'panel' | 'look' | 'mfd';
+export type ShareKind = 'panel' | 'look' | 'mfd' | 'overlay';
 export const FILE_MAX_BYTES = 256 * 1024;
 /** The panels and looks one design brings along (more are not read). */
 export const MAX_FILE_PANELS = 64;
@@ -80,7 +82,7 @@ function cleanLook(l: Look): Look {
   return r.ok ? r.look : l;
 }
 
-function envelope(kind: ShareKind, name: string, app: string, body: { panels?: Panel[]; looks?: Look[]; layouts?: Raw[] }): ShareFile {
+function envelope(kind: ShareKind, name: string, app: string, body: { panels?: Panel[]; looks?: Look[]; layouts?: Raw[]; overlays?: Raw[] }): ShareFile {
   const doc = { format: SHARE_FORMAT, version: SHARE_VERSION, kind, name, app, ...body };
   return { fileName: fileNameFor(name), text: `${JSON.stringify(doc, null, 2)}\n` };
 }
@@ -151,6 +153,27 @@ export function exportDesign(d: Design, app: string, userPanel: (id: string) => 
   return envelope('mfd', d.name, app, { panels, looks, layouts: [out] });
 }
 
+/**
+ * One overlay design with the user panels and looks it uses (`overlay`). Its CrimeStat and sound
+ * switches stay with the player: neither is in the file.
+ */
+export function exportOverlay(d: OverlayDesign, app: string, userPanel: (id: string) => Panel | null, userLook: (id: string) => Look | null): ShareFile {
+  const panels: Panel[] = [];
+  const looks: Look[] = [];
+  const pmap = new Map<string, string>();
+  const lmap = new Map<string, string>();
+  for (const ref of overlayPanelRefs(d)) {
+    const p = userPanel(ref);
+    if (p) pmap.set(ref, `u${panels.push(cleanPanel(p)) - 1}`);
+  }
+  for (const ref of overlayLookRefs(d)) {
+    const l = userLook(ref);
+    if (l) lmap.set(ref, `l${looks.push(cleanLook(l)) - 1}`);
+  }
+  const { crime_stat: _c, sound: _s, ...rest } = parseOverlay(JSON.parse(JSON.stringify(renameRefs(d, pmap, lmap))), 'd0')!.design;
+  return envelope('overlay', d.name, app, { panels, looks, overlays: [rest as unknown as Raw] });
+}
+
 // ---- Reading ------------------------------------------------------------------------------------
 
 export type ReadResult = { ok: true; doc: Raw; bytes: number } | { ok: false; error: string };
@@ -171,7 +194,7 @@ export function readShareText(text: string, maxBytes = FILE_MAX_BYTES): ReadResu
   try {
     v = JSON.parse(text);
   } catch {
-    return { ok: false, error: 'Not a shared panel, look or design (the text is not JSON).' };
+    return { ok: false, error: 'Not a shared panel, look, design or overlay (the text is not JSON).' };
   }
   const o = obj(v);
   if (!o) return { ok: false, error: 'Not a shared panel, look or design.' };
@@ -208,6 +231,14 @@ export interface DesignPreview {
   issues: DesignIssue[];
 }
 
+export interface OverlayPreview {
+  /** CrimeStat and sound off, whatever the file says. */
+  design: OverlayDesign;
+  pages: { name: string; parts: string[] }[];
+  missing: string[];
+  issues: OverlayIssue[];
+}
+
 export interface ImportPreview {
   kind: ShareKind;
   name: string;
@@ -217,6 +248,7 @@ export interface ImportPreview {
   panels: PanelPreview[];
   looks: LookPreview[];
   design: DesignPreview | null;
+  overlay: OverlayPreview | null;
   /** Items that could not be read at all. */
   unreadable: string[];
 }
@@ -261,20 +293,20 @@ export function buildPreview(doc: Raw, opts: PreviewOpts = {}): { ok: true; prev
   if (format === PANEL_FORMAT) {
     const p = previewPanel(doc, 0, opts, unreadable);
     if (!p) return { ok: false, error: unreadable[0] ?? 'Not a panel.' };
-    return { ok: true, preview: { kind: 'panel', name: p.name, app: null, madeFor: null, panels: [p], looks: [], design: null, unreadable } };
+    return { ok: true, preview: { kind: 'panel', name: p.name, app: null, madeFor: null, panels: [p], looks: [], design: null, overlay: null, unreadable } };
   }
   if (format === LOOK_FORMAT) {
     const l = previewLook(doc, 0, unreadable);
     if (!l) return { ok: false, error: unreadable[0] ?? 'Not a look.' };
-    return { ok: true, preview: { kind: 'look', name: l.name, app: null, madeFor: null, panels: [], looks: [l], design: null, unreadable } };
+    return { ok: true, preview: { kind: 'look', name: l.name, app: null, madeFor: null, panels: [], looks: [l], design: null, overlay: null, unreadable } };
   }
   if (format !== SHARE_FORMAT) return { ok: false, error: 'Not a shared panel, look or design.' };
   const version = own(doc, 'version');
   if (typeof version !== 'number' || !Number.isInteger(version) || version < 1) return { ok: false, error: 'The file has no version.' };
   if (version > SHARE_VERSION) return { ok: false, error: 'Made by a newer version of the app: update to import it.' };
   const kind = own(doc, 'kind');
-  if (kind !== 'panel' && kind !== 'look' && kind !== 'mfd') {
-    return { ok: false, error: typeof kind === 'string' && /^[a-z]{1,16}$/.test(kind) ? `A ${kind} file: this version imports panels, looks and designs.` : 'Not a shared panel, look or design.' };
+  if (kind !== 'panel' && kind !== 'look' && kind !== 'mfd' && kind !== 'overlay') {
+    return { ok: false, error: typeof kind === 'string' && /^[a-z]{1,16}$/.test(kind) ? `A ${kind} file: this version imports panels, looks, designs and overlays.` : 'Not a shared panel, look or design.' };
   }
   const app = typeof own(doc, 'app') === 'string' ? cleanApp(own(doc, 'app') as string) : null;
   // Each kind carries only its own items: a look file's panels (or a panel file's looks) are not read.
@@ -285,26 +317,35 @@ export function buildPreview(doc: Raw, opts: PreviewOpts = {}): { ok: true; prev
     .map((l, i) => previewLook(l, i, unreadable))
     .filter((l): l is LookPreview => !!l);
   let design: DesignPreview | null = null;
+  let overlay: OverlayPreview | null = null;
+  /** What the file, this build or the player has under a design's panel ref; else it is listed as missing. */
+  const nameOf = (ref: string, missing: string[]): string => {
+    const m = /^u([0-9]{1,3})$/.exec(ref);
+    const n = (m ? panels.find((p) => p.index === Number(m[1]))?.name : undefined) ?? (Object.hasOwn(BUILTIN_PANELS, ref) ? BUILTIN_PANELS[ref]!.name : (opts.known?.get(ref) ?? null));
+    if (n === null && !missing.includes(ref)) missing.push(ref);
+    return n ?? `${ref} (needs a newer version)`;
+  };
+  if (kind === 'overlay') {
+    const r = parseOverlay(list(own(doc, 'overlays'), 1)[0]);
+    if (!r) return { ok: false, error: 'The file holds no overlay.' };
+    const missing: string[] = [];
+    const pages = r.design.pages.map((pg) => ({ name: pg.name, parts: pg.parts.map((x) => (x.panel ? nameOf(x.panel, missing) : 'Alerts in words')) }));
+    overlay = { design: { ...r.design, crime_stat: false, sound: false }, pages, missing, issues: r.issues };
+  }
   if (kind === 'mfd') {
     const r = parseDesign(list(own(doc, 'layouts'), 1)[0]);
     if (!r) return { ok: false, error: 'The file holds no design.' };
-    const names = new Map<string, string>();
-    panels.forEach((p) => names.set(`u${p.index}`, p.name));
     const missing: string[] = [];
     const pages = r.design.pages.map((pg) => ({
       name: pg.name,
-      panels: pg.panels.map((x) => {
-        const n = names.get(x.panel) ?? (Object.hasOwn(BUILTIN_PANELS, x.panel) ? BUILTIN_PANELS[x.panel]!.name : (opts.known?.get(x.panel) ?? null));
-        if (n === null && !missing.includes(x.panel)) missing.push(x.panel);
-        return n ?? `${x.panel} (needs a newer version)`;
-      }),
+      panels: pg.panels.map((x) => nameOf(x.panel, missing)),
     }));
     design = { design: r.design, pages, missing, issues: r.issues };
   }
   if (kind === 'panel' && !panels.length) return { ok: false, error: unreadable[0] ?? 'The file holds no panel.' };
   if (kind === 'look' && !looks.length) return { ok: false, error: unreadable[0] ?? 'The file holds no look.' };
-  const name = design?.design.name ?? panels[0]?.name ?? looks[0]?.name ?? 'Imported';
-  return { ok: true, preview: { kind, name, app, madeFor: design?.design.made_for ?? null, panels, looks, design, unreadable } };
+  const name = design?.design.name ?? overlay?.design.name ?? panels[0]?.name ?? looks[0]?.name ?? 'Imported';
+  return { ok: true, preview: { kind, name, app, madeFor: design?.design.made_for ?? null, panels, looks, design, overlay, unreadable } };
 }
 
 function cleanApp(s: string): string | null {
@@ -318,17 +359,20 @@ export interface ImportTaken {
   panelNames: Iterable<string>;
   lookNames: Iterable<string>;
   designNames: Iterable<string>;
+  overlayNames?: Iterable<string>;
 }
 
 export interface ImportResult {
   panels: { id: string; panel: Panel }[];
   looks: { id: string; look: Look }[];
   design: Design | null;
+  /** Its id is the file's until it has a slot (addImport.ts). */
+  overlay: OverlayDesign | null;
 }
 
 /** An assistant's change of one of the player's items (lib/designer/drafts.ts); an import has none. */
 export interface ImportKeep {
-  /** The file's refs (`u0`, `l0`, `d0` the design) that are written over an item of the player's: its id. */
+  /** The file's refs (`u0`, `l0`, `d0` the design or overlay) that are written over an item of the player's: its id. */
   ids: Readonly<Record<string, string>>;
   /** Ids outside the file the changed design uses already (a content pack's): they stay. */
   refs: ReadonlySet<string>;
@@ -383,7 +427,15 @@ export function applyImport(p: ImportPreview, taken: ImportTaken, rand: () => nu
     }
     design = d;
   }
-  return { panels, looks, design };
+  let overlay: OverlayDesign | null = null;
+  if (p.overlay) {
+    const o = p.overlay.design;
+    // A look of neither the file nor this build is given up for the HUD look.
+    const lookMap = new Map(overlayLookRefs(o).map((r) => [r, lmap.get(r) ?? (isBuiltinLookId(r) || keep?.refs.has(r) ? r : 'hud')]));
+    const names = [...(taken.overlayNames ?? [])];
+    overlay = { ...renameRefs(structuredClone(o) as OverlayDesign, pmap, lookMap), id: kept('d0') ?? 'overlay', name: names.includes(o.name) ? copyName(o.name, names, 'imported') : o.name };
+  }
+  return { panels, looks, design, overlay };
 }
 
 /** The built-in look a ref names, for a preview (user looks are looked up by the caller). */

@@ -19,6 +19,7 @@
   import { packsApi, type PackDocument } from '@/lib/contract/packs';
   import { telemetryApi } from '@/lib/contract/telemetry';
   import { toContractError } from '@/lib/contract/client';
+  import PackOverlayPreview from './PackOverlayPreview.svelte';
   import PackScreenPreview from './PackScreenPreview.svelte';
   import ImportItems from '@/components/designer/ImportItems.svelte';
   import { readPackDocs } from '@/lib/designer/packItems';
@@ -40,7 +41,7 @@
     docsError = null;
     if (!t || !hasDocs) return;
     let live = true;
-    Promise.all([packsApi.documents('look', t), packsApi.documents('panel', t), packsApi.documents('mfd', t)])
+    Promise.all([packsApi.documents('look', t), packsApi.documents('panel', t), packsApi.documents('mfd', t), packsApi.documents('overlay', t)])
       .then((r) => live && (docs = r.flat()))
       .catch((e) => live && (docsError = toContractError(e).message));
     telemetryApi
@@ -52,10 +53,11 @@
     };
   });
   // A look and a panel may share a file name: read apart, or one would refuse the other.
-  const items = $derived(docs ? (['look', 'panel', 'mfd'] as const).flatMap((k) => readPackDocs(docs!.filter((d) => d.kind === k).map((d, i) => ({ ...d, id: `preview-${k}-${i}` })), { gameActions: game })) : []);
+  const items = $derived(docs ? (['look', 'panel', 'mfd', 'overlay'] as const).flatMap((k) => readPackDocs(docs!.filter((d) => d.kind === k).map((d, i) => ({ ...d, id: `preview-${k}-${i}` })), { gameActions: game })) : []);
   const panels = $derived(items.flatMap((it, i) => (it.panel ? [{ ...it.panel, index: i }] : [])));
   const looks = $derived(items.flatMap((it, i) => (it.look ? [{ ...it.look, index: i }] : [])));
   const screens = $derived(items.flatMap((it) => (it.screen ? [{ ref: it.ref, screen: it.screen }] : [])));
+  const overlays = $derived(items.flatMap((it) => (it.overlay ? [{ ref: it.ref, overlay: it.overlay }] : [])));
   const unread = $derived(items.filter((it) => it.error));
 
   async function play(alert: string, sha: string) {
@@ -102,12 +104,13 @@
       {/each}
     </ul>
     {#if hasDocs}
-      <section class="grid max-h-[40dvh] gap-3 overflow-y-auto rounded-md border p-3" aria-label="Its screens, looks and panels, drawn with sample data">
+      <section class="grid max-h-[40dvh] gap-3 overflow-y-auto rounded-md border p-3" aria-label="Its screens, overlays, looks and panels, drawn with sample data">
         {#if docsError}<p class="text-destructive text-[12.5px]" role="alert">They could not be drawn: {docsError}</p>
         {:else if !docs}<p class="text-muted-foreground text-[12.5px]">Drawing what it holds…</p>{/if}
         {#each screens as x (x.ref)}<PackScreenPreview screen={x.screen} {sample} />{/each}
+        {#each overlays as x (x.ref)}<PackOverlayPreview overlay={x.overlay} {sample} />{/each}
         <ImportItems {panels} {looks} draw={sample} lookNote="It can be used as it is; a copy cannot be saved from the look editor until these are fixed." />
-        {#each unread as it (it.ref)}<p class="text-destructive text-[12.5px]">{it.kind === 'look' ? 'Look' : it.kind === 'screen' ? 'Screen' : 'Panel'} {it.name} cannot be used: {it.error}</p>{/each}
+        {#each unread as it (it.ref)}<p class="text-destructive text-[12.5px]">{it.kind === 'look' ? 'Look' : it.kind === 'screen' ? 'Screen' : it.kind === 'overlay' ? 'Overlay' : 'Panel'} {it.name} cannot be used: {it.error}</p>{/each}
       </section>
     {/if}
     {#if playError}<p role="status" class="text-warning text-[12px]">It did not play: {playError}</p>{/if}

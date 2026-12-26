@@ -7,7 +7,7 @@
 //!   [`FILES_MAX`] entries; one file at most [`SOUND_MAX`] (sounds), [`JSON_MAX`] (JSON and
 //!   `LINES.md`), [`ICON_MAX`] (the icon) or [`LICENSE_MAX`] (the licence).
 //! - Only the names of the format ([`classify`]): `pack.json`, `icon.png`, `LICENSE`,
-//!   `sounds/<alert id>.<wav|ogg|mp3|flac>`, `looks|panels|mfds/<name>.json`; and for an older
+//!   `sounds/<alert id>.<wav|ogg|mp3|flac>`, `looks|panels|mfds|overlays/<name>.json`; and for an older
 //!   sound pack folder `LINES.md` and `<alert id>.<ext>` beside `pack.json`. No other name, no
 //!   deeper folder, no `..`, no absolute or drive path, no backslash.
 //! - No link, device or pipe; no encrypted entry; no entry twice (case folded); no archive
@@ -40,7 +40,7 @@ pub const RATIO_MAX: u64 = 100;
 pub const RATIO_FLOOR: u64 = 1024 * 1024;
 
 /// The folders a pack may have.
-pub const FOLDERS: [&str; 4] = ["sounds", "looks", "panels", "mfds"];
+pub const FOLDERS: [&str; 5] = ["sounds", "looks", "panels", "mfds", "overlays"];
 /// Sound file extensions a name may have (the content decides the format).
 pub const SOUND_EXTS: [&str; 4] = ["wav", "ogg", "mp3", "flac"];
 
@@ -93,7 +93,7 @@ pub enum Slot {
         alert: String,
         ext: String,
     },
-    /// `looks|panels|mfds/<name>.json`.
+    /// `looks|panels|mfds|overlays/<name>.json`.
     Doc {
         folder: &'static str,
         name: String,
@@ -251,7 +251,7 @@ pub fn unpack(r: &mut dyn ArchiveReader) -> Result<Vec<Unpacked>, String> {
         if e.kind == EntryKind::Dir {
             if !FOLDERS.contains(&name.trim_end_matches('/')) {
                 return Err(format!(
-                    "\"{}\" is not a folder a pack may have (only sounds, looks, panels and mfds).",
+                    "\"{}\" is not a folder a pack may have (only sounds, looks, panels, mfds and overlays).",
                     shown(&name)
                 ));
             }
