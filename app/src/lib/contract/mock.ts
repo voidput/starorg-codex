@@ -45,6 +45,7 @@
  * `&devices=off|unavailable|store|waiting|telemetryoff|empty|live|readonly|busy|error` (mock-devices.ts).
  * Navigation (off by default): `&nav=on` (mock-nav.ts).
  * Joystick slots (off by default): `&joysticks=<state>` turns it on in that state (mock-joysticks.ts).
+ * Settings backup (off by default): `&settingsbackup=on|empty|running|folder` (mock-settingsbackup.ts).
  * Content packs (none by default): `&packs=demo` (an installed pack, a local folder and one
  * that does not read: the Settings > Add-ons > Packs list).
  * Patch repos: `&repos=off` (master switch off), `&repos=limited`, `&repos=unpublished` (mock-repos.ts).
@@ -83,6 +84,7 @@ import { OWN_SETS, createPluginsMock, pluginsMockFor } from './mock-plugins';
 import type * as R from './relay';
 import { createDevicesMock, devicesMockFor } from './mock-devices';
 import { createJoysticksMock } from './mock-joysticks';
+import { createSettingsBackupMock } from './mock-settingsbackup';
 import { createNavMock } from './mock-nav';
 import type { RefineryList } from './refinery';
 import { createPacksMock } from './mock-packs';
@@ -214,6 +216,10 @@ const SAMPLES = samples as unknown as {
   nav_read?: T.NavSpot;
   nav_read_here?: T.NavSpot;
   nav_way?: T.NavWay;
+  settings_backup_overview?: T.SettingsBackupOverview;
+  settings_backup_lists?: Record<string, T.SettingsBackupList>;
+  settings_backup_compare?: T.SettingsComparison;
+  settings_backup_joysticks?: T.SettingsJoystickCopy | null;
   signals_catalogue?: T.SignalsCatalogue;
   /** Absent from samples written before content packs. */
   packs_list_empty?: T.PacksStatus;
@@ -1201,6 +1207,7 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
   let refineryList: RefineryList | null = null;
   const joysticksMock = createJoysticksMock(SAMPLES.joystick_slots_scenes, params.get('joysticks'), (c, m) => fail(c, m));
   const navMock = createNavMock(SAMPLES, params.get('nav'), (c, m) => fail(c, m));
+  const settingsBackupMock = createSettingsBackupMock(SAMPLES, params.get('settingsbackup'), (c, m) => fail(c, m));
   const pluginsMock = createPluginsMock(pluginsMockFor(params.get('plugins'), SAMPLES.plugins_list), SAMPLES.plugins_audit, {
     relay: () => relay.handlers.relay_status({}) as R.RelayStatus,
     setRelayPlugin: (on) => relay.setPlugin(on),
@@ -1212,6 +1219,7 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
     telemetryRuns: !!params.get('relay') || params.get('telemetry') === 'on',
     joysticks: joysticksMock,
     nav: navMock,
+    settingsbackup: settingsBackupMock,
     ...(ownPlugins !== null && OWN_SETS.has(ownPlugins)
       ? {
           switches: {
@@ -1291,6 +1299,7 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
     ...devicesMock.handlers,
     ...joysticksMock.handlers,
     ...navMock.handlers,
+    ...settingsBackupMock.handlers,
     ...packsMock.handlers,
     open_pending_link: () => null,
     overview: () => {

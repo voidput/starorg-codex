@@ -293,6 +293,7 @@ fn old_and_new_paths_agree() {
             "tools.starorg.relay",
             "tools.starorg.joysticks",
             "tools.starorg.nav",
+            "tools.starorg.settingsbackup",
             "tools.starorg.devtools"
         ]
     );

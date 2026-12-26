@@ -1,0 +1,43 @@
+# Settings backup as a built-in plugin (docs/plans/specs/v2-settings-backup-plugin.md, section
+# 7). Writes the game's files on a restore the player confirms, never by itself.
+[plugin]
+id = "tools.starorg.settingsbackup"
+name = "Settings backup"
+description = "Keeps copies of your game settings, keybinds and characters, and puts them back."
+version = "1.0.0"
+api = "1"
+kind = ["sink"]
+experimental = true
+
+[capabilities]
+signals = ["game.running", "game.channel"]   # when a copy is due; Live telemetry fills them
+trusted = [
+  "install",        # finds the channels and reads their user/ and USER.cfg
+  "user-folder",    # writes the game's user/ and USER.cfg, on restore only
+  "app-data",       # the copies
+  "pick-folder",    # the "Also copy to a folder" target, picked by the player
+]
+
+[settings.at_game_start]
+type = "bool"
+label = "When the game starts"
+help = "Takes a copy as soon as the app sees the game. Needs Live telemetry."
+default = true
+
+[settings.at_game_exit]
+type = "bool"
+label = "When the game closes"
+help = "Takes a copy after the game has closed and saved its files. Needs Live telemetry."
+default = true
+
+[settings.at_app_start]
+type = "bool"
+label = "When the app starts"
+help = "Takes a copy if the newest one is more than a day old."
+default = true
+
+[settings.copy_to_folder]
+type = "bool"
+label = "Also copy to a folder"
+help = "Copies your settings, keybinds and the names of your controllers into this folder; a synced folder takes them to that service. Pick the folder above."
+default = false
