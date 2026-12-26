@@ -23,6 +23,7 @@ import { designsOf, dropDesign, dropLook, dropPanel, lookIdsInUse, panelIdsInUse
 import { BUILTIN_LOOKS, parseLook, type Look } from './look.ts';
 import { buttonsOf, parsePanel, toStored, type Element, type Panel } from './panel.ts';
 import { applyImport, buildPreview, type ImportKeep, type ImportPreview, type ImportResult, crc32 } from './share.ts';
+import { overlayLookRefs, overlayPanelRefs } from './overlayDesigns.ts';
 import { cleanText } from './text.ts';
 
 /** The player's item a draft is a change of, with its own panels and looks the draft changes. */
@@ -54,7 +55,8 @@ const designOf = (l: LoadedLayouts, id: string): Design | null => designsOf(l).d
 function usersOf(l: LoadedLayouts, kind: 'panel' | 'look', id: string, except: string | null): string[] {
   const designs = designsOf(l).designs.filter((d) => d.id !== except && (kind === 'panel' ? designPanelRefs(d) : designLookRefs(d)).includes(id)).map((d) => d.name);
   const overlays = Object.values(l.overlays).filter((o) => o && o[kind] === id).map((o) => `${o!.name} (panel overlay)`);
-  return [...designs, ...overlays];
+  const whole = Object.values(l.overlayDesigns).filter((o) => o && o.id !== except && (kind === 'panel' ? overlayPanelRefs(o) : overlayLookRefs(o)).includes(id)).map((o) => `${o!.name} (overlay)`);
+  return [...designs, ...overlays, ...whole];
 }
 
 /** What the draft takes the place of; null for a new one, and when that item is gone. */
