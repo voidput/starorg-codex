@@ -3,8 +3,11 @@
 //! `fixtures/overlay-design.json`), what its page is told, and which page and parts show now.
 //!
 //! - The page gets the canvas size, the looks, and each page's parts with their place, effect and
-//!   panel. Panels go through [`project_panel`], as a panel overlay's do: buttons as state lamps, no
-//!   action name, nothing of the identity class. A part whose panel is gone is left out.
+//!   panel. Panels go through [`project_panel_with`], as a panel overlay's do: buttons as state
+//!   lamps, no action name, nothing of the identity class. A part whose panel is gone is left out.
+//! - The parts about a relay's teammates are left out of every design read here. Only the game
+//!   overlay (crate::game_overlay), a window on the player's own screen, sets
+//!   `privacy.teammates` before [`serve`].
 //! - The rules a part shows by and the page logic stay here. The page is told the outcome only
 //!   ([`View`]), and gets values for the parts on it only ([`Serving::ids`]).
 //! - Rules are read against the values the page could get ([`rule_values`]): with CrimeStat off, a
@@ -15,7 +18,7 @@
 //! Pure: the clock is passed in. Tests in this file.
 
 use super::panel_overlay::{
-    CRIME_STAT_SIGNALS, PanelPrivacy, clean_text, project_look, project_panel, served_values,
+    CRIME_STAT_SIGNALS, PanelPrivacy, clean_text, project_look, project_panel_with, served_values,
 };
 use super::rules::{self, Rule};
 use serde_json::{Map, Value as Json, json};
@@ -268,7 +271,7 @@ pub fn read(id: &str, v: &Json) -> Option<Design> {
         follow_maker: on("follow_maker"),
         privacy: PanelPrivacy {
             crime_stat: on("crime_stat"),
-            // A design has no Teammates switch: `serve` leaves those parts out.
+            // A design has no Teammates switch: `serve` leaves those parts out of every stream.
             teammates: false,
         },
         sound: on("sound"),
@@ -300,6 +303,25 @@ pub struct Serving {
     ids: BTreeMap<(String, String), BTreeSet<String>>,
     /// The signals the rules read, those a page may get.
     rule_ids: BTreeSet<String>,
+}
+
+impl Serving {
+    /// The parts of `page` its page is given, with their places (fractions of the canvas).
+    pub fn placed(&self, page: &str) -> Vec<(String, [f64; 4])> {
+        self.design
+            .pages
+            .iter()
+            .filter(|p| p.id == page)
+            .flat_map(|p| p.parts.iter().map(move |x| (p, x)))
+            .filter(|(p, x)| self.has(p, x))
+            .map(|(_, x)| (x.id.clone(), x.at))
+            .collect()
+    }
+
+    /// The part is drawn: the alerts in words, or a panel that is there.
+    fn has(&self, p: &Page, x: &Part) -> bool {
+        x.panel.is_none() || self.ids.contains_key(&(p.id.clone(), x.id.clone()))
+    }
 }
 
 fn may_serve(id: &str, privacy: PanelPrivacy) -> bool {
@@ -342,7 +364,8 @@ pub fn serve(
                 }
                 Some(id) => {
                     let found = seen.entry(id.clone()).or_insert_with(|| {
-                        let got = project_panel(panels.get(id).or_else(|| builtin_panel(id))?)?;
+                        let v = panels.get(id).or_else(|| builtin_panel(id))?;
+                        let got = project_panel_with(v, design.privacy.teammates)?;
                         drawn.push(got.panel);
                         let reads = got
                             .signals
@@ -504,7 +527,7 @@ pub fn view(
     let parts = page
         .into_iter()
         .flat_map(|p| p.parts.iter().map(move |x| (p, x)))
-        .filter(|(p, x)| x.panel.is_none() || s.ids.contains_key(&(p.id.clone(), x.id.clone())))
+        .filter(|(p, x)| s.has(p, x))
         .filter(|(_, x)| match &x.show {
             Some(r) => rules::eval(r, &read),
             // The alerts part is empty until there is a card, a test one too.
