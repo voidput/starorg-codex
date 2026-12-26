@@ -59,6 +59,16 @@
     });
   });
 
+  // An item picked in Ctrl+K: ItemsMode searches for it and opens its comparison.
+  $effect(() => {
+    const p = app.takePick('shops');
+    if (p?.to !== 'shop-item') return;
+    untrack(() => {
+      shopsState.mode = 'items';
+      shopsState.itemKey = p.key;
+    });
+  });
+
   // Keyed on primitives only: the refresh counter, the channel key and Reload.
   $effect(() => {
     void app.rev;
