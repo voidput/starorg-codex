@@ -11,10 +11,10 @@ What can go wrong when integrations become plugins, which rule in the 2.x specs 
 case, and which test proves the rule. Phase P0 of [v2-plugin-framework.md](v2-plugin-framework.md):
 written before any loader, host or bus exists. Nothing here is built.
 
-**2026-12-25, changes from the [plugin sandbox](plugin-sandbox.md) (2.2, one first-party
+**2026-12-25, changes from the [plugin sandbox](plugin-sandbox.md) (2.3, one first-party
 plugin). TM8, the second pass with the chosen engine, is still owed.**
 
-- L3 in 2.2 has no host functions at all: events in, actions out. R1 is read as "an action
+- L3 in 2.3 has no host functions at all: events in, actions out. R1 is read as "an action
   without its capability is dropped".
 - R16 is unchanged for manifest-named `net` hosts. The new `user_origin` capability may reach a
   loopback or private address, because the user types it into a host field and the plugin can
@@ -22,7 +22,7 @@ plugin). TM8, the second pass with the chosen engine, is still owed.**
   made through it. The app's own ports are refused as a target.
 - Enforcement point 4 holds for `user_origin` too: every connection is resolved and checked, and
   a class of address the user has not confirmed is not connected to (sandbox spec, section 9).
-- R8 is tightened for 2.2: the version floor survives a removal, and a signed minimum version
+- R8 is tightened for 2.3: the version floor survives a removal, and a signed minimum version
   holds on a fresh install (sandbox spec, section 13).
 - R10: unchanged in the registry; see the slot in the sandbox spec, section 5.
 - R12: the slot's row says "Installed plugin (sandboxed)" with id, version and the start of the
@@ -33,7 +33,7 @@ plugin). TM8, the second pass with the chosen engine, is still owed.**
   offer a version below the signed minimum it has seen, or put words or links in the app.
 - Open 1 (signing) is taken as recommended for first-party packages: minisign, with a key that
   is not the updater's. Author keys for third parties stay open.
-- Open 6: an official index opens in 2.2 with one first-party entry and a stop list.
+- Open 6: an official index opens in 2.3 with one first-party entry and a stop list.
 - T15 and Open 7: the Store policy text was read (research); no certification answer exists.
   The sandbox spec proposes a build constant and asks the owner.
 - New asset: teammate data handed in by a plugin. The host rebuilds every value and keeps the

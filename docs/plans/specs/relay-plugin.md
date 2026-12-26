@@ -1,13 +1,13 @@
 ---
-title: "Relay plugin (2.2): the telemetry relay leaves the app"
+title: "Relay plugin (2.3): the telemetry relay leaves the app"
 tags: [docs, plans, specs]
 status: active
 updated: 2026-12-25
 ---
 
-# Relay plugin (2.2): the telemetry relay leaves the app
+# Relay plugin (2.3): the telemetry relay leaves the app
 
-The telemetry relay stops being a built-in plugin in 2.2 (owner, 2026-12-25). It becomes a
+The telemetry relay stops being a built-in plugin in 2.3 (owner, 2026-12-25). It becomes a
 WebAssembly plugin in its own repository, installed from GitHub, running in
 [the plugin sandbox](plugin-sandbox.md). The party, fleet, called target and need-help panels
 ([party and fleet](relay-party-fleet.md)) stay in the app and stay empty until the plugin is
@@ -35,7 +35,7 @@ Cut at the data and consent boundary.
 **What stays compiled into the app.** The owner's decision says all relay networking, sign-in and
 sharing code leaves the app. A sandboxed plugin has no socket, browser or keyring, so that is met
 for the relay protocol, the token logic and the room picture, and not for the rest (Open 1). A
-reader of the 2.2 program still finds:
+reader of the 2.3 program still finds:
 
 - a WebSocket client, a POST client and the loopback callback (`starorg-plugin-net`), with the
   libraries they use today;
@@ -64,7 +64,7 @@ Layout of the source (both repositories, minus what is not exported):
 
 ```text
 starorg-codex-relay/
-  plugin.toml                  id tools.starorg.relay, version, api "1", min_app "2.2.0", capabilities
+  plugin.toml                  id tools.starorg.relay, version, api "1", min_app "2.3.0", capabilities
   Cargo.toml                   workspace; exact toolchain pin; target wasm32-unknown-unknown
   crates/
     relay-core/                all logic, no unsafe, no I/O: protocol, machine, team, signin, token
@@ -198,7 +198,7 @@ therefore needs two-factor sign-in with a hardware key before the first release 
 Keys: a new minisign pair plus a spare, both public halves compiled into the app (sandbox spec,
 section 12). **Not verified**: that the package fits the limits; nothing was built.
 
-## 6. Migration of 2.0 and 2.1 users
+## 6. Migration of 2.0 to 2.2 users
 
 Saved state today (checked): `[relay]` in `config.toml` with `plugin`, `enabled`, `consent`,
 `was_on`, `address`, `room`, `member_name`, `team` and `[relay.groups]`
@@ -206,23 +206,23 @@ Saved state today (checked): `[relay]` in `config.toml` with `plugin`, `enabled`
 door, each naming its relay (research: `app/src-tauri/src/tokens.rs`); the signed-out marks
 (research: `app/src-tauri/src/relay.rs:366-499`).
 
-**At the first start of 2.2**
+**At the first start of 2.3**
 
-- 2.2 has its own table, **`[relay_plugin]`**, for everything the slot owns: its switch,
+- 2.3 has its own table, **`[relay_plugin]`**, for everything the slot owns: its switch,
   `sharing`, `consent`, See my team, address, room, name and groups. Consent 3 is written only
   there: the sender is now code the user installs, so the 2.0 answer does not count.
-- To `[relay]` 2.2 writes one thing: when `enabled` or `team` is on, both go off, `consent` goes
-  to 0 and `was_on` is set. It looks at every start, so a trip back to 2.1 is settled too. It
-  **never** writes `enabled = true` or a consent there. The reason: 2.0 and 2.1 share when
+- To `[relay]` 2.3 writes one thing: when `enabled` or `team` is on, both go off, `consent` goes
+  to 0 and `was_on` is set. It looks at every start, so a trip back to 2.2 is settled too. It
+  **never** writes `enabled = true` or a consent there. The reason: 2.0 to 2.2 share when
   `enabled` is true and `consent` is 2 **or higher** (`config.rs:537-542`), so a consent 3 in
   `[relay]` would start the old built-in sender after a downgrade without a question.
 - The address, room, name and groups in `[relay]`, the keyring entries and the marks stay as they
-  are. Going back to 2.0 or 2.1 still works, with sharing off.
+  are. Going back to one of 2.0 to 2.2 still works, with sharing off.
 - `Config::save` keeps `[relay]` and `[mcp]` from disk, so that an old copy in memory cannot
   switch sharing back on (`config.rs:65-95`). `[relay_plugin]` joins that list and changes only
   through its own function.
-- Tests (S12): a config written by 2.2 after Start sharing gives `sharing() == false` when read by
-  the 2.1 `RelayPrefs`; a stale `Config::save` leaves `[relay_plugin]` alone.
+- Tests (S12): a config written by 2.3 after Start sharing gives `sharing() == false` when read by
+  the 2.2 `RelayPrefs`; a stale `Config::save` leaves `[relay_plugin]` alone.
 - Nothing is requested from GitHub by this step.
 
 **What the user sees**
@@ -256,7 +256,7 @@ The owner must be able to turn the relay off, also on PCs that already have it.
 
 | Lever | Reaches | Speed |
 |---|---|---|
-| `blocked` entry in the index | Every 2.2 install that can reach GitHub | Within about 6 h while running, or at the next start (proposal) |
+| `blocked` entry in the index | Every 2.3 install that can reach GitHub | Within about 6 h while running, or at the next start (proposal) |
 | The 7-day rule | Installs that cannot read the list | 7 days |
 | Removing the release assets and yanking the versions | New installs | At once |
 | An app release with the block compiled in | Installs that update | Per update |
@@ -264,7 +264,7 @@ The owner must be able to turn the relay off, also on PCs that already have it.
 
 A stop cannot
 
-- reach **2.0.x and 2.1**, where the relay is compiled in and no stop list exists. Only an app
+- reach **2.0.x to 2.2**, where the relay is compiled in and no stop list exists. Only an app
   update helps, and "Check for updates" is off by default (`docs/updates.md`);
 - reach an offline PC before the 7 days end;
 - reach changed builds or forks (the code is MIT);
@@ -281,15 +281,13 @@ that; it is a change to the relay and its protocol, outside this branch.
 (sandbox spec, section 14). Someone who takes over the index repository can hide a new block from
 PCs that have not seen it yet; then the app release with the block compiled in is the lever.
 
-Owner question, recommended answer first: give 2.1 (and a 2.0.x update if 2.1 is far) a small
-check of the same `blocked` list for the built-in relay, so that a stop reaches those versions
-at least where updates are installed. It is one fetch on the patch-repo transport and one state;
-it is outside this branch.
+The owner decided against a stop list for the built-in relay in 2.1 (2026-12-25), so 2.0.x to 2.2
+are stopped only by an app update.
 
 ## 8. What is lost for users
 
 - After the update the relay is not there until it is installed, and sharing is off for everyone.
-- Install needs GitHub. A PC that cannot reach it cannot install in 2.2.
+- Install needs GitHub. A PC that cannot reach it cannot install in 2.3.
 - With the plugin installed the app asks GitHub at start and every 6 hours, whether or not
   "Check for updates" is on. GitHub sees the IP address and the app's name and version.
 - A relay on a network without internet stops connecting after 7 days without a stop-list read.
@@ -298,7 +296,7 @@ it is outside this branch.
 - Turning a group off, or changing the room or the name, reconnects, and with See my team on the
   team is empty for a moment. In 2.0 a group turned off did stop the publisher as well.
 - A relay whose name changes from a public to a private address asks again before it connects.
-- Going back to 2.0 or 2.1 after "Use your saved relay settings" means signing in again there.
+- Going back to one of 2.0 to 2.2 after "Use your saved relay settings" means signing in again there.
 - The Store build may be without the plugin if certification refuses it (sandbox spec,
   section 15).
 - Invented team data: the app can check that a team is safe to draw, not that it is true. This
@@ -318,12 +316,12 @@ Local work only until the owner creates the repositories.
 | R3 | M | R2 | The room picture and the `team` action with its counters | The team tests; a stuffed snapshot gives a team inside the host's caps |
 | R4 | S | R1 | `xtask pack`, the limits, notices generation | The app's reader (S4) accepts the package, by hand, through `STARORG_RELAY_PLUGIN` |
 | R5 | S | owner | Hardware-key two-factor sign-in on the account; repositories, rules, deploy key, the `release` environment, the key pair and the offline spare | A release from a test tag on a throwaway repository |
-| R6 | S | R4, R5 | `mirror.yml`, `release.yml` with the statement job, the index entry, the first signed statement | The first signed release installs in a 2.2 build (S15) |
+| R6 | S | R4, R5 | `mirror.yml`, `release.yml` with the statement job, the index entry, the first signed statement | The first signed release installs in a 2.3 build (S15) |
 
 ## 10. Open (recommended answer first)
 
-**Owner's answers (2026-12-25):** 1, accepted. 2, build and sign on the public side with the
-owner's approval. 3, **no**: 2.1 gets no stop list, so 2.0.x and 2.1 can be stopped only by an app
+**Owner's answers (2026-12-25):** the move is for 2.3; 2.1 and 2.2 keep the built-in relay. 1, accepted. 2, build and sign on the public side with the
+owner's approval. 3, **no**: 2.1 gets no stop list, so 2.0.x to 2.2 can be stopped only by an app
 update. The rest stands as recommended until the owner says otherwise.
 
 1. **What stays in the app** (section 1): accept that the network client, the filter, the consent,
@@ -334,7 +332,7 @@ update. The rest stands as recommended until the owner says otherwise.
    any token that can write releases then never exist on the private side. Otherwise: build and
    sign privately and copy the finished release across with a cross-repository token, with no
    click.
-3. **A stop for 2.0.x and 2.1** (section 7): yes, in 2.1.
+3. **A stop for 2.0.x to 2.2** (section 7): was recommended for 2.1; answered no.
 4. **Repository names** (section 2): as proposed.
 5. **Plugin version**: `2.0.0`.
 6. **Old keyring entries after the import**: delete them. Otherwise two copies of a bearer token

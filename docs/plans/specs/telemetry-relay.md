@@ -7,7 +7,7 @@ updated: 2026-12-25
 
 # Telemetry relay: share chosen live data with a team's own relay
 
-**2026-12-25 (owner): this describes 2.0 and 2.1.** In 2.2 the relay is no built-in plugin. It
+**2026-12-25 (owner): this describes 2.0 to 2.2.** In 2.3 the relay is no built-in plugin. It
 moves to its own repository and runs in the [plugin sandbox](plugin-sandbox.md); what stays in
 the app and what moves is in [relay plugin](relay-plugin.md). Sharing does not carry over the
 update: it is off until the plugin is installed and Start sharing is answered again.

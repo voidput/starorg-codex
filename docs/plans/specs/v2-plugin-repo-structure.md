@@ -12,13 +12,13 @@ in this repository (built-ins), in a third-party author's repository (tier 2 and
 plugin repository the app reads (the index), and on the user's disk once installed. Draft;
 nothing here is built.
 
-**2026-12-25, what 2.2 takes from this spec** ([plugin sandbox](plugin-sandbox.md), section 19).
+**2026-12-25, what 2.3 takes from this spec** ([plugin sandbox](plugin-sandbox.md), section 19).
 
 - Open 10 is answered: a core-module engine (wasmi). `wit/` becomes a folder of golden event and
   action fixtures; there is no import header, because a plugin imports nothing.
 - Open 1: packages listed by the official index are signed with minisign under a StarOrg plugin
   key. Author keys stay open.
-- Open 4: the official index opens in 2.2 with one first-party entry. The app reads one generated
+- Open 4: the official index opens in 2.3 with one first-party entry. The app reads one generated
   `index.json`; `entry.toml` stays the source it is generated from. The index gives no text or
   link to show; a small signed statement beside it carries the minimum version and lifted blocks.
 - Section 4: the package gains `THIRD_PARTY_NOTICES.md`.

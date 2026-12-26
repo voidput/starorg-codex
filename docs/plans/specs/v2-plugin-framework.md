@@ -10,11 +10,11 @@ updated: 2026-12-25
 Draft, design stage. Nothing here is built. Sections marked **Open** wait for a decision;
 sections marked **Verify** rest on facts not yet checked against hardware or current docs.
 
-**2026-12-25 (owner).** P5 is cut down for 2.2 to one plugin: the telemetry relay leaves the
+**2026-12-25 (owner).** P5 is cut down for 2.3 to one plugin: the telemetry relay leaves the
 built-ins and runs in the sandbox ([plugin sandbox](plugin-sandbox.md),
 [relay plugin](relay-plugin.md)). Research R2 is answered there: wasmi, core modules, an
 interface of events and actions with no host function. Third-party plugins, plugin repositories
-added by the user and the review flow stay in P5 and move after 2.2. "The relay joined the
+added by the user and the review flow stay in P5 and move after 2.3. "The relay joined the
 built-ins" in section 10 holds for 2.0 and 2.1 only.
 
 ## 1. Why a 2.x

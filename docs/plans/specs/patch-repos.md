@@ -7,7 +7,7 @@ updated: 2026-12-25
 
 # Patch repos: patches from git repositories, without an app update
 
-**2026-12-25.** The [plugin sandbox](plugin-sandbox.md) (2.2) reuses this transport for the
+**2026-12-25.** The [plugin sandbox](plugin-sandbox.md) (2.3) reuses this transport for the
 plugin index and its stop list: pinned repository id, file at a commit, size caps, the check
 intervals. Not reused: the patch store, the diff and the path list. Patch repos do not change.
 

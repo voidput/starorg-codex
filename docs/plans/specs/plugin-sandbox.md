@@ -1,17 +1,17 @@
 ---
-title: "Plugin sandbox (2.2): WebAssembly plugins, first for the relay"
+title: "Plugin sandbox (2.3): WebAssembly plugins, first for the relay"
 tags: [docs, plans, specs]
 status: active
 updated: 2026-12-25
 ---
 
-# Plugin sandbox (2.2): WebAssembly plugins, first for the relay
+# Plugin sandbox (2.3): WebAssembly plugins, first for the relay
 
 Phase P5 ("tier 3") of [the 2.x framework](v2-plugin-framework.md), cut down to what carries
-**one** plugin in 2.2: the telemetry relay, which leaves the app and is installed from GitHub
+**one** plugin in 2.3: the telemetry relay, which leaves the app and is installed from GitHub
 ([relay plugin](relay-plugin.md)). Nothing here is built yet.
 
-Owner's decisions (2026-12-25, final): the relay is no built-in plugin in 2.2; the sandbox is
+Owner's decisions (2026-12-25, final): the relay is no built-in plugin in 2.3; the sandbox is
 built first and the relay is put on it; development is in a private repository with a public
 mirror the app installs from; the party, fleet, called target and need-help panels stay in the
 app and stay empty until the plugin is installed; all relay networking, sign-in and sharing code
@@ -28,7 +28,7 @@ Reviewed on 2026-12-25 (security, and fit with the code); the findings are worke
 
 ## 1. Objective and scope
 
-In scope for 2.2
+In scope for 2.3
 
 - One WebAssembly engine in the app, behind one crate, with hard limits on time and memory.
 - One engine-neutral interface: events in, actions out, no host function a plugin can call.
@@ -38,7 +38,7 @@ In scope for 2.2
 - A block list ("stop list") that reaches installed copies.
 - Tests with hostile plugins and hostile packages.
 
-Not in 2.2 (waits; nothing here blocks it)
+Not in 2.3 (waits; nothing here blocks it)
 
 - Plugins by third parties, "add a repository", author keys, grant prompts per capability class.
 - Catalogue signals, `hid`, `storage` and named-host `net` for sandboxed plugins.
@@ -219,7 +219,7 @@ There is no log action. Every Activity line is written by the host from fixed te
 **Versioning.** The event and action shapes are Rust types in `starorg-plugin-api` (module
 `wasm`) with golden JSON fixtures under `crates/starorg-plugin-api/fixtures/wasm-v1/`. The relay
 repository carries a copy and a test that fails on drift. This replaces the generated interface
-file of PR8 for 2.2.
+file of PR8 for 2.3.
 
 ## 5. Capabilities and grants
 
@@ -237,7 +237,7 @@ team        = true                               # may hand the host a team to d
 
 Rules
 
-1. **First-party only in 2.2.** All six keys are refused unless the package is signed by a
+1. **First-party only in 2.3.** All six keys are refused unless the package is signed by a
    compiled-in StarOrg plugin key (section 12). The parser knows them, so opening one to third
    parties later is a rule change, not a format change.
 2. `frames`, `publish` and `trusted` stay refused for anything not compiled in (threat model
@@ -252,7 +252,7 @@ Rules
 5. Audit list: grants, denials, traps and budget overruns, as ids and counts. Never a value,
    an address or a host name in diagnostics (threat model Open 9).
 
-**The slot.** 2.2 carries one plugin, so the app compiles in a **slot** for it instead of a
+**The slot.** 2.3 carries one plugin, so the app compiles in a **slot** for it instead of a
 general loader: a manifest stub with the id `tools.starorg.relay`, registered like every
 built-in, whose code is the sandbox runner. This is the stand-in pattern of
 [the host spec](v2-plugin-host.md) section 12.
@@ -338,7 +338,7 @@ Rules (each has a test)
    and is unchanged from today.
 8. The preview in the window shows exactly what the host hands over.
 
-Catalogue signals are not a substitute in 2.2: values are missing or renamed, location would need
+Catalogue signals are not a substitute in 2.3: values are missing or renamed, location would need
 an identity grant, and the host would stop enforcing the user's groups (research).
 
 ## 9. Network and secrets through the host
@@ -418,7 +418,7 @@ No plugin draws anything. The window draws one generic plugin page from host fac
 - **Form from a schema**: address, room, name in the room; room password and pasted token (a
   write-only field with Remove); See my team; the six group switches with their field lists,
   which come from the host's filter table. The manifest schema needs additions for this (secret
-  and address types, field dependencies, per-field errors, action buttons). **In 2.2 these are
+  and address types, field dependencies, per-field errors, action buttons). **In 2.3 these are
   not added**: the slot's page is first-party UI over host-owned settings. The general form
   renderer waits for the second plugin.
 - **First-party UI, in every version**: the Start sharing question, Stop sharing, the join-link
@@ -463,7 +463,7 @@ No plugin draws anything. The window draws one generic plugin page from host fac
 - **Residual: one account.** The signing key is a secret of the relay repository's release
   environment and the index is another repository of the same owner. Whoever takes over that
   account can make a signed package and its index entry, so hash and signature are then not two
-  independent checks; the user's update review is what is left. Answer in 2.2: two-factor sign-in
+  independent checks; the user's update review is what is left. Answer in 2.3: two-factor sign-in
   with a hardware key on the account (relay plugin, R5) and the offline spare. Signing on the
   owner's own PC would close it (Open 7).
 
@@ -474,7 +474,7 @@ No plugin draws anything. The window draws one generic plugin page from host fac
 `yanked`, and the `blocked` list. It is generated from the per-plugin `entry.toml` files of the
 existing design, so that design stays open. The app reads it like a patch repo: pinned numeric
 repository id, the newest commit, the file at that commit, size caps, no token. There is no "add
-a repository" in 2.2.
+a repository" in 2.3.
 
 **No words and no links from the index.** The index is not signed, so nothing in it is shown as
 text or opened. The download address and the notes link are built in the host from the slot's
@@ -556,7 +556,7 @@ What a block cannot do is listed in [the relay plugin](relay-plugin.md), "Off sw
   dynamic code that changes the described functionality (research; text of version 7.20). The
   text supports an optional, described plugin. **Not verified**: no certification answer exists.
 - Design: one constant, `SANDBOX_IN_STORE`. On: the Store flavour has the sandbox and, like every
-  2.2 build, accepts only packages signed by a compiled-in key from the official index. Off: the
+  2.3 build, accepts only packages signed by a compiled-in key from the official index. Off: the
   slot is `Unavailable(StoreBuild)` and the page says where to get the other installer.
 - Recommended: **on**, with the plugin described in the listing and in the certification notes,
   and a working relay and account for the tester. A refusal costs one rebuild with the constant
@@ -651,7 +651,7 @@ Size: S up to a day, M two to three days, L a week.
 | S9 | L | B | S2 to S8 | The slot runner in the app behind cargo feature `relay-plugin` (off; it and `relay` exclude each other): feed gate to events, actions to services, modes and restarts, readiness from the package state, team slot, status, host Activity lines, secret store | `app/src-tauri/src/plugins/relay_slot/`, `app/src-tauri/Cargo.toml`, `telemetry.rs` (filtered feed) | Remaining hostile-plugin rows with a scripted guest; CI builds and tests both features |
 | S10 | M | B | S9 | Install, update review, uninstall, block state: commands, contract types, mock. A join link with no plugin says which one it needs | `app/src-tauri/src/contract/plugins*.rs`, `app/src-tauri/src/deeplink.rs`, `app/src/lib/contract/` | `samples_match_the_committed_file`; update-flow tests; `install_and_block_without_a_restart`; the link test |
 | S11 | L | B | S10 | Window: the generic plugin page, install and update dialogs, blocked and not-installed texts, "Installed plugin (sandboxed)" with version and hash, the sharing indicator from host facts | `app/src/components/settings/`, `app/src/lib/plugins.ts`, `app/src/lib/designer/team.ts` | Node tests for state-to-text; `npm run check`; a pass on the mock backend |
-| S12 | M | B | S9 | Migration of [the relay plugin](relay-plugin.md): first-start settle, import at install, Remove saved sign-in | `crates/starorg-core/src/config.rs`, `app/src-tauri/src/tokens.rs`, slot | Tests: a 2.0 config and keyring fixture; marks honoured; nothing started; a config written by 2.2 while sharing gives `sharing() == false` when read as 2.1 reads it; a stale `Config::save` cannot switch sharing back on |
+| S12 | M | B | S9 | Migration of [the relay plugin](relay-plugin.md): first-start settle, import at install, Remove saved sign-in | `crates/starorg-core/src/config.rs`, `app/src-tauri/src/tokens.rs`, slot | Tests: a 2.0 config and keyring fixture; marks honoured; nothing started; a config written by 2.3 while sharing gives `sharing() == false` when read as 2.1 reads it; a stale `Config::save` cannot switch sharing back on |
 | S13 | M | B | S9, relay R3 | The real plugin package runs in a `relay-plugin` build against the in-process test relay (how it gets there: below the table) | an `#[ignore]` test that reads `STARORG_RELAY_PLUGIN` | The guarantees of party and fleet 4.3 and 14, re-run through the slot, by hand on Linux and Windows; the package's SHA-256 and the result written into this file |
 | S14 | S | B | S9 | Store constant and state | `app/src-tauri/src/plugins/relay_slot/` | Store clippy and test line; state test |
 | S18 | L | B | S9, S10, S12 | Port the app's relay tests to the slot, case by case: `relay/tests.rs` (66 tests), `relay/tests_off.rs` (6), `plugins/relay/tests.rs` (19) | `app/src-tauri/src/plugins/relay_slot/tests/`, with a table old name to new name in its header | Every old name is in the table with its new test, or with the reason why its subject no longer exists |
@@ -691,7 +691,7 @@ Size: S up to a day, M two to three days, L a week.
 
 Of PR8 to PR13 in [the repo structure](v2-plugin-repo-structure.md):
 
-| Task | 2.2 | Waits |
+| Task | 2.3 | Waits |
 |---|---|---|
 | PR8 interface export | Hand-written types and golden fixtures (S3) | The generated file and its copy job to an SDK repository |
 | PR9 package format | The reader with all limits (S4); the packer is a small tool in the relay repository | The packer as a published CLI |
@@ -731,7 +731,7 @@ otherwise.
    off until a certification answer.
 3. **The reserved id.** Keep `tools.starorg.relay` through the slot. Otherwise a new id, with
    every stored reference migrated.
-4. **Install from a file.** Not in 2.2. A signed package verifies offline, so "Install from
+4. **Install from a file.** Not in 2.3. A signed package verifies offline, so "Install from
    file" for signed packages is cheap to add when someone needs it.
 5. **Seven days offline.** Keep. Otherwise a block on one GitHub address is defeated by a
    firewall rule; the cost is a relay on a network without internet (relay plugin, "What is

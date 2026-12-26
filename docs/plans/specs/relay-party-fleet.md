@@ -15,7 +15,7 @@ Not in this job: the window over the game itself
 ([#179](https://github.com/voidput/starorg-codex/issues/179), a separate trial decides it,
 [navigation spec](nav-game-overlay.md)), squads, and any change to the relay.
 
-**2026-12-25 (owner).** In 2.2 the relay is a plugin the user installs
+**2026-12-25 (owner).** In 2.3 the relay is a plugin the user installs
 ([relay plugin](relay-plugin.md)). The four parts, the alerts and every rule of sections 8 and 14
 stay in the app. What changes: the team comes from the plugin as a typed, capped message that
 the host rebuilds ([plugin sandbox](plugin-sandbox.md), section 10), so the host now holds the

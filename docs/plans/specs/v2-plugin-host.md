@@ -12,13 +12,13 @@ Phase P2 of [the 2.x framework](v2-plugin-framework.md). Covers the two crates
 the dependency graph, the five states, holds, the capability broker, the contract commands and
 the Plugins section in Settings. Draft; H1 to H16 are built (see "Built so far" under Tasks).
 
-**2026-12-25.** For 2.2 the [plugin sandbox](plugin-sandbox.md) adds to this spec: manifest keys
+**2026-12-25.** For 2.3 the [plugin sandbox](plugin-sandbox.md) adds to this spec: manifest keys
 `shared`, `user_origin`, `sign_in`, `secrets` and `team` (first-party only); and a compiled-in
 **slot** for `tools.starorg.relay`, so the registry stays sealed with the same ids (section 12's
 stand-in pattern). Availability stays fixed for the process: "not installed" and "blocked" are
 readiness reasons of the slot, looked at again on every pass. R10 is unchanged for
 the registry; a package may carry a `tools.starorg.` id only when a compiled-in key signed it and
-a slot with that id exists. `net-user-address` stays built-in only and has no user after 2.2.
+a slot with that id exists. `net-user-address` stays built-in only and has no user after 2.3.
 
 ## Scope and non-goals
 
