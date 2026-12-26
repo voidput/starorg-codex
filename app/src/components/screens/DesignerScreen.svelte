@@ -24,6 +24,7 @@
   import { TELEMETRY_PLUGIN } from '@/lib/plugins';
   import { telemetryOffText } from '@/lib/cockpitOff';
   import { telemetry } from '@/lib/stores/telemetry.svelte';
+  import { isOverlaySlot } from '@/lib/designer/overlayDesigns';
   import { designer } from '@/lib/designer/store.svelte';
   import { app } from '@/lib/stores/app.svelte';
   import '@/components/designer/designer.css';
@@ -41,7 +42,7 @@
   // Screens > Edit: that design, in the Screens tab.
   const asked = designer.editNext;
   designer.editNext = null;
-  let tab = $state<Tab>(asked ? 'screens' : want === 'looks' || want === 'screens' || want === 'overlays' || want === 'notifications' ? want : 'panels');
+  let tab = $state<Tab>(isOverlaySlot(asked) && !designer.designs.some((d) => d.id === asked) ? 'overlays' : asked ? 'screens' : want === 'looks' || want === 'screens' || want === 'overlays' || want === 'notifications' ? want : 'panels');
   const edit = params.get('dedit');
 
   designer.ensure();
@@ -71,7 +72,7 @@
     {:else if tab === 'looks'}
       <LooksTab initial={want === 'looks' ? edit : null} />
     {:else if tab === 'overlays'}
-      <OverlaysTab initial={want === 'overlays' ? edit : null} />
+      <OverlaysTab initial={isOverlaySlot(asked) ? asked : want === 'overlays' ? edit : null} />
     {:else if tab === 'notifications'}
       {#if telemetry.enabled}<div class="bg-card rounded-lg border px-4 py-3"><TelemetryAlertsSection enabled page /></div>{/if}
     {:else}

@@ -19,11 +19,11 @@ import type { DesignDraft, DesignDraftKind, DesignDraftPart } from '../contract/
 import { BUILTIN_PANELS } from './builtins/index.ts';
 import { MAX_DESIGNS, SHAPE_LABEL, designLookRefs, designPanelRefs, parseDesign, type Design } from './designs.ts';
 import { elementName, freshId } from './editor.ts';
-import { designsOf, dropDesign, dropLook, dropPanel, lookIdsInUse, panelIdsInUse, putDesign, putLook, putPanel, type LayoutsParts, type LoadedLayouts } from './layouts.ts';
+import { designsOf, dropDesign, dropLook, dropOverlayDesign, dropPanel, lookIdsInUse, panelIdsInUse, putDesign, putLook, putOverlayDesign, putPanel, type LayoutsParts, type LoadedLayouts } from './layouts.ts';
 import { BUILTIN_LOOKS, parseLook, type Look } from './look.ts';
 import { buttonsOf, parsePanel, toStored, type Element, type Panel } from './panel.ts';
 import { applyImport, buildPreview, type ImportKeep, type ImportPreview, type ImportResult, crc32 } from './share.ts';
-import { overlayLookRefs, overlayPanelRefs } from './overlayDesigns.ts';
+import { freeOverlaySlot, isOverlaySlot, overlayLookRefs, overlayPanelRefs, parseOverlay, type OverlayDesign, type OverlaySlot } from './overlayDesigns.ts';
 import { cleanText } from './text.ts';
 
 /** The player's item a draft is a change of, with its own panels and looks the draft changes. */
@@ -50,6 +50,15 @@ export interface ReadOpts {
 }
 
 const designOf = (l: LoadedLayouts, id: string): Design | null => designsOf(l).designs.find((d) => d.id === id) ?? null;
+const overlayOf = (l: LayoutsParts, id: string): OverlayDesign | null => (isOverlaySlot(id) ? (l.overlayDesigns?.[id] ?? null) : null);
+
+/** A design or a stream overlay of the player's with what it names; null for a panel or a look. */
+function wholeOf(l: LoadedLayouts, kind: DesignDraftKind, id: string): { name: string; panels: string[]; looks: string[] } | null {
+  const d = kind === 'design' ? designOf(l, id) : null;
+  if (d) return { name: d.name, panels: designPanelRefs(d), looks: designLookRefs(d) };
+  const o = kind === 'overlay' ? overlayOf(l, id) : null;
+  return o && { name: o.name, panels: overlayPanelRefs(o), looks: overlayLookRefs(o) };
+}
 
 /** Designs and panel overlays that use a panel or a look, but for `except`, by name. */
 function usersOf(l: LoadedLayouts, kind: 'panel' | 'look', id: string, except: string | null): string[] {
@@ -82,13 +91,12 @@ function overOf(d: DesignDraft, l: LoadedLayouts): DraftOver | null {
   };
   if (d.kind === 'panel') return panel('u0', id, null) ? { ...out, name: l.panels[id]!.panel.name } : null;
   if (d.kind === 'look') return look('l0', id, null) ? { ...out, name: l.looks[id]!.name } : null;
-  const cur = designOf(l, id);
+  const cur = wholeOf(l, d.kind, id);
   if (!cur) return null;
   out.ids.d0 = id;
   out.name = cur.name;
   // The first check refused a wrong `own`; the file is still only a file, so it is looked at again.
-  const panels = designPanelRefs(cur);
-  const looks = designLookRefs(cur);
+  const { panels, looks } = cur;
   const seen = new Set<string>();
   for (const [ref, to] of Object.entries(d.own ?? {})) {
     if (typeof to !== 'string' || seen.has(to)) continue;
@@ -118,6 +126,8 @@ function partsOf(p: ImportPreview): DesignDraftPart[] {
   }
   for (const i of p.design?.issues ?? []) add(`layouts.0.${i.path}`, 'changed', i.what);
   for (const ref of p.design?.missing ?? []) add('layouts.0', 'unknown_panel', ref);
+  for (const i of p.overlay?.issues ?? []) add(`overlays.0.${i.path}`, 'changed', i.what);
+  for (const ref of p.overlay?.missing ?? []) add('overlays.0', 'unknown_panel', ref);
   for (const u of p.unreadable) add('', 'unreadable', u);
   return out.length > MAX_PARTS ? [...out.slice(0, MAX_PARTS), { path: '', what: 'more', detail: `${out.length - MAX_PARTS} more` }] : out;
 }
@@ -125,13 +135,14 @@ function partsOf(p: ImportPreview): DesignDraftPart[] {
 /** A draft read as an import, over the layouts as they are now. */
 export function readDraft(d: DesignDraft, l: LoadedLayouts, opts: ReadOpts = {}): DraftReading {
   const cur = d.kind === 'design' && d.replaces ? designOf(l, d.replaces.id) : null;
-  const refs = new Set(cur ? [...designPanelRefs(cur), ...designLookRefs(cur)] : []);
+  const was = d.replaces ? wholeOf(l, d.kind, d.replaces.id) : null;
+  const refs = new Set(was ? [...was.panels, ...was.looks] : []);
   const there = { ...opts.panels, ...l.panels };
   const known = new Map([...refs].map((r) => [r, there[r]?.panel.name ?? cur?.pack_items?.[r]?.name ?? r]));
   const r = buildPreview(d.document, { keepDangerous: opts.keepDangerous, gameActions: opts.gameActions, known });
   if (!r.ok) return { ok: false, error: r.error, parts: [] };
   const over = overOf(d, l);
-  const keep: ImportKeep | null = cur || over ? { ids: over?.ids ?? {}, refs, packItems: cur?.pack_items } : null;
+  const keep: ImportKeep | null = was || over ? { ids: over?.ids ?? {}, refs, packItems: cur?.pack_items } : null;
   return { ok: true, preview: r.preview, over, keep, parts: partsOf(r.preview) };
 }
 
@@ -149,28 +160,34 @@ export function applyDraft(r: Extract<DraftReading, { ok: true }>, l: LoadedLayo
       panelNames: names(l.panels, (x) => x.panel.name),
       lookNames: names(l.looks, (x) => x.name),
       designNames: designs.filter((d) => !over.has(d.id)).map((d) => d.name),
+      overlayNames: Object.values(l.overlayDesigns).filter((o) => !over.has(o.id)).map((o) => o.name),
     },
     rand,
     r.keep && (replace ? r.keep : { ...r.keep, ids: {} }),
   );
   // A panel the draft names but neither carries nor may keep is "not there" on the card, so it must
   // not become one of the player's or of a pack by its id: that one's buttons were never shown.
-  if (res.design) {
+  if (res.overlay && replace && r.over) {
+    // The player's own switches: a draft never turns one on, and a Replace leaves them as they are.
+    const now = overlayOf(l, r.over.id);
+    if (now) res.overlay = { ...res.overlay, id: now.id, crime_stat: now.crime_stat, sound: now.sound };
+  } else if (res.overlay) res.overlay = { ...res.overlay, id: freeOverlaySlot(l.overlayDesigns, l.unread.overlayDesigns) ?? 'overlay' };
+  const named = [...(res.design?.pages.flatMap((pg) => pg.panels) ?? []), ...(res.overlay?.pages.flatMap((pg) => pg.parts.filter((x): x is typeof x & { panel: string } => !!x.panel)) ?? [])];
+  if (named.length) {
     const mine = new Set(res.panels.map((x) => x.id));
     const taken = [...panelIdsInUse(l), ...mine, ...(r.keep?.refs ?? [])];
     const none = new Map<string, string>();
-    for (const pg of res.design.pages)
-      for (const x of pg.panels) {
-        if (mine.has(x.panel) || Object.hasOwn(BUILTIN_PANELS, x.panel) || r.keep?.refs.has(x.panel)) continue;
-        if (!none.has(x.panel)) none.set(x.panel, freshId('gone', [...taken, ...none.values()], rand));
-        x.panel = none.get(x.panel)!;
-      }
+    for (const x of named) {
+      if (mine.has(x.panel) || Object.hasOwn(BUILTIN_PANELS, x.panel) || r.keep?.refs.has(x.panel)) continue;
+      if (!none.has(x.panel)) none.set(x.panel, freshId('gone', [...taken, ...none.values()], rand));
+      x.panel = none.get(x.panel)!;
+    }
   }
   return res;
 }
 
 /** The id of the item the draft became. */
-export const savedId = (res: ImportResult): string => res.design?.id ?? res.panels[0]?.id ?? res.looks[0]!.id;
+export const savedId = (res: ImportResult): string => res.design?.id ?? res.overlay?.id ?? res.panels[0]?.id ?? res.looks[0]!.id;
 
 const plain = <T>(v: T): T => JSON.parse(JSON.stringify(v)) as T;
 
@@ -179,6 +196,7 @@ function putAll(l: LayoutsParts, res: ImportResult): LayoutsParts {
   for (const x of res.panels) next = putPanel(next, x.id, x.panel);
   for (const x of res.looks) next = putLook(next, x.id, x.look);
   if (res.design) next = putDesign(next, res.design);
+  if (res.overlay && isOverlaySlot(res.overlay.id)) next = putOverlayDesign(next, res.overlay.id, res.overlay);
   return next;
 }
 
@@ -187,6 +205,9 @@ export const roomForDesign = (l: LayoutsParts): boolean => {
   const { designs, others } = designsOf(l);
   return designs.length + others.length < MAX_DESIGNS;
 };
+
+/** Where another stream overlay goes, or null when all 8 are used. */
+export const roomForOverlay = (l: Pick<LoadedLayouts, 'overlayDesigns' | 'unread'>): OverlaySlot | null => freeOverlaySlot(l.overlayDesigns, l.unread.overlayDesigns);
 
 export const addEdit = (res: ImportResult) => (l: LayoutsParts): LayoutsParts => putAll(l, res);
 
@@ -203,6 +224,8 @@ export interface Before {
   looks: Record<string, Look | null>;
   /** With `kind` design, null: it was deleted when this was kept. */
   design: Design | null;
+  /** The same with `kind` overlay. */
+  overlay?: OverlayDesign | null;
   /** The kept version is the player's own: the mark (`markOf`) of what the assistant's Replace left in its place. */
   wrote: string | null;
   /** The kept version is what an assistant wrote, with no edit of the player's in it. */
@@ -218,7 +241,8 @@ function stateOf(l: LayoutsParts, what: Items) {
   const design = what.kind === 'design' ? (designsOf(l).designs.find((d) => d.id === what.id) ?? null) : null;
   const panels = Object.fromEntries(what.panels.map((id) => [id, Object.hasOwn(l.panels, id) ? toStored(l.panels[id]!.panel) : null]));
   const looks = Object.fromEntries(what.looks.map((id) => [id, Object.hasOwn(l.looks, id) ? l.looks[id]! : null]));
-  return plain({ panels, looks, design });
+  // Only where it is one: the marks of the versions kept before stay as they were.
+  return plain({ panels, looks, design, ...(what.kind === 'overlay' ? { overlay: overlayOf(l, what.id) } : {}) });
 }
 
 /** A short mark of the items' state, to see later whether they were edited. */
@@ -230,7 +254,7 @@ function markOf(l: LayoutsParts, what: Items): string {
 /** The items a save would change, as they are now. */
 function snapshot(l: LayoutsParts, what: Items, at: number, more: { wrote?: string; theirs?: true }): CockpitObject {
   const s = stateOf(l, what);
-  const name = s.design?.name ?? (what.kind === 'design' ? null : (s.panels[what.id]?.name ?? s.looks[what.id]?.name)) ?? what.name;
+  const name = s.design?.name ?? s.overlay?.name ?? (what.kind === 'design' || what.kind === 'overlay' ? null : (s.panels[what.id]?.name ?? s.looks[what.id]?.name)) ?? what.name;
   return { at, kind: what.kind, id: what.id, name, ...s, ...more } as unknown as CockpitObject;
 }
 
@@ -276,7 +300,7 @@ const obj = (v: unknown): Record<string, unknown> | null => (v && typeof v === '
 export function parseBefore(raw: CockpitObject | null): Before | null {
   const o = obj(raw);
   if (!o || typeof o.id !== 'string' || !ID.test(o.id) || typeof o.at !== 'number' || !(o.at >= 0 && o.at < 8.64e15)) return null;
-  if (o.kind !== 'design' && o.kind !== 'panel' && o.kind !== 'look') return null;
+  if (o.kind !== 'design' && o.kind !== 'panel' && o.kind !== 'look' && !(o.kind === 'overlay' && isOverlaySlot(o.id))) return null;
   const wrote = typeof o.wrote === 'string' && /^[0-9a-f]{1,8}-[0-9a-f]{1,8}$/.test(o.wrote) ? o.wrote : null;
   const out: Before = { at: o.at, kind: o.kind, id: o.id, name: '', panels: Object.create(null), looks: Object.create(null), design: null, wrote, theirs: wrote === null && o.theirs === true };
   for (const [id, v] of Object.entries(obj(o.panels) ?? {})) {
@@ -296,9 +320,14 @@ export function parseBefore(raw: CockpitObject | null): Before | null {
     if (!r || r.design.id !== o.id) return null;
     out.design = r.design;
   }
-  if (!out.design && ![...Object.values(out.panels), ...Object.values(out.looks)].some(Boolean)) return null;
+  if (o.kind === 'overlay') {
+    const r = o.overlay === null ? null : parseOverlay(o.overlay, o.id);
+    if (o.overlay !== null && !r) return null;
+    out.overlay = r?.design ?? null;
+  }
+  if (!out.design && !out.overlay && ![...Object.values(out.panels), ...Object.values(out.looks)].some(Boolean)) return null;
   // Without its design: the name it had, kept beside it.
-  const name = o.kind === 'design' ? (out.design?.name ?? cleanText(o.name, 40)?.text) : (out.panels[o.id]?.name ?? out.looks[o.id]?.name);
+  const name = o.kind === 'design' || o.kind === 'overlay' ? (out.design?.name ?? out.overlay?.name ?? cleanText(o.name, 40)?.text) : (out.panels[o.id]?.name ?? out.looks[o.id]?.name);
   if (!name) return null;
   return { ...out, name };
 }
@@ -316,6 +345,8 @@ export function bringBack(b: Before, now = Date.now()): (l: LayoutsParts) => Lay
     for (const [id, k] of Object.entries(b.looks)) if (k) next = putLook(next, id, k);
     if (b.design) next = putDesign(next, b.design);
     else if (b.kind === 'design') next = dropDesign(next, b.id);
+    if (b.overlay) next = putOverlayDesign(next, b.id as OverlaySlot, b.overlay);
+    else if (b.kind === 'overlay') next = dropOverlayDesign(next, b.id as OverlaySlot);
     const used = (kind: 'panel' | 'look', id: string) => usersOf(next as LoadedLayouts, kind, id, null).length > 0;
     for (const [id, p] of Object.entries(b.panels)) if (!p && !used('panel', id)) next = dropPanel(next, id);
     for (const [id, k] of Object.entries(b.looks)) if (!k && !used('look', id)) next = dropLook(next, id);
@@ -328,17 +359,20 @@ export function bringBack(b: Before, now = Date.now()): (l: LayoutsParts) => Lay
 
 function somethingLeft(l: LayoutsParts, what: Items): boolean {
   const s = stateOf(l, what);
-  return !!s.design || [...Object.values(s.panels), ...Object.values(s.looks)].some(Boolean);
+  return !!s.design || !!s.overlay || [...Object.values(s.panels), ...Object.values(s.looks)].some(Boolean);
 }
 
 /** What bringing `b` back over `l` does, in words: beside the button, and when it is done. */
 export function bringBackWords(b: Before, l: LayoutsParts): { line: string; title: string; done: string } {
   const left = somethingLeft(l, itemsOf(b));
-  if (b.kind === 'design' && !b.design)
+  const whole = b.kind === 'design' || b.kind === 'overlay';
+  if (whole && !b.design && !b.overlay)
     return { line: `The panels and looks that were there before ${b.name} was brought back are kept. Bringing them back takes ${b.name} out again.`, title: `Took out ${b.name} again`, done: left ? 'Its panels and looks are as they were before. What was there is kept: bring it back the same way.' : 'Its panels and looks are as they were before.' };
-  const line = b.wrote !== null ? `Your version of ${b.name} from before your assistant changed it is kept.` : `The version of ${b.name} that was there before the last change is kept.`;
+  const here = b.kind === 'overlay' ? overlayOf(l, b.id) : null;
+  const other = here && here.name !== b.name ? ` ${here.name} is at its address in OBS now, and is kept in its place.` : '';
+  const line = (b.wrote !== null ? `Your version of ${b.name} from before your assistant changed it is kept.` : `The version of ${b.name} that was there before the last change is kept.`) + other;
   const title = `Brought back ${b.name}`;
-  const gone = b.kind === 'design' ? !designsOf(l).designs.some((d) => d.id === b.id) : !left;
+  const gone = b.kind === 'design' ? !designsOf(l).designs.some((d) => d.id === b.id) : b.kind === 'overlay' ? !here : !left;
   if (!left) return { line, title, done: 'It was deleted, so there was nothing else to keep.' };
   return { line, title, done: gone ? 'It was deleted. The panels and looks that were there are kept: bring them back the same way.' : 'The version it takes the place of is kept: bring it back the same way.' };
 }
@@ -346,7 +380,7 @@ export function bringBackWords(b: Before, l: LayoutsParts): { line: string; titl
 /** Panels and looks bringing `b` back changes that other designs or panel overlays use too, and which. */
 export function bringBackShared(b: Before, l: LoadedLayouts): DraftOver['shared'] {
   const now = stateOf(l, itemsOf(b));
-  const except = b.kind === 'design' ? b.id : null;
+  const except = b.kind === 'design' || b.kind === 'overlay' ? b.id : null;
   const out: DraftOver['shared'] = [];
   const add = (kind: 'panel' | 'look', id: string, name: string, changes: boolean) => {
     const by = changes ? usersOf(l, kind, id, except) : [];
@@ -360,7 +394,8 @@ export function bringBackShared(b: Before, l: LoadedLayouts): DraftOver['shared'
 /** The items as text, to see whether they are still what was shown. */
 export function fingerprint(l: LayoutsParts, over: DraftOver): string {
   const d = designsOf(l).designs.find((x) => x.id === over.id) ?? null;
-  return JSON.stringify([d, ...Object.values(over.ids).sort().map((id) => [id, l.panels[id]?.panel ?? l.looks[id] ?? null])]);
+  const o = overlayOf(l, over.id);
+  return JSON.stringify([d, ...(o ? [o] : []), ...Object.values(over.ids).sort().map((id) => [id, l.panels[id]?.panel ?? l.looks[id] ?? null])]);
 }
 
 // ---- What a change changes ---------------------------------------------------------------------------
@@ -431,6 +466,45 @@ function lookLines(a: Look, b: Look): string[] {
   return out;
 }
 
+/** What a change of a stream overlay changes; its pages by name first, then by place. */
+function overlayLines(cur: OverlayDesign, d: OverlayDesign, nameOf: (ref: string) => string, lookName: (ref: string) => string, panels: Readonly<Record<string, { panel: Panel }>>): string[] {
+  const out: string[] = [];
+  if (cur.name !== d.name) out.push(`Name: "${cur.name}" becomes "${d.name}"`);
+  if (cur.w !== d.w || cur.h !== d.h) out.push(`Size: ${cur.w} x ${cur.h} becomes ${d.w} x ${d.h}`);
+  if (cur.look !== d.look) out.push(`Look: ${lookName(cur.look)} becomes ${lookName(d.look)}`);
+  if (!!cur.follow_maker !== !!d.follow_maker) out.push(d.follow_maker ? 'Follows the colours of the ship you fly' : 'No longer follows the colours of the ship you fly');
+  const left = [...cur.pages];
+  for (const [i, p] of d.pages.entries()) {
+    const k = left.findIndex((x) => x.name === p.name);
+    const at = k >= 0 ? k : d.pages.some((x) => x.name === cur.pages[i]?.name) ? -1 : left.indexOf(cur.pages[i]!);
+    const was = at >= 0 ? left.splice(at, 1)[0]! : null;
+    const word = (x: { panel?: string }) => (x.panel ? (panels[x.panel]?.panel.name ?? nameOf(x.panel)) : 'the alerts in words');
+    if (!was) {
+      out.push(`New page ${p.name}: ${list(p.parts.map(word)) || 'empty'}`);
+      continue;
+    }
+    const bits: string[] = [];
+    if (was.name !== p.name) bits.push(`was "${was.name}"`);
+    const ref = (x: { panel?: string }) => x.panel ?? '';
+    const added = minus(p.parts.map(ref), was.parts.map(ref));
+    const gone = minus(was.parts.map(ref), p.parts.map(ref));
+    const named = (refs: string[]) => list(refs.map((r) => word(r ? { panel: r } : {})));
+    if (added.length) bits.push(`added ${named(added)}`);
+    if (gone.length) bits.push(`took out ${named(gone)}`);
+    if ((was.look ?? '') !== (p.look ?? '')) bits.push(p.look ? `look ${lookName(p.look)}` : "the overlay's own look");
+    const both = (pg: typeof p, f: (x: (typeof p.parts)[number]) => unknown) => pg.parts.filter((x) => !added.concat(gone).includes(ref(x))).map((x) => JSON.stringify([ref(x), f(x)])).sort();
+    const differ = (f: (x: (typeof p.parts)[number]) => unknown) => !same(both(was, f), both(p, f));
+    if (differ((x) => [x.x, x.y, x.w, x.h])) bits.push('parts moved or resized');
+    if (differ((x) => (x.show ? sorted(x.show) : null))) bits.push('parts show at other times');
+    if (differ((x) => x.effect)) bits.push('parts come and go differently');
+    if (bits.length) out.push(`Page ${p.name}: ${bits.join('; ')}`);
+  }
+  for (const p of left) out.push(`Page ${p.name} is gone`);
+  const logic = (x: OverlayDesign) => (x.logic ? { ...x.logic, rules: x.logic.rules.map((r) => ({ when: r.when, page: x.pages.findIndex((p) => p.id === r.page) })), default: x.pages.findIndex((p) => p.id === x.logic!.default) } : null);
+  if (!same(logic(cur), logic(d))) out.push('The rules that pick the page');
+  return out;
+}
+
 /** A change of the player's item in short lines; empty: nothing changed. */
 export function draftChanges(res: ImportResult, l: LoadedLayouts, panels: Readonly<Record<string, { panel: Panel }>> = l.panels): string[] {
   const out: string[] = [];
@@ -473,15 +547,19 @@ export function draftChanges(res: ImportResult, l: LoadedLayouts, panels: Readon
     const logic = (x: Design) => (x.logic ? { ...x.logic, rules: x.logic.rules.map((r) => ({ when: r.when, page: x.pages.findIndex((p) => p.id === r.page) })), default: x.pages.findIndex((p) => p.id === x.logic!.default) } : null);
     if (!same(logic(cur), logic(d))) out.push('The rules that pick the page');
   }
+  const o = res.overlay;
+  const had = o ? overlayOf(l, o.id) : null;
+  if (o && had) out.push(...overlayLines(had, o, nameOf, lookName, panels));
+  const whole = !!d || !!o;
   for (const x of res.panels) {
     const a = l.panels[x.id]?.panel;
     const lines = a ? panelLines(a, x.panel) : [];
-    if (lines.length) out.push(`${d ? 'Panel ' : ''}${a!.name}: ${lines.join('; ')}`);
+    if (lines.length) out.push(`${whole ? 'Panel ' : ''}${a!.name}: ${lines.join('; ')}`);
   }
   for (const x of res.looks) {
     const a = l.looks[x.id];
     const lines = a ? lookLines(a, x.look) : [];
-    if (lines.length) out.push(`${d ? 'Look ' : ''}${a!.name}: ${lines.join('; ')}`);
+    if (lines.length) out.push(`${whole ? 'Look ' : ''}${a!.name}: ${lines.join('; ')}`);
   }
   return out;
 }

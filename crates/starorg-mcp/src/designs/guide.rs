@@ -17,7 +17,7 @@ static READY_MADE: LazyLock<Value> = LazyLock::new(|| {
 /// The topics of `design_guide`.
 pub const TOPICS: &[&str] = &[
     "overview", "screens", "panels", "elements", "signals", "actions", "rules", "looks", "icons",
-    "example",
+    "overlays", "example",
 ];
 
 /// A part of the generated guide (a key of `guide.gen.json`).
@@ -53,7 +53,7 @@ pub(super) fn answer(topic: &str, name: Option<&str>) -> ToolResult<Value> {
         return tool_err("name goes with the topics elements and signals");
     }
     Ok(match topic {
-        "overview" | "screens" | "panels" | "rules" | "looks" => {
+        "overview" | "screens" | "panels" | "rules" | "looks" | "overlays" => {
             let mut v = part("topics")[topic].clone();
             if topic == "overview" {
                 v["topics"] = json!(TOPICS);

@@ -23,6 +23,7 @@ import { writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { isDeepStrictEqual } from 'node:util';
+import { BUILTIN_OVERLAYS } from '../src/lib/designer/builtins/overlays.ts';
 import { BUILTIN_DESIGNS } from '../src/lib/designer/builtins/designs.ts';
 import { BUILTIN_PANELS, PANEL_GROUPS } from '../src/lib/designer/builtins/index.ts';
 import { FAMILY_LABEL, kindWords, signalWords } from '../src/lib/designer/catalog.ts';
@@ -31,6 +32,7 @@ import {
   BACKDROPS, BUILTIN_LOOKS, BUILTIN_LOOK_IDS, COLOUR_TOKENS, CORNERS, FACES, FRAMES, FRAME_MARKS, GLOW_ON, KEY_FACES, LARGE_PX, LOOK_FORMAT, LOOK_NOTES, LOOK_VERSION, MAX_ACCENTS, MAX_LOOK_NAME,
   MAX_RAIL_COLORS, MIN_ACCENTS, MIN_LARGE_CONTRAST, MIN_TEXT_CONTRAST, MOTIONS, OFF_ON, RAILS, RANGES, SEE_THROUGH, SPREADS, TITLE_AT, VARIANTS, checkLook, parseLook,
 } from '../src/lib/designer/look.ts';
+import { CANVAS_H, CANVAS_SIZES, CANVAS_W, EFFECTS, EFFECT_MS, MAX_OVERLAYS, MAX_OVERLAY_PAGES, MAX_PARTS, MIN_PART, OVERLAY_KIND, parseOverlay, partSize, safePx } from '../src/lib/designer/overlayDesigns.ts';
 import { MIN_WORD_PX, SIZE_FACTOR } from '../src/lib/designer/fit.ts';
 import { MAX_LOGIC_RULES, WAIT_MS_DEFAULT, WAIT_MS_MAX } from '../src/lib/designer/pageLogic.ts';
 import {
@@ -40,7 +42,7 @@ import {
 } from '../src/lib/designer/panel.ts';
 import { RULE_MAX_DEPTH, RULE_MAX_LEAVES, RULE_MAX_TEXT } from '../src/lib/designer/rules.ts';
 import { INPUT_KINDS, SHAPES, SHAPE_RATIO, TOUCH_MIN_PX } from '../src/lib/designer/shapes.ts';
-import { FILE_MAX_BYTES, MAX_FILE_LOOKS, MAX_FILE_PANELS, SHARE_FORMAT, SHARE_VERSION, buildPreview, exportDesign, exportLook, exportPanel, readShareText, type ShareFile } from '../src/lib/designer/share.ts';
+import { FILE_MAX_BYTES, MAX_FILE_LOOKS, MAX_FILE_PANELS, SHARE_FORMAT, SHARE_VERSION, buildPreview, exportDesign, exportLook, exportOverlay, exportPanel, readShareText, type ShareFile } from '../src/lib/designer/share.ts';
 import { SIGNALS } from '../src/lib/designer/signals.ts';
 import { ACTION_WORDS, humanName } from '../src/lib/telemetry.ts';
 
@@ -197,6 +199,36 @@ export const DESIGN: Fields = {
   pack_items: { t: 'object', about: 'Not in a shared file.' },
 };
 
+const fraction = (about: string, ex: number): Field => ({ ...number(0, 1, about), ex });
+export const OVERLAY: Fields = {
+  kind: req(oneOf([OVERLAY_KIND])),
+  id: { t: 'id', about: 'Any; the app gives its own.', ex: 'd0' },
+  name: req(text(MAX_NAME)),
+  w: { ...int(CANVAS_W[0], CANVAS_W[1], 'The canvas in pixels: the size of the stream.'), ex: 1920 },
+  h: { ...int(CANVAS_H[0], CANVAS_H[1]), ex: 1080 },
+  look: { t: 'id', about: 'A ready-made look\'s id, or l0 for the file\'s own first look.', ex: 'hud' },
+  follow_maker: { ...bool('Draw in the look of the flown ship\'s maker when there is one.'), ex: true },
+  crime_stat: bool('Only the player turns this on; not in a shared file.'),
+  sound: bool('Only the player turns this on; not in a shared file.'),
+  pages: req(list(MAX_OVERLAY_PAGES, {
+    id: { t: 'id', ex: 'page-1' },
+    name: req(text(MAX_NAME)),
+    look: { t: 'id', about: 'For this page only.', ex: 'hud' },
+    parts: req(list(MAX_PARTS, {
+      id: req({ t: 'id', about: 'This page\'s name for it.', ex: 'part' }),
+      panel: { t: 'id', one: true, about: 'A ready-made panel\'s id, or u0, u1... for the file\'s own panels in order.', ex: 'builtin-speed' },
+      alerts: { ...bool('true: the alerts in words, as cards. One such part a page.'), one: true },
+      x: req(fraction('Left edge as a fraction of the canvas\'s width.', 0.1)),
+      y: req(fraction('Upper edge as a fraction of its height.', 0.1)),
+      w: req(fraction(`Width as a fraction, ${MIN_PART} at least.`, 0.2)),
+      h: req(fraction('Height as a fraction.', 0.2)),
+      show: rule('Shown only while it holds. A part whose rule cannot be read is left out.'),
+      effect: oneOf(EFFECTS, 'How it comes and goes; fade unless given.'),
+    }, 'Drawn in this order: a later one lies over an earlier one.')),
+  }, undefined, 1)),
+  logic: DESIGN.logic!,
+};
+
 // ---- The tables against the parsers -----------------------------------------------------------------
 
 const RULE = { signal: 'game.in_ship', is: true };
@@ -290,6 +322,10 @@ export function checkTables(): void {
     const r = parseDesign(v);
     return { out: r?.design ?? null, issues: r?.issues ?? ['not a design'] };
   });
+  check('overlay', OVERLAY, (v) => {
+    const r = parseOverlay(v);
+    return { out: r?.design ?? null, issues: r?.issues ?? ['not an overlay'] };
+  });
 }
 
 // ---- The guide ----------------------------------------------------------------------------------------
@@ -379,11 +415,12 @@ export function guide(): Record<string, unknown> {
         file: {
           format: SHARE_FORMAT,
           version: SHARE_VERSION,
-          kind: '"mfd": a design with the panels and the look of its own. "panel": one panel. "look": one look.',
+          kind: '"mfd": a design with the panels and the look of its own. "panel": one panel. "look": one look. "overlay": a stream overlay with the panels and the look of its own.',
           name: 'The name of the item.',
           panels: 'The file\'s own panels; a page names them u0, u1... in order.',
           looks: 'The file\'s own looks: l0, l1...',
           layouts: 'For "mfd": exactly one design.',
+          overlays: 'For "overlay": exactly one overlay (topic overlays).',
         },
         advice: [
           'Start from what is there: designs_list, then design_read of the design nearest to the wish. Ready-made panels can be used by id without copying them.',
@@ -392,7 +429,7 @@ export function guide(): Record<string, unknown> {
           'The check does not measure text. Look at design_picture: where words come out small, give the panel a larger tile or fewer elements.',
           `On a touch screen a key needs ${TOUCH_MIN_PX} px each way.`,
         ],
-        limits: { bytes_of_a_file: FILE_MAX_BYTES, designs: MAX_DESIGNS, pages: MAX_PAGES, panels_on_a_page: MAX_PAGE_PANELS, elements_in_a_panel: MAX_ELEMENTS, stacks_inside_each_other: MAX_STACKS, name: MAX_NAME, label: MAX_LABEL },
+        limits: { bytes_of_a_file: FILE_MAX_BYTES, designs: MAX_DESIGNS, overlays: MAX_OVERLAYS, pages: MAX_PAGES, panels_on_a_page: MAX_PAGE_PANELS, elements_in_a_panel: MAX_ELEMENTS, stacks_inside_each_other: MAX_STACKS, name: MAX_NAME, label: MAX_LABEL },
       },
       screens: {
         shapes: Object.fromEntries(SHAPES.map((s) => [s, { label: SHAPE_LABEL[s], px: SHAPE_SIZE[s] }])),
@@ -413,6 +450,20 @@ export function guide(): Record<string, unknown> {
         what: 'Give a ready-made look\'s id, or a look of your own. A token left out takes the value of the look "hud".',
         contrast: `text, heading and muted on surface, and on_accent on accent: ${MIN_TEXT_CONTRAST}:1 at least. ok, warn and danger on surface the same, or ${MIN_LARGE_CONTRAST}:1 when value_size is ${LARGE_PX} or more; they must look different from each other and from every palette accent.`,
         look: LOOK,
+      },
+      overlays: {
+        what: 'A stream overlay is one see-through canvas the size of the stream, shown as one Browser Source in OBS. A page holds parts; a part is a panel or the alerts in words, placed anywhere. Panels, looks and rules are those of a cockpit design. design_read of a ready-made overlay is a whole example.',
+        canvas: `w and h in pixels. Usual sizes: ${CANVAS_SIZES.map((s) => s.label).join(', ')}.`,
+        size: `A page cell of a panel's own size is about 50 px on a 1920 by 1080 canvas: a panel of 8 by 6 cells is ${[partSize({ w: 1920, h: 1080 }, [8, 6])].map((s) => `w ${s.w}, h ${s.h}`)[0]}.`,
+        logic: `Page logic as for a design: the first rule that holds picks the page, else default. Pages and parts come and go in ${EFFECT_MS} ms, or at once where the PC asks for less motion.`,
+        advice: [
+          'Leave the picture free: the middle and the lower middle belong to the game. Little and in the corners reads best.',
+          `Keep ${safePx({ w: 1920, h: 1080 })} px (3 % of the shorter side) from every edge.`,
+          'Everybody who watches reads it. Values that name the player are never sent; CrimeStat and sounds stay off until the player turns them on.',
+          'Nothing presses on a stream: buttons are drawn as lamps, so take panels that show values.',
+          'Use show for what matters only at times (fuel below a quarter, a quantum jump, an alert), so the overlay is quiet otherwise.',
+        ],
+        overlay: OVERLAY,
       },
     },
     elements: Object.fromEntries(ELEMENT_KINDS.map((k) => [k, { about: ELEMENTS[k].about, ...(SIZED_KINDS.includes(k) ? { sized: true } : {}), fields: ELEMENTS[k].fields }])),
@@ -443,6 +494,7 @@ export function readyMade(): Record<string, unknown> {
     design: Object.fromEntries(BUILTIN_DESIGNS.map(({ design: d, about }) => [d.id, { name: d.name, about, shape: d.hints.shape, document: shared(exportDesign(d, '', () => null, () => null)) }])),
     panel: Object.fromEntries(PANEL_GROUPS.flatMap((g) => Object.entries(g.panels).map(([id, p]) => [id, { name: p.name, group: g.label, size: p.size.default, document: shared(exportPanel(p, '')) }]))),
     look: Object.fromEntries(BUILTIN_LOOK_IDS.map((id) => [id, { name: BUILTIN_LOOKS[id]!.name, about: LOOK_NOTES[id], document: shared(exportLook(BUILTIN_LOOKS[id]!, '')) }])),
+    overlay: Object.fromEntries(BUILTIN_OVERLAYS.map(({ design: d, about }) => [d.id, { name: d.name, about, canvas: [d.w, d.h], document: shared(exportOverlay(d, '', () => null, () => null)) }])),
   };
 }
 
@@ -467,12 +519,23 @@ export function exportFixture(): Record<string, unknown> {
   const read = parseDesign(src);
   if (!read || read.issues.length) throw new Error(`the design fixture: ${JSON.stringify(read?.issues)}`);
   const d = read.design;
+  const over = parseOverlay({
+    ...structuredClone(BUILTIN_OVERLAYS.find((b) => b.design.logic)!.design),
+    name: 'My stream',
+    look: 'look-9c',
+    crime_stat: true,
+    sound: true,
+  }, 'overlay-2')!.design;
+  const [first] = over.pages;
+  first!.look = 'look-9c';
+  for (const [i, ref] of ['panel-7f3a', 'panel-gone'].entries()) first!.parts.filter((p) => p.panel)[i]!.panel = ref;
   return {
-    layouts: { v: 1, rev: 12, panels, looks, layouts: [d], overlays: {} },
+    layouts: { v: 1, rev: 12, panels, looks, layouts: [d], overlays: {}, overlay_designs: { 'overlay-2': over } },
     exports: {
       design: { id: d.id, document: shared(exportDesign(d, '', (id) => panels[id] ?? null, (id) => looks[id] ?? null)) },
       panel: { id: 'panel-7f3a', document: shared(exportPanel(panel.panel, '')) },
       look: { id: 'look-9c', document: shared(exportLook(look, '')) },
+      overlay: { id: over.id, document: shared(exportOverlay(over, '', (id) => panels[id] ?? null, (id) => looks[id] ?? null)) },
     },
   };
 }

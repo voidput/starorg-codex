@@ -138,12 +138,15 @@ pub(super) fn envelope(d: &Map<String, Value>) -> ToolResult<(Kind, String)> {
     }
     let given = d.get("kind").and_then(Value::as_str).unwrap_or("");
     let Some(kind) = Kind::ALL.into_iter().find(|k| k.share_name() == given) else {
-        return tool_err("document's kind is mfd (a design), panel or look in this version");
+        return tool_err(
+            "document's kind is mfd (a design), panel, look or overlay in this version",
+        );
     };
     let key = match kind {
         Kind::Design => "layouts",
         Kind::Panel => "panels",
         Kind::Look => "looks",
+        Kind::Overlay => "overlays",
     };
     let items = d.get(key).and_then(Value::as_array);
     if items.is_none_or(|a| a.len() != 1 || !a[0].is_object()) {
@@ -209,7 +212,15 @@ pub(super) fn check(kind: Kind, d: &Map<String, Value>, kept: &[String]) -> Vec<
     for k in d.keys() {
         if !matches!(
             k.as_str(),
-            "format" | "version" | "kind" | "name" | "app" | "panels" | "looks" | "layouts"
+            "format"
+                | "version"
+                | "kind"
+                | "name"
+                | "app"
+                | "panels"
+                | "looks"
+                | "layouts"
+                | "overlays"
         ) {
             c.unknown("", k);
         }
@@ -235,6 +246,12 @@ pub(super) fn check(kind: Kind, d: &Map<String, Value>, kept: &[String]) -> Vec<
             &topics["screens"]["design"],
             &Value::Null,
         ),
+        (
+            "overlays",
+            Kind::Overlay,
+            &topics["overlays"]["overlay"],
+            &Value::Null,
+        ),
     ];
     for (key, of, fields, cap) in lists {
         let Some(v) = d.get(key) else { continue };
@@ -242,13 +259,9 @@ pub(super) fn check(kind: Kind, d: &Map<String, Value>, kept: &[String]) -> Vec<
             c.say(key, "bad_value", "a list");
             continue;
         };
-        if kind != Kind::Design && kind != of {
+        if kind != of && !(kind.whole() && !of.whole()) {
             if !items.is_empty() {
-                c.say(
-                    key,
-                    "not_read",
-                    "a file of this kind holds only its own item",
-                );
+                c.say(key, "not_read", "a file of this kind does not hold these");
             }
             continue;
         }
@@ -265,6 +278,9 @@ pub(super) fn check(kind: Kind, d: &Map<String, Value>, kept: &[String]) -> Vec<
     }
     if kind == Kind::Design {
         c.refs(d.get("layouts").map_or(&Value::Null, |l| &l[0]));
+    }
+    if kind == Kind::Overlay {
+        c.overlay(d.get("overlays").map_or(&Value::Null, |l| &l[0]));
     }
     let Check {
         mut found, more, ..
@@ -713,43 +729,15 @@ impl Check<'_> {
 
     /// The names inside a design: its panels, looks, places and pages.
     fn refs(&mut self, l: &Value) {
-        let look = |c: &mut Self, path: &str, v: &Value| {
-            if let Some(r) = v.as_str()
-                && !ready_made(Kind::Look).contains_key(r)
-                && own_ref(r, c.d) != Some(Kind::Look)
-                && !c.kept.iter().any(|k| k == r)
-            {
-                c.say(
-                    path,
-                    "unknown_look",
-                    format!("{}: the default look is used", shown(v)),
-                );
-            }
-        };
-        look(self, "layouts.0.hints.look", &l["hints"]["look"]);
+        self.look_ref("layouts.0.hints.look", &l["hints"]["look"]);
         let mut pages: Vec<&Value> = Vec::new();
         for (i, p) in l["pages"].as_array().into_iter().flatten().enumerate() {
             let path = format!("layouts.0.pages.{i}");
             pages.push(&p["id"]);
-            look(self, &format!("{path}.look"), &p["look"]);
+            self.look_ref(&format!("{path}.look"), &p["look"]);
             let panels = p["panels"].as_array().map_or(&[][..], Vec::as_slice);
             for (k, x) in panels.iter().enumerate() {
-                let Some(r) = x["panel"].as_str() else {
-                    continue;
-                };
-                if !ready_made(Kind::Panel).contains_key(r)
-                    && own_ref(r, self.d) != Some(Kind::Panel)
-                    && !self.kept.iter().any(|k| k == r)
-                {
-                    self.say(
-                        &format!("{path}.panels.{k}.panel"),
-                        "unknown_panel",
-                        format!(
-                            "{}: neither ready-made nor in this file",
-                            shown(&x["panel"])
-                        ),
-                    );
-                }
+                self.panel_ref(&format!("{path}.panels.{k}.panel"), &x["panel"]);
             }
             for (s, items) in p["forms"].as_object().into_iter().flatten() {
                 let mut taken: Vec<Rect> = Vec::new();
@@ -783,11 +771,92 @@ impl Check<'_> {
                 }
             }
         }
-        let logic = &l["logic"];
+        self.page_refs("layouts.0", &l["logic"], &pages);
+    }
+
+    fn look_ref(&mut self, path: &str, v: &Value) {
+        if let Some(r) = v.as_str()
+            && !ready_made(Kind::Look).contains_key(r)
+            && own_ref(r, self.d) != Some(Kind::Look)
+            && !self.kept.iter().any(|k| k == r)
+        {
+            self.say(
+                path,
+                "unknown_look",
+                format!("{}: the default look is used", shown(v)),
+            );
+        }
+    }
+
+    fn panel_ref(&mut self, path: &str, v: &Value) {
+        if let Some(r) = v.as_str()
+            && !ready_made(Kind::Panel).contains_key(r)
+            && own_ref(r, self.d) != Some(Kind::Panel)
+            && !self.kept.iter().any(|k| k == r)
+        {
+            self.say(
+                path,
+                "unknown_panel",
+                format!("{}: neither ready-made nor in this file", shown(v)),
+            );
+        }
+    }
+
+    /// The names and places inside a stream overlay, and the two switches that are the player's.
+    fn overlay(&mut self, d: &Value) {
+        for k in ["crime_stat", "sound"] {
+            if d[k] == true {
+                self.say(
+                    &format!("overlays.0.{k}"),
+                    "not_read",
+                    "only the player turns this on, in the app",
+                );
+            }
+        }
+        self.look_ref("overlays.0.look", &d["look"]);
+        let mut pages: Vec<&Value> = Vec::new();
+        for (i, p) in d["pages"].as_array().into_iter().flatten().enumerate() {
+            let path = format!("overlays.0.pages.{i}");
+            pages.push(&p["id"]);
+            self.look_ref(&format!("{path}.look"), &p["look"]);
+            let mut ids: Vec<&Value> = Vec::new();
+            let mut alerts = false;
+            for (k, x) in p["parts"].as_array().into_iter().flatten().enumerate() {
+                let path = format!("{path}.parts.{k}");
+                if ids.contains(&&x["id"]) {
+                    self.say(
+                        &format!("{path}.id"),
+                        "bad_value",
+                        "another part of the page has it: this one is left out",
+                    );
+                }
+                ids.push(&x["id"]);
+                self.panel_ref(&format!("{path}.panel"), &x["panel"]);
+                if x["alerts"] == true {
+                    if alerts {
+                        self.say(&path, "too_many", "one part with the alerts a page");
+                    }
+                    alerts = true;
+                }
+                let n = |k: &str| x[k].as_f64().unwrap_or(0.0);
+                if n("x") + n("w") > 1.0001 || n("y") + n("h") > 1.0001 {
+                    self.say(
+                        &path,
+                        "bad_place",
+                        "over the edge of the canvas: it is moved inside",
+                    );
+                }
+            }
+        }
+        self.page_refs("overlays.0", &d["logic"], &pages);
+    }
+
+    /// The pages page logic names.
+    fn page_refs(&mut self, at: &str, logic: &Value, pages: &[&Value]) {
         let rules = logic["rules"].as_array().into_iter().flatten().enumerate();
         let named = rules
-            .map(|(i, r)| (format!("layouts.0.logic.rules.{i}.page"), &r["page"]))
-            .chain([("layouts.0.logic.default".to_string(), &logic["default"])]);
+            .map(|(i, r)| (format!("{at}.logic.rules.{i}.page"), &r["page"]))
+            .chain([(format!("{at}.logic.default"), &logic["default"])]);
         for (path, v) in named {
             if v.is_string() && !pages.contains(&v) {
                 self.say(&path, "unknown_page", shown(v));
