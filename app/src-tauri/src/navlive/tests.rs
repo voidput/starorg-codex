@@ -459,3 +459,54 @@ fn no_navigation_signal_is_plain_and_no_other_plugin_asks_for_one() {
         assert!(!m.contains("nav."), "{m}");
     }
 }
+
+/// What leaves the PC or is written down is built from frames, never from the position: none of these
+/// parts can even name it. The stream overlay's own drop is tested in `designer::panel_overlay`, the
+/// paired devices' switch in `lan::tests`.
+#[test]
+fn what_is_sent_or_recorded_never_reads_the_position() {
+    fn sources(p: &std::path::Path, out: &mut Vec<std::path::PathBuf>) {
+        if p.is_dir() {
+            for e in std::fs::read_dir(p).unwrap() {
+                sources(&e.unwrap().path(), out);
+            }
+        } else if p.extension().is_some_and(|x| x == "rs") {
+            out.push(p.to_path_buf());
+        }
+    }
+    let app = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
+    let mut files = Vec::new();
+    for part in [
+        "src/bridge",
+        "src/bridge.rs",
+        "src/relay",
+        "src/relay.rs",
+        "src/overlay",
+        "src/overlay.rs",
+        "src/telemetry",
+        "src/telemetry.rs",
+        "src/telemetry_hub.rs",
+        "src/devices",
+        "src/mcp.rs",
+        "../../crates/starorg-telemetry/src",
+        "../../crates/starorg-mcp/src",
+    ] {
+        let at = app.join(part);
+        assert!(at.exists(), "{part} moved: put its new place here");
+        sources(&at, &mut files);
+    }
+    assert!(files.len() > 30);
+    for f in files {
+        let text = std::fs::read_to_string(&f).unwrap();
+        for word in [
+            "navlive",
+            "nav_host",
+            "nav_live",
+            "\"nav.",
+            "telemetry_signals_own",
+            "telemetry_signals_device",
+        ] {
+            assert!(!text.contains(word), "{} names {word}", f.display());
+        }
+    }
+}
