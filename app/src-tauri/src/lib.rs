@@ -7,6 +7,7 @@ pub mod deeplink;
 pub mod designer;
 pub mod devices;
 pub mod display;
+pub mod game_overlay;
 pub mod gpu;
 pub mod joysticks;
 pub mod lan;

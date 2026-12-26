@@ -4730,7 +4730,9 @@ version = "2.0.0"
 dependencies = [
  "base64 0.22.1",
  "dbus",
+ "gtk",
  "keyring",
+ "libloading",
  "open",
  "qrcode",
  "roxmltree",
