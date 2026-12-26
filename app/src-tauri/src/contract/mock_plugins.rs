@@ -4,7 +4,7 @@
 //!
 //! - five built-in ids with their real manifests: Live telemetry waiting with "pick a
 //!   channel", the bridge waiting on it, the MCP server off, the telemetry relay off (its
-//!   setup opens first), Joystick slots off;
+//!   setup opens first), Joystick slots and Navigation off;
 //! - `com.example.overlay`, stopped after an error; `com.example.lights`, not in this build;
 //! - one running pair, `com.example.clock` and `com.example.panel`, which holds it.
 //!
@@ -152,6 +152,17 @@ kind = ["sink"]
 [depends]
 requires = ["com.example.clock"]
 holds = true
+
+[settings.seconds]
+type = "bool"
+label = "Show seconds"
+help = "Ticks every second instead of every minute."
+default = true
+
+[settings.compact]
+type = "bool"
+label = "Compact"
+default = false
 "#;
 
 /// The mock host's clock: 2026-12-23T04:26:40Z, so audit times are stable in the samples.
@@ -184,6 +195,8 @@ pub fn scripted() -> Vec<Arc<MockPlugin>> {
         ..MockPlugin::new(p::RELAY_MANIFEST, false)
     };
     let joysticks = MockPlugin::new(p::JOYSTICKS_MANIFEST, false);
+    let nav = MockPlugin::new(p::NAV_MANIFEST, false);
+    let devtools = MockPlugin::new(p::DEVTOOLS_MANIFEST, false);
     let overlay = MockPlugin {
         start_error: Some("the example page could not open its window"),
         ..MockPlugin::new(OVERLAY, true)
@@ -201,7 +214,7 @@ pub fn scripted() -> Vec<Arc<MockPlugin>> {
         ..MockPlugin::new(PANEL, true)
     };
     [
-        telemetry, bridge, mcp, relay, joysticks, overlay, lights, clock, panel,
+        telemetry, bridge, mcp, relay, joysticks, nav, devtools, overlay, lights, clock, panel,
     ]
     .into_iter()
     .map(Arc::new)
@@ -220,6 +233,7 @@ pub fn scripted_runtime() -> PluginRuntime {
         p::BackendLink::default(),
         starorg_plugin_host::HostOptions {
             clock: Some(Arc::new(|| MOCK_CLOCK)),
+            options: Some(Arc::new(crate::plugins::options::MemOptions::default())),
             ..Default::default()
         },
     )
@@ -233,7 +247,12 @@ impl MockBackend {
         self.devices.set_switch(false);
         let bus = self.telemetry.signal_bus().clone();
         let devices = crate::contract::devices::DeviceBackend::devices_runtime(&self);
-        self.plugins = PluginRuntime::builtins(bus, devices, None);
+        self.plugins = PluginRuntime::builtins(
+            bus,
+            devices,
+            None,
+            Some(Arc::new(crate::plugins::options::MemOptions::default())),
+        );
         self
     }
 }

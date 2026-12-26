@@ -36,20 +36,27 @@ no crash upload and no account of its own.**
   beside `app.json` in the app's config folder. They hold panel positions, the live values each
   panel shows (by name), game action names and colours; nothing about you, and never your wallet
   balance, handle, ship name, shard or location. They are never sent anywhere.
+- Refinery orders: the orders you type in on the Mining page (station, ores, note, times) and
+  which Game.log notices were counted for them are kept in `refinery-orders.json` in the same
+  folder. The app never sends them anywhere. With the telemetry bridge on, programs on this PC can read each
+  order's station, due time and status, never its ores or note ([below](#telemetry-bridge-off-by-default)).
 - Diagnostics exports are files you save and share yourself. They replace your user name and home
   folder with placeholders.
 - The app link (`starorg-codex://`): `starorg-codex://open/<screen>?q=<search>` opens a screen
   with its search filled in and does nothing else
   ([user guide](user-guide.md#links-that-open-a-screen)); Activity notes the screen, never the
   search. The relay's join link (`starorg-codex://relay/join`) only fills in a dialog you confirm
-  ([below](#telemetry-relay-off-by-default)). The
+  ([below](#telemetry-relay-off-by-default)). Three links from a program on
+  this PC, such as the OBS plugin (`overlay/sample`, `overlay/sample-off`, `overlay/test-alert`),
+  press the stream overlay's **Sample data** and **Test alert** and nothing else, only while the
+  overlay is on ([stream overlay](telemetry-overlay.md#links-from-another-program)). The
   installers register the link; an AppImage, portable or self-built copy registers it when it
   starts, unless an installed copy handles it already: on
   Linux the file `~/.local/share/applications/starorg-codex-app-handler.desktop` and one line in
   `~/.config/mimeapps.list`, on Windows the key `HKEY_CURRENT_USER\Software\Classes\starorg-codex`.
   Removing the app's folders does not remove these; delete them by hand
   ([Linux](linux.md#the-app-link-starorg-codex)). The link itself sends nothing.
-- Developer mode (Settings > Advanced, off by default) only reads: `Data.p4k` (read only, as
+- Developer tools (Developer mode before 2.1; Settings > Add-ons > Plugins > Developer tools, off by default) only reads: `Data.p4k` (read only, as
   for extraction) and the JSON folders you pick. Record and type exports go only to a file you
   choose in a save dialog. It makes no network request; the folder list is kept in `app.json`.
   Its Files browser, Sounds and Export model read `Data.p4k` the same way, only when you open
@@ -58,10 +65,10 @@ no crash upload and no account of its own.**
   (`<cache>/assets`, or a `StarOrg Codex asset cache` subfolder of a folder you choose in
   Settings > Advanced; 1 GB at most; only its own files are ever removed) that
   "Clear" empties. These are Cloud Imperium's assets: for your own use, not to redistribute.
-- The memory limit of the Developer mode and MCP workers (Settings > Advanced > Memory limit,
+- The memory limit of the Developer tools and MCP workers (Settings > Add-ons > Plugins > Developer tools > Memory limit,
   `[dev] memory_limit_gb` in `config.toml`) reads this computer's total and free RAM locally
   (`/proc/meminfo` on Linux, the system's memory status on Windows) to show it next to the slider
-  and in the warning before Developer mode or the MCP server is turned on. It is not sent anywhere.
+  and in the warning before Developer tools, its model exports or the MCP server are turned on. It is not sent anywhere.
 
 ## Network
 
@@ -83,6 +90,7 @@ network, port 8766; the overlay on this PC only, port 8768), as the table says:
 | Check for updates (Microsoft Store version) | Never contacts GitHub. The app asks Windows whether the Microsoft Store has an update waiting for it (Windows' Store API for packaged apps), at most once a day, once more right after the app was updated, and when you press Check now. What Windows and the Store send for that question is up to them, under Microsoft's privacy statement; the app adds nothing of its own (no account, token, install id or game data). The answer is only "an update is waiting", "none" or "could not tell"; the app downloads and installs nothing, and **Open Microsoft Store** opens the Store app's Downloads and updates page. Off: nothing is asked. |
 | Connect StarOrg Tools | Nothing until you sign in, and then only to the environment chosen in Settings > Online and privacy > StarOrg Tools: `starorg.tools` (Production, the default) or `dev.starorg.tools` (Dev, the test server). Details below. |
 | Download UEX market prices | Nothing until you press **Fetch now** (Settings > Online and privacy, or Enhancements > Where to get > Shops and sell prices). Then three requests to `api.uexcorp.space` (`terminals`, `items_prices_all`, `commodities_prices_all`: where items are sold and what commodity kiosks pay, player-reported), written to the UEX folder in the app's cache. They send the app name and version as the user agent and, only if you saved one, your UEX token (`Authorization: Bearer`); nothing else: no install id, no game data, no character. The token is kept in the system keyring (or, when there is none, a file only your user can read in the app's config folder), never in settings, logs or diagnostics, never shown again, and sent only to `api.uexcorp.space` (no redirect is followed). **Remove** deletes it. If the keyring refuses the delete (for example, it is locked and you dismiss the unlock prompt), the app forgets the token all the same and never sends it again, and says plainly where it is still kept (the keyring, the token file, or both); the card then shows it as no longer saved. |
+| Upload blueprints to Dumper's Repo | Nothing until you save your own Dumper's Repo API key and press **Sync now** or turn on **Send new blueprints automatically**. Then requests to `dcyugmcvlmhlfmillzma.supabase.co`, the server of dumpers-repo.com (a community site not run by StarOrg Codex): your API key, the app name and version, one request for the blueprints your account already has, and one per missing blueprint with its record key or display name. Never a character id, account id or handle. The site keeps what you upload under your account there. |
 | Share live telemetry with a relay (Live telemetry > Relay settings, off by default) | Nothing until you start sharing: you type a relay address (empty by default, no suggested host), set a room and its password or accept an invite link, sign in to that relay and switch on at least one data group (every one is off), and only while Live telemetry streams your game. Then one WebSocket connection to the address you typed (`wss://` only; `ws://` only to this computer) carrying the fields of the groups you switched on, at most about once a second. Signing in is separate: **Sign in** opens that relay's login page in your browser and the app then makes one HTTPS request to it to fetch the token; while sharing, one more request about 5 minutes before the token expires renews it (it carries the token, to that relay only). Details [below](#telemetry-relay-off-by-default). |
 | Telemetry bridge (Settings > Add-ons > Telemetry bridge, off by default) | Nothing is sent anywhere. It opens a listening socket on `127.0.0.1` only (port 8765 unless you change it), and only while it and Live telemetry are both on. Programs on this PC can then read your live telemetry from it, and press game keys through it only with its own key-press switch on as well (off by default); other computers cannot reach it. Details [below](#telemetry-bridge-off-by-default). |
 | LAN view (Settings > LAN view, or COCKPIT > Sharing; off by default) | Nothing is sent to the internet. Only while it and Live telemetry are both on, it opens a listening socket on this PC's private network address (10.x, 172.16-31.x or 192.168.x: found by itself or typed by you; never `0.0.0.0`, loopback or a public address), port 8766 unless you change it, and answers only peers with private addresses. Every device on that network can reach it, but an unpaired one gets only the pairing page; a phone or tablet you paired and accepted on this PC gets your live telemetry, over plain HTTP (not encrypted). Details [below](#lan-view-off-by-default). |
@@ -90,7 +98,7 @@ network, port 8766; the overlay on this PC only, port 8768), as the table says:
 | Download published LIVE builds for Diff (Developer mode only) | Only for Developer mode's Diff, to compare an old LIVE build with a new one: the Datasets and Diff screens ask `api.github.com` for the release list of `voidput/sc-gamedata-dumps` when they open or the channel changes (kept for 15 minutes), and **Download** on Datasets, or picking a published build that is not downloaded yet in Diff's **A** or **B** list, fetches that one build's tag, file list and data files from `api.github.com` and `raw.githubusercontent.com`, each checked by checksum and read as data only (the repository checked by its GitHub id first, no redirect followed). It sends only the app name and version as its user agent: nothing about you, no token, no install id. Downloaded builds stay in the app's cache until you delete them and work with the switch off. Applying never uses them: it always reads `Data.p4k` on this computer. |
 
 Like any web request, these reveal your IP address to the server (GitHub, StarOrg Tools, UEX
-Corp). GitHub's privacy statement covers what GitHub logs; UEX Corp's covers `uexcorp.space`.
+Corp, Dumper's Repo's host). GitHub's privacy statement covers what GitHub logs; UEX Corp's covers `uexcorp.space`.
 
 ### StarOrg Tools
 
@@ -146,8 +154,15 @@ asked.
 **Support, Buy me a coffee and Patreon** (footer and Footer > About) open `discord.gg`,
 `buymeacoffee.com` or `patreon.com` in your browser, only when you click them. The app itself
 sends nothing: your browser loads the page, under that site's privacy terms. The **uexcorp.space**
-link next to the UEX token (Settings > Online and privacy) works the same way. The app can open only these
-four fixed addresses.
+link next to the UEX token (Settings > Online and privacy) works the same way.
+
+**Open in Lab** (Ships, Mining, and an item on Blueprints, Shops, Loot and the Explorer) and **Open on map** (an open contract, in Missions and on a cockpit)
+open a page of `lab.starorg.tools` in your browser, only when you click. The address names the page, LIVE
+or PTU, and the ship, the ore, the item, or the star system and place; nothing about you or your fleet is in it, nor
+the contract's title or text. The place is where the contract sends you, not where you are.
+
+Apart from these addresses, a sign-in you start and pages this document names, the app opens
+nothing in your browser.
 
 ## Plugins
 
@@ -172,6 +187,13 @@ built into the app: none is downloaded, and nothing in the list can add one.
   never a value from the game, a frame, a token or a path. It is held in memory only and gone
   when the app closes. The diagnostics report adds each plugin's state and these counts, with
   no error or reason text.
+
+## Navigation (experimental, off by default)
+
+Places and planet data come with the app; the page downloads and sends nothing. It gets your position
+only when you paste a `/showlocation` line into it. That is used for the answer on the page and is not
+saved, logged or shared. A place link (`starorg-codex://nav/go`) opens the page on a place and does
+nothing else; Activity does not name the place.
 
 ## Joystick slots (experimental, off by default)
 
@@ -211,6 +233,14 @@ device support has none of it.
 Settings > Add-ons > Plugins > Local MCP server, and the command `starorg-codex mcp`, let an AI
 assistant on your computer ask read-only questions about your game data ([details](mcp.md)).
 
+- **Let an assistant draft cockpit designs** (off by default, on the same page) also gives the
+  assistant your cockpit designs, panels and looks: their names and every text you typed into them,
+  and a drawing with made-up values when it asks for one. No live values, no character names,
+  no names of your devices or screens. What it hands in waits in the app's data folder
+  (`design-drafts/`, 16 at most) until you save or discard it, also while the switch is off. Drafts
+  older than 14 days, and the app's answers to them, are deleted when the app starts, when you turn the switch
+  off and when a new draft comes in. Times of day in a drawing are UTC, not your time zone. An assistant
+  that runs in the cloud sends what it read to its provider.
 - It makes no network request, unless you start the command-line server with `--online`
   (below). The app's server listens on `127.0.0.1` only (other computers cannot reach it) and
   needs a token that is made fresh each time it starts. It is off at every start of the app.
@@ -377,9 +407,9 @@ PC. Nothing leaves this PC."
 - **Your alert sounds** (Settings, Sounds, Add a sound file…): the file you pick is copied into
   the app's data folder (`telemetry/sounds/`, with a small index of name, format, size, length
   and checksum) and only that copy is played; the app never plays game files. They stay on
-  this PC: nothing is sent anywhere. Delete them there, or by deleting the folder. (A later
-  stage may let your own paired devices on your network fetch them, by id, when they play an
-  alert; that would be stated here first.)
+  this PC, with one exception: a phone or tablet you paired in LAN view, with **Sound on this
+  device** turned on there, gets a sound that one of your alerts uses, when it plays that alert
+  ([below](#lan-view-off-by-default)). Delete them there, or by deleting the folder.
 - **Read Game.log events** (its own switch, off by default) reads the streamed channel's
   `Game.log` on this computer while the Live telemetry page is open (or, with the Telemetry
   bridge on, while its stream runs, and with LAN view or the stream overlay on while a paired
@@ -486,6 +516,10 @@ PC. Nothing leaves this PC."
   computer and the owned blueprints the app already keeps for that channel: no other program
   is run and nothing is looked up online. None of it goes into Activity, a diagnostics report,
   the relay or the telemetry bridge.
+- **A contract's place** (with Missions on) is found in its step or title with the star map of the
+  channel's game data on this computer, each time the view is asked for. It is never saved, not in the
+  mission history either, and goes to no paired device, stream overlay, relay or bridge. A cockpit's map
+  key never shows its name.
 - **Wallet changes and payouts** (with Missions on and the game's live telemetry running) are
   worked out from the wallet balance in each live frame and kept in memory only, for the
   current server connection: how much came in, how much went out, the difference over time,
@@ -516,7 +550,8 @@ its row under [Plugins](#plugins).
   context, ship capabilities from game data, the graphs' last 180 s, the alerts (only while
   Notifications is on), and, with Read Game.log events on, the public session (channel, build,
   shard and region, star system, queue, hub link, disconnect causes), the zone, nearby
-  ship classes and the station named by a refinery-ready notice. A program that reads it may store it or send it on; that is up to that
+  ship classes and the station named by a refinery-ready notice. Also the station, due time and
+  status of the refinery orders you typed in (not their ores or note). A program that reads it may store it or send it on; that is up to that
   program, not the app.
 - **The frames are served as the game sends them, apart from two fields** (below). So they
   carry your vitals, ship, position, location, fuel, shields and CrimeStat, and also: the
@@ -606,6 +641,10 @@ switch, an address you typed (none: automatic) and the port are saved in `config
   left one, if the screen shows it. The rest of the layouts file, overlay sources and pack files stay on the PC. The
   switch adds to what the device's other pages get, listed above; it takes nothing away from
   them. A device cannot change a screen.
+- **Your own alert sounds** go to a paired device only while its **Sound on this device** is on,
+  only over your network, and only a sound that one of your alerts plays now (not the rest of
+  your sounds, and none with Notifications Off): the sound itself, never its name or where it is.
+  The device keeps it in memory while the page is open, not on disk. Removing the device ends it.
 - **Never sent to a device:** the telemetry passphrase, any file path, your wallet balance and
   player name, People and the handles Game.log names, a contract's giver, recordings,
   settings, Activity and `USER.cfg`; no Start, Stop, Record or replay control; none of LAN
@@ -623,6 +662,9 @@ switch, an address you typed (none: automatic) and the port are saved in `config
   its key, in that browser's storage for the PC's address and port; **Forget this device**
   there deletes it. It also keeps which screen is open there, the last one, and which of your
   settings it followed; these are ids and a number, and stay until that browser's data is cleared.
+  Its sound choices (on or off, Mute, Critical only, volumes) and which of the last alerts it
+  played (rule names and times) are kept there too, and go when the device is forgotten or the
+  page learns that it was removed.
 - Activity notes that LAN view started listening (with its port), stopped or could not start,
   each device paired, renamed or removed and each change of its actions or screens switch or cockpit screen (by the name
   you gave it), refused pairing attempts (see Live telemetry above) and each game action a
@@ -670,7 +712,9 @@ off until you turn it on; the switch, the port and each overlay's settings are s
 - **Add to OBS** connects, only when you press it, to OBS's own WebSocket server on
   `127.0.0.1` (port 4455 unless you change it; any other address is refused before a
   connection), and asks OBS to create or update one Browser Source with the overlay's address
-  and size. The OBS password you type is used for that one connection, never written to a
+  and size. To find a source you already made for this overlay, it asks OBS for the address of
+  its Browser Sources, the app's own first and the others only when none of those matches; the
+  addresses are compared on this PC and never kept, logged or shown. The OBS password you type is used for that one connection, never written to a
   log, an error, Activity or `config.toml`. With **Remember the password on this PC** on, it
   is kept in the OS keyring (Windows Credential Manager, or the Secret Service on Linux; an
   owner-only file `starorg-tokens/obs-websocket.token` in the app's config folder where there is

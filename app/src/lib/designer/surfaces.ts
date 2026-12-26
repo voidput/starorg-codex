@@ -14,7 +14,7 @@ export const CRIME_STAT_SIGNALS: readonly string[] = ['game.crime_stat', 'alert.
 /** Alert summaries an overlay source with that switch off works out without the CrimeStat alerts. */
 export const ALERT_SUMMARIES: readonly string[] = ['alert.active.count', 'alert.active.severity'];
 
-const KEYS = ['button', 'toggle', 'selector', 'stepper'];
+const KEYS = ['button', 'toggle', 'selector', 'stepper', 'wheel'];
 function count(p: Panel, kinds: readonly string[]): number {
   let n = 0;
   for (const els of [p.elements, ...Object.values(p.shapes ?? {}).map((x) => x!.elements)]) walk(els, '', (e) => kinds.includes(e.kind) && n++);
@@ -71,6 +71,8 @@ export function surfaceReport(panel: Panel, serves: SurfaceServes = DEFAULT_SERV
         ...(buttons ? [`${buttons} ${buttons === 1 ? 'control shows its state' : 'controls show their state'} only: no action is served, nothing presses`] : []),
         ...(sparks ? [`${sparks} history ${sparks === 1 ? 'line reads' : 'lines read'} N/A: the history is not sent`] : []),
         ...(charts ? ['A chart starts empty and fills while the source is open: the history is not sent'] : []),
+        ...(count(panel, ['sounds']) ? ['The Alert sounds control is left out: it is set in the app'] : []),
+        ...(count(panel, ['map']) ? ['The map key is left out: where your contract is stays off the stream'] : []),
         ...(pages ? ['Page buttons are left out: a source shows one panel or page'] : []),
       ];
       return { surface, shown: true, reasons: [...common, ...extra] };
@@ -86,6 +88,7 @@ export function surfaceReport(panel: Panel, serves: SurfaceServes = DEFAULT_SERV
           ...held.map((id) => `${signalWords(id)} is not sent to devices: it reads "NO DATA"`),
           ...ids.filter((id) => ALERT_SUMMARIES.includes(id)).map((id) => `${signalWords(id)} leaves CrimeStat alerts out`),
           ...(buttons ? [`${buttons} ${buttons === 1 ? 'control presses' : 'controls press'} only while the PC allows actions from that device; dangerous ones stay on the PC`] : []),
+          ...(count(panel, ['map']) ? ['The map key works on the PC only: the place is not sent to devices'] : []),
         ],
       };
     }

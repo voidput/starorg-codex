@@ -1,8 +1,8 @@
 <script lang="ts">
   /**
    * First-run setup wizard (spec 9.4, issue #15): Find your game -> Channels (consent)
-   * -> Enhancements -> Preferences (update check, StarOrg Tools, theme) -> Review -> Apply. Apply
-   * saves the preferences with save_settings before setup runs. Full window, on the tactical grid, chamfered frame.
+   * -> Enhancements -> Preferences (update check, StarOrg Tools, theme) -> Plugins -> Review -> Apply.
+   * Apply saves the preferences with save_settings and sets the plugin switches before setup runs. Full window, on the tactical grid, chamfered frame.
    * Practice: few steps; Back/Next with the reason a step is blocked; review with jump-to-edit;
    * close guard while there are unsaved choices; focus moves to the step heading; the draft resumes.
    * `?wizard=<step>` opens at a step (headless renders); earlier steps are filled with defaults.
@@ -20,10 +20,17 @@
   import StepChannels from './StepChannels.svelte';
   import StepEnhancements from './StepEnhancements.svelte';
   import StepPrefs from './StepPrefs.svelte';
+  import StepPlugins from './StepPlugins.svelte';
   import StepReview from './StepReview.svelte';
   import StepApply from './StepApply.svelte';
   import { STEPS, ackBlock, blocker, reviewBlock, clearDraft, defaultPrefs, emptyDraft, ensureChoices, foreignPicked, loadDraft, prefsFrom, request, saveDraft, withPrefs, type Draft, type StepId } from './draft.svelte';
+  import { LAN, OVERLAY, extraRows, type FollowUp } from './extras';
+  import { applyExtras } from './extrasApply';
   import { api, toContractError, type ContractError } from '@/lib/contract/client';
+  import { lan } from '@/lib/stores/lan.svelte';
+  import { overlay } from '@/lib/stores/overlay.svelte';
+  import { plugins } from '@/lib/stores/plugins.svelte';
+  import { settingsNav } from '@/lib/settingsNav.svelte';
   import type { ApplyReport, InstallSummary, JobProgress, SetupPlan, Settings } from '@/lib/contract/types';
   import { app } from '@/lib/stores/app.svelte';
   import { updates } from '@/lib/stores/update.svelte';
@@ -53,6 +60,17 @@
   let reports = $state<ApplyReport[]>([]);
   let runError = $state<ContractError | null>(null);
   let applyChannels = $state<string[]>([]);
+  /** Plugins step rows needing more than their switch, or whose switch failed (Apply page). */
+  let followUps = $state<FollowUp[]>([]);
+  /** The plugin list is still being read (Plugins step). */
+  let extrasLoading = $state(true);
+  const rows = $derived(
+    extraRows(
+      plugins.rows,
+      overlay.status ? { available: overlay.available, enabled: overlay.status.enabled } : null,
+      lan.status ? { available: lan.available, enabled: lan.status.settings.enabled } : null,
+    ),
+  );
 
   const install = $derived(installs.find((i) => i.id === draft.install) ?? null);
   const cur = $derived(STEPS[step]!);
@@ -181,7 +199,9 @@
     runError = null;
     jobs = {};
     reports = [];
+    followUps = [];
     await savePrefs();
+    followUps = await applyExtras(rows, draft.extras);
     const off = await api.onJob((p) => {
       if (p.channel) jobs = { ...jobs, [p.channel]: p };
     });
@@ -212,6 +232,17 @@
     app.go('backups');
   }
 
+  /** From the Apply page: close setup and open where a plugin (or the overlay, LAN view) is set up. */
+  function openSetup(id: string) {
+    finish();
+    if (id === OVERLAY) app.go('share-overlay');
+    else if (id === LAN) app.go('share-lan');
+    else {
+      app.go('settings');
+      settingsNav.openPlugin(id);
+    }
+  }
+
   function requestClose() {
     if (phase === 'running') return;
     if (dirty) guard = true;
@@ -232,6 +263,9 @@
   onMount(() => {
     // The keyboard starts in the wizard, not in the page behind it.
     void focusStep();
+    overlay.ensure();
+    lan.ensure();
+    void plugins.ensure().finally(() => (extrasLoading = false));
     void (async () => {
       await scan();
       if (jump) {
@@ -330,10 +364,12 @@
           <StepEnhancements {draft} target={firstTarget} {install} />
         {:else if cur.id === 'prefs' && draft.prefs}
           <StepPrefs prefs={draft.prefs} />
+        {:else if cur.id === 'plugins'}
+          <StepPlugins {draft} {rows} loading={extrasLoading} />
         {:else if cur.id === 'review' && install}
-          <StepReview {draft} {install} bind:plan={reviewPlan} onedit={(s) => go(STEPS.findIndex((x) => x.id === s))} />
+          <StepReview {draft} {install} {rows} bind:plan={reviewPlan} onedit={(s) => go(STEPS.findIndex((x) => x.id === s))} />
         {:else if cur.id === 'apply'}
-          <StepApply channels={applyChannels} {phase} {jobs} {reports} error={runError} onretry={run} onbackups={openBackups} />
+          <StepApply channels={applyChannels} {phase} {jobs} {reports} {followUps} error={runError} onretry={run} onbackups={openBackups} onsetup={openSetup} />
         {/if}
       </div>
     </div>

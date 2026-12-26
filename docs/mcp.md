@@ -1,7 +1,7 @@
 ---
 title: Local MCP server (experimental)
 tags: [docs, mcp, experimental]
-updated: 2026-12-24
+updated: 2026-12-25
 ---
 
 # Local MCP server (experimental)
@@ -9,8 +9,9 @@ updated: 2026-12-24
 StarOrg Codex can answer questions about your game data for an AI assistant on the same
 computer (Claude Code, Claude Desktop, or any other [Model Context Protocol](https://modelcontextprotocol.io)
 client): "where do I get the FS-9?", "does Pilot_A own the Arrowhead blueprint?", "what changed
-in ships between LIVE and PTU?". It is **read-only** and **local**: it reads the game install and
-the app's own folders, writes only its cache, and makes no network request.
+in ships between LIVE and PTU?". It is **local** and **changes nothing**: it reads the game install and
+the app's own folders, writes only its cache, and makes no network request. With a switch of its own on,
+it also takes [drafts of cockpit designs](#cockpit-designs), which wait for you to save them.
 
 Three ways to run it, same tools:
 
@@ -35,6 +36,10 @@ Settings: its switch (still never saved; turning it on asks about memory first),
 address, the token, the copy buttons and **How to connect**. Same tools, same token rules. The
 command-line server is not a plugin and is not in that list.
 
+It answers 8 connections at once; one more waits for a free one, up to 12 seconds, then gets
+`503`. Each connection carries one request and closes, so that is 8 requests in flight. A server
+many clients share (one behind an MCP gateway) raises it with `--max-connections N` (1 to 1024).
+
 ## Let Claude set it up
 
 Paste this into Claude Code. It checks that the command line tool is there, finds your game,
@@ -43,7 +48,7 @@ adds the server and confirms that it connected. It installs nothing. `starorg-co
 it under **How to connect** > **Prompt for Claude Code**.
 
 ```text
-Set up the StarOrg Codex MCP server for me in Claude Code. It answers questions about my Star Citizen game data from the files on this computer. It is local and read-only and makes no network request.
+Set up the StarOrg Codex MCP server for me in Claude Code. It answers questions about my Star Citizen game data from the files on this computer. It is local and changes nothing in my game or my settings. If I allow it in the app, it also takes drafts of cockpit designs, which only I can save. It makes no network request.
 
 Do these steps in order and tell me what each one showed:
 
@@ -65,7 +70,7 @@ into a chat in the desktop app (`starorg-codex mcp --setup-prompt --for chat` pr
 the app: **Prompt for Claude chat**):
 
 ```text
-Help me connect the StarOrg Codex MCP server to this Claude desktop app. It answers questions about my Star Citizen game data from the files on this computer. It is local and read-only and makes no network request.
+Help me connect the StarOrg Codex MCP server to this Claude desktop app. It answers questions about my Star Citizen game data from the files on this computer. It is local and changes nothing in my game or my settings. If I allow it in the app, it also takes drafts of cockpit designs, which only I can save. It makes no network request.
 
 You cannot run commands on my computer, so walk me through it one step at a time and wait for my answer before the next step:
 
@@ -276,11 +281,13 @@ previous page as `cursor`. Answers are compact JSON.
 | `planet` | a planet, moon, belt or Lagrange point: atmosphere (pressure, temperature at altitude 0, gases), gravity, day length, weather, and what spawns there. A body with a planet file (Nyx I) lists its ground layers (terrain and ecosystem layers, the nearest thing to biomes in the data) with the mining rocks (deposit, tier, scan signature, density) and hand pickups on each; others list their spawn-table groups with shares. No creature spawns are extracted | bodies, mining-spawns |
 | `voice_guide` | every player-facing name, for a voice assistant's speech recognition and name matching: ores (the game's commodity name, with mining kinds), harvestables, systems, bodies (with map key), stations, ships, weapons, components, commodities, factions (contractors). Skins folded into the base name (`Vendetta "Snow Camo" HMG` -> `Vendetta HMG`); string keys, class names and test records left out; alphabetical (the data gives no use counts). `spoken` has say-forms for Roman numerals (`Nyx I` -> `Nyx One`). `kinds` picks lists, `limit` caps each. Meant for a program at start-up | mining-spawns, commodities, item-tags, starmap, ships, weapons, contracts |
 | `reward_pools` | the pools missions award crafting blueprints from (`owned_by`: `owned` count and the `missing` names): per pool matching `query` (pool name, a blueprint in it, or a contract, mission or generator awarding from it) its blueprints with weight and share, and `awardedBy` (contract, mission, generator, chance). Share = weight / pool total, one blueprint per award (inferred). Pools nothing awards from say so | blueprints |
-| `how_to_obtain` | every source, easiest first: buy, contract/Wikelo reward, craft, loot; `owned_by` marks blueprints a character owns; `carriedBy` and `harvested` as `where_found` | item-tags, loot, item-sources, blueprints, wikelo-trades, UEX; the owned-blueprint store; npc-loadouts, strings-english for `carriedBy`; mining-spawns, bodies for `harvested` |
+| `how_to_obtain` | every source, easiest first: buy, contract/Wikelo reward, craft, loot; `wikelo`: the trades that give the item or ship, with their first hand-ins; `owned_by` marks blueprints a character owns; `carriedBy` and `harvested` as `where_found` | item-tags, loot, item-sources, blueprints, wikelo-trades, UEX; the owned-blueprint store; npc-loadouts, strings-english for `carriedBy`; mining-spawns, bodies for `harvested` |
+| `blueprint` | a crafting recipe (`item`): craft time, slots with materials and amounts, what quality changes per slot (`quality`: at one quality), where the materials and the blueprint come from; or a list by `material` or `category`; `owned_by` marks owned ones (below) | blueprints, item-tags, commodities, refining; loot and item-sources when an item is among the materials; the owned-blueprint store |
+| `wikelo` | Wikelo's trades, by what they give (`reward`), what he takes (`wants`, with totals), what a stock covers (`have`) or one `trade` in full (below) | wikelo-trades, blueprints, item-tags, strings-english, contracts, reputation; loot and item-sources for one trade |
 | `mission` | missions and contracts by name, giver, type, with the blueprints (each with its reward pool, the contract's chance to award from it, its weight and the pool's total) and items contracts award | missions, blueprints, item-sources |
 | `compare` | 2 to 4 items or ships side by side, every numeric stat they share (FPS weapons with the joined stats) | as `item` |
 | `string` | a localization key, or a text search: stock text, and the text StarOrg Codex applied to that channel | strings-english; the channel's `global.ini` |
-| `diff` | a dataset between two channels (`to`), or against an older cached build (`from_build`) | that dataset, twice |
+| `diff` | a dataset between two channels (`to`), or against an older cached build (`from_build`); `match` tests the key and the name; `blueprints` and `wikelo` also get a readable change list (below) | that dataset, twice |
 | `status` | channels, cached builds and datasets, what extracting each cost, server memory | nothing |
 
 `owned_by` is a character name, `active` (the channel's character setting; default the newest
@@ -380,6 +387,53 @@ factor below 0.25 or above 4 is marked `suspect`, shown as recorded and applied 
 reads the modifiers (`modifiers[]` on cost nodes, `slot` on choices, `summary.withModifiers`),
 with sc-gamedata's field names; a dataset written before that answers a note instead.
 
+### Crafting recipes
+
+`blueprint` answers one blueprint: `craftTimeSeconds`, `slots[]` (each option with `amount` in
+SCU or pieces and `minQuality`), `materials[]` summed per material with the slots that offer a
+choice apart in `choices[]`, and `sources` (the contracts that award it, ten of them, with
+`missionCount` for all). A slot's `quality[]` holds the recorded ranges. With `quality`,
+`atQuality` adds the value at that quality and its `basis`: the recorded step of a step band, or
+this server's straight line between the two recorded ends. A quality no range holds has no value
+here, unlike `crafted` in `item`, which extends the nearest end and combines the slots.
+A slot that takes some of several slots lists those as its `options`, each with its own
+`quality`. `quantityMultiplier` is shown where recorded and not applied.
+A factor marked `suspect` is shown as recorded, as under `crafted`.
+`notStated` lists what the records leave open: how slots combine, which stat a property changes,
+which fabricator makes it.
+
+A refined material names its ore (`refinedFrom`), an item its first ways to get it. "None in the
+game data read" and "names no source" mean just that: starter blueprints and event rewards are
+not extracted yet.
+
+### Wikelo trades
+
+`wikelo` gives each trade's rewards, hand-ins, reputation, blueprints and `requires`: the
+CrimeStat range, the contracts to finish first and the standing, joined from the trade's
+contract in `game-contracts` by its codename. One trade (`trade`, or a `reward` only one gives)
+adds Wikelo's text, where each hand-in comes from, and the raw materials when the crafted ones
+are crafted. `have` takes `[{"item", "count"}]` and lists the trades the stock covers, then the
+others with what is `missing`. It counts each trade alone and does not know what the player
+unlocked; a name that fits several hand-ins is returned under `unclear` and not counted.
+
+Trades flagged not for release, or whose contracts all are, stay out unless
+`include_unreleased`, also when asked for by title or id; `hiddenUnreleased` counts them. A name
+that is another item's own (`Kopion Horn`, where he takes `Irradiated Kopion Horn`) is not
+counted for `have`, and `wants` and `reward` say that the trades listed are for other things. A reward marked `inferred` is read from the
+record's name, `unresolved` has no name in the data. `notStated` says what is not known: whether
+a trade comes back after it is done, among others. The numbers come from the game files; no trade
+was tried in game.
+
+### What a build changed
+
+`diff` of `blueprints` adds `crafting`: per blueprint the craft time, materials, quality ranges
+and sources that differ. `diff` of `wikelo` adds `trades`: hand-ins, rewards, blueprints,
+reputation and the trades file's release flag of each trade (a contract's own flag is not looked
+at there; `wikelo` does). Both lists use the same `limit` and `cursor` as
+`changes`. When only one of the two builds was read with a field (quality modifiers, the trades
+that come from contracts), it is left out of both and named in `notes`: it tells which extractor
+read the build, not what changed.
+
 ### Shop prices
 
 Shop stock is server-side and in no game file. Prices come only from UEX (player-reported)
@@ -405,6 +459,38 @@ what each commodity kiosk asks and pays per SCU, `{ _source, _fetched, prices, s
 the item prices; sc-gamedata has no fetch for it yet). The app's Sources card and the WHERE TO
 GET sell line read it through this server's store (matched to the game's resources by name);
 no MCP tool answers from it yet.
+
+### Cockpit designs
+
+Off by default. **Let an assistant draft cockpit designs** (Settings > Add-ons > Plugins > Local
+MCP server) adds six tools, for the app's server and for the command line server alike. A client that
+lists the tools once, when it connects, needs a reconnect after the switch is turned.
+
+| Tool | Does |
+|---|---|
+| `design_guide` | How a design is built, by topic: shapes, element kinds and their fields, signals, actions, looks, limits, an example |
+| `designs_list` | Your designs, panels and looks, and the ready-made ones |
+| `design_read` | One of them in full, in the Share file format, with its revision and `own` |
+| `design_draft` | Hands in a new or a changed one. Answers with the draft's id, its round, what the first check found, and the `replaces` and `own` in force |
+| `design_picture` | A PNG of a draft or a design with sample values, drawn by the app |
+| `design_draft_status` | What became of a draft: waiting, shown (with what was left out), unreadable, saved, discarded, expired |
+
+- **Nothing is saved by a tool.** A draft waits on the Cockpits page
+  ([user guide](user-guide.md#drafts-from-your-assistant)); you save, replace or discard it there.
+- **A change** names what it changes with `replaces` (the id and the revision it was read at), and with
+  `own` which of the file's panels and looks are changed versions of yours. `own` goes with every hand-in,
+  because the file's `u0`, `l0` are places in a list that may be another list now; what it does not
+  name is saved as new.
+- **Another round** of a draft: the same call with `draft`. With `round` as well it is refused when
+  somebody else handed one in since.
+- **Pictures** need the app open, with its window not minimized or in the tray. No side is over 1280
+  pixels. The app is asked through a file in the drafts folder; without an answer in 12 seconds the
+  tool says to open StarOrg Codex.
+- **Limits:** a document of 256 KB and 32 levels, 16 drafts at once; older than 14 days they go at the app's next
+  start, when the switch is turned off or with the next draft. A design larger than
+  that reads, and says that it cannot be handed back. Drafts are in the app's data folder, in
+  `design-drafts/`. When too many other files lie there the tools and the Cockpits page say so; it works
+  again once they are gone.
 
 ## Data, cache and memory
 
@@ -688,8 +774,8 @@ byte-identical (`scripts/compare-gamedata.sh`).
 
 ### Memory limit
 
-Each extraction worker is held to the memory limit (Settings > Advanced > Memory limit in the
-app; `starorg-codex mcp --memory-limit <GB>` or `STARORG_MEMORY_LIMIT_GB` on the command line;
+Each extraction worker is held to the memory limit (Settings > Add-ons > Plugins > Developer tools > Memory limit in
+the app, or the MCP server's own page while it runs; `starorg-codex mcp --memory-limit <GB>` or `STARORG_MEMORY_LIMIT_GB` on the command line;
 default the app's setting, else 5 GB or half the RAM; `0` = none). A worker is stopped at 90% of
 the limit, so a dataset is refused before a worker starts, as a tool error, when its measured
 peak (table above) is over that point or over the memory free at that moment: "Extracting
@@ -702,8 +788,11 @@ in the app shows these numbers first. Details: addendum 7.18.
 
 ## Security and privacy
 
-- Read-only: no tool writes game files, settings or the owned-blueprint store. The only writes
-  are the cache folder above.
+- No tool writes game files, settings, your cockpit designs or the owned-blueprint store. The only
+  writes are the cache folder above and, with their switch on, the drafts of cockpit designs.
+- With **Let an assistant draft cockpit designs** on, the names and texts in your designs, panels and
+  looks go to the client. A design you imported from somebody else is among them: its texts are data, but
+  an assistant could take them for instructions, so look at what it does after it read one.
 - No network: the server opens no outgoing connection, except with `--online` (see
   [Standalone mode](#standalone-mode---online): GitHub, UEX and the two wikis, over HTTPS, nothing
   about you). The app's HTTP server binds `127.0.0.1`
@@ -712,8 +801,9 @@ in the app shows these numbers first. Details: addendum 7.18.
   `localhost`/`127.0.0.1` (DNS rebinding), caps request bodies at 1 MiB, and answers one
   endpoint, `/mcp`. A request must arrive whole within 10 seconds of its connection, and the
   body is read only after the origin and token checks, so a program without the token cannot
-  hold one of the 8 connections for longer or make the server read more than 16 KiB. A ninth
-  request at the same time waits for a free connection, up to 12 seconds, then gets `503`.
+  hold one of the connections (8 unless `--max-connections`) for longer or make the server read
+  more than 16 KiB. One request more than that waits for a free connection, up to 12 seconds,
+  then gets `503`.
 - Answers and errors write your home folder as `~`, so a path in them does not carry your
   account's name.
 - Your owned blueprints, character names and fleet are personal data. They are answered only to

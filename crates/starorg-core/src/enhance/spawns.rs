@@ -7,7 +7,7 @@
 //! what the game picks from (`picked by the game from Salvage › Available to salvage ›
 //! Smallest`).
 
-use super::format::int;
+use super::format::{int, pct};
 use super::missions::{Lookup, list_cut, per_variant};
 use super::profile::Mission;
 use crate::model::{Contract, SpawnGroup, SpawnOption, SpawnRole};
@@ -455,7 +455,39 @@ pub(super) fn lines(group: &[&Contract], lk: &Lookup, m: &Mission) -> Vec<String
             }
         }
     }
+    out.extend(ace_lines(group, lk, m));
     out
+}
+
+/// `Ace pilot chance: 25%`; one line per variant when they differ (`Ace pilot chance
+/// (Easy): 5%`, variants without one left off), since a `%` must end its line; else the
+/// range over those that have one (`5–33%`). None when no contract of the group can bring
+/// an ace pilot.
+fn ace_lines(group: &[&Contract], lk: &Lookup, m: &Mission) -> Vec<String> {
+    let label = |t: &str| super::profile::em(m.label_em, &format!("{t}:"));
+    let text = |c: &Contract| c.ace_chance.map(|x| pct(x * 100.0));
+    if let Some(vs) = per_variant(group, lk, None, text) {
+        return vs
+            .values
+            .iter()
+            .filter(|(v, _)| v.as_str() != ABSENT)
+            .map(|(v, ls)| {
+                let l = format!("Ace pilot chance ({})", list_cut(ls, m.max_list));
+                format!("{} {v}", label(&l))
+            })
+            .collect();
+    }
+    let chances = || group.iter().filter_map(|c| c.ace_chance);
+    let (Some(lo), Some(hi)) = (chances().reduce(f64::min), chances().reduce(f64::max)) else {
+        return Vec::new();
+    };
+    let (lo, hi) = (int(lo * 100.0), int(hi * 100.0));
+    let value = if lo == hi {
+        format!("{hi}%")
+    } else {
+        format!("{lo}–{hi}%")
+    };
+    vec![format!("{} {value}", label("Ace pilot chance"))]
 }
 
 #[cfg(test)]

@@ -5,20 +5,19 @@
    * changes. Kept while the element is on screen; nothing is stored.
    */
   import type { ListEl } from '@/lib/designer/panel';
-  import { isMissing, type Reading } from '@/lib/designer/values';
+  import { clockText, isMissing, type Reading } from '@/lib/designer/values';
+  import { inUtc } from '@/lib/designer/zone';
   import MissingFace from './MissingFace.svelte';
   import { untrack } from 'svelte';
 
   let { el, r, wrong = false, now }: { el: ListEl; r: Reading; wrong?: boolean; now: number } = $props();
+  const utc = inUtc();
   type Line = { id: number; text: string };
   let lines = $state.raw<Line[]>([]);
   let last: number | string | null = null;
   let n = 0;
   const key = $derived(r.t === 'pulse' ? r.count : r.t === 'text' ? r.v : null);
-  const clock = (ms: number) => {
-    const d = new Date(ms);
-    return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}:${String(d.getSeconds()).padStart(2, '0')}`;
-  };
+  const clock = (ms: number) => clockText(ms, utc ? 'utc' : 'local', true);
   $effect(() => {
     const k = key;
     if (k === null) return;

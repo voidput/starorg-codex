@@ -8,7 +8,9 @@
 .cp-el[data-kind='toggle'],
 .cp-el[data-kind='selector'],
 .cp-el[data-kind='stepper'],
-.cp-el[data-kind='page'] {
+.cp-el[data-kind='page'],
+.cp-el[data-kind='sounds'],
+.cp-el[data-kind='map'] {
   /* 8 px between two keys with the usual gap: a finger lands on one. */
   padding: calc(var(--look-gap) / 2);
 }
@@ -103,7 +105,7 @@
   --key-icon: var(--look-on-accent);
 }
 .cp-key[data-look='on'] .ab-btn {
-  box-shadow: 0 0 min(14px, 9cqmin) color-mix(in srgb, var(--look-accent) 42%, transparent), inset 0 0 0 2px color-mix(in srgb, var(--look-on-accent) 22%, transparent);
+  box-shadow: 0 0 min(14px, 9cqmin) color-mix(in srgb, var(--look-accent) min(42%, calc(var(--look-glow) * 100%)), transparent), inset 0 0 0 2px color-mix(in srgb, var(--look-on-accent) 22%, transparent);
 }
 .cp[data-button='legend'] .cp-key[data-look='on'] .ab-btn::before {
   background: var(--look-on-accent);
@@ -399,4 +401,42 @@
 }
 .cp[data-motion='none'] .cp-key .ab-btn::after {
   animation: none;
+}
+
+/* The wheel (ControlsElement, lib/designer/wheel.ts): keys placed on a ring round a hub. */
+.cp-wheel {
+  position: relative;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+}
+.cp-wheel-ring {
+  position: absolute;
+  inset: 0;
+  fill: none;
+  stroke: var(--look-muted);
+  stroke-opacity: 0.35;
+  stroke-width: 1;
+  pointer-events: none;
+}
+.cp-wheel-hub {
+  fill: var(--look-muted);
+  fill-opacity: 0.06;
+}
+.cp-wheel-slot {
+  position: absolute;
+  display: grid;
+}
+/* Round keys: on a ring they fit closer than squares (wheel.ts sizes them as circles). */
+.cp-wheel-slot .cp-key,
+.cp-wheel-slot .ab-btn {
+  border-radius: 50%;
+}
+.cp-wheel-label {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  text-align: center;
+  line-height: 1.15;
+  overflow-wrap: anywhere;
+  pointer-events: none;
 }

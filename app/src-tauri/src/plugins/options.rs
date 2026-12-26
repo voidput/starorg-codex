@@ -1,0 +1,206 @@
+//! Where the app keeps plugin options (v2-plugin-host.md, "Options"): `[plugins."<id>"]` in
+//! `config.toml` for the real backend, memory for the mock. Read once and kept: only the app
+//! writes the table, under the backend's config lock.
+//!
+//! A plugin whose options replace an older switch has a legacy value
+//! ([`ConfigOptions::set_legacy`]): until its table exists, its options read as that value.
+//! The first write of any of them, or [`ConfigOptions::freeze`], saves them all with their
+//! current values first, so nothing flips later.
+
+use std::collections::BTreeMap;
+use std::sync::{Arc, Mutex};
+
+use starorg_core::appdirs::AppDirs;
+use starorg_core::config::{self, Config};
+use starorg_plugin_host::OptionStore;
+
+/// `config.toml`'s `[plugins]` table.
+pub struct ConfigOptions {
+    dirs: AppDirs,
+    /// The backend's config lock (`RealBackend::config_lock`): every config.toml write holds it.
+    writes: Arc<Mutex<()>>,
+    /// Per plugin, its saved values (`None`: no table), read at its first call.
+    seen: Mutex<BTreeMap<String, Option<BTreeMap<String, bool>>>>,
+    /// Per plugin: its option keys and the value they take until its table exists.
+    legacy: Mutex<BTreeMap<String, (Vec<String>, bool)>>,
+}
+
+impl ConfigOptions {
+    pub fn new(dirs: AppDirs, writes: Arc<Mutex<()>>) -> Self {
+        Self {
+            dirs,
+            writes,
+            seen: Mutex::default(),
+            legacy: Mutex::default(),
+        }
+    }
+
+    /// Until plugin `id` has a table, its `keys` read as `on` (Developer tools: Developer
+    /// mode's value at start; the backend freezes before Developer mode changes).
+    pub fn set_legacy(&self, id: &str, keys: &[&str], on: bool) {
+        self.legacy
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .insert(
+                id.to_string(),
+                (keys.iter().map(|k| (*k).to_string()).collect(), on),
+            );
+    }
+
+    fn legacy(&self, id: &str) -> Option<(Vec<String>, bool)> {
+        self.legacy
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .get(id)
+            .cloned()
+    }
+
+    /// Saves plugin `id`'s legacy values when it has no table yet; nothing otherwise.
+    pub fn freeze(&self, id: &str) -> Result<(), String> {
+        self.save(id, &[])
+    }
+
+    fn table(&self, id: &str) -> Option<BTreeMap<String, bool>> {
+        let mut seen = self.seen.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some(t) = seen.get(id) {
+            return t.clone();
+        }
+        // An unreadable file is not remembered: the next call reads again.
+        let cfg = Config::load(&self.dirs).ok()?;
+        let t = config::plugin_options(&cfg, id);
+        seen.insert(id.to_string(), t.clone());
+        t
+    }
+
+    /// Whether plugin `id` has a table at all (an option was ever saved).
+    pub fn has(&self, id: &str) -> bool {
+        self.table(id).is_some()
+    }
+
+    /// Saves several values of one plugin at once; with no table yet, its legacy values
+    /// first. Nothing is written when there is nothing to save.
+    pub fn save(&self, id: &str, values: &[(&str, bool)]) -> Result<(), String> {
+        let legacy = self.legacy(id).filter(|_| !self.has(id));
+        if values.is_empty() && legacy.is_none() {
+            return Ok(());
+        }
+        let _w = self.writes.lock().unwrap_or_else(|e| e.into_inner());
+        let mut cfg = Config::load(&self.dirs).map_err(|e| e.to_string())?;
+        if let Some((keys, on)) = &legacy {
+            let all: Vec<(&str, bool)> = keys.iter().map(|k| (k.as_str(), *on)).collect();
+            config::set_plugin_options(&mut cfg, id, &all);
+        }
+        config::set_plugin_options(&mut cfg, id, values);
+        cfg.save(&self.dirs).map_err(|e| e.to_string())?;
+        let t = config::plugin_options(&cfg, id).unwrap_or_default();
+        self.seen
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .insert(id.to_string(), Some(t));
+        Ok(())
+    }
+}
+
+impl OptionStore for ConfigOptions {
+    fn get(&self, plugin: &str, key: &str) -> Option<bool> {
+        match self.table(plugin) {
+            Some(t) => t.get(key).copied(),
+            None => self
+                .legacy(plugin)
+                .and_then(|(keys, on)| keys.iter().any(|k| k == key).then_some(on)),
+        }
+    }
+
+    fn set(&self, plugin: &str, key: &str, on: bool) -> Result<(), String> {
+        self.save(plugin, &[(key, on)])
+    }
+}
+
+/// The mock's options: memory only.
+#[derive(Default)]
+pub struct MemOptions(Mutex<BTreeMap<(String, String), bool>>);
+
+impl OptionStore for MemOptions {
+    fn get(&self, plugin: &str, key: &str) -> Option<bool> {
+        self.0
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .get(&(plugin.to_string(), key.to_string()))
+            .copied()
+    }
+
+    fn set(&self, plugin: &str, key: &str, on: bool) -> Result<(), String> {
+        self.0
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .insert((plugin.to_string(), key.to_string()), on);
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn config_options_are_saved_in_config_toml_and_read_back() {
+        let dir = tempfile::tempdir().unwrap();
+        let dirs = AppDirs::under(dir.path());
+        let o = ConfigOptions::new(dirs.clone(), Arc::default());
+        assert!(!o.has("tools.starorg.devtools"));
+        assert_eq!(o.get("tools.starorg.devtools", "model_exports"), None);
+        o.set("tools.starorg.devtools", "model_exports", true)
+            .unwrap();
+        assert!(o.has("tools.starorg.devtools"));
+        // A new store (the next start) reads the file.
+        let again = ConfigOptions::new(dirs.clone(), Arc::default());
+        assert_eq!(
+            again.get("tools.starorg.devtools", "model_exports"),
+            Some(true)
+        );
+        let text = std::fs::read_to_string(dirs.config_toml()).unwrap();
+        assert!(
+            text.contains("[plugins.\"tools.starorg.devtools\"]"),
+            "{text}"
+        );
+    }
+
+    /// The Developer tools migration: Developer mode on before options existed gives both
+    /// exports on; the first write (one option, or a freeze before Developer mode changes)
+    /// saves both, so they no longer follow it.
+    #[test]
+    fn legacy_values_hold_until_the_first_write_saves_them_all() {
+        const ID: &str = "tools.starorg.devtools";
+        const KEYS: [&str; 2] = ["model_exports", "sound_exports"];
+        let dir = tempfile::tempdir().unwrap();
+        let dirs = AppDirs::under(dir.path());
+
+        let o = ConfigOptions::new(dirs.clone(), Arc::default());
+        o.set_legacy(ID, &KEYS, true);
+        assert_eq!(o.get(ID, "model_exports"), Some(true));
+        assert_eq!(o.get(ID, "sound_exports"), Some(true));
+        assert_eq!(o.get(ID, "other"), None);
+        assert!(!dirs.config_toml().exists(), "reading writes nothing");
+        o.set(ID, "model_exports", false).unwrap();
+        let again = ConfigOptions::new(dirs.clone(), Arc::default());
+        // Developer mode is off at the next start: the saved values win.
+        again.set_legacy(ID, &KEYS, false);
+        assert_eq!(again.get(ID, "model_exports"), Some(false));
+        assert_eq!(again.get(ID, "sound_exports"), Some(true));
+
+        // Developer mode was off: a freeze saves both off, and turning it on changes nothing.
+        let dir = tempfile::tempdir().unwrap();
+        let dirs = AppDirs::under(dir.path());
+        let o = ConfigOptions::new(dirs.clone(), Arc::default());
+        o.set_legacy(ID, &KEYS, false);
+        o.freeze(ID).unwrap();
+        let again = ConfigOptions::new(dirs.clone(), Arc::default());
+        again.set_legacy(ID, &KEYS, true);
+        assert_eq!(again.get(ID, "model_exports"), Some(false));
+        assert_eq!(again.get(ID, "sound_exports"), Some(false));
+        // A freeze with a table already there writes nothing new.
+        let before = std::fs::read_to_string(dirs.config_toml()).unwrap();
+        again.freeze(ID).unwrap();
+        assert_eq!(std::fs::read_to_string(dirs.config_toml()).unwrap(), before);
+    }
+}

@@ -187,6 +187,9 @@ pub struct OverlaySampleRequest {
 pub struct OverlayTestAlertRequest {
     #[serde(default)]
     pub id: Option<String>,
+    /// The alert to show and play; none: the hull alert.
+    #[serde(default)]
+    pub rule: Option<String>,
 }
 
 /// "Add to OBS": OBS's WebSocket port (on 127.0.0.1, never another host) and whether a
@@ -640,7 +643,16 @@ pub trait OverlayBackend {
         {
             return Err(unknown_view());
         }
-        self.overlay_host().test_alert(req.id.as_deref());
+        if let Some(rule) = &req.rule
+            && crate::overlay::alert_text::entry(rule).is_none()
+        {
+            return Err(AppError::new(
+                ErrorCode::NotFound,
+                format!("No overlay card for {rule}"),
+            ));
+        }
+        self.overlay_host()
+            .test_alert(req.id.as_deref(), req.rule.as_deref());
         self.overlay_status()
     }
 }

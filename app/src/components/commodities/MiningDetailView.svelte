@@ -8,12 +8,19 @@
    * most common or best quality first.
    */
   import ChevronRight from '@lucide/svelte/icons/chevron-right';
+  import ExternalLink from '@lucide/svelte/icons/external-link';
+  import { Button } from '@/components/ui/button';
+  import { labHas } from '@/lib/lab';
+  import { openLab } from '@/lib/links';
   import Segmented from '@/components/common/Segmented.svelte';
   import type { MineralDetail, MiningPlace } from '@/lib/contract/types';
   import { pctText, qualityText, slotsText, spotPlace } from '@/lib/sources';
   import { numText } from '@/lib/commodities';
   import { airText, airTitle, bodyFacts, gravityText, gravityTitle, curveSource, difficultyInputs, GRADE_LABEL, gradeTone, kindLabel, patchChance, patchText, perPatchText, placeKey, placeName, placeWeights, rangeText, timesText, scaleNote, shareText, sortPlaces, type PlaceSort, bestPicks, flyingWords, rankPlaces, FIRST_DIR, sortByColumn, type PlaceColumn, type SortDir, quantumText, quantumTitle, groundText, groundList } from '@/lib/mining';
   import { app } from '@/lib/stores/app.svelte';
+  import Crosshair from '@lucide/svelte/icons/crosshair';
+  import { targetFor } from '@/lib/miningTargets';
+  import { miningTargets } from '@/lib/stores/miningTargets.svelte';
   import { cn } from '@/lib/utils';
 
   interface Props {
@@ -26,6 +33,9 @@
     oncommodity: (id: string) => void;
   }
   let { m, physics, spawnsRead, spotsRead, oncommodity }: Props = $props();
+  /** This mineral as one of the channel's ore targets (lib/stores/miningTargets.svelte.ts). */
+  const scope = $derived(app.targetKey);
+  const target = $derived(targetFor(miningTargets.of(scope), m.name, m.refined?.name));
 
   let sort = $state<PlaceSort>('recommended');
   let open = $state<Record<string, boolean>>({});
@@ -50,7 +60,8 @@
   const picks = $derived(bestPicks(m.places));
   const key = placeKey;
   /** Raw ids show only with Developer mode on. */
-  const devOn = $derived(!!app.settings?.advanced.developer_mode);
+  // Settings > Look > "Show internal names" (ids, class names, paths, raw codes).
+  const internal = $derived(app.internalNames);
   // The place column keeps a readable minimum; below that the table scrolls inside its card.
   const PLACE_GRID = 'grid grid-cols-[1rem_1.5rem_minmax(7rem,1.4fr)_3.5rem_3rem_3.5rem_3rem_4.5rem_5.5rem_4rem_minmax(0,1.3fr)_4rem_5rem_minmax(0,1.3fr)_4.5rem] gap-x-2';
   const SPOT_GRID = 'grid grid-cols-[minmax(0,1.3fr)_minmax(0,1.2fr)_4.5rem_4.5rem] gap-x-2';
@@ -86,12 +97,24 @@
 
 <article class="grid gap-4" aria-labelledby="mineral-title">
   <header class="grid gap-1">
-    <h2 id="mineral-title" class="text-[16px] font-semibold">{m.name}</h2>
+    <div class="flex flex-wrap items-center gap-2">
+      <h2 id="mineral-title" class="min-w-0 flex-1 text-[16px] font-semibold">{m.name}</h2>
+      {#if scope}
+        <Button size="sm" variant={target ? 'secondary' : 'outline'} aria-pressed={!!target} onclick={() => (target ? miningTargets.remove(scope, target.key) : miningTargets.add(scope, [{ name: m.name, scu: null, min_quality: null, from: 'hand' }]))}>
+          <Crosshair aria-hidden="true" />{target ? 'Target' : 'Add to targets'}
+        </Button>
+      {/if}
+    </div>
     <p class="text-muted-foreground text-[12px]">
-      {m.kinds.map(kindLabel).join(', ') || 'No place in the mining data'}{m.tier ? ` · ${m.tier}` : ''}{#if devOn}{' · '}<span class="mono select-all">{m.ores.join(', ') || m.id}</span>{/if}
+      {m.kinds.map(kindLabel).join(', ') || 'No place in the mining data'}{m.tier ? ` · ${m.tier}` : ''}{#if internal}{' · '}<span class="mono select-all">{m.ores.join(', ') || m.id}</span>{/if}
     </p>
     {#if m.commodity}
       <p class="m-0 text-[12.5px]">Prices, cargo and volatility: {@render ref(m.commodity.id, `${m.commodity.name} on Commodities`)}</p>
+    {/if}
+    {#if m.ores[0] && labHas(app.target?.channel)}
+      {@const channel = app.target.channel}
+      {@const ore = m.ores[0]}
+      <Button variant="outline" size="sm" class="justify-self-start" title="StarOrg Lab, in your browser" onclick={() => void openLab(channel, { kind: 'ore', ore })}><ExternalLink aria-hidden="true" /> Open in Lab map</Button>
     {/if}
   </header>
 

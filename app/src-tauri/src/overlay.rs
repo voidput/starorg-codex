@@ -955,7 +955,9 @@ impl OverlayHost {
         self.preset_pages() + self.core.panel_pages.count()
     }
 
-    fn preset_pages(&self) -> usize {
+    /// Pages of the ready-made overlays with an open event stream: the ones that can show an
+    /// alert card.
+    pub fn preset_pages(&self) -> usize {
         lock(&self.core.clients)
             .iter()
             .filter(|c| !c.tx.is_closed())
@@ -981,30 +983,32 @@ impl OverlayHost {
     }
 
     /// One sample alert card for the pages of `id` (every overlay showing alerts: `None`).
-    /// Nothing in the app's own alert list. An overlay that plays alert sounds plays the hull
-    /// alert's sound as the PC's choices give it ([`test_plan`]), so the streamer can check
-    /// that OBS mixes the page's audio.
+    /// Nothing in the app's own alert list. It is the alert `rule` (the hull alert: `None`), and
+    /// an overlay that plays alert sounds plays its sound as the stream's choices give it
+    /// ([`test_plan`]), so the streamer can check that OBS mixes the page's audio.
     /// Nothing happens while no page is connected (no queue for a later page).
-    pub fn test_alert(&self, id: Option<&str>) {
+    pub fn test_alert(&self, id: Option<&str>, rule: Option<&str>) {
         if self.preset_pages() == 0 {
             return;
         }
+        let rule = rule.unwrap_or(TEST_RULE);
+        let (severity, plan) = test_plan(self.core.backend().as_deref(), rule);
         let n = self.core.test_seq.fetch_add(1, Ordering::SeqCst) + 1;
         let a = HubAlert {
             // Above any real id this process can reach in practice, so a page never collapses
             // a test card into a real one; below 2^53, so JavaScript reads every one exactly.
             id: TEST_ALERT_BASE + n,
-            rule: "hull_critical".into(),
-            severity: Severity::Critical,
+            rule: rule.into(),
+            severity,
             text: String::new(),
             speech: None,
             sound: None,
             t: now_ms() as f64 / 1000.0,
-            value: Some(0.23),
+            value: (rule == TEST_RULE).then_some(0.23),
             test: true,
             boot: String::new(),
             supersedes: Vec::new(),
-            plan: Some(test_plan(self.core.backend().as_deref())),
+            plan,
         };
         let mut q = lock(&self.core.tests);
         if q.len() < TEST_ALERTS_QUEUED {
@@ -1059,32 +1063,35 @@ impl OverlayHost {
     }
 }
 
-/// What a test card plays on an overlay with alert sounds: the hull alert's sound as the PC's
-/// choices give it (a test plays even with Notifications off or silent, as the alert sounds
-/// settings' Test does), else the critical tone.
+/// The alert a test card shows unless one is named.
+const TEST_RULE: &str = "hull_critical";
+
+/// The severity of a test card of `rule` and what it plays on an overlay with alert sounds: the
+/// alert's sound as the stream's choices give it (a test plays even with Notifications off, as
+/// the alert sounds settings' Test does; a silent choice is silent). The critical tone when the
+/// choices cannot be read.
 fn test_plan(
     b: Option<&(dyn TelemetryBackend + Send + Sync)>,
-) -> starorg_telemetry::alerts::SoundPlan {
+    rule: &str,
+) -> (Severity, Option<starorg_telemetry::alerts::SoundPlan>) {
     use starorg_telemetry::alerts::{Notifications, SoundPlan};
-    let critical = || SoundPlan {
-        tone: Some("critical".into()),
-        speech: None,
-        file: None,
-        fallback_tone: "critical".into(),
-        voice: None,
+    let critical = || {
+        let plan = SoundPlan {
+            tone: Some("critical".into()),
+            speech: None,
+            file: None,
+            fallback_tone: "critical".into(),
+            voice: None,
+        };
+        (Severity::Critical, Some(plan))
     };
-    let Some(b) = b else {
-        return critical();
-    };
-    let Ok(view) = b.telemetry_alerts() else {
+    let Some(view) = b.and_then(|b| b.telemetry_alerts().ok()) else {
         return critical();
     };
     let mut settings = view.settings;
     settings.notifications = Notifications::InAppSound;
-    crate::telemetry::alert_test(&settings, "hull_critical")
-        .ok()
-        .and_then(|a| a.plan)
-        .unwrap_or_else(critical)
+    crate::telemetry::alert_test(&settings, rule)
+        .map_or_else(|_| critical(), |a| (a.severity, a.stream_plan))
 }
 
 /// One overlay as the app's card lists it.

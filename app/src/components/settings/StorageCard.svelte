@@ -32,7 +32,10 @@
   let { s = $bindable(null) }: { s?: StorageStatus | null } = $props();
   let busy = $state(false);
   let more = $state(false);
+  /** Developer tools is on: the asset cache's area, its busy line and Clear asset cache. */
   const dev = $derived(app.settings?.advanced.developer_mode ?? false);
+  /** Settings > Look > "Show internal names": the cache path and its config.toml key. */
+  const internal = $derived(app.internalNames);
 
   /** `again`: "Measure again" walks the folders now; otherwise sizes kept from earlier serve. */
   async function load(again = false) {
@@ -128,7 +131,7 @@
           <span class="text-[13px] font-medium">Cache folder</span>
           <span class="text-muted-foreground text-[12px]">{capText(s)}</span>
         </div>
-        {#if dev || s.cache_overridden}<PathText path={s.cache_path} class="text-[12px]" />{/if}
+        {#if internal || s.cache_overridden}<PathText path={s.cache_path} class="text-[12px]" />{/if}
         {#if s.cache_overridden}<p class="text-muted-foreground text-xs" data-cache-overridden>Set at launch by <span class="mono">STARORG_CACHE_DIR</span>, not the default folder. Game data read here is not shared with a copy of the app started without it.</p>{/if}
         {#if s.cache_note}<p class="text-warning text-xs" role="status" data-cache-note>{s.cache_note}</p>{/if}
         <div class="bg-muted h-1.5 overflow-hidden rounded" role="meter" aria-label="Cache folder use of its cap" aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct}><div class="bg-primary h-full" style="width: {pct}%"></div></div>
@@ -139,7 +142,7 @@
             <p><span class="text-foreground">{a.label}:</span>{' '}{AREA_HINTS[a.id as keyof typeof AREA_HINTS] ?? ''}{a.id === 'asset-exports' ? ` Up to ${sizeText(s.asset_cap_bytes)}.` : ''}</p>
           {/each}
           <p>{backupRule(s)}</p>
-          {#if dev}<p>The cap is <span class="mono">[storage] cache_max_mb</span> in config.toml.</p>{/if}
+          {#if internal}<p>The cap is <span class="mono">[storage] cache_max_mb</span> in config.toml.</p>{/if}
         </DetailsPanel>
       </div>
       <ul class="grid" aria-label="Storage by area">

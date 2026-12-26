@@ -30,6 +30,7 @@
   import FilterChip from '@/components/common/FilterChip.svelte';
   import Segmented from '@/components/common/Segmented.svelte';
   import VirtualList from '@/components/common/VirtualList.svelte';
+  import LabItemButton from '@/components/common/LabItemButton.svelte';
   import ErrorState from '@/components/common/ErrorState.svelte';
   import FullEmpty from '@/components/common/FullEmpty.svelte';
   import { api, toContractError, type ContractError } from '@/lib/contract/client';
@@ -54,6 +55,7 @@
     oddsText,
     placesText,
     rowHasSource,
+    sourcesFor,
     rowPer,
     saveSources,
     sourcesParam,
@@ -143,7 +145,10 @@
   const groupEpoch = guard();
   let groupLive: () => boolean = () => false;
 
+  /** Developer tools is on: "Open in Explorer". */
   const devOn = $derived(!!app.settings?.advanced.developer_mode);
+  /** Settings > Look > "Show internal names": the row's id, the records with this gear. */
+  const internal = $derived(app.internalNames);
   const stamp = $derived(`${app.targetKey}|${app.rev}|${tick}`);
   const list = $derived(lists[view]?.stamp === stamp ? lists[view]!.list : null);
   const hasList = $derived(list !== null);
@@ -204,6 +209,8 @@
       pendingReveal = null;
       const row = lists[v]?.list.rows.find((r) => r.id === id);
       if (!row) return;
+      // Sources switched off would hide the row asked for (the switches as saved stay).
+      sources = sourcesFor(row, sources);
       const up = ancestorsOf(row);
       if (up.some((a) => !open[v].has(a))) setOpen(v, new Set([...open[v], ...up]));
       // Keyboard focus follows the jump to the revealed row.
@@ -336,6 +343,15 @@
       if (view !== 'items') setView('items');
       query = q;
       group = '';
+    });
+  });
+  // An item picked in Ctrl+K: that row in the Items view, its branches opened.
+  $effect(() => {
+    const p = app.takePick('loot');
+    if (p?.to !== 'loot-item') return;
+    untrack(() => {
+      if (view !== 'items') setView('items');
+      goTo(p.id);
     });
   });
   function pick(id: string) {
@@ -634,7 +650,7 @@
                     ? `can spawn wearing ${unit(currentRow.count, 'item', 'items')}`
                     : `${unit(currentRow.count, 'item', 'items')} can drop here`
                   : `found in ${placesText(currentRow)}`} · best {oddsText(currentRow.best)} {rowPer(view, currentRow)}
-                {#if devOn}<span class="mono block truncate text-[11px]" title={currentRow.id}>{currentRow.id}</span>{/if}
+                {#if internal}<span class="mono block truncate text-[11px]" title={currentRow.id}>{currentRow.id}</span>{/if}
               </p>
               {#if view === 'areas' && (isNpc(currentRow.id) || isGear(currentRow.id))}
                 {@const npc = shownDetail?.npc ?? null}
@@ -654,12 +670,13 @@
                       <button type="button" class="text-primary focus-visible:ring-ring/60 rounded-sm underline-offset-2 outline-none hover:underline focus-visible:ring-2" title="What this NPC type can spawn wearing" onclick={() => goTo(g.id)}>Worn gear: {g.name}</button>
                     {/each}
                   </div>
-                  {#if devOn && Array.isArray(npc.classes) && npc.classes.length > 1}
+                  {#if internal && Array.isArray(npc.classes) && npc.classes.length > 1}
                     <p class="text-muted-foreground truncate pt-0.5 text-[11px]" title={npc.classes.join('\n')}>{int(npc.classes.length)} records with this gear: <span class="mono">{npc.classes.join(', ')}</span></p>
                   {/if}
                 {/if}
               {/if}
             </div>
+            {#if view === 'items' && shownDetail?.record}<LabItemButton record={shownDetail.record.class_name} />{/if}
             {#if view === 'items' && shownDetail?.record && devOn}
               {@const rec = shownDetail.record}
               <Button variant="outline" size="sm" onclick={() => openRecord(rec.guid)} title="Open {rec.class_name} in the Explorer">

@@ -36,7 +36,7 @@ The player picks a preset in the app, sets size, corner, theme and transparency 
 
 - **No network exposure.** The overlay binds only `127.0.0.1`. No LAN mode, relay, cloud, or hosted overlay URL.
 - **No game actions, ever.** The overlay server has no `POST` route and cannot reach `TelemetryHost::trigger`.
-- **No writes to OBS** beyond one Browser Source. No `window.obsstudio`. Revised 2026-12-23 (owner): **Add to OBS** creates or updates the overlay's own Browser Source ("StarOrg Codex: <overlay name>", one per overlay, found again by its address) in the current scene over obs-websocket v5 on `127.0.0.1` only, on a button press; nothing else in OBS is read or changed. Adding by hand stays fully supported (numbered steps on the card).
+- **No writes to OBS** beyond one Browser Source. No `window.obsstudio`. Revised 2026-12-23 (owner): **Add to OBS** creates or updates the overlay's own Browser Source ("StarOrg Codex: <overlay name>", one per overlay, found again by its address) in the current scene over obs-websocket v5 on `127.0.0.1` only, on a button press; nothing else in OBS is changed, and of other Browser Sources only the address is read, to find one made by hand (2.1). Adding by hand stays fully supported (numbered steps on the card).
 - **No wallet balance**, even with a switch (`bridge::MASKED`, and the display spec's "never stored or shown").
 - **No server address, port or session ids.** The app never reads them.
 - **No chat, follower or donation widgets**, no third-party stream integrations.
@@ -512,6 +512,10 @@ Each open question took its recommended default; each other choice made while bu
 ### Follow-ups
 
 - ~~Hold the stream only while an overlay page is connected~~: done (39).
+
+## Links from another program (2026-12-23)
+
+Owner request (2026-12-23), for the OBS plugin (`voidput/starorg-codex-obs`): "a way to send mock data to check it". Chosen over a loopback `POST` route (the server stays read only) and over a preview fed by the plugin (it would copy the page and its event format): three links on the app's existing scheme, `starorg-codex://overlay/sample`, `overlay/sample-off`, `overlay/test-alert`, handled in `deeplink.rs` (`is_overlay_link`, `parse_overlay_link`, `receive_overlay`) before the relay's join-link path. Rules: only while the overlay listens; never turns anything on; no options; a repeated `sample` does not restart the 5 minutes; the window is not shown; one Activity line each. Dev and portable runs now register the scheme when the overlay is in the build, not only the relay. Truth note: [stream overlay](../../telemetry-overlay.md#links-from-another-program). Tests: `deeplink_tests.rs` (the three links, what is not one), `contract/tests_overlay.rs` (acts only while listening, nothing but the sample switch moves).
 
 ## Not verified
 

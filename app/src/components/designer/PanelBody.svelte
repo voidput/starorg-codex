@@ -251,7 +251,7 @@
             <GunsElement el={e} {values} labelPx={typeOf(e).label} />
           {:else if e.kind === 'button'}
             {#if button}{@render button(e, { values, rule, now, pressable: pressable && !preview, preview, px: labelPx * 1.05, wide: cellWide })}{:else}<LampFace label={e.label ?? 'Button'} icon={e.icon} r={e.state ? readSignal(values, e.state) : { t: 'na' }} def={e.state ? signalDef(e.state) : undefined} tone={null} />{/if}
-          {:else if e.kind === 'toggle' || e.kind === 'selector' || e.kind === 'stepper' || e.kind === 'page'}
+          {:else if e.kind === 'toggle' || e.kind === 'selector' || e.kind === 'stepper' || e.kind === 'page' || e.kind === 'sounds' || e.kind === 'map' || e.kind === 'wheel'}
             {#if button}{@render button(e, { values, rule, now, pressable: pressable && !preview, preview, px: labelPx * 1.05, wide: cellWide })}{:else}<TextElement el={{ kind: 'text', at: e.at, text: e.label ?? 'Control' }} />{/if}
           {:else if e.kind === 'levels'}
             <LevelsElement el={e} {values} variant={vars['--look-gauge-variant'] ?? 'arc'} labelPx={typeOf(e).label} wide={cellWide} />

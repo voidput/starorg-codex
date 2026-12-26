@@ -865,10 +865,27 @@ pub struct TelemetryLogWatchTest {
 /// The one place where matching lines are handed out: this window, on request, never kept.
 pub type TelemetryLogWatchResult = starorg_telemetry::gamelog::watch::Scan;
 
-/// `telemetry_alerts_mute`: the quick Mute's new state.
+/// `telemetry_alerts_mute`: the quick Mute's new state, or a panel's sound mode (On, Critical
+/// only, Off).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct TelemetryAlertsMute {
     pub muted: bool,
+    /// Sound on, for every alert (`false`) or the critical ones (`true`): also chooses "In app +
+    /// sound", so what the player picked is heard. Absent (Mute, Off): stays as it is.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub critical_only: Option<bool>,
+}
+
+impl TelemetryAlertsMute {
+    pub fn apply(self, s: &mut TelemetryAlertSettings) {
+        s.sounds.muted = self.muted;
+        if let Some(only) = self.critical_only {
+            s.sounds.critical_only = only;
+            if !self.muted {
+                s.notifications = TelemetryNotifications::InAppSound;
+            }
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -1305,11 +1322,11 @@ pub trait TelemetryBackend {
     /// that does not fit its rule refuses the whole request). Works with telemetry off too.
     fn telemetry_alerts_configure(&self, req: TelemetryAlertSettings)
     -> CmdResult<TelemetryAlerts>;
-    /// The quick Mute: only `sounds.muted` changes, read from what is saved now (a window's
+    /// The quick Mute and the sound mode: only what [`TelemetryAlertsMute`] names changes, read from what is saved now (a window's
     /// older copy of the other settings never goes back over a newer change).
     fn telemetry_alerts_mute(&self, req: TelemetryAlertsMute) -> CmdResult<TelemetryAlerts> {
         let mut s = self.telemetry_alerts()?.settings;
-        s.sounds.muted = req.muted;
+        req.apply(&mut s);
         self.telemetry_alerts_configure(s)
     }
     /// A test alert of one rule, shaped as a real one would be. Refused while notifications
@@ -1370,7 +1387,8 @@ pub trait TelemetryBackend {
     /// dropped on read. Its `wallet` holds the session's wallet changes and payouts from live
     /// frames (step M7), never the balance. Laid over on each call, nothing kept (step M6): the tracked contract
     /// of the latest live frame, then details and blueprint rewards from the streamed
-    /// channel's game data and owned blueprints ([`Self::telemetry_mission_join`]).
+    /// channel's game data and owned blueprints ([`Self::telemetry_mission_join`]), then the
+    /// star map place each contract's words name.
     fn telemetry_missions(&self) -> CmdResult<Option<MissionsView>> {
         use starorg_telemetry::gamelog::missions::tracked;
         let host = self.telemetry_host();
@@ -1383,6 +1401,9 @@ pub trait TelemetryBackend {
             && let Some(j) = self.telemetry_mission_join()
         {
             j.index.annotate(&mut v, j.owned.as_ref());
+        }
+        if let Some(p) = host.mission_places() {
+            p.annotate(&mut v);
         }
         Ok(Some(v))
     }
@@ -1474,6 +1495,12 @@ pub trait TelemetryBackend {
             .telemetry_host()
             .control_states(|class| self.telemetry_ship_caps(class)))
     }
+    /// One of the user's own alert sounds for a paired device (LAN view,
+    /// `crate::lan::sounds`): its format and bytes, only while Notifications is not Off and one
+    /// of this PC's sound choices names `id`. Not a command; never a path or a name.
+    fn telemetry_device_sound(&self, _id: &str) -> Option<(TelemetrySoundFormat, Vec<u8>)> {
+        None
+    }
     /// The cockpit layouts document as saved (the stream overlay's panel sources, their panels
     /// and looks; crate::overlay::panels). `None`: this backend keeps none.
     fn telemetry_cockpit_doc(&self) -> Option<crate::contract::cockpit::CockpitDoc> {
@@ -1511,6 +1538,11 @@ pub trait TelemetryBackend {
     /// bridge's `/api/ships`); empty while none is loaded.
     fn telemetry_ship_classes(&self) -> Vec<String> {
         Vec::new()
+    }
+    /// The player's refinery orders (the telemetry bridge's `/api/refinery`); `None` when they
+    /// cannot be read.
+    fn telemetry_refinery_orders(&self) -> Option<Vec<super::refinery::RefineryOrder>> {
+        None
     }
     /// The stream host of this backend.
     fn telemetry_host(&self) -> &crate::telemetry::TelemetryHost;

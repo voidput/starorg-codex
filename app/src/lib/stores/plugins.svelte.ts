@@ -9,7 +9,7 @@
  */
 import { getTransport, toContractError } from '@/lib/contract/client';
 import { pluginsApi, type PluginInfo, type PluginList } from '@/lib/contract/plugins';
-import { pluginPhase, type PluginPhase } from '@/lib/plugins';
+import { optionOn, pluginPhase, type PluginPhase } from '@/lib/plugins';
 
 class PluginsState {
   list = $state.raw<PluginList | null>(null);
@@ -53,6 +53,11 @@ class PluginsState {
 
   phase(id: string): PluginPhase {
     return pluginPhase(this.list, id, this.failed);
+  }
+
+  /** One of a plugin's options; false while the list is not read or the plugin is off. */
+  option(id: string, key: string): boolean {
+    return optionOn(this.list, id, key);
   }
 }
 

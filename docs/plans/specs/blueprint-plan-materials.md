@@ -1,8 +1,8 @@
 ---
 title: "Blueprints Plan: summed materials"
 tags: [docs, plans, specs]
-status: draft
-updated: 2026-12-21
+status: done
+updated: 2026-12-25
 ---
 
 # Blueprints Plan: summed materials

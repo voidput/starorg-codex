@@ -323,7 +323,8 @@ pub(super) fn me(core: &Core, req: &Request) -> Reply {
         return super::unauthorized();
     };
     let (ready, _) = ready_now(core, d.allow_actions);
-    let mut v = json!({"name": d.name, "actions": ready.as_str()});
+    // `now_ms`: this PC's clock, so the page can tell how old an alert is (`sent_ms`).
+    let mut v = json!({"name": d.name, "actions": ready.as_str(), "now_ms": super::now_ms()});
     // Only when on: the page shows its Screens tab for it.
     if d.screens {
         v["screens"] = true.into();

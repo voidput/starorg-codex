@@ -70,7 +70,7 @@ export const STALE_CAP_MS = 20_000;
 export const MISSILE_STALE_CAP_MS = 5_000;
 
 /** Whether rule `rule` is one of the missile stages (an escalation ladder or a cut-in). */
-function isMissile(rule: string): boolean {
+export function isMissile(rule: string): boolean {
   return CUTS_IN.has(rule) || ESCALATIONS.some((l) => l.includes(rule));
 }
 
@@ -361,4 +361,16 @@ export class AlertPlayer {
     const at = this.queue.wakeAt(this.now());
     if (at !== null) this.timer = setTimeout(() => this.pump(), Math.max(50, at - this.now()));
   }
+}
+
+/** Whether a rule is one the words of `query` name: each is in its id, what it says or its severity. */
+export function ruleMatches(r: Pick<TelemetryAlertRule, 'id' | 'description' | 'severity'>, query: string): boolean {
+  const text = `${r.id} ${r.id.replace(/[._-]/g, ' ')} ${r.description} ${severityLabel(r.severity)}`.toLowerCase();
+  return query.toLowerCase().split(/\s+/).every((w) => text.includes(w));
+}
+
+/** A rule's id as words: `shield_face_down` reads "Shield face down". */
+export function ruleTitle(id: string): string {
+  const t = id.replace(/[._-]+/g, ' ').trim();
+  return t.charAt(0).toUpperCase() + t.slice(1);
 }

@@ -855,6 +855,21 @@ export interface MissionCounts {
   inventory_failed: number;
 }
 
+/** A star map place an open contract names (missions/places.rs). */
+export interface ContractPlace {
+  name: string;
+  /** Its star map record (`Stanton1_Lorville`): the Lab map's id. */
+  record: string;
+  system: string;
+}
+/** Where an open contract is, as far as its words or game data say. */
+export interface ContractMap {
+  /** At most three, in text order. */
+  places: ContractPlace[];
+  /** Only without a place: the one system game data gives the contract. */
+  system: string | null;
+}
+
 /** An open contract. `key` is a short code made from the mission, never the game's id. */
 export interface ActiveMission {
   key: string;
@@ -879,6 +894,8 @@ export interface ActiveMission {
   details?: ContractDetails;
   /** Absent when it awards no blueprint or game data is not read. */
   rewards?: ContractRewards;
+  /** Absent when neither place nor system is sure, and always on a paired device (places stay on the PC). */
+  map?: ContractMap;
 }
 
 /** A finished contract. */
@@ -1159,15 +1176,17 @@ export interface TelemetryAlert {
   rule: string;
   severity: AlertSeverity;
   text: string;
-  /** The words its sound plan speaks (mirrors `plan.speech`). */
+  /** The words its sound plan speaks (mirrors `plan.speech`; null without `pc_sound`). */
   speech: string | null;
-  /** The tone its sound plan plays (mirrors `plan.tone`). */
+  /** The tone its sound plan plays (mirrors `plan.tone`; null without `pc_sound`). */
   sound: string | null;
   value: number | null;
   at_ms: number;
   test: boolean;
-  /** What to play, resolved on the PC from the user's sound choices; null: silent, or "In app + sound" is off. */
+  /** What to play, resolved on the PC from the user's sound choices; null: silent. */
   plan: TelemetrySoundPlan | null;
+  /** The PC's own windows may play it ("In app + sound"); a paired device goes by its own switch. */
+  pc_sound: boolean;
   /** A Game.log event's sound (rule `event:<kind>`): no toast, no Alerts panel entry. */
   sound_only: boolean;
 }
@@ -1228,6 +1247,18 @@ export interface TelemetrySoundSettings {
   /** The display window plays while it is open, instead of the main window. */
   display: boolean;
   /** Spoken callouts' voice: `system` (this computer's) or a bundled voice pack id; null: the default (`DEFAULT_VOICE`). */
+  voice: string | null;
+  /** What the stream overlay plays differently (`lib/streamSounds.ts`). */
+  stream: TelemetryStreamSounds;
+}
+
+/** The stream overlay's own choices; whatever is null or absent follows this PC's. */
+export interface TelemetryStreamSounds {
+  info: TelemetrySoundChoice | null;
+  warn: TelemetrySoundChoice | null;
+  critical: TelemetrySoundChoice | null;
+  /** By rule id; null: its severity's sound, even where this PC's rule has its own. */
+  rules: { [rule: string]: TelemetrySoundChoice | null };
   voice: string | null;
 }
 
@@ -1294,6 +1325,8 @@ export interface TelemetrySoundRename {
 /** `telemetry_alerts_mute`: the quick Mute's new state (nothing else changes). */
 export interface TelemetryAlertsMute {
   muted: boolean;
+  /** With sound on: every alert (false) or critical ones only (true). Also chooses In app + sound. */
+  critical_only?: boolean;
 }
 
 export interface TelemetrySoundData {
@@ -1646,6 +1679,8 @@ export const telemetryApi = {
   configureAlerts: (req: TelemetryAlertSettings) => call('telemetry_alerts_configure', { req }),
   /** The quick Mute: only that switch, from what is saved now (never a window's older copy). */
   muteAlerts: (muted: boolean) => call('telemetry_alerts_mute', { req: { muted } }),
+  /** Sound on for every alert, or the critical ones only; also chooses "In app + sound". */
+  soundOn: (critical_only: boolean) => call('telemetry_alerts_mute', { req: { muted: false, critical_only } }),
   /** A rule id, or `event:<kind>` for a Game.log event's sound. */
   testAlert: (req: TelemetryAlertTestRequest) => call('telemetry_alert_test', { req }),
   /** The user's own alert sounds (copies in the app's data folder). */

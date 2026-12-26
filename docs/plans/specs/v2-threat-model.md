@@ -61,7 +61,7 @@ only for the first Virpil cut.
 |---|---|---|---|
 | L0 host | Kernel crates (`starorg-signals`, `starorg-plugin-host`, `starorg-devices`), the app shell, the first-party Svelte screens | Everything. Builds press origins. Owns device handles and sockets | Game I/O (umbrella 3.6) |
 | L1 built-in | Rust plugins compiled in: telemetry, bridge, MCP adapter, Virpil | Trusted capabilities by manifest (install folder, `USER.cfg`, `Game.log`, the game's port, raw and 1.x frame classes). Grants implied by the switch | Build a press origin; send a HID report outside the allowlist; read another plugin's storage |
-| L2 loopback API client | A local program over HTTP: OpenDeck, Edge Dash on the 1.x routes; `/v2` clients (P4); an AI client on the MCP port | 1.x routes: what the bridge serves, no token. `/v2`: what its token's scopes allow. MCP: game data tools | Raw frame; trusted capabilities; any press on `/v2` without the action scope |
+| L2 loopback API client | A local program over HTTP: OpenDeck, Edge Dash on the 1.x routes; `/v2` clients (P4); an AI client on the MCP port | 1.x routes: what the bridge serves, no token. `/v2`: what its token's scopes allow. MCP: game data tools; from 2.1 cockpit drafts behind their own switch (T18) | Raw frame; trusted capabilities; any press on `/v2` without the action scope |
 | L3 third-party sandboxed | WebAssembly plugins (P5) | Only granted capabilities, through host functions | Trusted capabilities; loopback or private network; raw handles; input declaration (until decided) |
 
 Two facts shape the model:
@@ -143,7 +143,7 @@ Five places carry the model. Sketches show the shape, not final code. Owners are
 ### Threats
 
 Each threat: the scenario, the rule that stops it, the check that proves the rule, and what
-is left. Rule ids (R1 to R34; not the umbrella's research tasks R1 and R2) are listed per
+is left. Rule ids (R1 to R36; not the umbrella's research tasks R1 and R2) are listed per
 owning spec at the end. "2.0" or "P4"/"P5" says when the rule must hold.
 
 #### T1. Malicious third-party plugin (P5)
@@ -412,7 +412,7 @@ owning spec at the end. "2.0" or "P4"/"P5" says when the rule must hold.
   bits, one store, spent by install or cancel), changes no setting and no gate; every stored
   file is checked against its SHA-256 on every read; a pack id is never a name, and only ids
   reach the diagnostics report. Pack sounds play on the PC only: LAN view and the stream
-  overlay get no pack bytes and play the severity tone, as for an own file. The store's own
+  overlay get no pack bytes and play the severity tone. The store's own
   names are never a pack id, it deletes only folders holding its own marker for that very
   place, and it never follows a link; an older pack's `LINES.md` text is never spoken or
   sent on; the preview names the settings that name the pack's id already; an exported sound
@@ -435,6 +435,37 @@ owning spec at the end. "2.0" or "P4"/"P5" says when the rule must hold.
   inode on Unix; on Windows std has no stable file identity, so by creation time, write time
   and size, which another program already running as the user could forge (a junction, which
   needs no administrator, is refused when the folder is listed, as any link).
+
+#### T18. Hostile or mistaken cockpit draft over MCP (2.1)
+
+- Scenario: an assistant connected over MCP, or a program with the user's rights writing into the
+  drafts folder, hands in a design ([mcp-cockpit-designs.md](mcp-cockpit-designs.md)) that hides a
+  dangerous action behind a harmless label, shows who the player is, writes over a panel other
+  cockpits use, swaps itself for another version under the player's click, names a path as an id, or is
+  built to exhaust memory or disk. Or text in a design the player **imported** from a stranger
+  reaches the assistant through `design_read` and steers it (prompt injection).
+- Rule: R36 the assistant drafts, the player saves. The tools exist only while a switch of their own
+  is on (off by default, read at every list and call); none saves, replaces, deletes, opens, shows or
+  presses anything, and `cockpit-layouts.json` is only read by them. A draft is data in one folder:
+  size and nesting caps before parsing, ids by a strict grammar, no link followed, 16 at once, 14 days.
+  The app reads it as an import (T17's parser rules): dangerous actions out unless ticked, every button
+  with its real action, identity signals named. A save names the round the player saw and runs with the
+  folder locked, so an unseen round is never saved; a Replace names what else uses a panel, asks when the
+  file was saved since the assistant read it, and keeps the player's own version. A panel the draft names but
+  does not carry stays missing after a save, so no button gets in that the card did not list. `design_picture` is drawn from
+  the document with sample values, never from the screen; the page's rules (CSP) stay as they are.
+- Rule: R20 holds: no design tool reads the bus. Names and texts of the player's designs do leave to
+  the client: the switch and the privacy page say so. Answers carry only the fields the designer
+  knows, no path, no device or monitor name; every time in a picture is UTC.
+- Check: `crates/starorg-mcp/tests/designs.rs` (both transports: off means neither listed nor callable;
+  the layouts file byte for byte after every tool; caps, links, ids, floods, a shared list of bad
+  examples that the app's parser reads too), `contract/design_drafts.rs` (rounds, the watch ending with the
+  switch), `app/tests/designerdrafts.test.ts` (Replace, bring back, a wrong `own`),
+  `app/scripts/render-design-drafts.cjs` (the page, and pictures under the app's CSP).
+- Residual: text in an imported design is given to the assistant as data and the tools say so, but
+  what a model does with it is not ours to enforce; it can at worst hand in a draft here, and use whatever
+  other tools the player gave it.
+  A program with the user's rights could write the layouts file directly; drafts give it nothing more.
 
 ### What 2.0 must enforce, and what waits
 
@@ -528,6 +559,11 @@ and gates". Rule ids match the threats above.
   designer's parser; install by preview token into `packs/` only, no setting or gate changed;
   SHA-256 on every read; ids only in diagnostics; pack bytes never served to LAN view or the
   overlay.
+
+[mcp-cockpit-designs.md](mcp-cockpit-designs.md) (2.1)
+
+- R36 the assistant drafts, the player saves: a switch of its own, off by default; drafts read as
+  imports; only the round the player saw is saved; the version before a Replace is kept.
 
 [v2-virpil-leds.md](v2-virpil-leds.md)
 

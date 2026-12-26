@@ -27,24 +27,32 @@
   import { describeOutcome } from '@/lib/outcome';
   import { warningText } from '@/lib/messages';
   import { app } from '@/lib/stores/app.svelte';
+  import Settings2 from '@lucide/svelte/icons/settings-2';
+  import type { FollowUp } from './extras';
 
   let {
     channels,
     phase,
     jobs,
     reports,
+    followUps = [],
     error,
     onretry,
     onbackups,
+    onsetup,
   }: {
     channels: string[];
     phase: 'idle' | 'running' | 'done' | 'failed';
     jobs: Record<string, JobProgress>;
     reports: ApplyReport[];
+    /** Plugins step: rows to finish in Settings, and switches that could not be set. */
+    followUps?: FollowUp[];
     error: ContractError | null;
     onretry: () => void;
     /** Close setup and open Backups of this channel; `restore` opens the restore confirm. */
     onbackups: (channel: string, restore?: boolean) => void;
+    /** Close setup and open where this plugin (or the overlay, LAN view) is set up. */
+    onsetup: (id: string) => void;
   } = $props();
 
   // Launch hooks only exist with the LUG Helper on Linux; elsewhere the card says what does.
@@ -156,6 +164,23 @@
 
 {#if phase === 'failed' && error}
   <ErrorState title="Apply stopped" {error} {onretry} />
+{/if}
+
+{#if phase === 'done' && followUps.length}
+  <section aria-labelledby="finish-title" class="bg-card/80 grid gap-2 rounded-lg border p-3" data-testid="finish-setup">
+    <h3 id="finish-title" class="font-semibold">Finish setting up</h3>
+    <ul class="grid gap-2">
+      {#each followUps as f (f.id)}
+        <li class="flex flex-wrap items-center gap-x-3 gap-y-1">
+          <span class="min-w-0 flex-1">
+            <span class="font-medium">{f.name}</span>
+            <span class={f.failed ? 'text-warning' : 'text-muted-foreground'}>{f.failed ? `Not changed: ${f.text}` : f.text}</span>
+          </span>
+          <Button variant="outline" size="xs" onclick={() => onsetup(f.id)}><Settings2 aria-hidden="true" /> Open settings</Button>
+        </li>
+      {/each}
+    </ul>
+  </section>
 {/if}
 
 {#if phase === 'done' && hooksKnown}

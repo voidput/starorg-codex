@@ -11,7 +11,7 @@ export default builtinDesign({
   order: 60,
   made_for: 'touch',
   shape: 'wide',
-  look: 'reef',
+  look: 'clean',
   sample: 'ship',
   pages: [
     page({

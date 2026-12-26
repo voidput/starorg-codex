@@ -476,6 +476,9 @@ pub fn named_by(c: &PackContents, sounds: &SoundSettings) -> Vec<String> {
     for (alert, choice) in sounds.rules.iter().chain(&sounds.events) {
         note(alert_label(alert), Some(alert), choice);
     }
+    for (what, alert, choice) in stream_choices(sounds) {
+        note(what, alert, choice);
+    }
     let list = |v: &[String]| {
         const SHOWN: usize = 6;
         let more = v.len().saturating_sub(SHOWN);
@@ -499,6 +502,27 @@ pub fn named_by(c: &PackContents, sounds: &SoundSettings) -> Vec<String> {
         ));
     }
     out
+}
+
+/// The choices set apart for the stream overlay: what each is for, its alert and the choice.
+fn stream_choices(
+    sounds: &SoundSettings,
+) -> impl Iterator<Item = (String, Option<&str>, &SoundChoice)> {
+    let s = &sounds.stream;
+    [
+        ("info", &s.info),
+        ("warn", &s.warn),
+        ("critical", &s.critical),
+    ]
+    .into_iter()
+    .filter_map(|(sev, c)| {
+        let what = format!("the default {sev} sound on stream");
+        Some((what, None, c.as_ref()?))
+    })
+    .chain(s.rules.iter().filter_map(|(id, c)| {
+        let what = format!("{} on stream", alert_label(id));
+        Some((what, Some(id.as_str()), c.as_ref()?))
+    }))
 }
 
 /// What names pack `p` today: sound settings and saved layouts (by the items' ids).
@@ -552,6 +576,14 @@ pub fn dangling(
             out.push(format!(
                 "\"{}\" plays a sound from {}: it plays its default sound instead.",
                 alert_label(id),
+                p.info.name
+            ));
+        }
+    }
+    for (what, _, c) in stream_choices(sounds) {
+        if names_sound(c) || (!bundled && c.pack() == Some(p.id.as_str())) {
+            out.push(format!(
+                "\"{what}\" is from {}: the stream plays the default sound instead.",
                 p.info.name
             ));
         }

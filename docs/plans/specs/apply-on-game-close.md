@@ -1,8 +1,8 @@
 ---
 title: Apply when the game closes
 tags: [docs, plans, specs]
-status: active
-updated: 2026-12-21
+status: done
+updated: 2026-12-25
 ---
 
 # Apply when the game closes

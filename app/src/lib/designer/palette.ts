@@ -62,9 +62,9 @@ export const keyGroup = (action: string): number => KEYS.find(([re]) => re.test(
 function actionOf(e: DrawElement): string | null {
   if (e.kind === 'button') return e.action;
   if (e.kind === 'toggle') return e.on;
-  if (e.kind === 'selector') return e.items[0]?.action ?? '';
+  if (e.kind === 'selector' || e.kind === 'wheel') return e.items[0]?.action ?? '';
   if (e.kind === 'stepper') return e.plus;
-  if (e.kind === 'page') return '';
+  if (e.kind === 'page' || e.kind === 'sounds' || e.kind === 'map') return '';
   return null;
 }
 

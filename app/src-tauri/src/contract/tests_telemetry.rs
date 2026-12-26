@@ -172,7 +172,7 @@ fn missions_joined_sample() -> MissionsView {
     use starorg_telemetry::gamelog::missions::tracked;
     let mut v = missions_sample();
     let frame = json!({"actor": {"state": {"tracked_contract": {"revision": 1, "details": {
-        "title": "Mock Salvage Job", "current_objective": {"text": "Reach the wreck"},
+        "title": "Mock Salvage Job", "current_objective": {"text": "Reach the wreck near Mock Harbor"},
         "objectives_completed": 0, "objectives_total": 2,
         "ends_at_unix_ms": "1795125256789"}}}}});
     tracked::overlay(&mut v, tracked::tracked_of(&frame));
@@ -229,6 +229,7 @@ fn missions_joined_sample() -> MissionsView {
     owned.ids.insert("mock-bp-1".into());
     starorg_telemetry::gamelog::missions::details::MissionsIndex::build(&gd, None)
         .annotate(&mut v, &owned);
+    crate::contract::mock_telemetry::mock_places().annotate(&mut v);
     v
 }
 
@@ -487,14 +488,20 @@ pub(super) fn telemetry_samples() -> Vec<(&'static str, Value)> {
     let alerts_on = b.telemetry_alerts_configure(chosen).unwrap();
     // The quick Mute changes that switch only.
     let muted = b
-        .telemetry_alerts_mute(TelemetryAlertsMute { muted: true })
+        .telemetry_alerts_mute(TelemetryAlertsMute {
+            muted: true,
+            critical_only: None,
+        })
         .unwrap();
     assert!(muted.settings.sounds.muted);
     let mut back = muted.settings.clone();
     back.sounds.muted = false;
     assert_eq!(back, alerts_on.settings);
     let unmuted = b
-        .telemetry_alerts_mute(TelemetryAlertsMute { muted: false })
+        .telemetry_alerts_mute(TelemetryAlertsMute {
+            muted: false,
+            critical_only: None,
+        })
         .unwrap();
     assert_eq!(unmuted.settings, alerts_on.settings);
     let mut tested_event = b
@@ -1987,6 +1994,18 @@ fn missions_follow_game_log_only_with_their_own_switch() {
             .iter()
             .all(|a| a.expires_ms.is_none() && a.expires_basis == MissionLimitBasis::None),
         "no time limit in game data yet"
+    );
+    // The open contract's step names a mock place; the runs kept on disk never have one.
+    let map = v
+        .active
+        .iter()
+        .find_map(|a| a.map.clone())
+        .expect("a place");
+    assert_eq!(map.places[0].record, "Mock1_Harbor");
+    let kept = serde_json::to_string(&b.telemetry_mission_history().unwrap()).unwrap();
+    assert!(
+        !kept.contains("Mock Harbor") && !kept.contains("Mock1_Harbor"),
+        "{kept}"
     );
     let json = serde_json::to_string(&v).unwrap();
     assert!(!json.contains("TestPilot"), "no handle: {json}");

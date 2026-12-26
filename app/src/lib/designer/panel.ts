@@ -60,7 +60,7 @@ export const MAX_REPORT = 200;
 /** Longest JSON text of one panel document (the file cap of cockpit 8.2). */
 export const PANEL_MAX_TEXT = 256 * 1024;
 
-export const ELEMENT_KINDS = ['readout', 'text', 'bar', 'gauge', 'tape', 'compass', 'lamp', 'lamps', 'shield', 'spark', 'timer', 'list', 'button', 'stack', 'frame', 'levels', 'dial', 'steps', 'progress', 'chart', 'banner', 'clock', 'ship', 'toggle', 'selector', 'stepper', 'page', 'guns'] as const;
+export const ELEMENT_KINDS = ['readout', 'text', 'bar', 'gauge', 'tape', 'compass', 'lamp', 'lamps', 'shield', 'spark', 'timer', 'list', 'button', 'stack', 'frame', 'levels', 'dial', 'steps', 'progress', 'chart', 'banner', 'clock', 'ship', 'toggle', 'selector', 'stepper', 'page', 'guns', 'sounds', 'map', 'wheel'] as const;
 export type ElementKind = (typeof ELEMENT_KINDS)[number];
 
 export const FORMATS = ['int', '1dp', 'percent', 'distance', 'speed', 'heading', 'duration', 'clock', 'credits_delta', 'text'] as const;
@@ -83,6 +83,9 @@ export const FRAME_EDGES = ['box', 'top', 'bottom', 'left', 'right'] as const;
 // a press would send and what the key shows. Nothing here can press by itself.
 export const MAX_STATES = 8;
 export const MAX_CHOICES = 8;
+/** Slices of a wheel (wheel.ts `WHEEL_MIN`/`WHEEL_MAX`). */
+export const MIN_SLICES = 2;
+export const MAX_SLICES = 12;
 export const KEY_LOOKS = ['on', 'off', 'moving'] as const;
 export const PAGE_GOES = ['next', 'previous', 'follow', 'named'] as const;
 // The instruments (step U7): their fixed lists and caps.
@@ -312,8 +315,29 @@ export interface PageEl extends Base {
   label?: string;
   icon?: IconName;
 }
+/** How the alerts sound on this PC: On, Critical only, Off (soundMode.ts). It sends nothing to the game. */
+export interface SoundsEl extends Base {
+  kind: 'sounds';
+  label?: string;
+}
+/** The tracked contract's place on StarOrg Lab's map, without its name (contractMap.ts). It sends nothing to the game. */
+export interface MapEl extends Base {
+  kind: 'map';
+  label?: string;
+}
+/**
+ * A radial wheel: 2 to 12 keys round a hub, the first at the top, clockwise (wheel.ts). Each slice
+ * is one action, pressed like a selector's choice; `when` lights the slice in force (a state),
+ * none for a stateless action (an emote). `label` is written in the hub.
+ */
+export interface WheelEl extends Base {
+  kind: 'wheel';
+  items: Choice[];
+  label?: string;
+  enabled?: Enabled;
+}
 /** The elements a player presses. */
-export type ControlEl = ButtonEl | ToggleEl | SelectorEl | StepperEl | PageEl;
+export type ControlEl = ButtonEl | ToggleEl | SelectorEl | StepperEl | PageEl | SoundsEl | MapEl | WheelEl;
 export interface StackCase {
   when: Rule;
   elements: Element[];
@@ -435,7 +459,7 @@ export interface PlaceholderEl {
   raw?: Record<string, unknown>;
 }
 
-export type Element = ReadoutEl | TextEl | BarEl | GaugeEl | TapeEl | CompassEl | LampEl | LampsEl | ShieldEl | SparkEl | TimerEl | ListEl | GunsEl | ButtonEl | StackEl | FrameEl | LevelsEl | DialEl | StepsEl | ProgressEl | ChartEl | BannerEl | ClockEl | ShipEl | ToggleEl | SelectorEl | StepperEl | PageEl | PlaceholderEl;
+export type Element = ReadoutEl | TextEl | BarEl | GaugeEl | TapeEl | CompassEl | LampEl | LampsEl | ShieldEl | SparkEl | TimerEl | ListEl | GunsEl | ButtonEl | StackEl | FrameEl | LevelsEl | DialEl | StepsEl | ProgressEl | ChartEl | BannerEl | ClockEl | ShipEl | ToggleEl | SelectorEl | StepperEl | PageEl | SoundsEl | MapEl | WheelEl | PlaceholderEl;
 
 export interface PanelSize {
   default: [number, number];
@@ -1049,6 +1073,18 @@ function element(v: unknown, path: string, within: Rect, depth: number, ctx: Ctx
       if (!list.length) return none(ctx, `${path}.items`);
       return set({ kind, ...base, items: list } as SelectorEl, { label: label(), enabled: enabled(o, path, ctx) });
     }
+    case 'wheel': {
+      const list = items<Choice>(o, 'items', MAX_SLICES, path, ctx, (io, p) => {
+        const l = text(io, 'label', MAX_LABEL, p, ctx);
+        if (!l) issue(ctx, { path: `${p}.label`, code: 'bad_value' });
+        const a = actionOf(io, 'action', p, ctx);
+        const when = own(io, 'when') === undefined ? undefined : rule(own(io, 'when'), `${p}.when`, ctx);
+        if (!l || !a || when === null || dangerousGoes(a, l, p, ctx, opts)) return null;
+        return set({ label: l, action: a } as Choice, { when, icon: icon(io, p, ctx) });
+      });
+      if (list.length < MIN_SLICES) return none(ctx, `${path}.items`);
+      return set({ kind, ...base, items: list } as WheelEl, { label: label(), enabled: enabled(o, path, ctx) });
+    }
     case 'stepper': {
       const [minus, plus] = [actionOf(o, 'minus', path, ctx), actionOf(o, 'plus', path, ctx)];
       if (!minus || !plus) return null;
@@ -1068,6 +1104,10 @@ function element(v: unknown, path: string, within: Rect, depth: number, ctx: Ctx
       if (!go || (go === 'named' && !page)) return none(ctx, `${path}.${go ? 'page' : 'go'}`);
       return set({ kind, ...base, go } as PageEl, { page: go === 'named' ? page : undefined, label: label(), icon: icon(o, path, ctx) });
     }
+    case 'sounds':
+      return set({ kind, ...base } as SoundsEl, { label: label() });
+    case 'map':
+      return set({ kind, ...base } as MapEl, { label: label() });
     case 'stack': {
       if (depth >= MAX_DEPTH) {
         issue(ctx, { path, code: 'too_deep' });
@@ -1391,6 +1431,7 @@ export function actionsOf(e: Element, path = '', dangerous: readonly string[] = 
     case 'toggle':
       return [at(e.on, e.label && `${e.label}: on`, `${path}.on`), at(e.off, e.label && `${e.label}: off`, `${path}.off`)];
     case 'selector':
+    case 'wheel':
       return e.items.map((c, i) => at(c.action, c.label, `${path}.items.${i}`));
     case 'stepper':
       return [at(e.minus, `${e.label ?? ''} \u2212`.trim(), `${path}.minus`), at(e.plus, `${e.label ?? ''} +`.trim(), `${path}.plus`)];
@@ -1434,6 +1475,7 @@ export function signalsOf(panel: Panel): string[] {
         if (e.enabled) ruleSignals(e.enabled.when).forEach(add);
         break;
       case 'selector':
+      case 'wheel':
         e.items.forEach((x) => x.when && ruleSignals(x.when).forEach(add));
         if (e.enabled) ruleSignals(e.enabled.when).forEach(add);
         break;
@@ -1442,6 +1484,8 @@ export function signalsOf(panel: Panel): string[] {
         if (e.enabled) ruleSignals(e.enabled.when).forEach(add);
         break;
       case 'page':
+      case 'sounds':
+      case 'map':
         break;
       case 'lamps':
         e.items.forEach((i) => add(i.signal));

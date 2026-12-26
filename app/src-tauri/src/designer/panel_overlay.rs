@@ -380,6 +380,7 @@ fn element(o: &Map<String, Json>, at: [i64; 4], depth: usize, cx: &mut Ctx) -> O
         "readout", "text", "bar", "gauge", "tape", "compass", "lamp", "lamps", "shield", "spark",
         "timer", "list", "button", "stack", "frame", "levels", "dial", "steps", "progress",
         "chart", "banner", "clock", "ship", "toggle", "selector", "stepper", "page", "guns",
+        "sounds", "map", "wheel",
     ];
     if !known.contains(&kind) {
         // The wanted name as the TS side reads it (a short lower-case word), else "?".
@@ -454,8 +455,8 @@ fn element(o: &Map<String, Json>, at: [i64; 4], depth: usize, cx: &mut Ctx) -> O
             );
             out.insert("calm".into(), json!(clip(&format!("{name}: off"))));
         }
-        "selector" => {
-            // The choices as phases, the one in force lit.
+        "selector" | "wheel" => {
+            // The choices (a wheel's slices) as phases, the one in force lit.
             let steps = ruled(o, "items", MAX_STATES, cx, |s, when| {
                 let mut m = Map::new();
                 m.insert("label".into(), json!(clean_text(s.get("label")?, 24)?));
@@ -500,8 +501,9 @@ fn element(o: &Map<String, Json>, at: [i64; 4], depth: usize, cx: &mut Ctx) -> O
                 }
             }
         }
-        // Pages are the window's: an overlay shows one panel.
-        "page" => return None,
+        // Pages are the window's: an overlay shows one panel. The alert sounds are the app's.
+        // Where the contract is never reaches a stream, nor does a key that hints at it.
+        "page" | "sounds" | "map" => return None,
         "levels" => {
             let mut items = Vec::new();
             for io in objects(o, "items") {
@@ -1426,7 +1428,13 @@ mod tests {
             ]},
             {"kind": "stepper", "at": [18, 0, 6, 6], "minus": "v_act_minus", "plus": "v_act_plus", "signal": "ship.speed"},
             {"kind": "page", "at": [0, 6, 6, 6], "go": "next"},
-            {"kind": "button", "at": [6, 6, 6, 6], "action": "v_act_none", "states": "nope"}
+            {"kind": "sounds", "at": [12, 6, 12, 6], "label": "Alert sounds"},
+            {"kind": "map", "at": [0, 12, 12, 6], "label": "Go there"},
+            {"kind": "button", "at": [6, 6, 6, 6], "action": "v_act_none", "states": "nope"},
+            {"kind": "wheel", "at": [18, 12, 6, 6], "label": "Ship", "items": [
+                {"label": "C", "action": "v_act_c", "when": when}, {"label": "D", "action": "v_act_d", "when": when},
+                {"label": "E", "action": "emote_wave"}
+            ]}
         ])))
         .unwrap();
         let text = p.panel.to_string();
@@ -1437,7 +1445,11 @@ mod tests {
             .iter()
             .map(|e| e["kind"].as_str().unwrap())
             .collect();
-        assert_eq!(kinds, ["banner", "banner", "steps", "readout", "text"]);
+        assert_eq!(
+            kinds,
+            ["banner", "banner", "steps", "readout", "text", "steps"]
+        );
+        assert!(!text.contains("emote_"), "{text}");
         assert_eq!(p.panel["elements"][0]["items"][0]["text"], "Gear: DOWN");
         assert_eq!(
             p.signals,

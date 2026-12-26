@@ -47,24 +47,36 @@ fn result(id: Value, result: Value) -> Value {
 
 impl Server {
     pub fn new(tools: Tools) -> Self {
-        let default = tools
-            .store
-            .default_channel()
-            .map(|c| c.name.clone())
-            .unwrap_or_else(|| "none found".into());
+        let channels = match tools.store.default_channel() {
+            Some(c) => format!(
+                "channels: {}; default {}",
+                tools.store.channel_names().join(", "),
+                c.name
+            ),
+            None => "no game install found: the game data tools have nothing to read".into(),
+        };
         Self {
             instructions: format!(
-                "Read-only Star Citizen game data from this computer's install (channels: {}; default {default}). \
+                "Read-only Star Citizen game data from this computer's install ({channels}). \
                  Tools take plain names: call the answering tool directly and use `search` only when a name misses. Tools: `item`, `how_to_obtain`, `where_found`, `where_mined`, `where_to_buy`, \
                  `mission`, `compare`, `string` or `diff`. `scan_signature` names the rocks behind a mining scanner number. `contract`, `reputation` and `reward_pools` answer what contracts need and give; \
+                 `blueprint` gives a crafting recipe (materials, craft time, quality effects, sources) and `wikelo` Wikelo's trades; \
                  `law`, `refine`, `travel`, `cargo` and `rules` cover crimes, refining, quantum travel time, cargo capacity and global settings; `planet` what spawns on a body's grounds. `where_found` also covers harvestables (plants: where they grow) \
                  and `item` gives a craftable item's stat range by material quality (`crafted`). The first question about a build extracts the datasets \
                  it needs from Data.p4k (seconds to a minute, once per build). Shop prices are UEX data (player-reported) \
-                 and only present when the UEX files are in the app cache.",
-                tools.store.channel_names().join(", ")
+                 and only present when the UEX files are in the app cache."
             ),
             tools,
         }
+    }
+
+    /// What the client's model reads first; more while the design tools are there.
+    fn instructions(&self) -> String {
+        let mut s = self.instructions.clone();
+        if self.tools.designs().is_some() {
+            s.push_str(crate::designs::INSTRUCTIONS);
+        }
+        s
     }
 
     /// Answer one JSON-RPC message (or batch). `None` for notifications and responses.
@@ -154,7 +166,7 @@ impl Server {
                         "protocolVersion": version,
                         "capabilities": {"tools": {"listChanged": false}},
                         "serverInfo": {"name": SERVER_NAME, "title": "StarOrg Codex (experimental)", "version": env!("CARGO_PKG_VERSION")},
-                        "instructions": self.instructions,
+                        "instructions": self.instructions(),
                     }),
                 )
             }
@@ -175,8 +187,7 @@ impl Server {
                     match self.call(name, args) {
                         Ok(v) => result(
                             id,
-                            json!({"content": [{"type": "text", "text": starorg_gamedata::output::to_js_json_compact(&v)}],
-                                   "isError": false}),
+                            json!({"content": crate::designs::content(name, v), "isError": false}),
                         ),
                         Err(e) => {
                             entry.ok = false;

@@ -1,8 +1,11 @@
-//! The `starorg-codex://` links: how they reach the app and what the app does with them. Two
+//! The `starorg-codex://` links: how they reach the app and what the app does with them. Four
 //! kinds, routed by host in [`deliver`]:
 //!
 //! - `starorg-codex://open/<screen>?q=<text>` ([`crate::openlink`]): opens a screen with its
 //!   search filled in. Only navigates; works in every build, with or without the relay.
+//! - `starorg-codex://nav/go?...` ([`crate::navlink`]): the Navigation page on one spot. An open
+//!   link from there on.
+//! - `starorg-codex://overlay/...` ([`receive_overlay`]): the overlay card's two test buttons.
 //! - `starorg-codex://relay/join?...` (docs/plans/specs/telemetry-relay.md, "Join link"): the
 //!   rest of this page.
 //!
@@ -31,6 +34,15 @@
 //! room and invite. Anything that is not a valid join link is dropped with one Activity line
 //! that gives its length and the reason, never the link itself.
 //!
+//! **Stream overlay links** (`starorg-codex://overlay/sample`, `overlay/sample-off`,
+//! `overlay/test-alert`; [`receive_overlay`]) come the same three ways. They are how a program
+//! on this PC (the OBS plugin) presses the overlay card's Sample data and Test alert: made-up
+//! values and one sample card on the overlay pages, nothing else. Such a link acts only while
+//! the overlay is on and listening and never turns it, Live telemetry or anything else on; it
+//! carries no value (a query, a fragment or any other path is refused), does not bring the
+//! window forward, and a repeated `sample` does not restart the 5 minutes. One Activity line
+//! each. They do not need the relay.
+//!
 //! Only `[exe, link]` is a link launch: that is how the OS starts a handler, and the only form
 //! the deep-link plugin accepts. A link next to other arguments is refused, and a link is never
 //! a worker argument: `main.rs` runs the worker subcommands (`worker_main`) before any of this,
@@ -40,8 +52,8 @@
 //! `.desktop` file, NSIS through the bundler, the Store package through `app/scripts/msix.ts`).
 //! Dev and portable runs register at start-up ([`register_scheme`]), but never over a handler
 //! an installed copy set, never inside a package (Store, Flatpak, Snap) and never from
-//! `/usr` or `/opt` (a packaged install). A build without the relay registers too (open links
-//! work there); its relay join links are ignored with an Activity line.
+//! `/usr` or `/opt` (a packaged install). A build without the relay registers too (open and
+//! overlay links work there); its relay join links are ignored with an Activity line.
 
 use crate::contract::relay::{RelayLinkRefusal, RelayPendingLink};
 use crate::contract::types::LogLevel;
@@ -215,6 +227,141 @@ pub fn take_pending(host: &RelayHost) -> Option<RelayPendingLink> {
     let link = host.links().take_at(Instant::now())?;
     let check = host.parse_link(&link);
     Some(RelayPendingLink { link, check })
+}
+
+// ---------------------------------------------------------------------------------------
+// Stream overlay links
+// ---------------------------------------------------------------------------------------
+
+/// What a `starorg-codex://overlay/...` link asks for: one of the overlay card's two test
+/// buttons. There is no link for anything else on the card.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum OverlayLink {
+    /// Sample data on (it turns itself off after [`crate::overlay::SAMPLE_MAX`]).
+    Sample,
+    /// Sample data off.
+    SampleOff,
+    /// One sample alert card on every overlay that shows alerts.
+    TestAlert,
+}
+
+/// The link's host part.
+pub const OVERLAY_LINK_HOST: &str = "overlay";
+
+/// Whether `raw` is addressed to the overlay (`starorg-codex://overlay`, then nothing, `/`,
+/// `?` or `#`): such a link is never looked at as a join link, valid or not.
+pub fn is_overlay_link(raw: &str) -> bool {
+    let prefix = format!("{SCHEME}://{OVERLAY_LINK_HOST}");
+    let raw = raw.trim();
+    raw.get(..prefix.len())
+        .is_some_and(|p| p.eq_ignore_ascii_case(&prefix))
+        && matches!(
+            raw.as_bytes().get(prefix.len()),
+            None | Some(b'/' | b'?' | b'#')
+        )
+}
+
+/// The overlay link in `raw`, or why it is refused. Exactly three links exist; nothing in a
+/// link is a value.
+pub fn parse_overlay_link(raw: &str) -> Result<OverlayLink, &'static str> {
+    if raw.len() > MAX_LINK {
+        return Err("it is too long");
+    }
+    let Ok(u) = tauri::Url::parse(raw.trim()) else {
+        return Err("it is not a link the app knows");
+    };
+    // The URL parser lowers the scheme but not this kind of host.
+    if u.scheme() != SCHEME
+        || !u
+            .host_str()
+            .is_some_and(|h| h.eq_ignore_ascii_case(OVERLAY_LINK_HOST))
+    {
+        return Err("it is not a link the app knows");
+    }
+    if !u.username().is_empty() || u.password().is_some() || u.port().is_some() {
+        return Err("it is not a link the app knows");
+    }
+    if u.query().is_some() || u.fragment().is_some() {
+        return Err("an overlay link carries no options");
+    }
+    match u.path() {
+        "/sample" => Ok(OverlayLink::Sample),
+        "/sample-off" => Ok(OverlayLink::SampleOff),
+        "/test-alert" => Ok(OverlayLink::TestAlert),
+        _ => Err("it is not a link the app knows"),
+    }
+}
+
+/// What [`receive_overlay`] did.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum OverlayOutcome {
+    Done(OverlayLink),
+    /// Sample data was on (or off) already: nothing changed, the 5 minutes were not restarted.
+    NoChange(OverlayLink),
+    /// Refused or not possible now; the reason is in the Activity line.
+    Ignored,
+}
+
+/// Do what an overlay link asks, if the overlay is on and listening. Writes one Activity line
+/// (its length and the reason when ignored, never the link). Turns nothing on but sample
+/// data; never shows the window.
+pub fn receive_overlay<B: crate::contract::overlay::OverlayBackend + ?Sized>(
+    b: &B,
+    raw: &str,
+) -> OverlayOutcome {
+    let ignored = |why: &str| {
+        b.overlay_activity(
+            &format!(
+                "Stream overlay: a link was ignored ({} characters): {why}",
+                raw.len()
+            ),
+            true,
+        );
+        OverlayOutcome::Ignored
+    };
+    let host = b.overlay_host();
+    if !host.available() {
+        return ignored("the stream overlay is not part of this build");
+    }
+    let link = match parse_overlay_link(raw) {
+        Ok(l) => l,
+        Err(why) => return ignored(why),
+    };
+    if host.port().is_none() {
+        return ignored("the stream overlay is not on (a link never turns it on)");
+    }
+    match link {
+        OverlayLink::Sample if host.sample() => OverlayOutcome::NoChange(link),
+        OverlayLink::Sample => {
+            host.set_sample(true);
+            b.overlay_activity(
+                "Stream overlay: sample data turned on by a link from another program on this \
+                 PC (it turns itself off after 5 minutes)",
+                false,
+            );
+            OverlayOutcome::Done(link)
+        }
+        OverlayLink::SampleOff if !host.sample() => OverlayOutcome::NoChange(link),
+        OverlayLink::SampleOff => {
+            host.set_sample(false);
+            b.overlay_activity(
+                "Stream overlay: sample data turned off by a link from another program on this PC",
+                false,
+            );
+            OverlayOutcome::Done(link)
+        }
+        OverlayLink::TestAlert if host.preset_pages() == 0 => {
+            ignored("no OBS page is connected to show a test alert")
+        }
+        OverlayLink::TestAlert => {
+            host.test_alert(None, None);
+            b.overlay_activity(
+                "Stream overlay: test alert sent by a link from another program on this PC",
+                false,
+            );
+            OverlayOutcome::Done(link)
+        }
+    }
 }
 
 // ---------------------------------------------------------------------------------------
@@ -428,10 +575,18 @@ fn host<R: tauri::Runtime>(app: &tauri::AppHandle<R>) -> Option<RelayHost> {
     Some(RelayBackend::relay_host(b.0.as_ref()).clone())
 }
 
-/// An open link goes to [`deliver_open`]; anything else is a relay link: hold `raw` if it is
-/// a valid join link, then bring the window forward and tell the UI.
+/// An overlay link is done at once ([`receive_overlay`]; the window stays where it is). An open
+/// or place link goes to [`deliver_open`]. Anything else is a relay link: hold `raw` if it is a
+/// valid join link, then bring the window forward and tell the UI.
 fn deliver<R: tauri::Runtime>(app: &tauri::AppHandle<R>, raw: &str) {
-    if crate::openlink::is_open_link(raw) {
+    if is_overlay_link(raw) {
+        use tauri::Manager;
+        if let Some(b) = app.try_state::<crate::contract::BackendState>() {
+            receive_overlay(b.0.as_ref(), raw);
+        }
+        return;
+    }
+    if crate::openlink::is_open_link(raw) || crate::navlink::is_nav_link(raw) {
         deliver_open(app, raw);
         return;
     }

@@ -10470,6 +10470,64 @@
     "state": "applies",
     "title": "Short component labels (copy)"
   },
+  "design_draft_answer": false,
+  "design_draft_save": null,
+  "design_drafts_event": "design-drafts",
+  "design_drafts_get": {
+    "drafts": [],
+    "on": false,
+    "pictures": [],
+    "too_many": false
+  },
+  "design_drafts_waiting": {
+    "drafts": [
+      {
+        "answered": true,
+        "created": 1767000000,
+        "document": {
+          "format": "starorg-codex-layout",
+          "kind": "look",
+          "looks": [
+            {}
+          ],
+          "name": "Night shift",
+          "version": 1
+        },
+        "id": "draft-00112233445566aa",
+        "kind": "look",
+        "name": "Night shift",
+        "own": {
+          "l0": "look-1"
+        },
+        "replaces": {
+          "id": "look-1",
+          "rev": 3
+        },
+        "round": 2,
+        "updated": 1767000060
+      }
+    ],
+    "on": true,
+    "pictures": [
+      {
+        "document": {
+          "format": "starorg-codex-layout",
+          "kind": "look",
+          "looks": [
+            {}
+          ],
+          "name": "Night shift",
+          "version": 1
+        },
+        "id": "picture-00112233445566bb",
+        "page": 1,
+        "shape": "wide",
+        "width": 960
+      }
+    ],
+    "too_many": false
+  },
+  "design_picture_answer": false,
   "dev_add_source": [
     {
       "build": "4.10.0-mock",
@@ -15052,6 +15110,37 @@
       "resource": "ResourceType.Sadaryx",
       "total": 0
     }
+  },
+  "dev_referenced_by": {
+    "items": [
+      {
+        "guid": "52000000-0000-4000-8000-000000000029",
+        "label": null,
+        "main": true,
+        "name": "SYN_shield_041",
+        "path": "libs/foundry/records/entities/scitem/ships/shield/syn_comp_041.xml",
+        "places": 1,
+        "pointer": "/_RecordValue_/Ship",
+        "type": "SynComponent"
+      },
+      {
+        "guid": "52000000-0000-4000-8000-000000000051",
+        "label": null,
+        "main": true,
+        "name": "SYN_shield_081",
+        "path": "libs/foundry/records/entities/scitem/ships/shield/syn_comp_081.xml",
+        "places": 1,
+        "pointer": "/_RecordValue_/Ship",
+        "type": "SynComponent"
+      }
+    ],
+    "partial": false,
+    "total": 5
+  },
+  "dev_referenced_by_none": {
+    "items": [],
+    "partial": false,
+    "total": 0
   },
   "dev_row": {
     "json": "{\"name\":\"Test Repeater 1\",\"recordName\":\"SYN_Laser_S2_01\",\"id\":\"51000000-0000-4000-8000-000000000001\",\"size\":2,\"type\":\"Cannon\",\"dps\":112.75,\"modes\":[{\"name\":\"Auto\",\"rpm\":601}]}",
@@ -20909,6 +20998,26 @@
       }
     ]
   },
+  "dumpers_status": {
+    "key_set": false,
+    "last_error": null,
+    "last_sync": null,
+    "store": null
+  },
+  "dumpers_sync": {
+    "added": 3,
+    "already": 41,
+    "ambiguous": [
+      "Lynx Core"
+    ],
+    "status": {
+      "key_set": true,
+      "last_error": null,
+      "last_sync": "2026-12-24T12:00:00Z",
+      "store": "keyring"
+    },
+    "unknown": []
+  },
   "error": {
     "code": "needs-decision",
     "detail": "starorg-codex setup --channel PTU --preset recommended --yes",
@@ -20917,7 +21026,7 @@
   "export_diagnostics": {
     "file_name": "starorg-codex-diagnostics-20261114-213005.txt",
     "redacted": 5,
-    "text": "StarOrg Codex diagnostics\n\n## Installs\n[ok] Install found by LUG Helper config (~/Games/star-citizen/drive_c/Program Files/Roberts Space Industries/StarCitizen)\n[info] Second install found by Lutris game entry (/mnt/library/sc-test/drive_c/Program Files/Roberts Space Industries/StarCitizen)\n\n## Paths\n[ok] LIVE/Data/Localization/english is writable\n[info] LIVE/USER.cfg is a symlink (-> ~/Games/star-citizen/shared/USER.cfg)\n\n## Other tools\n[warn] Smart Citizen stamp in LIVE global.ini (Frontend_PU_Version)\n[warn] Empty Data/languages.ini (0 bytes) (Use the launcher's Verify files to restore it.)\n\n## Graphics\n[info] NVIDIA on Wayland (KDE): explicit sync disabled for the window\n\n## Plugins\napi 1\ntools.starorg.telemetry: waiting (pick_channel), switch on; audit: granted 13\ntools.starorg.bridge: waiting for tools.starorg.telemetry, switch on; audit: granted 4\ntools.starorg.mcp: off, switch off\ntools.starorg.relay: off, switch off\ntools.starorg.joysticks: off, switch off\ncom.example.overlay: failed, switch on; audit: failed 1, granted 3, stopped 1\ncom.example.lights: unavailable, switch off\ncom.example.clock: running, switch on; audit: started 1\ncom.example.panel: running, switch on; audit: started 1\n\n## Devices\nswitch on, available\n\n## Recent log\n2026-11-14T21:30:05Z info Pushed 11 owned blueprints to StarOrg (Synthetic Org)\n2026-11-14T21:30:05Z info Pulled from StarOrg (Synthetic Org): 2 added, 1 already known\n2026-11-14T21:30:05Z info Fleet import: 4 hulls, 0 unmatched, 1 ambiguous\n2026-11-14T21:30:05Z info Fleet import: 4 hulls, 1 unmatched, 1 ambiguous\n2026-11-14T21:30:05Z info Fleet import (dry run): 4 hulls, 1 unmatched, 1 ambiguous\n2026-11-14T21:30:05Z info Added patch Sample label fix\n2026-11-14T21:30:05Z warn Applied: 15155 strings changed, 1 warning(s)\n2026-11-14T21:30:05Z warn Applied: 15155 strings changed, 1 warning(s)\n2026-11-14T21:30:05Z info Set up LIVE, HOTFIX (skipped: PTU)\n2026-11-14T21:30:05Z info Found 2 installs: LUG Helper config, Lutris game entry\n\n## Characters\n<character> (geid <geid>) active on LIVE\nStarOrg user: <starorg-user>\n"
+    "text": "StarOrg Codex diagnostics\n\n## Installs\n[ok] Install found by LUG Helper config (~/Games/star-citizen/drive_c/Program Files/Roberts Space Industries/StarCitizen)\n[info] Second install found by Lutris game entry (/mnt/library/sc-test/drive_c/Program Files/Roberts Space Industries/StarCitizen)\n\n## Paths\n[ok] LIVE/Data/Localization/english is writable\n[info] LIVE/USER.cfg is a symlink (-> ~/Games/star-citizen/shared/USER.cfg)\n\n## Other tools\n[warn] Smart Citizen stamp in LIVE global.ini (Frontend_PU_Version)\n[warn] Empty Data/languages.ini (0 bytes) (Use the launcher's Verify files to restore it.)\n\n## Graphics\n[info] NVIDIA on Wayland (KDE): explicit sync disabled for the window\n\n## Plugins\napi 1\ntools.starorg.telemetry: waiting (pick_channel), switch on; audit: granted 13\ntools.starorg.bridge: waiting for tools.starorg.telemetry, switch on; audit: granted 4\ntools.starorg.mcp: off, switch off\ntools.starorg.relay: off, switch off\ntools.starorg.joysticks: off, switch off\ntools.starorg.nav: off, switch off\ntools.starorg.devtools: off, switch off\ncom.example.overlay: failed, switch on; audit: failed 1, granted 3, stopped 1\ncom.example.lights: unavailable, switch off\ncom.example.clock: running, switch on; audit: started 1\ncom.example.panel: running, switch on; audit: started 1\n\n## Devices\nswitch on, available\n\n## Recent log\n2026-11-14T21:30:05Z info Pushed 11 owned blueprints to StarOrg (Synthetic Org)\n2026-11-14T21:30:05Z info Pulled from StarOrg (Synthetic Org): 2 added, 1 already known\n2026-11-14T21:30:05Z info Fleet import: 4 hulls, 0 unmatched, 1 ambiguous\n2026-11-14T21:30:05Z info Fleet import: 4 hulls, 1 unmatched, 1 ambiguous\n2026-11-14T21:30:05Z info Fleet import (dry run): 4 hulls, 1 unmatched, 1 ambiguous\n2026-11-14T21:30:05Z info Added patch Sample label fix\n2026-11-14T21:30:05Z warn Applied: 15155 strings changed, 1 warning(s)\n2026-11-14T21:30:05Z warn Applied: 15155 strings changed, 1 warning(s)\n2026-11-14T21:30:05Z info Set up LIVE, HOTFIX (skipped: PTU)\n2026-11-14T21:30:05Z info Found 2 installs: LUG Helper config, Lutris game entry\n\n## Characters\n<character> (geid <geid>) active on LIVE\nStarOrg user: <starorg-user>\n"
   },
   "export_user_patch": {
     "file_name": "user-sample-label-fix.patch.toml",
@@ -20954,6 +21063,7 @@
         "maker": "axis",
         "name": "Axis Bastion",
         "npc_shared": 2,
+        "record": "AXIS_Bastion",
         "short": "Bastion"
       },
       {
@@ -20963,6 +21073,7 @@
         "maker": "axis",
         "name": "Axis Vigil",
         "npc_shared": 2,
+        "record": "AXIS_Vigil",
         "short": "Vigil"
       },
       {
@@ -20972,6 +21083,7 @@
         "maker": "kstl",
         "name": "Kestrel Harrier",
         "npc_shared": 2,
+        "record": "KSTL_Harrier",
         "short": "Harrier"
       },
       {
@@ -20981,6 +21093,7 @@
         "maker": "kstl",
         "name": "Kestrel Kite",
         "npc_shared": 2,
+        "record": "KSTL_Kite",
         "short": "Kite"
       },
       {
@@ -20990,6 +21103,7 @@
         "maker": "kstl",
         "name": "Kestrel Talon Mk I",
         "npc_shared": 2,
+        "record": "KSTL_Talon",
         "short": "Talon Mk I"
       },
       {
@@ -20999,6 +21113,7 @@
         "maker": "kstl",
         "name": "Kestrel Talon Mk II",
         "npc_shared": 2,
+        "record": "KSTL_Talon_Mk2",
         "short": "Talon Mk II"
       },
       {
@@ -21008,6 +21123,7 @@
         "maker": "orbw",
         "name": "Orbit Works Beacon",
         "npc_shared": 2,
+        "record": "ORBW_Beacon",
         "short": "Beacon"
       },
       {
@@ -21017,6 +21133,7 @@
         "maker": "orbw",
         "name": "Orbit Works Lantern",
         "npc_shared": 2,
+        "record": "ORBW_Lantern",
         "short": "Lantern"
       },
       {
@@ -21026,6 +21143,7 @@
         "maker": "orbw",
         "name": "Orbit Works Lantern Pro",
         "npc_shared": 2,
+        "record": "ORBW_Lantern_Pro",
         "short": "Lantern Pro"
       },
       {
@@ -21035,6 +21153,7 @@
         "maker": "rdge",
         "name": "Ridge Freight Barge",
         "npc_shared": 2,
+        "record": "RDGE_Barge",
         "short": null
       },
       {
@@ -21044,6 +21163,7 @@
         "maker": "rdge",
         "name": "Ridge Freight Hauler",
         "npc_shared": 2,
+        "record": "RDGE_Hauler",
         "short": "Hauler"
       },
       {
@@ -21053,6 +21173,7 @@
         "maker": "rdge",
         "name": "Ridge Freight Hauler XL",
         "npc_shared": 2,
+        "record": "RDGE_Hauler_XL",
         "short": "Hauler XL"
       },
       {
@@ -21062,6 +21183,7 @@
         "maker": "soln",
         "name": "Solen Drifter",
         "npc_shared": 2,
+        "record": "SOLN_Drifter",
         "short": "Drifter"
       },
       {
@@ -21071,6 +21193,7 @@
         "maker": "soln",
         "name": "Solen Prospect",
         "npc_shared": 2,
+        "record": "SOLN_Prospect",
         "short": "Prospect"
       },
       {
@@ -21080,6 +21203,7 @@
         "maker": "soln",
         "name": "Solen Rover",
         "npc_shared": 0,
+        "record": "SOLN_Rover",
         "short": "Rover"
       },
       {
@@ -21089,6 +21213,7 @@
         "maker": "trne",
         "name": "Tarne Heron",
         "npc_shared": 2,
+        "record": "TRNE_Heron",
         "short": "Heron"
       },
       {
@@ -21098,6 +21223,7 @@
         "maker": "trne",
         "name": "Tarne Wren",
         "npc_shared": 2,
+        "record": "TRNE_Wren",
         "short": "Wren"
       },
       {
@@ -21107,6 +21233,7 @@
         "maker": "vlmr",
         "name": "Volmar Hornbill",
         "npc_shared": 2,
+        "record": "VLMR_Hornbill",
         "short": "Hornbill"
       },
       {
@@ -21116,6 +21243,7 @@
         "maker": "vlmr",
         "name": "Volmar Moth",
         "npc_shared": 2,
+        "record": "VLMR_Moth",
         "short": "Moth"
       },
       {
@@ -21125,6 +21253,7 @@
         "maker": "vlmr",
         "name": "Volmar Pike",
         "npc_shared": 2,
+        "record": "VLMR_Pike",
         "short": "Pike"
       }
     ],
@@ -21369,6 +21498,7 @@
         "maker": "axis",
         "name": "Axis Bastion",
         "npc_shared": 2,
+        "record": "AXIS_Bastion",
         "short": "Bastion"
       },
       {
@@ -21378,6 +21508,7 @@
         "maker": "axis",
         "name": "Axis Vigil",
         "npc_shared": 2,
+        "record": "AXIS_Vigil",
         "short": "Vigil"
       },
       {
@@ -21387,6 +21518,7 @@
         "maker": "kstl",
         "name": "Kestrel Harrier",
         "npc_shared": 2,
+        "record": "KSTL_Harrier",
         "short": "Harrier"
       },
       {
@@ -21396,6 +21528,7 @@
         "maker": "kstl",
         "name": "Kestrel Kite",
         "npc_shared": 2,
+        "record": "KSTL_Kite",
         "short": "Kite"
       },
       {
@@ -21405,6 +21538,7 @@
         "maker": "kstl",
         "name": "Kestrel Talon Mk I",
         "npc_shared": 2,
+        "record": "KSTL_Talon",
         "short": "Talon Mk I"
       },
       {
@@ -21414,6 +21548,7 @@
         "maker": "kstl",
         "name": "Kestrel Talon Mk II",
         "npc_shared": 2,
+        "record": "KSTL_Talon_Mk2",
         "short": "Talon Mk II"
       },
       {
@@ -21423,6 +21558,7 @@
         "maker": "orbw",
         "name": "Orbit Works Beacon",
         "npc_shared": 2,
+        "record": "ORBW_Beacon",
         "short": "Beacon"
       },
       {
@@ -21432,6 +21568,7 @@
         "maker": "orbw",
         "name": "Orbit Works Lantern",
         "npc_shared": 2,
+        "record": "ORBW_Lantern",
         "short": "Lantern"
       },
       {
@@ -21441,6 +21578,7 @@
         "maker": "orbw",
         "name": "Orbit Works Lantern Pro",
         "npc_shared": 2,
+        "record": "ORBW_Lantern_Pro",
         "short": "Lantern Pro"
       },
       {
@@ -21450,6 +21588,7 @@
         "maker": "rdge",
         "name": "Ridge Freight Barge",
         "npc_shared": 2,
+        "record": "RDGE_Barge",
         "short": null
       },
       {
@@ -21459,6 +21598,7 @@
         "maker": "rdge",
         "name": "Ridge Freight Hauler",
         "npc_shared": 2,
+        "record": "RDGE_Hauler",
         "short": "Hauler"
       },
       {
@@ -21468,6 +21608,7 @@
         "maker": "rdge",
         "name": "Ridge Freight Hauler XL",
         "npc_shared": 2,
+        "record": "RDGE_Hauler_XL",
         "short": "Hauler XL"
       },
       {
@@ -21477,6 +21618,7 @@
         "maker": "soln",
         "name": "Solen Drifter",
         "npc_shared": 2,
+        "record": "SOLN_Drifter",
         "short": "Drifter"
       },
       {
@@ -21486,6 +21628,7 @@
         "maker": "soln",
         "name": "Solen Prospect",
         "npc_shared": 2,
+        "record": "SOLN_Prospect",
         "short": "Prospect"
       },
       {
@@ -21495,6 +21638,7 @@
         "maker": "soln",
         "name": "Solen Rover",
         "npc_shared": 0,
+        "record": "SOLN_Rover",
         "short": "Rover"
       },
       {
@@ -21504,6 +21648,7 @@
         "maker": "trne",
         "name": "Tarne Heron",
         "npc_shared": 2,
+        "record": "TRNE_Heron",
         "short": "Heron"
       },
       {
@@ -21513,6 +21658,7 @@
         "maker": "trne",
         "name": "Tarne Wren",
         "npc_shared": 2,
+        "record": "TRNE_Wren",
         "short": "Wren"
       },
       {
@@ -21522,6 +21668,7 @@
         "maker": "vlmr",
         "name": "Volmar Hornbill",
         "npc_shared": 2,
+        "record": "VLMR_Hornbill",
         "short": "Hornbill"
       },
       {
@@ -21531,6 +21678,7 @@
         "maker": "vlmr",
         "name": "Volmar Moth",
         "npc_shared": 2,
+        "record": "VLMR_Moth",
         "short": "Moth"
       },
       {
@@ -21540,6 +21688,7 @@
         "maker": "vlmr",
         "name": "Volmar Pike",
         "npc_shared": 2,
+        "record": "VLMR_Pike",
         "short": "Pike"
       }
     ],
@@ -21674,6 +21823,7 @@
         "maker": "axis",
         "name": "Axis Bastion",
         "npc_shared": 2,
+        "record": "AXIS_Bastion",
         "short": "Bastion"
       },
       {
@@ -21683,6 +21833,7 @@
         "maker": "axis",
         "name": "Axis Vigil",
         "npc_shared": 2,
+        "record": "AXIS_Vigil",
         "short": "Vigil"
       },
       {
@@ -21692,6 +21843,7 @@
         "maker": "kstl",
         "name": "Kestrel Harrier",
         "npc_shared": 2,
+        "record": "KSTL_Harrier",
         "short": "Harrier"
       },
       {
@@ -21701,6 +21853,7 @@
         "maker": "kstl",
         "name": "Kestrel Kite",
         "npc_shared": 2,
+        "record": "KSTL_Kite",
         "short": "Kite"
       },
       {
@@ -21710,6 +21863,7 @@
         "maker": "kstl",
         "name": "Kestrel Talon Mk I",
         "npc_shared": 2,
+        "record": "KSTL_Talon",
         "short": "Talon Mk I"
       },
       {
@@ -21719,6 +21873,7 @@
         "maker": "kstl",
         "name": "Kestrel Talon Mk II",
         "npc_shared": 2,
+        "record": "KSTL_Talon_Mk2",
         "short": "Talon Mk II"
       },
       {
@@ -21728,6 +21883,7 @@
         "maker": "orbw",
         "name": "Orbit Works Beacon",
         "npc_shared": 2,
+        "record": "ORBW_Beacon",
         "short": "Beacon"
       },
       {
@@ -21737,6 +21893,7 @@
         "maker": "orbw",
         "name": "Orbit Works Lantern",
         "npc_shared": 2,
+        "record": "ORBW_Lantern",
         "short": "Lantern"
       },
       {
@@ -21746,6 +21903,7 @@
         "maker": "orbw",
         "name": "Orbit Works Lantern Pro",
         "npc_shared": 2,
+        "record": "ORBW_Lantern_Pro",
         "short": "Lantern Pro"
       },
       {
@@ -21755,6 +21913,7 @@
         "maker": "rdge",
         "name": "Ridge Freight Barge",
         "npc_shared": 2,
+        "record": "RDGE_Barge",
         "short": null
       },
       {
@@ -21764,6 +21923,7 @@
         "maker": "rdge",
         "name": "Ridge Freight Hauler",
         "npc_shared": 2,
+        "record": "RDGE_Hauler",
         "short": "Hauler"
       },
       {
@@ -21773,6 +21933,7 @@
         "maker": "rdge",
         "name": "Ridge Freight Hauler XL",
         "npc_shared": 2,
+        "record": "RDGE_Hauler_XL",
         "short": "Hauler XL"
       },
       {
@@ -21782,6 +21943,7 @@
         "maker": "soln",
         "name": "Solen Drifter",
         "npc_shared": 2,
+        "record": "SOLN_Drifter",
         "short": "Drifter"
       },
       {
@@ -21791,6 +21953,7 @@
         "maker": "soln",
         "name": "Solen Prospect",
         "npc_shared": 2,
+        "record": "SOLN_Prospect",
         "short": "Prospect"
       },
       {
@@ -21800,6 +21963,7 @@
         "maker": "soln",
         "name": "Solen Rover",
         "npc_shared": 0,
+        "record": "SOLN_Rover",
         "short": "Rover"
       },
       {
@@ -21809,6 +21973,7 @@
         "maker": "trne",
         "name": "Tarne Heron",
         "npc_shared": 2,
+        "record": "TRNE_Heron",
         "short": "Heron"
       },
       {
@@ -21818,6 +21983,7 @@
         "maker": "trne",
         "name": "Tarne Wren",
         "npc_shared": 2,
+        "record": "TRNE_Wren",
         "short": "Wren"
       },
       {
@@ -21827,6 +21993,7 @@
         "maker": "vlmr",
         "name": "Volmar Hornbill",
         "npc_shared": 2,
+        "record": "VLMR_Hornbill",
         "short": "Hornbill"
       },
       {
@@ -21836,6 +22003,7 @@
         "maker": "vlmr",
         "name": "Volmar Moth",
         "npc_shared": 2,
+        "record": "VLMR_Moth",
         "short": "Moth"
       },
       {
@@ -21845,6 +22013,7 @@
         "maker": "vlmr",
         "name": "Volmar Pike",
         "npc_shared": 2,
+        "record": "VLMR_Pike",
         "short": "Pike"
       }
     ],
@@ -22077,6 +22246,7 @@
       "maker_accent": "default",
       "palette": "void",
       "reduce_effects": true,
+      "show_internal_names": false,
       "theme": "dark",
       "ui_scale": 100
     },
@@ -22087,6 +22257,8 @@
     "default_channel": "LIVE",
     "network": {
       "check_updates": false,
+      "dumpers": false,
+      "dumpers_auto": false,
       "published_dumps": false,
       "starorg": true,
       "uex": false
@@ -24073,6 +24245,208 @@
       "state": "missing"
     }
   },
+  "lab_item": {
+    "kind": "armor",
+    "record": "syn_armour_arms_ash",
+    "slot": "arms"
+  },
+  "lab_items": {
+    "syn_armour_arms_ash": {
+      "kind": "armor",
+      "record": "syn_armour_arms_ash",
+      "slot": "arms"
+    },
+    "syn_armour_arms_crimson": {
+      "kind": "armor",
+      "record": "syn_armour_arms_crimson",
+      "slot": "arms"
+    },
+    "syn_armour_arms_desert": {
+      "kind": "armor",
+      "record": "syn_armour_arms_desert",
+      "slot": "arms"
+    },
+    "syn_armour_arms_forest": {
+      "kind": "armor",
+      "record": "syn_armour_arms_forest",
+      "slot": "arms"
+    },
+    "syn_armour_arms_night": {
+      "kind": "armor",
+      "record": "syn_armour_arms_night",
+      "slot": "arms"
+    },
+    "syn_armour_arms_storm": {
+      "kind": "armor",
+      "record": "syn_armour_arms_storm",
+      "slot": "arms"
+    },
+    "syn_armour_backpack_ash": {
+      "kind": "armor",
+      "record": "syn_armour_backpack_ash",
+      "slot": "backpack"
+    },
+    "syn_armour_backpack_crimson": {
+      "kind": "armor",
+      "record": "syn_armour_backpack_crimson",
+      "slot": "backpack"
+    },
+    "syn_armour_backpack_desert": {
+      "kind": "armor",
+      "record": "syn_armour_backpack_desert",
+      "slot": "backpack"
+    },
+    "syn_armour_backpack_forest": {
+      "kind": "armor",
+      "record": "syn_armour_backpack_forest",
+      "slot": "backpack"
+    },
+    "syn_armour_backpack_night": {
+      "kind": "armor",
+      "record": "syn_armour_backpack_night",
+      "slot": "backpack"
+    },
+    "syn_armour_backpack_storm": {
+      "kind": "armor",
+      "record": "syn_armour_backpack_storm",
+      "slot": "backpack"
+    },
+    "syn_armour_core_ash": {
+      "kind": "armor",
+      "record": "syn_armour_core_ash",
+      "slot": "core"
+    },
+    "syn_armour_core_crimson": {
+      "kind": "armor",
+      "record": "syn_armour_core_crimson",
+      "slot": "core"
+    },
+    "syn_armour_core_desert": {
+      "kind": "armor",
+      "record": "syn_armour_core_desert",
+      "slot": "core"
+    },
+    "syn_armour_core_forest": {
+      "kind": "armor",
+      "record": "syn_armour_core_forest",
+      "slot": "core"
+    },
+    "syn_armour_core_night": {
+      "kind": "armor",
+      "record": "syn_armour_core_night",
+      "slot": "core"
+    },
+    "syn_armour_core_storm": {
+      "kind": "armor",
+      "record": "syn_armour_core_storm",
+      "slot": "core"
+    },
+    "syn_armour_helmet_ash": {
+      "kind": "armor",
+      "record": "syn_armour_helmet_ash",
+      "slot": "helmet"
+    },
+    "syn_armour_helmet_crimson": {
+      "kind": "armor",
+      "record": "syn_armour_helmet_crimson",
+      "slot": "helmet"
+    },
+    "syn_armour_helmet_desert": {
+      "kind": "armor",
+      "record": "syn_armour_helmet_desert",
+      "slot": "helmet"
+    },
+    "syn_armour_helmet_forest": {
+      "kind": "armor",
+      "record": "syn_armour_helmet_forest",
+      "slot": "helmet"
+    },
+    "syn_armour_helmet_night": {
+      "kind": "armor",
+      "record": "syn_armour_helmet_night",
+      "slot": "helmet"
+    },
+    "syn_armour_helmet_storm": {
+      "kind": "armor",
+      "record": "syn_armour_helmet_storm",
+      "slot": "helmet"
+    },
+    "syn_armour_legs_ash": {
+      "kind": "armor",
+      "record": "syn_armour_legs_ash",
+      "slot": "legs"
+    },
+    "syn_armour_legs_crimson": {
+      "kind": "armor",
+      "record": "syn_armour_legs_crimson",
+      "slot": "legs"
+    },
+    "syn_armour_legs_desert": {
+      "kind": "armor",
+      "record": "syn_armour_legs_desert",
+      "slot": "legs"
+    },
+    "syn_armour_legs_forest": {
+      "kind": "armor",
+      "record": "syn_armour_legs_forest",
+      "slot": "legs"
+    },
+    "syn_armour_legs_night": {
+      "kind": "armor",
+      "record": "syn_armour_legs_night",
+      "slot": "legs"
+    },
+    "syn_armour_legs_storm": {
+      "kind": "armor",
+      "record": "syn_armour_legs_storm",
+      "slot": "legs"
+    },
+    "syn_armour_undersuit_ash": {
+      "kind": "armor",
+      "record": "syn_armour_undersuit_ash",
+      "slot": "undersuit"
+    },
+    "syn_armour_undersuit_crimson": {
+      "kind": "armor",
+      "record": "syn_armour_undersuit_crimson",
+      "slot": "undersuit"
+    },
+    "syn_armour_undersuit_desert": {
+      "kind": "armor",
+      "record": "syn_armour_undersuit_desert",
+      "slot": "undersuit"
+    },
+    "syn_armour_undersuit_forest": {
+      "kind": "armor",
+      "record": "syn_armour_undersuit_forest",
+      "slot": "undersuit"
+    },
+    "syn_armour_undersuit_night": {
+      "kind": "armor",
+      "record": "syn_armour_undersuit_night",
+      "slot": "undersuit"
+    },
+    "syn_armour_undersuit_storm": {
+      "kind": "armor",
+      "record": "syn_armour_undersuit_storm",
+      "slot": "undersuit"
+    },
+    "syn_hornet_pistol": {
+      "kind": "fps-weapon",
+      "record": "SYN_Hornet_Pistol",
+      "slot": "primary"
+    },
+    "syn_thumper_launcher": {
+      "kind": "fps-weapon",
+      "record": "SYN_Thumper_Launcher",
+      "slot": "primary"
+    },
+    "syn_viper_rifle": {
+      "kind": "fps-weapon",
+      "record": "SYN_Viper_Rifle",
+      "slot": "primary"
+    }
+  },
   "lan_event": "lan",
   "lan_event_request": {
     "request": {
@@ -25987,9 +26361,10 @@
   },
   "mcp_status": {
     "channels": [],
-    "chat_prompt": "Help me connect the StarOrg Codex MCP server to this Claude desktop app. It answers questions about my Star Citizen game data from the files on this computer. It is local and read-only and makes no network request.\n\nYou cannot run commands on my computer, so walk me through it one step at a time and wait for my answer before the next step:\n\n1. Ask me to open a terminal (Windows: PowerShell) and run `starorg-codex --version`, then `where.exe starorg-codex` on Windows or `which starorg-codex` on Linux, and to paste both answers. If the command is not found, tell me to install the StarOrg Codex command line tool from https://github.com/voidput/starorg-codex/releases/latest and stop there.\n2. Ask me to open the app's config file: the Claude menu, Settings, the Developer tab, Edit Config. The file is `claude_desktop_config.json` (Windows: `%APPDATA%\\Claude`, Linux: `~/.config/Claude`). Ask me to paste what is in it now; it may be empty.\n3. Give me the whole new file to paste back. Keep everything that was there and add one entry under `mcpServers`: `\"starorg-codex\": {\"command\": \"<the full path from step 1>\", \"args\": [\"mcp\"]}`. On Windows write every backslash in the path twice. It must be valid JSON.\n4. Tell me to save the file, quit the Claude app completely (also from the system tray) and start it again.\n5. Tell me how to check: in a new chat, the button with the plus sign under the message box, then Connectors: `starorg-codex` should be listed. Then I ask \"use starorg-codex: status\" and you should get an answer that lists my game channels.\n6. If it is not listed, ask me for the last lines of `mcp-server-starorg-codex.log` (Windows: `%APPDATA%\\Claude\\logs`, Linux: `~/.config/Claude/logs`) and help me fix it.\n\nGood to know: this works in the Claude desktop app only; claude.ai in a web browser cannot reach a server on my computer. The first question about a game build reads the game files once and can take up to a minute. To undo it, remove the `starorg-codex` entry from the config file and restart the app.\n",
+    "chat_prompt": "Help me connect the StarOrg Codex MCP server to this Claude desktop app. It answers questions about my Star Citizen game data from the files on this computer. It is local and changes nothing in my game or my settings. If I allow it in the app, it also takes drafts of cockpit designs, which only I can save. It makes no network request.\n\nYou cannot run commands on my computer, so walk me through it one step at a time and wait for my answer before the next step:\n\n1. Ask me to open a terminal (Windows: PowerShell) and run `starorg-codex --version`, then `where.exe starorg-codex` on Windows or `which starorg-codex` on Linux, and to paste both answers. If the command is not found, tell me to install the StarOrg Codex command line tool from https://github.com/voidput/starorg-codex/releases/latest and stop there.\n2. Ask me to open the app's config file: the Claude menu, Settings, the Developer tab, Edit Config. The file is `claude_desktop_config.json` (Windows: `%APPDATA%\\Claude`, Linux: `~/.config/Claude`). Ask me to paste what is in it now; it may be empty.\n3. Give me the whole new file to paste back. Keep everything that was there and add one entry under `mcpServers`: `\"starorg-codex\": {\"command\": \"<the full path from step 1>\", \"args\": [\"mcp\"]}`. On Windows write every backslash in the path twice. It must be valid JSON.\n4. Tell me to save the file, quit the Claude app completely (also from the system tray) and start it again.\n5. Tell me how to check: in a new chat, the button with the plus sign under the message box, then Connectors: `starorg-codex` should be listed. Then I ask \"use starorg-codex: status\" and you should get an answer that lists my game channels.\n6. If it is not listed, ask me for the last lines of `mcp-server-starorg-codex.log` (Windows: `%APPDATA%\\Claude\\logs`, Linux: `~/.config/Claude/logs`) and help me fix it.\n\nGood to know: this works in the Claude desktop app only; claude.ai in a web browser cannot reach a server on my computer. The first question about a game build reads the game files once and can take up to a minute. To undo it, remove the `starorg-codex` entry from the config file and restart the app.\n",
     "claude_code": null,
     "claude_desktop": null,
+    "design_drafts": false,
     "error": null,
     "refused": 0,
     "requests": [],
@@ -25997,7 +26372,7 @@
     "setup_prompt": null,
     "started": null,
     "stdio": "starorg-codex mcp",
-    "stdio_prompt": "Set up the StarOrg Codex MCP server for me in Claude Code. It answers questions about my Star Citizen game data from the files on this computer. It is local and read-only and makes no network request.\n\nDo these steps in order and tell me what each one showed:\n\n1. Run `starorg-codex --version`. If the command is not found, stop and tell me to install the StarOrg Codex command line tool from https://github.com/voidput/starorg-codex/releases/latest and to put it on my PATH. Do not download or install anything yourself.\n2. Run `starorg-codex channels`. It lists the Star Citizen installs it found (LIVE, PTU, ...). If it finds none, ask me for the folder that contains LIVE and use it as `--game-dir \"<folder>\"` in step 4.\n3. Run `claude mcp list`. If a server named `starorg-codex` is already there and connected, skip step 4.\n4. Run `claude mcp add --scope user starorg-codex -- starorg-codex mcp` (with a game folder from step 2: `claude mcp add --scope user starorg-codex -- starorg-codex --game-dir \"<folder>\" mcp`).\n5. Run `claude mcp list` again and check that `starorg-codex` shows as connected. If it does not, show me the error and stop.\n6. Tell me to start a new Claude Code session (or run `/mcp`) so the tools load. Then I can ask things like \"where do I get the FS-9?\" or \"what changed in ships between LIVE and PTU?\".\n\nGood to know: the first question about a game build reads the game files once and can take up to a minute; later answers are fast. To undo all of this: `claude mcp remove starorg-codex`.\n",
+    "stdio_prompt": "Set up the StarOrg Codex MCP server for me in Claude Code. It answers questions about my Star Citizen game data from the files on this computer. It is local and changes nothing in my game or my settings. If I allow it in the app, it also takes drafts of cockpit designs, which only I can save. It makes no network request.\n\nDo these steps in order and tell me what each one showed:\n\n1. Run `starorg-codex --version`. If the command is not found, stop and tell me to install the StarOrg Codex command line tool from https://github.com/voidput/starorg-codex/releases/latest and to put it on my PATH. Do not download or install anything yourself.\n2. Run `starorg-codex channels`. It lists the Star Citizen installs it found (LIVE, PTU, ...). If it finds none, ask me for the folder that contains LIVE and use it as `--game-dir \"<folder>\"` in step 4.\n3. Run `claude mcp list`. If a server named `starorg-codex` is already there and connected, skip step 4.\n4. Run `claude mcp add --scope user starorg-codex -- starorg-codex mcp` (with a game folder from step 2: `claude mcp add --scope user starorg-codex -- starorg-codex --game-dir \"<folder>\" mcp`).\n5. Run `claude mcp list` again and check that `starorg-codex` shows as connected. If it does not, show me the error and stop.\n6. Tell me to start a new Claude Code session (or run `/mcp`) so the tools load. Then I can ask things like \"where do I get the FS-9?\" or \"what changed in ships between LIVE and PTU?\".\n\nGood to know: the first question about a game build reads the game files once and can take up to a minute; later answers are fast. To undo all of this: `claude mcp remove starorg-codex`.\n",
     "token": null,
     "url": null
   },
@@ -27875,6 +28250,985 @@
       "state": "ready"
     }
   ],
+  "nav_daylight": {
+    "at_ms": 1794687000000,
+    "bodies": [
+      {
+        "id": "Stanton3",
+        "name": "ArcCorp",
+        "places": 9,
+        "system": "Stanton"
+      },
+      {
+        "id": "Stanton2",
+        "name": "Crusader",
+        "places": 6,
+        "system": "Stanton"
+      },
+      {
+        "id": "Stanton1",
+        "name": "Hurston",
+        "places": 174,
+        "system": "Stanton"
+      },
+      {
+        "id": "Stanton4",
+        "name": "microTech",
+        "places": 82,
+        "system": "Stanton"
+      },
+      {
+        "id": "Stanton1b",
+        "name": "Aberdeen",
+        "places": 54,
+        "system": "Stanton"
+      },
+      {
+        "id": "Stanton1a",
+        "name": "Arial",
+        "places": 75,
+        "system": "Stanton"
+      },
+      {
+        "id": "Stanton4a",
+        "name": "Calliope",
+        "places": 37,
+        "system": "Stanton"
+      },
+      {
+        "id": "Stanton2a",
+        "name": "Cellin",
+        "places": 61,
+        "system": "Stanton"
+      },
+      {
+        "id": "Stanton4b",
+        "name": "Clio",
+        "places": 21,
+        "system": "Stanton"
+      },
+      {
+        "id": "Stanton2b",
+        "name": "Daymar",
+        "places": 104,
+        "system": "Stanton"
+      },
+      {
+        "id": "Stanton4c",
+        "name": "Euterpe",
+        "places": 30,
+        "system": "Stanton"
+      },
+      {
+        "id": "Stanton1d",
+        "name": "Ita",
+        "places": 79,
+        "system": "Stanton"
+      },
+      {
+        "id": "Stanton3a",
+        "name": "Lyria",
+        "places": 54,
+        "system": "Stanton"
+      },
+      {
+        "id": "Stanton1c",
+        "name": "Magda",
+        "places": 80,
+        "system": "Stanton"
+      },
+      {
+        "id": "Stanton3b",
+        "name": "Wala",
+        "places": 79,
+        "system": "Stanton"
+      },
+      {
+        "id": "Stanton2c",
+        "name": "Yela",
+        "places": 43,
+        "system": "Stanton"
+      },
+      {
+        "id": "Pyro3",
+        "name": "Bloom",
+        "places": 96,
+        "system": "Pyro"
+      },
+      {
+        "id": "Pyro2",
+        "name": "Monox",
+        "places": 105,
+        "system": "Pyro"
+      },
+      {
+        "id": "Pyro1",
+        "name": "Pyro I",
+        "places": 68,
+        "system": "Pyro"
+      },
+      {
+        "id": "Pyro4",
+        "name": "Pyro IV",
+        "places": 53,
+        "system": "Pyro"
+      },
+      {
+        "id": "Pyro5",
+        "name": "Pyro V",
+        "places": 0,
+        "system": "Pyro"
+      },
+      {
+        "id": "Pyro6",
+        "name": "Terminus",
+        "places": 80,
+        "system": "Pyro"
+      },
+      {
+        "id": "Pyro5c",
+        "name": "Adir",
+        "places": 32,
+        "system": "Pyro"
+      },
+      {
+        "id": "Pyro5d",
+        "name": "Fairo",
+        "places": 17,
+        "system": "Pyro"
+      },
+      {
+        "id": "Pyro5a",
+        "name": "Ignis",
+        "places": 33,
+        "system": "Pyro"
+      },
+      {
+        "id": "Pyro5b",
+        "name": "Vatra",
+        "places": 22,
+        "system": "Pyro"
+      },
+      {
+        "id": "Pyro5f",
+        "name": "Vuur",
+        "places": 32,
+        "system": "Pyro"
+      },
+      {
+        "id": "Nyx1",
+        "name": "Nyx I",
+        "places": 1354,
+        "system": "Nyx"
+      }
+    ],
+    "body": "Nyx1",
+    "build": "5.0.205.33738",
+    "day_ms": 8928000,
+    "kinds": [
+      {
+        "count": 8,
+        "id": "regions",
+        "label": "Regions"
+      },
+      {
+        "count": 1354,
+        "id": "all",
+        "label": "All places"
+      },
+      {
+        "count": 25,
+        "id": "guildhall",
+        "label": "Guild hall"
+      },
+      {
+        "count": 110,
+        "id": "hab",
+        "label": "Habitation"
+      },
+      {
+        "count": 14,
+        "id": "logistics",
+        "label": "Logistics site"
+      },
+      {
+        "count": 52,
+        "id": "mining",
+        "label": "Extraction site"
+      },
+      {
+        "count": 37,
+        "id": "farm",
+        "label": "Farm"
+      },
+      {
+        "count": 62,
+        "id": "construction",
+        "label": "Construction site"
+      },
+      {
+        "count": 68,
+        "id": "science",
+        "label": "Research site"
+      },
+      {
+        "count": 101,
+        "id": "survey",
+        "label": "Survey site"
+      },
+      {
+        "count": 78,
+        "id": "security",
+        "label": "Security post"
+      },
+      {
+        "count": 35,
+        "id": "compound",
+        "label": "Compound"
+      },
+      {
+        "count": 81,
+        "id": "cache",
+        "label": "Outlaw stash"
+      },
+      {
+        "count": 27,
+        "id": "cave",
+        "label": "Cave"
+      },
+      {
+        "count": 62,
+        "id": "terraformer",
+        "label": "Terraformer"
+      },
+      {
+        "count": 6,
+        "id": "graveyard",
+        "label": "Ship graveyard"
+      },
+      {
+        "count": 1,
+        "id": "memorial",
+        "label": "Memorial"
+      },
+      {
+        "count": 149,
+        "id": "meteorite",
+        "label": "Meteorite site"
+      },
+      {
+        "count": 236,
+        "id": "camp",
+        "label": "Campsite"
+      },
+      {
+        "count": 210,
+        "id": "probe",
+        "label": "Probe"
+      }
+    ],
+    "rows": [
+      {
+        "lat": 42.53,
+        "light": true,
+        "local_hours": 7.26,
+        "lon": 41.51,
+        "name": "Unified Autonomous Region",
+        "near": "",
+        "rise_ms": 1794695457715,
+        "set_ms": 1794690993715,
+        "sort": "alpine"
+      },
+      {
+        "lat": -47.69,
+        "light": true,
+        "local_hours": 10.48,
+        "lon": 89.75,
+        "name": "Fenwick Territories",
+        "near": "",
+        "rise_ms": 1794694261367,
+        "set_ms": 1794689797367,
+        "sort": "beach"
+      },
+      {
+        "lat": 29.09,
+        "light": true,
+        "local_hours": 15.77,
+        "lon": 169.16,
+        "name": "Western Expanse",
+        "near": "",
+        "rise_ms": 1794692291994,
+        "set_ms": 1794687827994,
+        "sort": "mountains"
+      },
+      {
+        "lat": -43.04,
+        "light": true,
+        "local_hours": 17.85,
+        "lon": -159.64,
+        "name": "Keern Region",
+        "near": "",
+        "rise_ms": 1794691518350,
+        "set_ms": 1794687054350,
+        "sort": "forest"
+      },
+      {
+        "lat": 40.28,
+        "light": false,
+        "local_hours": 4.39,
+        "lon": -1.57,
+        "name": "Eastern Expanse",
+        "near": "",
+        "rise_ms": 1794687598112,
+        "set_ms": 1794692062112,
+        "sort": "grass"
+      },
+      {
+        "lat": 47.36,
+        "light": false,
+        "local_hours": 21.73,
+        "lon": -101.5,
+        "name": "Holcomb Territories",
+        "near": "",
+        "rise_ms": 1794690076483,
+        "set_ms": 1794694540483,
+        "sort": "swamp"
+      },
+      {
+        "lat": -51.48,
+        "light": false,
+        "local_hours": 21.14,
+        "lon": -110.39,
+        "name": "Northern Reach",
+        "near": "",
+        "rise_ms": 1794690296978,
+        "set_ms": 1794694760978,
+        "sort": "arctic"
+      },
+      {
+        "lat": -6.26,
+        "light": false,
+        "local_hours": 19.56,
+        "lon": -133.97,
+        "name": "Planters Claim",
+        "near": "",
+        "rise_ms": 1794690881847,
+        "set_ms": 1794695345847,
+        "sort": "desert"
+      }
+    ],
+    "total": 8,
+    "what": "regions"
+  },
+  "nav_daylight_places": {
+    "at_ms": 1794687000000,
+    "bodies": [
+      {
+        "id": "Stanton3",
+        "name": "ArcCorp",
+        "places": 9,
+        "system": "Stanton"
+      },
+      {
+        "id": "Stanton2",
+        "name": "Crusader",
+        "places": 6,
+        "system": "Stanton"
+      },
+      {
+        "id": "Stanton1",
+        "name": "Hurston",
+        "places": 174,
+        "system": "Stanton"
+      },
+      {
+        "id": "Stanton4",
+        "name": "microTech",
+        "places": 82,
+        "system": "Stanton"
+      },
+      {
+        "id": "Stanton1b",
+        "name": "Aberdeen",
+        "places": 54,
+        "system": "Stanton"
+      },
+      {
+        "id": "Stanton1a",
+        "name": "Arial",
+        "places": 75,
+        "system": "Stanton"
+      },
+      {
+        "id": "Stanton4a",
+        "name": "Calliope",
+        "places": 37,
+        "system": "Stanton"
+      },
+      {
+        "id": "Stanton2a",
+        "name": "Cellin",
+        "places": 61,
+        "system": "Stanton"
+      },
+      {
+        "id": "Stanton4b",
+        "name": "Clio",
+        "places": 21,
+        "system": "Stanton"
+      },
+      {
+        "id": "Stanton2b",
+        "name": "Daymar",
+        "places": 104,
+        "system": "Stanton"
+      },
+      {
+        "id": "Stanton4c",
+        "name": "Euterpe",
+        "places": 30,
+        "system": "Stanton"
+      },
+      {
+        "id": "Stanton1d",
+        "name": "Ita",
+        "places": 79,
+        "system": "Stanton"
+      },
+      {
+        "id": "Stanton3a",
+        "name": "Lyria",
+        "places": 54,
+        "system": "Stanton"
+      },
+      {
+        "id": "Stanton1c",
+        "name": "Magda",
+        "places": 80,
+        "system": "Stanton"
+      },
+      {
+        "id": "Stanton3b",
+        "name": "Wala",
+        "places": 79,
+        "system": "Stanton"
+      },
+      {
+        "id": "Stanton2c",
+        "name": "Yela",
+        "places": 43,
+        "system": "Stanton"
+      },
+      {
+        "id": "Pyro3",
+        "name": "Bloom",
+        "places": 96,
+        "system": "Pyro"
+      },
+      {
+        "id": "Pyro2",
+        "name": "Monox",
+        "places": 105,
+        "system": "Pyro"
+      },
+      {
+        "id": "Pyro1",
+        "name": "Pyro I",
+        "places": 68,
+        "system": "Pyro"
+      },
+      {
+        "id": "Pyro4",
+        "name": "Pyro IV",
+        "places": 53,
+        "system": "Pyro"
+      },
+      {
+        "id": "Pyro5",
+        "name": "Pyro V",
+        "places": 0,
+        "system": "Pyro"
+      },
+      {
+        "id": "Pyro6",
+        "name": "Terminus",
+        "places": 80,
+        "system": "Pyro"
+      },
+      {
+        "id": "Pyro5c",
+        "name": "Adir",
+        "places": 32,
+        "system": "Pyro"
+      },
+      {
+        "id": "Pyro5d",
+        "name": "Fairo",
+        "places": 17,
+        "system": "Pyro"
+      },
+      {
+        "id": "Pyro5a",
+        "name": "Ignis",
+        "places": 33,
+        "system": "Pyro"
+      },
+      {
+        "id": "Pyro5b",
+        "name": "Vatra",
+        "places": 22,
+        "system": "Pyro"
+      },
+      {
+        "id": "Pyro5f",
+        "name": "Vuur",
+        "places": 32,
+        "system": "Pyro"
+      },
+      {
+        "id": "Nyx1",
+        "name": "Nyx I",
+        "places": 1354,
+        "system": "Nyx"
+      }
+    ],
+    "body": "Nyx1",
+    "build": "5.0.205.33738",
+    "day_ms": 8928000,
+    "kinds": [
+      {
+        "count": 8,
+        "id": "regions",
+        "label": "Regions"
+      },
+      {
+        "count": 1354,
+        "id": "all",
+        "label": "All places"
+      },
+      {
+        "count": 25,
+        "id": "guildhall",
+        "label": "Guild hall"
+      },
+      {
+        "count": 110,
+        "id": "hab",
+        "label": "Habitation"
+      },
+      {
+        "count": 14,
+        "id": "logistics",
+        "label": "Logistics site"
+      },
+      {
+        "count": 52,
+        "id": "mining",
+        "label": "Extraction site"
+      },
+      {
+        "count": 37,
+        "id": "farm",
+        "label": "Farm"
+      },
+      {
+        "count": 62,
+        "id": "construction",
+        "label": "Construction site"
+      },
+      {
+        "count": 68,
+        "id": "science",
+        "label": "Research site"
+      },
+      {
+        "count": 101,
+        "id": "survey",
+        "label": "Survey site"
+      },
+      {
+        "count": 78,
+        "id": "security",
+        "label": "Security post"
+      },
+      {
+        "count": 35,
+        "id": "compound",
+        "label": "Compound"
+      },
+      {
+        "count": 81,
+        "id": "cache",
+        "label": "Outlaw stash"
+      },
+      {
+        "count": 27,
+        "id": "cave",
+        "label": "Cave"
+      },
+      {
+        "count": 62,
+        "id": "terraformer",
+        "label": "Terraformer"
+      },
+      {
+        "count": 6,
+        "id": "graveyard",
+        "label": "Ship graveyard"
+      },
+      {
+        "count": 1,
+        "id": "memorial",
+        "label": "Memorial"
+      },
+      {
+        "count": 149,
+        "id": "meteorite",
+        "label": "Meteorite site"
+      },
+      {
+        "count": 236,
+        "id": "camp",
+        "label": "Campsite"
+      },
+      {
+        "count": 210,
+        "id": "probe",
+        "label": "Probe"
+      }
+    ],
+    "rows": [
+      {
+        "lat": 44.35,
+        "light": true,
+        "local_hours": 7.29,
+        "lon": 41.88,
+        "name": "Barraclough's Main Site",
+        "near": "New Haven, Unified Autonomous Region",
+        "rise_ms": 1794695448722,
+        "set_ms": 1794690984722,
+        "sort": "Guild hall"
+      },
+      {
+        "lat": 46.7,
+        "light": true,
+        "local_hours": 8.17,
+        "lon": 55.13,
+        "name": "Covalex Center R1YW67",
+        "near": "Lone Ridge, Unified Autonomous Region",
+        "rise_ms": 1794695119976,
+        "set_ms": 1794690655976,
+        "sort": "Guild hall"
+      },
+      {
+        "lat": -53.5,
+        "light": true,
+        "local_hours": 9.66,
+        "lon": 77.47,
+        "name": "Shubin Center FTK-723",
+        "near": "Port Hamlet, Fenwick Territories",
+        "rise_ms": 1794694565891,
+        "set_ms": 1794690101891,
+        "sort": "Guild hall"
+      },
+      {
+        "lat": -47.88,
+        "light": true,
+        "local_hours": 10.12,
+        "lon": 84.39,
+        "name": "Devera's Square",
+        "near": "Shadow Territory, Fenwick Territories",
+        "rise_ms": 1794694394300,
+        "set_ms": 1794689930300,
+        "sort": "Guild hall"
+      },
+      {
+        "lat": -45.76,
+        "light": true,
+        "local_hours": 10.72,
+        "lon": 93.42,
+        "name": "Covalex Complex L2EO13",
+        "near": "Big Junction, Fenwick Territories",
+        "rise_ms": 1794694170349,
+        "set_ms": 1794689706349,
+        "sort": "Guild hall"
+      },
+      {
+        "lat": -40.9,
+        "light": true,
+        "local_hours": 11.18,
+        "lon": 100.29,
+        "name": "Drury's Capital",
+        "near": "Lucky Wells, Fenwick Territories",
+        "rise_ms": 1794693999970,
+        "set_ms": 1794689535970,
+        "sort": "Guild hall"
+      },
+      {
+        "lat": 33.88,
+        "light": true,
+        "local_hours": 15.25,
+        "lon": 161.25,
+        "name": "Shubin Complex FOE-759",
+        "near": "Keystone Park, Western Expanse",
+        "rise_ms": 1794692488171,
+        "set_ms": 1794688024171,
+        "sort": "Guild hall"
+      },
+      {
+        "lat": 20.14,
+        "light": true,
+        "local_hours": 15.53,
+        "lon": 165.44,
+        "name": "Shubin Operations SIO-397",
+        "near": "Happy Crest, Western Expanse",
+        "rise_ms": 1794692384324,
+        "set_ms": 1794687920324,
+        "sort": "Guild hall"
+      },
+      {
+        "lat": 25.99,
+        "light": true,
+        "local_hours": 15.67,
+        "lon": 167.64,
+        "name": "Shubin Hub EBN-082",
+        "near": "Free Crest, Western Expanse",
+        "rise_ms": 1794692329773,
+        "set_ms": 1794687865773,
+        "sort": "Guild hall"
+      },
+      {
+        "lat": -36.28,
+        "light": true,
+        "local_hours": 17.3,
+        "lon": -167.92,
+        "name": "Shubin Hub MGB-229",
+        "near": "Keystone Crest, Keern Region",
+        "rise_ms": 1794691723741,
+        "set_ms": 1794687259741,
+        "sort": "Guild hall"
+      },
+      {
+        "lat": -42.97,
+        "light": true,
+        "local_hours": 17.77,
+        "lon": -160.93,
+        "name": "Covalex Hub G7DD04",
+        "near": "Last County, Keern Region",
+        "rise_ms": 1794691550410,
+        "set_ms": 1794687086410,
+        "sort": "Guild hall"
+      },
+      {
+        "lat": 37.51,
+        "light": false,
+        "local_hours": 4.89,
+        "lon": 5.91,
+        "name": "Baltz's Main Site",
+        "near": "Rocky Hold, Eastern Expanse",
+        "rise_ms": 1794687412712,
+        "set_ms": 1794691876712,
+        "sort": "Guild hall"
+      },
+      {
+        "lat": 32.39,
+        "light": false,
+        "local_hours": 4.25,
+        "lon": -3.76,
+        "name": "Rayari Embleton Hub",
+        "near": "Last Junction, Eastern Expanse",
+        "rise_ms": 1794687652541,
+        "set_ms": 1794692116541,
+        "sort": "Guild hall"
+      },
+      {
+        "lat": 41.45,
+        "light": false,
+        "local_hours": 3.77,
+        "lon": -10.9,
+        "name": "Covalex Main Site J6IT41",
+        "near": "Winter Junction, Eastern Expanse",
+        "rise_ms": 1794687829613,
+        "set_ms": 1794692293613,
+        "sort": "Guild hall"
+      },
+      {
+        "lat": 47.44,
+        "light": false,
+        "local_hours": 21.73,
+        "lon": -101.55,
+        "name": "Martucci's Main Site",
+        "near": "Little Tract, Holcomb Territories",
+        "rise_ms": 1794690077695,
+        "set_ms": 1794694541695,
+        "sort": "Guild hall"
+      },
+      {
+        "lat": 53.95,
+        "light": false,
+        "local_hours": 21.09,
+        "lon": -111.04,
+        "name": "Nam's Hub",
+        "near": "Vera Vista, Holcomb Territories",
+        "rise_ms": 1794690313090,
+        "set_ms": 1794694777090,
+        "sort": "Guild hall"
+      },
+      {
+        "lat": -48.98,
+        "light": false,
+        "local_hours": 20.99,
+        "lon": -112.53,
+        "name": "Covalex Central N0UY29",
+        "near": "Amity Range, Northern Reach",
+        "rise_ms": 1794690350007,
+        "set_ms": 1794694814007,
+        "sort": "Guild hall"
+      },
+      {
+        "lat": -50.36,
+        "light": false,
+        "local_hours": 20.76,
+        "lon": -116.08,
+        "name": "Covalex Hub T4UC27",
+        "near": "Big Ridge, Northern Reach",
+        "rise_ms": 1794690438142,
+        "set_ms": 1794694902142,
+        "sort": "Guild hall"
+      },
+      {
+        "lat": -45.24,
+        "light": false,
+        "local_hours": 20.38,
+        "lon": -121.76,
+        "name": "Covalex Main Site I2EE57",
+        "near": "Golden Tract, Northern Reach",
+        "rise_ms": 1794690578905,
+        "set_ms": 1794695042905,
+        "sort": "Guild hall"
+      },
+      {
+        "lat": -1.48,
+        "light": false,
+        "local_hours": 20.2,
+        "lon": -124.45,
+        "name": "Burchard's Main Site",
+        "near": "Liar's Ford, Planters Claim",
+        "rise_ms": 1794690645658,
+        "set_ms": 1794695109658,
+        "sort": "Guild hall"
+      },
+      {
+        "lat": -8.34,
+        "light": false,
+        "local_hours": 19.72,
+        "lon": -131.6,
+        "name": "Spooner's Operations",
+        "near": "Blackburn Range, Planters Claim",
+        "rise_ms": 1794690822957,
+        "set_ms": 1794695286957,
+        "sort": "Guild hall"
+      },
+      {
+        "lat": -6.41,
+        "light": false,
+        "local_hours": 19.61,
+        "lon": -133.31,
+        "name": "Covalex Complex U3QN17",
+        "near": "Rising Park, Planters Claim",
+        "rise_ms": 1794690865359,
+        "set_ms": 1794695329359,
+        "sort": "Guild hall"
+      },
+      {
+        "lat": 1.43,
+        "light": false,
+        "local_hours": 19.54,
+        "lon": -134.36,
+        "name": "Dohm's Complex",
+        "near": "Crystal Rock, Planters Claim",
+        "rise_ms": 1794690891413,
+        "set_ms": 1794695355413,
+        "sort": "Guild hall"
+      },
+      {
+        "lat": -41.5,
+        "light": false,
+        "local_hours": 18.56,
+        "lon": -149.03,
+        "name": "Rayari Fakier Complex",
+        "near": "Vera Rest, Keern Region",
+        "rise_ms": 1794691255152,
+        "set_ms": 1794695719152,
+        "sort": "Guild hall"
+      },
+      {
+        "lat": -49.36,
+        "light": false,
+        "local_hours": 18.32,
+        "lon": -152.69,
+        "name": "Covalex Center W9IG05",
+        "near": "Prosperous Mission, Keern Region",
+        "rise_ms": 1794691346092,
+        "set_ms": 1794695810092,
+        "sort": "Guild hall"
+      }
+    ],
+    "total": 25,
+    "what": "guildhall"
+  },
+  "nav_read": {
+    "alt": 3491.5661180217285,
+    "at_ms": 1794687000000,
+    "body": "Nyx1",
+    "body_name": "Nyx I",
+    "day_ms": 8928000,
+    "here": false,
+    "loc": [
+      -692618.0,
+      -717855.0,
+      -109361.0
+    ],
+    "row": {
+      "lat": -6.26,
+      "light": false,
+      "local_hours": 19.56,
+      "lon": -133.97,
+      "name": "Planters Claim",
+      "near": "",
+      "rise_ms": 1794690881847,
+      "set_ms": 1794695345847,
+      "sort": ""
+    }
+  },
+  "nav_read_here": {
+    "alt": 1998.7225642419653,
+    "at_ms": 1794687000000,
+    "body": "Nyx1",
+    "body_name": "Nyx I",
+    "day_ms": 8928000,
+    "here": true,
+    "loc": [
+      -135326.11234513315,
+      -665114.5756959631,
+      737096.2518794299
+    ],
+    "row": {
+      "lat": 47.36,
+      "light": false,
+      "local_hours": 21.73,
+      "lon": -101.5,
+      "name": "You",
+      "near": "",
+      "rise_ms": 1794690076483,
+      "set_ms": 1794694540483,
+      "sort": ""
+    }
+  },
+  "nav_way": {
+    "bearing": 217.69338474722915,
+    "distance": 1061121.4621157118
+  },
   "obtain_status": {
     "files": [
       {
@@ -27897,6 +29251,7 @@
     "shops_ready": false,
     "uex_folder": "/home/pilot/.cache/starorg-codex/mcp/uex"
   },
+  "open_lab": null,
   "open_link": null,
   "open_link_event": "open-link",
   "open_pending_link": {
@@ -31488,6 +32843,101 @@
     },
     "packs": []
   },
+  "palette_search": {
+    "game_data": "ready",
+    "groups": [
+      {
+        "hits": [
+          {
+            "detail": "2 blueprints",
+            "name": "Synthetic Courier Run",
+            "target": {
+              "generator": "SYN_MockGenerator",
+              "record": "SYN_Courier_Long (+1 more)",
+              "title": "Synthetic Courier Run",
+              "to": "blueprint-mission"
+            }
+          },
+          {
+            "detail": "4 blueprints, Guild Synthetic Mercenary",
+            "name": "Eliminate the Sample Warlord",
+            "target": {
+              "generator": "SYN_MockGenerator",
+              "record": "SYN_Bounty_Easy (+1 more)",
+              "title": "Eliminate the Sample Warlord",
+              "to": "blueprint-mission"
+            }
+          },
+          {
+            "detail": "4 blueprints, Test CDS",
+            "name": "Recover the Cargo near [Location]",
+            "target": {
+              "generator": "SYN_MockGenerator",
+              "record": "SYN_Salvage",
+              "title": "Recover the Cargo near [Location]",
+              "to": "blueprint-mission"
+            }
+          }
+        ],
+        "kind": "mission",
+        "total": 3
+      },
+      {
+        "hits": [
+          {
+            "detail": "Laser cannon, S3, Sample Arms Co",
+            "name": "Synthetic Cannon S3",
+            "target": {
+              "key": "00000000-0000-4000-8000-0000000000bb",
+              "to": "blueprint"
+            }
+          },
+          {
+            "detail": "Cooler, S1, Synthetic Aerospace",
+            "name": "Synthetic Cooler S1",
+            "target": {
+              "key": "00000000-0000-4000-8000-0000000000b0",
+              "to": "blueprint"
+            }
+          },
+          {
+            "detail": "Cooler, S2, Synthetic Aerospace",
+            "name": "Synthetic Cooler S2",
+            "target": {
+              "key": "00000000-0000-4000-8000-0000000000b1",
+              "to": "blueprint"
+            }
+          },
+          {
+            "detail": "Cooler, S3, Mock Dynamics",
+            "name": "Synthetic Cooler S3",
+            "target": {
+              "key": "00000000-0000-4000-8000-0000000000b2",
+              "to": "blueprint"
+            }
+          },
+          {
+            "detail": "Rifle, S3, Sample Arms Co",
+            "name": "Synthetic Rifle Mk1",
+            "target": {
+              "key": "00000000-0000-4000-8000-0000000000c0",
+              "to": "blueprint"
+            }
+          }
+        ],
+        "kind": "blueprint",
+        "total": 39
+      }
+    ],
+    "loot": "missing",
+    "shops": "missing"
+  },
+  "palette_search_not_set_up": {
+    "game_data": "not-set-up",
+    "groups": [],
+    "loot": "missing",
+    "shops": "missing"
+  },
   "patch_detail": {
     "examples": [
       {
@@ -31699,6 +33149,7 @@
         "name": "Live telemetry",
         "note": "The telemetry line is removed from USER.cfg.",
         "optional": [],
+        "options": [],
         "requires": [],
         "session_only": false,
         "setup": "telemetry",
@@ -31766,6 +33217,7 @@
         "name": "Telemetry bridge",
         "note": null,
         "optional": [],
+        "options": [],
         "requires": [
           {
             "id": "tools.starorg.telemetry",
@@ -31825,6 +33277,7 @@
         "name": "Local MCP server",
         "note": null,
         "optional": [],
+        "options": [],
         "requires": [],
         "session_only": true,
         "setup": "mcp-server",
@@ -31849,6 +33302,7 @@
         "name": "Telemetry relay",
         "note": null,
         "optional": [],
+        "options": [],
         "requires": [
           {
             "id": "tools.starorg.telemetry",
@@ -31878,6 +33332,70 @@
         "name": "Joystick slots",
         "note": null,
         "optional": [],
+        "options": [],
+        "requires": [],
+        "session_only": false,
+        "setup": null,
+        "state": {
+          "state": "off"
+        },
+        "tier": "Built-in",
+        "used_by": [],
+        "version": "1.0.0"
+      },
+      {
+        "activity": null,
+        "description": "Shows where it is day or night, how long the light lasts, and the places of Nyx I and other bodies.",
+        "enabled": false,
+        "experimental": true,
+        "grants": [],
+        "held_by": [],
+        "id": "tools.starorg.nav",
+        "kinds": [
+          "sink"
+        ],
+        "name": "Navigation",
+        "note": null,
+        "optional": [],
+        "options": [],
+        "requires": [],
+        "session_only": false,
+        "setup": null,
+        "state": {
+          "state": "off"
+        },
+        "tier": "Built-in",
+        "used_by": [],
+        "version": "1.0.0"
+      },
+      {
+        "activity": null,
+        "description": "Adds Explorer, Datasets, Diff and Files to the sidebar, and shows developer settings. Read only.",
+        "enabled": false,
+        "experimental": true,
+        "grants": [],
+        "held_by": [],
+        "id": "tools.starorg.devtools",
+        "kinds": [
+          "server"
+        ],
+        "name": "Developer tools",
+        "note": null,
+        "optional": [],
+        "options": [
+          {
+            "help": "Export model… in the Explorer and Export .glb in the model view: GLB, STL and 3MF files through StarBreaker's exporter. A Full export can use up to about 11 GB of memory.",
+            "key": "model_exports",
+            "label": "Model exports",
+            "on": false
+          },
+          {
+            "help": "Export sounds… in the Explorer's Sounds and audio trigger panels: .ogg, .wav and .opus files, optionally with the .wem.",
+            "key": "sound_exports",
+            "label": "Sound exports",
+            "on": false
+          }
+        ],
         "requires": [],
         "session_only": false,
         "setup": null,
@@ -31921,6 +33439,7 @@
         "name": "Example overlay",
         "note": null,
         "optional": [],
+        "options": [],
         "requires": [],
         "session_only": false,
         "setup": null,
@@ -31946,6 +33465,7 @@
         "name": "Example lights",
         "note": null,
         "optional": [],
+        "options": [],
         "requires": [],
         "session_only": false,
         "setup": null,
@@ -31974,6 +33494,7 @@
         "name": "Example clock",
         "note": null,
         "optional": [],
+        "options": [],
         "requires": [],
         "session_only": false,
         "setup": null,
@@ -32003,6 +33524,20 @@
         "name": "Example panel",
         "note": null,
         "optional": [],
+        "options": [
+          {
+            "help": null,
+            "key": "compact",
+            "label": "Compact",
+            "on": false
+          },
+          {
+            "help": "Ticks every second instead of every minute.",
+            "key": "seconds",
+            "label": "Show seconds",
+            "on": true
+          }
+        ],
         "requires": [
           {
             "id": "com.example.clock",
@@ -32118,6 +33653,7 @@
           "name": "Live telemetry",
           "note": "The telemetry line is removed from USER.cfg.",
           "optional": [],
+          "options": [],
           "requires": [],
           "session_only": false,
           "setup": "telemetry",
@@ -32185,6 +33721,7 @@
           "name": "Telemetry bridge",
           "note": null,
           "optional": [],
+          "options": [],
           "requires": [
             {
               "id": "tools.starorg.telemetry",
@@ -32244,6 +33781,7 @@
           "name": "Local MCP server",
           "note": null,
           "optional": [],
+          "options": [],
           "requires": [],
           "session_only": true,
           "setup": "mcp-server",
@@ -32268,6 +33806,7 @@
           "name": "Telemetry relay",
           "note": null,
           "optional": [],
+          "options": [],
           "requires": [
             {
               "id": "tools.starorg.telemetry",
@@ -32297,6 +33836,70 @@
           "name": "Joystick slots",
           "note": null,
           "optional": [],
+          "options": [],
+          "requires": [],
+          "session_only": false,
+          "setup": null,
+          "state": {
+            "state": "off"
+          },
+          "tier": "Built-in",
+          "used_by": [],
+          "version": "1.0.0"
+        },
+        {
+          "activity": null,
+          "description": "Shows where it is day or night, how long the light lasts, and the places of Nyx I and other bodies.",
+          "enabled": false,
+          "experimental": true,
+          "grants": [],
+          "held_by": [],
+          "id": "tools.starorg.nav",
+          "kinds": [
+            "sink"
+          ],
+          "name": "Navigation",
+          "note": null,
+          "optional": [],
+          "options": [],
+          "requires": [],
+          "session_only": false,
+          "setup": null,
+          "state": {
+            "state": "off"
+          },
+          "tier": "Built-in",
+          "used_by": [],
+          "version": "1.0.0"
+        },
+        {
+          "activity": null,
+          "description": "Adds Explorer, Datasets, Diff and Files to the sidebar, and shows developer settings. Read only.",
+          "enabled": false,
+          "experimental": true,
+          "grants": [],
+          "held_by": [],
+          "id": "tools.starorg.devtools",
+          "kinds": [
+            "server"
+          ],
+          "name": "Developer tools",
+          "note": null,
+          "optional": [],
+          "options": [
+            {
+              "help": "Export model… in the Explorer and Export .glb in the model view: GLB, STL and 3MF files through StarBreaker's exporter. A Full export can use up to about 11 GB of memory.",
+              "key": "model_exports",
+              "label": "Model exports",
+              "on": false
+            },
+            {
+              "help": "Export sounds… in the Explorer's Sounds and audio trigger panels: .ogg, .wav and .opus files, optionally with the .wem.",
+              "key": "sound_exports",
+              "label": "Sound exports",
+              "on": false
+            }
+          ],
           "requires": [],
           "session_only": false,
           "setup": null,
@@ -32340,6 +33943,7 @@
           "name": "Example overlay",
           "note": null,
           "optional": [],
+          "options": [],
           "requires": [],
           "session_only": false,
           "setup": null,
@@ -32365,6 +33969,7 @@
           "name": "Example lights",
           "note": null,
           "optional": [],
+          "options": [],
           "requires": [],
           "session_only": false,
           "setup": null,
@@ -32393,6 +33998,7 @@
           "name": "Example clock",
           "note": null,
           "optional": [],
+          "options": [],
           "requires": [],
           "session_only": false,
           "setup": null,
@@ -32422,6 +34028,20 @@
           "name": "Example panel",
           "note": null,
           "optional": [],
+          "options": [
+            {
+              "help": null,
+              "key": "compact",
+              "label": "Compact",
+              "on": false
+            },
+            {
+              "help": "Ticks every second instead of every minute.",
+              "key": "seconds",
+              "label": "Show seconds",
+              "on": true
+            }
+          ],
           "requires": [
             {
               "id": "com.example.clock",
@@ -32542,6 +34162,7 @@
           "name": "Live telemetry",
           "note": "The telemetry line is removed from USER.cfg.",
           "optional": [],
+          "options": [],
           "requires": [],
           "session_only": false,
           "setup": "telemetry",
@@ -32609,6 +34230,7 @@
           "name": "Telemetry bridge",
           "note": null,
           "optional": [],
+          "options": [],
           "requires": [
             {
               "id": "tools.starorg.telemetry",
@@ -32649,6 +34271,7 @@
           "name": "Local MCP server",
           "note": null,
           "optional": [],
+          "options": [],
           "requires": [],
           "session_only": true,
           "setup": "mcp-server",
@@ -32673,6 +34296,7 @@
           "name": "Telemetry relay",
           "note": null,
           "optional": [],
+          "options": [],
           "requires": [
             {
               "id": "tools.starorg.telemetry",
@@ -32702,6 +34326,70 @@
           "name": "Joystick slots",
           "note": null,
           "optional": [],
+          "options": [],
+          "requires": [],
+          "session_only": false,
+          "setup": null,
+          "state": {
+            "state": "off"
+          },
+          "tier": "Built-in",
+          "used_by": [],
+          "version": "1.0.0"
+        },
+        {
+          "activity": null,
+          "description": "Shows where it is day or night, how long the light lasts, and the places of Nyx I and other bodies.",
+          "enabled": false,
+          "experimental": true,
+          "grants": [],
+          "held_by": [],
+          "id": "tools.starorg.nav",
+          "kinds": [
+            "sink"
+          ],
+          "name": "Navigation",
+          "note": null,
+          "optional": [],
+          "options": [],
+          "requires": [],
+          "session_only": false,
+          "setup": null,
+          "state": {
+            "state": "off"
+          },
+          "tier": "Built-in",
+          "used_by": [],
+          "version": "1.0.0"
+        },
+        {
+          "activity": null,
+          "description": "Adds Explorer, Datasets, Diff and Files to the sidebar, and shows developer settings. Read only.",
+          "enabled": false,
+          "experimental": true,
+          "grants": [],
+          "held_by": [],
+          "id": "tools.starorg.devtools",
+          "kinds": [
+            "server"
+          ],
+          "name": "Developer tools",
+          "note": null,
+          "optional": [],
+          "options": [
+            {
+              "help": "Export model… in the Explorer and Export .glb in the model view: GLB, STL and 3MF files through StarBreaker's exporter. A Full export can use up to about 11 GB of memory.",
+              "key": "model_exports",
+              "label": "Model exports",
+              "on": false
+            },
+            {
+              "help": "Export sounds… in the Explorer's Sounds and audio trigger panels: .ogg, .wav and .opus files, optionally with the .wem.",
+              "key": "sound_exports",
+              "label": "Sound exports",
+              "on": false
+            }
+          ],
           "requires": [],
           "session_only": false,
           "setup": null,
@@ -32745,6 +34433,7 @@
           "name": "Example overlay",
           "note": null,
           "optional": [],
+          "options": [],
           "requires": [],
           "session_only": false,
           "setup": null,
@@ -32770,6 +34459,7 @@
           "name": "Example lights",
           "note": null,
           "optional": [],
+          "options": [],
           "requires": [],
           "session_only": false,
           "setup": null,
@@ -32798,6 +34488,7 @@
           "name": "Example clock",
           "note": null,
           "optional": [],
+          "options": [],
           "requires": [],
           "session_only": false,
           "setup": null,
@@ -32827,6 +34518,20 @@
           "name": "Example panel",
           "note": null,
           "optional": [],
+          "options": [
+            {
+              "help": null,
+              "key": "compact",
+              "label": "Compact",
+              "on": false
+            },
+            {
+              "help": "Ticks every second instead of every minute.",
+              "key": "seconds",
+              "label": "Show seconds",
+              "on": true
+            }
+          ],
           "requires": [
             {
               "id": "com.example.clock",
@@ -32952,6 +34657,7 @@
           "name": "Live telemetry",
           "note": "The telemetry line is removed from USER.cfg.",
           "optional": [],
+          "options": [],
           "requires": [],
           "session_only": false,
           "setup": "telemetry",
@@ -33019,6 +34725,7 @@
           "name": "Telemetry bridge",
           "note": null,
           "optional": [],
+          "options": [],
           "requires": [
             {
               "id": "tools.starorg.telemetry",
@@ -33059,6 +34766,7 @@
           "name": "Local MCP server",
           "note": null,
           "optional": [],
+          "options": [],
           "requires": [],
           "session_only": true,
           "setup": "mcp-server",
@@ -33083,6 +34791,7 @@
           "name": "Telemetry relay",
           "note": null,
           "optional": [],
+          "options": [],
           "requires": [
             {
               "id": "tools.starorg.telemetry",
@@ -33112,6 +34821,70 @@
           "name": "Joystick slots",
           "note": null,
           "optional": [],
+          "options": [],
+          "requires": [],
+          "session_only": false,
+          "setup": null,
+          "state": {
+            "state": "off"
+          },
+          "tier": "Built-in",
+          "used_by": [],
+          "version": "1.0.0"
+        },
+        {
+          "activity": null,
+          "description": "Shows where it is day or night, how long the light lasts, and the places of Nyx I and other bodies.",
+          "enabled": false,
+          "experimental": true,
+          "grants": [],
+          "held_by": [],
+          "id": "tools.starorg.nav",
+          "kinds": [
+            "sink"
+          ],
+          "name": "Navigation",
+          "note": null,
+          "optional": [],
+          "options": [],
+          "requires": [],
+          "session_only": false,
+          "setup": null,
+          "state": {
+            "state": "off"
+          },
+          "tier": "Built-in",
+          "used_by": [],
+          "version": "1.0.0"
+        },
+        {
+          "activity": null,
+          "description": "Adds Explorer, Datasets, Diff and Files to the sidebar, and shows developer settings. Read only.",
+          "enabled": false,
+          "experimental": true,
+          "grants": [],
+          "held_by": [],
+          "id": "tools.starorg.devtools",
+          "kinds": [
+            "server"
+          ],
+          "name": "Developer tools",
+          "note": null,
+          "optional": [],
+          "options": [
+            {
+              "help": "Export model… in the Explorer and Export .glb in the model view: GLB, STL and 3MF files through StarBreaker's exporter. A Full export can use up to about 11 GB of memory.",
+              "key": "model_exports",
+              "label": "Model exports",
+              "on": false
+            },
+            {
+              "help": "Export sounds… in the Explorer's Sounds and audio trigger panels: .ogg, .wav and .opus files, optionally with the .wem.",
+              "key": "sound_exports",
+              "label": "Sound exports",
+              "on": false
+            }
+          ],
           "requires": [],
           "session_only": false,
           "setup": null,
@@ -33155,6 +34928,7 @@
           "name": "Example overlay",
           "note": null,
           "optional": [],
+          "options": [],
           "requires": [],
           "session_only": false,
           "setup": null,
@@ -33180,6 +34954,7 @@
           "name": "Example lights",
           "note": null,
           "optional": [],
+          "options": [],
           "requires": [],
           "session_only": false,
           "setup": null,
@@ -33208,6 +34983,7 @@
           "name": "Example clock",
           "note": null,
           "optional": [],
+          "options": [],
           "requires": [],
           "session_only": false,
           "setup": null,
@@ -33237,6 +35013,20 @@
           "name": "Example panel",
           "note": null,
           "optional": [],
+          "options": [
+            {
+              "help": null,
+              "key": "compact",
+              "label": "Compact",
+              "on": false
+            },
+            {
+              "help": "Ticks every second instead of every minute.",
+              "key": "seconds",
+              "label": "Show seconds",
+              "on": true
+            }
+          ],
           "requires": [
             {
               "id": "com.example.clock",
@@ -33357,6 +35147,7 @@
           "name": "Live telemetry",
           "note": "The telemetry line is removed from USER.cfg.",
           "optional": [],
+          "options": [],
           "requires": [],
           "session_only": false,
           "setup": "telemetry",
@@ -33424,6 +35215,7 @@
           "name": "Telemetry bridge",
           "note": null,
           "optional": [],
+          "options": [],
           "requires": [
             {
               "id": "tools.starorg.telemetry",
@@ -33464,6 +35256,7 @@
           "name": "Local MCP server",
           "note": null,
           "optional": [],
+          "options": [],
           "requires": [],
           "session_only": true,
           "setup": "mcp-server",
@@ -33488,6 +35281,7 @@
           "name": "Telemetry relay",
           "note": null,
           "optional": [],
+          "options": [],
           "requires": [
             {
               "id": "tools.starorg.telemetry",
@@ -33517,6 +35311,70 @@
           "name": "Joystick slots",
           "note": null,
           "optional": [],
+          "options": [],
+          "requires": [],
+          "session_only": false,
+          "setup": null,
+          "state": {
+            "state": "off"
+          },
+          "tier": "Built-in",
+          "used_by": [],
+          "version": "1.0.0"
+        },
+        {
+          "activity": null,
+          "description": "Shows where it is day or night, how long the light lasts, and the places of Nyx I and other bodies.",
+          "enabled": false,
+          "experimental": true,
+          "grants": [],
+          "held_by": [],
+          "id": "tools.starorg.nav",
+          "kinds": [
+            "sink"
+          ],
+          "name": "Navigation",
+          "note": null,
+          "optional": [],
+          "options": [],
+          "requires": [],
+          "session_only": false,
+          "setup": null,
+          "state": {
+            "state": "off"
+          },
+          "tier": "Built-in",
+          "used_by": [],
+          "version": "1.0.0"
+        },
+        {
+          "activity": null,
+          "description": "Adds Explorer, Datasets, Diff and Files to the sidebar, and shows developer settings. Read only.",
+          "enabled": false,
+          "experimental": true,
+          "grants": [],
+          "held_by": [],
+          "id": "tools.starorg.devtools",
+          "kinds": [
+            "server"
+          ],
+          "name": "Developer tools",
+          "note": null,
+          "optional": [],
+          "options": [
+            {
+              "help": "Export model… in the Explorer and Export .glb in the model view: GLB, STL and 3MF files through StarBreaker's exporter. A Full export can use up to about 11 GB of memory.",
+              "key": "model_exports",
+              "label": "Model exports",
+              "on": false
+            },
+            {
+              "help": "Export sounds… in the Explorer's Sounds and audio trigger panels: .ogg, .wav and .opus files, optionally with the .wem.",
+              "key": "sound_exports",
+              "label": "Sound exports",
+              "on": false
+            }
+          ],
           "requires": [],
           "session_only": false,
           "setup": null,
@@ -33560,6 +35418,7 @@
           "name": "Example overlay",
           "note": null,
           "optional": [],
+          "options": [],
           "requires": [],
           "session_only": false,
           "setup": null,
@@ -33585,6 +35444,7 @@
           "name": "Example lights",
           "note": null,
           "optional": [],
+          "options": [],
           "requires": [],
           "session_only": false,
           "setup": null,
@@ -33613,6 +35473,7 @@
           "name": "Example clock",
           "note": null,
           "optional": [],
+          "options": [],
           "requires": [],
           "session_only": false,
           "setup": null,
@@ -33642,6 +35503,20 @@
           "name": "Example panel",
           "note": null,
           "optional": [],
+          "options": [
+            {
+              "help": null,
+              "key": "compact",
+              "label": "Compact",
+              "on": false
+            },
+            {
+              "help": "Ticks every second instead of every minute.",
+              "key": "seconds",
+              "label": "Show seconds",
+              "on": true
+            }
+          ],
           "requires": [
             {
               "id": "com.example.clock",
@@ -33663,6 +35538,509 @@
     "outcome": "refused",
     "pauses": [],
     "setup": null
+  },
+  "plugin_set_option": {
+    "api": "1",
+    "error": null,
+    "plugins": [
+      {
+        "activity": null,
+        "description": "Reads live data from the game on this PC and fills the app's signals.",
+        "enabled": true,
+        "experimental": true,
+        "grants": [
+          {
+            "capability": "publish",
+            "in_use": false,
+            "origin": "implicit",
+            "scope": "control.*"
+          },
+          {
+            "capability": "publish",
+            "in_use": false,
+            "origin": "implicit",
+            "scope": "ship.*"
+          },
+          {
+            "capability": "publish",
+            "in_use": false,
+            "origin": "implicit",
+            "scope": "alert.*"
+          },
+          {
+            "capability": "publish",
+            "in_use": false,
+            "origin": "implicit",
+            "scope": "mission.*"
+          },
+          {
+            "capability": "publish",
+            "in_use": false,
+            "origin": "implicit",
+            "scope": "game.*"
+          },
+          {
+            "capability": "publish",
+            "in_use": false,
+            "origin": "implicit",
+            "scope": "identity.*"
+          },
+          {
+            "capability": "trusted",
+            "in_use": false,
+            "origin": "implicit",
+            "scope": "install"
+          },
+          {
+            "capability": "trusted",
+            "in_use": false,
+            "origin": "implicit",
+            "scope": "user-cfg"
+          },
+          {
+            "capability": "trusted",
+            "in_use": false,
+            "origin": "implicit",
+            "scope": "game-log"
+          },
+          {
+            "capability": "trusted",
+            "in_use": false,
+            "origin": "implicit",
+            "scope": "game-exe"
+          },
+          {
+            "capability": "trusted",
+            "in_use": false,
+            "origin": "implicit",
+            "scope": "game-port"
+          },
+          {
+            "capability": "trusted",
+            "in_use": false,
+            "origin": "implicit",
+            "scope": "app-data"
+          },
+          {
+            "capability": "trusted",
+            "in_use": false,
+            "origin": "implicit",
+            "scope": "game-data"
+          }
+        ],
+        "held_by": [],
+        "id": "tools.starorg.telemetry",
+        "kinds": [
+          "provider"
+        ],
+        "name": "Live telemetry",
+        "note": "The telemetry line is removed from USER.cfg.",
+        "optional": [],
+        "options": [],
+        "requires": [],
+        "session_only": false,
+        "setup": "telemetry",
+        "state": {
+          "cause": {
+            "kind": "own",
+            "reason": {
+              "code": "pick_channel",
+              "fix": "telemetry",
+              "text": "pick a channel"
+            }
+          },
+          "state": "waiting"
+        },
+        "tier": "Built-in",
+        "used_by": [
+          {
+            "id": "tools.starorg.bridge",
+            "name": "Telemetry bridge"
+          },
+          {
+            "id": "tools.starorg.relay",
+            "name": "Telemetry relay"
+          }
+        ],
+        "version": "2.0.0"
+      },
+      {
+        "activity": null,
+        "description": "Serves Live telemetry to programs on this PC over a local port.",
+        "enabled": true,
+        "experimental": true,
+        "grants": [
+          {
+            "capability": "frames",
+            "in_use": false,
+            "origin": "implicit",
+            "scope": "bridge-v1"
+          },
+          {
+            "capability": "trusted",
+            "in_use": false,
+            "origin": "implicit",
+            "scope": "listen-loopback"
+          },
+          {
+            "capability": "trusted",
+            "in_use": false,
+            "origin": "implicit",
+            "scope": "press"
+          },
+          {
+            "capability": "trusted",
+            "in_use": false,
+            "origin": "implicit",
+            "scope": "services"
+          }
+        ],
+        "held_by": [],
+        "id": "tools.starorg.bridge",
+        "kinds": [
+          "sink",
+          "server"
+        ],
+        "name": "Telemetry bridge",
+        "note": null,
+        "optional": [],
+        "options": [],
+        "requires": [
+          {
+            "id": "tools.starorg.telemetry",
+            "name": "Live telemetry"
+          }
+        ],
+        "session_only": false,
+        "setup": "telemetry-bridge",
+        "state": {
+          "cause": {
+            "id": "tools.starorg.telemetry",
+            "kind": "provider",
+            "name": "Live telemetry",
+            "reason": {
+              "code": "pick_channel",
+              "fix": "telemetry",
+              "text": "pick a channel"
+            },
+            "state": "waiting"
+          },
+          "state": "waiting"
+        },
+        "tier": "Built-in",
+        "used_by": [],
+        "version": "1.0.0"
+      },
+      {
+        "activity": null,
+        "description": "Lets an AI assistant on this PC ask read-only questions about your game data.",
+        "enabled": true,
+        "experimental": true,
+        "grants": [
+          {
+            "capability": "trusted",
+            "in_use": true,
+            "origin": "implicit",
+            "scope": "listen-loopback"
+          },
+          {
+            "capability": "trusted",
+            "in_use": true,
+            "origin": "implicit",
+            "scope": "game-data"
+          },
+          {
+            "capability": "trusted",
+            "in_use": true,
+            "origin": "implicit",
+            "scope": "app-data"
+          }
+        ],
+        "held_by": [],
+        "id": "tools.starorg.mcp",
+        "kinds": [
+          "server"
+        ],
+        "name": "Local MCP server",
+        "note": null,
+        "optional": [],
+        "options": [],
+        "requires": [],
+        "session_only": true,
+        "setup": "mcp-server",
+        "state": {
+          "state": "running"
+        },
+        "tier": "Built-in",
+        "used_by": [],
+        "version": "1.0.0"
+      },
+      {
+        "activity": null,
+        "description": "Sends the live data you choose off this PC, to the relay address you enter. Nothing is sent until you start it.",
+        "enabled": false,
+        "experimental": true,
+        "grants": [],
+        "held_by": [],
+        "id": "tools.starorg.relay",
+        "kinds": [
+          "sink"
+        ],
+        "name": "Telemetry relay",
+        "note": null,
+        "optional": [],
+        "options": [],
+        "requires": [
+          {
+            "id": "tools.starorg.telemetry",
+            "name": "Live telemetry"
+          }
+        ],
+        "session_only": false,
+        "setup": "tele-relay",
+        "state": {
+          "state": "off"
+        },
+        "tier": "Built-in",
+        "used_by": [],
+        "version": "1.0.0"
+      },
+      {
+        "activity": null,
+        "description": "Checks whether your sticks are in the slots you saved, so your binds are on the right stick.",
+        "enabled": false,
+        "experimental": true,
+        "grants": [],
+        "held_by": [],
+        "id": "tools.starorg.joysticks",
+        "kinds": [
+          "sink"
+        ],
+        "name": "Joystick slots",
+        "note": null,
+        "optional": [],
+        "options": [],
+        "requires": [],
+        "session_only": false,
+        "setup": null,
+        "state": {
+          "state": "off"
+        },
+        "tier": "Built-in",
+        "used_by": [],
+        "version": "1.0.0"
+      },
+      {
+        "activity": null,
+        "description": "Shows where it is day or night, how long the light lasts, and the places of Nyx I and other bodies.",
+        "enabled": false,
+        "experimental": true,
+        "grants": [],
+        "held_by": [],
+        "id": "tools.starorg.nav",
+        "kinds": [
+          "sink"
+        ],
+        "name": "Navigation",
+        "note": null,
+        "optional": [],
+        "options": [],
+        "requires": [],
+        "session_only": false,
+        "setup": null,
+        "state": {
+          "state": "off"
+        },
+        "tier": "Built-in",
+        "used_by": [],
+        "version": "1.0.0"
+      },
+      {
+        "activity": null,
+        "description": "Adds Explorer, Datasets, Diff and Files to the sidebar, and shows developer settings. Read only.",
+        "enabled": false,
+        "experimental": true,
+        "grants": [],
+        "held_by": [],
+        "id": "tools.starorg.devtools",
+        "kinds": [
+          "server"
+        ],
+        "name": "Developer tools",
+        "note": null,
+        "optional": [],
+        "options": [
+          {
+            "help": "Export model… in the Explorer and Export .glb in the model view: GLB, STL and 3MF files through StarBreaker's exporter. A Full export can use up to about 11 GB of memory.",
+            "key": "model_exports",
+            "label": "Model exports",
+            "on": false
+          },
+          {
+            "help": "Export sounds… in the Explorer's Sounds and audio trigger panels: .ogg, .wav and .opus files, optionally with the .wem.",
+            "key": "sound_exports",
+            "label": "Sound exports",
+            "on": false
+          }
+        ],
+        "requires": [],
+        "session_only": false,
+        "setup": null,
+        "state": {
+          "state": "off"
+        },
+        "tier": "Built-in",
+        "used_by": [],
+        "version": "1.0.0"
+      },
+      {
+        "activity": null,
+        "description": "Shows a synthetic panel in a page of its own.",
+        "enabled": true,
+        "experimental": true,
+        "grants": [
+          {
+            "capability": "signals",
+            "in_use": false,
+            "origin": "implicit",
+            "scope": "control.*"
+          },
+          {
+            "capability": "signals",
+            "in_use": false,
+            "origin": "implicit",
+            "scope": "alert.*"
+          },
+          {
+            "capability": "signal_sources",
+            "in_use": false,
+            "origin": "implicit",
+            "scope": "game"
+          }
+        ],
+        "held_by": [],
+        "id": "com.example.overlay",
+        "kinds": [
+          "sink"
+        ],
+        "name": "Example overlay",
+        "note": null,
+        "optional": [],
+        "options": [],
+        "requires": [],
+        "session_only": false,
+        "setup": null,
+        "state": {
+          "state": "failed",
+          "text": "the example page could not open its window"
+        },
+        "tier": "Built-in",
+        "used_by": [],
+        "version": "0.3.0"
+      },
+      {
+        "activity": null,
+        "description": "Lights the keys of a synthetic panel.",
+        "enabled": false,
+        "experimental": false,
+        "grants": [],
+        "held_by": [],
+        "id": "com.example.lights",
+        "kinds": [
+          "device"
+        ],
+        "name": "Example lights",
+        "note": null,
+        "optional": [],
+        "options": [],
+        "requires": [],
+        "session_only": false,
+        "setup": null,
+        "state": {
+          "provider": null,
+          "state": "unavailable",
+          "why": "not_in_this_build"
+        },
+        "tier": "Built-in",
+        "used_by": [],
+        "version": "0.1.0"
+      },
+      {
+        "activity": "Ticking",
+        "description": "Ticks once a second for the example panel.",
+        "enabled": true,
+        "experimental": false,
+        "grants": [],
+        "held_by": [
+          "com.example.panel"
+        ],
+        "id": "com.example.clock",
+        "kinds": [
+          "provider"
+        ],
+        "name": "Example clock",
+        "note": null,
+        "optional": [],
+        "options": [],
+        "requires": [],
+        "session_only": false,
+        "setup": null,
+        "state": {
+          "state": "running"
+        },
+        "tier": "Built-in",
+        "used_by": [
+          {
+            "id": "com.example.panel",
+            "name": "Example panel"
+          }
+        ],
+        "version": "1.0.0"
+      },
+      {
+        "activity": "Showing 2 ticks",
+        "description": "Shows the example clock's ticks.",
+        "enabled": true,
+        "experimental": false,
+        "grants": [],
+        "held_by": [],
+        "id": "com.example.panel",
+        "kinds": [
+          "sink"
+        ],
+        "name": "Example panel",
+        "note": null,
+        "optional": [],
+        "options": [
+          {
+            "help": null,
+            "key": "compact",
+            "label": "Compact",
+            "on": true
+          },
+          {
+            "help": "Ticks every second instead of every minute.",
+            "key": "seconds",
+            "label": "Show seconds",
+            "on": true
+          }
+        ],
+        "requires": [
+          {
+            "id": "com.example.clock",
+            "name": "Example clock"
+          }
+        ],
+        "session_only": false,
+        "setup": null,
+        "state": {
+          "state": "running"
+        },
+        "tier": "Built-in",
+        "used_by": [],
+        "version": "1.0.0"
+      }
+    ]
   },
   "plugins_audit": {
     "entries": [
@@ -33961,6 +36339,7 @@
         "name": "Live telemetry",
         "note": "The telemetry line is removed from USER.cfg.",
         "optional": [],
+        "options": [],
         "requires": [],
         "session_only": false,
         "setup": "telemetry",
@@ -34028,6 +36407,7 @@
         "name": "Telemetry bridge",
         "note": null,
         "optional": [],
+        "options": [],
         "requires": [
           {
             "id": "tools.starorg.telemetry",
@@ -34068,6 +36448,7 @@
         "name": "Local MCP server",
         "note": null,
         "optional": [],
+        "options": [],
         "requires": [],
         "session_only": true,
         "setup": "mcp-server",
@@ -34092,6 +36473,7 @@
         "name": "Telemetry relay",
         "note": null,
         "optional": [],
+        "options": [],
         "requires": [
           {
             "id": "tools.starorg.telemetry",
@@ -34121,6 +36503,70 @@
         "name": "Joystick slots",
         "note": null,
         "optional": [],
+        "options": [],
+        "requires": [],
+        "session_only": false,
+        "setup": null,
+        "state": {
+          "state": "off"
+        },
+        "tier": "Built-in",
+        "used_by": [],
+        "version": "1.0.0"
+      },
+      {
+        "activity": null,
+        "description": "Shows where it is day or night, how long the light lasts, and the places of Nyx I and other bodies.",
+        "enabled": false,
+        "experimental": true,
+        "grants": [],
+        "held_by": [],
+        "id": "tools.starorg.nav",
+        "kinds": [
+          "sink"
+        ],
+        "name": "Navigation",
+        "note": null,
+        "optional": [],
+        "options": [],
+        "requires": [],
+        "session_only": false,
+        "setup": null,
+        "state": {
+          "state": "off"
+        },
+        "tier": "Built-in",
+        "used_by": [],
+        "version": "1.0.0"
+      },
+      {
+        "activity": null,
+        "description": "Adds Explorer, Datasets, Diff and Files to the sidebar, and shows developer settings. Read only.",
+        "enabled": false,
+        "experimental": true,
+        "grants": [],
+        "held_by": [],
+        "id": "tools.starorg.devtools",
+        "kinds": [
+          "server"
+        ],
+        "name": "Developer tools",
+        "note": null,
+        "optional": [],
+        "options": [
+          {
+            "help": "Export model… in the Explorer and Export .glb in the model view: GLB, STL and 3MF files through StarBreaker's exporter. A Full export can use up to about 11 GB of memory.",
+            "key": "model_exports",
+            "label": "Model exports",
+            "on": false
+          },
+          {
+            "help": "Export sounds… in the Explorer's Sounds and audio trigger panels: .ogg, .wav and .opus files, optionally with the .wem.",
+            "key": "sound_exports",
+            "label": "Sound exports",
+            "on": false
+          }
+        ],
         "requires": [],
         "session_only": false,
         "setup": null,
@@ -34164,6 +36610,7 @@
         "name": "Example overlay",
         "note": null,
         "optional": [],
+        "options": [],
         "requires": [],
         "session_only": false,
         "setup": null,
@@ -34189,6 +36636,7 @@
         "name": "Example lights",
         "note": null,
         "optional": [],
+        "options": [],
         "requires": [],
         "session_only": false,
         "setup": null,
@@ -34217,6 +36665,7 @@
         "name": "Example clock",
         "note": null,
         "optional": [],
+        "options": [],
         "requires": [],
         "session_only": false,
         "setup": null,
@@ -34246,6 +36695,20 @@
         "name": "Example panel",
         "note": null,
         "optional": [],
+        "options": [
+          {
+            "help": null,
+            "key": "compact",
+            "label": "Compact",
+            "on": false
+          },
+          {
+            "help": "Ticks every second instead of every minute.",
+            "key": "seconds",
+            "label": "Show seconds",
+            "on": true
+          }
+        ],
         "requires": [
           {
             "id": "com.example.clock",
@@ -34360,6 +36823,7 @@
         "name": "Live telemetry",
         "note": "The telemetry line is removed from USER.cfg.",
         "optional": [],
+        "options": [],
         "requires": [],
         "session_only": false,
         "setup": "telemetry",
@@ -34427,6 +36891,7 @@
         "name": "Telemetry bridge",
         "note": null,
         "optional": [],
+        "options": [],
         "requires": [
           {
             "id": "tools.starorg.telemetry",
@@ -34467,6 +36932,7 @@
         "name": "Local MCP server",
         "note": null,
         "optional": [],
+        "options": [],
         "requires": [],
         "session_only": true,
         "setup": "mcp-server",
@@ -34491,6 +36957,7 @@
         "name": "Telemetry relay",
         "note": null,
         "optional": [],
+        "options": [],
         "requires": [
           {
             "id": "tools.starorg.telemetry",
@@ -34520,6 +36987,70 @@
         "name": "Joystick slots",
         "note": null,
         "optional": [],
+        "options": [],
+        "requires": [],
+        "session_only": false,
+        "setup": null,
+        "state": {
+          "state": "off"
+        },
+        "tier": "Built-in",
+        "used_by": [],
+        "version": "1.0.0"
+      },
+      {
+        "activity": null,
+        "description": "Shows where it is day or night, how long the light lasts, and the places of Nyx I and other bodies.",
+        "enabled": false,
+        "experimental": true,
+        "grants": [],
+        "held_by": [],
+        "id": "tools.starorg.nav",
+        "kinds": [
+          "sink"
+        ],
+        "name": "Navigation",
+        "note": null,
+        "optional": [],
+        "options": [],
+        "requires": [],
+        "session_only": false,
+        "setup": null,
+        "state": {
+          "state": "off"
+        },
+        "tier": "Built-in",
+        "used_by": [],
+        "version": "1.0.0"
+      },
+      {
+        "activity": null,
+        "description": "Adds Explorer, Datasets, Diff and Files to the sidebar, and shows developer settings. Read only.",
+        "enabled": false,
+        "experimental": true,
+        "grants": [],
+        "held_by": [],
+        "id": "tools.starorg.devtools",
+        "kinds": [
+          "server"
+        ],
+        "name": "Developer tools",
+        "note": null,
+        "optional": [],
+        "options": [
+          {
+            "help": "Export model… in the Explorer and Export .glb in the model view: GLB, STL and 3MF files through StarBreaker's exporter. A Full export can use up to about 11 GB of memory.",
+            "key": "model_exports",
+            "label": "Model exports",
+            "on": false
+          },
+          {
+            "help": "Export sounds… in the Explorer's Sounds and audio trigger panels: .ogg, .wav and .opus files, optionally with the .wem.",
+            "key": "sound_exports",
+            "label": "Sound exports",
+            "on": false
+          }
+        ],
         "requires": [],
         "session_only": false,
         "setup": null,
@@ -34563,6 +37094,7 @@
         "name": "Example overlay",
         "note": null,
         "optional": [],
+        "options": [],
         "requires": [],
         "session_only": false,
         "setup": null,
@@ -34588,6 +37120,7 @@
         "name": "Example lights",
         "note": null,
         "optional": [],
+        "options": [],
         "requires": [],
         "session_only": false,
         "setup": null,
@@ -34616,6 +37149,7 @@
         "name": "Example clock",
         "note": null,
         "optional": [],
+        "options": [],
         "requires": [],
         "session_only": false,
         "setup": null,
@@ -34645,6 +37179,20 @@
         "name": "Example panel",
         "note": null,
         "optional": [],
+        "options": [
+          {
+            "help": null,
+            "key": "compact",
+            "label": "Compact",
+            "on": false
+          },
+          {
+            "help": "Ticks every second instead of every minute.",
+            "key": "seconds",
+            "label": "Show seconds",
+            "on": true
+          }
+        ],
         "requires": [
           {
             "id": "com.example.clock",
@@ -36746,6 +39294,26 @@
     }
   },
   "read_string_groups": "exact",
+  "refinery_orders_get": {
+    "list": {
+      "orders": [
+        {
+          "createdMs": 1000,
+          "id": "r1",
+          "note": "private note",
+          "ores": "Mockite 24 SCU",
+          "readyAtMs": 1700000000000,
+          "state": "pending",
+          "station": "Test Station"
+        }
+      ],
+      "seen": [
+        "1000|test station|1"
+      ]
+    },
+    "state": "ok"
+  },
+  "refinery_orders_save": null,
   "relay_accept_join": {
     "address_error": null,
     "available": true,
@@ -38187,6 +40755,7 @@
         "maker": "axis",
         "name": "Axis Bastion",
         "npc_shared": 2,
+        "record": "AXIS_Bastion",
         "short": "Bastion"
       },
       {
@@ -38196,6 +40765,7 @@
         "maker": "axis",
         "name": "Axis Vigil",
         "npc_shared": 2,
+        "record": "AXIS_Vigil",
         "short": "Vigil"
       },
       {
@@ -38205,6 +40775,7 @@
         "maker": "kstl",
         "name": "Kestrel Harrier",
         "npc_shared": 2,
+        "record": "KSTL_Harrier",
         "short": "Harrier"
       },
       {
@@ -38214,6 +40785,7 @@
         "maker": "kstl",
         "name": "Kestrel Kite",
         "npc_shared": 2,
+        "record": "KSTL_Kite",
         "short": "Kite"
       },
       {
@@ -38223,6 +40795,7 @@
         "maker": "kstl",
         "name": "Kestrel Talon Mk I",
         "npc_shared": 2,
+        "record": "KSTL_Talon",
         "short": "Talon Mk I"
       },
       {
@@ -38232,6 +40805,7 @@
         "maker": "kstl",
         "name": "Kestrel Talon Mk II",
         "npc_shared": 2,
+        "record": "KSTL_Talon_Mk2",
         "short": "Talon Mk II"
       },
       {
@@ -38241,6 +40815,7 @@
         "maker": "orbw",
         "name": "Orbit Works Beacon",
         "npc_shared": 2,
+        "record": "ORBW_Beacon",
         "short": "Beacon"
       },
       {
@@ -38250,6 +40825,7 @@
         "maker": "orbw",
         "name": "Orbit Works Lantern",
         "npc_shared": 2,
+        "record": "ORBW_Lantern",
         "short": "Lantern"
       },
       {
@@ -38259,6 +40835,7 @@
         "maker": "orbw",
         "name": "Orbit Works Lantern Pro",
         "npc_shared": 2,
+        "record": "ORBW_Lantern_Pro",
         "short": "Lantern Pro"
       },
       {
@@ -38268,6 +40845,7 @@
         "maker": "rdge",
         "name": "Ridge Freight Barge",
         "npc_shared": 2,
+        "record": "RDGE_Barge",
         "short": null
       },
       {
@@ -38277,6 +40855,7 @@
         "maker": "rdge",
         "name": "Ridge Freight Hauler",
         "npc_shared": 2,
+        "record": "RDGE_Hauler",
         "short": "Hauler"
       },
       {
@@ -38286,6 +40865,7 @@
         "maker": "rdge",
         "name": "Ridge Freight Hauler XL",
         "npc_shared": 2,
+        "record": "RDGE_Hauler_XL",
         "short": "Hauler XL"
       },
       {
@@ -38295,6 +40875,7 @@
         "maker": "soln",
         "name": "Solen Drifter",
         "npc_shared": 2,
+        "record": "SOLN_Drifter",
         "short": "Drifter"
       },
       {
@@ -38304,6 +40885,7 @@
         "maker": "soln",
         "name": "Solen Prospect",
         "npc_shared": 2,
+        "record": "SOLN_Prospect",
         "short": "Prospect"
       },
       {
@@ -38313,6 +40895,7 @@
         "maker": "soln",
         "name": "Solen Rover",
         "npc_shared": 0,
+        "record": "SOLN_Rover",
         "short": "Rover"
       },
       {
@@ -38322,6 +40905,7 @@
         "maker": "trne",
         "name": "Tarne Heron",
         "npc_shared": 2,
+        "record": "TRNE_Heron",
         "short": "Heron"
       },
       {
@@ -38331,6 +40915,7 @@
         "maker": "trne",
         "name": "Tarne Wren",
         "npc_shared": 2,
+        "record": "TRNE_Wren",
         "short": "Wren"
       },
       {
@@ -38340,6 +40925,7 @@
         "maker": "vlmr",
         "name": "Volmar Hornbill",
         "npc_shared": 2,
+        "record": "VLMR_Hornbill",
         "short": "Hornbill"
       },
       {
@@ -38349,6 +40935,7 @@
         "maker": "vlmr",
         "name": "Volmar Moth",
         "npc_shared": 2,
+        "record": "VLMR_Moth",
         "short": "Moth"
       },
       {
@@ -38358,6 +40945,7 @@
         "maker": "vlmr",
         "name": "Volmar Pike",
         "npc_shared": 2,
+        "record": "VLMR_Pike",
         "short": "Pike"
       }
     ],
@@ -38501,14 +41089,38 @@
     "name": "Test Sniper",
     "owned": true
   },
+  "set_dumpers_key": {
+    "key_set": true,
+    "last_error": null,
+    "last_sync": null,
+    "store": "keyring"
+  },
+  "set_mcp_design_drafts": {
+    "channels": [],
+    "chat_prompt": "Help me connect the StarOrg Codex MCP server to this Claude desktop app. It answers questions about my Star Citizen game data from the files on this computer. It is local and changes nothing in my game or my settings. If I allow it in the app, it also takes drafts of cockpit designs, which only I can save. It makes no network request.\n\nYou cannot run commands on my computer, so walk me through it one step at a time and wait for my answer before the next step:\n\n1. Ask me to open a terminal (Windows: PowerShell) and run `starorg-codex --version`, then `where.exe starorg-codex` on Windows or `which starorg-codex` on Linux, and to paste both answers. If the command is not found, tell me to install the StarOrg Codex command line tool from https://github.com/voidput/starorg-codex/releases/latest and stop there.\n2. Ask me to open the app's config file: the Claude menu, Settings, the Developer tab, Edit Config. The file is `claude_desktop_config.json` (Windows: `%APPDATA%\\Claude`, Linux: `~/.config/Claude`). Ask me to paste what is in it now; it may be empty.\n3. Give me the whole new file to paste back. Keep everything that was there and add one entry under `mcpServers`: `\"starorg-codex\": {\"command\": \"<the full path from step 1>\", \"args\": [\"mcp\"]}`. On Windows write every backslash in the path twice. It must be valid JSON.\n4. Tell me to save the file, quit the Claude app completely (also from the system tray) and start it again.\n5. Tell me how to check: in a new chat, the button with the plus sign under the message box, then Connectors: `starorg-codex` should be listed. Then I ask \"use starorg-codex: status\" and you should get an answer that lists my game channels.\n6. If it is not listed, ask me for the last lines of `mcp-server-starorg-codex.log` (Windows: `%APPDATA%\\Claude\\logs`, Linux: `~/.config/Claude/logs`) and help me fix it.\n\nGood to know: this works in the Claude desktop app only; claude.ai in a web browser cannot reach a server on my computer. The first question about a game build reads the game files once and can take up to a minute. To undo it, remove the `starorg-codex` entry from the config file and restart the app.\n",
+    "claude_code": null,
+    "claude_desktop": null,
+    "design_drafts": true,
+    "error": null,
+    "refused": 0,
+    "requests": [],
+    "running": false,
+    "setup_prompt": null,
+    "started": null,
+    "stdio": "starorg-codex mcp",
+    "stdio_prompt": "Set up the StarOrg Codex MCP server for me in Claude Code. It answers questions about my Star Citizen game data from the files on this computer. It is local and changes nothing in my game or my settings. If I allow it in the app, it also takes drafts of cockpit designs, which only I can save. It makes no network request.\n\nDo these steps in order and tell me what each one showed:\n\n1. Run `starorg-codex --version`. If the command is not found, stop and tell me to install the StarOrg Codex command line tool from https://github.com/voidput/starorg-codex/releases/latest and to put it on my PATH. Do not download or install anything yourself.\n2. Run `starorg-codex channels`. It lists the Star Citizen installs it found (LIVE, PTU, ...). If it finds none, ask me for the folder that contains LIVE and use it as `--game-dir \"<folder>\"` in step 4.\n3. Run `claude mcp list`. If a server named `starorg-codex` is already there and connected, skip step 4.\n4. Run `claude mcp add --scope user starorg-codex -- starorg-codex mcp` (with a game folder from step 2: `claude mcp add --scope user starorg-codex -- starorg-codex --game-dir \"<folder>\" mcp`).\n5. Run `claude mcp list` again and check that `starorg-codex` shows as connected. If it does not, show me the error and stop.\n6. Tell me to start a new Claude Code session (or run `/mcp`) so the tools load. Then I can ask things like \"where do I get the FS-9?\" or \"what changed in ships between LIVE and PTU?\".\n\nGood to know: the first question about a game build reads the game files once and can take up to a minute; later answers are fast. To undo all of this: `claude mcp remove starorg-codex`.\n",
+    "token": null,
+    "url": null
+  },
   "set_mcp_enabled": {
     "channels": [
       "LIVE",
       "PTU"
     ],
-    "chat_prompt": "Help me connect the StarOrg Codex MCP server to this Claude desktop app. It answers questions about my Star Citizen game data from the files on this computer. It is local and read-only and makes no network request.\n\nYou cannot run commands on my computer, so walk me through it one step at a time and wait for my answer before the next step:\n\n1. Ask me to open a terminal (Windows: PowerShell) and run `starorg-codex --version`, then `where.exe starorg-codex` on Windows or `which starorg-codex` on Linux, and to paste both answers. If the command is not found, tell me to install the StarOrg Codex command line tool from https://github.com/voidput/starorg-codex/releases/latest and stop there.\n2. Ask me to open the app's config file: the Claude menu, Settings, the Developer tab, Edit Config. The file is `claude_desktop_config.json` (Windows: `%APPDATA%\\Claude`, Linux: `~/.config/Claude`). Ask me to paste what is in it now; it may be empty.\n3. Give me the whole new file to paste back. Keep everything that was there and add one entry under `mcpServers`: `\"starorg-codex\": {\"command\": \"<the full path from step 1>\", \"args\": [\"mcp\"]}`. On Windows write every backslash in the path twice. It must be valid JSON.\n4. Tell me to save the file, quit the Claude app completely (also from the system tray) and start it again.\n5. Tell me how to check: in a new chat, the button with the plus sign under the message box, then Connectors: `starorg-codex` should be listed. Then I ask \"use starorg-codex: status\" and you should get an answer that lists my game channels.\n6. If it is not listed, ask me for the last lines of `mcp-server-starorg-codex.log` (Windows: `%APPDATA%\\Claude\\logs`, Linux: `~/.config/Claude/logs`) and help me fix it.\n\nGood to know: this works in the Claude desktop app only; claude.ai in a web browser cannot reach a server on my computer. The first question about a game build reads the game files once and can take up to a minute. To undo it, remove the `starorg-codex` entry from the config file and restart the app.\n",
+    "chat_prompt": "Help me connect the StarOrg Codex MCP server to this Claude desktop app. It answers questions about my Star Citizen game data from the files on this computer. It is local and changes nothing in my game or my settings. If I allow it in the app, it also takes drafts of cockpit designs, which only I can save. It makes no network request.\n\nYou cannot run commands on my computer, so walk me through it one step at a time and wait for my answer before the next step:\n\n1. Ask me to open a terminal (Windows: PowerShell) and run `starorg-codex --version`, then `where.exe starorg-codex` on Windows or `which starorg-codex` on Linux, and to paste both answers. If the command is not found, tell me to install the StarOrg Codex command line tool from https://github.com/voidput/starorg-codex/releases/latest and stop there.\n2. Ask me to open the app's config file: the Claude menu, Settings, the Developer tab, Edit Config. The file is `claude_desktop_config.json` (Windows: `%APPDATA%\\Claude`, Linux: `~/.config/Claude`). Ask me to paste what is in it now; it may be empty.\n3. Give me the whole new file to paste back. Keep everything that was there and add one entry under `mcpServers`: `\"starorg-codex\": {\"command\": \"<the full path from step 1>\", \"args\": [\"mcp\"]}`. On Windows write every backslash in the path twice. It must be valid JSON.\n4. Tell me to save the file, quit the Claude app completely (also from the system tray) and start it again.\n5. Tell me how to check: in a new chat, the button with the plus sign under the message box, then Connectors: `starorg-codex` should be listed. Then I ask \"use starorg-codex: status\" and you should get an answer that lists my game channels.\n6. If it is not listed, ask me for the last lines of `mcp-server-starorg-codex.log` (Windows: `%APPDATA%\\Claude\\logs`, Linux: `~/.config/Claude/logs`) and help me fix it.\n\nGood to know: this works in the Claude desktop app only; claude.ai in a web browser cannot reach a server on my computer. The first question about a game build reads the game files once and can take up to a minute. To undo it, remove the `starorg-codex` entry from the config file and restart the app.\n",
     "claude_code": "claude mcp add --transport http starorg-codex http://127.0.0.1:41237/mcp --header 'Authorization: Bearer ${STARORG_MCP_CLIENT_TOKEN}'",
     "claude_desktop": "{\n  \"mcpServers\": {\n    \"starorg-codex\": {\n      \"command\": \"npx\",\n      \"args\": [\n        \"-y\",\n        \"mcp-remote@0.16.7\",\n        \"http://127.0.0.1:41237/mcp\",\n        \"--header\",\n        \"Authorization:${STARORG_MCP_AUTH}\"\n      ],\n      \"env\": {\n        \"STARORG_MCP_AUTH\": \"Bearer 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef\"\n      }\n    }\n  }\n}",
+    "design_drafts": false,
     "error": null,
     "refused": 1,
     "requests": [
@@ -38522,10 +41134,10 @@
       }
     ],
     "running": true,
-    "setup_prompt": "Connect Claude Code to my StarOrg Codex MCP server. It is running on this computer right now and answers questions about my Star Citizen game data. It is local and read-only.\n\nThe server needs a token, which I keep out of this chat: Claude Code reads it from the STARORG_MCP_CLIENT_TOKEN environment variable that I set before starting Claude Code. Never ask me for the token, never print or echo that variable, and do not put the token into any command.\n\nDo these steps in order and tell me what each one showed:\n\n1. Run `claude mcp list`. If a server named `starorg-codex` is already there, run `claude mcp remove starorg-codex` first: its address changes every time the server starts.\n2. Run this exactly, with the single quotes (they keep the token a reference that Claude Code fills in when it connects):\n   claude mcp add --transport http starorg-codex http://127.0.0.1:41237/mcp --header 'Authorization: Bearer ${STARORG_MCP_CLIENT_TOKEN}'\n3. Run `claude mcp list` again and check that `starorg-codex` shows as connected. If it does not, show me the error and stop. Then tell me to check that the server is still switched on, and that I started Claude Code from a terminal where STARORG_MCP_CLIENT_TOKEN holds the server's current token.\n4. Tell me to start a new Claude Code session (or run `/mcp`) so the tools load. Then I can ask things like \"where do I get the FS-9?\" or \"what changed in ships between LIVE and PTU?\".\n\nGood to know: when the server is switched off and on again, its address and token change: I need a new copy of this prompt, the new token in STARORG_MCP_CLIENT_TOKEN and a new Claude Code session. The first question about a game build reads the game files once and can take up to a minute. To undo all of this: `claude mcp remove starorg-codex`.\n",
+    "setup_prompt": "Connect Claude Code to my StarOrg Codex MCP server. It is running on this computer right now and answers questions about my Star Citizen game data. It is local and changes nothing in my game or my settings. If I allow it in the app, it also takes drafts of cockpit designs, which only I can save.\n\nThe server needs a token, which I keep out of this chat: Claude Code reads it from the STARORG_MCP_CLIENT_TOKEN environment variable that I set before starting Claude Code. Never ask me for the token, never print or echo that variable, and do not put the token into any command.\n\nDo these steps in order and tell me what each one showed:\n\n1. Run `claude mcp list`. If a server named `starorg-codex` is already there, run `claude mcp remove starorg-codex` first: its address changes every time the server starts.\n2. Run this exactly, with the single quotes (they keep the token a reference that Claude Code fills in when it connects):\n   claude mcp add --transport http starorg-codex http://127.0.0.1:41237/mcp --header 'Authorization: Bearer ${STARORG_MCP_CLIENT_TOKEN}'\n3. Run `claude mcp list` again and check that `starorg-codex` shows as connected. If it does not, show me the error and stop. Then tell me to check that the server is still switched on, and that I started Claude Code from a terminal where STARORG_MCP_CLIENT_TOKEN holds the server's current token.\n4. Tell me to start a new Claude Code session (or run `/mcp`) so the tools load. Then I can ask things like \"where do I get the FS-9?\" or \"what changed in ships between LIVE and PTU?\".\n\nGood to know: when the server is switched off and on again, its address and token change: I need a new copy of this prompt, the new token in STARORG_MCP_CLIENT_TOKEN and a new Claude Code session. The first question about a game build reads the game files once and can take up to a minute. To undo all of this: `claude mcp remove starorg-codex`.\n",
     "started": "2026-11-14T21:30:05.000Z",
     "stdio": "starorg-codex mcp",
-    "stdio_prompt": "Set up the StarOrg Codex MCP server for me in Claude Code. It answers questions about my Star Citizen game data from the files on this computer. It is local and read-only and makes no network request.\n\nDo these steps in order and tell me what each one showed:\n\n1. Run `starorg-codex --version`. If the command is not found, stop and tell me to install the StarOrg Codex command line tool from https://github.com/voidput/starorg-codex/releases/latest and to put it on my PATH. Do not download or install anything yourself.\n2. Run `starorg-codex channels`. It lists the Star Citizen installs it found (LIVE, PTU, ...). If it finds none, ask me for the folder that contains LIVE and use it as `--game-dir \"<folder>\"` in step 4.\n3. Run `claude mcp list`. If a server named `starorg-codex` is already there and connected, skip step 4.\n4. Run `claude mcp add --scope user starorg-codex -- starorg-codex mcp` (with a game folder from step 2: `claude mcp add --scope user starorg-codex -- starorg-codex --game-dir \"<folder>\" mcp`).\n5. Run `claude mcp list` again and check that `starorg-codex` shows as connected. If it does not, show me the error and stop.\n6. Tell me to start a new Claude Code session (or run `/mcp`) so the tools load. Then I can ask things like \"where do I get the FS-9?\" or \"what changed in ships between LIVE and PTU?\".\n\nGood to know: the first question about a game build reads the game files once and can take up to a minute; later answers are fast. To undo all of this: `claude mcp remove starorg-codex`.\n",
+    "stdio_prompt": "Set up the StarOrg Codex MCP server for me in Claude Code. It answers questions about my Star Citizen game data from the files on this computer. It is local and changes nothing in my game or my settings. If I allow it in the app, it also takes drafts of cockpit designs, which only I can save. It makes no network request.\n\nDo these steps in order and tell me what each one showed:\n\n1. Run `starorg-codex --version`. If the command is not found, stop and tell me to install the StarOrg Codex command line tool from https://github.com/voidput/starorg-codex/releases/latest and to put it on my PATH. Do not download or install anything yourself.\n2. Run `starorg-codex channels`. It lists the Star Citizen installs it found (LIVE, PTU, ...). If it finds none, ask me for the folder that contains LIVE and use it as `--game-dir \"<folder>\"` in step 4.\n3. Run `claude mcp list`. If a server named `starorg-codex` is already there and connected, skip step 4.\n4. Run `claude mcp add --scope user starorg-codex -- starorg-codex mcp` (with a game folder from step 2: `claude mcp add --scope user starorg-codex -- starorg-codex --game-dir \"<folder>\" mcp`).\n5. Run `claude mcp list` again and check that `starorg-codex` shows as connected. If it does not, show me the error and stop.\n6. Tell me to start a new Claude Code session (or run `/mcp`) so the tools load. Then I can ask things like \"where do I get the FS-9?\" or \"what changed in ships between LIVE and PTU?\".\n\nGood to know: the first question about a game build reads the game files once and can take up to a minute; later answers are fast. To undo all of this: `claude mcp remove starorg-codex`.\n",
     "token": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
     "url": "http://127.0.0.1:41237/mcp"
   },
@@ -49456,6 +52068,7 @@
   },
   "telemetry_alert_test": {
     "at_ms": 1795123456789,
+    "pc_sound": true,
     "plan": {
       "fallback_tone": "warn",
       "file": null,
@@ -49474,6 +52087,7 @@
   },
   "telemetry_alert_test_event": {
     "at_ms": 1795123456789,
+    "pc_sound": true,
     "plan": {
       "fallback_tone": "info",
       "file": null,
@@ -50848,6 +53462,13 @@
         "muted": false,
         "rules": {},
         "speech_volume": 100,
+        "stream": {
+          "critical": null,
+          "info": null,
+          "rules": {},
+          "voice": null,
+          "warn": null
+        },
         "tone_volume": 100,
         "voice": null,
         "volume": 100,
@@ -52251,6 +54872,13 @@
           }
         },
         "speech_volume": 100,
+        "stream": {
+          "critical": null,
+          "info": null,
+          "rules": {},
+          "voice": null,
+          "warn": null
+        },
         "tone_volume": 100,
         "voice": null,
         "volume": 80,
@@ -53654,6 +56282,13 @@
           }
         },
         "speech_volume": 100,
+        "stream": {
+          "critical": null,
+          "info": null,
+          "rules": {},
+          "voice": null,
+          "warn": null
+        },
         "tone_volume": 100,
         "voice": null,
         "volume": 80,
@@ -55379,6 +58014,7 @@
     "alerts": [
       {
         "at_ms": 1795123456789,
+        "pc_sound": true,
         "plan": {
           "fallback_tone": "warn",
           "file": null,
@@ -57222,7 +59858,7 @@
         "giver": "Salvage",
         "key": "613513e3d228",
         "mission_type": "Salvage",
-        "objective": "Reach the wreck",
+        "objective": "Reach the wreck near Mock Harbor",
         "objectives_done": 0,
         "objectives_total": 1,
         "shared": false,
@@ -57634,8 +60270,18 @@
         "expires_ms": 1795125256789,
         "giver": "Salvage",
         "key": "613513e3d228",
+        "map": {
+          "places": [
+            {
+              "name": "Mock Harbor",
+              "record": "Mock1_Harbor",
+              "system": "Stanton"
+            }
+          ],
+          "system": null
+        },
         "mission_type": "Salvage",
-        "objective": "Reach the wreck",
+        "objective": "Reach the wreck near Mock Harbor",
         "objectives_done": 0,
         "objectives_total": 2,
         "rewards": {
@@ -57971,7 +60617,7 @@
       "ends_at_ms": 1795125256789,
       "has_details": true,
       "matched": "title",
-      "objective": "Reach the wreck",
+      "objective": "Reach the wreck near Mock Harbor",
       "objectives_completed": 0,
       "objectives_total": 2,
       "present": true,

@@ -1,7 +1,8 @@
 /**
  * Refinery orders: the player's own list of refinery work orders (station, ores, a note and when
- * the order is due), kept in localStorage. Pure: the app-level store (stores/refinery.svelte.ts)
- * reads and writes storage through `readOrders` / `writeOrders` and passes the Game.log events in.
+ * the order is due), kept in a file the app owns (contract/refinery.ts). Pure: the app-level store
+ * (stores/refinery.svelte.ts) loads and saves the list and passes the Game.log events in. Up to
+ * 2.0 the list was in localStorage: `takeOver` moves it.
  *
  * A Game.log "refinery work order completed" notice names a station and how many orders, never
  * which ones: `applyRefineryEvents` marks that many of the station's unfinished orders READY,
@@ -9,11 +10,12 @@
  * more. A notice older than an order cannot be about it (a log read from its start replays old
  * notices), so it is not counted for that order.
  */
+import type { RefineryList } from './contract/refinery';
 import type { GameLogEvent } from './contract/telemetry';
 
-/** The order list. */
+/** The order list up to 2.0. */
 export const ORDERS_KEY = 'starorg.refinery.orders.v1';
-/** Notices already applied (see `noticeKey`). */
+/** Notices already applied, up to 2.0 (see `noticeKey`). */
 export const SEEN_KEY = 'starorg.refinery.seen.v1';
 
 export const MAX_ORDERS = 100;
@@ -50,7 +52,8 @@ export interface OrderInput {
   minutes: number;
 }
 
-const clip = (s: unknown, max: number) => (typeof s === 'string' ? s.trim().slice(0, max) : '');
+/** Trimmed and cut to `max`, never through the middle of a two-part character (Rust refuses half of one). */
+const clip = (s: unknown, max: number) => (typeof s === 'string' ? s.trim().slice(0, max).replace(/[\uD800-\uDBFF]$/, '') : '');
 const finite = (n: unknown): n is number => typeof n === 'number' && Number.isFinite(n);
 
 /** Time left in ms from hours and minutes; null when either is not a whole number in range or both are 0. */
@@ -222,7 +225,7 @@ export function applyRefineryEvents(list: readonly RefineryOrder[], events: read
     const station = typeof d.station === 'string' ? d.station.trim().toLowerCase() : '';
     const count = finite(d.count) && d.count > 0 ? Math.floor(d.count) : 0;
     if (!station || !count) continue;
-    const key = noticeKey(e.t_ms, station, count);
+    const key = noticeKey(e.t_ms, clip(station, STATION_MAX), count);
     if (known.has(key)) continue;
     known.add(key);
     added.push(key);
@@ -252,8 +255,8 @@ function parseOrder(v: unknown): RefineryOrder | null {
     station,
     ores: clip(r.ores, ORES_MAX),
     note: clip(r.note, NOTE_MAX),
-    readyAtMs: r.readyAtMs,
-    createdMs: r.createdMs,
+    readyAtMs: Math.round(r.readyAtMs),
+    createdMs: Math.round(r.createdMs),
     state: r.state === 'ready' ? 'ready' : 'pending',
   };
 }
@@ -297,20 +300,31 @@ function read<T>(key: string, parse: (raw: string | null) => T, empty: T): T {
     return empty;
   }
 }
-function write(key: string, list: readonly unknown[]): void {
+
+/** The orders and notices 2.0 and earlier kept in localStorage; empty when it is blocked. */
+export const readOld = (): RefineryList => ({ orders: read(ORDERS_KEY, parseOrders, []), seen: read(SEEN_KEY, parseSeen, []) });
+
+/** Forget the old copy. Only once the file holds it. */
+export function clearOld(): void {
   try {
-    if (list.length) localStorage.setItem(key, JSON.stringify(list));
-    else localStorage.removeItem(key);
+    localStorage.removeItem(ORDERS_KEY);
+    localStorage.removeItem(SEEN_KEY);
   } catch {
-    /* storage blocked or full: the list lasts for this session only */
+    /* storage blocked: there was nothing to read either */
   }
 }
 
-/** Read the orders, tolerating blocked storage. */
-export const readOrders = (): RefineryOrder[] => read(ORDERS_KEY, parseOrders, []);
-/** Write the orders (empty removes the key), tolerating blocked storage. */
-export const writeOrders = (list: readonly RefineryOrder[]) => write(ORDERS_KEY, list);
-/** Read the applied notices, tolerating blocked storage. */
-export const readSeen = (): string[] => read(SEEN_KEY, parseSeen, []);
-/** Write the applied notices, tolerating blocked storage. */
-export const writeSeen = (list: readonly string[]) => write(SEEN_KEY, list);
+/**
+ * The file's list with an old localStorage copy added: orders the file does not have, up to the
+ * cap, and the notices. Null when the old copy is empty (nothing to move). `left`: old orders
+ * that did not fit; the old copy is then kept.
+ */
+export function takeOver(file: RefineryList, old: RefineryList): { list: RefineryList; left: number } | null {
+  if (!old.orders.length && !old.seen.length) return null;
+  const ids = new Set(file.orders.map((o) => o.id));
+  const orders = [...file.orders, ...old.orders.filter((o) => !ids.has(o.id))];
+  return {
+    list: { orders: orders.slice(0, MAX_ORDERS), seen: [...new Set([...old.seen, ...file.seen])].slice(-MAX_SEEN) },
+    left: Math.max(0, orders.length - MAX_ORDERS),
+  };
+}

@@ -13,7 +13,7 @@ const samples = JSON.parse(readFileSync(new URL('../src/lib/contract/samples.gen
 const view = samples.telemetry_alerts as TelemetryAlerts;
 const rule = (id: string) => view.rules.find((r) => r.id === id)!;
 
-const alert = (rule: string, severity: TelemetryAlert['severity'], sound: string | null = severity): TelemetryAlert => ({ rule, severity, text: rule, speech: null, sound, value: null, at_ms: 0, test: false, plan: null, sound_only: false });
+const alert = (rule: string, severity: TelemetryAlert['severity'], sound: string | null = severity): TelemetryAlert => ({ rule, severity, text: rule, speech: null, sound, value: null, at_ms: 0, test: false, plan: null, pc_sound: true, sound_only: false });
 
 test('the Rust samples: off by default, every rule but corpse and heart rate on, alerts on the frame event', () => {
   assert.equal(view.settings.notifications, 'off');
@@ -382,6 +382,12 @@ test('the TS mock: notifications are their own choice, and a test alert matches 
   assert.deepEqual(muted.settings, (samples.telemetry_alerts_mute as TelemetryAlerts).settings);
   assert.deepEqual({ ...muted.settings, sounds: { ...muted.settings.sounds, muted: false } }, v.settings);
   await h.telemetry_alerts_mute({ req: { muted: false } });
+  // A panel's sound mode, as the Rust side: On and Critical only choose In app + sound, Off is Mute.
+  await h.telemetry_alerts_configure({ req: { ...v.settings, notifications: 'off' } });
+  assert.equal((await h.telemetry_alerts_mute({ req: { muted: true } })).settings.notifications, 'off');
+  const only = (await h.telemetry_alerts_mute({ req: { muted: false, critical_only: true } })).settings;
+  assert.deepEqual([only.notifications, only.sounds.muted, only.sounds.critical_only], ['in_app_sound', false, true]);
+  await h.telemetry_alerts_configure({ req: v.settings });
   const t = await h.telemetry_alert_test({ req: { rule: 'hull_half' } });
   const r = samples.telemetry_alert_test as TelemetryAlert;
   assert.deepEqual({ ...t, at_ms: 0, speech: null, plan: t.plan && { ...t.plan, speech: null } }, { ...r, at_ms: 0, speech: null, plan: r.plan && { ...r.plan, speech: null } }, 'the TS rules carry no callout text');
@@ -421,4 +427,12 @@ test('notification modes: Off, In app, In app + sound (Settings and the Live pag
     ['off', 'in_app', 'in_app_sound'],
   );
   for (const m of NOTIFICATION_MODES) assert.ok(m.label && m.hint, m.id);
+});
+
+test('finding an alert: by words of its id, what it says or its severity', async () => {
+  const { ruleMatches, ruleTitle } = await import('../src/lib/telemetryAlerts.ts');
+  const r = { id: 'fuel.hydrogen_low', description: 'Hydrogen fuel under the threshold', severity: 'warn' } as const;
+  for (const q of ['', '  ', 'fuel', 'hydrogen low', 'LOW hydro', 'warning', 'threshold fuel', 'fuel.hydrogen_low']) assert.ok(ruleMatches(r, q), q);
+  assert.equal(ruleTitle('shield_face_down'), 'Shield face down');
+  for (const q of ['shield', 'fuel shield']) assert.ok(!ruleMatches(r, q), q);
 });

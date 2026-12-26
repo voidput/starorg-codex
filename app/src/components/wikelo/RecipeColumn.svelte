@@ -15,7 +15,7 @@
     picks,
     got,
     hl,
-    devOn,
+    internal,
     onpick,
     onhl,
   }: {
@@ -23,7 +23,7 @@
     picks: Picks;
     got: ReadonlySet<string>;
     hl: string | null;
-    devOn: boolean;
+    internal: boolean;
     onpick: (slot: string, i: number) => void;
     onhl: (row: string | null) => void;
   } = $props();
@@ -102,7 +102,7 @@
   {#if trade.blueprints.length}
     <p class="text-muted-foreground m-0 mt-1.5 text-[11.5px]">* The game files do not say when in the trade you get the blueprint.</p>
   {/if}
-  {#if devOn}
+  {#if internal}
     <p class="mono m-0 mt-4 border-t border-dashed pt-2.5 text-muted-foreground text-[11px]">
       <b class="text-warning font-semibold">DEV</b>{' '}{trade.summary.source === 'contract' ? "Wikelo's contract list" : 'trade template'}{#if trade.record}{' · '}{trade.record}{/if}{' · '}id {trade.summary.id}
     </p>

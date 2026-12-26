@@ -15,8 +15,11 @@ use starorg_signals::Bus;
 use crate::contract::Backend;
 
 pub mod bridge;
+pub mod devtools;
 pub mod joysticks;
 pub mod mcp;
+pub mod nav;
+pub mod options;
 pub mod relay;
 pub mod telemetry;
 pub mod virpil;
@@ -31,6 +34,10 @@ pub const MCP_ID: &str = "tools.starorg.mcp";
 pub const RELAY_ID: &str = "tools.starorg.relay";
 /// Joystick slots' plugin id.
 pub const JOYSTICKS_ID: &str = "tools.starorg.joysticks";
+/// Navigation's plugin id.
+pub const NAV_ID: &str = "tools.starorg.nav";
+/// Developer tools' plugin id (Developer mode's switch).
+pub const DEVTOOLS_ID: &str = "tools.starorg.devtools";
 
 /// The built-ins' manifests, embedded; the graph test reads the same texts.
 pub const TELEMETRY_MANIFEST: &str = include_str!("telemetry/plugin.toml");
@@ -38,6 +45,8 @@ pub const BRIDGE_MANIFEST: &str = include_str!("bridge/plugin.toml");
 pub const MCP_MANIFEST: &str = include_str!("mcp/plugin.toml");
 pub const RELAY_MANIFEST: &str = include_str!("relay/plugin.toml");
 pub const JOYSTICKS_MANIFEST: &str = include_str!("joysticks/plugin.toml");
+pub const NAV_MANIFEST: &str = include_str!("nav/plugin.toml");
+pub const DEVTOOLS_MANIFEST: &str = include_str!("devtools/plugin.toml");
 
 /// Settings anchors of the built-ins' own sections (`app/src/lib/settings.ts`): Live
 /// telemetry's Connection card, the bridge's section, the MCP server's own row in Settings >
@@ -70,7 +79,8 @@ pub fn app_registry() -> Registry {
 
 /// The compiled-in plugins, registered exactly as the app does: Live telemetry, the bridge,
 /// the MCP server, Virpil LEDs (a stand-in without the `virpil` feature), the telemetry
-/// relay (unavailable without the `relay` feature) and Joystick slots, each over `link`;
+/// relay (unavailable without the `relay` feature), Joystick slots, Navigation and Developer
+/// tools, each over `link`;
 /// Virpil's driver goes into `devices`' registry.
 pub fn builtin_registry(link: &BackendLink, devices: &crate::devices::DevicesRuntime) -> Registry {
     let mut r = app_registry();
@@ -83,6 +93,8 @@ pub fn builtin_registry(link: &BackendLink, devices: &crate::devices::DevicesRun
         crate::relay::RELAY_AVAILABLE,
     )));
     r.register_builtin(Arc::new(joysticks::JoysticksPlugin::new(link.clone())));
+    r.register_builtin(Arc::new(nav::NavPlugin::new(link.clone())));
+    r.register_builtin(Arc::new(devtools::DevtoolsPlugin::new(link.clone())));
     r
 }
 
@@ -121,6 +133,7 @@ impl PluginRuntime {
         bus: Bus,
         devices: &crate::devices::DevicesRuntime,
         storage_dir: Option<std::path::PathBuf>,
+        options: Option<Arc<dyn starorg_plugin_host::OptionStore>>,
     ) -> Self {
         let link = BackendLink::default();
         let rt = Self::with_options(
@@ -129,6 +142,7 @@ impl PluginRuntime {
             link,
             HostOptions {
                 storage_dir,
+                options,
                 ..HostOptions::default()
             },
         );
@@ -237,7 +251,7 @@ mod tests {
             Bus::new(),
         );
         let r = builtin_registry(&link, &devices);
-        assert_eq!(r.len(), 6);
+        assert_eq!(r.len(), 8);
         let sealed = r.seal().unwrap_or_else(|e| panic!("{e}"));
         let order: Vec<&str> = sealed.order().iter().map(|i| i.as_str()).collect();
         assert_eq!(
@@ -248,7 +262,9 @@ mod tests {
                 MCP_ID,
                 crate::devices::VIRPIL_ID,
                 RELAY_ID,
-                JOYSTICKS_ID
+                JOYSTICKS_ID,
+                NAV_ID,
+                DEVTOOLS_ID
             ]
         );
     }
@@ -301,7 +317,23 @@ mod tests {
         assert!(j.capabilities.signals.is_empty() && j.capabilities.publish.is_empty());
         assert!(j.capabilities.net.is_empty() && !j.capabilities.actions);
         assert!(!j.session_only);
-        for x in [&t, &b, &m, &j] {
+        // Navigation works from data in the app: it may do nothing at all.
+        let n = Manifest::parse(NAV_MANIFEST).unwrap();
+        assert_eq!(n.id.as_str(), NAV_ID);
+        assert!(n.depends.requires.is_empty() && n.depends.optional.is_empty());
+        assert!(n.capabilities.trusted.is_empty() && n.capabilities.net.is_empty());
+        assert!(n.capabilities.signals.is_empty() && n.capabilities.publish.is_empty());
+        assert!(!n.capabilities.actions && !n.session_only);
+        let d = Manifest::parse(DEVTOOLS_MANIFEST).unwrap();
+        assert_eq!(d.id.as_str(), DEVTOOLS_ID);
+        assert!(d.depends.requires.is_empty() && d.depends.optional.is_empty());
+        assert!(d.capabilities.signals.is_empty() && d.capabilities.publish.is_empty());
+        assert!(d.capabilities.net.is_empty(), "no network of its own");
+        assert!(!d.capabilities.trusted.contains(&Trusted::Press));
+        assert!(!d.session_only);
+        let keys: Vec<&str> = d.settings.iter().map(|f| f.key.as_str()).collect();
+        assert_eq!(keys, devtools::OPTIONS);
+        for x in [&t, &b, &m, &j, &n, &d] {
             assert!(x.min_app.is_none(), "a 1.x-numbered app must load it");
             assert!(x.experimental);
         }

@@ -11,6 +11,7 @@ import {
   addOrder,
   applyRefineryEvents,
   clearFinished,
+  clearOld,
   deleteOrder,
   durationMs,
   editOrder,
@@ -22,14 +23,12 @@ import {
   orderStatus,
   parseOrders,
   parseSeen,
-  readOrders,
-  readSeen,
+  readOld,
   sortOrders,
   stationNames,
+  takeOver,
   timeLeftMs,
   timeLeftText,
-  writeOrders,
-  writeSeen,
   type OrderInput,
   type RefineryOrder,
 } from '../src/lib/refinery.ts';
@@ -284,33 +283,40 @@ test('parseSeen is defensive', () => {
   assert.deepEqual(parseSeen('"a"'), []);
 });
 
-test('storage round trip, empty removes the key, blocked storage is tolerated', () => {
+test('the localStorage copy of 2.0 is read, moved once and then forgotten', () => {
   const m = new Map<string, string>();
   (globalThis as { localStorage?: unknown }).localStorage = {
     getItem: (k: string) => m.get(k) ?? null,
-    setItem: (k: string, v: string) => void m.set(k, String(v)),
     removeItem: (k: string) => void m.delete(k),
   };
-  const list = build([['A', 0, H]]);
-  writeOrders(list);
-  writeSeen(['k1']);
-  assert.deepEqual(readOrders(), list);
-  assert.deepEqual(readSeen(), ['k1']);
-  writeOrders([]);
-  assert.equal(m.has(ORDERS_KEY), false);
-  assert.equal(m.has(SEEN_KEY), true);
-  (globalThis as { localStorage?: unknown }).localStorage = {
-    getItem: () => {
-      throw new Error('blocked');
-    },
-    setItem: () => {
-      throw new Error('blocked');
-    },
-    removeItem: () => {
-      throw new Error('blocked');
-    },
+  assert.equal(takeOver({ orders: [], seen: [] }, readOld()), null);
+  const list = build([['A', 0, H], ['B', 1, H]]);
+  m.set(ORDERS_KEY, JSON.stringify(list));
+  m.set(SEEN_KEY, '["k1"]');
+  assert.deepEqual(takeOver({ orders: [], seen: [] }, readOld()), { list: { orders: list, seen: ['k1'] }, left: 0 });
+  clearOld();
+  assert.equal(m.size, 0);
+  const blocked = () => {
+    throw new Error('blocked');
   };
-  assert.deepEqual(readOrders(), []);
-  assert.doesNotThrow(() => writeOrders(list));
+  (globalThis as { localStorage?: unknown }).localStorage = { getItem: blocked, removeItem: blocked };
+  assert.deepEqual(readOld(), { orders: [], seen: [] });
+  assert.doesNotThrow(clearOld);
   delete (globalThis as { localStorage?: unknown }).localStorage;
+});
+
+test('an old copy adds only what the file does not have and never passes the cap', () => {
+  const [a, b] = build([['A', 0, H], ['B', 1, H]]);
+  const changed = markReady([a], a.id);
+  const r = takeOver({ orders: changed, seen: ['k2'] }, { orders: [a, b], seen: ['k1', 'k2'] });
+  assert.deepEqual(r, { list: { orders: [...changed, b], seen: ['k1', 'k2'] }, left: 0 });
+  const full = Array.from({ length: MAX_ORDERS }, (_, i) => ({ ...a, id: `f${i}` }));
+  const over = takeOver({ orders: full, seen: [] }, { orders: [a, b], seen: [] });
+  assert.equal(over?.list.orders.length, MAX_ORDERS);
+  assert.equal(over?.left, 2);
+});
+
+test('text is never cut through a two-part character', () => {
+  const [o] = addOrder([], { station: 'x'.repeat(79) + '\u{1F680}', ores: '', note: '', hours: 1, minutes: 0 }, 0)!;
+  assert.equal(o.station, 'x'.repeat(79));
 });

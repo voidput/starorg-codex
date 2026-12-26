@@ -34,8 +34,16 @@ pub(super) fn plugin_samples() -> Vec<(&'static str, Value)> {
             id: "com.example.overlay".into(),
         })
         .unwrap();
+    let option = b
+        .plugin_set_option(PluginOptionRequest {
+            id: "com.example.panel".into(),
+            key: "compact".into(),
+            on: true,
+        })
+        .unwrap();
     let audit = b.plugins_audit().unwrap();
     vec![
+        ("plugin_set_option", json!(option)),
         ("plugins_list", json!(list)),
         ("plugins_event", json!(list)),
         ("plugin_set_enabled", json!(mcp_on)),
@@ -157,6 +165,41 @@ fn the_audit_names_ids_and_counts_only() {
     }
 }
 
+/// Options: the `bool` fields of `[settings]`, with their defaults until set; an unknown key is
+/// refused and nothing changes.
+#[test]
+fn options_show_on_the_row_and_change_without_starting_anything() {
+    let b = MockBackend::default();
+    let l = b.plugins_list().unwrap();
+    let p = row(&l, "com.example.panel");
+    let keys: Vec<(&str, bool)> = p.options.iter().map(|o| (o.key.as_str(), o.on)).collect();
+    assert_eq!(keys, [("compact", false), ("seconds", true)]);
+    let state = p.state.clone();
+    let l = b
+        .plugin_set_option(PluginOptionRequest {
+            id: "com.example.panel".into(),
+            key: "seconds".into(),
+            on: false,
+        })
+        .unwrap();
+    let p = row(&l, "com.example.panel");
+    assert!(p.options.iter().any(|o| o.key == "seconds" && !o.on));
+    assert_eq!(p.state, state);
+    let e = b
+        .plugin_set_option(PluginOptionRequest {
+            id: "com.example.panel".into(),
+            key: "nope".into(),
+            on: true,
+        })
+        .unwrap_err();
+    assert_eq!(e.code, super::types::ErrorCode::Invalid);
+    assert!(
+        row(&b.plugins_list().unwrap(), "tools.starorg.mcp")
+            .options
+            .is_empty()
+    );
+}
+
 #[test]
 fn plugins_over_ipc() {
     let v = super::tests::ipc("plugins_list", json!({})).unwrap();
@@ -248,7 +291,9 @@ fn old_and_new_paths_agree() {
             "tools.starorg.mcp",
             "tools.starorg.virpil",
             "tools.starorg.relay",
-            "tools.starorg.joysticks"
+            "tools.starorg.joysticks",
+            "tools.starorg.nav",
+            "tools.starorg.devtools"
         ]
     );
     // The mock starts with the relay plugin on, for the relay's own screens; config.toml's
@@ -315,6 +360,43 @@ fn old_and_new_paths_agree() {
     let bridge = row(&r.list, "tools.starorg.bridge");
     assert!(bridge.enabled, "a paused bridge keeps its switch");
     assert!(b.telemetry_bridge_prefs().enabled);
+}
+
+/// Developer tools' switch is Developer mode: the list's switch saves the setting, a saved
+/// setting moves the switch, and its two export options are off until set.
+#[test]
+fn developer_tools_is_developer_mode() {
+    use super::Backend;
+    let b = builtins();
+    let dev = |b: &MockBackend| row(&b.plugins_list().unwrap(), "tools.starorg.devtools").clone();
+    let d = dev(&b);
+    assert!(!d.enabled);
+    assert_eq!(d.state, PluginStateInfo::Off);
+    let opts: Vec<(&str, bool)> = d.options.iter().map(|o| (o.key.as_str(), o.on)).collect();
+    assert_eq!(opts, [("model_exports", false), ("sound_exports", false)]);
+    let r = set(&b, "tools.starorg.devtools", true, false);
+    assert_eq!(r.outcome, PluginSetOutcome::Done);
+    assert!(b.get_settings().unwrap().advanced.developer_mode);
+    assert_eq!(dev(&b).state, PluginStateInfo::Running);
+    let l = b
+        .plugin_set_option(PluginOptionRequest {
+            id: "tools.starorg.devtools".into(),
+            key: "sound_exports".into(),
+            on: true,
+        })
+        .unwrap();
+    assert!(
+        row(&l, "tools.starorg.devtools")
+            .options
+            .iter()
+            .any(|o| o.key == "sound_exports" && o.on)
+    );
+    // Settings, then the list.
+    let mut s = b.get_settings().unwrap();
+    s.advanced.developer_mode = false;
+    b.save_settings(s).unwrap();
+    assert!(!dev(&b).enabled);
+    assert!(!b.developer_mode());
 }
 
 #[test]

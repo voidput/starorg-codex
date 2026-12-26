@@ -12,9 +12,11 @@
   import { readoutFit, textWidth, wordPx } from '@/lib/designer/fit';
   import { TONE_WORD, isMissing, readSignal, readingText, unitOf, type Reading } from '@/lib/designer/values';
   import { signalWords } from '@/lib/designer/catalog';
+  import { inUtc } from '@/lib/designer/zone';
   import MissingFace from './MissingFace.svelte';
 
   let { el, r, def, tone, wrong = false, values, now, labelPx = 14, valuePx = 18, wide = 1 }: { el: DialEl; r: Reading; def: SignalDef | undefined; tone: Tone | null; wrong?: boolean; values: TelemetrySignals | null; now: number; labelPx?: number; valuePx?: number; wide?: number } = $props();
+  const utc = inUtc();
   let w = $state(0);
   let h = $state(0);
   const uid = $props.id();
@@ -29,7 +31,7 @@
   const peak = $derived(peakR?.t === 'number' ? peakR.v : null);
   const format = $derived(el.format ?? (el.unit && def?.kind.t === 'number' && def.kind.unit === 'm' ? 'int' : undefined));
   const unit = $derived(el.unit ?? unitOf(def, format));
-  const text = $derived(v === null ? '' : readingText(r, def, { format, now }));
+  const text = $derived(v === null ? '' : readingText(r, def, { format, now, utc }));
   const name = $derived(el.label ?? signalWords(el.signal));
   const word = $derived(tone && tone !== 'dim' ? TONE_WORD[tone] : '');
 
@@ -58,15 +60,22 @@
   };
 
   // The figure under the hub, the name under it, in the open quarter.
-  // A narrow face is held by the width too, or its large figure runs into the last number of the scale.
-  const boxW = $derived(R * (wide < 1 ? 0.94 : 1.16));
+  // Held by the width between the first and the last number of the scale, which end beside it.
+  const boxW = $derived.by(() => {
+    const most = R * (wide < 1 ? 0.94 : 1.16);
+    if (!showNumbers) return most;
+    const half = (x: number) => Math.abs(numberAt(x)[0] - cx) - (textWidth(short(x).length, tickPx) * wide) / 2 - tickPx * 0.3;
+    // Near the ends only: a number up the side is above the figure.
+    const beside = ticks.major.filter((t) => Math.abs(numberAt(t)[1] - (cy + R * 0.34)) < R * 0.24);
+    return Math.max(R * 0.62, Math.min(most, ...beside.map((t) => 2 * half(t))));
+  });
   const figPx = $derived(Math.min(Math.max(valuePx * 1.2, R * 0.2), R * 0.34, boxW / wide / textWidth(text.length + (unit ? unit.length * 0.55 + 0.6 : 0), 1) / 1.06));
   const namePx = $derived(wordPx(name.length, (R * 1.3) / wide, Math.min(Math.max(labelPx, R * 0.085), Math.max(11, R * 0.17))));
   const plain = $derived(readoutFit({ w, h, label: name, value: text || '\u2013', unit, toneWord: '', labelPx, valuePx, row: false, wide }));
 </script>
 
 <div class="cp-dial" data-tone={tone ?? undefined} bind:clientWidth={w} bind:clientHeight={h}>
-  <span class="cp-sr">{name}: {v === null ? '' : `${text} ${unit}`}{word ? `, ${word}` : ''}{peak !== null ? `, peak ${readingText(peakR!, def, { format, now })}` : ''}, scale {short(lo)} to {short(hi)}</span>
+  <span class="cp-sr">{name}: {v === null ? '' : `${text} ${unit}`}{word ? `, ${word}` : ''}{peak !== null ? `, peak ${readingText(peakR!, def, { format, now, utc })}` : ''}, scale {short(lo)} to {short(hi)}</span>
   {#if small || !w}
     <span class="cp-dial-plain">
       {#if plain.label}<span class="cp-label" aria-hidden="true" style:font-size="{plain.labelPx}px">{name}</span>{/if}

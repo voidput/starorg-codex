@@ -16,7 +16,10 @@ import type { OverlayCommandMap } from './overlay';
 import type { PluginCommandMap, PluginList } from './plugins';
 import type { DeviceCommandMap } from './devices';
 import type { JoystickCommandMap } from './joysticks';
+import type { NavCommandMap } from './nav';
+import type { RefineryCommandMap } from './refinery';
 import type { PacksCommandMap } from './packs';
+import type { DesignDraftCommandMap } from './designDrafts';
 import type { CockpitCommandMap, CockpitLayoutsEvent } from './cockpit';
 import type { OpenCommandMap, OpenLink } from './open';
 import { CONTRACT_VERSION, JOB_EVENT } from './types';
@@ -41,7 +44,7 @@ const LAN_EVENT = 'lan';
 const PLUGINS_EVENT = 'plugins';
 
 /** Command name -> [arguments object, result]. Argument names match the Rust parameters. */
-export interface CommandMap extends DevCommandMap, AssetCommandMap, TelemetryCommandMap, RelayCommandMap, LanCommandMap, OverlayCommandMap, PluginCommandMap, PacksCommandMap, CockpitCommandMap, DeviceCommandMap, JoystickCommandMap, OpenCommandMap {
+export interface CommandMap extends DevCommandMap, AssetCommandMap, TelemetryCommandMap, RelayCommandMap, LanCommandMap, OverlayCommandMap, PluginCommandMap, PacksCommandMap, CockpitCommandMap, DesignDraftCommandMap, DeviceCommandMap, JoystickCommandMap, NavCommandMap, RefineryCommandMap, OpenCommandMap {
   overview: [Record<string, never>, T.Overview];
   discover_installs: [{ deep: boolean }, T.InstallSummary[]];
   pick_install_folder: [Record<string, never>, T.InstallSummary | null];
@@ -64,6 +67,9 @@ export interface CommandMap extends DevCommandMap, AssetCommandMap, TelemetryCom
   uex_token_status: [Record<string, never>, T.UexTokenStatus];
   set_uex_token: [{ req: T.UexTokenRequest }, T.UexTokenStatus];
   fetch_uex: [Record<string, never>, T.ObtainStatus];
+  dumpers_status: [Record<string, never>, T.DumpersStatus];
+  set_dumpers_key: [{ req: T.DumpersKeyRequest }, T.DumpersStatus];
+  dumpers_sync: [Record<string, never>, T.DumpersSyncReport];
   loot_list: [{ req: T.LootListRequest }, T.LootList];
   loot_detail: [{ req: T.LootDetailRequest }, T.LootDetail];
   wikelo_list: [{ req: { target: T.ChannelRef | null } }, T.WikeloList];
@@ -144,8 +150,12 @@ export interface CommandMap extends DevCommandMap, AssetCommandMap, TelemetryCom
   open_release_page: [Record<string, never>, null];
   install_update: [Record<string, never>, T.UpdateStatus];
   open_link: [{ link: T.ExternalLink }, null];
+  open_lab: [{ req: T.LabRequest }, null];
+  lab_item: [{ req: T.LabItemRequest }, T.LabTarget | null];
+  palette_search: [{ req: T.PaletteSearchRequest }, T.PaletteSearch];
   mcp_status: [Record<string, never>, T.McpStatus];
   set_mcp_enabled: [{ req: T.McpToggle }, T.McpStatus];
+  set_mcp_design_drafts: [{ req: T.McpToggle }, T.McpStatus];
   memory_status: [Record<string, never>, T.MemoryStatus];
   set_memory_limit: [{ req: T.MemoryLimitRequest }, T.MemoryStatus];
   storage_status: [Record<string, never>, T.StorageStatus];
@@ -185,6 +195,9 @@ export const COMMANDS = [
   'uex_token_status',
   'set_uex_token',
   'fetch_uex',
+  'dumpers_status',
+  'set_dumpers_key',
+  'dumpers_sync',
   'loot_list',
   'loot_detail',
   'wikelo_list',
@@ -265,6 +278,9 @@ export const COMMANDS = [
   'open_release_page',
   'install_update',
   'open_link',
+  'open_lab',
+  'lab_item',
+  'palette_search',
   'dev_status',
   'dev_open',
   'dev_close',
@@ -272,6 +288,7 @@ export const COMMANDS = [
   'dev_tree',
   'dev_list',
   'dev_owner',
+  'dev_referenced_by',
   'dev_compare',
   'dev_search',
   'dev_record',
@@ -319,6 +336,7 @@ export const COMMANDS = [
   'asset_cache_move',
   'mcp_status',
   'set_mcp_enabled',
+  'set_mcp_design_drafts',
   'memory_status',
   'set_memory_limit',
   'storage_status',
@@ -414,6 +432,7 @@ export const COMMANDS = [
   'plugin_set_enabled',
   'plugin_retry',
   'plugins_audit',
+  'plugin_set_option',
   'devices_list',
   'device_outputs',
   'device_bindings',
@@ -430,6 +449,9 @@ export const COMMANDS = [
   'signals_catalogue',
   'joystick_slots',
   'joystick_slots_save',
+  'nav_daylight',
+  'nav_read',
+  'nav_way',
   'overlay_obs_info',
   'overlay_obs_add',
   'overlay_obs_forget',
@@ -448,6 +470,12 @@ export const COMMANDS = [
   'packs_export',
   'cockpit_layouts_get',
   'cockpit_layouts_save',
+  'design_drafts_get',
+  'design_draft_answer',
+  'design_draft_save',
+  'design_picture_answer',
+  'refinery_orders_get',
+  'refinery_orders_save',
 ] as const satisfies readonly Command[];
 
 // Compile-time: COMMANDS covers every key of CommandMap.
@@ -481,6 +509,8 @@ export interface Transport {
   onPlugins(cb: (e: PluginList) => void): Promise<() => void>;
   /** Subscribe to a window's save of the cockpit layouts file (the designer's panels, looks and designs). */
   onCockpitLayouts(cb: (e: CockpitLayoutsEvent) => void): Promise<() => void>;
+  /** Subscribe to "an assistant's drafts changed, or their switch went off" (no payload; read them again). */
+  onDesignDrafts(cb: () => void): Promise<() => void>;
   /** Subscribe to "a content pack was added, removed or switched" (no payload). */
   onPacks(cb: () => void): Promise<() => void>;
 }
@@ -551,6 +581,10 @@ async function tauriTransport(): Promise<Transport> {
     async onCockpitLayouts(cb) {
       // cockpit.ts `COCKPIT_LAYOUTS_EVENT` (not imported: cockpit.ts imports this module).
       return listen<CockpitLayoutsEvent>('cockpit-layouts', (ev) => cb(ev.payload));
+    },
+    async onDesignDrafts(cb) {
+      // designDrafts.ts `DESIGN_DRAFTS_EVENT` (not imported: designDrafts.ts imports this module).
+      return listen<null>('design-drafts', () => cb());
     },
     async onPacks(cb) {
       // packs.ts `PACKS_EVENT` (not imported: packs.ts imports this module).
@@ -632,6 +666,11 @@ export const api = {
   setUexToken: (token: string | null) => call('set_uex_token', { req: { token } }),
   /** "Fetch now": download both UEX files (network-off unless "Download UEX market prices" is on). */
   fetchUex: () => call('fetch_uex', none),
+  dumpersStatus: () => call('dumpers_status', none),
+  /** Save the Dumper's Repo API key; null or empty removes it. */
+  setDumpersKey: (key: string | null) => call('set_dumpers_key', { req: { key } }),
+  /** "Sync now": upload the owned LIVE blueprints the account is missing. */
+  dumpersSync: () => call('dumpers_sync', none),
   /** The Loot screen's list: every loot area or every item that drops in one, summaries only (`state: missing` until the game data is read). */
   wikeloList: (target: T.ChannelRef | null) => call('wikelo_list', { req: { target } }),
   wikeloDetail: (target: T.ChannelRef | null, id: string) => call('wikelo_detail', { req: { target, id } }),
@@ -730,9 +769,16 @@ export const api = {
   installUpdate: () => call('install_update', none),
   /** Support / Buy me a coffee in the system browser. An allowlist: the URLs live in Rust. */
   openLink: (link: T.ExternalLink) => call('open_link', { link }),
+  openLab: (req: T.LabRequest) => call('open_lab', { req }),
+  /** The Lab page of an item; `null` when it has none or the game data was not read. Reads nothing. */
+  labItem: (req: T.LabItemRequest) => call('lab_item', { req }),
+  /** Ctrl+K: ships, missions, blueprints and items by name, from cached data only. */
+  paletteSearch: (req: T.PaletteSearchRequest) => call('palette_search', { req }),
   /** Experimental local MCP server: off at every start, 127.0.0.1 only. */
   mcpStatus: () => call('mcp_status', none),
   setMcpEnabled: (enabled: boolean) => call('set_mcp_enabled', { req: { enabled } }),
+  /** Let an assistant read the cockpit designs and hand in drafts (saved, off by default). */
+  setMcpDesignDrafts: (enabled: boolean) => call('set_mcp_design_drafts', { req: { enabled } }),
   /** Memory limit of the Developer mode and MCP workers (Settings > Advanced). */
   memoryStatus: () => call('memory_status', none),
   /** null resets to the default. */
@@ -768,6 +814,8 @@ export const api = {
   /** LAN view: a device asks to pair, or the device list changed (read `lanApi.status()` again). */
   onLan: async (cb: (e: LanEvent) => void) => (await getTransport()).onLan(cb),
   onCockpitLayouts: async (cb: (e: CockpitLayoutsEvent) => void) => (await getTransport()).onCockpitLayouts(cb),
+  /** An assistant's drafts changed, or their switch went off. */
+  onDesignDrafts: async (cb: () => void) => (await getTransport()).onDesignDrafts(cb),
   /** A content pack was added, removed or switched (the designer reads the pack items again). */
   onPacks: async (cb: () => void) => (await getTransport()).onPacks(cb),
 };

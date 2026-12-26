@@ -26,7 +26,7 @@
   import OwnMark from './OwnMark.svelte';
   import { api, toContractError, type ContractError } from '@/lib/contract/client';
   import type { BlueprintFinder, BlueprintKind, ChannelRef } from '@/lib/contract/types';
-  import { PREFS_KEY, earnFor, parsePrefs, query, revealPrefs, rowsInView, toggle, UNATTRIBUTED, type FacetId, type FinderPrefs, type OwnedFilter, type ViewCtx } from '@/lib/bpfinder';
+  import { DEFAULT_PREFS, PREFS_KEY, missionGroupId, earnFor, parsePrefs, query, revealPrefs, rowsInView, toggle, UNATTRIBUTED, type FacetId, type FinderPrefs, type OwnedFilter, type ViewCtx } from '@/lib/bpfinder';
   import { ADDED_RETRY, askAgainForAdded } from '@/lib/addedin';
   import { clearFacets, filterCount, missionIndex } from '@/lib/bpdetail';
   import { missionKeys, missionList } from '@/lib/bpmissions';
@@ -244,6 +244,30 @@
   // Closed, or another one opened: the filters decide about it again.
   $effect(() => {
     if (keep !== null && selected !== keep) keep = null;
+  });
+  // A blueprint or mission picked in Ctrl+K, once the rows are read: selected in the list, only
+  // what hides it cleared. A mission opens in the Plan's Missions list.
+  $effect(() => {
+    if (!data || !ctx || !prefsFor) return;
+    const p = app.takePick('blueprints');
+    if (!p) return;
+    untrack(() => {
+      if (p.to === 'blueprint') jump(p.key);
+      else if (p.to === 'blueprint-mission') {
+        const id = missionGroupId(p);
+        const listed = () => missions.some((m) => m.id === id);
+        view = 'plan';
+        set({ plan: 'missions' });
+        if (!listed()) {
+          const { scope, sort, desc } = prefs;
+          prefs = { ...DEFAULT_PREFS, scope, sort, desc, owned: 'all', plan: 'missions' };
+        }
+        // Named otherwise here (another channel's build): the search finds it by title.
+        if (listed()) selMission = id;
+        else set({ search: p.title });
+        selected = null;
+      }
+    });
   });
   const selectedName = $derived(selected ? (byKey.get(selected)?.name ?? null) : null);
   /** Another blueprint (Also awards, Could be, the rest of a type): show it; only what hides it is cleared. */

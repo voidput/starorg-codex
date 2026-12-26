@@ -10,7 +10,7 @@
   import type { TelemetrySoundChoice, TelemetrySoundFile } from '@/lib/contract/telemetry';
   import { TONE_LABELS } from '@/lib/alertTones';
   import { choiceKey, choiceLabel, packLabel, packUnavailable, parseChoiceKey, ruleVoiceGroups } from '@/lib/soundPlan';
-  import { packNameOf, packSoundGroups, soundIndex } from '@/lib/packSounds';
+  import { NO_PACKS, packNameOf, packSoundGroups, soundIndex } from '@/lib/packSounds';
   import { alertWords } from '@/lib/packs';
   import { packs } from '@/lib/stores/packs.svelte';
 
@@ -25,6 +25,7 @@
     comboTone = null,
     disabled = false,
     touch = false,
+    stream = false,
     onchange,
   }: {
     id: string;
@@ -42,19 +43,21 @@
     disabled?: boolean;
     /** Always 44 px tall (it is on any touch screen: `pointer-coarse`). */
     touch?: boolean;
+    /** For the stream overlay: nothing from added packs, which it cannot play. */
+    stream?: boolean;
     onchange: (c: TelemetrySoundChoice | null) => void;
   } = $props();
 
   packs.ensure();
   /** Packs added in Settings -> Add-ons with their sounds on: each a group of its sounds. */
   const idx = $derived(soundIndex(packs.status));
-  const packGroups = $derived(packSoundGroups(idx));
+  const packGroups = $derived(stream ? [] : packSoundGroups(idx));
   const nameOf = (pack: string) => packNameOf(packs.status, pack);
   /** A saved pack sound whose pack is gone or switched off: shown, playing the default. */
   const strayPack = $derived(value?.kind === 'pack_sound' && packUnavailable(value, rule ?? '', idx) ? `${choiceLabel(value, {}, idx, nameOf)} (plays the default)` : null);
   const key = $derived(value ? choiceKey(value) : 'default');
   const missing = $derived(value?.kind === 'file' && !files.some((f) => f.id === (value as { file: string }).file));
-  const voices = $derived(rule ? ruleVoiceGroups(rule, idx) : []);
+  const voices = $derived(rule ? ruleVoiceGroups(rule, stream ? NO_PACKS : idx) : []);
   const tone = $derived(comboTone ?? 'info');
   /** The saved pack choice when no entry below names it: gone, no line, or another tone. */
   const strayVoice = $derived.by(() => {

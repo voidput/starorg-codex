@@ -2,16 +2,15 @@
 title: "Alert sounds: per-alert choice, volumes, own files and Game.log event sounds"
 tags: [docs, plans, specs]
 status: active
-updated: 2026-12-23
+updated: 2026-12-25
 ---
 
 # Alert sounds: per-alert choice, volumes, own files and Game.log event sounds
 
 Tracking issue: [#114](https://github.com/voidput/starorg-codex/issues/114). Branch `feat/alert-sounds`, cut from
 `origin/dev` `1ff5269`. Owner request: "make both remote lan and app have configurable sound
-notifications". This stage is the **app (PC) side and a reusable engine**; the paired LAN
-device (remote) is a later stage, described at the end so that stage adds as little as
-possible.
+notifications". The first stage was the **app (PC) side and a reusable engine**; the paired LAN
+device came after it ([Paired devices](#paired-devices-built)).
 
 ## Scope
 
@@ -92,6 +91,8 @@ rule). The next save writes the new keys only where they differ from the default
 | `telemetry_sound_voice` | `system`, a voice pack id, or an installed content pack's id (v2-content-packs.md) | none: `DEFAULT_VOICE` |
 | `[experimental.telemetry_rule_sounds]` | rule id = choice, also `voice:<pack>` and `tone_voice:<tone>:<pack>` | none |
 | `[experimental.telemetry_event_sounds]` | event kind = choice (silent is no entry) | none |
+| `telemetry_stream_sound_info` / `_warn` / `_critical`, `telemetry_stream_voice` | as the keys without `stream` | none: follows this PC |
+| `[experimental.telemetry_stream_rule_sounds]` | rule id = choice, or `default` (the stream's severity sound) | none: follows this PC |
 
 Any choice may also be `pack:<pack>:<sound>`, a content pack's sound
 ([v2-content-packs.md](v2-content-packs.md), "Built so far", step 2): it plays while the pack is
@@ -285,7 +286,7 @@ respawned (`respawned`). Kinds a rule watches (refinery done, quantum arrival, j
 ...) sound through that rule only, so nothing plays twice. Mission accepted/completed/failed
 are not events today (the Missions view is state); they are not offered.
 
-Guards: only with In app + sound and a chosen sound; an event older than 30 s plays nothing
+Guards: only with a chosen sound and Notifications not Off (the PC plays it with In app + sound); an event older than 30 s plays nothing
 (the stream's start and a Game.log read from its start replay old lines), and neither does a
 line without a time (its age is unknown; stricter than the event rules' guard); one kind at
 most once a second. They travel as `sound_only` alerts (`event:<kind>`) through the existing alert path,
@@ -315,6 +316,24 @@ The display's audio starts only after a tap (browsers). While the display owns p
 its audio has not started, its bar shows **Tap to turn on sound** in place of Mute, so alerts
 are never silently lost without a visible reason.
 
+## Stream sounds
+
+The stream overlay plays the PC's choices until one is set apart for it
+(`SoundSettings::stream`, `for_stream`; one set for all overlays). `deliver` makes two plans
+per alert: `plan` for the windows, `stream_plan` for the overlay (`HubAlert::plan`), never
+serialized. **Change sounds for** in the alert settings picks what an edit changes
+(`app/src/lib/streamSounds.ts` `applyScope`):
+
+- **Both:** the PC's choice; what was set apart stays, marked "Different on stream".
+- **My sounds:** the PC's choice; what the stream played is pinned first.
+- **Stream:** the stream's choice only.
+
+A choice equal on both sides is linked again; **Link again** and **Use my sounds for all** do it
+by hand. Volume, Mute, Critical only and Game.log event sounds are the PC's alone. Own files,
+sounds and voices from added packs, and the computer's voice play as a tone on stream, so Stream
+does not offer the first two. **Test** under Stream plays in the open overlays
+(`overlay_test_alert` with `rule`).
+
 ## UI
 
 Native inputs only (select, range, switch, buttons): keyboard and screen readers work; 44 px
@@ -324,35 +343,54 @@ with the render scripts (`render-screens.cjs settings-telemetry-sounds`,
 (**Mute sounds** / **Unmute sounds**, icon for the state, no `aria-pressed` on top of a
 changing name); every select, Test and Default is 44 px under `pointer: coarse`.
 
-## Remote stage (later; not in this change)
+## Paired devices (built)
 
-What a paired LAN device needs on top of this, and nothing else:
+What a paired LAN device adds to this ([telemetry-lan-view.md](telemetry-lan-view.md) has the
+pairing, the signed requests and the threat model; `app/src-tauri/src/lan/sounds.rs`,
+`app/src/lib/remote/sound.ts`, `RemoteSound.svelte`):
 
-1. An **authenticated, size-capped route** that returns a library file by id (the same id
-   check as `telemetry_sound_data`, the pairing's auth, at most the 2 MiB cap), feeding the
-   device's `setFileLoader`.
-2. **Per-device prefs** kept on the device (volume, tone and speech volume, mute,
-   critical-only, on/off), passed to `playbackSteps`; the PC's per-alert choices arrive as the
-   alert's `plan`.
-3. **Tap to enable**: sound stays off on the device until it is tapped (browsers need a
-   gesture; the device also defaults to off).
+1. **Own sound files.** `POST /api/c/alert_sound` with `{"id"}`, signed like every other
+   request; the answer is the bytes with the library's media type, and feeds the device's
+   `setFileLoader`. The id is in the body, so in no URL. Served only when the device is paired
+   (else `401`), Notifications is not Off and one of the PC's own severity, rule or event
+   choices names that id now; size (2 MiB) and type (`sniff`) are checked again on the bytes.
+   Not chosen, deleted, changed on disk and unknown are one answer, `404 no_sound`, so a device
+   cannot ask what is in the library; a malformed id is `400`. At most 4 a second per device
+   (`429`). No name, id or path in an answer, in Activity or the log. A device removed on the PC
+   is refused at once, also when the file was being read. Any refusal, or no file within 3 s,
+   plays the plan's `fallback_tone`.
+2. **Per-device choices**, in that browser only: on or off (off by default), Mute, Critical
+   only, Volume, Tones and own sounds, Spoken callouts, passed to `playbackSteps`. What each
+   alert plays stays the PC's choice (the alert's `plan`). **This device** has them all with a
+   **Test sound**; the alert banners have Turn on, then Mute.
+3. **Tap to enable.** Off until the player turns it on. Kept on after a reload, but browsers
+   start audio only after a tap, so the page says "Tap anywhere to start the sound" until then.
+4. **The device without the PC** (`pc_sound`). `deliver()` resolves the plan whenever
+   Notifications is not Off and says apart whether the PC plays it (`Alert::pc_sound`, "In app
+   + sound"). The PC's windows go by it, a device ignores it. The mirrors the bridge serves
+   (`sound`, `speech`) and the stream overlay's plan are set with "In app + sound" only, as
+   before. A Game.log event's own sound follows the same rule.
+5. **Never twice, never old.** The PC keeps no alert for a device that is away, so a reconnect
+   brings none back. What was under way when a phone slept is dropped by age: each event with
+   alerts carries `sent_ms` (the PC's clock) and `/api/me` gives `now_ms`, so the page knows how
+   far the clocks differ; older than 10 s (a missile's 5 s) shows and plays nothing. The same
+   alert is taken once per page, and played by one tab only (the last 32 are remembered in the
+   browser).
 
-Details that stage must settle, written here so they are not rediscovered:
+Settled here (defaults taken, the owner may change them):
 
-- **A plan even when the PC is silent.** Today `deliver()` sends `plan: null` unless the PC's
-  own Notifications choice is In app + sound, so a device with its own sound on would stay
-  silent whenever the PC is on In app. Decision for that stage: resolve the plan whenever
-  notifications are not Off and send a separate `pc_sound` flag (the PC's own gate), which the
-  PC's windows use and a device ignores. Not done here: it changes the alert payload for no
-  user of this stage.
-- **The route's answer:** the bytes with the library's `mime` (`audio/wav`, `audio/ogg`,
-  `audio/mpeg`) as Content-Type, cacheable by id (the id is the content's SHA-256 prefix, so
-  a cached copy never goes stale). A 404 (deleted since the alert) makes the device play the
-  plan's `fallback_tone`, as a decode failure does here.
+- **Not cached by the browser.** The first plan was "cacheable by id". The answer is `no-store`
+  instead: the page keeps decoded sounds in memory, so none of the player's files stay on a
+  device that is removed.
+- **Notifications Off stays off everywhere**, devices too: there are no alerts to send then.
+- **A content pack's sound is not served**; the device plays its tone or speaks, as before
+  ([v2-content-packs.md](v2-content-packs.md)).
+- **The PC's Mute, Critical only and volumes are the PC's**, the device's its own.
+- **The sound choices are edited with "In app + sound" chosen** (as before); they are kept, and a
+  device plays them, after switching to "In app".
 
-**Privacy note for that stage:** the sound files a user adds would then go to their own paired
-devices on their LAN (only on request, by id, authenticated); spoken text is the alert text
-already shown there. Nothing goes to the internet. This stage sends nothing anywhere.
+Left: hear it on a real phone and tablet (Android Chrome, iOS Safari), incl. an own Ogg on iOS,
+which may not decode there (its tone plays then).
 
 ## Changelog
 

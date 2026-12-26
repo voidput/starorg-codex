@@ -29,6 +29,7 @@ updated: 2026-12-23
 ## Maintainers
 
 - [Release process](release.md)
+- [Release notes 2.1.0](release-notes-2.1.0.md)
 - [Release notes 2.0.0 (draft)](release-notes-2.0.0.md)
 - [CI and security checks](ci.md)
 - [Windows real-install test checklist](windows-test-checklist.md)
@@ -38,6 +39,7 @@ updated: 2026-12-23
 
 - [v1 spec](plans/specs/starorg-codex-v1.md)
 - [v1 addendum: dumps, LUG hooks, Smart Citizen import, StarOrg Tools sync, fleet and ships, dev mode (explorer item finder, assets, memory limit), strings grouping and owners, gamedata port, local MCP server, stale reasons, blueprint markers, quest item hints](plans/specs/starorg-codex-v1-addendum.md)
+- [Dumper's Repo blueprint upload](plans/specs/dumpers-repo-upload.md)
 - [Model export: 3D print processing (experimental)](plans/specs/model-print.md)
 - [Obtain hints: where to get it, in descriptions](plans/specs/obtain-hints.md)
 - [Missing names: names for item keys stock lacks, and a raw-key guard](plans/specs/missing-names.md)
@@ -76,9 +78,22 @@ updated: 2026-12-23
 - [2.x the telemetry bridge and the MCP server as built-in plugins (P2)](plans/specs/v2-bridge-and-mcp-plugins.md)
 - [2.x devices and bindings (P3)](plans/specs/v2-devices-and-bindings.md)
 - [2.x Virpil LEDs: the first device plugin (P3)](plans/specs/v2-virpil-leds.md)
+- [2.1 / 2.2: hangar timers, sounds, StarOrg Tools and Lab links](plans/specs/v21-timers-sounds-links.md)
+- [2.1 missions show their place and open the Lab map](plans/specs/mission-places.md)
 - [2.x plugin repo structure: built-ins, third-party repos and the plugin index](plans/specs/v2-plugin-repo-structure.md)
+- [2.1 overlay designer: whole stream overlays, built like cockpits](plans/specs/overlay-designer.md)
+- [2.1 cockpit designs over MCP: let Claude draft and edit them](plans/specs/mcp-cockpit-designs.md)
 - [2.x panel designer: user-made panels, looks and overlays](plans/specs/v2-panel-designer.md)
 - [2.x content packs: user-added sounds, looks, panels and layouts](plans/specs/v2-content-packs.md)
+- [Navigation and in-game overlays, with StarOrg Lab and Snares links](plans/specs/nav-game-overlay.md)
+- [2.2 and 2.3: gaps from a companion-app comparison](plans/specs/v2-2-v2-3-roadmap.md)
+- [Ore targets: from the Blueprints plan to Mining (2.1)](plans/specs/ore-targets.md)
+- [Radial wheel element and wheel pack (2.1)](plans/specs/radial-wheel.md)
+- [On-foot HUD panel pack (already shipped as the On foot design)](plans/specs/on-foot-hud.md)
+- [Ops calendar on StarOrg (2.3)](plans/specs/ops-calendar.md)
+- [Party fleet on the relay (2.3)](plans/specs/relay-party-fleet.md)
+- [Mining auto-read: scanner and refinery screens (2.3 spec)](plans/specs/mining-auto-read.md)
+- [Ship deck map opened from a key (2.2 spike, 2.3)](plans/specs/ship-deck-map.md)
 - Decisions: [Tauri + Svelte UI](decisions/tauri-svelte-ui.md) · [StarBreaker as a library](decisions/starbreaker-as-library.md) · [Own patch format](decisions/own-patch-format.md) · [Rename to starorg-codex (0.3.0)](decisions/rename-to-starorg-codex.md) · [HID library for device lights](decisions/hid-library.md)
 - [Now](plans/now/todo.md) · [Next](plans/next/backlog.md) · [Later](plans/later/ideas.md)
 

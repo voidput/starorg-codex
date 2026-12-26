@@ -142,8 +142,11 @@ fn not_available_on_the_mock() {
     assert_eq!(e.message, crate::overlay::NOT_AVAILABLE);
     assert!(b.overlay_sample(OverlaySampleRequest { on: true }).is_err());
     assert!(
-        b.overlay_test_alert(OverlayTestAlertRequest { id: None })
-            .is_err()
+        b.overlay_test_alert(OverlayTestAlertRequest {
+            id: None,
+            rule: None
+        })
+        .is_err()
     );
     assert!(
         b.overlay_url(OverlayUrlRequest {
@@ -1043,4 +1046,126 @@ fn unknown_view_code(b: &MockBackend) -> ErrorCode {
     })
     .unwrap_err()
     .code
+}
+
+// ---------------------------------------------------------------------------------------
+// Links from another program (crate::deeplink: `starorg-codex://overlay/...`)
+// ---------------------------------------------------------------------------------------
+
+fn overlay_lines(b: &MockBackend) -> Vec<String> {
+    use super::Backend;
+    b.activity(200)
+        .unwrap()
+        .into_iter()
+        .map(|e| e.message)
+        .filter(|m| m.contains("link"))
+        .collect()
+}
+
+#[test]
+fn an_overlay_link_presses_sample_data_and_test_alert_and_nothing_else() {
+    use crate::deeplink::{OverlayLink, OverlayOutcome, receive_overlay};
+    let b = streaming_overlay(true);
+    let before = b.overlay_status().unwrap();
+    let prefs = b.overlay_prefs();
+    assert!(!before.sample);
+
+    // Sample data on; a second link changes nothing (the 5 minutes are not restarted).
+    assert_eq!(
+        receive_overlay(b.as_ref(), "starorg-codex://overlay/sample"),
+        OverlayOutcome::Done(OverlayLink::Sample)
+    );
+    let on = b.overlay_status().unwrap();
+    assert!(on.sample);
+    let ends = on.sample_ends_ms.unwrap();
+    std::thread::sleep(std::time::Duration::from_millis(30));
+    assert_eq!(
+        receive_overlay(b.as_ref(), "starorg-codex://overlay/sample"),
+        OverlayOutcome::NoChange(OverlayLink::Sample)
+    );
+    let again = b.overlay_status().unwrap().sample_ends_ms.unwrap();
+    assert!((again - ends).abs() < 25, "restarted: {ends} -> {again}");
+
+    // A test alert needs a page; with one it is sent.
+    assert_eq!(
+        receive_overlay(b.as_ref(), "starorg-codex://overlay/test-alert"),
+        OverlayOutcome::Ignored
+    );
+    let page = open_page(&b, "alerts");
+    until("the page is counted", || {
+        b.overlay_status().unwrap().streams == 1
+    });
+    assert_eq!(
+        receive_overlay(b.as_ref(), "starorg-codex://overlay/test-alert"),
+        OverlayOutcome::Done(OverlayLink::TestAlert)
+    );
+    drop(page);
+
+    assert_eq!(
+        receive_overlay(b.as_ref(), "starorg-codex://overlay/sample-off"),
+        OverlayOutcome::Done(OverlayLink::SampleOff)
+    );
+    assert_eq!(
+        receive_overlay(b.as_ref(), "starorg-codex://overlay/sample-off"),
+        OverlayOutcome::NoChange(OverlayLink::SampleOff)
+    );
+
+    // Nothing but the sample switch moved: same switch, port, state and saved overlays.
+    let after = b.overlay_status().unwrap();
+    assert!(!after.sample);
+    assert_eq!(
+        (after.enabled, after.port, after.state),
+        (before.enabled, before.port, before.state)
+    );
+    assert_eq!(b.overlay_prefs(), prefs);
+    let lines = overlay_lines(&b);
+    assert_eq!(lines.len(), 4, "{lines:?}");
+    assert!(lines.iter().all(|l| !l.contains("starorg-codex://")));
+}
+
+#[test]
+fn an_overlay_link_never_turns_the_overlay_on_or_changes_a_setting() {
+    use crate::deeplink::{OverlayOutcome, receive_overlay};
+    // Off: every link is ignored, with one line each, and the overlay stays off.
+    let b = MockBackend::default().with_overlay_available(true);
+    let prefs = b.overlay_prefs();
+    for l in [
+        "starorg-codex://overlay/sample",
+        "starorg-codex://overlay/test-alert",
+        "starorg-codex://overlay/sample-off",
+    ] {
+        assert_eq!(receive_overlay(&b, l), OverlayOutcome::Ignored, "{l}");
+    }
+    let s = b.overlay_status().unwrap();
+    assert_eq!(s.state, OverlayState::Off);
+    assert!(!s.enabled && !s.sample);
+    assert_eq!(b.overlay_prefs(), prefs);
+    let lines = overlay_lines(&b);
+    assert_eq!(lines.len(), 3, "{lines:?}");
+    assert!(lines.iter().all(|l| l.contains("never turns it on")));
+
+    // On: a link that is not one of the three does nothing either.
+    let b = streaming_overlay(true);
+    let prefs = b.overlay_prefs();
+    for l in [
+        "starorg-codex://overlay/configure?enabled=false&port=1",
+        "starorg-codex://overlay/sample?on=1",
+        "starorg-codex://overlay/",
+    ] {
+        assert_eq!(
+            receive_overlay(b.as_ref(), l),
+            OverlayOutcome::Ignored,
+            "{l}"
+        );
+    }
+    assert_eq!(b.overlay_prefs(), prefs);
+    assert!(!b.overlay_status().unwrap().sample);
+
+    // A build without the overlay: ignored, said once.
+    let off = MockBackend::default().with_overlay_available(false);
+    assert_eq!(
+        receive_overlay(&off, "starorg-codex://overlay/sample"),
+        OverlayOutcome::Ignored
+    );
+    assert!(overlay_lines(&off)[0].contains("not part of this build"));
 }

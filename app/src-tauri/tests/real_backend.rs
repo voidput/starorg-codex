@@ -9,7 +9,8 @@
 use starorg_codex_app::contract::Backend;
 use starorg_codex_app::contract::real::UPDATE_JSON;
 use starorg_codex_app::contract::real::{
-    DialogSlot, Dialogs, FileFilter, RealBackend, RealConfig, SourceFactory, StarOrgDeps, UexDeps,
+    DialogSlot, Dialogs, DumpersDeps, FileFilter, RealBackend, RealConfig, SourceFactory,
+    StarOrgDeps, UexDeps,
 };
 use starorg_codex_app::contract::types::*;
 use starorg_codex_app::tokens::{Keyring, KeyringOrFile, Slot, TokenStore};
@@ -63,7 +64,7 @@ fn test_keyrefs() -> starorg_core::groups::KeyRefs {
 
 /// Stock text from memory and one blueprint whose product is named by `item_NameRifle`.
 /// `.0`: milliseconds each load takes (a slow first read of Data.p4k); `.1` counts loads.
-/// `.2`: a second blueprint of the rifle's name ([`TWIN`]).
+/// `.2`: a second blueprint of the rifle's name ([`TWIN`]) and the rifle's item record.
 struct TestSource(u64, Arc<std::sync::atomic::AtomicUsize>, bool);
 
 /// Record id of the second rifle, a GUID like the game's; its record is `bp_fake_rifle_b`.
@@ -89,6 +90,16 @@ impl GameSource for TestSource {
                     ..Blueprint::default()
                 })
                 .collect(),
+                item_names: self
+                    .2
+                    .then(|| starorg_core::model::ItemName {
+                        class: "syn_rifle_01".into(),
+                        name: "@item_NameRifle".into(),
+                        desc: None,
+                        kind: "WeaponPersonal".into(),
+                    })
+                    .into_iter()
+                    .collect(),
                 ships: ["SYN_Alpha", "SYN_Alpha_PU_AI", "SYN_Bravo"]
                     .iter()
                     .map(|r| Ship {
@@ -4552,6 +4563,116 @@ fn uex_token_removal_over_a_refusing_keyring_says_so_and_never_sends_it_again() 
     );
 }
 
+/// Dumper's Repo stand-in: nothing acquired yet; every upload is new.
+#[derive(Default)]
+struct FakeDumpers(Mutex<Vec<String>>);
+
+impl starorg_net::dumpers::DumpersTransport for FakeDumpers {
+    fn send(
+        &self,
+        _key: &str,
+        body: Option<&str>,
+    ) -> Result<starorg_net::dumpers::Answer, starorg_net::dumpers::DumpersError> {
+        let answer = match body {
+            None => serde_json::json!({ "success": true, "blueprints": [] }),
+            Some(b) => {
+                let v: serde_json::Value = serde_json::from_str(b).unwrap();
+                let name = v["blueprint"].as_str().unwrap().to_string();
+                self.0.lock().unwrap().push(name.clone());
+                serde_json::json!({ "success": true, "blueprint": name, "duplicate": false })
+            }
+        };
+        Ok(starorg_net::dumpers::Answer {
+            status: 200,
+            body: answer.to_string().into_bytes(),
+        })
+    }
+}
+
+#[test]
+fn dumpers_upload_needs_the_switch_and_key_and_sends_each_blueprint_once() {
+    if elevated() {
+        return;
+    }
+    let m = starorg_server();
+    let Fake {
+        _t, backend, lib, ..
+    } = starorg_fake(&m);
+    let site = Arc::new(FakeDumpers::default());
+    let b = Arc::into_inner(backend)
+        .unwrap()
+        .with_dumpers(DumpersDeps::with(site.clone(), std::time::Duration::ZERO));
+    let key = format!("dr_{}", "a".repeat(48));
+    b.set_dumpers_key(DumpersKeyRequest {
+        key: Some(key.clone()),
+    })
+    .unwrap();
+    assert!(matches!(
+        b.dumpers_sync().unwrap_err().code,
+        ErrorCode::NetworkOff
+    ));
+    b.dumpers_auto_tick();
+    assert!(site.0.lock().unwrap().is_empty());
+
+    let mut s = b.get_settings().unwrap();
+    s.network.dumpers = true;
+    s.network.dumpers_auto = true;
+    b.save_settings(s).unwrap();
+    b.dumpers_auto_tick();
+    assert_eq!(site.0.lock().unwrap().len(), 2);
+    b.dumpers_auto_tick();
+    assert_eq!(site.0.lock().unwrap().len(), 2);
+
+    // A new unlock in the log goes up by itself, alone.
+    let log = lib.join("LIVE/Game.log");
+    let mut text = std::fs::read_to_string(&log).unwrap();
+    text.push_str(&bp_line("2026-03-02T11:00:00.000Z", "Fake Helmet"));
+    std::fs::write(&log, text).unwrap();
+    b.dumpers_auto_tick();
+    assert_eq!(site.0.lock().unwrap().len(), 3);
+    assert!(b.dumpers_status().unwrap().last_sync.is_some());
+
+    // Sync now asks again (this site never has any): every blueprint once. It reads the game
+    // data, which marking by hand needs.
+    let sync = || {
+        site.0.lock().unwrap().clear();
+        b.dumpers_sync().unwrap();
+        let mut sent = site.0.lock().unwrap().clone();
+        sent.sort();
+        sent
+    };
+    let before = sync();
+    assert_eq!(before.len(), 3, "{before:?}");
+
+    // "I own this" on a blueprint the logs gave as well (filed under its id, not its name): not
+    // sent a second time, by itself or by hand.
+    let live = ChannelRef {
+        install: b.overview().unwrap().installs[0].id.clone(),
+        channel: "LIVE".into(),
+    };
+    let who = b.list_characters(live.clone()).unwrap().characters[0]
+        .id
+        .clone();
+    let marked = b
+        .set_blueprint_owned(SetBlueprintOwnedRequest {
+            target: live,
+            character: who,
+            blueprint: "bp-fake-rifle".into(),
+            owned: true,
+        })
+        .unwrap();
+    assert!(marked.changed);
+    b.dumpers_auto_tick();
+    assert_eq!(site.0.lock().unwrap().len(), 3);
+    assert_eq!(sync(), before);
+
+    // Removing the key stops it.
+    b.set_dumpers_key(DumpersKeyRequest { key: None }).unwrap();
+    assert!(!b.dumpers_status().unwrap().key_set);
+    b.dumpers_auto_tick();
+    assert_eq!(site.0.lock().unwrap().len(), 3);
+}
+
 // ---- The update from 1.13 (docs/release.md) -----------------------------------------------
 
 #[cfg(not(windows))]
@@ -4783,7 +4904,15 @@ fn a_1_13_profile_keeps_everything_and_nothing_new_is_on() {
         .filter(|p| p.enabled)
         .map(|p| p.id.as_str())
         .collect();
-    assert_eq!(on, ["tools.starorg.telemetry", "tools.starorg.bridge"]);
+    // Developer tools: the profile had Developer mode on, and that is its switch.
+    assert_eq!(
+        on,
+        [
+            "tools.starorg.telemetry",
+            "tools.starorg.bridge",
+            "tools.starorg.devtools"
+        ]
+    );
     assert!(!f.backend.mcp_status().unwrap().running);
     // Sharing never goes on by itself: the user is asked once.
     let relay =
@@ -4864,4 +4993,98 @@ fn a_1_13_profile_keeps_everything_and_nothing_new_is_on() {
         }
         std::fs::write(out.join("base.txt"), f.base.to_str().unwrap()).unwrap();
     }
+}
+
+/// "Let an assistant draft cockpit designs": saved in `config.toml`, off by default, and the
+/// other settings keep it.
+#[test]
+fn an_assistants_design_drafts_are_a_saved_switch() {
+    let f = Fake::new();
+    let dirs = AppDirs::under(&f.base.join("app"));
+    assert!(!f.backend.mcp_status().unwrap().design_drafts);
+    let on = f
+        .backend
+        .set_mcp_design_drafts(McpToggle { enabled: true })
+        .unwrap();
+    assert!(on.design_drafts && !on.running, "no server is started");
+    assert!(starorg_mcp::designs::allowed(&dirs));
+    let toml = std::fs::read_to_string(dirs.config_toml()).unwrap();
+    assert!(toml.contains("[mcp]\ndesign_drafts = true"), "{toml}");
+    let off = f
+        .backend
+        .set_mcp_design_drafts(McpToggle { enabled: false })
+        .unwrap();
+    assert!(!off.design_drafts && !starorg_mcp::designs::allowed(&dirs));
+}
+
+/// Ctrl+K: typing never loads the game data, however often it asks; once it is read the build's
+/// names are found, and game records only while the Developer tools are on.
+#[test]
+fn palette_search_reads_nothing_and_hides_records_without_developer_tools() {
+    let sources = TestSources(0, Default::default(), None, true);
+    let loads = sources.1.clone();
+    let f = Fake::with("http://127.0.0.1:9", sources);
+    let n = || loads.load(std::sync::atomic::Ordering::SeqCst);
+    let ask = |channel: &str, query: &str| {
+        f.backend
+            .palette_search(PaletteSearchRequest {
+                target: Some(ChannelRef {
+                    channel: channel.into(),
+                    ..f.live()
+                }),
+                query: query.into(),
+                limit: 5,
+            })
+            .unwrap()
+    };
+    let kinds = |s: &PaletteSearch| s.groups.iter().map(|g| g.kind).collect::<Vec<_>>();
+    assert_eq!(ask("LIVE", "kestrel").game_data, PaletteDataState::NotSetUp);
+    f.setup_live();
+    let before = n();
+    for q in ["k", "ke", "kes", "kestrel"] {
+        let r = ask("LIVE", q);
+        assert_eq!(r.game_data, PaletteDataState::Missing, "{q}");
+        assert!(r.groups.is_empty());
+    }
+    let item = || {
+        f.backend
+            .lab_item(LabItemRequest {
+                target: f.live(),
+                record: "syn_rifle_01".into(),
+            })
+            .unwrap()
+    };
+    assert_eq!(item(), None);
+    assert_eq!(n(), before, "typing read the game data");
+
+    f.backend
+        .read_game_data(ReadGameDataRequest { target: f.live() })
+        .unwrap();
+    let read = n();
+    let off = ask("LIVE", "kestrel");
+    assert_eq!(off.game_data, PaletteDataState::Ready);
+    assert_eq!(kinds(&off), [HitKind::Blueprint]);
+    assert_eq!(kinds(&ask("LIVE", "synthetic alpha")), [HitKind::Ship]);
+    // Another channel answers for itself, never with this one's names.
+    let ptu = ask("PTU", "kestrel");
+    assert_ne!(ptu.game_data, PaletteDataState::Ready);
+    assert!(ptu.groups.is_empty());
+
+    let developer = |on: bool| {
+        let mut s = f.backend.get_settings().unwrap();
+        s.advanced.developer_mode = on;
+        f.backend.save_settings(s).unwrap();
+    };
+    developer(true);
+    let on = ask("LIVE", "kestrel");
+    assert_eq!(kinds(&on), [HitKind::Blueprint, HitKind::Record]);
+    assert_eq!(
+        on.groups[1].hits[0].target,
+        HitTarget::Record {
+            name: "EntityClassDefinition.syn_rifle_01".into()
+        }
+    );
+    developer(false);
+    assert_eq!(kinds(&ask("LIVE", "kestrel")), [HitKind::Blueprint]);
+    assert_eq!(n(), read);
 }

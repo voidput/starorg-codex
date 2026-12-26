@@ -44,7 +44,7 @@ deleted (a toast offers **Undo**).
 The panel editor has three columns:
 
 - **Catalogue** (left). *Signals*: every value the game sends that a panel may show, by family,
-  with its type and the value it reads now. *Elements*: the 28 kinds in four groups, each with a
+  with its type and the value it reads now. *Elements*: the 31 kinds in four groups, each with a
   drawn sample: values, instruments, controls, and words and logic (see below). Click one to add it at the first free place, or drag it onto the canvas. A signal
   becomes the element that suits it (a level a bar, a state a lamp, a heading a tape); an
   element is added without a signal and asks for one.
@@ -114,6 +114,19 @@ Start from a template at the top of *Controls* and change its words, action and 
 - **Page button**: goes to the next, the previous or a named page of the design, or back to following
   what you do. It sends nothing to the game, so it also works on a view-only screen.
 
+**Alert sounds** has three keys, **On**, **Critical only** and **Off**, for how this PC's alerts sound; the
+one in force is lit. On and Critical only also choose In app + sound under
+[Notifications](#notifications), so you hear what you picked; with Off the alerts still show. It
+sends nothing to the game. A paired device draws it but cannot change it, and a stream overlay leaves
+it out. There is a ready-made panel of it too, under Controls.
+
+**Contract on the map** opens the place of the contract you track on StarOrg Lab's map, in this PC's
+browser: one key per place (up to three), or **Open system map** when only its system is known. Without
+one it says why: *No contract*, *Place not known* or *LIVE and PTU only*. It never shows the place's name,
+since a panel shows no names or places, and sends nothing to the game. A paired device draws it as
+*On the PC*, and a stream overlay leaves it out. The ready-made panel **Current contract**, under
+Missions, has it beside the steps done and the time left.
+
 **Less and more** is a minus and a plus round a value. **Can be pressed when** on any of them takes a
 rule and a short reason ("Only in a ship") that a dimmed key shows.
 
@@ -141,6 +154,7 @@ turns in them by their place, keys by what they do (flying, weapons, power, sens
 
 | Theme | What it is |
 |---|---|
+| Clean | charcoal and one blue, soft corners, no bands or glow; every ready-made screen starts in it |
 | Pennant | blue, yellow, white and sea green, with a striped rail and tall narrow type |
 | Reef | teal, coral, sand and blue, round panels and pill keys |
 | Hazard Yard | yellow, white and slate, filled title bars and a striped rail |
@@ -214,11 +228,21 @@ Best first:
 
 **Ready-made** designs are listed under yours, drawn with made-up values on the screen shape you pick
 (strip, wide, desk, tall, column). **Open** shows one in Cockpit view as it is; **Duplicate** makes
-your own copy to change. Each comes in a theme that suits it. Every ready-made design is laid out by hand for all five shapes.
+your own copy to change. All start in the **Clean** theme; pick another under **Theme**, for one
+place, or give your copy its own look. Every ready-made design is laid out by hand for all five shapes.
 
 **Follow the ship's maker** (beside a design's look) draws the design in the look of the ship you fly
 when its maker has one, and in the design's own look otherwise. It keeps the last ship's look while
 you are on foot. A page with a look of its own keeps it.
+
+## Notifications
+
+The fourth tab chooses what warns you: **Off**, **In app** or **In app + sound**, the sound of each
+severity, the callout voice, volumes and your own sound files, and every alert with its switch,
+threshold, cooldown and sound. Type in **Find an alert** to narrow the list. These are the settings under
+Settings > Add-ons > Live telemetry > **Alerts and sounds**: a change in one place shows in the other. They count
+for every cockpit, not for one design. **Change sounds for** picks whose sounds you change: **Both**, **My sounds**
+(this PC) or **Stream** (your stream overlays). What each does: [user guide](user-guide.md#live-telemetry).
 
 ## Cockpit view
 
@@ -248,6 +272,10 @@ it shows beside the action it really presses (relabelled ones marked), dangerous
 screen), anything that needs a newer version, and a look's contrast failures. An import is always
 added as new, with a name none of yours has ("(imported)"); it never writes over anything and never
 turns on Allow game actions or any other switch.
+
+A draft of an assistant is read and shown the same way
+([user guide](user-guide.md#drafts-from-your-assistant)); it can also replace the design it changes,
+which keeps the version before it.
 
 ## Limits
 

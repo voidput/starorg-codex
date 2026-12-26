@@ -21,6 +21,8 @@ pub struct Http {
     /// 0 = any free port.
     pub port: u16,
     pub prompt: bool,
+    /// Connections answered at once (`--max-connections`).
+    pub max_connections: usize,
 }
 
 /// The token of an HTTP run when the user gives one (so a saved client config keeps working
@@ -92,8 +94,13 @@ fn serve_http(g: &GlobalOpts, server: starorg_mcp::protocol::Server, http: Http)
             log_line!("  {tool}: {} in {} ms", r.status, r.millis);
         }
     });
-    let srv = match starorg_mcp::http::HttpServer::start(server, http.port, token, Some(on_request))
-    {
+    let srv = match starorg_mcp::http::HttpServer::start_limited(
+        server,
+        http.port,
+        token,
+        Some(on_request),
+        http.max_connections,
+    ) {
         Ok(s) => s,
         Err(e) => {
             return fail(
@@ -375,9 +382,15 @@ pub fn run(
     }
     let quiet = g.quiet;
     if !quiet {
+        let drafts = starorg_mcp::designs::allowed(&dirs);
         let names: Vec<&str> = cfg.channels.iter().map(|c| c.name.as_str()).collect();
         log_line!(
-            "starorg-codex mcp: experimental, read-only; channels {} (cache {}; memory limit per extraction {})",
+            "starorg-codex mcp: experimental, {}; channels {} (cache {}; memory limit per extraction {})",
+            if drafts {
+                "game data read-only, cockpit design drafts allowed (you save them in the app)"
+            } else {
+                "read-only"
+            },
             if names.is_empty() {
                 "none found".to_string()
             } else {

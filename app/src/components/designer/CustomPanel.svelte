@@ -20,6 +20,8 @@
   import PanelBody from './PanelBody.svelte';
   import ButtonElement from './elements/ButtonElement.svelte';
   import ControlsElement from './elements/ControlsElement.svelte';
+  import SoundsElement from './elements/SoundsElement.svelte';
+  import MapElement from './elements/MapElement.svelte';
   import SparkElement from './elements/SparkElement.svelte';
 
   let {
@@ -91,6 +93,10 @@
 {#snippet button(e: ControlEl, x: { values: TelemetrySignals | null; rule: RuleValues; now: number; pressable: boolean; preview: boolean; px: number; wide: number })}
   {#if e.kind === 'button'}
     <ButtonElement el={e} values={x.values} rule={x.rule} pressable={x.pressable} preview={x.preview} px={x.px} wide={x.wide} />
+  {:else if e.kind === 'sounds'}
+    <SoundsElement el={e} pressable={x.pressable} preview={x.preview} px={x.px} wide={x.wide} />
+  {:else if e.kind === 'map'}
+    <MapElement el={e} pressable={x.pressable} preview={x.preview} px={x.px} wide={x.wide} />
   {:else}
     <ControlsElement el={e} values={x.values} rule={x.rule} now={x.now} pressable={x.pressable} preview={x.preview} px={x.px} wide={x.wide} />
   {/if}

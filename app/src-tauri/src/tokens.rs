@@ -22,6 +22,9 @@ pub enum Slot {
     StarOrg(StarOrgEnv),
     /// The UEX API token (Settings -> Online and privacy -> "Download UEX market prices").
     Uex,
+    /// The Dumper's Repo API key (Settings -> Online and privacy -> "Upload blueprints to
+    /// Dumper's Repo").
+    Dumpers,
     /// The telemetry relay's client token, with the relay it belongs to (crate::relay).
     RelayToken,
     /// The way into the relay room: its password or an invite code, with the relay and room
@@ -51,6 +54,7 @@ impl Slot {
             Self::StarOrg(StarOrgEnv::Production) => "production",
             Self::StarOrg(StarOrgEnv::Dev) => "dev",
             Self::Uex => "uex",
+            Self::Dumpers => "dumpers-repo",
             Self::RelayToken => "relay",
             Self::RelayDoor => "relay-room",
             Self::TelemetryPassphrase => "telemetry-passphrase",
@@ -69,6 +73,7 @@ impl Slot {
         match self {
             Self::StarOrg(_) => format!("starorg-tools-{}", self.name()),
             Self::Uex => "uex".into(),
+            Self::Dumpers => "dumpers-repo".into(),
             Self::RelayToken => "relay-token".into(),
             Self::RelayDoor => "relay-room".into(),
             Self::TelemetryPassphrase => "telemetry-passphrase".into(),

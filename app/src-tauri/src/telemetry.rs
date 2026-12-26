@@ -86,6 +86,7 @@ use starorg_telemetry::gamelog::missions::backfill::{self as mission_backfill, M
 use starorg_telemetry::gamelog::missions::cooldowns::{self, CooldownTable, MissionCooldowns};
 use starorg_telemetry::gamelog::missions::details::MissionsIndex;
 use starorg_telemetry::gamelog::missions::farm::{self, ReadyStage, ReadyTracker};
+use starorg_telemetry::gamelog::missions::places::PlaceIndex;
 use starorg_telemetry::gamelog::missions::store::{self as mission_store, RunStore};
 use starorg_telemetry::gamelog::missions::{MissionRun, MissionsView, SharedMissions};
 use starorg_telemetry::gamelog::stints::{self, Backfill, Step, Stint, Store};
@@ -423,25 +424,18 @@ impl Default for AlertHub {
     }
 }
 
-/// Only what the user asked for: no sound unless "In app + sound", then what the rule's sound
-/// choice says ([`SoundSettings::plan_rule`]; the rules file's tone, `a.sound`, says whether its
-/// severity's default applies). `sound` and `speech` mirror the plan for the bridge.
+/// What the rule's sound choice says ([`SoundSettings::plan_rule`]; the rules file's tone,
+/// `a.sound`, says whether its severity's default applies), resolved whenever Notifications is
+/// not Off: a paired device with its own sound on plays it. This PC plays only with "In app +
+/// sound" ([`Alert::pc_sound`]); `sound` and `speech` mirror the plan then, for the bridge.
 fn deliver(
     mut a: Alert,
     notifications: Notifications,
     sounds: &SoundSettings,
     packs: &InstalledPacks,
 ) -> Alert {
-    let plan = if notifications != Notifications::InAppSound {
-        None
-    } else if a.sound_only {
-        sounds.plan_event_in(
-            packs,
-            a.rule.strip_prefix("event:").unwrap_or(&a.rule),
-            &a.text,
-        )
-    } else {
-        sounds.plan_rule_in(
+    let rule_plan = |s: &SoundSettings| {
+        s.plan_rule_in(
             packs,
             &a.rule,
             severity_name(a.severity),
@@ -450,8 +444,22 @@ fn deliver(
             &a.text,
         )
     };
-    a.sound = plan.as_ref().and_then(|p| p.tone.clone());
-    a.speech = plan.as_ref().and_then(|p| p.speech.clone());
+    let pc_sound = notifications == Notifications::InAppSound;
+    let (plan, stream_plan) = if notifications == Notifications::Off {
+        (None, None)
+    } else if a.sound_only {
+        // The stream overlay has no card for an event, so no sound either.
+        let kind = a.rule.strip_prefix("event:").unwrap_or(&a.rule);
+        (sounds.plan_event_in(packs, kind, &a.text), None)
+    } else {
+        let stream = pc_sound.then(|| rule_plan(&sounds.for_stream())).flatten();
+        (rule_plan(sounds), stream)
+    };
+    a.stream_plan = stream_plan;
+    let heard = plan.as_ref().filter(|_| pc_sound);
+    a.sound = heard.and_then(|p| p.tone.clone());
+    a.speech = heard.and_then(|p| p.speech.clone());
+    a.pc_sound = pc_sound;
     a.plan = plan;
     a
 }
@@ -614,13 +622,14 @@ impl AlertHub {
         Fired { seen, told }
     }
 
-    /// The sound of a Game.log event of a kind no rule watches, when the user gave it one: only
-    /// with "In app + sound", under the event rules' own guard (an event older than
+    /// The sound of a Game.log event of a kind no rule watches, when the user gave it one: not
+    /// with Notifications Off (this PC plays it only with "In app + sound", a paired device by
+    /// its own switch), under the event rules' own guard (an event older than
     /// [`alerts::EVENT_MAX_AGE_S`], of a log read from its start, plays nothing) made stricter:
     /// a line without a time plays nothing either (its age is unknown), one a second per kind.
     /// Never kept in the recent list.
     fn event_sound(&mut self, ev: &EventInput, now: f64, at_ms: u64) -> Option<Alert> {
-        if self.notifications != Notifications::InAppSound
+        if self.notifications == Notifications::Off
             || !alerts::EVENT_SOUND_KINDS.contains(&ev.kind.as_str())
             || !self.sounds.events.contains_key(&ev.kind)
             || ev.t_s.is_none_or(|t| now - t > alerts::EVENT_MAX_AGE_S)
@@ -848,6 +857,8 @@ pub struct TelemetryHost {
     qt_floors: Arc<Mutex<Option<Arc<QtFloors>>>>,
     /// The streamed build's names for ship guns ([`Self::set_gun_names`]).
     gun_names: Arc<Mutex<Option<Arc<GunNames>>>>,
+    /// The streamed build's place names, for the open contracts ([`Self::set_mission_places`]).
+    mission_places: Arc<Mutex<Option<Arc<PlaceIndex>>>>,
     /// The last body's floor, held over frames that name none, for one session.
     qt_hold: Arc<Mutex<(u64, QtHold)>>,
     /// The typed passphrase and what worked per channel (memory only).
@@ -1007,6 +1018,25 @@ pub fn alerts_normalize(a: &AlertSettings) -> Result<AlertSettings, String> {
             errors.push(format!("{id}: no such sound"));
         }
     }
+    let stream = &snd.stream;
+    for (what, c) in [
+        ("info", &stream.info),
+        ("warn", &stream.warn),
+        ("critical", &stream.critical),
+    ] {
+        if c.as_ref()
+            .is_some_and(|c| !c.is_valid() || c.pack().is_some())
+        {
+            errors.push(format!("stream {what}: no such sound"));
+        }
+    }
+    for (id, c) in &stream.rules {
+        if !defaults.iter().any(|r| &r.id == id) {
+            errors.push(format!("stream {id}: no such alert rule"));
+        } else if c.as_ref().is_some_and(|c| !c.is_valid()) {
+            errors.push(format!("stream {id}: no such sound"));
+        }
+    }
     for (kind, c) in &snd.events {
         if !alerts::EVENT_SOUND_KINDS.contains(&kind.as_str()) {
             errors.push(format!("{kind}: no such Game.log event"));
@@ -1022,6 +1052,12 @@ pub fn alerts_normalize(a: &AlertSettings) -> Result<AlertSettings, String> {
         .retain(|_, c| *c != alerts::SoundChoice::Silent);
     // A bundled voice, or a well-formed pack id: an installed voice pack, or one removed since
     // (kept, and spoken by the default voice until it is back).
+    if let Some(v) = stream.voice.as_deref()
+        && !starorg_core::telemetry::voice::valid_voice(v)
+        && !starorg_core::telemetry::sounds::valid_pack_ref(v)
+    {
+        errors.push(format!("stream: no such voice {v}"));
+    }
     if let Some(v) = snd.voice.as_deref()
         && !starorg_core::telemetry::voice::valid_voice(v)
         && !starorg_core::telemetry::sounds::valid_pack_ref(v)
@@ -1207,6 +1243,7 @@ impl TelemetryHost {
             farm_inputs: Arc::default(),
             qt_floors: Arc::default(),
             gun_names: Arc::default(),
+            mission_places: Arc::default(),
             qt_hold: Arc::default(),
             dial: DialState::default(),
             sync_gate: Arc::default(),
@@ -1235,6 +1272,18 @@ impl TelemetryHost {
     /// frames then carry the tidied class name). See [`starorg_telemetry::guns`].
     pub fn set_gun_names(&self, names: Option<Arc<GunNames>>) {
         *lock(&self.gun_names) = names;
+    }
+
+    /// The build's star map places (cached game data only; `None`: not read yet, contracts then
+    /// have no place). `telemetry_missions` lays them over the open contracts on each read;
+    /// nothing on disk, in a frame, or for a stream has them.
+    pub fn set_mission_places(&self, places: Option<Arc<PlaceIndex>>) {
+        *lock(&self.mission_places) = places;
+    }
+
+    /// The places [`Self::set_mission_places`] last handed over.
+    pub fn mission_places(&self) -> Option<Arc<PlaceIndex>> {
+        lock(&self.mission_places).clone()
     }
 
     /// What this build's game data adds to a frame of `session`: the body's quantum floor and
@@ -4451,9 +4500,13 @@ mod tests {
             "in app: silent"
         );
         assert_eq!(h.recent.len(), 1);
+        // The plan travels all the same: a paired device goes by its own switch.
+        assert!(!a[0].pc_sound);
+        assert_eq!(a[0].plan.as_ref().unwrap().tone.as_deref(), Some("warn"));
 
         let mut h = hub(Notifications::InAppSound, false);
         let a = crossing(&mut h);
+        assert!(a[0].pc_sound);
         assert_eq!(a[0].sound.as_deref(), Some("warn"));
         assert!(a[0].speech.is_none(), "speech is its own switch");
 
@@ -4482,6 +4535,30 @@ mod tests {
         let a = crossing(&mut h2);
         assert!(a[0].plan.is_none() && a[0].sound.is_none(), "{a:?}");
         assert_eq!(h2.recent.len(), 1, "silent still lists it");
+    }
+
+    /// A sound set apart for the stream changes the stream's plan only, and the other way round.
+    #[test]
+    fn the_stream_has_its_own_plan() {
+        let mut h = hub(Notifications::InAppSound, false);
+        h.sounds
+            .stream
+            .rules
+            .insert("boost_low".into(), Some(alerts::SoundChoice::tone("siren")));
+        let a = crossing(&mut h);
+        let tone = |p: &Option<alerts::SoundPlan>| p.as_ref().and_then(|p| p.tone.clone());
+        assert_eq!(tone(&a[0].plan).as_deref(), Some("warn"));
+        assert_eq!(tone(&a[0].stream_plan).as_deref(), Some("siren"));
+        let mut h = hub(Notifications::InAppSound, false);
+        h.sounds
+            .rules
+            .insert("boost_low".into(), alerts::SoundChoice::Silent);
+        h.sounds.stream.rules.insert("boost_low".into(), None);
+        let a = crossing(&mut h);
+        assert!(a[0].plan.is_none());
+        assert_eq!(tone(&a[0].stream_plan).as_deref(), Some("warn"));
+        let mut h = hub(Notifications::InApp, false);
+        assert!(crossing(&mut h)[0].stream_plan.is_none());
     }
 
     /// A Game.log event of a kind no rule watches sounds only when chosen, only with sound on,
@@ -4543,17 +4620,20 @@ mod tests {
             .insert("refinery_done".into(), alerts::SoundChoice::tone("siren"));
         let r = h.event(&ev("refinery_done", Some(1020.0)), 1020.0, 0).told;
         assert!(r.iter().all(|a| !a.sound_only), "{r:?}");
-        let mut quiet = AlertHub {
-            notifications: Notifications::InApp,
-            sounds: h.sounds.clone(),
-            ..AlertHub::default()
+        let quiet = |notifications| {
+            AlertHub {
+                notifications,
+                sounds: h.sounds.clone(),
+                ..AlertHub::default()
+            }
+            .event(&ev("qt_route", Some(1.0)), 1.0, 0)
+            .told
         };
+        assert!(quiet(Notifications::Off).is_empty());
+        let q = quiet(Notifications::InApp);
         assert!(
-            quiet
-                .event(&ev("qt_route", Some(1.0)), 1.0, 0)
-                .told
-                .is_empty(),
-            "In app only: no sound"
+            q.len() == 1 && q[0].plan.is_some() && !q[0].pc_sound && q[0].sound.is_none(),
+            "In app only: a paired device's sound, never this PC's: {q:?}"
         );
         let bridge = BridgeHub::default();
         let mut h = hub(Notifications::InAppSound, false);
@@ -4864,7 +4944,7 @@ mod tests {
         assert!(alert_test(&a, "hull_half").is_err(), "refused while off");
         a.notifications = Notifications::InApp;
         let t = alert_test(&a, "hull_half").unwrap();
-        assert!(t.test && t.sound.is_none());
+        assert!(t.test && t.sound.is_none() && !t.pc_sound);
         a.notifications = Notifications::InAppSound;
         assert_eq!(
             alert_test(&a, "hull_half").unwrap().sound.as_deref(),

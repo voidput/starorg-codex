@@ -494,6 +494,32 @@ export interface UexTokenRequest {
   token: string | null;
 }
 
+/** Dumper's Repo upload. Never the API key itself. */
+export interface DumpersStatus {
+  key_set: boolean;
+  store: TokenStoreKind | null;
+  /** RFC 3339, the last run that went through. */
+  last_sync: string | null;
+  /** Why the last run stopped. */
+  last_error: string | null;
+}
+
+/** Save (`key`) or remove (`null` or empty) the Dumper's Repo API key. */
+export interface DumpersKeyRequest {
+  key: string | null;
+}
+
+/** One "Sync now". */
+export interface DumpersSyncReport {
+  added: number;
+  already: number;
+  /** Names several blueprints share: to be marked on the site by hand. */
+  ambiguous: string[];
+  /** Names the site does not know. */
+  unknown: string[];
+  status: DumpersStatus;
+}
+
 /** `missing`: the channel's loot data is not cached yet (Read game data); `outdated`: cached, but this version cannot use it (read it again). */
 export type LootDataState = 'ready' | 'missing' | 'outdated';
 
@@ -1713,6 +1739,11 @@ export interface Appearance {
   ui_scale: number;
   /** Ship maker theme (docs/plans/specs/maker-theme.md). Missing in older saved settings = default. */
   maker_accent: MakerAccent;
+  /**
+   * Settings > Look > "Show internal names": ids, class names, file paths and raw codes beside
+   * the readable names (display only). Settings saved before 2.1 take Developer mode's value.
+   */
+  show_internal_names: boolean;
 }
 
 export interface NetworkSettings {
@@ -1722,6 +1753,10 @@ export interface NetworkSettings {
   starorg: boolean;
   /** "Download UEX market prices": `fetch_uex` may download the two UEX files from api.uexcorp.space. */
   uex: boolean;
+  /** "Upload blueprints to Dumper's Repo". */
+  dumpers: boolean;
+  /** Its "Send new blueprints automatically". */
+  dumpers_auto: boolean;
 }
 
 export interface Settings {
@@ -2148,6 +2183,8 @@ export interface FleetHull {
   npc_shared: number;
   /** Cargo grid SCU of the stock loadout; null when not known. */
   cargo_scu: number | null;
+  /** The ship's own record, its StarOrg Lab id; null when several records share the name. */
+  record: string | null;
 }
 
 export interface OwnedHull {
@@ -2447,6 +2484,71 @@ export interface UpdateCheckRequest {
  *  each lives in Rust (`ExternalLink::url`). */
 export type ExternalLink = 'support' | 'donate' | 'patreon' | 'uex' | 'store-updates' | 'designs';
 
+/** A StarOrg Lab page on one record; Rust builds the address (`LabRequest::url`). */
+export interface LabRequest {
+  /** LIVE or PTU: the Lab has no other data. */
+  channel: string;
+  target: LabTarget;
+}
+export type LabShipPage = 'time-to-kill' | 'missiles' | 'fire-targets';
+export type LabTarget =
+  /** `record`: `FleetHull.record`. */
+  | { kind: 'ship'; page: LabShipPage; record: string }
+  /** `ore`: one of `MineralDetail.ores`. */
+  | { kind: 'ore'; ore: string }
+  /** A place on the star map: `ContractPlace.system` and `.record`. */
+  | { kind: 'place'; system: string; record: string }
+  | { kind: 'system'; system: string }
+  /** The last three come from `lab_item`; `record` is the item's class name. */
+  | { kind: 'missile'; record: string }
+  | { kind: 'armor'; slot: LabArmorSlot; record: string }
+  | { kind: 'fps-weapon'; slot: LabGunSlot; record: string };
+
+/** Ctrl+K's search over cached data; it never reads Data.p4k. */
+export interface PaletteSearchRequest {
+  target: ChannelRef | null;
+  query: string;
+  /** Hits per group, at most 20. */
+  limit: number;
+}
+export type PaletteDataState = 'ready' | 'missing' | 'not-set-up';
+export type HitKind = 'ship' | 'mission' | 'blueprint' | 'shop-item' | 'loot-item' | 'record';
+/** Where a hit opens, with what the screen needs to select it. */
+export type HitTarget =
+  | { to: 'ship'; hull: string }
+  | { to: 'blueprint-mission'; title: string; record: string; generator: string }
+  | { to: 'mission-text'; key: string }
+  | { to: 'blueprint'; key: string }
+  | { to: 'shop-item'; key: string }
+  | { to: 'loot-item'; id: string }
+  | { to: 'record'; name: string };
+export interface PaletteHit {
+  name: string;
+  detail: string;
+  target: HitTarget;
+}
+export interface HitGroup {
+  kind: HitKind;
+  /** Everything that matches, over the hits listed. */
+  total: number;
+  hits: PaletteHit[];
+}
+export interface PaletteSearch {
+  /** Ships, missions, blueprints and records. */
+  game_data: PaletteDataState;
+  shops: ShopItemSearch['state'];
+  loot: LootDataState;
+  groups: HitGroup[];
+}
+
+export type LabArmorSlot = 'undersuit' | 'helmet' | 'core' | 'arms' | 'legs' | 'backpack';
+export type LabGunSlot = 'primary' | 'sidearm';
+export interface LabItemRequest {
+  target: ChannelRef;
+  /** The item's class name, or a blueprint's record. */
+  record: string;
+}
+
 // Developer mode (addendum 7): dev.ts ---------------------------------------------------
 export type * from './dev';
 export type * from './assets';
@@ -2455,10 +2557,12 @@ export type * from './relay';
 export type * from './open';
 export type * from './lan';
 export type * from './cockpit';
+export type * from './designDrafts';
 export type * from './overlay';
 export type * from './plugins';
 export type * from './devices';
 export type * from './joysticks';
+export type * from './nav';
 export type * from './packs';
 // Experimental: local MCP server (docs/mcp.md) --------------------------------------------
 
@@ -2491,6 +2595,8 @@ export interface McpStatus {
   stdio_prompt?: string;
   /** The same for the Claude chat app (Claude Desktop), which walks the person through it. */
   chat_prompt?: string;
+  /** "Let an assistant draft cockpit designs": saved, off by default, for this server and the CLI's. */
+  design_drafts?: boolean;
   /** Newest first, at most 100. Only requests with the right token. */
   requests: McpRequest[];
   /** Requests refused since the start (no or wrong token, foreign origin, broken or late head): counted only. */

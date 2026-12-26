@@ -8,13 +8,17 @@
   import { Skeleton } from '@/components/ui/skeleton';
   import PluginHead from './PluginHead.svelte';
   import PluginSection from './PluginSection.svelte';
+  import PluginOptions from './PluginOptions.svelte';
   import TelemetryPluginPage from './TelemetryPluginPage.svelte';
   import BridgePluginPage from './BridgePluginPage.svelte';
+  import McpDesignDrafts from '@/components/settings/McpDesignDrafts.svelte';
   import McpPluginPage from './McpPluginPage.svelte';
   import RelayPluginPage from './RelayPluginPage.svelte';
   import VirpilPluginPage from './VirpilPluginPage.svelte';
+  import DevtoolsPluginPage from './DevtoolsPluginPage.svelte';
   import JoysticksPluginPage from './JoysticksPluginPage.svelte';
-  import { BRIDGE_PLUGIN, JOYSTICKS_PLUGIN, MCP_PLUGIN, RELAY_PLUGIN, TELEMETRY_PLUGIN, VIRPIL_PLUGIN, grantText, holdsText, refsText } from '@/lib/plugins';
+  import NavPluginPage from './NavPluginPage.svelte';
+  import { BRIDGE_PLUGIN, DEVTOOLS_PLUGIN, JOYSTICKS_PLUGIN, MCP_PLUGIN, NAV_PLUGIN, RELAY_PLUGIN, TELEMETRY_PLUGIN, VIRPIL_PLUGIN, grantText, holdsText, optionsSummary, refsText } from '@/lib/plugins';
   import { plugins } from '@/lib/stores/plugins.svelte';
   import { pluginSwitch } from '@/lib/stores/pluginSwitch.svelte';
 
@@ -38,6 +42,7 @@
       {#if settingUp && !p.enabled}<p class="text-[12.5px]" role="status">Choose below what it reads and the channel: that turns it on.</p>{/if}
     </Card.Content>
   </Card.Root>
+  {#if id === MCP_PLUGIN && p.state.state !== 'unavailable'}<McpDesignDrafts />{/if}
   {#if on || settingUp}
     <div class="grid gap-2">
       {#if id === TELEMETRY_PLUGIN}<TelemetryPluginPage {p} {settingUp} />
@@ -45,7 +50,14 @@
       {:else if id === MCP_PLUGIN}<McpPluginPage {p} />
       {:else if id === RELAY_PLUGIN}<RelayPluginPage />
       {:else if id === VIRPIL_PLUGIN}<VirpilPluginPage />
-      {:else if id === JOYSTICKS_PLUGIN}<JoysticksPluginPage />{/if}
+      {:else if id === JOYSTICKS_PLUGIN}<JoysticksPluginPage />
+      {:else if id === NAV_PLUGIN}<NavPluginPage />
+      {:else if id === DEVTOOLS_PLUGIN}<DevtoolsPluginPage />{/if}
+      {#if on && Array.isArray(p.options) && p.options.length}
+        <PluginSection title="Options" summary={optionsSummary(p.options)} open>
+          <PluginOptions {p} />
+        </PluginSection>
+      {/if}
       {#if on}
         <PluginSection title="What it may do" summary="{p.tier} · version {p.version}">
           <div class="text-muted-foreground grid gap-1.5 text-[12px]">

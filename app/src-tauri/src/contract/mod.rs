@@ -13,6 +13,7 @@
 
 pub mod assets;
 pub mod cockpit;
+pub mod design_drafts;
 pub mod dev;
 pub mod devices;
 pub mod finder;
@@ -51,11 +52,13 @@ pub mod mock_relay;
 pub mod mock_shops;
 #[cfg(any(test, feature = "mock-backend"))]
 pub mod mock_telemetry;
+pub mod nav;
 pub mod open;
 pub mod overlay;
 pub mod packs;
 pub mod plugins;
 pub mod real;
+pub mod refinery;
 pub mod relay;
 pub mod schema;
 pub mod signals;
@@ -84,9 +87,12 @@ pub type Progress<'a> = &'a (dyn Fn(JobProgress) + Send + Sync);
 /// [`telemetry::TelemetryBackend`] half; the telemetry relay the [`relay::RelayBackend`] half;
 /// LAN view the [`lan::LanBackend`] half; the stream overlay the [`overlay::OverlayBackend`]
 /// half; the Plugins list the [`plugins::PluginBackend`] half; device lights the
-/// [`devices::DeviceBackend`] half; joystick slots the [`joysticks::JoystickBackend`] half; content packs the
+/// [`devices::DeviceBackend`] half; joystick slots the [`joysticks::JoystickBackend`] half; Navigation the
+/// [`nav::NavBackend`] half; content packs the
 /// [`packs::PacksBackend`] half;
-/// the cockpit layouts file the [`cockpit::CockpitBackend`] half.
+/// the cockpit layouts file the [`cockpit::CockpitBackend`] half; an assistant's drafts the
+/// [`design_drafts::DesignDraftsBackend`] half; the refinery orders file the
+/// [`refinery::RefineryBackend`] half.
 pub trait Backend:
     dev::DevBackend
     + assets::AssetBackend
@@ -97,8 +103,11 @@ pub trait Backend:
     + plugins::PluginBackend
     + devices::DeviceBackend
     + joysticks::JoystickBackend
+    + nav::NavBackend
     + packs::PacksBackend
     + cockpit::CockpitBackend
+    + design_drafts::DesignDraftsBackend
+    + refinery::RefineryBackend
     + Send
     + Sync
     + 'static
@@ -149,6 +158,13 @@ pub trait Backend:
     /// "Fetch now": download both UEX files into the UEX folder (`network-off` while
     /// "Download UEX market prices" is off).
     fn fetch_uex(&self) -> CmdResult<ObtainStatus>;
+    /// Whether a Dumper's Repo API key is saved, and the last upload run; never the key.
+    fn dumpers_status(&self) -> CmdResult<DumpersStatus>;
+    /// Save the API key; `null` or empty removes it.
+    fn set_dumpers_key(&self, req: DumpersKeyRequest) -> CmdResult<DumpersStatus>;
+    /// "Sync now": upload the owned LIVE blueprints the account is missing (`network-off`
+    /// while "Upload blueprints to Dumper's Repo" is off).
+    fn dumpers_sync(&self) -> CmdResult<DumpersSyncReport>;
     /// The Loot screen's list: every loot area or every item that drops in one, summaries
     /// only (`state: missing` while the channel's loot data is not cached). Built once per
     /// build from the cached datasets; nothing is extracted.
@@ -250,6 +266,22 @@ pub trait Backend:
     fn get_settings(&self) -> CmdResult<Settings>;
     fn save_settings(&self, req: Settings) -> CmdResult<Settings>;
 
+    /// Developer mode, the Developer tools plugin's switch (`settings.advanced.developer_mode`).
+    fn developer_mode(&self) -> bool {
+        self.get_settings().is_ok_and(|s| s.advanced.developer_mode)
+    }
+
+    /// Switch Developer mode through `save_settings`, as Settings did in 1.x (off stops the
+    /// explorer and asset workers).
+    fn set_developer_mode(&self, on: bool) -> CmdResult<()> {
+        let mut s = self.get_settings()?;
+        if s.advanced.developer_mode != on {
+            s.advanced.developer_mode = on;
+            self.save_settings(s)?;
+        }
+        Ok(())
+    }
+
     fn list_characters(&self, req: ChannelRef) -> CmdResult<CharactersView>;
     fn set_active_character(&self, req: SetActiveCharacter) -> CmdResult<CharactersView>;
     fn owned_blueprints(&self, req: CharacterRequest) -> CmdResult<Vec<OwnedBlueprint>>;
@@ -326,11 +358,21 @@ pub trait Backend:
     /// Footer / About links (Support, Buy me a coffee) in the system browser. The webview
     /// names an allowlisted link; the URL lives in Rust ([`ExternalLink::url`]).
     fn open_link(&self, link: ExternalLink) -> CmdResult<()>;
+    /// "Open in Lab": a StarOrg Lab page in the system browser ([`LabRequest::url`]).
+    fn open_lab(&self, req: LabRequest) -> CmdResult<()>;
+    /// Ctrl+K: ships, missions, blueprints and items by name, from cached data only.
+    fn palette_search(&self, req: PaletteSearchRequest) -> CmdResult<PaletteSearch>;
+    /// The Lab page of an item or of what a blueprint makes; `None` when it has none, or while
+    /// the build's game data was not read. Cached data only.
+    fn lab_item(&self, req: LabItemRequest) -> CmdResult<Option<LabTarget>>;
 
     // Experimental local MCP server (docs/mcp.md): off at every start, loopback only.
     fn mcp_status(&self) -> CmdResult<McpStatus>;
     /// Start (`enabled: true`) or stop the server; returns its state.
     fn set_mcp_enabled(&self, req: McpToggle) -> CmdResult<McpStatus>;
+    /// Let an assistant connected over MCP (this server or the CLI's) read the cockpit designs
+    /// and hand in drafts. Saved; the servers read it at every request.
+    fn set_mcp_design_drafts(&self, req: McpToggle) -> CmdResult<McpStatus>;
     /// The server's memory-only switch and its start attempts (the Plugins list's row).
     fn mcp_switch(&self) -> crate::mcp::McpSwitch;
 
@@ -419,6 +461,9 @@ commands! {
     uex_token_status() -> UexTokenStatus;
     set_uex_token(req: UexTokenRequest) -> UexTokenStatus;
     fetch_uex() -> ObtainStatus;
+    dumpers_status() -> DumpersStatus;
+    set_dumpers_key(req: DumpersKeyRequest) -> DumpersStatus;
+    dumpers_sync() -> DumpersSyncReport;
     loot_list(req: LootListRequest) -> LootList;
     loot_detail(req: LootDetailRequest) -> LootDetail;
     wikelo_list(req: WikeloListRequest) -> WikeloList;
@@ -498,8 +543,12 @@ commands! {
     open_release_page() -> ();
     install_update() -> UpdateStatus;
     open_link(link: ExternalLink) -> ();
+    open_lab(req: LabRequest) -> ();
+    lab_item(req: LabItemRequest) -> Option<LabTarget>;
+    palette_search(req: PaletteSearchRequest) -> PaletteSearch;
     mcp_status() -> McpStatus;
     set_mcp_enabled(req: McpToggle) -> McpStatus;
+    set_mcp_design_drafts(req: McpToggle) -> McpStatus;
     memory_status() -> MemoryStatus;
     set_memory_limit(req: MemoryLimitRequest) -> MemoryStatus;
     storage_status() -> StorageStatus;
@@ -568,6 +617,9 @@ macro_rules! contract_handler {
             $crate::contract::uex_token_status,
             $crate::contract::set_uex_token,
             $crate::contract::fetch_uex,
+            $crate::contract::dumpers_status,
+            $crate::contract::set_dumpers_key,
+            $crate::contract::dumpers_sync,
             $crate::contract::loot_list,
             $crate::contract::loot_detail,
             $crate::contract::wikelo_list,
@@ -648,6 +700,9 @@ macro_rules! contract_handler {
             $crate::contract::open_release_page,
             $crate::contract::install_update,
             $crate::contract::open_link,
+            $crate::contract::open_lab,
+            $crate::contract::lab_item,
+            $crate::contract::palette_search,
             $crate::contract::dev::dev_status,
             $crate::contract::dev::dev_open,
             $crate::contract::dev::dev_close,
@@ -655,6 +710,7 @@ macro_rules! contract_handler {
             $crate::contract::dev::dev_tree,
             $crate::contract::dev::dev_list,
             $crate::contract::dev::dev_owner,
+            $crate::contract::dev::dev_referenced_by,
             $crate::contract::dev::dev_compare,
             $crate::contract::dev::dev_search,
             $crate::contract::dev::dev_record,
@@ -702,6 +758,7 @@ macro_rules! contract_handler {
             $crate::contract::assets::asset_cache_move,
             $crate::contract::mcp_status,
             $crate::contract::set_mcp_enabled,
+            $crate::contract::set_mcp_design_drafts,
             $crate::contract::memory_status,
             $crate::contract::set_memory_limit,
             $crate::contract::storage_status,
@@ -797,6 +854,7 @@ macro_rules! contract_handler {
             $crate::contract::plugins::plugin_set_enabled,
             $crate::contract::plugins::plugin_retry,
             $crate::contract::plugins::plugins_audit,
+            $crate::contract::plugins::plugin_set_option,
             $crate::contract::devices::devices_list,
             $crate::contract::devices::device_outputs,
             $crate::contract::devices::device_bindings,
@@ -813,6 +871,9 @@ macro_rules! contract_handler {
             $crate::contract::devices::signals_catalogue,
             $crate::contract::joysticks::joystick_slots,
             $crate::contract::joysticks::joystick_slots_save,
+            $crate::contract::nav::nav_daylight,
+            $crate::contract::nav::nav_read,
+            $crate::contract::nav::nav_way,
             $crate::contract::overlay::overlay_obs_info,
             $crate::contract::overlay::overlay_obs_add,
             $crate::contract::overlay::overlay_obs_forget,
@@ -831,6 +892,12 @@ macro_rules! contract_handler {
             $crate::contract::packs::packs_export,
             $crate::contract::cockpit::cockpit_layouts_get,
             $crate::contract::cockpit::cockpit_layouts_save,
+            $crate::contract::design_drafts::design_drafts_get,
+            $crate::contract::design_drafts::design_draft_answer,
+            $crate::contract::design_drafts::design_draft_save,
+            $crate::contract::design_drafts::design_picture_answer,
+            $crate::contract::refinery::refinery_orders_get,
+            $crate::contract::refinery::refinery_orders_save,
         ]
     };
 }
@@ -860,6 +927,9 @@ pub const COMMAND_NAMES: &[&str] = &[
     "uex_token_status",
     "set_uex_token",
     "fetch_uex",
+    "dumpers_status",
+    "set_dumpers_key",
+    "dumpers_sync",
     "loot_list",
     "loot_detail",
     "wikelo_list",
@@ -940,6 +1010,9 @@ pub const COMMAND_NAMES: &[&str] = &[
     "open_release_page",
     "install_update",
     "open_link",
+    "open_lab",
+    "lab_item",
+    "palette_search",
     "dev_status",
     "dev_open",
     "dev_close",
@@ -947,6 +1020,7 @@ pub const COMMAND_NAMES: &[&str] = &[
     "dev_tree",
     "dev_list",
     "dev_owner",
+    "dev_referenced_by",
     "dev_compare",
     "dev_search",
     "dev_record",
@@ -994,6 +1068,7 @@ pub const COMMAND_NAMES: &[&str] = &[
     "asset_cache_move",
     "mcp_status",
     "set_mcp_enabled",
+    "set_mcp_design_drafts",
     "memory_status",
     "set_memory_limit",
     "storage_status",
@@ -1089,6 +1164,7 @@ pub const COMMAND_NAMES: &[&str] = &[
     "plugin_set_enabled",
     "plugin_retry",
     "plugins_audit",
+    "plugin_set_option",
     "devices_list",
     "device_outputs",
     "device_bindings",
@@ -1105,6 +1181,9 @@ pub const COMMAND_NAMES: &[&str] = &[
     "signals_catalogue",
     "joystick_slots",
     "joystick_slots_save",
+    "nav_daylight",
+    "nav_read",
+    "nav_way",
     "overlay_obs_info",
     "overlay_obs_add",
     "overlay_obs_forget",
@@ -1123,6 +1202,12 @@ pub const COMMAND_NAMES: &[&str] = &[
     "packs_export",
     "cockpit_layouts_get",
     "cockpit_layouts_save",
+    "design_drafts_get",
+    "design_draft_answer",
+    "design_draft_save",
+    "design_picture_answer",
+    "refinery_orders_get",
+    "refinery_orders_save",
 ];
 
 #[cfg(test)]

@@ -19,6 +19,8 @@
 //! ranking (a typo, or no such item) is answered with an `inexact` object: what was asked,
 //! what was used, and the next closest names.
 //! | `how_to_obtain` | item-tags, loot, item-sources, blueprints, wikelo-trades, UEX; the owned-blueprint store; mining-spawns and bodies for a harvestable |
+//! | `blueprint` | blueprints, item-tags, commodities, refining; loot and item-sources when an item is among the materials; the owned-blueprint store |
+//! | `wikelo` | wikelo-trades, blueprints, item-tags, strings-english, contracts, reputation; loot and item-sources for one trade |
 //! | `mission` | missions, blueprints, item-sources |
 //! | `compare` | as `item`, per compared key |
 //! | `string` | strings-english; the channel's applied `global.ini` |
@@ -29,6 +31,8 @@ use crate::owned;
 
 #[path = "tools_more.rs"]
 mod more;
+#[path = "tools_recipes.rs"]
+mod recipes;
 use crate::shops::{ShopCategory, ShopDirectory, ShopIndex, ShopItems, index_from_files};
 use crate::sources::{
     MAX_CONTAINERS, MAX_SHOPS, MAX_TABLES, SellSources, buy_sources, loot_sources, sell_sources,
@@ -370,7 +374,7 @@ pub fn definitions(channels: &[String]) -> Vec<ToolDef> {
         d(
             "how_to_obtain",
             "How to obtain",
-            "Every way to get an item, easiest first: buy, contract or Wikelo reward, crafting blueprint (and whether a character owns it), loot, `harvested`: for a plant or other harvestable, the planets and moons where it grows, and `carriedBy`: NPC groups whose bodies can hold it (estimated chance per body; no places).",
+            "Every way to get an item, easiest first: buy, contract or Wikelo reward (`wikelo`: the trades that give it and what they take; also for ships), crafting blueprint (and whether a character owns it; the recipe is in blueprint), loot, `harvested`: for a plant or other harvestable, the planets and moons where it grows, and `carriedBy`: NPC groups whose bodies can hold it (estimated chance per body; no places).",
             schema(
                 channels,
                 json!({
@@ -379,6 +383,44 @@ pub fn definitions(channels: &[String]) -> Vec<ToolDef> {
                     "owned_by": {"type": "string", "description": "Character name, \"active\" (the channel's character setting) or \"any\": mark blueprints that character owns (local owned-blueprint store). The answer names the characters: \"any\" lists every character name in the store."}
                 }),
                 &["item"],
+            ),
+        ),
+        d(
+            "blueprint",
+            "Crafting recipe",
+            "How to craft an item, for one blueprint (`item`): craft time, each slot with its material, amount and lowest quality accepted, what material quality changes per slot (recorded ranges; `quality` adds the value at one quality), what the materials come from, and the contracts that award the blueprint. Without `item`: a list, by `material` it takes or by `category`. The game files do not say how several slots combine, nor the curve inside a range: `atQuality` inside a sloped range is this server's interpolation, not a value from the game files. `notStated` lists what the data does not say; pass it on rather than filling it in. A blueprint without a source is \"none named in the data read\", not \"cannot be had\". The item's stats when crafted are under `crafted` in item.",
+            schema(
+                channels,
+                merge(
+                    json!({
+                        "item": {"type": "string", "description": "What the blueprint makes: display name or class, or the blueprint's record name or id. A name not found is matched to the closest one, and the answer then carries `inexact`."},
+                        "quality": {"type": "number", "minimum": 0, "maximum": 1000, "description": "Material quality (0 to 1000): each slot's effects also at this quality. With `item`."},
+                        "material": {"type": "string", "description": "List the blueprints that take this material, e.g. \"Iron\"."},
+                        "category": {"type": "string", "description": "List the blueprints of this category; a call without arguments names the categories."},
+                        "owned_by": {"type": "string", "description": "Character name, \"active\" or \"any\": mark which blueprints that character owns (local owned-blueprint store), as with how_to_obtain."}
+                    }),
+                    paging(),
+                ),
+                &[],
+            ),
+        ),
+        d(
+            "wikelo",
+            "Wikelo trades",
+            "Wikelo's trades: what he wants, what he gives (items, ships, reputation, blueprints) and what a trade needs first. Give one of `reward` (which trade gives this), `wants` (which trades take this, with totals), `have` (what a stock covers) or `trade` (one trade in full: where each hand-in comes from, raw materials of the crafted ones); none lists every trade. Read from the game files, not tested in game. `covered` with `have` is a count comparison, not that the trade is available to the player. Trades flagged not for release are left out unless asked and counted in `hiddenUnreleased`. `notStated` lists what the data does not say (whether a trade repeats, among others); pass it on rather than filling it in. `closest` names on a miss are not answers.",
+            schema(
+                channels,
+                merge(
+                    json!({
+                        "reward": {"type": "string", "description": "What the trade gives: an item, a ship or a blueprint."},
+                        "wants": {"type": "string", "description": "What Wikelo takes: an item or resource."},
+                        "have": {"type": "array", "maxItems": 50, "items": {"type": "object", "properties": {"item": {"type": "string"}, "count": {"type": "number", "minimum": 0}}, "required": ["item", "count"]}, "description": "What the player holds, e.g. [{\"item\": \"Wikelo Favor\", \"count\": 10}] (SCU for a resource)."},
+                        "trade": {"type": "string", "description": "A trade's title, record name or id."},
+                        "include_unreleased": {"type": "boolean", "description": "Also trades the files flag as not for release."}
+                    }),
+                    paging(),
+                ),
+                &[],
             ),
         ),
         d(
@@ -432,16 +474,16 @@ pub fn definitions(channels: &[String]) -> Vec<ToolDef> {
         d(
             "diff",
             "Diff channels or builds",
-            "What changed in one dataset between two channels (e.g. LIVE and PTU), between a channel and an older build cached on this machine, or (with --online) between any two published builds: added, removed and changed records.",
+            "What changed in one dataset between two channels (e.g. LIVE and PTU), between a channel and an older build cached on this machine, or (with --online) between any two published builds: added, removed and changed records. For `blueprints` it adds `crafting` (craft time, materials, quality effects and sources that changed per blueprint) and for `wikelo` `trades` (hand-ins, rewards, blueprints and release flags per trade), both paged by the same cursor. Fields only one build's data was read with are left out of both sides and named in `notes`.",
             schema(
                 channels,
                 merge(
                     json!({
-                        "dataset": {"type": "string", "description": "Dataset: items (item-tags), ships, weapons, fps-weapons, armor, ship-components, consumables, missions, blueprints, loot, shops, strings, ... (any game-* name)."},
+                        "dataset": {"type": "string", "description": "Dataset: items (item-tags), ships, weapons, fps-weapons, armor, ship-components, consumables, missions, blueprints, wikelo, loot, shops, strings, ... (any game-* name)."},
                         "to": {"type": "string", "description": "Channel to compare with (default: the `channel` again, with from_build)."},
                         "from_build": {"type": "string", "description": "A build to compare from instead of `channel`'s current one: a cached build folder of `channel` (see status), or, with --online, any published build (see builds)."},
                         "to_build": {"type": "string", "description": "With --online: a published build to compare to (see builds), instead of `to`'s current one."},
-                        "match": {"type": "string", "description": "Only records whose key contains this."}
+                        "match": {"type": "string", "description": "Only records whose key or name contains this."}
                     }),
                     paging(),
                 ),
@@ -578,7 +620,7 @@ fn collections(v: &Value) -> Vec<(String, &Value)> {
 fn records(coll: &Value) -> Vec<(String, &Value)> {
     match coll {
         Value::Array(a) => {
-            let k = key_field(a, &[]);
+            let k = key_fields(a, &[]);
             a.iter()
                 .enumerate()
                 .map(|(i, v)| (key_of(v, k, i), v))
@@ -946,7 +988,7 @@ impl Args<'_> {
             .map(str::trim)
             .filter(|s| !s.is_empty())
     }
-    fn need(&self, k: &str) -> ToolResult<&str> {
+    pub(crate) fn need(&self, k: &str) -> ToolResult<&str> {
         self.str(k)
             .ok_or_else(|| ToolError(format!("missing argument {k}")))
     }
@@ -1265,6 +1307,26 @@ impl Ctx<'_> {
             serde_json::from_value::<MiningSpawns>((*self.json("game-mining-spawns")?).clone())
                 .map_err(|e| ToolError(format!("game-mining-spawns: {e}")))
         })
+    }
+
+    /// The Wikelo screen's index of the build, built again when one of its datasets changes.
+    fn wikelo_index(&self) -> ToolResult<Arc<crate::wikelo::WikeloScreen>> {
+        self.store
+            .typed_files(&self.dir, "wikelo-screen", crate::wikelo::DATASETS, || {
+                let trades = self.json(WIKELO_TRADES)?;
+                let label = format!(
+                    "{} {}",
+                    self.ch.name,
+                    self.ch.build.as_deref().unwrap_or("unknown build")
+                );
+                Ok(crate::wikelo::WikeloScreen::build(
+                    &trades,
+                    self.json("game-blueprints").ok().as_deref(),
+                    self.json("game-item-tags").ok().as_deref(),
+                    self.json(starorg_gamedata::strings::NAME).ok().as_deref(),
+                    Some(label),
+                ))
+            })
     }
 
     /// `game-blueprints` as the crafted stats read it (blueprints with their modifiers).
@@ -2686,11 +2748,26 @@ fn how_to_obtain(ctx: &Ctx<'_>, a: &Args<'_>) -> ToolResult<Value> {
         Some(_) => None,
         None => more::vehicles_like(ctx, q),
     };
-    let (n, mut reports, mut marker) = match first_report(ctx, &corpus, q, a.str("at")) {
+    let report = first_report(ctx, &corpus, q, a.str("at"));
+    // Ships Wikelo gives: looked for when the words name a ship, or no item exactly.
+    let unsure = report.as_ref().map_or(true, |(_, _, m)| m.is_some());
+    let traded = if vehicle.is_some() || like.is_some() || unsure {
+        recipes::trades_for_ship(ctx, q)
+    } else {
+        Vec::new()
+    };
+    let (n, mut reports, mut marker) = match report {
         Ok(r) => r,
-        Err(_) if vehicle.is_some() || like.is_some() => (0, Vec::new(), None),
+        Err(_) if vehicle.is_some() || like.is_some() || !traded.is_empty() => {
+            (0, Vec::new(), None)
+        }
         Err(e) => return Err(e),
     };
+    if !traded.is_empty() && marker.is_some() {
+        // The words name a ship he gives, not the item they are closest to.
+        reports.clear();
+        marker = None;
+    }
     if vehicle.is_some() {
         reports.retain(|r| r.item.name.trim().eq_ignore_ascii_case(q.trim()));
         marker = None;
@@ -2709,6 +2786,9 @@ fn how_to_obtain(ctx: &Ctx<'_>, a: &Args<'_>) -> ToolResult<Value> {
                 .iter()
                 .map(|b| {
                     let mut x = json!({"name": b.display_name.as_deref().unwrap_or(&b.name), "record": b.record_name.as_deref().unwrap_or(&b.name)});
+                    if let Some(t) = recipes::craft_time(ctx, b.record_name.as_deref()) {
+                        x["craftTimeSeconds"] = json!(t);
+                    }
                     if let Some(o) = &owner {
                         x["owned"] = json!(o.owns(b));
                     }
@@ -2716,6 +2796,10 @@ fn how_to_obtain(ctx: &Ctx<'_>, a: &Args<'_>) -> ToolResult<Value> {
                 })
                 .collect();
             v["blueprints"] = json!(bps);
+        }
+        let trades = recipes::trades_of(ctx, &r.contract_awards);
+        if !trades.is_empty() {
+            v["wikelo"] = json!(trades);
         }
         let screen = if r.blueprints.is_empty() {
             "loot"
@@ -2740,6 +2824,9 @@ fn how_to_obtain(ctx: &Ctx<'_>, a: &Args<'_>) -> ToolResult<Value> {
     }
     if let Some(names) = like {
         v["vehicles"] = names;
+    }
+    if !traded.is_empty() {
+        v["wikelo"] = json!(traded);
     }
     if let Some(o) = &owner {
         v["ownedBy"] = json!({"characters": o.characters, "owned": o.count});
@@ -2937,6 +3024,49 @@ fn faction_label(id: &str) -> String {
 /// Most earlier contracts a row names for a completed-contract condition.
 const MAX_UNLOCKERS: usize = 3;
 
+/// Standing record name -> (rank name, the reputation it starts at), of `game-reputation`.
+type Ranks = HashMap<String, (String, Option<f64>)>;
+
+fn standing_ranks(reputation: &Value) -> Ranks {
+    let s = |v: &Value, k: &str| v.get(k).and_then(Value::as_str).map(str::to_string);
+    reputation
+        .get("standings")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(|r| {
+            Some((
+                s(r, "recordName")?,
+                (
+                    s(r, "displayName").or_else(|| s(r, "name"))?,
+                    r.get("minReputation").and_then(Value::as_f64),
+                ),
+            ))
+        })
+        .collect()
+}
+
+/// A contract's reputation requirement with its ranks named.
+fn standing_row(v: &Value, ranks: &Ranks) -> Value {
+    let rank = |record: Option<&Value>| -> Option<Value> {
+        let name = record?.as_str()?;
+        Some(match ranks.get(name) {
+            Some((n, rep)) => json!({"rank": n, "rep": rep}),
+            None => json!({"rank": name.rsplit('.').next().unwrap_or(name)}),
+        })
+    };
+    let mut o = json!({
+        "faction": v.get("faction").and_then(Value::as_str).map(faction_label),
+        "scope": v.get("scope"),
+        "from": rank(v.get("minStanding")),
+        "to": rank(v.get("maxStanding")),
+    });
+    if v.get("exclude").and_then(Value::as_bool) == Some(true) {
+        o["not"] = json!(true);
+    }
+    compact(&o, 0)
+}
+
 fn contract(ctx: &Ctx<'_>, a: &Args<'_>) -> ToolResult<Value> {
     let w = words(a.need("query")?);
     let unreleased = a.0.get("unreleased").and_then(Value::as_bool) == Some(true);
@@ -2956,41 +3086,8 @@ fn contract(ctx: &Ctx<'_>, a: &Args<'_>) -> ToolResult<Value> {
     let data = ctx.json("game-contracts")?;
     let reputation = ctx.json("game-reputation")?;
     let s = |v: &Value, k: &str| v.get(k).and_then(Value::as_str).map(str::to_string);
-    // Standing record name -> (rank name, the reputation it starts at).
-    let ranks: HashMap<String, (String, Option<f64>)> = reputation
-        .get("standings")
-        .and_then(Value::as_array)
-        .into_iter()
-        .flatten()
-        .filter_map(|r| {
-            Some((
-                s(r, "recordName")?,
-                (
-                    s(r, "displayName").or_else(|| s(r, "name"))?,
-                    r.get("minReputation").and_then(Value::as_f64),
-                ),
-            ))
-        })
-        .collect();
-    let rank = |record: Option<&Value>| -> Option<Value> {
-        let name = record?.as_str()?;
-        Some(match ranks.get(name) {
-            Some((n, rep)) => json!({"rank": n, "rep": rep}),
-            None => json!({"rank": name.rsplit('.').next().unwrap_or(name)}),
-        })
-    };
-    let standing = |v: &Value| -> Value {
-        let mut o = json!({
-            "faction": v.get("faction").and_then(Value::as_str).map(faction_label),
-            "scope": v.get("scope"),
-            "from": rank(v.get("minStanding")),
-            "to": rank(v.get("maxStanding")),
-        });
-        if v.get("exclude").and_then(Value::as_bool) == Some(true) {
-            o["not"] = json!(true);
-        }
-        compact(&o, 0)
-    };
+    let ranks = standing_ranks(&reputation);
+    let standing = |v: &Value| standing_row(v, &ranks);
     let contracts = data
         .get("contracts")
         .and_then(Value::as_array)
@@ -3733,20 +3830,44 @@ const KEY_FIELDS: &[&str] = &[
     "name",
 ];
 
-fn key_field(a: &[Value], b: &[Value]) -> Option<&'static str> {
-    KEY_FIELDS.iter().copied().find(|k| {
+/// Rows without a field of their own to tell them by (the missions of `game-blueprints`) are
+/// told by these two together, where that is unique in both builds.
+const PAIR_KEY: &[&str] = &["generator", "contract"];
+
+/// The fields that identify a record in both lists; none: its position does.
+fn key_fields(a: &[Value], b: &[Value]) -> &'static [&'static str] {
+    let all = |k: &str| {
         a.iter()
             .chain(b)
-            .all(|x| x.get(*k).is_some_and(|v| v.is_string() || v.is_number()))
-    })
+            .all(|x| x.get(k).is_some_and(|v| v.is_string() || v.is_number()))
+    };
+    if let Some(i) = KEY_FIELDS.iter().position(|k| all(k)) {
+        return &KEY_FIELDS[i..=i];
+    }
+    let unique = |l: &[Value]| {
+        let mut seen = HashSet::new();
+        l.iter().all(|v| seen.insert(key_of(v, PAIR_KEY, 0)))
+    };
+    if PAIR_KEY.iter().all(|k| all(k)) && unique(a) && unique(b) {
+        PAIR_KEY
+    } else {
+        &[]
+    }
 }
 
-fn key_of(v: &Value, k: Option<&str>, i: usize) -> String {
-    match k.and_then(|k| v.get(k)) {
-        Some(Value::String(s)) => s.clone(),
-        Some(other) => other.to_string(),
-        None => format!("#{i}"),
+fn key_of(v: &Value, fields: &[&str], i: usize) -> String {
+    if fields.is_empty() {
+        return format!("#{i}");
     }
+    let parts: Vec<String> = fields
+        .iter()
+        .map(|k| match v.get(*k) {
+            Some(Value::String(s)) => s.clone(),
+            Some(other) => other.to_string(),
+            None => format!("#{i}"),
+        })
+        .collect();
+    parts.join(" / ")
 }
 
 fn label(v: &Value) -> Option<String> {
@@ -3841,6 +3962,10 @@ fn diff(ctx: &Ctx<'_>, a: &Args<'_>) -> ToolResult<Value> {
     };
     let filter = a.str("match").map(str::to_lowercase);
     let keep = |k: &str| filter.as_ref().is_none_or(|f| k.to_lowercase().contains(f));
+    let named = |k: &str, v: &Value| keep(k) || label(v).is_some_and(|n| keep(&n));
+    // Without what only one build's data was read with, which would mark every record.
+    let mut notes: Vec<String> = Vec::new();
+    let (from_val, to_val) = recipes::comparable(&ds, from_val, to_val, &mut notes);
     let mut changes: Vec<Value> = Vec::new();
     let mut summary = Map::new();
     let empty = Map::new();
@@ -3858,7 +3983,7 @@ fn diff(ctx: &Ctx<'_>, a: &Args<'_>) -> ToolResult<Value> {
         let (mut added, mut removed, mut changed) = (0, 0, 0);
         match (x, y) {
             (Some(Value::Array(p)), Some(Value::Array(q))) => {
-                let k = key_field(p, q);
+                let k = key_fields(p, q);
                 let pm: Vec<(String, &Value)> = p
                     .iter()
                     .enumerate()
@@ -3877,13 +4002,13 @@ fn diff(ctx: &Ctx<'_>, a: &Args<'_>) -> ToolResult<Value> {
                     match pi.get(key.as_str()) {
                         None => {
                             added += 1;
-                            if keep(key) {
+                            if named(key, v) {
                                 changes.push(json!({"collection": coll, "key": key, "name": label(v), "change": "added"}));
                             }
                         }
                         Some(old) if *old != *v => {
                             changed += 1;
-                            if keep(key) {
+                            if named(key, v) {
                                 let mut f = Vec::new();
                                 leaf_diff(old, v, "", &mut f);
                                 changes.push(json!({"collection": coll, "key": key, "name": label(v), "change": "changed", "fields": f}));
@@ -3895,7 +4020,7 @@ fn diff(ctx: &Ctx<'_>, a: &Args<'_>) -> ToolResult<Value> {
                 for (key, v) in &pm {
                     if !qi.contains_key(key.as_str()) {
                         removed += 1;
-                        if keep(key) {
+                        if named(key, v) {
                             changes.push(json!({"collection": coll, "key": key, "name": label(v), "change": "removed"}));
                         }
                     }
@@ -3937,13 +4062,29 @@ fn diff(ctx: &Ctx<'_>, a: &Args<'_>) -> ToolResult<Value> {
             );
         }
     }
-    Ok(json!({
+    let mut v = json!({
         "dataset": ds,
         "from": from_label,
         "to": to_label,
         "summary": summary,
         "changes": page(&changes, a)?,
-    }))
+    });
+    // Named as the newer side names them, where it can.
+    let names = Ctx::for_channel(ctx.store, Some(&to_ch.name));
+    let names = names.as_ref().unwrap_or(ctx);
+    recipes::diff_details(
+        names,
+        &ds,
+        (&from_val, &to_val),
+        &keep,
+        a,
+        &mut v,
+        &mut notes,
+    )?;
+    if !notes.is_empty() {
+        v["notes"] = json!(notes);
+    }
+    Ok(v)
 }
 
 fn status(store: &Store) -> ToolResult<Value> {
@@ -4300,6 +4441,19 @@ impl Tools {
         self.cached_ctx(Some(channel))?.json("game-weapons").ok()
     }
 
+    /// `game-starmap` of the channel's current build, cached data only (never an extraction;
+    /// `None` while it is not read): the places an open contract's words name.
+    pub fn cached_starmap(&self, channel: &str) -> Option<Arc<Value>> {
+        self.cached_ctx(Some(channel))?.json("game-starmap").ok()
+    }
+
+    /// Extract `game-starmap` for the channel's current build, as [`Self::warm_mining`] does its
+    /// datasets. The app's "Read game data" calls this.
+    pub fn warm_starmap(&self, channel: &str) -> ToolResult<()> {
+        Ctx::for_channel(&self.store, Some(channel))?.json("game-starmap")?;
+        Ok(())
+    }
+
     /// Extract what the Mining tab adds to the commodities, for the channel's current build:
     /// `game-mining` (rock physics), `game-weapons` (mining laser power) and `game-bodies`
     /// (each place's radius, gravity and air). Each runs in the extraction worker under the
@@ -4438,7 +4592,16 @@ impl Tools {
         if self.store.cfg.wiki_api.is_some() {
             defs.extend(wiki_definitions());
         }
+        if self.designs().is_some() {
+            defs.extend(crate::designs::definitions());
+        }
         defs
+    }
+
+    /// The app folders while the player lets an assistant draft cockpit designs (read now).
+    pub fn designs(&self) -> Option<&starorg_core::appdirs::AppDirs> {
+        let dirs = self.store.cfg.designs.as_ref()?;
+        crate::designs::allowed(dirs).then_some(dirs)
     }
 
     /// The Loot screen of a channel's build ([`crate::loot::LootScreen`]), built once per
@@ -4479,24 +4642,7 @@ impl Tools {
     /// The Wikelo screen's index for the channel's current build (cached data only), built
     /// again when one of its datasets changes. `None` while the trades are not cached.
     fn wikelo_screen(&self, channel: Option<&str>) -> Option<Arc<crate::wikelo::WikeloScreen>> {
-        let ctx = self.cached_ctx(channel)?;
-        ctx.store
-            .typed_files(&ctx.dir, "wikelo-screen", crate::wikelo::DATASETS, || {
-                let trades = ctx.json("game-wikelo-trades")?;
-                let label = format!(
-                    "{} {}",
-                    ctx.ch.name,
-                    ctx.ch.build.as_deref().unwrap_or("unknown build")
-                );
-                Ok(crate::wikelo::WikeloScreen::build(
-                    &trades,
-                    ctx.json("game-blueprints").ok().as_deref(),
-                    ctx.json("game-item-tags").ok().as_deref(),
-                    ctx.json(starorg_gamedata::strings::NAME).ok().as_deref(),
-                    Some(label),
-                ))
-            })
-            .ok()
+        self.cached_ctx(channel)?.wikelo_index().ok()
     }
 
     /// Some of `datasets` is cached for the channel's current build but refused here
@@ -4830,6 +4976,13 @@ impl Tools {
         if name.starts_with("wiki_") {
             return wiki_tool(&self.store, name, &a);
         }
+        if crate::designs::is_tool(name) {
+            // Turned off since the list was read: as if it never was.
+            return match self.designs() {
+                Some(dirs) => crate::designs::call(dirs, name, &a),
+                None => tool_err(format!("unknown tool {name}")),
+            };
+        }
         let ctx = Ctx::new(&self.store, &a)?;
         match name {
             "reputation" => more::reputation(&ctx, &a),
@@ -4850,6 +5003,8 @@ impl Tools {
             "reward_pools" => reward_pools(&ctx, &a),
             "contract" => contract(&ctx, &a),
             "how_to_obtain" => how_to_obtain(&ctx, &a),
+            "blueprint" => recipes::blueprint(&ctx, &a),
+            "wikelo" => recipes::wikelo(&ctx, &a),
             "mission" => mission(&ctx, &a),
             "compare" => compare(&ctx, &a),
             "string" => string(&ctx, &a, &self.applied),

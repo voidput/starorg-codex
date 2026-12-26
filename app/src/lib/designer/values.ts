@@ -292,8 +292,16 @@ function wholeText(v: number): string {
   return a >= 1e15 ? v.toExponential(2) : `${three(v / size)}${unit}`;
 }
 
-/** A number in a fixed format; `unit` is the catalogue's unless the element names one. */
-export function formatNumber(v: number, def: SignalDef | undefined, format: Format | undefined, now = Date.now()): string {
+/** A moment as hours and minutes, in this PC's zone or in UTC. */
+export function clockText(now: number, zone: 'local' | 'utc', seconds: boolean): string {
+  const d = new Date(now);
+  if (!Number.isFinite(d.getTime())) return 'N/A';
+  const [h, m, s] = zone === 'utc' ? [d.getUTCHours(), d.getUTCMinutes(), d.getUTCSeconds()] : [d.getHours(), d.getMinutes(), d.getSeconds()];
+  return `${pad2(h)}:${pad2(m)}${seconds ? `:${pad2(s)}` : ''}`;
+}
+
+/** A number in a fixed format; `unit` is the catalogue's unless the element names one. `utc`: a time of day in UTC, not in this PC's zone. */
+export function formatNumber(v: number, def: SignalDef | undefined, format: Format | undefined, now = Date.now(), utc = false): string {
   const unit = def && def.kind.t === 'number' ? def.kind.unit : '';
   const f = format ?? (unit === 'ratio' ? 'percent' : unit === 'deg' ? 'heading' : def?.kind.t === 'time_ms' ? 'clock' : unit === 's' ? 'duration' : unit === 'm' ? 'distance' : Number.isInteger(v) ? 'int' : '1dp');
   switch (f) {
@@ -316,8 +324,7 @@ export function formatNumber(v: number, def: SignalDef | undefined, format: Form
       return h ? `${h}:${pad2(Math.floor((s % 3600) / 60))}:${pad2(s % 60)}` : `${Math.floor(s / 60)}:${pad2(s % 60)}`;
     }
     case 'clock': {
-      const d = new Date(v);
-      return Number.isFinite(d.getTime()) ? `${pad2(d.getHours())}:${pad2(d.getMinutes())}` : 'N/A';
+      return clockText(v, utc ? 'utc' : 'local', false);
     }
     case 'credits_delta':
       return `${v > 0 ? '+' : v < 0 ? '−' : ''}${Math.abs(Math.round(v)).toLocaleString('en-US')}`;
@@ -336,11 +343,11 @@ export function unitOf(def: SignalDef | undefined, format: Format | undefined): 
 }
 
 /** A reading as words: the number formatted, a state's key through `map`, missing ones their word. */
-export function readingText(r: Reading, def: SignalDef | undefined, opts: { format?: Format; map?: Record<string, string>; now?: number } = {}): string {
+export function readingText(r: Reading, def: SignalDef | undefined, opts: { format?: Format; map?: Record<string, string>; now?: number; utc?: boolean } = {}): string {
   const mapped = (k: string) => (opts.map && Object.prototype.hasOwnProperty.call(opts.map, k) ? opts.map[k]! : k);
   switch (r.t) {
     case 'number':
-      return formatNumber(r.v, def, opts.format, opts.now);
+      return formatNumber(r.v, def, opts.format, opts.now, opts.utc);
     case 'bool':
       return mapped(r.v ? 'true' : 'false') === (r.v ? 'true' : 'false') ? (r.v ? 'YES' : 'NO') : mapped(r.v ? 'true' : 'false');
     case 'text':

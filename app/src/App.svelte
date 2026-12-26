@@ -46,10 +46,12 @@
   import SharingScreen from '@/components/screens/SharingScreen.svelte';
   import DevicesScreen from '@/components/screens/DevicesScreen.svelte';
   import JoysticksScreen from '@/components/screens/JoysticksScreen.svelte';
+  import NavScreen from '@/components/screens/NavScreen.svelte';
   import DesignerScreen from '@/components/screens/DesignerScreen.svelte';
   import CockpitViewScreen from '@/components/screens/CockpitViewScreen.svelte';
   import { telemetry } from '@/lib/stores/telemetry.svelte';
   import { telemetryAlerts } from '@/lib/stores/telemetryAlerts.svelte';
+  import '@/lib/stores/contractMap.svelte';
   import { app } from '@/lib/stores/app.svelte';
   import { keepFocus } from '@/lib/focusKeeper';
   import { whatsNew } from '@/lib/stores/whatsNew.svelte';
@@ -59,9 +61,11 @@
   import { relay } from '@/lib/stores/relay.svelte';
   import { share } from '@/lib/stores/shareState.svelte';
   import SharePage from '@/components/screens/SharePage.svelte';
+  import { drafts } from '@/lib/stores/designDrafts.svelte';
   import CockpitsScreen from '@/components/screens/CockpitsScreen.svelte';
   import { plugins } from '@/lib/stores/plugins.svelte';
-  import { JOYSTICKS_PLUGIN, VIRPIL_PLUGIN } from '@/lib/plugins';
+  import { TEXT as DAYLIGHT } from '@/lib/daylight';
+  import { JOYSTICKS_PLUGIN, NAV_PLUGIN, VIRPIL_PLUGIN } from '@/lib/plugins';
   import PluginOff from '@/components/common/PluginOff.svelte';
   import TelemetryOff from '@/components/telemetry/TelemetryOff.svelte';
   import { refinery } from '@/lib/stores/refinery.svelte';
@@ -83,7 +87,8 @@
   const telemetryOn = $derived(telemetry.status ? telemetry.enabled : null);
   const devicesPhase = $derived(plugins.phase(VIRPIL_PLUGIN));
   const joysticksPhase = $derived(plugins.phase(JOYSTICKS_PLUGIN));
-  const parts = $derived({ devices: devicesPhase === 'on', joysticks: joysticksPhase === 'on', without: share.without });
+  const navPhase = $derived(plugins.phase(NAV_PLUGIN));
+  const parts = $derived({ devices: devicesPhase === 'on', joysticks: joysticksPhase === 'on', nav: navPhase === 'on', without: share.without });
   /**
    * With Developer mode off the Dev screens are not rendered; their routes fall back to Home. A
    * Cockpit page while Live telemetry is off says so instead (TelemetryOff.svelte); the Designer
@@ -163,6 +168,7 @@
   // Cockpits > Display settings "Open the display when the game starts": on each status read above.
   useDisplayAutoOpen();
   // Refinery orders (Mining tab): Game.log refinery notices mark orders READY on any screen.
+  onMount(() => drafts.start());
   onMount(() => refinery.watch());
   // Alert sounds: speech voices warmed, and the audio kept running while a stream runs with
   // sound chosen (a tap or key, focus, visibility, a device change), as the display window does.
@@ -193,7 +199,7 @@
   <a href="#main" class="bg-primary text-primary-foreground sr-only z-50 rounded px-3 py-1 focus:not-sr-only focus:fixed focus:top-2 focus:left-2">Skip to content</a>
   <div class="flex h-full flex-col" inert={app.wizard}>
     <div class="relative flex min-h-0 flex-1">
-      <Sidebar bind:current={() => (screen === 'tele-view' ? 'tele-screens' : screen), (s) => go(s)} version={app.overview?.app_version ?? ''} dev={devOn} telemetry={telemetryOn} {parts} off={share.off} />
+      <Sidebar bind:current={() => (screen === 'tele-view' ? 'tele-screens' : screen), (s) => go(s)} version={app.overview?.app_version ?? ''} dev={devOn} telemetry={telemetryOn} {parts} off={share.hidden} waiting={drafts.waiting} />
       <div class="flex min-w-0 flex-1 flex-col">
         <AppHeader {page} />
         <main id="main" bind:this={main} tabindex="-1" aria-labelledby="page-title" class="min-h-0 flex-1 overflow-y-auto px-3 py-4 outline-none sm:px-6 sm:py-5">
@@ -223,6 +229,12 @@
             <LootScreen />
           {:else if screen === 'wikelo'}
             <WikeloScreen />
+          {:else if screen === 'nav'}
+            {#if navPhase === 'off' || navPhase === 'unavailable'}
+              <PluginOff plugin={NAV_PLUGIN} name="Navigation" text={DAYLIGHT.off} />
+            {:else if navPhase !== 'loading'}
+              <NavScreen />
+            {/if}
           {:else if isCockpitScreen(screen) && telemetryOn === false && screen !== 'tele-designer'}
             <TelemetryOff {screen} />
           {:else if isTelemetryScreen(screen)}

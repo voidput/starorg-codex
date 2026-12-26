@@ -454,8 +454,24 @@ impl MockBackend {
 }
 
 impl TelemetryBackend for MockBackend {
+    fn telemetry_refinery_orders(&self) -> Option<Vec<crate::contract::refinery::RefineryOrder>> {
+        crate::contract::refinery::RefineryBackend::refinery_for_bridge(self)
+    }
     fn telemetry_plugins_changed(&self) {
         self.plugins.host().refresh();
+    }
+    fn telemetry_device_sound(
+        &self,
+        id: &str,
+    ) -> Option<(crate::contract::telemetry::TelemetrySoundFormat, Vec<u8>)> {
+        let t = self.tele();
+        if !crate::lan::sounds::chosen(&t.alerts, id) {
+            return None;
+        }
+        t.sounds
+            .iter()
+            .find(|(f, _)| f.id == id)
+            .map(|(f, b)| (f.format, b.clone()))
     }
     fn telemetry_cockpit_doc(&self) -> Option<crate::contract::cockpit::CockpitDoc> {
         self.cockpit_doc_reads
@@ -668,6 +684,8 @@ impl TelemetryBackend for MockBackend {
             .set_qt_floors(Some(std::sync::Arc::new(mock_qt_floors())));
         self.telemetry
             .set_gun_names(Some(std::sync::Arc::new(mock_gun_names())));
+        self.telemetry
+            .set_mission_places(Some(std::sync::Arc::new(mock_places())));
         // The stream already running for the telemetry bridge: the screen takes it over.
         if !self.telemetry.attach(&req, sink.clone()) {
             self.telemetry.start_mock(req, sink);
@@ -860,6 +878,8 @@ impl TelemetryBackend for MockBackend {
         self.telemetry
             .set_gun_names(Some(std::sync::Arc::new(mock_gun_names())));
         self.telemetry
+            .set_mission_places(Some(std::sync::Arc::new(mock_places())));
+        self.telemetry
             .start_replay(&req.name, sink)
             .map_err(|m| AppError::new(ErrorCode::Invalid, m))?;
         Ok(self.tele_status())
@@ -1020,6 +1040,21 @@ pub fn mock_gun_names() -> starorg_telemetry::guns::GunNames {
         {"recordName": "EntityClassDefinition.MOCK_LaserRepeater_S2", "name": "Mock Badger Repeater"}
     ]}))
     .expect("one gun")
+}
+
+/// Made-up places for the mock's contracts: one the mock step names, one of a title, and one
+/// without a system (never linked).
+pub fn mock_places() -> starorg_telemetry::gamelog::missions::places::PlaceIndex {
+    starorg_telemetry::gamelog::missions::places::PlaceIndex::build(
+        &serde_json::json!({"locations": [
+            {"displayName": "Mock Harbor", "recordName": "StarMapObject.Mock1_Harbor", "type": "Manmade", "system": "Stanton"},
+            {"displayName": "Mock Depot", "recordName": "StarMapObject.Mock2_Depot", "type": "Outpost", "system": "Stanton"},
+            {"displayName": "Mock Beacon", "recordName": "StarMapObject.Mock_Beacon", "type": "Manmade", "system": null}
+        ]}),
+        &starorg_core::ini::StockIni::parse(Vec::new()),
+        &[],
+    )
+    .expect("three places")
 }
 
 /// The mock stream's body ("Mock Planet") with a made-up quantum floor of 3,200 m, above the

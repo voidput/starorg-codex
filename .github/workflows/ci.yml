@@ -119,7 +119,7 @@ jobs:
       # nor the device lights crate, the Virpil driver or the HID library.
       - name: cargo tree
         run: |
-          bad='^(gtk|gdk|webkit2gtk|tauri|reqwest|hyper|ureq|curl|isahc|attohttpc|starorg-relay|starorg-bridge|starorg-lan|starorg-signals|starorg-plugin-api|starorg-plugin-host|starorg-devices|starorg-plugin-virpil|hidapi|starorg-telemetry|tungstenite|tokio-tungstenite) '
+          bad='^(gtk|gdk|webkit2gtk|tauri|reqwest|hyper|ureq|curl|isahc|attohttpc|starorg-relay|starorg-bridge|starorg-lan|starorg-signals|starorg-plugin-api|starorg-plugin-host|starorg-devices|starorg-plugin-virpil|starorg-nav|hidapi|starorg-telemetry|tungstenite|tokio-tungstenite) '
           for spec in "starorg-cli --no-default-features" "starorg-mcp --features http"; do
             # shellcheck disable=SC2086 # the spec is a package plus its flags
             tree=$(cargo tree -p $spec --locked -e normal --prefix none)

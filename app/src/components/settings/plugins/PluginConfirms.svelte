@@ -3,7 +3,7 @@
   import * as Dialog from '@/components/ui/dialog';
   import { Button } from '@/components/ui/button';
   import MemoryWarningDialog from '@/components/settings/MemoryWarningDialog.svelte';
-  import { MCP_PLUGIN } from '@/lib/plugins';
+  import { DEVTOOLS_PLUGIN, MCP_PLUGIN } from '@/lib/plugins';
   import { plugins } from '@/lib/stores/plugins.svelte';
   import { pluginSwitch } from '@/lib/stores/pluginSwitch.svelte';
 
@@ -23,10 +23,17 @@
     }
   }
 
-  async function mcpOn() {
-    const p = plugins.rows.find((x) => x.id === MCP_PLUGIN);
+  async function turnOn(id: string) {
+    const p = plugins.rows.find((x) => x.id === id);
     if (p) await pluginSwitch.set(p, true, true);
     // The dialog stays open with the reason when it was refused.
+    if (pluginSwitch.error) throw new Error(pluginSwitch.error);
+  }
+
+  async function optionOn() {
+    const ask = pluginSwitch.optionAsk;
+    const p = ask ? plugins.rows.find((x) => x.id === ask.id) : undefined;
+    if (ask && p) await pluginSwitch.setOption(p, ask.key, true, true);
     if (pluginSwitch.error) throw new Error(pluginSwitch.error);
   }
 </script>
@@ -47,4 +54,6 @@
     {/if}
   </Dialog.Content>
 </Dialog.Root>
-<MemoryWarningDialog bind:open={() => pluginSwitch.mcpAsk, (v) => (pluginSwitch.mcpAsk = v)} what="mcp" onconfirm={mcpOn} />
+<MemoryWarningDialog bind:open={() => pluginSwitch.mcpAsk, (v) => (pluginSwitch.mcpAsk = v)} what="mcp" onconfirm={() => turnOn(MCP_PLUGIN)} />
+<MemoryWarningDialog bind:open={() => pluginSwitch.devAsk, (v) => (pluginSwitch.devAsk = v)} what="dev" onconfirm={() => turnOn(DEVTOOLS_PLUGIN)} />
+<MemoryWarningDialog bind:open={() => pluginSwitch.optionAsk !== null, (v) => { if (!v) pluginSwitch.optionAsk = null; }} what="model" onconfirm={optionOn} />

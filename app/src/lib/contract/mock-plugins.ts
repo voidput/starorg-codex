@@ -47,12 +47,15 @@ function virpilRow(gone: boolean): T.PluginInfo {
     grants: [],
     setup: 'devices',
     note: null,
+    options: [],
   };
 }
 
 const NEEDS_SETUP = new Set(['tools.starorg.telemetry']);
 const RELAY = 'tools.starorg.relay';
 const JOYSTICKS = 'tools.starorg.joysticks';
+const NAV = 'tools.starorg.nav';
+const DEVTOOLS = 'tools.starorg.devtools';
 
 const NEED: Partial<Record<RelayBlock, string>> = {
   no_address: "the relay's address",
@@ -97,8 +100,14 @@ export interface PluginsMockCtx {
   telemetryRuns: boolean;
   /** Joystick slots' switch, the same one whatever `?plugins=` says (mock-joysticks.ts). */
   joysticks?: { get(): boolean; set(on: boolean): void };
+  /** Navigation's, the same way (mock-nav.ts). */
+  nav?: { get(): boolean; set(on: boolean): void };
   /** `?plugins=off|mix|on`: each plugin's switch is the one of its own mock. */
   switches?: Record<string, { get(): boolean; set?(on: boolean): void }>;
+  /** An option changed (Developer tools' exports: the other mocks follow it). */
+  options?(id: string, key: string, on: boolean): void;
+  /** Developer tools' switch: the settings mock's Developer mode, whatever `?plugins=` says. */
+  devtools?: { get(): boolean; set(on: boolean): void };
 }
 
 export function createPluginsMock(start: T.PluginList, audit: T.PluginAudit | undefined, ctx?: PluginsMockCtx) {
@@ -108,10 +117,16 @@ export function createPluginsMock(start: T.PluginList, audit: T.PluginAudit | un
   const byId = (id: string) => list.plugins.find((p) => p.id === id);
   /** The rows follow the other mocks' switches, as the host reads each plugin's own. */
   function followSwitches() {
-    const j = byId(JOYSTICKS);
-    if (j && ctx?.joysticks && j.enabled !== ctx.joysticks.get()) {
-      j.enabled = ctx.joysticks.get();
+    for (const [id, own] of [[JOYSTICKS, ctx?.joysticks], [NAV, ctx?.nav]] as const) {
+      const p = byId(id);
+      if (!p || !own || p.enabled === own.get()) continue;
+      p.enabled = own.get();
       settle();
+    }
+    const d = byId(DEVTOOLS);
+    if (ctx?.devtools && d && d.state.state !== 'unavailable') {
+      d.enabled = ctx.devtools.get();
+      d.state = d.enabled ? { state: 'running' } : { state: 'off' };
     }
     if (!ctx?.switches) return;
     for (const [id, s] of Object.entries(ctx.switches)) {
@@ -205,8 +220,13 @@ export function createPluginsMock(start: T.PluginList, audit: T.PluginAudit | un
         ctx.setRelayPlugin(req.enabled);
         return result('done');
       }
+      if (p.id === DEVTOOLS && ctx?.devtools) {
+        ctx.devtools.set(req.enabled);
+        return result('done');
+      }
       ctx?.switches?.[p.id]?.set?.(req.enabled);
       if (p.id === JOYSTICKS) ctx?.joysticks?.set(req.enabled);
+      if (p.id === NAV) ctx?.nav?.set(req.enabled);
       p.enabled = req.enabled;
       if (!req.enabled) failed.delete(p.id);
       settle();
@@ -218,6 +238,13 @@ export function createPluginsMock(start: T.PluginList, audit: T.PluginAudit | un
       return now();
     },
     plugins_audit: (): T.PluginAudit => structuredClone(audit ?? { entries: [] }),
+    plugin_set_option: ({ req }: { req: { id: string; key: string; on: boolean } }): T.PluginList => {
+      const o = byId(req.id)?.options?.find((x) => x.key === req.key);
+      if (!o) throw { code: 'invalid', message: `${req.key} is not an option of ${req.id}` };
+      o.on = req.on;
+      ctx?.options?.(req.id, req.key, req.on);
+      return now();
+    },
   };
   return {
     handlers,

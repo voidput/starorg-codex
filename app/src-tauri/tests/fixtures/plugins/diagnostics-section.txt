@@ -5,6 +5,8 @@ tools.starorg.bridge: waiting for tools.starorg.telemetry, switch on; audit: gra
 tools.starorg.mcp: off, switch off
 tools.starorg.relay: off, switch off
 tools.starorg.joysticks: off, switch off
+tools.starorg.nav: off, switch off
+tools.starorg.devtools: off, switch off
 com.example.overlay: failed, switch on; audit: failed 1, granted 3, stopped 1
 com.example.lights: unavailable, switch off
 com.example.clock: running, switch on; audit: started 1

@@ -1,0 +1,260 @@
+---
+title: "Navigation and in-game overlays, with StarOrg Lab and Snares links"
+tags: [docs, plans, specs]
+status: active
+updated: 2026-12-25
+---
+
+# Navigation and in-game overlays, with StarOrg Lab and Snares links
+
+Owner ask (2026-12-25): overlays for travelling like an existing map tool's video, and other overlays,
+as a plugin, tied to the Lab's map by deep links, and for Snares too. **Built:** the
+`crates/starorg-nav` crate (maths, places, daylight), the plugin with its Navigation page, and the
+`nav/go` link. Not built: the widgets, `nav.*` signals, the window over the game and the Snares link.
+
+Builds on the [plugin framework](v2-plugin-framework.md), the [stream overlay](obs-overlay.md),
+the overlay designer (#160) and Open in Lab (#163). The Lab's side builds on its `live-position`
+spec, whose first phases (shared position, paste) are on its main branch.
+
+**Nyx I first** (owner, 2026-12-25). The page opens on Nyx I and is made for it: its 8 regions, guild
+halls and sites. The other bodies' places stay in the data and the search, with no work of their own
+for now. It makes one check urgent: Nyx I's turn offset has never been checked in the game (step 0b).
+
+## What the video shows
+
+1. Pick a place, or click any point on a planet, on the website; press Directions, Send to desktop.
+2. In game, type `/showlocation`. The game puts x, y, z on the clipboard; the desktop app reads it.
+3. A card over the game shows distance, time to go, and turn left or right by so many degrees.
+4. After each quantum jump, type `/showlocation` again. Repeat it near the end, as the error grows.
+5. Extras: planetary radar, range rings, sunset time, card position and size, a show/hide key.
+
+That tool draws a separate click-through window (nothing injected into the game). Between fixes it
+estimates from the game's telemetry, which has **no position**. Its README forbids building its
+location data into other apps, and gives a noncommercial licence for its code (its web page says
+MIT). So: **use none of its code or data.** We do not need either.
+
+## What we already have
+
+| Need | Have it | Where |
+|---|---|---|
+| Places, with positions that turn with the body | Yes; 26 bodies with surface sites, strongholds on Nyx I included | Lab `map.json`, `map-sites.json` |
+| `/showlocation` parser, nearest place, zones | Yes (TypeScript) | Lab `src/shared/position/` |
+| How far a planet has turned right now | Yes; checked at 4 bodies only | Lab `spin.ts` `clockTurn`, `turnOffsets.json` |
+| Heading, altitude, speed, live | Yes | Codex Live telemetry |
+| Reading the clipboard with the game in front, KDE Wayland | Proven | Edge tile `savespot.py` (`wl-paste`) |
+| Snare spot, line to fly, "am I in position" | Yes | Lab `src/snares/` |
+| `starorg-codex://` links, cold start and running | Yes; relay join only | `app/src-tauri/src/deeplink.rs` |
+| Cards, looks, rules, editor | Yes | Designer; #160 for a free canvas |
+| A window over the game | **No** | new |
+
+## Shape: two built-in plugins
+
+| Plugin | Kind | Does |
+|---|---|---|
+| `tools.starorg.nav` "Navigation" | provider | Destination, last fix, estimate. Publishes `nav.*` |
+| `tools.starorg.game-overlay` "In-game overlay" | sink | Draws an overlay design over the game |
+
+Two, because each is useful alone: navigation also feeds a cockpit, the Edge tiles, a Stream Deck
+key or a phone with nothing over the game; the in-game overlay can show any design, not only
+navigation. Both are off by default. Navigation needs no telemetry (optional dependency): without
+it there is no estimate between fixes, only the fix itself.
+
+The in-game overlay is a **second place to show a #160 design**, not a second editor: a design made
+for OBS can be shown over the game, and the other way round.
+
+### `nav.*` signals
+
+`nav.dest` (name, body), `nav.distance`, `nav.bearing` (0-359), `nav.turn` (-180 to 180, needs
+heading), `nav.eta`, `nav.altitude_diff`, `nav.fix_age`, `nav.quality` (`fix`, `estimate`, `poor`,
+`none`), `nav.step`, `nav.sun` (later). For a snare: `nav.spot_offset`, `nav.in_position`.
+
+They tell where the player is, so: masked by default, own grant, **off on every stream overlay**
+until switched on there, never sent to the relay.
+
+## How the guidance works
+
+1. **Fix.** Clipboard changes to a `/showlocation` line: take x, y, z and the PC's time.
+2. **Body frame.** Subtract the body's centre, turn back by `clockTurn`. The destination is fixed in
+   that frame, so the planet's turn no longer matters after this step.
+3. **Guide.** Great-circle distance and first bearing to the destination, plus height difference.
+4. **Estimate.** Until the next fix, move the point by heading and ground speed
+   (`sqrt(speed² - vertical speed²)`). Marked with "≈". Sideways flight is not seen, so quality
+   falls with distance flown; at `poor` the card asks for a new `/showlocation`.
+5. **Lost.** Quantum travel, a respawn or a change of system drops the fix.
+
+**The main risk is step 2.** Nyx I (radius 1,000 km, one turn in 2.48 h) moves about 700 m/s at the
+equator. The clock's checked error of 0.01 to 0.14 degrees would be 0.2 to 2.4 km there, and Nyx I's
+own offset has never been checked. The logged spots on the owner's PC hold none on Nyx I. Remedy
+beyond a check: **I am here** at a known place corrects that body, on this PC only (Lab: `turnFrom`).
+
+**The clock can be some km off even where it was checked.** The Lab's published readings of
+2026-12-23 fall behind it at Hurston, by 0.06 degrees at first and 0.34 an hour later: 6 km at Everus
+Harbor. Either the planet turns a little slower than the game files say (2.4841 against 2.48 hours),
+or the log's times are late. So the card must not promise metres before a correction, and **I am
+here** belongs on the card, not in a menu.
+
+### Typing `/showlocation`
+
+The player types it, as in the video. The app never presses keys in the game (framework rule: no
+automation).
+
+### Clipboard rule
+
+Read only while the game runs and Navigation is on. Text that is not a `/showlocation` line is
+dropped at once: not kept, logged or sent. The privacy page and the plugin's consent say so.
+
+## Places in the app
+
+The owner's collected places come from the Lab (2026-12-25): `scripts/build_nav_places.py` bakes them
+into `crates/starorg-nav/data/places.json` (208 KB): 2,880 places on 28 bodies, 24 kinds from cities
+to caves. `Atlas::find` searches by words and gives the nearest of a kind.
+
+- **No ids are kept.** Of about 1,700 site ids on Nyx I, 80 survived one game update. A saved
+  destination is body, spot and name; `Atlas::again` finds its place by name within 500 m.
+- Left out: 329 "Unoccupied territory" sites, Fuego's 16 (no turn offset) and 12 ship graveyards of
+  Nyx I outside the zone that turns with it (no known position).
+- The surface sites are from an older build (5.0.205.33738) than the star map's (5.0.205.51942).
+  Bake again when the Lab does.
+
+## Links between the Lab, Snares and the app
+
+### Lab to app (new)
+
+A **Send to StarOrg Codex** button on a map place, on any clicked point of a surface, and on a
+snare plan. A website cannot reliably talk to a program on the PC, but it can open a link:
+
+```text
+starorg-codex://nav/go?v=1&body=Nyx1&loc=<x>,<y>,<z>&n=<name>&ch=live&sel=<lab id>
+starorg-codex://nav/snare?v=1&ch=live&sys=Stanton&pos=<x>,<y>,<z>&r=20000
+    &from=<id>&to=<id>&cut=<metres before the destination>&n=<name>&plan=<Snares plan, encoded>
+```
+
+- `nav/go` is built on both sides (Lab: branch `feat/open-in-codex`, not published): v, body and loc are
+  needed, the rest optional. The Lab's Copy button gives the same text, which the page's search box takes.
+- `loc` is metres in the body's own frame. The link carries everything, so the app needs no copy of
+  the site list, and a point in the middle of nowhere works like a named place.
+- **A link is untrusted.** Rust parses it: known keys only, plain ids, finite numbers within the
+  body or system, name at most 80 characters shown as text, whole link at most 2 KB. It only ever
+  opens a "Go to ...?" card; it never starts navigation, presses anything or changes a setting.
+- Same path as relay join: one pending link, the newest wins, cleared when used or dismissed.
+- Before any of this ships, the Lab button says "needs StarOrg Codex 2.x", since a browser gives no
+  dependable sign that the link did nothing.
+
+### App to Lab (extends #163)
+
+| From | Opens |
+|---|---|
+| Destination card | `map.html?channel=&sys=&surf=&sel=` on that place |
+| "Where am I" | the same map with `#me=x,y,z,<system>` |
+| Snare card | `snares.html#<the plan it came from>` |
+| Snare card, "What would I catch here" | Snares' Scout, with `#me=` (check it reads both) |
+| Ore, shop, mission place in the app | map; plus **Navigate** where the place has a position |
+
+- `starorg_core::lab` refuses `:` in an id today, and surface sites are `s:Nyx1:<id>`: allow exactly
+  that shape.
+- **The player's position goes only after `#`**, rounded to 100 m (the Lab's own rule), and only on
+  a button that says so. After `?` it would reach the web host's log.
+
+A test in each repository reads one shared list of sample links, so neither side can drift.
+
+## Snares
+
+The Snares app is now `lab.starorg.tools/snares.html` in the Lab repository; the old repository is
+archived. Work goes there. The maths stays there too: the app shows a finished plan, it does not
+solve one.
+
+| Moment | Card |
+|---|---|
+| Before | Fly from A toward B. Cut the drive N km before B. Wait at S |
+| In quantum | Distance left and "cut at N km" |
+| After a fix | 14 km off: which way, along and across the line. **In position** inside the tolerance |
+| On station | Routes covered, distance to the nearest armistice zone, whether comms watch the spot |
+
+- The in-quantum figure is a guide. A drive covers up to about 260,000 km in a second, telemetry
+  arrives several times a second, and the plan's window is tens of km: nobody hits it by countdown.
+  The fix afterwards is what counts, and the card then gives the correction.
+- Direction in open space has no compass. Give it as "toward <place>" and distances along and across
+  the route. Do not show a left or right arrow there.
+- A fleet plan sends each pilot their own spot link.
+
+## Overlays worth making
+
+| Overlay | Shows | Needs |
+|---|---|---|
+| **Heading strip** | Turn, distance, time, height | nav |
+| **Planet radar** | Destination, nearby places, range rings, own heading | nav, places |
+| **Trip steps** | Jump to X, leave the atmosphere, fix, fly 224 km | nav |
+| **Snare station** | The cards above | nav, Lab link |
+| **Daylight** | Light or dark here and at the destination, minutes left, the next hours as a bar | maths built; not timed in game |
+| Quantum | Fuel, distance left, lowest height to jump | telemetry (have it) |
+| Landing | Height, sink rate, gear, wind-down speed | telemetry (have it) |
+| Mining | Rock by scan number, refinery READY | data (have it) |
+| Mission and timers | Tracked contract, hangar timers | timers (2.2+) |
+| Alerts | The app's alerts in words | have it |
+| Return point | "Save this spot": ship, body marker, stash | nav |
+
+Bold: first release. "Return point" is cheap and is what the video's player lacked when they lost
+their body.
+
+### Daylight
+
+Owner ask (2026-12-25), after a picture of a daylight page. `starorg_nav::daylight` gives, for any
+spot: light or dark, local time (12 is noon), the next sunrise and sunset. Two views:
+
+- **Widget** (cockpit, phone, Edge, overlay): "Light, 36 min left" for where the last fix puts you,
+  else for the destination, else for a picked place; under it a bar of the next hours.
+- **List** on the Navigation page: a body's regions or places, in light first (most light left
+  first), then dark (first to get light first), with a kind filter and search.
+
+It needs no `/showlocation` for a picked place, so it works before everything else here. Its error is
+small: 0.34 degrees of turn is 8 seconds at Hurston. The picture's eight Nyx I regions agree with our
+maths to about half a minute if its clock was US Pacific time. That is agreement with another tool,
+**not a check in the game**: time one sunset on Nyx I (it also checks step 0b's offset). Hills, height
+and twilight are left out, so say "about". Levski and Fuego: no day and night to show.
+
+## The window over the game
+
+- Its own window: transparent, on top, no focus, clicks pass through, not in the taskbar, shown only
+  while the game is in front. **Nothing is injected, and no game memory or picture is read.**
+- Move and size cards in the app over a sample picture, as #160 plans, not by dragging in game.
+- One key shows or hides it.
+- The game must run borderless or windowed; exclusive full screen may hide it. The app says so.
+
+| System | Route | State |
+|---|---|---|
+| Windows 10, 11 | Tauri window with click-through | usual; to be tried with the game |
+| KDE Plasma, Wayland (owner's PC) | layer-shell surface, overlay layer, empty input area | **to be tried** |
+| wlroots desktops | the same | to be tried |
+| GNOME, Wayland | no layer-shell there | not promised; use phone, Edge or OBS |
+
+The show/hide key and "is the game in front" are separate Wayland questions (a desktop shortcut
+through the portal is the likely answer). Until solved there: show while the game runs.
+
+**Rules of the game: unknown.** No statement from Cloud Imperium about overlays was found; its
+thread and support page could not be read. Read the
+["External Cockpit Instrumentation" thread](https://robertsspaceindustries.com/spectrum/community/SC/forum/50259/thread/developer-clarification-please-external-cockpit-in)
+in a browser before release. Another tool doing it is not permission.
+
+## Build order
+
+| Step | What | Done when |
+|---|---|---|
+| 0a | Window trial, throwaway: a click-through card over the running game, KDE and Windows | It stays on top, the game keeps focus and frame rate |
+| 0b | Clock check: `/showlocation` parked at 2 known sites on Nyx I and 2 other unchecked bodies | Error per body written down |
+| 1 | Navigation core in Rust: parser, turn clock, bearing, estimate; same answers as the Lab's on shared samples | Tests pass, no UI |
+| 2 | Links both ways, for places and points; #163 id fix | Click on the Lab's map, card in the app |
+| 3 | Navigation page and `nav.*`; heading strip and radar as Designer parts | Works on a cockpit, phone and Edge |
+| 4 | In-game overlay plugin | Step 3's cards over the game |
+| 5 | Snares links and cards | A plan flown from the Lab to "In position" |
+| 6 | The other overlays | - |
+
+Steps 1 to 3 are useful even if 0a fails on some desktop.
+
+## Decisions for the owner
+
+1. **Release.** Recommended: 2.2. #160 says "a click-through window over the game: not in 2.1", and
+   step 4 needs #160's canvas. Links (step 2) could come in 2.1 with #163.
+2. **Estimate between fixes on by default?** Recommended: yes when Live telemetry is on, always
+   marked "≈".
+3. **Snare cards for everyone?** Recommended: yes, in the same plugin; the planner is public already.
+4. ~~Site list in the app?~~ Yes (owner, 2026-12-25): "Places in the app" above.

@@ -41,6 +41,12 @@
 //! never an error. A pack sound reaches the plan as `file: "pack:<pack>:<sound>"`, so every
 //! player that already handles an own file (the PC's windows load it; LAN view and the
 //! overlay play the fallback tone) handles it unchanged.
+//!
+//! **Stream** ([`StreamSounds`], [`SoundSettings::for_stream`]): the stream overlay plays the
+//! same choices unless one was set apart for it: `telemetry_stream_sound_info` / `_warn` /
+//! `_critical`, `telemetry_stream_voice` and `[experimental.telemetry_stream_rule_sounds]`
+//! (id = choice string, or `default`: the stream's severity sound, whatever the PC's rule says).
+//! Mute, "critical only" and the volumes never reach the stream.
 
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -332,6 +338,48 @@ pub struct SoundSettings {
     /// [`super::voice::DEFAULT_VOICE`] (a pick, even of the default, is kept as it is).
     #[serde(default)]
     pub voice: Option<String>,
+    /// What the stream overlay plays differently (empty: the same as this PC).
+    #[serde(default)]
+    pub stream: StreamSounds,
+}
+
+/// The stream overlay's own choices. Whatever is absent follows the PC's.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct StreamSounds {
+    pub info: Option<SoundChoice>,
+    pub warn: Option<SoundChoice>,
+    pub critical: Option<SoundChoice>,
+    /// By rule id; `None`: the severity's sound, even where the PC's rule has its own.
+    pub rules: BTreeMap<String, Option<SoundChoice>>,
+    /// The callout voice ([`SoundSettings::voice`]).
+    pub voice: Option<String>,
+}
+
+impl StreamSounds {
+    fn severity_mut(&mut self, severity: &str) -> &mut Option<SoundChoice> {
+        match severity {
+            "critical" => &mut self.critical,
+            "warn" => &mut self.warn,
+            _ => &mut self.info,
+        }
+    }
+
+    fn severity(&self, severity: &str) -> Option<&SoundChoice> {
+        match severity {
+            "critical" => self.critical.as_ref(),
+            "warn" => self.warn.as_ref(),
+            _ => self.info.as_ref(),
+        }
+    }
+
+    /// Every choice set apart for the stream.
+    pub fn choices(&self) -> impl Iterator<Item = &SoundChoice> {
+        [&self.info, &self.warn, &self.critical]
+            .into_iter()
+            .flatten()
+            .chain(self.rules.values().flatten())
+    }
 }
 
 impl Default for SoundSettings {
@@ -374,7 +422,30 @@ impl SoundSettings {
             critical_only: false,
             display: false,
             voice: None,
+            stream: StreamSounds::default(),
         }
+    }
+
+    /// The settings as the stream overlay plays them: these, with what was set apart for the
+    /// stream in place.
+    pub fn for_stream(&self) -> Self {
+        let mut out = self.clone();
+        let own = std::mem::take(&mut out.stream);
+        for sev in SEVERITIES {
+            if let Some(c) = own.severity(sev) {
+                *out.severity_mut(sev) = c.clone();
+            }
+        }
+        for (id, c) in own.rules {
+            match c {
+                Some(c) => out.rules.insert(id, c),
+                None => out.rules.remove(&id),
+            };
+        }
+        if own.voice.is_some() {
+            out.voice = own.voice;
+        }
+        out
     }
 
     /// The voice that speaks: the saved pick while it is bundled, else the default.
@@ -414,7 +485,18 @@ impl SoundSettings {
             .into_iter()
             .chain(self.rules.values())
             .chain(self.events.values())
+            .chain(self.stream.choices())
             .filter_map(SoundChoice::file)
+    }
+
+    /// Whether one of this PC's alert or event choices plays library file `id` now (not the
+    /// stream's): what a paired device may ask for.
+    pub fn plays_file(&self, id: &str) -> bool {
+        [&self.info, &self.warn, &self.critical]
+            .into_iter()
+            .chain(self.rules.values())
+            .chain(self.events.values())
+            .any(|c| c.file() == Some(id))
     }
 
     /// Every choice naming `file` becomes its fallback: a severity default its tone, a rule's
@@ -428,6 +510,19 @@ impl SoundSettings {
         }
         self.rules.retain(|_, c| c.file() != Some(file));
         self.events.retain(|_, c| c.file() != Some(file));
+        // The stream's: a severity's tone; a rule goes back to its severity, not to the PC's own.
+        let names = |c: &Option<SoundChoice>| c.as_ref().and_then(SoundChoice::file) == Some(file);
+        for s in SEVERITIES {
+            let c = self.stream.severity_mut(s);
+            if names(c) {
+                *c = Some(SoundChoice::tone(severity_tone(s)));
+            }
+        }
+        for c in self.stream.rules.values_mut() {
+            if names(c) {
+                *c = None;
+            }
+        }
         *self != before
     }
 
@@ -588,9 +683,21 @@ const KEY_DISPLAY: &str = "telemetry_sound_display";
 const KEY_VOICE: &str = "telemetry_sound_voice";
 const KEY_RULES: &str = "telemetry_rule_sounds";
 const KEY_EVENTS: &str = "telemetry_event_sounds";
+const KEY_STREAM_VOICE: &str = "telemetry_stream_voice";
+const KEY_STREAM_RULES: &str = "telemetry_stream_rule_sounds";
+/// A stream rule on its severity's sound.
+const STREAM_DEFAULT: &str = "default";
 
 fn severity_key(s: &str) -> String {
     format!("telemetry_sound_{s}")
+}
+
+fn stream_severity_key(s: &str) -> String {
+    format!("telemetry_stream_sound_{s}")
+}
+
+fn known_voice(v: &str) -> bool {
+    super::voice::valid_voice(v) || valid_pack_ref(v)
 }
 
 /// Read the sound settings from the `[experimental]` table (`None`: no table). A value of the
@@ -651,6 +758,29 @@ pub fn read(t: Option<&toml::Table>) -> SoundSettings {
     s.rules = map(KEY_RULES, true);
     super::migrate_rule_ids(&mut s.rules);
     s.events = map(KEY_EVENTS, false);
+    for sev in SEVERITIES {
+        *s.stream.severity_mut(sev) = t
+            .get(&stream_severity_key(sev))
+            .and_then(|v| v.as_str())
+            .and_then(SoundChoice::parse)
+            .filter(|c| c.pack().is_none());
+    }
+    s.stream.voice = t
+        .get(KEY_STREAM_VOICE)
+        .and_then(|v| v.as_str())
+        .filter(|v| known_voice(v))
+        .map(str::to_string);
+    if let Some(m) = t.get(KEY_STREAM_RULES).and_then(|v| v.as_table()) {
+        s.stream.rules = m
+            .iter()
+            .filter(|(id, _)| super::valid_rule_id(id))
+            .filter_map(|(id, v)| match v.as_str()? {
+                STREAM_DEFAULT => Some((id.clone(), None)),
+                c => Some((id.clone(), Some(SoundChoice::parse(c)?))),
+            })
+            .collect();
+        super::migrate_rule_ids(&mut s.stream.rules);
+    }
     s
 }
 
@@ -716,6 +846,44 @@ pub fn write(t: &mut toml::Table, s: &SoundSettings) {
         } else {
             t.insert(k.into(), toml::Value::Table(table));
         }
+    }
+    write_stream(t, &s.stream);
+}
+
+fn write_stream(t: &mut toml::Table, s: &StreamSounds) {
+    let mut put = |k: String, v: Option<String>| match v {
+        Some(v) => {
+            t.insert(k, toml::Value::String(v));
+        }
+        None => {
+            t.remove(&k);
+        }
+    };
+    for sev in SEVERITIES {
+        let c = s
+            .severity(sev)
+            .filter(|c| c.is_valid() && c.pack().is_none());
+        put(stream_severity_key(sev), c.map(SoundChoice::to_config));
+    }
+    put(
+        KEY_STREAM_VOICE.into(),
+        s.voice.clone().filter(|v| known_voice(v)),
+    );
+    let rules: toml::Table = s
+        .rules
+        .iter()
+        .filter(|(id, c)| super::valid_rule_id(id) && c.as_ref().is_none_or(SoundChoice::is_valid))
+        .map(|(id, c)| {
+            let v = c
+                .as_ref()
+                .map_or_else(|| STREAM_DEFAULT.to_string(), SoundChoice::to_config);
+            (id.clone(), toml::Value::String(v))
+        })
+        .collect();
+    if rules.is_empty() {
+        t.remove(KEY_STREAM_RULES);
+    } else {
+        t.insert(KEY_STREAM_RULES.into(), toml::Value::Table(rules));
     }
 }
 
@@ -1079,6 +1247,72 @@ mod tests {
         write(&mut t, &bad);
         assert!(!t.contains_key("telemetry_sound_warn"));
         assert!(!t.contains_key("telemetry_event_sounds"));
+    }
+
+    #[test]
+    fn the_stream_follows_the_pc_until_a_choice_is_set_apart() {
+        let tone = |s: &SoundSettings, id: &str| {
+            s.plan_rule(id, "critical", true, None, "text")
+                .and_then(|p| p.tone)
+        };
+        let mut s = SoundSettings::default();
+        s.rules
+            .insert("hull_critical".into(), SoundChoice::tone("siren"));
+        s.muted = true;
+        assert_eq!(s.for_stream(), s, "nothing set apart: the same");
+        // The rule's own on the PC, the severity's on the stream.
+        s.stream.rules.insert("hull_critical".into(), None);
+        s.stream.critical = Some(SoundChoice::tone("knock"));
+        s.stream.rules.insert(
+            "oxygen_low".into(),
+            Some(SoundChoice::Voice {
+                pack: "butler".into(),
+            }),
+        );
+        s.stream
+            .rules
+            .insert("you_down".into(), Some(SoundChoice::Silent));
+        s.stream.voice = Some("santa".into());
+        let on = s.for_stream();
+        assert_eq!(tone(&s, "hull_critical").as_deref(), Some("siren"));
+        assert_eq!(tone(&on, "hull_critical").as_deref(), Some("knock"));
+        assert_eq!(tone(&s, "missile_locked").as_deref(), Some("critical"));
+        assert_eq!(tone(&on, "missile_locked").as_deref(), Some("knock"));
+        assert_eq!(tone(&on, "you_down"), None);
+        assert_eq!(on.voice.as_deref(), Some("santa"));
+        assert_eq!(on.for_stream(), on);
+        // Kept in config.toml, and gone from it once linked again.
+        let mut t = toml::Table::new();
+        write(&mut t, &s);
+        assert_eq!(
+            t["telemetry_stream_rule_sounds"]["hull_critical"].as_str(),
+            Some("default")
+        );
+        assert_eq!(read(Some(&t)), s);
+        s.stream = StreamSounds::default();
+        write(&mut t, &s);
+        assert!(!t.keys().any(|k| k.contains("stream")), "{t:?}");
+        // What cannot be read follows the PC.
+        let bad: toml::Table = toml::from_str(
+            "telemetry_stream_sound_warn = \"voice:santa\"\ntelemetry_stream_voice = \"Bad One\"\n\
+             [telemetry_stream_rule_sounds]\nhull_half = \"tone:nope\"\n",
+        )
+        .unwrap();
+        assert_eq!(read(Some(&bad)).stream, StreamSounds::default());
+    }
+
+    #[test]
+    fn forgetting_a_streams_file_keeps_it_apart_from_the_pc() {
+        let f = "00000000000000ff".to_string();
+        let mut s = SoundSettings::default();
+        s.stream.warn = Some(SoundChoice::File { file: f.clone() });
+        s.stream
+            .rules
+            .insert("g_load".into(), Some(SoundChoice::File { file: f.clone() }));
+        assert_eq!(s.files().count(), 2);
+        assert!(s.forget_file(&f));
+        assert_eq!(s.stream.warn, Some(SoundChoice::tone("warn")));
+        assert_eq!(s.stream.rules["g_load"], None);
     }
 
     #[test]

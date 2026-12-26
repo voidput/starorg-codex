@@ -7,7 +7,8 @@
    * health badge that opens the Session tab (package C moved the earnings and the server block
    * there: SessionPanel, ServerPanel):
    * - Open contracts (the one the game tracks marked; details, respawn time, systems, item
-   *   rewards and blueprint rewards when game data is loaded);
+   *   rewards and blueprint rewards when game data is loaded; the place its words name, or its one system, with
+   *   a button that opens StarOrg Lab's map there. A paired device gets no places);
    * - Cooldowns of the contracts you finished: the latest time is firm, the earliest an
    *   estimate (decision 15), never shown as "available";
    * - The recent runs with their payouts (from the live stream's wallet changes, memory only);
@@ -21,6 +22,7 @@
    */
   import ClipboardList from '@lucide/svelte/icons/clipboard-list';
   import Crosshair from '@lucide/svelte/icons/crosshair';
+  import MapPin from '@lucide/svelte/icons/map-pin';
   import * as Card from '@/components/ui/card';
   import ToneBadge from '@/components/common/ToneBadge.svelte';
   import { Button } from '@/components/ui/button';
@@ -29,7 +31,12 @@
   import FarmPanel from './FarmPanel.svelte';
   import type { MissionCooldowns, MissionsView } from '@/lib/contract/telemetry';
   import { telemetryApi } from '@/lib/contract/telemetry';
+  import { getTransport } from '@/lib/contract/client';
   import { clock, durationText } from '@/lib/telemetry';
+  import { mapLinks } from '@/lib/designer/contractMap';
+  import { labHas } from '@/lib/lab';
+  import { openLab } from '@/lib/links';
+  import { telemetry } from '@/lib/stores/telemetry.svelte';
   import { HEALTH_VIEW, PAYOUT_RULE, QUIET_TEXT, RESULT_VIEW, STAGE_VIEW, auec, cooldownLine, objectivesText, quietHidden, relText, signed, windowBar } from '@/lib/missions';
 
   /** The run history's revision as the view last said (null: no view), for the stats panel. */
@@ -117,6 +124,11 @@
     };
   });
 
+  /** A paired device: it gets no places, and says where they are. */
+  let remote = $state(false);
+  void getTransport().then((t) => (remote = t.kind === 'remote'));
+  /** The Lab has LIVE and PTU maps only: elsewhere a place shows without its button. */
+  const mapChannel = $derived(labHas(telemetry.mapChannel) ? telemetry.mapChannel : null);
   const health = $derived(view?.health ?? null);
   const hv = $derived(health ? HEALTH_VIEW[health.level] : null);
   const active = $derived(Array.isArray(view?.active) ? view.active : []);
@@ -184,6 +196,17 @@
                         {#if m.expires_ms !== null}<span class={m.expires_ms < now ? 'text-warning' : ''}>ends {relText(m.expires_ms, now)}{m.expires_basis === 'game' ? " (the game's time)" : ''}</span>{/if}
                       </div>
                       {#if m.objective || obj}<div>{m.objective ?? ''}{#if m.objective && obj}{' · '}{/if}{#if obj}<span class="text-muted-foreground">{obj}</span>{/if}</div>{/if}
+                      {#each mapLinks(m.map) as l, i (i)}
+                        {#if l.name || mapChannel}
+                          <div class="flex flex-wrap items-center gap-x-2 gap-y-1">
+                            {#if l.name}<span class="flex items-center gap-1 [overflow-wrap:anywhere]"><MapPin class="size-3.5 shrink-0" aria-hidden="true" />{l.name}</span>{/if}
+                            {#if mapChannel}
+                              {@const words = l.name ? 'Open on map' : `Open ${l.system} map`}
+                              <Button size="xs" variant="outline" class="pointer-coarse:min-h-11" aria-label="{words}{l.name ? `: ${l.name}` : ''} (your browser)" title="On StarOrg Lab, in your browser" onclick={() => void openLab(mapChannel, l.target)}>{words}</Button>
+                            {/if}
+                          </div>
+                        {/if}
+                      {/each}
                       {#if m.details}
                         {@const d = m.details}
                         <div class="text-muted-foreground flex flex-wrap gap-x-3 gap-y-0.5">
@@ -208,6 +231,7 @@
                 </ul>
               {/if}
               {#if tracked?.present && tracked.matched === 'id_unverified'}<p class="text-muted-foreground">The tracked contract was matched by its id only; that this id is Game.log's mission id is not verified.</p>{/if}
+              {#if remote && active.length}<p class="text-muted-foreground">Open on map works on the PC.</p>{/if}
               <p class="text-muted-foreground">Game data has no contract time limits yet, so an open contract shows an end time only when the game tracks it and says so.</p>
             </section>
 

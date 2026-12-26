@@ -119,7 +119,8 @@
   /** The trade on screen: the picked one, or the one before it while the pick loads. */
   const trade = $derived(detail?.trade ?? null);
   const stale = $derived(detailFor !== picked);
-  const devOn = $derived(!!app.settings?.advanced.developer_mode);
+  // Settings > Look > "Show internal names" (ids, class names, paths, raw codes).
+  const internal = $derived(app.internalNames);
   const heading = $derived(trade ? (trade.rewards.length ? trade.rewards.map((r) => r.name).join(', ') : tradeName(trade.summary)) : '');
 
   // Ticks and picks of the trade on screen (keyed on primitives: its id and recipe fingerprint).
@@ -218,10 +219,10 @@
           {/if}
         {:else if plan}
           <div class={cn('@container grid gap-4 px-4 pt-4 pb-5 transition-opacity @min-[700px]:px-[22px] @min-[700px]:pt-[18px]', stale && 'pointer-events-none opacity-45')}>
-            <TradeHeader {trade} {plan} name={heading} {devOn} />
+            <TradeHeader {trade} {plan} name={heading} {internal} />
             <div class="grid items-start gap-5 @min-[700px]:grid-cols-[minmax(0,1fr)_minmax(300px,420px)]">
               <div class="@container order-2 min-w-0 @min-[700px]:order-1">
-                <RecipeColumn {trade} picks={current.picks} {got} {hl} {devOn} onpick={pick} onhl={(r) => (hl = r)} />
+                <RecipeColumn {trade} picks={current.picks} {got} {hl} {internal} onpick={pick} onhl={(r) => (hl = r)} />
               </div>
               <div class="@container order-1 min-w-0 @min-[700px]:sticky @min-[700px]:top-4 @min-[700px]:order-2">
                 <TotalsCard {plan} {got} {hl} handIns={trade.hand_ins.length} ongot={tick} onresetgot={resetGot} onpick={pick} onhl={(r) => (hl = r)} oncopy={copy} />

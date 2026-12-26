@@ -9,6 +9,7 @@
 import { api, ContractError, toContractError } from '@/lib/contract/client';
 import { foreignOf, type ForeignChannel } from '@/lib/foreign';
 import type * as T from '@/lib/contract/types';
+import { screenOf } from '@/lib/palette';
 import { applyAppearance } from '@/lib/theme';
 import { normalizeUiScale, uiScaleLabel, type UiScale } from '@/lib/uiscale';
 import { toast } from './toast.svelte';
@@ -48,6 +49,8 @@ const ACTION_NAME: Record<Action, string> = { apply: 'Apply', remove: 'Remove', 
 class AppState {
   overview = $state<T.Overview | null>(null);
   settings = $state<T.Settings | null>(null);
+  /** Settings > Look > "Show internal names": ids, class names, paths and raw codes. */
+  readonly internalNames = $derived(!!this.settings?.appearance.show_internal_names);
   loading = $state(true);
   error = $state<ContractError | null>(null);
   installId = $state<string | null>(null);
@@ -77,6 +80,8 @@ class AppState {
   /** A search from a `starorg-codex://open/...` link, for one screen to take once
    * (`takeOpenSearch`). Dropped when the user navigates to another screen first. */
   openRequest = $state.raw<OpenRequest | null>(null);
+  /** What Ctrl+K picked, for its screen to select once (`takePick`); dropped like `openRequest`. */
+  pick = $state.raw<T.HitTarget | null>(null);
   pending = $state.raw<Pending | null>(null);
   /** The last Interface size change, for the shell's polite live region. */
   scaleNote = $state('');
@@ -364,6 +369,7 @@ class AppState {
     const { screen: s, settings } = landingOf(to)!;
     if (settings) this.displaySettings = true;
     if (this.openRequest && this.openRequest.screen !== s) this.openRequest = null;
+    if (this.pick && screenOf(this.pick) !== s) this.pick = null;
     if (s === this.screen) {
       this.navSeq++;
       return;
@@ -394,6 +400,21 @@ class AppState {
     const q = searchFor(this.openRequest, screen);
     if (q !== null) this.openRequest = null;
     return q;
+  }
+
+  /** Ctrl+K: the hit's screen, with the hit selected there. */
+  openPick(t: T.HitTarget): void {
+    this.pick = t;
+    this.go(screenOf(t));
+  }
+
+  /** The pick waiting for `screen`, cleared; null when there is none. Called in an effect, so a
+   * pick for the screen already open arrives too. */
+  takePick(screen: ScreenId): T.HitTarget | null {
+    const p = this.pick;
+    if (!p || screenOf(p) !== screen) return null;
+    this.pick = null;
+    return p;
   }
 
   /** A tab of the open screen that has its own sidebar entry (Commodities | Mining): the

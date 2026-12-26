@@ -29,7 +29,7 @@ export function soundAlert(a: AlertData, now: number): TelemetryAlert | null {
   const speech = s.spoken ? a.title || 'Alert' : null;
   if (!tone && !speech) return null;
   const plan: TelemetrySoundPlan = { tone, speech, file: null, fallback_tone: s.fallback_tone, voice };
-  return { rule: a.rule, severity: a.severity, text: a.title, speech, sound: tone, value: null, at_ms: now, test: false, plan, sound_only: false };
+  return { rule: a.rule, severity: a.severity, text: a.title, speech, sound: tone, value: null, at_ms: now, test: false, plan, pc_sound: true, sound_only: false };
 }
 
 /** What one alert plays here: its plan at full volume (OBS sets the level). */
