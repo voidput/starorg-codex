@@ -18,6 +18,7 @@ pub mod packs;
 pub mod plugins;
 pub mod relay;
 pub mod served_assets;
+pub mod settings_backup;
 pub mod signal_feed;
 pub mod stream_hold;
 pub mod telemetry;
