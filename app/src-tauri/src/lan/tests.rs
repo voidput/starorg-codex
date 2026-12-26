@@ -3887,10 +3887,13 @@ fn the_screens_routes_have_a_rate_per_device() {
     lan.save_layouts();
     let mut d = lan.pair("Test phone");
     lan.screens(&d, true);
-    let codes: Vec<u16> = (0..12)
+    // Room for each window a device may have open.
+    assert_eq!(screens::SCREENS_PER_SECOND, 2 * STREAMS_PER_DEVICE);
+    assert_eq!(screens::SIGNALS_PER_SECOND, 10 * STREAMS_PER_DEVICE);
+    let codes: Vec<u16> = (0..14)
         .map(|_| d.call("cockpit_screens", &json!({})).status)
         .collect();
-    assert_eq!(codes[..2], [200, 200]);
+    assert_eq!(codes[..4], [200; 4]);
     assert!(codes.contains(&429), "{codes:?}");
     // The other route has its own count, and a slower device goes on.
     assert_eq!(d.call("cockpit_signals", &json!({})).status, 200);
