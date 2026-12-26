@@ -170,14 +170,3 @@ export function readStart(v: unknown): Arranging | null {
 
 /** Made-up teammates for the team parts. */
 export const ARRANGE_TEAM: TeamFeed = { state: 'ok', team: SAMPLE_TEAM, at: 0 };
-
-/** The rows of the list Add panel shows, one group each `from`, in the kit's order. */
-export function offerGroups<T extends { from: string }>(list: readonly T[]): { from: string; items: T[] }[] {
-  const out: { from: string; items: T[] }[] = [];
-  for (const it of list) {
-    const g = out.find((x) => x.from === it.from);
-    if (g) g.items.push(it);
-    else out.push({ from: it.from, items: [it] });
-  }
-  return out;
-}

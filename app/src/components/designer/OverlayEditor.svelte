@@ -9,7 +9,6 @@
    */
   import { onDestroy, untrack } from 'svelte';
   import ArrowLeft from '@lucide/svelte/icons/arrow-left';
-  import Bell from '@lucide/svelte/icons/bell';
   import ChevronLeft from '@lucide/svelte/icons/chevron-left';
   import ChevronRight from '@lucide/svelte/icons/chevron-right';
   import Copy from '@lucide/svelte/icons/copy';
@@ -30,6 +29,7 @@
   import LookOptions from './LookOptions.svelte';
   import OverlayCanvas from './OverlayCanvas.svelte';
   import OverlayDesignObs from './OverlayDesignObs.svelte';
+  import OverlayPartsList from './OverlayPartsList.svelte';
   import PageLogicEditor from './PageLogicEditor.svelte';
   import RuleBuilder from './RuleBuilder.svelte';
   import ShareDialog from './ShareDialog.svelte';
@@ -112,6 +112,8 @@
   const DRAFT = 'This overlay';
   const sel = 'border-input bg-background h-8 w-full rounded-md border px-2 text-[12.5px] outline-none focus-visible:ring-2 focus-visible:ring-ring/50';
   const catalogue = $derived(panelOffers(designer.data.panels, designer.packItems));
+  /** The Parts column's rows: the alerts in words, then every panel, with where it comes from. */
+  const offerRows = $derived([{ ref: null, name: 'Alerts in words', cells: [1, 1] as const, from: 'cards, only while an alert shows' }, ...catalogue.map((c) => ({ ref: c.ref, name: c.panel.name, cells: c.panel.size.default, from: c.from }))]);
 
   $effect(() => {
     let live = true;
@@ -345,16 +347,7 @@
 
   <div class="dz-shell">
     <aside class="dz-cat dz-box" aria-labelledby="{uid}-cat-h">
-      <div class="grid grid-cols-[minmax(0,1fr)] gap-1.5 p-2">
-        <h3 id="{uid}-cat-h" class="text-[13px] font-semibold">Parts</h3>
-        <p class="text-muted-foreground text-[11.5px]">Click to add, or drag onto the canvas. A button draws as its lamp: nothing on a stream presses.</p>
-        <ul class="grid grid-cols-[minmax(0,1fr)] gap-1">
-          <li>{@render entry({ ref: null, name: 'Alerts in words', cells: [1, 1] }, 'cards, only while an alert shows', true)}</li>
-          {#each catalogue as c (c.ref)}
-            <li>{@render entry({ ref: c.ref, name: c.panel.name, cells: c.panel.size.default }, c.from, false)}</li>
-          {/each}
-        </ul>
-      </div>
+      <OverlayPartsList list={offerRows} headingId="{uid}-cat-h" ongrab={grab} onpick={(it) => (dragged ? (dragged = false) : add(it))} />
     </aside>
 
     <section class="dz-main grid gap-3" aria-label="Canvas">
@@ -401,18 +394,6 @@
     </aside>
   </div>
 </div>
-
-{#snippet entry(it: PartOffer, from: string, bell: boolean)}
-  <button
-    type="button"
-    class="hover:bg-accent/50 focus-visible:ring-ring/60 w-full touch-pan-y rounded-md border px-2 py-1 text-left outline-none select-none focus-visible:ring-2"
-    onpointerdown={(e) => grab(e, it)}
-    onclick={() => (dragged ? (dragged = false) : add(it))}
-  >
-    <span class="flex items-center gap-1.5 text-[12.5px] font-medium">{#if bell}<Bell class="size-3.5 shrink-0" aria-hidden="true" />{/if}<span class="truncate">{it.name}</span></span>
-    <span class="text-muted-foreground block truncate text-[10.5px]">{from}</span>
-  </button>
-{/snippet}
 
 {#snippet settings()}
   <h3 class="text-[14px] font-semibold">Overlay</h3>

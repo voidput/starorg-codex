@@ -155,6 +155,25 @@ which parts show are pure Rust (`designer/overlay_design.rs`). The stream comes 
 Which design the window shows, and how it is shown and hidden, are settings of the window, not of
 the design.
 
+## Parts list
+
+(2026-12-26.) The editor's Parts column and Add panel over the game share
+`app/src/lib/designer/partList.ts`: the rows in groups made of where each panel comes from
+(`panelOffers`' `from`): **Alerts** (what is no panel) first, then **Your panels**, then the
+built-in groups (`PANEL_GROUPS`' labels, their order) and one group a pack. A row's sub-line keeps
+only what its heading does not say (the alerts' "cards, only while an alert shows"). The search
+folds case and accents and needs every word in the name, the group or the old sub-line.
+
+- Editor (`OverlayPartsList.svelte`): headings are buttons with `aria-expanded`, a chevron and the
+  count; folded groups in localStorage `starorg:overlay-parts-folded`, all open at first. While a
+  search runs every group with a hit shows open and nothing is folded or unfolded; no hit: "No part
+  matches" and **Clear search**. Heading and search stay in view while the column scrolls. Tab order
+  only (the list has no roving focus).
+- Over the game (`ArrangeBar.svelte`): headings and counts, no folding (a short pick that the
+  search narrows), the search only where keys reach the window, focused when the list opens. Esc
+  with text clears it; empty, it ends arranging as before (`ArrangeLayer.svelte`). It is the
+  arranging window's one text field.
+
 ## What is built
 
 - **Document**: `app/src/lib/designer/overlayDesigns.ts` and `app/src-tauri/src/designer/overlay_design.rs`,

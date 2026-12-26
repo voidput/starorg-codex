@@ -1,8 +1,9 @@
 <script lang="ts">
   /**
    * The bar of Arrange on screen (docs/plans/specs/game-overlay.md): save, copy, cancel, undo, add,
-   * remove and the pages, in one small plate over the game that its grip moves out of the way. No
-   * text field: typing stays in the app. This page has no Tailwind, so the bar brings its own style.
+   * remove and the pages, in one small plate over the game that its grip moves out of the way. One
+   * text field only, the search of Add panel, and only where keys reach this window. This page has
+   * no Tailwind, so the bar brings its own style.
    */
   import { untrack } from 'svelte';
   import Copy from '@lucide/svelte/icons/copy';
@@ -16,7 +17,8 @@
   import X from '@lucide/svelte/icons/x';
   import type { ArrangeKit } from '@/lib/contract/gameOverlay';
   import type { ArrangeRefused } from '@/lib/designer/gameOverlayPage';
-  import { offerGroups } from '@/lib/designer/overlayArrange';
+  import Search from '@lucide/svelte/icons/search';
+  import { partGroups, searchParts } from '@/lib/designer/partList';
   import { MAX_PARTS, PART_SCALE, PART_SCALE_STEP, type OverlayPage } from '@/lib/designer/overlayDesigns';
   import type { PartOffer } from '@/lib/designer/overlayEdit';
 
@@ -83,7 +85,26 @@
   let adding = $state(false);
   /** Save was pressed and the overlay is on stream too: asked once a press. */
   let asking = $state(false);
-  const groups = $derived(offerGroups(catalogue));
+  // Headings without folding: the list is a short pick, and the search narrows it.
+  const groups = $derived(partGroups(catalogue));
+  let query = $state('');
+  let search = $state<HTMLInputElement | null>(null);
+  const found = $derived(searchParts(groups, query));
+  // Opened: the search takes the keys at once; closed: it starts empty next time.
+  $effect(() => {
+    if (adding) search?.focus();
+    else untrack(() => (query = ''));
+  });
+  function clearSearch() {
+    query = '';
+    search?.focus();
+  }
+  /** Esc in the search clears it first (ArrangeLayer.svelte lets it through while there is text). */
+  function searchKey(e: KeyboardEvent) {
+    if (e.key !== 'Escape' || !query) return;
+    e.preventDefault();
+    query = '';
+  }
   const full = $derived((pages[page]?.parts.length ?? 0) >= MAX_PARTS);
   const pct = $derived(size === null ? 0 : Math.round(size * 100));
   /** The next 5 % step up or down from where it is (a corner drag leaves it between steps). */
@@ -190,11 +211,25 @@
 
   {#if adding}
     <div id="{uid}-add" class={['list', !below && 'up']} role="group" aria-label="Panels to add">
+      {#if keys}
+        <div class="find">
+          <label for="{uid}-q" class="hide">Search parts</label>
+          <Search size={16} aria-hidden="true" />
+          <input bind:this={search} id="{uid}-q" type="search" placeholder="Search parts" autocomplete="off" spellcheck="false" bind:value={query} onkeydown={searchKey} data-parts-search />
+          {#if query}<button type="button" class="icon" aria-label="Clear search" onclick={clearSearch}><X size={16} aria-hidden="true" /></button>{/if}
+        </div>
+        <p class="hide" aria-live="polite">{found.searching ? `${found.hits} ${found.hits === 1 ? 'part' : 'parts'} found` : ''}</p>
+      {/if}
       {#if full}<p>A page holds {MAX_PARTS} parts at most. Remove one first.</p>{/if}
-      {#each groups as g (g.from)}
-        <h3>{g.from}</h3>
+      {#each found.groups as g (g.id)}
+        <h3>{g.name} <span class="count">{g.rows.length}</span></h3>
         <div class="offers">
-          {#each g.items as it, i (`${it.ref} ${i}`)}<button type="button" disabled={full} onclick={() => ((adding = false), onadd(it))}>{it.name}</button>{/each}
+          {#each g.rows as r, i (`${r.it.ref} ${i}`)}<button type="button" disabled={full} data-part-offer={r.it.ref ?? 'alerts'} onclick={() => ((adding = false), (query = ''), onadd(r.it))}>{r.it.name}</button>{/each}
+        </div>
+      {:else}
+        <div class="none" data-parts-none>
+          <p>No part matches “{query.trim()}”.</p>
+          <button type="button" onclick={clearSearch}>Clear search</button>
         </div>
       {/each}
     </div>
@@ -406,8 +441,69 @@
     letter-spacing: 0.08em;
     text-transform: uppercase;
   }
-  .list h3:first-child {
+  .list h3:first-child,
+  .find + .hide + h3,
+  .find + .hide + p {
     margin-top: 0;
+  }
+  .list h3 .count {
+    margin-left: 4px;
+    color: var(--arr-text-2);
+    font-variant-numeric: tabular-nums;
+    letter-spacing: normal;
+  }
+  /* The search stays at the top while the list scrolls. */
+  .find {
+    position: sticky;
+    top: -12px;
+    z-index: 1;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: -12px -12px 8px;
+    padding: 12px 12px 8px;
+    background: var(--arr-fill);
+    color: var(--arr-key);
+  }
+  .find input {
+    flex: 1;
+    min-width: 0;
+    min-height: 44px;
+    padding: 0 12px;
+    border: 1px solid var(--arr-line-control);
+    border-radius: 0;
+    background: var(--arr-raised);
+    color: var(--arr-text);
+    font: inherit;
+    font-size: 13px;
+    outline: none;
+    transition: border-color var(--arr-fast) var(--arr-ease);
+  }
+  .find input::placeholder {
+    color: var(--arr-key);
+  }
+  .find input::-webkit-search-cancel-button {
+    display: none;
+  }
+  .find input:hover {
+    border-color: var(--arr-line-hover);
+  }
+  .find input:focus-visible {
+    outline: 2px solid var(--arr-focus);
+    outline-offset: -2px;
+  }
+  .hide {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+  .none {
+    display: grid;
+    justify-items: start;
+    gap: 8px;
   }
   .list p {
     margin: 0 0 8px;

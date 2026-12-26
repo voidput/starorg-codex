@@ -2652,7 +2652,11 @@ like, placed anywhere.
    from the list so the parts reach its corners; in OBS it is the Browser Source's size, so take your
    stream's. Or type a size up to 7680 each way. **Copy for another size** makes a
    second one, for example upright.
-3. Click a panel in the list, or drag it onto the canvas. Drag a part to move it. A **corner** scales
+3. Click a panel in the **Parts** list, or drag it onto the canvas. The list is in groups: Alerts,
+   Your panels, then the built-in ones by kind (Dashboard rows, On foot, Flight, ...) and those of
+   packs. Click a group's name to fold it; the app remembers that. **Search parts** finds a part by
+   its name or its group, without accents and in any case; every word you type must match. Esc or
+   the cross clears it. Drag a part to move it. A **corner** scales
    it: the panel, its text, bars and gaps grow or shrink together and keep their shape. A **side**
    sizes the box only, and the panel lays itself out again in it; Shift on a corner does that too.
    **Size (%)** sets the scale by number, from 40 % to 300 % (text stops shrinking at the smallest
@@ -2732,6 +2736,8 @@ starts it.
   top.
 - A small bar, which you can drag out of the way, has **Save**, **Save as a copy**, **Cancel**,
   **Undo**, **Redo**, **Add panel**, **Size**, **Remove**, and the pages when the overlay has several.
+  **Add panel** lists the panels in the same groups, with **Search parts** on top when the keys
+  reach the overlay (Esc there clears the search first; with an empty search it ends arranging).
 - While it is on, the window takes the mouse and the keys (on some desktops the keys only once
   you clicked it): the game gets neither.
   It ends with Save, Cancel, Esc, **Stop arranging** in the app, your show and hide command, or two
