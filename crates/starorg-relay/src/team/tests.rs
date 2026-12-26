@@ -567,6 +567,53 @@ fn only_a_change_seen_live_is_a_pulse() {
 }
 
 #[test]
+fn one_frame_at_health_zero_is_nothing() {
+    let mut r = Rig::new();
+    r.snap(0.0, json!({"Mara": kinds(&on_foot(80.0))}));
+    r.state(1.0, "Mara", "3", "frame", on_foot(0.0));
+    assert_eq!(r.row(1.0, "Mara").life, None);
+    r.state(2.0, "Mara", "3", "frame", on_foot(80.0));
+    assert_eq!(r.row(2.0, "Mara").life, None);
+    assert_eq!(r.book.pulses().downs, 0);
+    // It holds: down since the first frame at 0, told once.
+    r.state(3.0, "Mara", "3", "frame", on_foot(0.0));
+    r.state(4.0, "Mara", "3", "frame", on_foot(0.0));
+    r.state(5.0, "Mara", "3", "frame", on_foot(0.0));
+    let m = r.row(5.0, "Mara");
+    assert_eq!((m.life, m.life_age_s), (Some(Life::Down), Some(2)));
+    assert_eq!(r.book.pulses().downs, 1);
+}
+
+#[test]
+fn a_member_cannot_keep_the_alert_sounding() {
+    let mut r = Rig::new();
+    r.snap(
+        0.0,
+        json!({"Mara": kinds(&on_foot(80.0)), "Bo": kinds(&on_foot(80.0))}),
+    );
+    let call = json!({"v":1,"ttl_s":30});
+    for n in 0..10 {
+        let s = 1.0 + f64::from(n) * 2.0;
+        r.state(s, "Mara", "3", "frame", with_life(0.0, "down", 0.0));
+        r.state(s, "Mara", "3", "help", call.clone());
+        // The row still shows it.
+        let m = r.row(s, "Mara");
+        assert!(m.life.is_some() && m.help.is_some());
+        r.state(s + 1.0, "Mara", "3", "frame", on_foot(80.0));
+        r.state(s + 1.0, "Mara", "3", "help", json!({}));
+        // Leaving and coming back does not start it afresh.
+        r.say(s + 1.0, &json!({"op":"bye","member":"Mara"}));
+        r.state(s + 1.0, "Mara", "3", "frame", on_foot(80.0));
+    }
+    assert_eq!((r.book.pulses().downs, r.book.pulses().helps), (1, 1));
+    // Another member is heard, and Mara again later.
+    r.state(21.0, "Bo", "4", "frame", with_life(0.0, "down", 0.0));
+    assert_eq!(r.book.pulses().downs, 2);
+    r.state(32.0, "Mara", "3", "frame", with_life(0.0, "down", 0.0));
+    assert_eq!(r.book.pulses().downs, 3);
+}
+
+#[test]
 fn the_link_and_what_is_kept() {
     let mut r = Rig::new();
     assert_eq!(r.book.link(), TeamLink::Connecting);

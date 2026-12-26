@@ -37,6 +37,12 @@ pub const LEFT_MS: i64 = 60_000;
 const CLOCK_AHEAD_MS: i64 = 5_000;
 /// Seconds a call for help may ask to be shown.
 const HELP_TTL_S: std::ops::RangeInclusive<u64> = 30..=300;
+/// How long health must read 0 before it counts, for an app that does not send the life field
+/// (one frame at 0 is nothing, as in the sender's own tracker).
+const ZERO_HOLD_MS: i64 = 500;
+/// The least time between two pulses of one kind from one member name: a member who goes up and
+/// down, or calls and cancels, cannot keep the alert sounding. The row always shows what holds.
+const PULSE_EVERY: Duration = Duration::from_secs(30);
 /// Longest age of a life state believed (a day).
 const LIFE_AGE_MAX_S: f64 = 86_400.0;
 
@@ -603,6 +609,8 @@ struct Frame {
     oxygen: Option<f32>,
     /// The state and since when (relay clock).
     life: Option<(Life, i64)>,
+    /// Since when health reads 0 (relay clock).
+    zero_since: Option<i64>,
 }
 
 struct Call {
@@ -623,6 +631,13 @@ struct Held {
     armistice: Option<bool>,
     system: Option<String>,
     help: Option<Call>,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Pulse {
+    Down,
+    Dead,
+    Help,
 }
 
 struct Priority {
@@ -672,6 +687,8 @@ pub struct Book {
     left: VecDeque<(String, i64)>,
     priority: Option<Priority>,
     pulses: Pulses,
+    /// The pulses of the last [`PULSE_EVERY`], kept over a `bye` and a new `snap`.
+    pulsed: Vec<(String, Pulse, Instant)>,
     /// This connection had its first `snap`.
     snapped: bool,
     /// Cleared for good: nothing is taken in any more.
@@ -837,7 +854,7 @@ impl Book {
             Some(i) => i,
             None if self.members.len() < HELD_MAX => {
                 self.left.retain(|(l, _)| *l != label);
-                self.members.push(Held::new(label, now));
+                self.members.push(Held::new(label.clone(), now));
                 self.members.len() - 1
             }
             None => return,
@@ -856,14 +873,33 @@ impl Book {
         let (life_now, calls_now) = (h.life(), h.call(now).is_some());
         let down = |l: Option<Life>| matches!(l, Some(Life::Down | Life::Downed));
         if known && life.is_none() && down(life_now) {
-            self.pulses.downs = self.pulses.downs.wrapping_add(1);
+            self.pulse(&label, Pulse::Down, at);
         }
         if known && life != Some(Life::Dead) && life_now == Some(Life::Dead) {
-            self.pulses.deads = self.pulses.deads.wrapping_add(1);
+            self.pulse(&label, Pulse::Dead, at);
         }
         if !called && calls_now {
-            self.pulses.helps = self.pulses.helps.wrapping_add(1);
+            self.pulse(&label, Pulse::Help, at);
         }
+    }
+
+    /// Counts a pulse, at most one of a kind per member name in [`PULSE_EVERY`].
+    fn pulse(&mut self, label: &str, what: Pulse, at: Instant) {
+        self.pulsed
+            .retain(|(_, _, t)| at.saturating_duration_since(*t) < PULSE_EVERY);
+        // More than a full room can cause: names are being made up.
+        if self.pulsed.len() >= HELD_MAX * 3
+            || self.pulsed.iter().any(|(l, w, _)| l == label && *w == what)
+        {
+            return;
+        }
+        self.pulsed.push((label.to_string(), what, at));
+        let n = match what {
+            Pulse::Down => &mut self.pulses.downs,
+            Pulse::Dead => &mut self.pulses.deads,
+            Pulse::Help => &mut self.pulses.helps,
+        };
+        *n = n.wrapping_add(1);
     }
 
     fn bye(&mut self, member: &str, at: Instant) {
@@ -1198,6 +1234,8 @@ impl Frame {
         let actor = m.actor.filter(|_| shared.pilot);
         let (vitals, life) = actor.map_or((None, None), |a| (a.vitals, a.life));
         let (health, oxygen) = vitals.map_or((None, None), |v| (level(v.health), level(v.oxygen)));
+        let zero_since =
+            (health == Some(0.0)).then(|| before.and_then(|b| b.zero_since).unwrap_or(ts));
         let life = match life {
             Some(l) => {
                 let age = l.age_s.filter(|a| (0.0..=LIFE_AGE_MAX_S).contains(a));
@@ -1206,13 +1244,11 @@ impl Frame {
                     ts.saturating_sub((age.unwrap_or(0.0) * 1000.0) as i64),
                 ))
             }
-            // An app that does not send the field: health 0 is down or dead, not known which,
-            // since it was first seen here.
-            None if health == Some(0.0) => Some(match before.and_then(|b| b.life) {
-                Some((Life::Down, since)) => (Life::Down, since),
-                _ => (Life::Down, ts),
-            }),
-            None => None,
+            // No life field: health 0 is down or dead, not known which, since it was first seen
+            // here. After a frame above 0 it must hold; the first frame of all is taken as it is.
+            None => zero_since
+                .filter(|since| before.is_none() || ts.saturating_sub(*since) >= ZERO_HOLD_MS)
+                .map(|since| (Life::Down, since)),
         };
         Self {
             ts,
@@ -1221,6 +1257,7 @@ impl Frame {
             health,
             oxygen,
             life,
+            zero_since,
         }
     }
 }

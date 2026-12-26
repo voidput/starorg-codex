@@ -2527,7 +2527,8 @@ mod tests {
 
     fn down(ts: u64) -> Value {
         json!({"op":"state","member":"Mara","by":"9","kind":"frame","ts":ts,"data":
-            {"shared":["pilot"],"actor":{"vitals":{"health":{"current":0,"max":100}}}}})
+            {"shared":["pilot"],"actor":{"vitals":{"health":{"current":0,"max":100}},
+                "life":{"state":"down","age_s":0}}}})
     }
 
     fn up() -> Value {

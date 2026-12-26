@@ -279,10 +279,11 @@ fn the_own_life_state_goes_into_the_frame() {
     h.feed(hp(0.0));
     std::thread::sleep(Duration::from_millis(600));
     h.feed(hp(0.0));
-    assert_eq!(
-        last()["actor"]["life"],
-        json!({"state": "down", "age_s": 0})
-    );
+    let life = last()["actor"]["life"].clone();
+    assert_eq!(life["state"], "down");
+    // Whole seconds of the real clock: a slow machine sleeps longer.
+    assert!(life["age_s"].is_u64(), "{life}");
+    assert_eq!(life.as_object().unwrap().len(), 2, "{life}");
     // The gap of a respawn holds it, the Game.log line ends it.
     h.feed(RelayFeed::Frame(Arc::new(json!({}))));
     assert_eq!(last()["actor"]["life"]["state"], "down");

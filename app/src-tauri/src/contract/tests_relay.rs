@@ -396,6 +396,10 @@ fn ts_mirror_lists_every_variant_and_command() {
     assert!(ts.contains(&format!("RELAY_EVENT = '{RELAY_EVENT}'")));
     assert!(ts.contains(&format!("RELAY_LINK_EVENT = '{RELAY_LINK_EVENT}'")));
     assert!(ts.contains(&format!("RELAY_TEAM_EVENT = '{RELAY_TEAM_EVENT}'")));
+    // The team's event carries nothing: the window asks for the team.
+    let lib = include_str!("../lib.rs");
+    assert_eq!(lib.matches("RELAY_TEAM_EVENT").count(), 1);
+    assert!(lib.contains("emit(contract::relay::RELAY_TEAM_EVENT, ())"));
     let client = std::fs::read_to_string(app_src().join("client.ts")).unwrap();
     assert!(client.contains(&format!("RELAY_LINK_EVENT = '{RELAY_LINK_EVENT}'")));
     assert!(client.contains(&format!("RELAY_TEAM_EVENT = '{RELAY_TEAM_EVENT}'")));

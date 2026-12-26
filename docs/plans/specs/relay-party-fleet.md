@@ -602,19 +602,21 @@ No test contacts a real relay.
 | `not_shared_is_never_zero` | `shared` without ship gives `hull: None`; a real 0 gives `Some(0.0)` |
 | `a_destroyed_ship_keeps_no_hull` | a frame without a vehicle after one with: no hull, shield or ship name |
 | `health_zero_is_down_never_dead` | tracker and receiver: health 0 gives `Down`; `Dead` only from `ACTOR_DEAD` |
+| `one_frame_at_health_zero_is_nothing` | the receiver too waits 0.5 s of health 0 before `Down`, for a member whose app sends no life field |
+| `a_member_cannot_keep_the_alert_sounding` | one pulse of a kind per member name in 30 s, over a leave and rejoin; the row still shows what holds |
 | `life_clears` | health above 0, a spawn event, Game.log `Spawned`, 60 s without an actor, the stream ending |
 | `corpse_bursts_are_not_a_death` | corpse lines and vehicle destroyed lines change nothing |
 | `life_is_sent_only_with_pilot` | `frame_data` with pilot off has no `life`; `stuffed_frame` with a killer, weapon and place planted beside it leaks none |
 | `help_only_by_a_press` | no path but `relay_need_help` sets it; a `View` refuses; the payload has exactly `v`, `ttl_s`, `place`, `system`; a planted position never appears |
 | `help_expires_by_relay_time` | a call past its `ttl_s` by the relay clock is gone, whatever the PC clock says |
 | `stale_by_relay_time` | 15 s without a frame by the relay clock; a wrong PC clock changes nothing |
-| `stops_empty_the_team` | Stop sharing, Sign out, plugin off, See my team off, Live telemetry off, a changed address, the stream ending and app exit: `relay_team` is empty and `relay-team` fired |
-| `the_stop_guarantees_by_mode` | the twins of section 4.3 |
+| `the_team_needs_all_that_a_connection_needs`, `stop_sharing_ends_the_card_and_goes_on_seeing` | Stop sharing, Sign out, plugin off, See my team off, Live telemetry off, a changed address, the stream ending and app exit: `relay_team` is empty and `relay-team` fired |
+| the stop tests of `publisher.rs`, run for each mode | the twins of section 4.3 |
 | `status_and_logs_name_nobody` | `relay_status`, every Activity line, `Debug` of `Team` and the diagnostics text contain no planted member name, ship, place or target |
 | `team_alerts_stay_local` | a `local_only` alert is absent from the bridge hub, the bus, LAN sounds and the overlay text; its text has no name |
 | `sinks_refuse_the_parts` | `lan/screens.rs` and `panel_overlay.rs` drop `party`, `fleet`, `target`, `help`; with `teammates: true` only that source gets them |
 | `only_two_windows_may_ask` | `relay_team` is in `display-commands.json` and in no LAN, bridge or MCP list; `starorg-cli` and `starorg-mcp` do not depend on `starorg-relay` |
-| `the_event_has_no_payload` | `relay-team` carries nothing |
+| `a_change_is_told_without_the_team`, and the event names test in `tests_relay.rs` | `relay-team` carries nothing |
 | TypeScript: `designerteam.test.ts` | labels, tones at the limits, `0%` against `not shared`, time text, order kept as given, text never as markup |
 | contrast | every built-in look: part text on its plate over white and over black |
 
@@ -628,3 +630,16 @@ No test contacts a real relay.
 3. **A target's note.** Not read in 2.2 (free text by another person).
 4. **Squads.** Later; nothing here blocks them.
 5. **Better than DOWN.** After the owner's four checks (6.5).
+
+## Accepted risk, and one switch to turn it all off
+
+The game maker's [developer terms](https://github.com/cig-oss/starcitizen-sdk/blob/main/LICENSE)
+(section 5) say to keep telemetry on the player's device and not to pool it across players. Whether a
+group may share by choice has been [asked](https://github.com/cig-oss/starcitizen-sdk/issues/12) and
+not answered. The owner accepted this risk (2026-12-25) and will turn the feature off if the answer is
+no. Nothing here says the terms allow it.
+
+So all of it (receiving, team data, need help) is behind the `relay` cargo feature and the relay
+plugin's switch: one change removes sharing and party together. A build with
+`--no-default-features` compiles and passes, and a saved design with party parts keeps their place
+and reads "Not in this version". Check the question again before each release.
