@@ -371,9 +371,15 @@ const MAX_STATES: usize = 8;
 const BANNER_CHARS: usize = 40;
 const SESSION_SIGNAL: &str = "mission.session.play_time";
 const SIZES: [&str; 3] = ["m", "l", "xl"];
+/// The parts that show a relay's teammates (docs/plans/specs/relay-party-fleet.md): other
+/// people's data. A stream overlay and a paired device never get them.
+pub const TEAM_KINDS: [&str; 4] = ["party", "fleet", "target", "help"];
 
 fn element(o: &Map<String, Json>, at: [i64; 4], depth: usize, cx: &mut Ctx) -> Option<Json> {
     let kind = o.get("kind").and_then(Json::as_str).unwrap_or("");
+    if TEAM_KINDS.contains(&kind) {
+        return None;
+    }
     let mut out = Map::new();
     out.insert("at".into(), json!(at));
     let known = [
@@ -1331,6 +1337,30 @@ mod tests {
             vec!["ship.speed"],
             "nothing unbound, nothing of identity"
         );
+    }
+
+    /// Teammates' parts are in no stream, alone or inside a stack.
+    #[test]
+    fn sinks_refuse_the_parts() {
+        let mut els: Vec<Json> = TEAM_KINDS
+            .iter()
+            .enumerate()
+            .map(|(i, k)| json!({"kind": k, "at": [i * 6, 0, 6, 6], "label": "CANARY"}))
+            .collect();
+        els.push(json!({"kind": "stack", "at": [0, 6, 12, 12],
+            "cases": [{"when": {"signal": "control.gear", "is": "DOWN"}, "elements": [
+                {"kind": "help", "at": [0, 6, 12, 12], "label": "CANARY"}]}],
+            "else": [
+            {"kind": "party", "at": [0, 6, 12, 12], "label": "CANARY"},
+            {"kind": "text", "at": [0, 6, 12, 12], "text": "Inside"}]}));
+        els.push(json!({"kind": "text", "at": [0, 18, 6, 6], "text": "Kept"}));
+        let p = project_panel(&panel(Json::Array(els))).unwrap();
+        let text = p.panel.to_string();
+        assert!(text.contains("Kept") && text.contains("Inside"), "{text}");
+        assert!(!text.contains("CANARY"), "{text}");
+        for k in TEAM_KINDS {
+            assert!(!text.contains(&format!("\"{k}\"")), "{k}: {text}");
+        }
     }
 
     #[test]
