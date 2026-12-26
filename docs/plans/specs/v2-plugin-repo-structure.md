@@ -2,7 +2,7 @@
 title: "2.x plugin repo structure: built-ins, third-party repos and the plugin index"
 tags: [docs, plans, specs]
 status: draft
-updated: 2026-12-24
+updated: 2026-12-25
 ---
 
 # 2.x plugin repo structure: built-ins, third-party repos and the plugin index
@@ -11,6 +11,23 @@ Part of [the 2.x framework](v2-plugin-framework.md). Says where plugin code and 
 in this repository (built-ins), in a third-party author's repository (tier 2 and tier 3), in a
 plugin repository the app reads (the index), and on the user's disk once installed. Draft;
 nothing here is built.
+
+**2026-12-25, what 2.2 takes from this spec** ([plugin sandbox](plugin-sandbox.md), section 19).
+
+- Open 10 is answered: a core-module engine (wasmi). `wit/` becomes a folder of golden event and
+  action fixtures; there is no import header, because a plugin imports nothing.
+- Open 1: packages listed by the official index are signed with minisign under a StarOrg plugin
+  key. Author keys stay open.
+- Open 4: the official index opens in 2.2 with one first-party entry. The app reads one generated
+  `index.json`; `entry.toml` stays the source it is generated from.
+- Section 4: the package gains `THIRD_PARTY_NOTICES.md`.
+- Section 5, rule 1: "no redirect to another host is followed" cannot work for a GitHub release
+  asset (research: it answers 302 to another GitHub host). One redirect to that host is allowed
+  for the package download only.
+- Section 5, rule 6: the stop-list check runs while a network plugin is installed and has no
+  switch of its own. The `[plugin_repos] download` switch waits with "add a repository".
+- Section 2: `tools.starorg.relay` is carried by a signed package through a compiled-in slot.
+- PR8 to PR13: reduced or waiting, per the table in the sandbox spec. The SDK repository waits.
 
 ## Scope and non-goals
 

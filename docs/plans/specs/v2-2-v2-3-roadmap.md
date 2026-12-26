@@ -49,7 +49,8 @@ backlinks and the remaining Lab links; [alert sounds on a paired device](alert-s
 | Whole stream overlays | [overlay designer](overlay-designer.md) | - |
 | Settings backup | `v2-settings-backup-plugin.md` | - |
 | Window over the game | [navigation](nav-game-overlay.md) | overlay designer; a trial on KDE and Windows |
-| Party and fleet view on the relay (owner, 2026-12-25: moved here from 2.3) | [relay party fleet](relay-party-fleet.md) | no relay change; the owner's in-game checks of downed, revived and dead |
+| Party and fleet view on the relay (owner, 2026-12-25: moved here from 2.3) | [relay party fleet](relay-party-fleet.md) | no relay change; the owner's in-game checks of downed, revived and dead; in 2.2 its data comes from the relay plugin |
+| Plugin sandbox, and the relay as a plugin installed from GitHub (owner, 2026-12-25: the relay is no built-in in 2.2; the four team panels stay and are empty until it is installed) | [plugin sandbox](plugin-sandbox.md), [relay plugin](relay-plugin.md) | owner: three repositories, a plugin signing key, the Store answer; the party and fleet work, which it builds on |
 | Hangar and zone timers, then their sounds | [timers](v21-timers-sounds-links.md) | voice lines: owner's OK on credits |
 | What changed this patch, for own ships and blueprints | [timers and links](v21-timers-sounds-links.md) | - |
 | Flight model fix | [flight model blocks](flight-model-blocks.md) | in-game Gladius roll test |

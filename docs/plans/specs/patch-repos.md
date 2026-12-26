@@ -2,10 +2,14 @@
 title: "Patch repos: patches from git repositories, without an app update"
 tags: [docs, plans, specs]
 status: done
-updated: 2026-11-29
+updated: 2026-12-25
 ---
 
 # Patch repos: patches from git repositories, without an app update
+
+**2026-12-25.** The [plugin sandbox](plugin-sandbox.md) (2.2) reuses this transport for the
+plugin index and its stop list: pinned repository id, file at a commit, size caps, the check
+intervals. Not reused: the patch store, the diff and the path list. Patch repos do not change.
 
 Today a text fix reaches people only inside an app release: built-in patches are compiled in
 (`BUILTIN` in `crates/starorg-core/src/patch.rs`), and anything else is a file each person

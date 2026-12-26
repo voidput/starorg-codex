@@ -15,6 +15,14 @@ Not in this job: the window over the game itself
 ([#179](https://github.com/voidput/starorg-codex/issues/179), a separate trial decides it,
 [navigation spec](nav-game-overlay.md)), squads, and any change to the relay.
 
+**2026-12-25 (owner).** In 2.2 the relay is a plugin the user installs
+([relay plugin](relay-plugin.md)). The four parts, the alerts and every rule of sections 8 and 14
+stay in the app. What changes: the team comes from the plugin as a typed, capped message that
+the host rebuilds ([plugin sandbox](plugin-sandbox.md), section 10), so the host now holds the
+one validated copy in memory ("the host keeps no copy" in section 8 no longer holds); without
+the plugin the parts read "Needs the Telemetry relay plugin". Sections 4 and 5 describe code
+that moves to the plugin's repository.
+
 ## 1. What the player gets
 
 Four designer parts that show the team in the player's relay room:
