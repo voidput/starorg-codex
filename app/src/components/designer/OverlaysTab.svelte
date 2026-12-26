@@ -13,6 +13,7 @@
   import Trash2 from '@lucide/svelte/icons/trash-2';
   import { Button } from '@/components/ui/button';
   import ToneBadge from '@/components/common/ToneBadge.svelte';
+  import ArrangeButton from './ArrangeButton.svelte';
   import ImportDialog from './ImportDialog.svelte';
   import OverlayCard from './OverlayCard.svelte';
   import OverlayDesignObs from './OverlayDesignObs.svelte';
@@ -142,7 +143,7 @@
       <Button variant="outline" disabled={full} onclick={() => (importing = true)}><FileUp aria-hidden="true" /> Import…</Button>
       <p class="text-muted-foreground min-w-0 flex-1 text-[12.5px]">A whole overlay for your stream or over the game: place panels anywhere on a canvas, say when each shows, then add it to OBS or show it in game.{full ? ` You have ${MAX_OVERLAYS}: delete one to add another.` : ''}</p>
     </div>
-    {#if status && !status.enabled && designer.overlays.length}<p class="text-warning text-[12.5px]" role="status">The stream overlay is off (Cockpit > Stream overlay): these show nothing in OBS until it is on.</p>{/if}
+    {#if status && !status.enabled && designer.overlays.length}<p class="text-warning text-[12.5px]" role="status">The stream overlay is off (Overlays & screens > Stream overlay): these show nothing in OBS until it is on.</p>{/if}
     {#if unread}<p class="text-warning text-[12.5px]" role="status">{unread === 1 ? '1 overlay was' : `${unread} overlays were`} made by a newer version, or cannot be read: kept as they are.</p>{/if}
 
     {#if !designer.overlays.length}
@@ -156,6 +157,7 @@
               <Button size="sm" variant="outline" aria-label="Edit {d.name}" onclick={() => open(d.id as OverlaySlot, d)}><Pencil aria-hidden="true" /> Edit</Button>
               <Button size="sm" variant="outline" aria-label="Add {d.name} to OBS" onclick={() => (inObs = d)}>Add to OBS</Button>
               <Button size="sm" variant="outline" aria-label="Show {d.name} in game" onclick={() => void showInGame(d)}><MonitorUp aria-hidden="true" /> Show in game</Button>
+              <ArrangeButton slot={d.id} name={d.name} />
               <Button size="sm" variant="ghost" aria-label="Copy the address of {d.name}" onclick={() => void copyUrl(d.id)}>Copy address</Button>
               <span class="flex-1"></span>
               <Button size="icon-sm" variant="ghost" aria-label="Duplicate {d.name}" disabled={full} onclick={() => open(null, copy(d))}><Copy aria-hidden="true" /></Button>

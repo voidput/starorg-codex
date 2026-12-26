@@ -4,15 +4,19 @@
 //! `[game_overlay]`. Mirrored in `app/src/lib/contract/gameOverlay.ts`.
 //!
 //! Off by default. Its transport is Tauri's own (no port, no server), and its window may call
-//! [`game_overlay_ready`] and `relay_team` only (`game-overlay-commands.json`).
+//! [`game_overlay_ready`] and `relay_team` only (`game-overlay-commands.json`), and three more
+//! while the player arranges it on screen (`game_overlay_arrange_*`), which only the main window
+//! starts.
 
 use super::types::*;
 use super::{BackendState, run};
+use crate::game_overlay::arrange::{ArrangeEnd, ArrangePhase};
 use crate::game_overlay::plan::{self, NotShown};
 use crate::game_overlay::{Ask, Host, Route, Support, Switch};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 use starorg_core::config::GameOverlayPrefs;
+use std::collections::BTreeMap;
 
 /// Event name of [`GameOverlayStatus`], to every window on each change. Holds no value from the
 /// game.
@@ -20,6 +24,9 @@ pub const GAME_OVERLAY_EVENT: &str = "game-overlay-status";
 
 /// Event name of a message to the overlay's own window: `{ kind, data }`.
 pub const GAME_OVERLAY_PAGE_EVENT: &str = "game-overlay-page";
+
+/// Event name of a [`GameOverlayArrangeMessage`], to the main window.
+pub const GAME_OVERLAY_ARRANGE_EVENT: &str = "game-overlay-arrange";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
@@ -30,6 +37,8 @@ pub enum GameOverlayState {
     Shown,
     /// Shown with made-up values, without the game.
     Preview,
+    /// The player arranges it on screen: [`GameOverlayStatus::arrange`].
+    Arrange,
 }
 
 /// `game_overlay_status` and every other command of the main window.
@@ -52,6 +61,9 @@ pub struct GameOverlayStatus {
     pub command: String,
     /// With `reason: error`.
     pub error: Option<String>,
+    pub arrange: Option<GameOverlayArrange>,
+    /// The place whose arrangement was not saved and can be taken up again.
+    pub arrange_draft: Option<String>,
 }
 
 impl GameOverlayStatus {
@@ -85,6 +97,8 @@ impl GameOverlayStatus {
             preview_left_s: None,
             command,
             error: None,
+            arrange: None,
+            arrange_draft: None,
             prefs,
         }
     }
@@ -100,6 +114,190 @@ pub struct GameOverlayHideRequest {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct GameOverlayRuleRequest {
     pub install: bool,
+}
+
+/// Arranging, as every window sees it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct GameOverlayArrange {
+    pub session: u32,
+    pub slot: String,
+    pub phase: ArrangePhase,
+    /// Counted down near the end of the time without input.
+    pub idle_left_s: Option<u32>,
+}
+
+/// `game_overlay_arrange`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct GameOverlayArrangeRequest {
+    pub slot: String,
+    /// What the window draws and adds from: made and read in TypeScript, only handed on here.
+    pub kit: Value,
+    /// Begin with the arrangement kept of this place, if there is one.
+    pub resume: bool,
+}
+
+/// `game_overlay_arrange_saved`: the main window's answer to
+/// [`GameOverlayArrangeMessage::Save`].
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct GameOverlayArrangeSavedRequest {
+    pub session: u32,
+    pub outcome: ArrangeOutcome,
+}
+
+/// `{ ok: true, slot }` or `{ ok: false, why, message }`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(try_from = "RawOutcome", into = "RawOutcome")]
+pub enum ArrangeOutcome {
+    /// Saved in this place.
+    Saved(String),
+    Refused(ArrangeRefusal, String),
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum ArrangeRefusal {
+    /// The design was changed in the app meanwhile.
+    Conflict,
+    /// No free place for a copy.
+    Full,
+    Error,
+    /// The main window said nothing. Only the host says this one.
+    NoAnswer,
+}
+
+#[derive(Serialize, Deserialize)]
+struct RawOutcome {
+    ok: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    slot: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    why: Option<ArrangeRefusal>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    message: Option<String>,
+}
+
+impl TryFrom<RawOutcome> for ArrangeOutcome {
+    type Error = &'static str;
+
+    fn try_from(r: RawOutcome) -> Result<Self, Self::Error> {
+        match (r.ok, r.slot, r.why) {
+            (true, Some(slot), _) => Ok(Self::Saved(slot)),
+            (false, _, Some(why)) => Ok(Self::Refused(why, r.message.unwrap_or_default())),
+            _ => Err("saved needs a slot, not saved a reason"),
+        }
+    }
+}
+
+impl From<ArrangeOutcome> for RawOutcome {
+    fn from(o: ArrangeOutcome) -> Self {
+        let (slot, why, message) = match o {
+            ArrangeOutcome::Saved(slot) => (Some(slot), None, None),
+            ArrangeOutcome::Refused(why, message) => (None, Some(why), Some(message)),
+        };
+        Self {
+            ok: why.is_none(),
+            slot,
+            why,
+            message,
+        }
+    }
+}
+
+/// `game_overlay_arrange_beat`, every second from the page.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct GameOverlayArrangeBeatRequest {
+    pub session: u32,
+    /// A pointer or key event since the last one.
+    pub active: bool,
+    /// The arrangement, only when it changed.
+    pub draft: Option<Value>,
+}
+
+/// `game_overlay_arrange_save`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct GameOverlayArrangeSaveRequest {
+    pub session: u32,
+    pub design: Value,
+    pub copy: bool,
+    pub force: bool,
+}
+
+/// `game_overlay_arrange_end`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct GameOverlayArrangeEndRequest {
+    pub session: u32,
+    pub why: ArrangeLeave,
+}
+
+/// How the player leaves on the window itself.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum ArrangeLeave {
+    Cancel,
+    Esc,
+}
+
+/// To the main window only.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "kind", content = "data", rename_all = "kebab-case")]
+pub enum GameOverlayArrangeMessage {
+    /// Save this, and answer with `game_overlay_arrange_saved`.
+    Save {
+        session: u32,
+        slot: String,
+        design: Value,
+        copy: bool,
+        force: bool,
+    },
+    Ended {
+        slot: String,
+        why: ArrangeEnd,
+        /// The arrangement is kept.
+        draft: bool,
+    },
+}
+
+/// `arrange` to the window: logical px of the monitor, counted from its corner.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ArrangeStart {
+    pub session: u32,
+    pub slot: String,
+    pub monitor: ArrangeMonitor,
+    /// Canvas px to logical px, as the overlay shows now.
+    pub k: f64,
+    /// The page to begin with.
+    pub page: String,
+    /// x, y, width and height of every part, by page and part.
+    pub rects: BTreeMap<String, BTreeMap<String, [f64; 4]>>,
+    /// Keys can reach the window here.
+    pub keys: bool,
+    pub idle_s: u32,
+    pub kit: Value,
+    pub draft: Option<Value>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ArrangeMonitor {
+    pub name: Option<String>,
+    pub w: i32,
+    pub h: i32,
+}
+
+/// What arranging adds to the messages of [`GAME_OVERLAY_PAGE_EVENT`].
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "kind", content = "data", rename_all = "kebab-case")]
+pub enum ArrangePageMessage {
+    /// Sent hidden; the usual messages stop until [`Self::ArrangeEnd`].
+    Arrange(Box<ArrangeStart>),
+    /// Each second near the end of the time without input; `None` when input came again.
+    ArrangeIdle {
+        left_s: Option<u32>,
+    },
+    /// Not saved, always `ok: false`.
+    ArrangeSaved(ArrangeOutcome),
+    ArrangeEnd {
+        why: ArrangeEnd,
+    },
 }
 
 pub(crate) fn invalid(msg: impl Into<String>) -> AppError {
@@ -216,6 +414,41 @@ pub trait GameOverlayBackend {
     fn game_overlay_rule(&self, req: GameOverlayRuleRequest) -> CmdResult<GameOverlayStatus> {
         self.game_overlay_ask(Ask::Rule(req.install))
     }
+
+    /// [`Self::game_overlay_ask`] for what only a running host can do.
+    fn game_overlay_arranging(&self, ask: Ask) -> CmdResult<GameOverlayStatus> {
+        self.game_overlay_host()
+            .ask(ask)
+            .unwrap_or_else(|| Err(invalid("The game overlay does not run.")))
+    }
+
+    /// The player's own button: the overlay takes the pointer and is arranged where it is seen.
+    fn game_overlay_arrange(&self, req: GameOverlayArrangeRequest) -> CmdResult<GameOverlayStatus> {
+        self.game_overlay_arranging(Ask::Arrange(req))
+    }
+
+    fn game_overlay_arrange_stop(&self) -> CmdResult<GameOverlayStatus> {
+        self.game_overlay_ask(Ask::ArrangeStop)
+    }
+
+    fn game_overlay_arrange_saved(
+        &self,
+        req: GameOverlayArrangeSavedRequest,
+    ) -> CmdResult<GameOverlayStatus> {
+        self.game_overlay_arranging(Ask::ArrangeSaved(req))
+    }
+
+    fn game_overlay_arrange_beat(&self, req: GameOverlayArrangeBeatRequest) -> CmdResult<()> {
+        self.game_overlay_arranging(Ask::ArrangeBeat(req)).map(drop)
+    }
+
+    fn game_overlay_arrange_save(&self, req: GameOverlayArrangeSaveRequest) -> CmdResult<()> {
+        self.game_overlay_arranging(Ask::ArrangeSave(req)).map(drop)
+    }
+
+    fn game_overlay_arrange_end(&self, req: GameOverlayArrangeEndRequest) -> CmdResult<()> {
+        self.game_overlay_arranging(Ask::ArrangeEnd(req)).map(drop)
+    }
 }
 
 macro_rules! game_overlay_commands {
@@ -255,6 +488,41 @@ pub fn game_overlay_ready<R: tauri::Runtime>(
     Ok(())
 }
 
+/// Refused unless the caller is the window `label`, whatever the guard let through.
+fn only_from<R: tauri::Runtime>(window: &tauri::WebviewWindow<R>, label: &str) -> CmdResult<()> {
+    if window.label() == label {
+        return Ok(());
+    }
+    Err(invalid("This window cannot do this."))
+}
+
+macro_rules! arrange_commands {
+    ($( $from:expr => $name:ident ( $($arg:ident : $ty:ty),* ) -> $ret:ty ;)*) => {
+        $(
+            #[tauri::command(rename_all = "snake_case")]
+            pub async fn $name<R: tauri::Runtime>(
+                window: tauri::WebviewWindow<R>,
+                state: tauri::State<'_, BackendState>,
+                $($arg: $ty),*
+            ) -> CmdResult<$ret> {
+                only_from(&window, $from)?;
+                run(&state, move |b| b.$name($($arg),*)).await
+            }
+        )*
+    };
+}
+
+// The main window starts it, stops it and saves; the overlay's own window beats, asks to save and
+// leaves, and only while it is on (`display::display_may_call`, then the host).
+arrange_commands! {
+    crate::display::MAIN_LABEL => game_overlay_arrange(req: GameOverlayArrangeRequest) -> GameOverlayStatus;
+    crate::display::MAIN_LABEL => game_overlay_arrange_stop() -> GameOverlayStatus;
+    crate::display::MAIN_LABEL => game_overlay_arrange_saved(req: GameOverlayArrangeSavedRequest) -> GameOverlayStatus;
+    crate::game_overlay::LABEL => game_overlay_arrange_beat(req: GameOverlayArrangeBeatRequest) -> ();
+    crate::game_overlay::LABEL => game_overlay_arrange_save(req: GameOverlayArrangeSaveRequest) -> ();
+    crate::game_overlay::LABEL => game_overlay_arrange_end(req: GameOverlayArrangeEndRequest) -> ();
+}
+
 /// Command names, in handler order (the TS side's `GAME_OVERLAY_COMMANDS` matches).
 pub const GAME_OVERLAY_COMMAND_NAMES: &[&str] = &[
     "game_overlay_status",
@@ -264,4 +532,10 @@ pub const GAME_OVERLAY_COMMAND_NAMES: &[&str] = &[
     "game_overlay_retry",
     "game_overlay_rule",
     "game_overlay_ready",
+    "game_overlay_arrange",
+    "game_overlay_arrange_stop",
+    "game_overlay_arrange_saved",
+    "game_overlay_arrange_beat",
+    "game_overlay_arrange_save",
+    "game_overlay_arrange_end",
 ];

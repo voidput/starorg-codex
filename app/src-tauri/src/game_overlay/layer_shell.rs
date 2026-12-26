@@ -9,7 +9,7 @@
 //! cannot hold one anywhere else, and [`Api::supported`] checks the thread itself.
 #![allow(unsafe_code)]
 
-use std::ffi::{CStr, c_char, c_int};
+use std::ffi::{CStr, c_char, c_int, c_uint};
 use std::sync::OnceLock;
 
 use gtk::glib::translate::ToGlibPtr;
@@ -22,6 +22,9 @@ type Bool = gtk::glib::ffi::gboolean;
 const LAYER_OVERLAY: c_int = 3;
 /// `GtkLayerShellKeyboardMode`: never the keyboard.
 const KEYBOARD_NONE: c_int = 0;
+/// ... and the keyboard once the player clicks it, as any window. From version 4 of the protocol.
+const KEYBOARD_ON_DEMAND: c_int = 2;
+const ON_DEMAND_SINCE: c_uint = 4;
 /// `GtkLayerShellEdge`.
 const EDGE_LEFT: c_int = 0;
 const EDGE_TOP: c_int = 2;
@@ -44,6 +47,7 @@ pub enum LoadError {
 /// The functions used, looked up once.
 pub struct Api {
     is_supported: unsafe extern "C" fn() -> Bool,
+    protocol_version: unsafe extern "C" fn() -> c_uint,
     init_for_window: unsafe extern "C" fn(Window),
     is_layer_window: unsafe extern "C" fn(Window) -> Bool,
     set_namespace: unsafe extern "C" fn(Window, *const c_char),
@@ -79,6 +83,7 @@ fn open(name: &str) -> Result<Api, LoadError> {
     }
     let api = Api {
         is_supported: sym!(c"gtk_layer_is_supported"),
+        protocol_version: sym!(c"gtk_layer_get_protocol_version"),
         init_for_window: sym!(c"gtk_layer_init_for_window"),
         is_layer_window: sym!(c"gtk_layer_is_layer_window"),
         set_namespace: sym!(c"gtk_layer_set_namespace"),
@@ -102,6 +107,23 @@ impl Api {
             && gtk::gdk::Display::default().is_some_and(|d| d.backend().is_wayland())
             // SAFETY: GTK is initialised and this is its thread (checked above).
             && unsafe { (self.is_supported)() } != 0
+    }
+
+    /// Whether the compositor can give the keyboard to a layer surface that was clicked.
+    pub fn can_keys(&self) -> bool {
+        // SAFETY: GTK is initialised and this is its thread (`supported`).
+        self.supported() && unsafe { (self.protocol_version)() } >= ON_DEMAND_SINCE
+    }
+
+    /// Whether a click gives `window` the keyboard. Never on a compositor that cannot.
+    pub fn keys(&self, window: &gtk::ApplicationWindow, on: bool) {
+        let mode = if on && self.can_keys() {
+            KEYBOARD_ON_DEMAND
+        } else {
+            KEYBOARD_NONE
+        };
+        // SAFETY: a live window on the GTK thread; on one that is no layer surface it only warns.
+        unsafe { (self.set_keyboard_mode)(ptr(window), mode) }
     }
 
     /// Make `window` a layer surface over everything, without keyboard, pinned to the top left

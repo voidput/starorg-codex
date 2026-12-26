@@ -5,10 +5,16 @@
    * each part. Drag a box to move it, a side or corner to size it; both snap to the canvas's edges,
    * centre and safe margin and to the other parts (hold Alt to place freely). Arrows move the part
    * 10 px, with Alt 1 px; with Shift they size it; Delete takes it off. A drag is one step to undo.
+   *
+   * `bare`: over the game itself (ArrangeLayer.svelte): see-through, a frame and a name on every part,
+   * larger corners. That page has no Tailwind, so the canvas draws without its classes.
    */
   import OverlayFace from './OverlayFace.svelte';
   import './OverlayBackdrop.css';
   import { fitRect, safePx, snapMove, snapResize, type Guides, type OverlayDesign, type OverlayPart, type PartRect, type Sides } from '@/lib/designer/overlayDesigns';
+  import type { Look } from '@/lib/designer/look';
+  import type { Panel } from '@/lib/designer/panel';
+  import type { TeamFeed } from '@/lib/designer/team';
   import type { TelemetrySignals } from '@/lib/contract/telemetry';
 
   let {
@@ -20,6 +26,10 @@
     selected,
     picture = null,
     maxHeight = 520,
+    panels = undefined,
+    looks = undefined,
+    team = undefined,
+    bare = false,
     onselect,
     onplace,
     onremove,
@@ -33,6 +43,12 @@
     /** A picture behind it, as a data URL. */
     picture?: string | null;
     maxHeight?: number;
+    /** The panels and looks the design may name; the designer's own when not given. */
+    panels?: Readonly<Record<string, { panel: Panel }>>;
+    looks?: Readonly<Record<string, Look>>;
+    team?: TeamFeed;
+    /** No checkerboard, border or rounding. */
+    bare?: boolean;
     onselect: (id: string | null) => void;
     onplace: (id: string, r: PartRect, how: 'move' | 'size') => void;
     onremove: (id: string) => void;
@@ -122,18 +138,19 @@
   }
 </script>
 
-<div bind:clientWidth={stageW} class="min-w-0">
+<div bind:clientWidth={stageW} class="oc-stage">
   <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
   <div
     bind:this={area}
-    class="dz-see-through relative mx-auto overflow-hidden rounded-md border"
+    class="oc-area {bare ? '' : 'dz-see-through rounded-md border'}"
+    data-bare={bare || undefined}
     style:width="{width}px"
     style:height="{(width * d.h) / d.w}px"
     data-overlay-canvas
     onclick={(e) => e.target === e.currentTarget && onselect(null)}
   >
-    {#if picture}<img src={picture} alt="" class="pointer-events-none absolute inset-0 h-full w-full object-cover" draggable="false" />{/if}
-    <div class="pointer-events-none absolute inset-0"><OverlayFace design={shown} {page} {width} {sample} {hidden} /></div>
+    {#if picture}<img src={picture} alt="" class="oc-layer" draggable="false" />{/if}
+    <div class="oc-layer"><OverlayFace design={shown} {page} {width} {sample} {hidden} {panels} {looks} {team} /></div>
     <div class="oc-safe" style:left="{mx}%" style:right="{mx}%" style:top="{my}%" style:bottom="{my}%" aria-hidden="true"></div>
     {#each shown.pages[page]?.parts ?? [] as p, i (p.id)}
       {@const src = parts[i] ?? p}
@@ -156,7 +173,10 @@
         onkeydown={(e) => key(e, src)}
         onfocus={() => selected !== p.id && onselect(p.id)}
       >
-        <span class="oc-tag">{names(p)}</span>
+        <span class="oc-tag" data-in={(p.y * width * d.h) / d.w < 20 || undefined}>{names(p)}</span>
+        {#if bare && selected === p.id}
+          <span class="oc-size" data-up={p.y + p.h > 1 - 40 / ((width * d.h) / d.w) || undefined} aria-hidden="true"><b>X</b> {Math.round(p.x * d.w)} <b>Y</b> {Math.round(p.y * d.h)} <b>W</b> {Math.round(p.w * d.w)} <b>H</b> {Math.round(p.h * d.h)}</span>
+        {/if}
         {#if selected === p.id}
           {#each HANDLES as h (h.cursor + h.x + h.y)}
             <span
@@ -180,6 +200,22 @@
 </div>
 
 <style>
+  .oc-stage {
+    min-width: 0;
+  }
+  .oc-area {
+    position: relative;
+    margin: 0 auto;
+    overflow: hidden;
+  }
+  .oc-layer {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    pointer-events: none;
+  }
   .oc-safe {
     position: absolute;
     border: 1px dashed rgb(255 255 255 / 0.18);
@@ -234,20 +270,110 @@
     background: var(--primary);
     touch-action: none;
   }
-  @media (pointer: coarse) {
-    .oc-handle {
-      width: 28px;
-      height: 28px;
-      margin: -14px 0 0 -14px;
-    }
+  /* Over the game (Arrange on screen): the arranging chrome's --arr-* values of ArrangeLayer.svelte,
+     an accent line beside a dark one so a frame shows on any picture, square handles. */
+  [data-bare] .oc-part {
+    border: 1px dashed var(--arr-line-control);
+    outline: 1px solid var(--arr-shadow);
+    transition: border-color var(--arr-fast) var(--arr-ease);
+  }
+  [data-bare] .oc-part:hover {
+    border-style: solid;
+    border-color: var(--arr-line-hover);
+  }
+  [data-bare] .oc-part[data-selected] {
+    border: 1px solid var(--arr-accent);
+  }
+  [data-bare] .oc-part:focus-visible {
+    outline: 2px solid var(--arr-focus);
+    outline-offset: -2px;
+    box-shadow: none;
+  }
+  [data-bare] .oc-safe {
+    border-color: var(--arr-line-panel);
+  }
+  [data-bare] .oc-tag {
+    opacity: 1;
+    background: var(--arr-fill);
+    color: var(--arr-text);
+    font-size: 12px;
+    font-weight: 600;
+    line-height: 20px;
+    padding: 0 6px;
+  }
+  /* Above the part, not over its own title; inside where the screen ends. */
+  [data-bare] .oc-tag:not([data-in]) {
+    top: auto;
+    bottom: 100%;
+  }
+  /* Where the picked part is and how large, in the canvas's pixels: label beside value. */
+  .oc-size {
+    position: absolute;
+    left: 0;
+    /* Clear of the lower handles. */
+    top: calc(100% + 12px);
+    padding: 0 6px;
+    background: var(--arr-fill);
+    color: var(--arr-text);
+    font-size: 12px;
+    line-height: 20px;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+    pointer-events: none;
+    z-index: 2;
+  }
+  .oc-size[data-up] {
+    top: auto;
+    bottom: 12px;
+    left: 12px;
+  }
+  .oc-size b {
+    margin-left: 6px;
+    color: var(--arr-key);
+    font-weight: 600;
+  }
+  .oc-size b:first-child {
+    margin-left: 0;
+  }
+  [data-bare] .oc-handle {
+    width: 16px;
+    height: 16px;
+    margin: -8px 0 0 -8px;
+    border: 1px solid var(--arr-on-accent);
+    border-radius: 0;
+    background: var(--arr-accent);
+  }
+  [data-bare] .oc-handle:hover {
+    background: var(--arr-accent-hover);
+  }
+  /* 44 px to hit, 16 px drawn. */
+  [data-bare] .oc-handle::before {
+    content: '';
+    position: absolute;
+    inset: -15px;
   }
   .oc-guide {
     position: absolute;
-    width: 0;
-    height: 0;
     border-left: 1px solid #ff4fd8;
     border-top: 1px solid #ff4fd8;
     pointer-events: none;
     z-index: 2;
+  }
+  [data-bare] .oc-guide {
+    border-width: 2px;
+    border-color: var(--arr-accent-hover);
+  }
+  @media (prefers-reduced-motion: reduce) {
+    [data-bare] .oc-part {
+      transition: none;
+    }
+  }
+  @media (pointer: coarse) {
+    .oc-handle,
+    [data-bare] .oc-handle {
+      width: 28px;
+      height: 28px;
+      margin: -14px 0 0 -14px;
+    }
   }
 </style>

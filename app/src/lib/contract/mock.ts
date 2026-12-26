@@ -38,7 +38,7 @@
  * view turned off with paired devices: the "Pair a device" drawer's "Turn on LAN view"),
  * `&lan=unavailable` (a build without LAN view: no LAN control).
  * Stream overlay (switched off by default): `&overlay=on` (switched on and listening: the
- * Cockpit > Stream overlay card), `&overlay=unavailable` (a build without it).
+ * Overlays & screens > Stream overlay card), `&overlay=unavailable` (a build without it).
  * Plugins (Settings > Add-ons): `&plugins=none` (no plugin: the card is hidden), `&plugins=error`
  * (the host refused the compiled-in plugins: the card shows why and no rows).
  * Device lights (the Devices screen; on, with the Rust samples' made-up devices, by default):
@@ -84,6 +84,7 @@ import { OWN_SETS, createPluginsMock, pluginsMockFor } from './mock-plugins';
 import type * as R from './relay';
 import { createDevicesMock, devicesMockFor } from './mock-devices';
 import { createGameOverlayMock } from './mock-game-overlay';
+import { mockArrangePage } from './mock-arrange';
 import { createJoysticksMock } from './mock-joysticks';
 import { createNavMock } from './mock-nav';
 import type { RefineryList } from './refinery';
@@ -1280,7 +1281,16 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
   // it with a demo panel, look and two-page design of the user's own (synthetic, for renders).
   const designerParam = params.get('designer');
   const cockpit = createCockpitMock((c, m) => fail(c, m), designerParam === 'demo' ? demoCockpitDoc() : null, designerParam === 'damaged' || designerParam === 'newer' ? designerParam : null);
-  const gameOverlayMock = createGameOverlayMock(SAMPLES, params.get('gameoverlay'), (c, m) => fail(c, m), (slot) => !!cockpit.handlers.cockpit_layouts_get().doc.overlay_designs?.[slot]);
+  const gameOverlayMock = createGameOverlayMock(SAMPLES, params.get('gameoverlay'), (c, m) => fail(c, m), (slot) => !!cockpit.handlers.cockpit_layouts_get().doc.overlay_designs?.[slot], mockArrangePage(params));
+  // For the page's own check (scripts/render-arrange.cjs): what it asked of the app.
+  if (params.has('arrange')) {
+    const asked: unknown[] = [];
+    Object.assign(globalThis, { __arrange: asked });
+    for (const k of ['game_overlay_arrange_beat', 'game_overlay_arrange_save', 'game_overlay_arrange_end'] as const) {
+      const run = gameOverlayMock.handlers[k] as (a: { req: unknown }) => null;
+      Object.assign(gameOverlayMock.handlers, { [k]: (a: { req: unknown }) => (asked.push([k, a.req]), run(a)) });
+    }
+  }
 
   // An assistant's drafts (mock-drafts.ts): `&drafts=new|change|danger|panel|unreadable|round|twice|many|crowded`.
   const designDrafts = createDraftsMock(params.get('drafts'), (req) => cockpit.handlers.cockpit_layouts_save({ req }));
@@ -2537,6 +2547,12 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
     },
     async onGameOverlay(cb) {
       return gameOverlayMock.onChange(cb);
+    },
+    async onGameOverlayArrange(cb) {
+      return gameOverlayMock.onArrange(cb);
+    },
+    async onGameOverlayPage(cb) {
+      return gameOverlayMock.onPage(cb);
     },
   };
 }

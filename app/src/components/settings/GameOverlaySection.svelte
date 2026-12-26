@@ -1,6 +1,6 @@
 <script lang="ts">
   /**
-   * Cockpit > Game overlay (docs/plans/specs/game-overlay.md): one of the player's overlays over the
+   * Overlays & screens > Game overlay (docs/plans/specs/game-overlay.md): one of the player's overlays over the
    * running game. Top to bottom: the switch with what is happening now, Preview and Hide; the KWin
    * rule where the desktop needs one; the overlay; where it shows; what it shows; the command to
    * bind to a key. Every change saves at once through the one store (`gameOverlay`).
@@ -15,14 +15,14 @@
   import RotateCw from '@lucide/svelte/icons/rotate-cw';
   import * as Card from '@/components/ui/card';
   import { Button } from '@/components/ui/button';
-  import Segmented from '@/components/common/Segmented.svelte';
   import SelectField from '@/components/common/SelectField.svelte';
   import SwitchRow from '@/components/common/SwitchRow.svelte';
   import ToneBadge from '@/components/common/ToneBadge.svelte';
+  import ArrangeButton from '@/components/designer/ArrangeButton.svelte';
+  import ScreenFit from './ScreenFit.svelte';
   import OverlayCard from '@/components/designer/OverlayCard.svelte';
   import '@/components/designer/designer.css';
   import { toContractError } from '@/lib/contract/client';
-  import type { GameOverlayPrefs } from '@/lib/contract/gameOverlay';
   import { telemetryApi, type DisplayMonitor } from '@/lib/contract/telemetry';
   import { BUILTIN_OVERLAYS } from '@/lib/designer/builtins/overlays';
   import { copyName } from '@/lib/designer/editor';
@@ -60,8 +60,13 @@
   const chosen = $derived(designer.overlays.find((d) => d.id === p?.design) ?? null);
   const at = $derived(p ? chosenMonitor(p, monitors) : null);
   const monitorName = $derived((at !== null ? monitors[at] : monitors.find((m) => m.primary))?.name ?? null);
-  const line = $derived(s ? gameOverlayLine(s, { design: chosen?.name ?? null, monitor: monitorName }) : null);
+  const line = $derived(s ? gameOverlayLine(s, { design: (s.arrange ? designer.overlays.find((d) => d.id === s.arrange?.slot) : chosen)?.name ?? null, monitor: monitorName }) : null);
   const mon = $derived(p ? monitorOptions(p, monitors) : null);
+  /** The monitor it shows on, the main one while the chosen one is not connected. */
+  const screenSize = $derived.by(() => {
+    const m = at !== null ? monitors[at] : monitors.find((x) => x.primary);
+    return m ? { w: m.width, h: m.height } : null;
+  });
   const full = $derived(freeOverlaySlot(designer.data.overlayDesigns, designer.data.unread.overlayDesigns) === null);
 
   const STEPS: Record<StatusStep, { label: string; run: () => void }> = {
@@ -74,22 +79,6 @@
   let scale = $state<number | null>(null);
   let opacity = $state<number | null>(null);
   const percent = (v: number) => Math.round(v * 100);
-
-  const ANCHORS: readonly [GameOverlayPrefs['anchor'], string][] = [
-    ['top-left', 'Top left'],
-    ['top', 'Top'],
-    ['top-right', 'Top right'],
-    ['left', 'Left'],
-    ['center', 'Centre'],
-    ['right', 'Right'],
-    ['bottom-left', 'Bottom left'],
-    ['bottom', 'Bottom'],
-    ['bottom-right', 'Bottom right'],
-  ];
-  const FITS: { id: GameOverlayPrefs['fit']; label: string }[] = [
-    { id: 'keep', label: 'Keep together' },
-    { id: 'spread', label: 'Use the whole screen' },
-  ];
 
   /** A ready-made one becomes the player's own copy, and is the one that shows. */
   let addError = $state<string | null>(null);
@@ -162,7 +151,7 @@
       <SwitchRow
         id="game-overlay-on"
         label="Show over the game"
-        hint="One of your overlays on top of the running game. It is see-through and takes no click and no key: everything goes on to the game. Nothing is put into the game or read from its memory or picture."
+        hint="One of your overlays on top of the running game. It is see-through and takes no click and no key: everything goes on to the game, but for the time you arrange it. Nothing is put into the game or read from its memory or picture."
         checked={p.enabled}
         onchange={(on) => void gameOverlay.set({ enabled: on })}
       />
@@ -172,12 +161,17 @@
       </div>
       <div class="flex flex-wrap items-center gap-2">
         {#if line.step}{const step = $derived(STEPS[line.step])}<Button size="sm" class={ROW} onclick={step.run}>{#if line.step === 'show'}<Eye aria-hidden="true" />{:else}<RotateCw aria-hidden="true" />{/if} {step.label}</Button>{/if}
-        <Button size="sm" variant="outline" class={ROW} disabled={!p.design} title={p.design ? undefined : 'Pick an overlay first'} onclick={() => void gameOverlay.preview()}><Eye aria-hidden="true" /> {s.state === 'preview' ? 'Preview again' : 'Preview for 20 s'}</Button>
+        <Button size="sm" variant="outline" class={ROW} disabled={!p.design || !!s.arrange} title={!p.design ? 'Pick an overlay first' : s.arrange ? 'Not while you arrange an overlay' : undefined} onclick={() => void gameOverlay.preview()}><Eye aria-hidden="true" /> {s.state === 'preview' ? 'Preview again' : 'Preview for 20 s'}</Button>
         {#if (s.state === 'shown' || s.state === 'preview' || s.reason === 'nothing-to-show') && s.reason !== 'hidden'}
           <Button size="sm" variant="outline" class={ROW} onclick={() => void gameOverlay.hide(true)}><EyeOff aria-hidden="true" /> {s.state === 'preview' ? 'End preview' : 'Hide now'}</Button>
         {/if}
+        {#if s.arrange && s.arrange.slot !== p.design}
+          <ArrangeButton slot={s.arrange.slot} name="the other overlay" class={ROW} />
+        {:else if p.design}
+          <ArrangeButton slot={p.design} name={chosen?.name ?? 'the overlay'} class={ROW} />
+        {/if}
       </div>
-      {#if gameOverlay.error}<p class="text-destructive" role="alert">{gameOverlay.error}</p>{/if}
+      {#if gameOverlay.error && !s.arrange}<p class="text-destructive" role="alert">{gameOverlay.error}</p>{/if}
       {#if s.monitor_missing}<p class="text-warning" role="status">The monitor you chose is not connected, so the main one is used until it is back.</p>{/if}
       <p class="text-muted-foreground">A screen capture of this monitor shows this window, teammates and CrimeStat included. A game capture does not.{onWindows ? ' Run the game in borderless: exclusive full screen may cover this window.' : ''}</p>
     </Card.Content>
@@ -264,27 +258,17 @@
       </div>
       {@render slider(`${uid}-scale`, 'Size', 25, 200, scale ?? percent(p.scale), (v) => (scale = v), (v) => void gameOverlay.set({ scale: v }))}
       {@render slider(`${uid}-opacity`, 'Opacity', 20, 100, opacity ?? percent(p.opacity), (v) => (opacity = v), (v) => void gameOverlay.set({ opacity: v }))}
-      <div class="grid grid-cols-[6rem_minmax(0,1fr)] items-start gap-x-3 gap-y-1.5">
-        <span class="pt-1.5 font-medium">On a wider or taller screen</span>
-        <div class="grid justify-items-start gap-1.5">
-          <Segmented ariaLabel="On a wider or taller screen" size="sm" options={FITS} value={p.fit} onchange={(fit) => void gameOverlay.set({ fit })} />
-          <p class="text-muted-foreground">{p.fit === 'keep' ? 'The parts stay as you placed them, together, at the place picked here.' : 'Each part keeps its size and its distance from the nearest edges, so parts in the corners reach the corners of your screen.'}</p>
-          {#if p.fit === 'keep'}
-            <div class="bg-muted/40 grid grid-cols-3 gap-1 rounded-md border p-1" role="group" aria-label="Place on the screen">
-              {#each ANCHORS as [a, name] (a)}
-                <button
-                  type="button"
-                  class={cn('focus-visible:ring-ring/60 grid h-7 w-12 place-items-center rounded-sm outline-none focus-visible:ring-2 pointer-coarse:h-11 pointer-coarse:w-14', p.anchor === a ? 'bg-primary' : 'hover:bg-muted')}
-                  aria-label={name}
-                  title={name}
-                  aria-pressed={p.anchor === a}
-                  onclick={() => p.anchor !== a && void gameOverlay.set({ anchor: a })}
-                ><span class={cn('size-1.5 rounded-full', p.anchor === a ? 'bg-primary-foreground' : 'bg-muted-foreground')} aria-hidden="true"></span></button>
-              {/each}
-            </div>
-          {/if}
-        </div>
-      </div>
+      <div class="bg-border my-1 h-px" aria-hidden="true"></div>
+      <ScreenFit
+        fit={p.fit}
+        anchor={p.anchor}
+        scale={p.scale}
+        monitor={screenSize}
+        canvas={chosen ? { w: chosen.w, h: chosen.h } : null}
+        parts={chosen?.pages[0]?.parts ?? []}
+        onfit={(fit) => void gameOverlay.set({ fit })}
+        onanchor={(anchor) => void gameOverlay.set({ anchor })}
+      />
     </Card.Content>
   </Card.Root>
 

@@ -11,11 +11,26 @@ import { EMPTY_DESIGN, designPage, type DesignPageDoc, type DesignPageView, type
 import { hasTeamPart } from './panel.ts';
 import { QUIET_MS } from './panelOverlay.ts';
 
-export interface GameOverlayView extends DesignPageView {
-  place: GameOverlayPlace | null;
+/** A save the app refused, as the bar shows it; a new object each time. */
+export interface ArrangeRefused {
+  why: 'conflict' | 'full' | 'error' | 'no-answer';
+  message: string;
 }
 
-export const EMPTY_GAME_OVERLAY: GameOverlayView = { ...EMPTY_DESIGN, place: null };
+/** Arrange on screen is on: the message that started it, read by ArrangeLayer.svelte, and what came since. */
+export interface ArrangeView {
+  start: unknown;
+  /** Seconds until it ends without input; null: input came. */
+  idle: number | null;
+  refused: ArrangeRefused | null;
+}
+
+export interface GameOverlayView extends DesignPageView {
+  place: GameOverlayPlace | null;
+  arrange: ArrangeView | null;
+}
+
+export const EMPTY_GAME_OVERLAY: GameOverlayView = { ...EMPTY_DESIGN, place: null, arrange: null };
 
 const finite = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
 
@@ -27,12 +42,39 @@ export function readPlace(v: unknown): GameOverlayPlace | null {
   return { page: o.page, w: o.w, h: o.h, k: o.k, opacity: finite(o.opacity) ? Math.min(1, Math.max(0, o.opacity)) : 1, parts: Object.fromEntries(parts) };
 }
 
-/** Takes each message of the host, in order. After `gone` nothing is drawn until the next `hello`. */
+const REFUSALS: readonly unknown[] = ['conflict', 'full', 'error', 'no-answer'];
+
+/** What a message changes while arranging; null: it says nothing about that. */
+function arranged(at: ArrangeView | null, kind: unknown, data: unknown): { arrange: ArrangeView | null } | null {
+  const o = (data && typeof data === 'object' ? data : {}) as Record<string, unknown>;
+  if (kind === 'arrange') return { arrange: { start: data, idle: null, refused: null } };
+  if (kind === 'arrange-end') return { arrange: null };
+  if (!at) return null;
+  if (kind === 'arrange-idle') return { arrange: { ...at, idle: finite(o.left_s) ? Math.max(0, Math.round(o.left_s)) : null } };
+  if (kind === 'arrange-saved') return { arrange: { ...at, refused: { why: REFUSALS.includes(o.why) ? (o.why as ArrangeRefused['why']) : 'error', message: typeof o.message === 'string' ? o.message : '' } } };
+  return null;
+}
+
+/**
+ * Takes each message of the host, in order. After `gone` nothing is drawn until the next `hello`.
+ * While arranging the overlay itself is not drawn; `hello` and `gone` end that too, so a lost
+ * `arrange-end` leaves no frames over the game.
+ */
 export function gameOverlayPage(set: (v: GameOverlayView) => void, clock: () => number, alert: (a: AlertData) => void): (message: unknown) => void {
   let v = EMPTY_GAME_OVERLAY;
   const page = designPage((d) => set((v = { ...v, ...d })), clock, { alert });
   return (m) => {
     const { kind, data } = (m && typeof m === 'object' ? m : {}) as { kind?: unknown; data?: unknown };
+    const a = arranged(v.arrange, kind, data);
+    if (a) {
+      const starts = kind === 'arrange';
+      v = { ...v, ...a, ...(starts ? { place: null } : {}) };
+      if (starts) page.gone();
+      else set(v);
+      return;
+    }
+    if (kind === 'gone' || kind === 'hello') v = { ...v, arrange: null };
+    if (v.arrange) return;
     if (kind === 'gone') {
       v = { ...v, place: null };
       page.gone();

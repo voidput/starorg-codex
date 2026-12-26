@@ -171,6 +171,8 @@ test('the game overlay is found by what players call it, and search leads to its
     const hit = searchSettings(q, false).hits.find((e) => e.id === 'game-overlay');
     assert.equal(hit?.page, 'game-overlay', q);
   }
+  for (const q of ['arrange', 'arrange on screen', 'arrange overlay']) assert.equal(searchSettings(q, false).hits[0]?.id, 'game-overlay-arrange', q);
+  assert.equal(searchSettings('show in game', false).hits[0]?.id, 'game-overlay');
   assert.ok(SETTINGS_INDEX.filter((e) => e.sec === 'Game overlay').every((e) => e.page === 'game-overlay'));
 });
 

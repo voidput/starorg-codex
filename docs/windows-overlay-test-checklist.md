@@ -120,7 +120,7 @@ Alt+Tab list or on the taskbar. It goes away when the game closes, and when Star
 
 While sharing is on, everyone in the room can see what you share. Only use a room with people you trust.
 
-1. Both: open **Cockpit > Sharing > Team relay** and click **Set up step by step**. Use the same join link, turn on
+1. Both: open **Live > Sharing > Team relay** and click **Set up step by step**. Use the same join link, turn on
    the **Ship** and **Pilot** groups, and finish with **Turn on sharing**.
 2. Both: in **Relay settings**, turn on **See my team**.
 3. Both: choose the design with the team panels: **[TO FILL IN: name]**. Load into the game.

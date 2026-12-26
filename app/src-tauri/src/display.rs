@@ -54,7 +54,7 @@ pub const DISPLAY_TITLE: &str = "StarOrg Codex telemetry display";
 pub const DEFAULT_SIZE: (f64, f64) = (1920.0, 540.0);
 pub const MIN_SIZE: (f64, f64) = (640.0, 240.0);
 pub const MAX_SIZE: (f64, f64) = (7680.0, 4320.0);
-const MAIN_LABEL: &str = "main";
+pub(crate) const MAIN_LABEL: &str = "main";
 
 /// One display window: 1 to [`Slot::COUNT`]. A number outside that never becomes a slot, so no
 /// command can name another window.
@@ -557,7 +557,7 @@ pub fn windows<R: tauri::Runtime>(app: &tauri::AppHandle<R>) -> Vec<DisplayWindo
         .collect()
 }
 
-/// One monitor as `telemetry_display_monitors` lists it (Cockpit > Display window's monitor
+/// One monitor as `telemetry_display_monitors` lists it (Cockpits > Display settings, the monitor
 /// choice). Rectangle in physical px, `scale` its scale factor.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct DisplayMonitor {
@@ -1110,39 +1110,60 @@ pub fn on_window_event<R: tauri::Runtime>(w: &tauri::Window<R>, e: &tauri::Windo
 /// cannot reach the LAN devices, the store, the settings or any other command.
 fn display_commands() -> &'static [String] {
     static LIST: std::sync::OnceLock<Vec<String>> = std::sync::OnceLock::new();
-    LIST.get_or_init(|| listed(include_str!("../display-commands.json")))
+    LIST.get_or_init(|| listed(include_str!("../display-commands.json")).commands)
 }
 
 /// The same for the game overlay's window (`game-overlay-commands.json`): it says that it listens
-/// and reads the teammates. Nothing it can call sends anything.
-fn game_overlay_commands() -> &'static [String] {
-    static LIST: std::sync::OnceLock<Vec<String>> = std::sync::OnceLock::new();
+/// and reads the teammates. Nothing it can call sends anything. `arranging` counts only while the
+/// player arranges it on screen ([`arranging`]).
+fn game_overlay_commands() -> &'static Listed {
+    static LIST: std::sync::OnceLock<Listed> = std::sync::OnceLock::new();
     LIST.get_or_init(|| listed(include_str!("../game-overlay-commands.json")))
 }
 
-fn listed(file: &str) -> Vec<String> {
-    #[derive(Deserialize)]
-    struct File {
-        commands: Vec<String>,
-    }
-    serde_json::from_str::<File>(file)
-        .map(|f| f.commands)
-        // A broken list refuses everything from the window (the test below catches it).
-        .unwrap_or_default()
+#[derive(Deserialize, Default)]
+struct Listed {
+    commands: Vec<String>,
+    #[serde(default)]
+    arranging: Vec<String>,
+}
+
+/// A broken list refuses everything from the window (the tests below catch it).
+fn listed(file: &str) -> Listed {
+    serde_json::from_str(file).unwrap_or_default()
+}
+
+/// The player arranges the game overlay on screen. Set by its host alone
+/// (`game_overlay/host.rs`).
+static ARRANGING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Open or shut the few commands the overlay's window may call only while it is arranged.
+pub(crate) fn arranging(on: bool) {
+    ARRANGING.store(on, std::sync::atomic::Ordering::SeqCst);
 }
 
 /// Whether the window `label` may call the app command `cmd`: every command from the other
 /// windows, the listed ones from a display and from the game overlay. A label that only starts
 /// like one of theirs gets no more than they do.
 pub fn display_may_call(label: &str, cmd: &str) -> bool {
-    let list = if label.starts_with(DISPLAY_LABEL) {
-        display_commands()
+    may_call(
+        label,
+        cmd,
+        ARRANGING.load(std::sync::atomic::Ordering::SeqCst),
+    )
+}
+
+fn may_call(label: &str, cmd: &str, arranging: bool) -> bool {
+    let has = |list: &[String]| list.iter().any(|c| c == cmd);
+    if label.starts_with(DISPLAY_LABEL) {
+        has(display_commands())
     } else if label.starts_with(crate::game_overlay::LABEL) {
-        game_overlay_commands()
+        let its = game_overlay_commands();
+        has(&its.commands)
+            || (arranging && label == crate::game_overlay::LABEL && has(&its.arranging))
     } else {
-        return true;
-    };
-    list.iter().any(|c| c == cmd)
+        true
+    }
 }
 
 /// Wrap the app's invoke handler: a command the display window may not call is refused
@@ -1750,24 +1771,42 @@ mod tests {
         }
     }
 
-    /// The game overlay's window reads and never acts: two commands, neither sends anything.
+    /// The game overlay's window reads and never acts: two commands, neither sends anything; three
+    /// more while the player arranges it.
     #[test]
     fn the_game_overlay_may_call_its_two_commands_and_no_other() {
         let label = crate::game_overlay::LABEL;
+        let its = game_overlay_commands();
+        assert_eq!(its.commands, ["game_overlay_ready", "relay_team"]);
         assert_eq!(
-            game_overlay_commands(),
-            ["game_overlay_ready", "relay_team"]
+            its.arranging,
+            [
+                "game_overlay_arrange_beat",
+                "game_overlay_arrange_save",
+                "game_overlay_arrange_end"
+            ]
         );
         for c in crate::contract::COMMAND_NAMES {
-            let its = game_overlay_commands().iter().any(|x| x == c);
-            assert_eq!(display_may_call(label, c), its, "{c}");
-            assert!(display_may_call(MAIN_LABEL, c), "the main window keeps {c}");
-            // Nobody but the main window sets the overlay.
-            if c.starts_with("game_overlay_") {
-                assert!(!display_may_call(DISPLAY_LABEL, c), "{c}");
+            let always = its.commands.iter().any(|x| x == c);
+            let then = its.arranging.iter().any(|x| x == c);
+            assert_eq!(display_may_call(label, c), always, "{c}");
+            assert_eq!(may_call(label, c, true), always || then, "{c}");
+            for on in [false, true] {
+                assert!(may_call(MAIN_LABEL, c, on), "the main window keeps {c}");
+                assert_eq!(may_call("game-overlay-2", c, on), always, "{c}");
+                // Nobody but the main window sets the overlay.
+                if c.starts_with("game_overlay_") {
+                    for l in DISPLAY_LABELS {
+                        assert!(!may_call(l, c, on), "{l}: {c}");
+                    }
+                }
             }
         }
-        assert!(!display_may_call("game-overlay-2", "get_settings"));
+        let beat = "game_overlay_arrange_beat";
+        arranging(true);
+        assert!(display_may_call(label, beat));
+        arranging(false);
+        assert!(!display_may_call(label, beat));
         let cap: serde_json::Value =
             serde_json::from_str(include_str!("../capabilities/game-overlay.json")).unwrap();
         assert_eq!(cap["windows"], serde_json::json!([label]));

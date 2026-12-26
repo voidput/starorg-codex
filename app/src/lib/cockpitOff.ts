@@ -1,5 +1,5 @@
 /**
- * What each Cockpit page needs Live telemetry for, in one line, while it is off
+ * What each page of the live data needs Live telemetry for, in one line, while it is off
  * (components/telemetry/TelemetryOff.svelte). Pure.
  */
 import type { CockpitScreenId } from './nav';

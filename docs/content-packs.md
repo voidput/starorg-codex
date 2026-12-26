@@ -119,7 +119,7 @@ couple of seconds, with any error named by file and line.
 
 - **Cockpits** lists them below your own and the ready-made ones, under **Pack: <name>**, read-only.
   **Open** and **Open on…** work as for your own, except that a phone or tablet shows none from a
-  pack. **Cockpits > Designer > Screens** lists them too, with **Open** (live in this window) and
+  pack. **Overlays & screens > Designer > Screens** lists them too, with **Open** (live in this window) and
   **Duplicate**. Their buttons press through Allow game actions like any other; dangerous ones were
   removed.
 - **Duplicate** makes a design of your own, with its own copies of the panels and looks, and opens it
@@ -130,14 +130,14 @@ couple of seconds, with any error named by file and line.
 
 ## Using pack overlays
 
-- **Cockpits > Designer > Overlays** lists them under **Pack: <name>**, read-only. **Use this** makes
+- **Overlays & screens > Designer > Overlays** lists them under **Pack: <name>**, read-only. **Use this** makes
   one of your own, with its own copies of the panels and looks: only your own go on stream. CrimeStat and alert
   sounds are off on it until you turn them on.
 - Removing the pack or switching its overlays off changes nothing on the ones you made from it.
 
 ## Using pack looks and panels
 
-- **Cockpit > Designer** lists the looks and panels of every pack with that kind switched on under
+- **Overlays & screens > Designer** lists the looks and panels of every pack with that kind switched on under
   **Pack: <name>**, read-only: open one to look, **Duplicate** for a copy of your own to change.
   A file that does not read is listed with the reason. Dangerous buttons of a pack panel are
   always removed; a duplicate does not bring them back.

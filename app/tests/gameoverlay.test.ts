@@ -25,7 +25,7 @@ test('off by default, and every scene is one state of the page', () => {
   assert.equal(mock(null).handlers.game_overlay_status({}).state, 'off');
   for (const [name, s] of Object.entries(samples.game_overlay_scenes)) {
     assert.deepEqual(mock(name).handlers.game_overlay_status({}), s);
-    assert.equal(s.reason === null, s.state === 'shown' || s.state === 'preview', name);
+    assert.equal(s.reason === null, ['shown', 'preview', 'arrange'].includes(s.state), name);
   }
 });
 

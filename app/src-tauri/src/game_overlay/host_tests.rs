@@ -22,6 +22,14 @@ struct World {
     front: Option<u32>,
     open_error: Option<&'static str>,
     place_error: Option<&'static str>,
+    /// This call fails: "pointer false", for one.
+    broken: Option<&'static str>,
+    /// The desk let go of the pointer by itself.
+    let_go: bool,
+    can_keys: bool,
+    /// The window takes the pointer.
+    takes: bool,
+    to_main: Vec<GameOverlayArrangeMessage>,
     /// Reading the values ends in a panic.
     fault: bool,
     /// What was done to the window and its page, in order.
@@ -40,8 +48,12 @@ struct Fake(Shared);
 
 impl Fake {
     fn did(&self, what: &str) -> Result<(), String> {
-        lock(&self.0).log.push(what.into());
-        Ok(())
+        let mut w = lock(&self.0);
+        w.log.push(what.into());
+        match w.broken {
+            Some(b) if b == what => Err(format!("no {b} today")),
+            _ => Ok(()),
+        }
     }
 }
 
@@ -67,7 +79,7 @@ impl Desk for Fake {
         (w.place, w.opened) = (Some(*place), n);
         Ok(())
     }
-    fn place(&mut self, place: &Place) -> Result<(), String> {
+    fn place(&mut self, place: &Place, keys: bool) -> Result<(), String> {
         let mut w = lock(&self.0);
         assert!(!w.visible, "never moved while shown");
         if let Some(e) = w.place_error {
@@ -75,7 +87,39 @@ impl Desk for Fake {
         }
         w.place = Some(*place);
         drop(w);
-        self.did("place")
+        self.did(if keys { "place with keys" } else { "place" })
+    }
+    fn commands(&mut self, open: bool) {
+        let _ = self.did(&format!("commands {open}"));
+    }
+    fn can_keys(&mut self) -> bool {
+        lock(&self.0).can_keys
+    }
+    fn pointer(&mut self, on: bool) -> Result<(), String> {
+        self.did(&format!("pointer {on}"))?;
+        lock(&self.0).takes = on;
+        Ok(())
+    }
+    fn keys(&mut self, on: bool) -> Result<(), String> {
+        self.did(&format!("keys {on}"))
+    }
+    fn shut_rule(&mut self) -> Result<(), String> {
+        self.did("shut rule")
+    }
+    fn focus_back(&mut self) -> Result<(), String> {
+        self.did("focus back")
+    }
+    fn renew(&mut self) -> bool {
+        !lock(&self.0).let_go
+    }
+    fn to_main(&mut self, m: &GameOverlayArrangeMessage) {
+        let mut w = lock(&self.0);
+        let kind = match m {
+            GameOverlayArrangeMessage::Save { .. } => "main save",
+            GameOverlayArrangeMessage::Ended { .. } => "main ended",
+        };
+        w.log.push(kind.into());
+        w.to_main.push(m.clone());
     }
     fn show(&mut self) -> Result<(), String> {
         lock(&self.0).visible = true;
@@ -87,7 +131,7 @@ impl Desk for Fake {
     }
     fn close(&mut self) {
         let mut w = lock(&self.0);
-        (w.visible, w.place) = (false, None);
+        (w.visible, w.place, w.takes) = (false, None, false);
         w.log.push("close".into());
     }
     fn send(&mut self, kind: &str, data: Json) {
@@ -242,6 +286,11 @@ impl Rig {
             front: None,
             open_error: None,
             place_error: None,
+            broken: None,
+            let_go: false,
+            can_keys: true,
+            takes: false,
+            to_main: Vec::new(),
             fault: false,
             log: Vec::new(),
             sent: Vec::new(),
@@ -720,7 +769,10 @@ fn a_fault_in_the_thread_takes_the_window_with_it() {
     r.e.run_guarded(&rx, || 5_000);
     let w = lock(&w);
     assert!(!w.visible && w.place.is_none());
-    assert_eq!(w.log.last().unwrap(), "close");
+    assert_eq!(
+        w.log[w.log.len() - 3..],
+        ["close", "commands false", "shut rule"]
+    );
     assert!(w.lines.last().unwrap().contains("Restart the app"));
     assert!(!wants.load(Ordering::SeqCst), "the stream is let go");
 }
@@ -980,4 +1032,675 @@ fn the_window_is_never_larger_than_its_monitor() {
         let l: fit::Layout = r.e.lay_out("fly").unwrap();
         assert_eq!(l.place.area(), l.place.on);
     }
+}
+
+// ---- Arrange on screen -----------------------------------------------------------------------
+
+fn start(slot: &str, resume: bool) -> Ask {
+    Ask::Arrange(GameOverlayArrangeRequest {
+        slot: slot.into(),
+        kit: json!({"v": 1}),
+        resume,
+    })
+}
+
+impl Rig {
+    fn session(&self) -> u32 {
+        self.e.session
+    }
+
+    fn beat(&mut self, active: bool, draft: Option<Json>) -> CmdResult<GameOverlayStatus> {
+        let session = self.session();
+        self.ask(Ask::ArrangeBeat(GameOverlayArrangeBeatRequest {
+            session,
+            active,
+            draft,
+        }))
+    }
+
+    /// `secs` seconds of a page that beats and a player who does nothing.
+    fn beats(&mut self, secs: u32) {
+        for _ in 0..secs {
+            self.go(1_000);
+            if self.beat(false, None).is_err() {
+                return;
+            }
+        }
+    }
+
+    fn save(&mut self, design: Json) -> CmdResult<GameOverlayStatus> {
+        let session = self.session();
+        self.ask(Ask::ArrangeSave(GameOverlayArrangeSaveRequest {
+            session,
+            design,
+            copy: false,
+            force: false,
+        }))
+    }
+
+    fn answer(&mut self, outcome: ArrangeOutcome) -> CmdResult<GameOverlayStatus> {
+        let session = self.session();
+        self.ask(Ask::ArrangeSaved(GameOverlayArrangeSavedRequest {
+            session,
+            outcome,
+        }))
+    }
+
+    fn leave(&mut self, why: ArrangeLeave) -> CmdResult<GameOverlayStatus> {
+        let session = self.session();
+        self.ask(Ask::ArrangeEnd(GameOverlayArrangeEndRequest {
+            session,
+            why,
+        }))
+    }
+
+    /// Over the running game, being arranged, with one unsaved change.
+    fn arranged() -> Self {
+        Self::shown().begun()
+    }
+
+    fn begun(mut self) -> Self {
+        self.ask(start("overlay-1", false)).unwrap();
+        self.beat(true, Some(json!({"w": 2560}))).unwrap();
+        assert!(self.world().takes && self.visible());
+        assert_eq!(self.state(), State::Arrange);
+        self.done();
+        self
+    }
+
+    fn phase(&self) -> Option<ArrangePhase> {
+        let st = self.e.last.as_ref().unwrap();
+        st.arrange.as_ref().map(|a| a.phase)
+    }
+
+    fn draft(&self) -> Option<String> {
+        self.e.last.as_ref().unwrap().arrange_draft.clone()
+    }
+
+    /// How it ended, as the main window heard it, and whether the arrangement is kept.
+    fn ended(&self) -> Option<(ArrangeEnd, bool)> {
+        match self.world().to_main.last()? {
+            GameOverlayArrangeMessage::Ended { why, draft, .. } => Some((*why, *draft)),
+            GameOverlayArrangeMessage::Save { .. } => None,
+        }
+    }
+}
+
+/// The order of the end: clicks, commands, keys, the window, and only then the news.
+const OUT: [&str; 6] = [
+    "pointer false",
+    "commands false",
+    "keys false",
+    "hide",
+    "send arrange-end",
+    "main ended",
+];
+
+#[test]
+fn arranging_takes_the_pointer_only_once_its_page_beats() {
+    let mut r = Rig::shown();
+    let st = r.ask(start("overlay-1", false)).unwrap();
+    assert_eq!((st.state, st.reason), (State::Arrange, None));
+    assert_eq!(
+        r.done(),
+        [
+            "send gone",
+            "hide",
+            "place with keys",
+            "commands true",
+            "send arrange"
+        ]
+    );
+    assert_eq!(r.phase(), Some(ArrangePhase::Starting));
+    assert!(!r.world().takes && !r.visible());
+    let whole = r.world().place.unwrap();
+    assert_eq!(whole, Place::whole(whole.monitor));
+    // Where the parts show now, on the monitor, with a part hidden by its rule and every page.
+    let a = r.sent("arrange")[0].clone();
+    assert_eq!(
+        a["monitor"],
+        json!({"name": "MOCK-WIDE", "w": 3277, "h": 1382})
+    );
+    assert_eq!((&a["page"], &a["keys"]), (&json!("fly"), &json!(true)));
+    assert_eq!(a["kit"], json!({"v": 1}));
+    assert_eq!(a["idle_s"], 120);
+    let rect = |page: &str, part: &str| a["rects"][page][part].clone();
+    assert!(rect("fly", "gear").is_array() && rect("calm", "cards").is_array());
+    assert_eq!(rect("fly", "speed")[1], 0.0);
+    assert!((rect("fly", "speed")[0].as_f64().unwrap() - 410.0).abs() < 1.0);
+
+    r.beat(false, None).unwrap();
+    assert_eq!(r.done(), ["pointer true", "keys true", "show"]);
+    assert_eq!(r.phase(), Some(ArrangePhase::On));
+    // Made-up values only: nothing of the game goes there, and no alert.
+    r.world().values.insert("ship.speed".into(), json!(1.0));
+    r.world().alerts.push(card(5));
+    r.beats(5);
+    assert!(r.done().is_empty(), "only beats");
+    r.leave(ArrangeLeave::Cancel).unwrap();
+    let mut out = OUT.map(str::to_owned).to_vec();
+    out.extend(
+        [
+            "shut rule",
+            "place",
+            "send hello",
+            "send place",
+            "send view",
+            "show",
+        ]
+        .map(str::to_owned),
+    );
+    assert_eq!(r.done(), out, "and then as before");
+    assert_eq!(r.ended(), Some((ArrangeEnd::Cancel, false)));
+    assert_eq!(r.state(), State::Shown);
+    assert!(!r.world().takes && r.sent("alert").is_empty());
+}
+
+#[test]
+fn arranging_needs_no_game_and_no_switch_and_leaves_nothing_open() {
+    let mut r = Rig::new(GameOverlayPrefs::default());
+    r.world().telemetry = false;
+    let st = r.ask(start("overlay-1", false)).unwrap();
+    assert_eq!(st.state, State::Arrange);
+    assert_eq!(r.done(), ["open"]);
+    // Nothing counts before the page listens and was told.
+    assert!(r.beat(true, None).is_err());
+    r.e.page_ready();
+    r.go(10);
+    r.beat(true, None).unwrap();
+    assert!(r.world().takes && !r.wants());
+    assert_eq!(
+        r.world().prefs,
+        GameOverlayPrefs::default(),
+        "no setting changed"
+    );
+    r.ask(Ask::ArrangeStop).unwrap();
+    assert_eq!(r.state(), State::Off);
+    assert!(r.world().place.is_none(), "closed");
+    assert_eq!(
+        r.ended(),
+        Some((ArrangeEnd::Stopped, false)),
+        "nothing was changed"
+    );
+    r.ask(Ask::ArrangeStop).unwrap();
+}
+
+#[test]
+fn what_cannot_be_arranged_is_refused() {
+    let mut r = Rig::shown();
+    let code = |r: CmdResult<GameOverlayStatus>| r.unwrap_err().code;
+    assert_eq!(code(r.ask(start("overlay-2", false))), ErrorCode::NotFound);
+    let huge = Ask::Arrange(GameOverlayArrangeRequest {
+        slot: "overlay-1".into(),
+        kit: json!("x".repeat(KIT_MAX)),
+        resume: false,
+    });
+    assert_eq!(code(r.ask(huge)), ErrorCode::Invalid);
+    let was = r.world().support;
+    r.world().support = Support {
+        route: None,
+        reason: Some(Reason::LibraryMissing),
+        needs_rule: false,
+    };
+    let e = r.ask(start("overlay-1", false)).unwrap_err();
+    assert!(e.message.contains("gtk-layer-shell"), "{}", e.message);
+    r.world().support = was;
+    let screens = std::mem::take(&mut r.world().screens);
+    assert_eq!(code(r.ask(start("overlay-1", false))), ErrorCode::NotFound);
+    r.world().screens = screens;
+    assert!(r.world().to_main.is_empty() && !r.world().takes);
+
+    let mut r = Rig::arranged();
+    for a in [start("overlay-1", false), Ask::Preview, Ask::Rule(false)] {
+        assert_eq!(code(r.ask(a)), ErrorCode::Invalid);
+    }
+    assert_eq!(r.phase(), Some(ArrangePhase::On));
+}
+
+/// The commands of another arranging, or of none, do nothing.
+#[test]
+fn only_the_arranging_that_is_on_is_heard() {
+    let mut r = Rig::shown();
+    let refused = |r: &mut Rig| {
+        assert!(r.beat(true, None).is_err());
+        assert!(r.save(json!({})).is_err());
+        assert!(r.answer(ArrangeOutcome::Saved("overlay-1".into())).is_err());
+        assert!(r.leave(ArrangeLeave::Esc).is_err());
+    };
+    refused(&mut r);
+    assert!(r.done().is_empty());
+    let mut r = Rig::arranged();
+    r.e.session += 1;
+    refused(&mut r);
+    r.e.session -= 1;
+    assert!(r.answer(ArrangeOutcome::Saved("overlay-1".into())).is_err());
+    assert_eq!(r.phase(), Some(ArrangePhase::On));
+    assert!(r.world().to_main.is_empty());
+}
+
+/// Every way out lets clicks through first, and says why.
+#[test]
+fn every_end_lets_clicks_through_before_anything_else() {
+    type Way = fn(&mut Rig);
+    let ways: [(ArrangeEnd, bool, Way); 11] = [
+        (ArrangeEnd::Cancel, false, |r| {
+            r.leave(ArrangeLeave::Cancel).unwrap();
+        }),
+        (ArrangeEnd::Esc, true, |r| {
+            r.leave(ArrangeLeave::Esc).unwrap();
+        }),
+        (ArrangeEnd::Stopped, true, |r| {
+            r.ask(Ask::ArrangeStop).unwrap();
+        }),
+        (ArrangeEnd::Flag, true, |r| {
+            r.ask(Ask::Switch(Switch::Toggle)).unwrap();
+            assert_eq!(r.reason(), Some(NotShown::Hidden));
+        }),
+        (ArrangeEnd::SwitchOff, true, |r| {
+            r.set(json!({"enabled": false})).unwrap();
+            assert_eq!(r.state(), State::Off);
+        }),
+        (ArrangeEnd::Settings, true, |r| {
+            r.set(json!({"monitor_name": "MOCK-SIDE", "monitor_x": 4096, "monitor_y": 0}))
+                .unwrap();
+        }),
+        (ArrangeEnd::MonitorGone, true, |r| {
+            r.world().screens.pop();
+            r.go(3_000);
+        }),
+        (ArrangeEnd::DesignGone, false, |r| {
+            r.world().doc.as_mut().unwrap().overlay_designs.clear();
+            r.go(2_000);
+        }),
+        (ArrangeEnd::PageQuiet, true, |r| {
+            r.go(4_250);
+            assert!(r.world().place.is_none(), "closed, as a page that ended");
+            assert_eq!(r.e.ends.len(), 1);
+        }),
+        (ArrangeEnd::PageEnded, true, |r| {
+            r.e.page_ended(r.now);
+        }),
+        (ArrangeEnd::WindowGone, true, |r| {
+            r.e.window_gone(r.now);
+        }),
+    ];
+    for (why, kept, way) in ways {
+        let mut r = Rig::arranged();
+        way(&mut r);
+        assert_eq!(r.ended(), Some((why, kept)), "{why:?}");
+        assert!(!r.world().takes, "{why:?}");
+        assert_eq!(r.done()[..6], OUT, "{why:?}");
+        r.go(0);
+        assert_eq!(r.draft(), kept.then(|| "overlay-1".to_owned()), "{why:?}");
+        assert_eq!(r.phase(), None, "{why:?}");
+        assert_eq!(r.sent("arrange-end")[0], json!({"why": why}));
+        assert_eq!(r.world().to_main.len(), 1, "{why:?}: said once");
+    }
+}
+
+#[test]
+fn a_page_that_reloads_while_arranging_ends_it() {
+    let mut r = Rig::arranged();
+    r.e.page_ready();
+    r.go(10);
+    assert_eq!(r.ended(), Some((ArrangeEnd::PageEnded, true)));
+    assert_eq!(r.state(), State::Shown, "its page listens again");
+}
+
+/// `--overlay` never starts it, in any state, and `show` does not end it.
+#[test]
+fn the_flag_ends_arranging_and_never_starts_it() {
+    for s in [Switch::Toggle, Switch::Show, Switch::Hide] {
+        let mut r = Rig::shown();
+        r.ask(Ask::Switch(s)).unwrap();
+        r.go(5_000);
+        assert_ne!(r.state(), State::Arrange);
+        assert!(!r.done().iter().any(|l| l.contains("true")));
+    }
+    for v in [
+        json!({"enabled": true}),
+        json!({"scale": 0.5}),
+        json!({"opacity": 0.5}),
+    ] {
+        let mut r = Rig::arranged();
+        r.set(v).unwrap();
+        r.ask(Ask::Switch(Switch::Show)).unwrap();
+        assert_eq!(r.phase(), Some(ArrangePhase::On));
+    }
+    let mut r = Rig::shown();
+    let e = r.set(json!({"arrange": true})).unwrap_err();
+    assert_eq!(e.code, ErrorCode::Invalid);
+}
+
+#[test]
+fn a_page_told_to_begin_that_never_beats_never_gets_the_pointer() {
+    let mut r = Rig::shown();
+    r.ask(start("overlay-1", false)).unwrap();
+    r.go(29_000);
+    assert_eq!(r.phase(), Some(ArrangePhase::Starting));
+    r.go(1_500);
+    assert_eq!(r.ended(), Some((ArrangeEnd::PageQuiet, false)));
+    assert!(!r.done().contains(&"pointer true".to_owned()));
+}
+
+#[test]
+fn without_input_it_counts_down_and_ends_and_input_stops_that() {
+    let mut r = Rig::arranged();
+    r.beats(91);
+    let told = r.sent("arrange-idle");
+    assert_eq!(told[0], json!({"left_s": 30}));
+    let left =
+        r.e.last
+            .as_ref()
+            .unwrap()
+            .arrange
+            .as_ref()
+            .unwrap()
+            .idle_left_s;
+    assert_eq!(left, Some(29));
+    r.beat(true, None).unwrap();
+    assert_eq!(
+        r.sent("arrange-idle").last(),
+        Some(&json!({"left_s": null}))
+    );
+    r.beats(119);
+    assert_eq!(r.phase(), Some(ArrangePhase::On));
+    r.beats(2);
+    assert_eq!(r.ended(), Some((ArrangeEnd::Idle, true)));
+}
+
+#[test]
+fn save_goes_through_the_main_window_and_shows_what_was_placed() {
+    let mut r = Rig::arranged();
+    r.world().prefs.scale = 0.5;
+    r.e.prefs.scale = 0.5;
+    r.save(json!({"w": 7})).unwrap();
+    assert_eq!(r.phase(), Some(ArrangePhase::Saving));
+    assert_eq!(
+        r.world().to_main[0],
+        GameOverlayArrangeMessage::Save {
+            session: r.session(),
+            slot: "overlay-1".into(),
+            design: json!({"w": 7}),
+            copy: false,
+            force: false
+        }
+    );
+    assert!(r.save(json!({})).is_err(), "one at a time");
+    // Refused: on again, told why.
+    let no = ArrangeOutcome::Refused(ArrangeRefusal::Conflict, "Changed.".into());
+    r.answer(no).unwrap();
+    assert_eq!(r.phase(), Some(ArrangePhase::On));
+    assert_eq!(
+        r.sent("arrange-saved")[0],
+        json!({"ok": false, "why": "conflict", "message": "Changed."})
+    );
+    // No answer: the same.
+    r.save(json!({"w": 7})).unwrap();
+    r.beats(16);
+    assert_eq!(r.sent("arrange-saved")[1]["why"], "no-answer");
+    assert_eq!(r.phase(), Some(ArrangePhase::On));
+    // Saved as a copy: that one shows now, as large as it was placed.
+    r.save(json!({"w": 7})).unwrap();
+    {
+        let mut w = r.world();
+        let all = &mut w.doc.as_mut().unwrap().overlay_designs;
+        let d = all["overlay-1"].clone();
+        all.insert("overlay-3".into(), d);
+    }
+    r.done();
+    let st = r.answer(ArrangeOutcome::Saved("overlay-3".into())).unwrap();
+    assert_eq!(r.done()[..6], OUT);
+    assert_eq!(r.ended(), Some((ArrangeEnd::Saved, false)));
+    let p = r.world().prefs.clone();
+    assert_eq!((p.design.as_deref(), p.scale), (Some("overlay-3"), 1.0));
+    assert_eq!((st.state, st.arrange_draft), (State::Shown, None));
+
+    // Without the game a Preview shows the outcome.
+    let mut r = Rig::on().begun_from_nothing();
+    r.save(json!({"w": 7})).unwrap();
+    r.answer(ArrangeOutcome::Saved("overlay-1".into())).unwrap();
+    r.go(500);
+    assert_eq!(r.state(), State::Preview);
+    // A place that is none changes no setting.
+    let mut r = Rig::arranged();
+    r.save(json!({"w": 7})).unwrap();
+    assert!(r.answer(ArrangeOutcome::Saved("panel-1".into())).is_err());
+    assert!(!r.world().takes);
+    assert_eq!(r.world().prefs.design.as_deref(), Some("overlay-1"));
+}
+
+impl Rig {
+    /// Arranged with no game and no window before.
+    fn begun_from_nothing(mut self) -> Self {
+        self.ask(start("overlay-1", false)).unwrap();
+        self.e.page_ready();
+        self.go(10);
+        self.beat(true, None).unwrap();
+        self
+    }
+}
+
+#[test]
+fn an_arrangement_that_was_not_saved_is_offered_once_more() {
+    let kept = || {
+        let mut r = Rig::arranged();
+        r.leave(ArrangeLeave::Esc).unwrap();
+        assert_eq!(r.draft().as_deref(), Some("overlay-1"));
+        r
+    };
+    let begun = |r: &mut Rig, resume: bool| {
+        r.ask(start("overlay-1", resume)).unwrap();
+        assert_eq!(r.draft(), None);
+        r.sent("arrange").last().unwrap()["draft"].clone()
+    };
+    let mut r = kept();
+    assert_eq!(begun(&mut r, true), json!({"w": 2560}));
+    // Left again without a change: still kept.
+    r.beat(true, None).unwrap();
+    r.leave(ArrangeLeave::Esc).unwrap();
+    assert_eq!(r.draft().as_deref(), Some("overlay-1"));
+    assert_eq!(begun(&mut r, false), json!(null), "a fresh start drops it");
+    // Another monitor's shape: the places are not for it.
+    let mut r = kept();
+    r.set(json!({"monitor_name": "MOCK-SIDE", "monitor_x": 4096, "monitor_y": 0}))
+        .unwrap();
+    assert_eq!(begun(&mut r, true), json!(null));
+    let mut r = kept();
+    r.world().doc.as_mut().unwrap().overlay_designs.clear();
+    r.go(2_100);
+    assert_eq!(r.draft(), None, "deleted with its design");
+    // Another place's arranging changes neither the choice nor the page that shows after it.
+    let mut r = Rig::shown();
+    {
+        let mut w = r.world();
+        let all = &mut w.doc.as_mut().unwrap().overlay_designs;
+        let d = all["overlay-1"].clone();
+        all.insert("overlay-2".into(), d);
+    }
+    let st = r.ask(start("overlay-2", false)).unwrap();
+    assert_eq!(st.arrange.unwrap().slot, "overlay-2");
+    assert_eq!(st.prefs.design.as_deref(), Some("overlay-1"));
+    r.beat(true, None).unwrap();
+    r.leave(ArrangeLeave::Esc).unwrap();
+    assert_eq!(r.sent("hello").last().unwrap()["design"]["id"], "overlay-1");
+}
+
+/// What cannot be let go of is destroyed.
+#[test]
+fn a_window_that_keeps_the_pointer_is_closed_at_once() {
+    for (broken, before) in [("pointer false", 2), ("keys false", 4), ("hide", 4)] {
+        let mut r = Rig::arranged();
+        r.world().broken = Some(broken);
+        r.leave(ArrangeLeave::Esc).unwrap();
+        let log = r.done();
+        assert_eq!(log[..2], OUT[..2], "{broken}");
+        let closed = log.iter().position(|l| l == "close").unwrap();
+        assert!(closed <= before, "{broken}: {log:?}");
+        assert!(!r.world().takes);
+        assert_eq!(r.ended(), Some((ArrangeEnd::Esc, true)));
+    }
+    for broken in ["pointer true", "keys true", "show"] {
+        let mut r = Rig::shown();
+        r.ask(start("overlay-1", false)).unwrap();
+        r.done();
+        r.world().broken = Some(broken);
+        let _ = r.beat(true, Some(json!({})));
+        assert_eq!(r.ended(), Some((ArrangeEnd::Error, true)), "{broken}");
+        assert!(!r.world().takes, "{broken}");
+    }
+    let mut r = Rig::shown();
+    r.world().place_error = Some("the monitor is not there");
+    r.ask(start("overlay-1", false)).unwrap();
+    assert_eq!(r.ended(), Some((ArrangeEnd::Error, false)));
+    assert!(!r.done().contains(&"pointer true".to_owned()));
+}
+
+/// The guard beside the host fired: the host was the one that hung.
+#[test]
+fn when_the_desk_let_go_by_itself_arranging_is_over() {
+    let mut r = Rig::arranged();
+    r.world().let_go = true;
+    r.go(250);
+    assert_eq!(r.ended(), Some((ArrangeEnd::Error, true)));
+    assert!(!r.world().takes);
+}
+
+#[test]
+fn a_fault_while_arranging_closes_the_window_and_shuts_its_commands() {
+    let r = Rig::arranged();
+    let w = r.w.clone();
+    let (tx, rx) = channel();
+    let session = r.session();
+    let mut e = r.e;
+    // Out of arranging the next round reads the values, and this test's fault is there.
+    lock(&w).fault = true;
+    tx.send(Msg::Ask(
+        Ask::ArrangeEnd(GameOverlayArrangeEndRequest {
+            session,
+            why: ArrangeLeave::Esc,
+        }),
+        None,
+    ))
+    .unwrap();
+    e.preview = None;
+    e.run_guarded(&rx, || 1_020);
+    let w = lock(&w);
+    assert!(!w.takes && !w.visible && w.place.is_none());
+    assert_eq!(
+        w.log[w.log.len() - 3..],
+        ["close", "commands false", "shut rule"]
+    );
+}
+
+#[test]
+fn a_quit_while_arranging_closes_the_window() {
+    let r = Rig::arranged();
+    let w = r.w.clone();
+    let (tx, rx) = channel();
+    tx.send(Msg::Quit).unwrap();
+    r.e.run_guarded(&rx, || 1_020);
+    assert!(!lock(&w).takes && lock(&w).place.is_none());
+    assert_eq!(lock(&w).log.last().unwrap(), "shut rule");
+}
+
+/// The answer to Save that comes after Esc, the switch or a crash: the design is written by then.
+#[test]
+fn a_save_that_is_answered_after_the_end_still_counts() {
+    let ending = |why: ArrangeEnd| {
+        let mut r = Rig::arranged();
+        r.world().prefs.scale = 0.8;
+        r.e.prefs.scale = 0.8;
+        let session = r.session();
+        r.save(json!({"w": 7})).unwrap();
+        match why {
+            ArrangeEnd::Esc => drop(r.leave(ArrangeLeave::Esc).unwrap()),
+            ArrangeEnd::SwitchOff => drop(r.set(json!({"enabled": false})).unwrap()),
+            _ => {
+                let side = json!({"monitor_name": "MOCK-SIDE", "monitor_x": 4096, "monitor_y": 0});
+                drop(r.set(side).unwrap());
+            }
+        }
+        assert_eq!(r.ended(), Some((why, true)));
+        assert_eq!(r.draft().as_deref(), Some("overlay-1"));
+        (r, session)
+    };
+    let answer = |r: &mut Rig, session, outcome| {
+        r.ask(Ask::ArrangeSaved(GameOverlayArrangeSavedRequest {
+            session,
+            outcome,
+        }))
+    };
+    let yes = |slot: &str| ArrangeOutcome::Saved(slot.into());
+    let copied = |r: &Rig| {
+        let mut w = r.world();
+        let all = &mut w.doc.as_mut().unwrap().overlay_designs;
+        let d = all["overlay-1"].clone();
+        all.insert("overlay-3".into(), d);
+    };
+    for why in [ArrangeEnd::Esc, ArrangeEnd::SwitchOff, ArrangeEnd::Settings] {
+        let (mut r, session) = ending(why);
+        let st = answer(&mut r, session, yes("overlay-1")).unwrap();
+        assert_eq!((st.arrange_draft, st.prefs.scale), (None, 1.0), "{why:?}");
+        assert_eq!(st.preview_left_s, None, "{why:?}: nothing opens by itself");
+        assert!(answer(&mut r, session, yes("overlay-1")).is_err(), "once");
+    }
+    let (mut r, session) = ending(ArrangeEnd::Esc);
+    copied(&r);
+    let st = answer(&mut r, session, yes("overlay-3")).unwrap();
+    assert_eq!(st.prefs.design.as_deref(), Some("overlay-3"));
+    // Another choice of the player stays, and only what was kept goes.
+    let (mut r, session) = ending(ArrangeEnd::Settings);
+    copied(&r);
+    let st = answer(&mut r, session, yes("overlay-3")).unwrap();
+    assert_eq!(st.prefs.design.as_deref(), Some("overlay-1"));
+    assert_eq!((st.arrange_draft, st.prefs.scale), (None, 0.8));
+    // Not saved: what was arranged is still offered.
+    let (mut r, session) = ending(ArrangeEnd::Esc);
+    let no = ArrangeOutcome::Refused(ArrangeRefusal::Conflict, "Changed.".into());
+    let st = answer(&mut r, session, no).unwrap();
+    assert_eq!(st.arrange_draft.as_deref(), Some("overlay-1"));
+    // A new arranging hears nothing of the old one.
+    let (mut r, session) = ending(ArrangeEnd::Esc);
+    r.ask(start("overlay-1", true)).unwrap();
+    assert!(answer(&mut r, session, yes("overlay-1")).is_err());
+}
+
+/// Our KWin rule lets keys in only while arranging, also when nothing shows after it.
+#[test]
+fn every_end_shuts_the_rule_at_once() {
+    let mut r = Rig::arranged();
+    r.set(json!({"enabled": false})).unwrap();
+    let log = r.done();
+    assert_eq!(log[..6], OUT);
+    assert_eq!(log[6], "shut rule");
+    assert!(!log.iter().any(|l| l.starts_with("place")), "{log:?}");
+    // It fails: said, and nothing else changes.
+    let mut r = Rig::arranged();
+    r.world().broken = Some("shut rule");
+    r.leave(ArrangeLeave::Esc).unwrap();
+    assert_eq!(r.ended(), Some((ArrangeEnd::Esc, true)));
+    assert!(r.world().lines.last().unwrap().contains("KWin rule"));
+}
+
+/// The monitor went with the focused window: the focus goes back once, before it shows again.
+#[test]
+fn a_lost_monitor_gives_the_focus_back_once() {
+    let mut r = Rig::arranged();
+    r.world().screens.retain(|s| s.primary);
+    r.e.monitors_changed();
+    assert_eq!(r.ended(), Some((ArrangeEnd::MonitorGone, true)));
+    r.go(500);
+    let log = r.done();
+    let at = log.iter().position(|l| l == "focus back").unwrap();
+    assert_eq!(log[at + 1], "show", "{log:?}");
+    r.e.monitors_changed();
+    r.go(500);
+    let log = r.done();
+    assert!(!log.contains(&"focus back".to_owned()), "{log:?}");
+    // The desktop does it by itself at every other end.
+    let mut r = Rig::arranged();
+    r.leave(ArrangeLeave::Esc).unwrap();
+    r.go(500);
+    assert!(r.visible() && !r.done().contains(&"focus back".to_owned()));
 }

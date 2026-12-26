@@ -6,7 +6,8 @@ use super::{Area, LABEL, PAGE, Place, Support, Surface, front, on_monitors, supp
 use crate::contract::Backend;
 use crate::contract::cockpit::{CockpitDoc, CockpitFileState, CockpitLayoutsView};
 use crate::contract::game_overlay::{
-    GAME_OVERLAY_EVENT, GAME_OVERLAY_PAGE_EVENT, GameOverlayStatus,
+    GAME_OVERLAY_ARRANGE_EVENT, GAME_OVERLAY_EVENT, GAME_OVERLAY_PAGE_EVENT,
+    GameOverlayArrangeMessage, GameOverlayStatus,
 };
 use crate::contract::telemetry::TelemetryBackend;
 use crate::contract::types::CmdResult;
@@ -20,7 +21,7 @@ use starorg_core::running::{Exe, scan};
 use std::collections::BTreeMap;
 use std::sync::mpsc::Sender;
 use std::sync::{Arc, Weak};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 use tauri::{AppHandle, Emitter, Manager, Runtime};
 
 struct TauriDesk<R: Runtime> {
@@ -32,6 +33,10 @@ struct TauriDesk<R: Runtime> {
     /// The overlay window's own handle, and the program that was in front before it.
     own: Option<isize>,
     before: Option<u32>,
+    /// The window in front before the overlay's own.
+    back_to: Option<isize>,
+    /// From here on KWin has read the rule [`Desk::shut_rule`] changed.
+    rule_read: Option<Instant>,
 }
 
 impl<R: Runtime> TauriDesk<R> {
@@ -41,6 +46,13 @@ impl<R: Runtime> TauriDesk<R> {
     ) -> Result<(), String> {
         let s = self.surface.as_ref().ok_or("the overlay window is gone")?;
         f(s).map_err(|e| e.to_string())
+    }
+
+    /// A window shown before KWin read the changed rule would get the focus and keep it.
+    fn wait_for_rule(&mut self) {
+        if let Some(t) = self.rule_read.take() {
+            std::thread::sleep(t.saturating_duration_since(Instant::now()));
+        }
     }
 }
 
@@ -110,11 +122,80 @@ impl<R: Runtime> Desk for TauriDesk<R> {
         }
         self.own = s.handle();
         self.surface = Some(s);
+        self.wait_for_rule();
         Ok(())
     }
 
-    fn place(&mut self, place: &Place) -> Result<(), String> {
-        self.on_surface(|s| s.place(place))
+    fn place(&mut self, place: &Place, keys: bool) -> Result<(), String> {
+        self.on_surface(|s| s.place(place, keys))?;
+        if !keys {
+            self.wait_for_rule();
+        }
+        Ok(())
+    }
+
+    fn commands(&mut self, open: bool) {
+        crate::display::arranging(open);
+    }
+
+    fn can_keys(&mut self) -> bool {
+        self.surface
+            .as_ref()
+            .is_some_and(|s| s.can_keys().unwrap_or(false))
+    }
+
+    fn pointer(&mut self, on: bool) -> Result<(), String> {
+        let s = self.surface.as_mut().ok_or("the overlay window is gone")?;
+        s.pointer(on).map_err(|e| e.to_string())
+    }
+
+    fn keys(&mut self, on: bool) -> Result<(), String> {
+        let done = self.on_surface(|s| s.keys(on));
+        if !on {
+            front::give_back(self.own, self.back_to.take());
+        }
+        done
+    }
+
+    #[cfg(target_os = "linux")]
+    fn shut_rule(&mut self) -> Result<(), String> {
+        use super::kwin_rule::{READ_AGAIN, rules_file, shut_keys};
+        if rules_file()
+            .and_then(|f| shut_keys(&f))
+            .map_err(|e| e.to_string())?
+        {
+            self.rule_read = Some(Instant::now() + READ_AGAIN);
+        }
+        Ok(())
+    }
+
+    #[cfg(not(target_os = "linux"))]
+    fn shut_rule(&mut self) -> Result<(), String> {
+        Ok(())
+    }
+
+    #[cfg(target_os = "linux")]
+    fn focus_back(&mut self) -> Result<(), String> {
+        self.on_surface(Surface::focus_back)
+    }
+
+    #[cfg(not(target_os = "linux"))]
+    fn focus_back(&mut self) -> Result<(), String> {
+        Ok(())
+    }
+
+    fn renew(&mut self) -> bool {
+        if let Some((w, _)) = front::window()
+            && Some(w) != self.own
+        {
+            self.back_to = Some(w);
+        }
+        self.surface.as_ref().is_some_and(Surface::renew)
+    }
+
+    fn to_main(&mut self, m: &GameOverlayArrangeMessage) {
+        let to = tauri::EventTarget::webview_window(crate::display::MAIN_LABEL);
+        let _ = self.app.emit_to(to, GAME_OVERLAY_ARRANGE_EVENT, m);
     }
 
     fn show(&mut self) -> Result<(), String> {
@@ -130,6 +211,7 @@ impl<R: Runtime> Desk for TauriDesk<R> {
         if let Some(s) = self.surface.take() {
             let _ = s.close();
         }
+        crate::display::arranging(false);
     }
 
     fn send(&mut self, kind: &str, data: Json) {
@@ -277,6 +359,8 @@ impl Host {
             watched: false,
             own: None,
             before: None,
+            back_to: None,
+            rule_read: None,
         };
         self.start(desk, source);
     }

@@ -2,7 +2,7 @@
   /**
    * Live telemetry and Missions & stats (experimental; docs/user-guide.md#live-telemetry): the
    * game's own live data, read from its local service on 127.0.0.1 while either page is open.
-   * One screen on two sidebar pages of the Cockpit group (`page`; docs/plans/specs/cockpit-group.md):
+   * One screen on two sidebar pages of the Live group (`page`; docs/plans/specs/cockpit-group.md):
    * App.svelte keeps it mounted while you switch between them, so the stream, the view state and
    * the badges' "seen" marks are one, never copied.
    *

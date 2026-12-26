@@ -30,7 +30,7 @@ export interface GameOverlayPrefs {
   front_only: boolean;
 }
 
-export type GameOverlayState = 'off' | 'waiting' | 'shown' | 'preview';
+export type GameOverlayState = 'off' | 'waiting' | 'shown' | 'preview' | 'arrange';
 
 /** Why nothing shows (`NotShown` in game_overlay/plan.rs). */
 export type GameOverlayReason =
@@ -65,7 +65,22 @@ export interface GameOverlayStatus {
   command: string;
   /** With reason `error`. */
   error: string | null;
+  arrange: GameOverlayArrange | null;
+  arrange_draft: string | null;
 }
+
+export type ArrangeEnd = 'saved' | 'cancel' | 'esc' | 'stopped' | 'flag' | 'switch-off' | 'settings' | 'monitor-gone' | 'design-gone' | 'idle' | 'page-quiet' | 'page-ended' | 'window-gone' | 'error';
+/** In `GameOverlayStatus`: `arrange: GameOverlayArrange | null; arrange_draft: string | null` (the place whose arrangement is kept). */
+export interface GameOverlayArrange { session: number; slot: string; phase: 'starting' | 'on' | 'saving'; idle_left_s: number | null }
+/** What the window draws and adds from. Built and read in TypeScript only; Rust passes it on. */
+export interface ArrangeKit { v: 1; design: unknown; panels: Record<string, unknown>; looks: Record<string, unknown>; catalogue: { ref: string | null; name: string; from: string; cells: [number, number] }[]; in_obs: 'on' | 'off' | null }
+export type ArrangeOutcome = { ok: true; slot: string } | { ok: false; why: 'conflict' | 'full' | 'error'; message: string };
+/** `arrange` to the window. Logical px of the monitor, counted from its corner. */
+export interface ArrangeStart { session: number; slot: string; monitor: { name: string | null; w: number; h: number }; k: number; page: string; rects: Record<string, Record<string, [number, number, number, number]>>; keys: boolean; idle_s: number; kit: ArrangeKit; draft: unknown | null }
+export const GAME_OVERLAY_ARRANGE_EVENT = 'game-overlay-arrange';
+export type GameOverlayArrangeMessage =
+  | { kind: 'save'; data: { session: number; slot: string; design: unknown; copy: boolean; force: boolean } }
+  | { kind: 'ended'; data: { slot: string; why: ArrangeEnd; draft: boolean } };
 
 /** Where the parts are in the overlay's window, in CSS px: one factor for both ways. */
 export interface GameOverlayPlace {
@@ -86,7 +101,11 @@ export type GameOverlayMessage =
   | { kind: 'hello'; data: { v: number; design: unknown } }
   | { kind: 'config' | 'view' | 'values' | 'gone' | 'alert'; data: unknown }
   | { kind: 'place'; data: GameOverlayPlace }
-  | { kind: 'beat'; data: Record<string, never> };
+  | { kind: 'beat'; data: Record<string, never> }
+  | { kind: 'arrange'; data: ArrangeStart }
+  | { kind: 'arrange-idle'; data: { left_s: number | null } }
+  | { kind: 'arrange-saved'; data: { ok: false; why: 'conflict' | 'full' | 'error' | 'no-answer'; message: string } }
+  | { kind: 'arrange-end'; data: { why: ArrangeEnd } };
 
 /** `null` puts a setting back to its default. */
 export type GameOverlayPatch = { [K in keyof GameOverlayPrefs]?: GameOverlayPrefs[K] | null };
@@ -100,6 +119,12 @@ export interface GameOverlayCommandMap {
   game_overlay_rule: [{ req: { install: boolean } }, GameOverlayStatus];
   /** The overlay's own window only: its page listens. */
   game_overlay_ready: [Record<string, never>, null];
+  game_overlay_arrange: [{ req: { slot: string; kit: ArrangeKit; resume: boolean } }, GameOverlayStatus];
+  game_overlay_arrange_stop: [Record<string, never>, GameOverlayStatus];
+  game_overlay_arrange_saved: [{ req: { session: number; outcome: ArrangeOutcome } }, GameOverlayStatus];
+  game_overlay_arrange_beat: [{ req: { session: number; active: boolean; draft: unknown | null } }, null];
+  game_overlay_arrange_save: [{ req: { session: number; design: unknown; copy: boolean; force: boolean } }, null];
+  game_overlay_arrange_end: [{ req: { session: number; why: 'cancel' | 'esc' } }, null];
 }
 
 /** Same order as `GAME_OVERLAY_COMMAND_NAMES` in contract/game_overlay.rs. */
@@ -111,6 +136,12 @@ export const GAME_OVERLAY_COMMANDS = [
   'game_overlay_retry',
   'game_overlay_rule',
   'game_overlay_ready',
+  'game_overlay_arrange',
+  'game_overlay_arrange_stop',
+  'game_overlay_arrange_saved',
+  'game_overlay_arrange_beat',
+  'game_overlay_arrange_save',
+  'game_overlay_arrange_end',
 ] as const satisfies readonly (keyof GameOverlayCommandMap)[];
 
 export const gameOverlayApi = {
@@ -127,4 +158,13 @@ export const gameOverlayApi = {
   rule: (install: boolean) => call('game_overlay_rule', { req: { install } }),
   /** The overlay's own window: its page listens. */
   ready: () => call('game_overlay_ready', {}),
+  /** Arrange on screen, from the player's own button in the main window. */
+  arrange: (slot: string, kit: ArrangeKit, resume: boolean) => call('game_overlay_arrange', { req: { slot, kit, resume } }),
+  arrangeStop: () => call('game_overlay_arrange_stop', {}),
+  /** The main window's answer to `save`. */
+  arrangeSaved: (session: number, outcome: ArrangeOutcome) => call('game_overlay_arrange_saved', { req: { session, outcome } }),
+  /** The overlay's own window, each second while arranging. `draft`: only when it changed. */
+  arrangeBeat: (session: number, active: boolean, draft: unknown | null) => call('game_overlay_arrange_beat', { req: { session, active, draft } }),
+  arrangeSave: (session: number, design: unknown, copy: boolean, force: boolean) => call('game_overlay_arrange_save', { req: { session, design, copy, force } }),
+  arrangeEnd: (session: number, why: 'cancel' | 'esc') => call('game_overlay_arrange_end', { req: { session, why } }),
 };

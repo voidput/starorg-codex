@@ -21,11 +21,17 @@ Tracking issue: [#179](https://github.com/voidput/starorg-codex/issues/179). Bra
 KWin 6.8; its `pictures` runs the app's own built pages. The packages' share is written; the AppImage
 is not built yet. The proof hides the graphics card: KWin then gives each window one frame, so the
 proof asks for the next ones itself, and a moving picture on a real desktop is not proven. It fails
-when a part is not in its picture. Not run yet: the proof since the changes of 2026-12-26 below
-(a window the desktop closes, a monitor that blinks), and with gtk-layer-shell 0.7. Never
-tried: Windows, X11, GNOME, a real GPU, a real game.
+when a part is not in its picture. Every mode of it passes with gtk-layer-shell 0.10.1 and with the KWin
+rule (2026-12-26). The owner saw the overlay over the real game on their NVIDIA card that day. Not
+run: gtk-layer-shell 0.7. Never tried: Windows, X11, GNOME.
 
-**Not built:** [Arrange on screen](#arrange-on-screen), specified below for two builders.
+**[Arrange on screen](#arrange-on-screen):** built, host and page together. `scripts/game-overlay-proof.py`
+passes in the off-screen KWin with the layer shell and with the KWin rule: `arrange` (a stand-in page:
+every way it ends, a save answered after the end, a monitor that goes, a killed page, a page and a host
+that hang) and `arrange-page` (the app's own built
+pages: its button, a drag with the pointer, Save, Esc and continue, Save as a copy, Cancel, Stop
+arranging, and what the app saved). `app/scripts/render-arrange.cjs` tries the bar's other answers
+against the mock in a headless Chromium. Not tried: a real desktop or game, Windows, X11.
 
 ## Decisions
 
@@ -243,7 +249,8 @@ from its upper left.
 GDK names no primary monitor under Wayland, and counts a scale of 1.25 as 2. So `main_monitor.rs`
 asks the compositor itself: a short connection to the Wayland socket (no window, no process, under
 1 ms on the owner's PC, 300 ms at most) reads `kde_output_order_v1`, whose first output is the
-primary, and each output's place and mode. The first that answers counts:
+primary, and each output's place and mode. When it does not answer in time, its last answer still
+holds, so a busy moment does not move the overlay. The first that answers counts:
 
 1. the window system's own primary (X11, Windows);
 2. the first output of KDE's order that is there;
@@ -256,9 +263,10 @@ kscreen over D-Bus (KDE only as well, and heavier).
 
 ## Where the player finds it
 
-1. **Sidebar, Cockpit group: "Game overlay"**, right under Stream overlay, while it is on or its
-   page is open: the sidebar lists nothing that is off. Off, it is found by the ways below and by a link on
-   the Stream overlay page. Experimental badge.
+1. **Sidebar, Overlays & screens: "Game overlay"**, between Designer and Stream overlay, while Live
+   telemetry is on; switched off it stays listed and says "off"
+   ([Sidebar groups by task](cockpit-group.md)). Also by a link on the Stream overlay page.
+   Experimental badge.
 2. **Designer > Overlays**: **Show in game** on each of the player's overlays and in the overlay editor, which saves
    first (chooses it, turns the
    switch on, starts a Preview).
@@ -267,7 +275,9 @@ kscreen over D-Bus (KDE only as well, and heavier).
 
 The page, top to bottom: the switch **Show over the game** with the status line; **Preview** and
 **Hide now** / **Show again**; the design (the player's overlays as cards, or "Use a ready-made
-one"); monitor; size; opacity; Keep together / Use the whole screen and the corner; CrimeStat;
+one"); monitor; size; opacity; "On a wider or taller screen" (a picture of the monitor with the
+overlay in it, Keep the overlay's shape / Spread to the screen's edges, the place clicked in the
+picture; one line instead when the canvas has the monitor's shape); CrimeStat;
 "Only while the game is in front" (Windows; elsewhere a line that it shows while the game runs);
 the command to bind; on Linux, what this desktop does.
 
@@ -325,7 +335,7 @@ from `/dev/input` without grabbing them (needs the `input` group). Not in this s
 Owner ask (2026-12-26): place the parts where they are seen, over the game. A button, **Arrange on
 screen**, on the overlay's card (Designer > Overlays), in the overlay editor and on the Game overlay
 page. The overlay stays on its monitor and becomes editable in place; a small bar saves or cancels.
-Not built. Two builders work from this section at the same time: **host** (Rust, branch
+Two builders work from this section at the same time: **host** (Rust, branch
 `feat/game-overlay`) and **page** (Svelte and TypeScript, branch `feat/overlay-arrange-page`).
 `fixtures/game-overlay-arrange.json` holds one of every message, request and status below, and the
 canvas cases: both sides test against it and neither changes it alone.
@@ -351,7 +361,7 @@ shown, the bar. The main window owns the save.
 | Phase | Window | Leaves by |
 |---|---|---|
 | none | click-through | `game_overlay_arrange` from the main window |
-| `starting` | hidden; whole monitor; page told `arrange` | the page's first beat: shown, then pointer, then keys: `on`. None within 30 s: `page-quiet` |
+| `starting` | hidden; whole monitor; page told `arrange` | the page's first beat: pointer, then keys, then shown: `on`. None within 30 s: `page-quiet` |
 | `on` | takes pointer and keys | any end below; `game_overlay_arrange_save`: `saving` |
 | `saving` | the same; the idle clock stands | the main window's answer: yes ends with `saved`, no goes back to `on`. None in 15 s: back to `on`, the page told `no-answer` |
 
@@ -377,22 +387,37 @@ App exit and the main window closed for real close the window as today. A fault 
 thread closes it too (`run_guarded`) and turns the extra commands off. A **Preview** asked for while
 arranging is refused (`invalid`).
 
+**Ended while `saving`** (Esc, the switch, a lost monitor): the main window may have written the
+design already. The host remembers that session (`Late`), and its late "yes" drops the kept
+arrangement, chooses the saved place and sets `scale` to 1; no Preview starts. After `settings` the
+player's new choice of overlay stays. In the main window the toast waits for the save under way and
+offers nothing when it went through (`ArrangeTrack`).
+
+Esc with every change undone is sent as `cancel`: nothing is left to continue. Esc hands over what
+was moved in the last second first, and each drag is told as it ends.
+
 One kept arrangement at most, memory only: the last one, with its place and the monitor's size.
 Dropped by a start without `resume`, a start for another place, another monitor size, the design
 deleted, exit. While it is there the buttons read **Arrange on screen (continue)**.
 
 ### Pointer and keys, per route
 
-One call each way on `Desk` (`input(on)`), done by `Surface`. **On**, after the page's first beat:
+Small calls on `Desk` (`commands`, `pointer`, `keys`), done by `Surface`; the host keeps their order.
+**On**, after the page's first beat, pointer and keys while the window is still hidden: its first
+picture is then the first moment it takes anything, and no later frame of the compositor is waited for.
 
 | | Layer shell | KWin rule | Plain, X11 | Plain, Windows |
 |---|---|---|---|---|
 | 1. Whole monitor | margins 0, size | rule: place, size, `acceptfocus=true`; one write, one reconfigure | move, resize | `set_position`, `set_size` |
-| 2. Show | as today | as today | as today | `SetWindowPos`, no activate |
-| 3. Pointer | input region whole | the same | the same | `set_ignore_cursor_events(false)` |
-| 4. Keys | `gtk_layer_set_keyboard_mode` on-demand (2) when `gtk_layer_get_protocol_version` is 4 or more, else none | GTK `accept_focus` | GTK `accept_focus` | `set_focusable(true)` |
+| 2. Pointer | input region whole | the same | the same | `WS_EX_TRANSPARENT` off |
+| 3. Keys | `gtk_layer_set_keyboard_mode` on-demand (2) when `gtk_layer_get_protocol_version` is 4 or more, else none | GTK `accept_focus` | GTK `accept_focus` | `WS_EX_NOACTIVATE` off |
+| 4. Show | as today | as today | as today | `SetWindowPos`, no activate |
 
-No call asks for the focus: it comes with the player's first click on the window, and so do keys.
+On Windows the two styles are set directly: tao takes the window for hidden and hides it at each
+change of a flag of its own.
+
+No call asks for the focus. KWin 6.8 gives it to the layer surface as it shows (so Esc works at
+once), and with the KWin rule at the player's first click.
 `arrange.keys` tells the page whether keys can come at all; without them the bar's hint leaves Esc
 out. Keys used: Esc, and what `OverlayCanvas` and the editor take already (arrows, Delete, Ctrl+Z,
 Ctrl+Y). No text field in the window.
@@ -400,17 +425,28 @@ Ctrl+Y). No text field in the window.
 **Off** (`Engine::end_arrange(why)`, the only way out), in this order:
 
 1. Pointer off: the flag the `map` handler reads, then the empty region now (`queue_draw` so it is
-   committed); Windows `set_ignore_cursor_events(true)`. If that fails the window is destroyed.
+   committed); Windows `WS_EX_TRANSPARENT`. If that fails the window is destroyed.
 2. `display::arranging(false)`: the three commands are refused again.
-3. Keys off: keyboard mode none; `accept_focus(false)`; `set_focusable(false)`.
-4. Hide. The desktop gives the focus back to the window before, the game. Windows, if ours is still
-   in front: `SetForegroundWindow` on the window `front.rs` saw before. Not tried.
-5. KWin rule back (`acceptfocus=false`) with the next place; `arrange-end` to the page, `ended` to
-   the main window; then a round as ever: place, `hello`, show.
+3. Keys off: keyboard mode none; `accept_focus(false)`; `WS_EX_NOACTIVATE`. Windows, if ours is in
+   front: `SetForegroundWindow` on the window `front.rs` saw before. Not tried.
+4. Hide. The desktop gives the focus back to the window before, the game. Should 3 or 4 fail, the
+   window is destroyed too.
+5. `arrange-end` to the page, `ended` to the main window.
+6. The KWin rule back to `acceptfocus=false` at once (`Desk::shut_rule`), whether or not anything
+   shows after it, also on quit; a failure is only logged. An app that is killed while arranging
+   leaves the line until the overlay is next placed. Then a round as ever: place, `hello`, show. KWin reads a changed rule 200 ms after it was
+   asked, and a window shown before that got the focus and kept it, so this place waits 600 ms.
+
+**A monitor that goes while it is arranged on** (`monitor-gone`, `window-gone`), layer shell: KWin
+then leaves no window active, and keys would reach nothing until a click. So before the overlay
+shows again, click-through and on a monitor that is there, its window takes the keyboard once and is
+hidden again (`Desk::focus_back`, a second at most): KWin then gives the focus to the game. If
+nothing is to be shown, nothing is done. The other routes need none of it.
 
 A guard beside the host: while the pointer is on, `Surface` runs a thread
-(`starorg-game-overlay-guard`) that the host renews each round; 5 s without, it does step 1 on the
-event loop by itself. So a host that hangs does not leave a window that eats clicks.
+(`starorg-game-overlay-guard`) that the host renews each round; 5 s without, it does steps 1 to 4 on
+the event loop by itself. So a host that hangs does not leave a window that eats clicks. The host
+that goes on finds that out and ends with `error`.
 
 While arranging the game is not the focused window once the player clicked: a panel of the desktop
 may show over it, and on Windows exclusive full screen may minimise. Borderless, as the guide says.
@@ -426,7 +462,7 @@ export type ArrangeEnd = 'saved' | 'cancel' | 'esc' | 'stopped' | 'flag' | 'swit
 /** In `GameOverlayStatus`: `arrange: GameOverlayArrange | null; arrange_draft: string | null` (the place whose arrangement is kept). */
 export interface GameOverlayArrange { session: number; slot: string; phase: 'starting' | 'on' | 'saving'; idle_left_s: number | null }
 /** What the window draws and adds from. Built and read in TypeScript only; Rust passes it on. */
-export interface ArrangeKit { v: 1; design: unknown; panels: Record<string, unknown>; looks: Record<string, unknown>; catalogue: { ref: string | null; name: string; from: string; cells: [number, number] }[]; in_obs: boolean }
+export interface ArrangeKit { v: 1; design: unknown; panels: Record<string, unknown>; looks: Record<string, unknown>; catalogue: { ref: string | null; name: string; from: string; cells: [number, number] }[]; in_obs: 'on' | 'off' | null }
 export type ArrangeOutcome = { ok: true; slot: string } | { ok: false; why: 'conflict' | 'full' | 'error'; message: string };
 /** `arrange` to the window. Logical px of the monitor, counted from its corner. */
 export interface ArrangeStart { session: number; slot: string; monitor: { name: string | null; w: number; h: number }; k: number; page: string; rects: Record<string, Record<string, [number, number, number, number]>>; keys: boolean; idle_s: number; kit: ArrangeKit; draft: unknown | null }
@@ -452,7 +488,7 @@ all three phases.
 |---|---|---|
 | `game_overlay_arrange` | Starts for `slot` on the chosen monitor. The window is opened if it is not there. `resume`: start from the kept arrangement of that place, if any. Changes no setting | `invalid`: arranging already; the kit over 2 MiB; this desktop cannot (the status text). `not-found`: no overlay there, no monitor |
 | `game_overlay_arrange_stop` | Ends with `stopped` | never; nothing to stop is fine |
-| `game_overlay_arrange_saved` | The answer to `save` | `invalid`: another `session`, or not `saving` |
+| `game_overlay_arrange_saved` | The answer to `save`, also when it ended meanwhile | `invalid`: another `session`, or not `saving` |
 
 **The overlay window only, and only while arranging.** `game-overlay-commands.json` gets a second
 list, `"arranging"`, with these three; `display_may_call` counts it only while
@@ -495,14 +531,16 @@ With `m` the monitor's shorter side and `n = m / 1080`:
 
 ```text
 c = m / T                    when T > n          (1 % apart counts as equal)
-    2.2 * m / T              when T < n
-    clamp(m / k, 1080, 2376) when equal
+    g * m / T                when T < n
+    clamp(m / k, 1080, 1080 g) when equal; g: the most overlayScale grows a look's type
 canvas = mw * c / m  x  mh * c / m, whole px; both sides by one factor into CANVAS_W and CANVAS_H
 ```
 
 A 1920 x 1080 design on a 4096 x 1728 monitor gets 2560 x 1080. Where the limit cuts it, type
 comes out larger than before and the bar says so once. The limits are read from the two constants,
-never written as numbers (the larger canvas raises them). A kept arrangement is used only when its canvas is this one.
+never written as numbers (the larger canvas raises them), and so is `g`, 4 since the
+canvas goes to 7680. The fixture's cases are for 2.2 and 3840: a test hands the limits in, so
+raising them does not change the fixture. A kept arrangement is used only when its canvas is this one.
 
 ### Save
 
@@ -514,16 +552,19 @@ with the app, not with the Designer):
 2. `copy`: `freeOverlaySlot`, none: `full`; the name by `copyName`. Else the place itself.
 3. `designer.change` with `withOwnItems` and `putOverlayDesign`, as `OverlayEditor.save`. "Unchanged"
    means the place still holds the design the kit was built from; else `conflict`, and the bar
-   offers **Save over it** (`force`), **Save as a copy**, Cancel.
+   offers **Save over it** (`force`), **Save as a copy**, **Keep arranging**.
 4. Answers `game_overlay_arrange_saved`.
 
 On yes the host ends with `saved` (click-through first), then sets `design` to the saved place and
 `scale` to 1, reads the designs again at once, and starts a Preview when the game is not running, so
 the result is seen. A copy becomes the overlay shown in game; the original, in OBS too, is as it was.
 
-`kit.in_obs` is the Stream overlay switch as the main window saw it: every saved design is served
-then. With it on, **Save** first says "This overlay is also on your stream. Its shape changes there
-too." with **Save**, **Save as a copy**, Cancel.
+`kit.in_obs` is the Stream overlay switch as the main window saw it, `null` in a build without it:
+every saved design is served while it is on. Off, a design can still be a source in OBS, so **Save**
+asks when the canvas changes its shape or size: "If this overlay is a source in OBS, its shape changes
+there too." with **Save anyway**. With it on, **Save** first says "This overlay is also on your stream. Its shape changes there
+too." with **Save for both**, **Save as a copy**, **Keep arranging** (a second Cancel beside the
+bar's own would read as the one that ends it).
 
 ### The page and what it shares
 
@@ -539,12 +580,13 @@ size budget and "no screen of the app" hold as tested. No second copy:
 
 The bar (`ArrangeBar.svelte`): Save, Save as a copy, Cancel, Undo, Redo, Add panel (from
 `kit.catalogue`), Remove, the page picker when there are two pages or more, the idle countdown, one
-line of words (`aria-live`). Dragged by its grip, kept on screen, it starts top centre.
+line of words (`aria-live`). Dragged by its grip, kept on screen, it starts top centre. Esc ends it at
+once, also with a part chosen or the list open. Every drag is an undo step of its own.
 
 The main window: `stores/gameOverlay.svelte.ts` gets `arrange(slot)` (loads the designer, builds
 the kit with `arrangeKit`, sets `resume` when `arrange_draft` is that place) and `stopArranging()`;
 the three buttons; while arranging they read **Stop arranging**. In the editor a changed design is
-saved first, as **Add to OBS** does. `ended` becomes a toast, with **Continue** when `draft`.
+saved first, as **Add to OBS** does; an open editor with nothing unsaved takes over what was arranged. `ended` becomes a toast, with **Continue** when `draft`.
 Status line: "Arranging (name) on (monitor). Save or Cancel on the bar."
 
 ### Who writes which file
@@ -584,10 +626,11 @@ On `feat/game-overlay`, by another builder, not designed here:
 | `arrangeSave`: ok, copy, full, conflict then force, a design that is not one | the same, with a fake store |
 | `overlayEdit`: the editor's cases, unchanged | `app/tests/overlaydesigns.test.ts` |
 | The page's static size, and that `ArrangeLayer` is not in it | `gameoverlaypage.test.ts` |
+| The app's own button, bar and save with the real host; the saved overlay shows where it was placed; the copy leaves the original | `scripts/game-overlay-proof.py arrange-page`, the same |
 | A click reaches a window under the overlay before and after, not while; Esc ends; a killed page and a stopped host leave it click-through; focus is back | `scripts/game-overlay-proof.py arrange`, off-screen KWin only, through `nogpu.sh` |
 
 By hand, by the owner: over the real game on KDE (does the game keep its picture while it is not
-focused; is the focus back after Save). Never tried: Windows, X11, the KWin rule route with keys.
+focused; is the focus back after Save). Never tried: Windows, X11.
 
 ### Out of this step
 

@@ -6,7 +6,9 @@
 //!
 //! `game on|off` | `set JSON` | `status` | `preview` | `retry` | `rule on|off` | `monitors` |
 //! `pixel X Y` (what the page drew there, in the window) | `quit`; started as `--overlay toggle` it
-//! is a second launch, as from a key.
+//! is a second launch, as from a key. `arrange` | `arrange-stop` | `saved JSON` are the main
+//! window's part of Arrange on screen, and what it would be told is printed as `main JSON`;
+//! `stall SECONDS` makes the host's thread stand still.
 //!
 //! With `PROOF_DIST` (app/dist) the pages are the app's own, built ones, and with `PROOF_DESIGN`
 //! (a file) the design is that one. Then also: `main QUERY` (the app's window at
@@ -16,17 +18,21 @@
 
 use serde_json::{Value, json};
 use starorg_codex_app::contract::cockpit::{CockpitBackend, CockpitLayoutsSave};
-use starorg_codex_app::contract::game_overlay::GameOverlayRuleRequest;
+use starorg_codex_app::contract::game_overlay::{
+    GAME_OVERLAY_ARRANGE_EVENT, GameOverlayArrangeRequest, GameOverlayArrangeSavedRequest,
+    GameOverlayRuleRequest,
+};
 use starorg_codex_app::contract::telemetry::{TelemetryBackend, TelemetryConfigureRequest};
 use starorg_codex_app::contract::types::ChannelRef;
 use starorg_codex_app::contract::{BackendState, mock::MockBackend};
 use starorg_codex_app::display::monitors_now;
 use std::borrow::Cow;
 use std::io::BufRead;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use tauri::utils::assets::{AssetKey, AssetsIter, CspHash};
 
 static GAME: AtomicBool = AtomicBool::new(false);
+static STALL: AtomicU64 = AtomicU64::new(0);
 
 const PAGE: &str = "<!doctype html><meta charset=utf-8><style>html,body{margin:0;height:100%;\
     background:transparent}div{position:absolute;width:60px;height:60px}</style>\
@@ -46,7 +52,22 @@ function paint() {
     return d;
   }));
 }
+// Arranging: a beat each second, Esc leaves, and what came in is kept for the script to read.
+const P = window.P = { on: null, clicks: [], keys: [], said: {}, active: true, draft: null };
+P.call = (cmd, req) => I.invoke(cmd, { req }).then(() => { P.said[cmd] = 'ok'; }, (e) => { P.said[cmd] = e.message ?? String(e); });
+const beat = () => {
+  P.call('game_overlay_arrange_beat', { session: P.on.session, active: P.active, draft: P.draft });
+  P.active = false; P.draft = null;
+};
+addEventListener('pointerdown', (e) => { P.clicks.push([Math.round(e.clientX), Math.round(e.clientY)]); P.active = true; P.draft = { n: P.clicks.length }; });
+addEventListener('keydown', (e) => {
+  P.keys.push(e.key); P.active = true;
+  if (e.key === 'Escape' && P.on) P.call('game_overlay_arrange_end', { session: P.on.session, why: 'esc' });
+});
+let timer = 0;
 function on({ kind, data }) {
+  if (kind === 'arrange') { P.on = data; P.clicks = []; P.keys = []; P.active = true; beat(); timer = setInterval(beat, 1000); }
+  if (kind === 'arrange-end') { P.on = null; clearInterval(timer); }
   if (kind === 'place') s.place = data;
   if (kind === 'view') { s.view = data; s.link = data.link; if (data.values) s.values++; }
   if (kind === 'values') s.values++;
@@ -133,6 +154,17 @@ fn answer(b: &BackendState, line: &str) -> Result<Value, String> {
         "rule" => b.game_overlay_rule(GameOverlayRuleRequest {
             install: rest == "on",
         }),
+        "arrange" => b.game_overlay_arrange(GameOverlayArrangeRequest {
+            slot: "overlay-1".into(),
+            kit: json!({"v": 1}),
+            resume: rest == "resume",
+        }),
+        "arrange-stop" => b.game_overlay_arrange_stop(),
+        "saved" => {
+            let r: GameOverlayArrangeSavedRequest =
+                serde_json::from_str(rest).map_err(|e| e.to_string())?;
+            b.game_overlay_arrange_saved(r)
+        }
         _ => return Err("no such command".into()),
     };
     st.map(|s| json!(s)).map_err(|e| e.message)
@@ -299,6 +331,10 @@ fn main() {
     .build(context)
     .expect("the app");
     let find = || {
+        // On the host's own thread: it stands still.
+        std::thread::sleep(std::time::Duration::from_secs(
+            STALL.swap(0, Ordering::SeqCst),
+        ));
         GAME.load(Ordering::SeqCst)
             .then_some(1)
             .into_iter()
@@ -306,11 +342,20 @@ fn main() {
     };
     let host = backend.0.telemetry_host().game_overlay().clone();
     host.run(app.handle(), &backend.0, find);
+    use tauri::Listener;
+    app.listen_any(GAME_OVERLAY_ARRANGE_EVENT, |e| {
+        println!("main {}", e.payload());
+    });
     let handle = app.handle().clone();
     std::thread::spawn(move || {
         for line in std::io::stdin().lock().lines().map_while(Result::ok) {
             if line == "quit" {
                 break;
+            }
+            if let Some(s) = line.strip_prefix("stall ") {
+                STALL.store(s.parse().unwrap_or(0), Ordering::SeqCst);
+                println!("ok true");
+                continue;
             }
             if line == "monitors" {
                 println!("ok {}", json!(monitors_now(&handle).monitors));

@@ -1,7 +1,7 @@
 <script lang="ts">
   /**
-   * The overlay design editor (docs/plans/specs/overlay-designer.md): a whole stream overlay on a
-   * canvas the size of the stream. Panels, built-in and yours, and the alerts in words are placed
+   * The overlay design editor (docs/plans/specs/overlay-designer.md): a whole overlay, for the
+   * stream and over the game, on a canvas the size of the stream or the monitor. Panels, built-in and yours, and the alerts in words are placed
    * freely (OverlayCanvas.svelte); each may show only while a rule holds and comes and goes with an
    * effect; pages follow what you do by the cockpit's page logic. Drawn with made-up values for a
    * moment you pick. Undo and redo, 50 steps; Save goes through the designer store. A picture to
@@ -25,6 +25,7 @@
   import { Input } from '@/components/ui/input';
   import * as Dialog from '@/components/ui/dialog';
   import Segmented from '@/components/common/Segmented.svelte';
+  import ArrangeButton from './ArrangeButton.svelte';
   import CanvasSize from './CanvasSize.svelte';
   import LookOptions from './LookOptions.svelte';
   import OverlayCanvas from './OverlayCanvas.svelte';
@@ -40,7 +41,6 @@
     MAX_OVERLAY_PAGES,
     MAX_PARTS,
     addOverlayPage,
-    addPart,
     duplicateOverlayPage,
     forSize,
     freeOverlaySlot,
@@ -50,16 +50,15 @@
     partName,
     patchPart,
     removeOverlayPage,
-    removePart,
     type Effect,
     type OverlayDesign,
     type OverlayPart,
     type OverlaySlot,
     type PartRect,
   } from '@/lib/designer/overlayDesigns';
+  import { addOffer, panelOffers, placePart, takeOffPart, type PartOffer } from '@/lib/designer/overlayEdit';
   import { otherSounds, overlaySample, partShows, sampleRules, withOwnItems } from '@/lib/designer/overlayUse';
   import { shareOverlay, type DesignShare } from '@/lib/designer/packItems';
-  import { PANEL_GROUPS } from '@/lib/designer/builtins/index';
   import { MAX_NAME } from '@/lib/designer/panel';
   import { copyName, sameJson } from '@/lib/designer/editor';
   import { putOverlayDesign } from '@/lib/designer/layouts';
@@ -110,11 +109,7 @@
   const others = $derived(otherSounds(saved, designer.overlays, status?.views ?? []));
   const DRAFT = 'This overlay';
   const sel = 'border-input bg-background h-8 w-full rounded-md border px-2 text-[12.5px] outline-none focus-visible:ring-2 focus-visible:ring-ring/50';
-  const catalogue = $derived([
-    ...Object.entries(designer.data.panels).map(([k, p]) => ({ ref: k, panel: p.panel, from: 'yours' })),
-    ...PANEL_GROUPS.flatMap((g) => Object.entries(g.panels).map(([k, p]) => ({ ref: k, panel: p, from: `built-in, ${g.label}` }))),
-    ...designer.packItems.flatMap((it) => (it.panel && !Object.hasOwn(designer.data.panels, it.ref) ? [{ ref: it.ref, panel: it.panel.panel, from: `pack: ${it.packName}` }] : [])),
-  ]);
+  const catalogue = $derived(panelOffers(designer.data.panels, designer.packItems));
 
   $effect(() => {
     let live = true;
@@ -131,23 +126,20 @@
     hist = record(hist, next, key);
     if (words) say = words;
   }
-  function add(ref: string | null, name: string, cells: readonly [number, number] = [1, 1], where?: { x: number; y: number }) {
-    const r = addPart(d, at, ref ? { panel: ref, cells } : 'alerts', where);
-    if (!r) {
-      say = page.parts.length >= MAX_PARTS ? `A page holds ${MAX_PARTS} parts at most.` : 'This page already shows the alerts.';
-      return;
-    }
-    commit(r.design, `Added ${name}.`);
+  function add(it: PartOffer, where?: { x: number; y: number }) {
+    const r = addOffer(d, at, it, where);
+    say = r.say;
+    if (!r.design) return;
+    commit(r.design);
     selected = r.id;
   }
   function place(id: string, r: PartRect, how: 'move' | 'size') {
-    commit(patchPart(d, at, id, r), '', `${how}-${at}-${id}`);
-    const p = page.parts.find((x) => x.id === id);
-    if (p) say = `${names(p)}: ${Math.round(p.x * d.w)}, ${Math.round(p.y * d.h)}, ${Math.round(p.w * d.w)} by ${Math.round(p.h * d.h)} pixels.`;
+    const n = placePart(d, at, id, r, names);
+    commit(n.design, n.say, `${how}-${at}-${id}`);
   }
   function takeOff(id: string) {
-    const p = page.parts.find((x) => x.id === id);
-    commit(removePart(d, at, id), `${p ? names(p) : 'The part'} taken off. Undo brings it back.`);
+    const n = takeOffPart(d, at, id, names);
+    commit(n.design, n.say);
     selected = null;
   }
   const px = (k: 'x' | 'y' | 'w' | 'h') => Math.round(part![k] * (k === 'x' || k === 'w' ? d.w : d.h));
@@ -161,11 +153,10 @@
   }
 
   // A panel dragged from the list onto the canvas (pointer events).
-  type Item = { ref: string | null; name: string; cells: readonly [number, number] };
   let carry = $state<{ label: string; x: number; y: number } | null>(null);
-  let pending: { sx: number; sy: number; it: Item; pid: number; touch: boolean } | null = null;
+  let pending: { sx: number; sy: number; it: PartOffer; pid: number; touch: boolean } | null = null;
   let dragged = false;
-  function grab(e: PointerEvent, it: Item) {
+  function grab(e: PointerEvent, it: PartOffer) {
     if (e.pointerType === 'mouse' && e.button !== 0) return;
     pending = { sx: e.clientX, sy: e.clientY, it, pid: e.pointerId, touch: e.pointerType === 'touch' };
     dragged = false;
@@ -185,7 +176,7 @@
     if (p && carry) {
       dragged = true;
       const where = canvas?.pointAt(e.clientX, e.clientY);
-      if (where) add(p.it.ref, p.it.name, p.it.cells, where);
+      if (where) add(p.it, where);
       else say = 'Dropped outside the canvas: nothing added.';
     }
     cEnd();
@@ -218,6 +209,10 @@
       toast('error', 'Not saved', `You have ${MAX_OVERLAYS} overlays: delete one first.`);
       return null;
     }
+    if (!force && saved && !sameJson(designer.data.overlayDesigns[saved], before)) {
+      conflict = true;
+      return null;
+    }
     saving = true;
     try {
       const mine = d;
@@ -236,6 +231,8 @@
         },
         force,
       );
+      // As the file holds it now, so a later look at the file finds the same.
+      done = designer.data.overlayDesigns[target] ?? done;
       origin = done;
       hist = { ...seal(hist), now: done };
       saved = target;
@@ -250,6 +247,18 @@
       saving = false;
     }
   }
+  /** Saved from elsewhere (Arrange on screen, another window) with nothing unsaved here: this editor goes on from it. */
+  $effect(() => {
+    const now = saved ? designer.data.overlayDesigns[saved] : undefined;
+    if (!now) return;
+    untrack(() => {
+      if (saving || dirty || sameJson(now, origin)) return;
+      hist = record(seal(hist), now);
+      origin = now;
+    });
+  });
+  /** Arrange on screen works on what is saved. */
+  const savedNow = async () => (dirty ? await save() : origin)?.id ?? null;
   /** Add to OBS: what is saved is what the source shows, so unsaved edits are saved first. */
   async function addToObs() {
     const now = dirty ? await save() : origin;
@@ -310,6 +319,7 @@
     <Button variant="ghost" size="sm" disabled={!canRedo(hist)} onclick={() => (hist = redo(hist))}><Redo2 aria-hidden="true" /> Redo</Button>
     <Button variant="outline" size="sm" onclick={() => ((size = { w: d.w > d.h ? 1080 : 1920, h: d.w > d.h ? 1920 : 1080, name: copyName(d.name, designer.overlays.map((x) => x.name)) }), (sizing = true))}><Copy aria-hidden="true" /> Copy for another size</Button>
     <Button variant="outline" size="sm" onclick={() => (share = shareOverlay(d, app.overview?.app_version ?? '', designer.data.panels, designer.data.looks, designer.packItems))}><Share2 aria-hidden="true" /> Share</Button>
+    <ArrangeButton slot={saved} name={d.name} disabled={saving} title={dirty ? 'Saves your changes first' : undefined} ready={savedNow} />
     <Button variant="outline" size="sm" disabled={saving} onclick={() => void addToObs()}>Add to OBS</Button>
     <Button variant="outline" size="sm" disabled={saving} title={dirty ? 'Saves your changes first' : undefined} onclick={() => void toGame()}><MonitorUp aria-hidden="true" /> {dirty ? 'Save and show in game' : 'Show in game'}</Button>
     <Button size="sm" disabled={saving || !dirty} onclick={() => void save()}><Save aria-hidden="true" /> Save</Button>
@@ -370,7 +380,7 @@
         onremove={takeOff}
       />
       <p class="sr-only" aria-live="polite">{say}</p>
-      <p class="text-muted-foreground min-h-[1.2em] text-[12px]" aria-hidden="true">{say || `${d.w} x ${d.h}, drawn with made-up values. The checkerboard is see-through on stream.`}</p>
+      <p class="text-muted-foreground min-h-[1.2em] text-[12px]" aria-hidden="true">{say || `${d.w} x ${d.h}, drawn with made-up values. The checkerboard is see-through, on stream and over the game.`}</p>
 
       <PageLogicEditor design={d} surface="overlay" onchange={(l, key) => commit(l ? { ...d, logic: l } : (({ logic: _l, ...rest }) => rest)(d), '', key ?? null)} />
     </section>
@@ -383,12 +393,12 @@
   </div>
 </div>
 
-{#snippet entry(it: Item, from: string, bell: boolean)}
+{#snippet entry(it: PartOffer, from: string, bell: boolean)}
   <button
     type="button"
     class="hover:bg-accent/50 focus-visible:ring-ring/60 w-full touch-pan-y rounded-md border px-2 py-1 text-left outline-none select-none focus-visible:ring-2"
     onpointerdown={(e) => grab(e, it)}
-    onclick={() => (dragged ? (dragged = false) : add(it.ref, it.name, it.cells))}
+    onclick={() => (dragged ? (dragged = false) : add(it))}
   >
     <span class="flex items-center gap-1.5 text-[12.5px] font-medium">{#if bell}<Bell class="size-3.5 shrink-0" aria-hidden="true" />{/if}<span class="truncate">{it.name}</span></span>
     <span class="text-muted-foreground block truncate text-[10.5px]">{from}</span>
@@ -398,7 +408,7 @@
 {#snippet settings()}
   <h3 class="text-[14px] font-semibold">Overlay</h3>
   <CanvasSize id={uid} w={d.w} h={d.h} onchange={(w, h) => commit(forSize(d, w, h), `${w} by ${h} pixels.`)} />
-  <p class="text-muted-foreground text-[11.5px]">What you place the parts on. In OBS it is the size of the Browser Source, so take your stream's. Over the game it is made to fit the monitor: take your monitor's, and the parts reach its corners.</p>
+  <p class="text-muted-foreground text-[11.5px]">What you place the parts on, for both uses. Over the game: take your monitor's size, and the parts reach its corners. In OBS it is the Browser Source's size: take your stream's.</p>
   <div class="grid gap-1">
     <label for="{uid}-look" class="text-[12px] font-medium">Theme or look</label>
     <select id="{uid}-look" class={sel} value={d.look} onchange={(e) => commit({ ...d, look: e.currentTarget.value })}>

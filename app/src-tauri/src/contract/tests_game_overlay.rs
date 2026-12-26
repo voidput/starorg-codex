@@ -5,6 +5,7 @@ use super::game_overlay::*;
 use super::mock::MockBackend;
 use super::types::ErrorCode;
 use crate::game_overlay::Route;
+use crate::game_overlay::arrange::{ArrangeEnd, ArrangePhase};
 use crate::game_overlay::plan::NotShown;
 use serde_json::{Map, Value, json};
 use starorg_core::config::GameOverlayPrefs;
@@ -30,6 +31,18 @@ fn scenes() -> Map<String, Value> {
         preview_left_s: None,
         command: super::mock_game_overlay::MOCK_COMMAND.into(),
         error: None,
+        arrange: None,
+        arrange_draft: None,
+    };
+    let arranging = |phase, idle_left_s| GameOverlayStatus {
+        state: GameOverlayState::Arrange,
+        arrange: Some(GameOverlayArrange {
+            session: 7,
+            slot: "overlay-1".into(),
+            phase,
+            idle_left_s,
+        }),
+        ..base.clone()
     };
     let waiting = |reason| GameOverlayStatus {
         reason: Some(reason),
@@ -104,6 +117,16 @@ fn scenes() -> Map<String, Value> {
                     ..base.prefs.clone()
                 },
                 monitor_missing: true,
+                ..base.clone()
+            },
+        ),
+        ("arrange", arranging(ArrangePhase::On, Some(24))),
+        ("arrange-saving", arranging(ArrangePhase::Saving, None)),
+        (
+            "arrange-draft",
+            GameOverlayStatus {
+                state: GameOverlayState::Shown,
+                arrange_draft: Some("overlay-1".into()),
                 ..base.clone()
             },
         ),
@@ -196,6 +219,86 @@ fn the_commands_answer_over_ipc() {
     // The page's own command is of no use to the main window.
     let e = super::tests::ipc("game_overlay_ready", json!({})).unwrap_err();
     assert_eq!(e["code"], "invalid");
+    // Nor are those of the window while it is arranged; its own need a host that runs.
+    let beat = json!({"req": {"session": 1, "active": true, "draft": null}});
+    let e = super::tests::ipc("game_overlay_arrange_beat", beat).unwrap_err();
+    assert_eq!(e["message"], "This window cannot do this.");
+    let v = super::tests::ipc("game_overlay_arrange_stop", json!({})).unwrap();
+    assert_eq!(v["arrange"], json!(null));
+    let begin = json!({"req": {"slot": "overlay-1", "kit": {}, "resume": false}});
+    let e = super::tests::ipc("game_overlay_arrange", begin).unwrap_err();
+    assert_eq!(e["code"], "invalid");
+}
+
+/// `v` read as a `T` and written again.
+fn again<T: serde::de::DeserializeOwned + serde::Serialize>(v: &Value) -> Value {
+    let read: T = serde_json::from_value(v.clone()).unwrap_or_else(|e| panic!("{e}: {v}"));
+    json!(read)
+}
+
+/// The contract with the page, written by hand with the spec: every message goes through the types
+/// unchanged.
+#[test]
+fn the_arrange_fixture_reads_into_the_types_and_back() {
+    let f: Value = serde_json::from_str(include_str!(
+        "../../../../fixtures/game-overlay-arrange.json"
+    ))
+    .unwrap();
+    type Read = fn(&Value) -> Value;
+    let requests: [(&str, Read); 5] = [
+        ("game_overlay_arrange", again::<GameOverlayArrangeRequest>),
+        (
+            "game_overlay_arrange_saved",
+            again::<GameOverlayArrangeSavedRequest>,
+        ),
+        (
+            "game_overlay_arrange_beat",
+            again::<GameOverlayArrangeBeatRequest>,
+        ),
+        (
+            "game_overlay_arrange_save",
+            again::<GameOverlayArrangeSaveRequest>,
+        ),
+        (
+            "game_overlay_arrange_end",
+            again::<GameOverlayArrangeEndRequest>,
+        ),
+    ];
+    let of = |v: &Value| v.as_array().cloned().unwrap_or_else(|| vec![v.clone()]);
+    assert_eq!(f["requests"].as_object().unwrap().len(), requests.len());
+    for (name, read) in requests {
+        assert!(GAME_OVERLAY_COMMAND_NAMES.contains(&name));
+        for v in of(&f["requests"][name]) {
+            assert_eq!(read(&v), v, "{name}");
+        }
+    }
+    for v in of(&f["to_page"]) {
+        assert_eq!(again::<ArrangePageMessage>(&v), v);
+    }
+    for v in of(&f["to_main"]) {
+        assert_eq!(again::<GameOverlayArrangeMessage>(&v), v);
+    }
+    for v in of(&f["ends"]) {
+        assert_eq!(again::<ArrangeEnd>(&v), v);
+    }
+    assert_eq!(f["ends"].as_array().unwrap().len(), 14);
+    for v in of(&f["status"]) {
+        assert_eq!(
+            again::<Option<GameOverlayArrange>>(&v["arrange"]),
+            v["arrange"]
+        );
+        assert_eq!(
+            again::<Option<String>>(&v["arrange_draft"]),
+            v["arrange_draft"]
+        );
+    }
+    for bad in [
+        json!({"ok": true}),
+        json!({"ok": false, "slot": "overlay-1"}),
+        json!({"ok": false, "why": "tired", "message": ""}),
+    ] {
+        assert!(serde_json::from_value::<ArrangeOutcome>(bad).is_err());
+    }
 }
 
 #[test]
@@ -234,6 +337,9 @@ fn the_ts_mirror_names_the_same_commands_and_events() {
     assert!(ts.contains(&format!("GAME_OVERLAY_EVENT = '{GAME_OVERLAY_EVENT}'")));
     assert!(ts.contains(&format!(
         "GAME_OVERLAY_PAGE_EVENT = '{GAME_OVERLAY_PAGE_EVENT}'"
+    )));
+    assert!(ts.contains(&format!(
+        "GAME_OVERLAY_ARRANGE_EVENT = '{GAME_OVERLAY_ARRANGE_EVENT}'"
     )));
     for n in GAME_OVERLAY_COMMAND_NAMES {
         assert!(super::COMMAND_NAMES.contains(n), "{n}");

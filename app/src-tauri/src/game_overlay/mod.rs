@@ -17,9 +17,13 @@
 //!   rule in the player's KWin settings that only their own button installs (`kwin_rule.rs`).
 //! - **Plain** (X11 and Windows): Tauri's transparent, always-on-top, click-through window.
 //!
+//! The player's own button lets it take the pointer, and keys, for a while: Arrange on screen
+//! ([`Surface::pointer`], `arrange.rs`). Everywhere else it takes nothing.
+//!
 //! tao's own `set_ignore_cursor_events` is not used on Linux: it panics on a window that was
 //! never shown and leaves one pixel in the corner that takes clicks.
 
+pub mod arrange;
 mod desk;
 pub mod fit;
 pub mod front;
@@ -34,6 +38,10 @@ pub use desk::{FindGame, find_game};
 pub use host::{Ask, Host, Switch};
 
 use serde::{Deserialize, Serialize};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
+use std::time::Duration;
 use tauri::{Manager, Runtime, WebviewWindow, WebviewWindowBuilder};
 
 /// The window's label: its capability, its own command list and its events go by it.
@@ -208,6 +216,8 @@ pub enum OverlayError {
     #[cfg(target_os = "linux")]
     #[error(transparent)]
     Rule(#[from] kwin_rule::RuleError),
+    #[error("the overlay's guard did not start: {0}")]
+    Guard(#[from] std::io::Error),
     #[error(transparent)]
     Tauri(#[from] tauri::Error),
 }
@@ -241,6 +251,42 @@ pub fn supported<R: Runtime>(app: &tauri::AppHandle<R>) -> Result<Support, Overl
 pub struct Surface<R: Runtime> {
     window: WebviewWindow<R>,
     route: Route,
+    /// The window takes the pointer. Read each time it is mapped.
+    takes: Arc<AtomicBool>,
+    guard: Option<Guard>,
+}
+
+/// The host renews this each round; silent for longer, it hangs.
+const GUARD: Duration = Duration::from_secs(5);
+
+/// While the window takes the pointer, a thread that lets clicks through by itself when the host
+/// no longer renews it: a host that hangs must not leave a window that eats every click.
+struct Guard(Sender<()>);
+
+impl Guard {
+    fn start(fire: impl FnOnce() + Send + 'static) -> std::io::Result<Self> {
+        let (tx, rx) = channel();
+        std::thread::Builder::new()
+            .name("starorg-game-overlay-guard".into())
+            .spawn(move || watch(&rx, GUARD, fire))?;
+        Ok(Self(tx))
+    }
+
+    /// False: it has let go already.
+    fn renew(&self) -> bool {
+        self.0.send(()).is_ok()
+    }
+}
+
+/// Until the other end is dropped; `fire` once nothing came for `limit`.
+fn watch(rx: &Receiver<()>, limit: Duration, fire: impl FnOnce()) {
+    loop {
+        match rx.recv_timeout(limit) {
+            Ok(()) => {}
+            Err(RecvTimeoutError::Disconnected) => return,
+            Err(RecvTimeoutError::Timeout) => return fire(),
+        }
+    }
 }
 
 impl<R: Runtime> Surface<R> {
@@ -273,8 +319,13 @@ impl<R: Runtime> Surface<R> {
             .visible(false)
             .inner_size(f64::from(area.width), f64::from(area.height))
             .build()?;
-        let surface = Self { window, route };
-        let ready = surface.prepare().and_then(|()| surface.place(place));
+        let surface = Self {
+            window,
+            route,
+            takes: Arc::default(),
+            guard: None,
+        };
+        let ready = surface.prepare().and_then(|()| surface.place(place, false));
         if let Err(e) = ready {
             let _ = surface.close();
             return Err(e);
@@ -288,6 +339,26 @@ impl<R: Runtime> Surface<R> {
 
     pub fn window(&self) -> &WebviewWindow<R> {
         &self.window
+    }
+
+    /// Whether the window takes the pointer. Off comes first at every end of arranging, and holds
+    /// for every later map of the window. On, a [`Guard`] watches the caller ([`Self::renew`]).
+    pub fn pointer(&mut self, on: bool) -> Result<(), OverlayError> {
+        if on && self.guard.is_none() {
+            self.guard = Some(Guard::start(self.let_go())?);
+        }
+        self.takes.store(on, Ordering::SeqCst);
+        let done = self.set_pointer(on);
+        if !on {
+            // Only now: until the window let go, the guard may still have to.
+            self.guard = None;
+        }
+        done
+    }
+
+    /// The caller is alive. False: the guard took the pointer and hid the window meanwhile.
+    pub fn renew(&self) -> bool {
+        self.guard.as_ref().is_none_or(Guard::renew)
     }
 
     /// Destroy the window and its page.
@@ -349,12 +420,27 @@ mod linux {
     /// unmap, and GDK tells the region only to the first one: a window hidden and shown again, or
     /// moved to another monitor, would take every click. So it is set again on each map, which
     /// comes before the surface's first picture.
-    fn let_clicks_through(window: &gtk::ApplicationWindow) {
-        let set = |w: &gtk::ApplicationWindow| {
-            w.input_shape_combine_region(Some(&gtk::cairo::Region::create()));
-        };
-        set(window);
-        window.connect_map(set);
+    fn let_clicks_through(window: &gtk::ApplicationWindow, takes: &Arc<AtomicBool>) {
+        shape(window, takes);
+        let takes = takes.clone();
+        window.connect_map(move |w| shape(w, &takes));
+    }
+
+    /// No region at all is the whole window.
+    fn shape(w: &gtk::ApplicationWindow, takes: &AtomicBool) {
+        let none = gtk::cairo::Region::create();
+        w.input_shape_combine_region((!takes.load(Ordering::SeqCst)).then_some(&none));
+        // The region goes out with the next picture.
+        w.queue_draw();
+    }
+
+    fn set_keys(w: &gtk::ApplicationWindow, route: Route, on: bool) {
+        w.set_accept_focus(on);
+        if route == Route::LayerShell
+            && let Ok(api) = layer_shell::api()
+        {
+            api.keys(w, on);
+        }
     }
 
     fn monitor_at(area: Area) -> Option<gtk::gdk::Monitor> {
@@ -387,9 +473,9 @@ mod linux {
         }
 
         pub(super) fn prepare(&self) -> Result<(), OverlayError> {
-            let route = self.route;
+            let (route, takes) = (self.route, self.takes.clone());
             self.on_gtk(move |w| {
-                let_clicks_through(w);
+                let_clicks_through(w, &takes);
                 if route == Route::LayerShell {
                     // tao's stand-in title bar would make GTK draw a frame of its own.
                     w.set_titlebar(None::<&gtk::Widget>);
@@ -400,10 +486,79 @@ mod linux {
             })
         }
 
-        /// Move and size the window, shown or hidden. An error leaves it where it was.
-        pub fn place(&self, place: &Place) -> Result<(), OverlayError> {
+        pub(super) fn set_pointer(&self, _on: bool) -> Result<(), OverlayError> {
+            let takes = self.takes.clone();
+            self.on_gtk(move |w| {
+                shape(w, &takes);
+                Ok(())
+            })
+        }
+
+        /// Whether keys can reach the window at all.
+        pub fn can_keys(&self) -> Result<bool, OverlayError> {
+            let route = self.route;
+            self.on_gtk(move |_| {
+                Ok(route != Route::LayerShell || layer_shell::api().is_ok_and(|a| a.can_keys()))
+            })
+        }
+
+        /// Whether a click gives the window the keyboard. The focus is never asked for.
+        pub fn keys(&self, on: bool) -> Result<(), OverlayError> {
+            let route = self.route;
+            self.on_gtk(move |w| {
+                set_keys(w, route, on);
+                Ok(())
+            })
+        }
+
+        /// KWin leaves no window active when a layer surface goes with its monitor while it has the
+        /// focus, and gives the focus back when one is hidden. So this one, click-through as ever,
+        /// takes it once and is hidden again. Other windows need none of it.
+        pub fn focus_back(&self) -> Result<(), OverlayError> {
+            if self.route != Route::LayerShell {
+                return Ok(());
+            }
+            let took = self.keys(true).and_then(|()| self.show()).and_then(|()| {
+                for _ in 0..20 {
+                    if self.on_gtk(|w| Ok(w.is_active()))? {
+                        break;
+                    }
+                    std::thread::sleep(Duration::from_millis(50));
+                }
+                Ok(())
+            });
+            // Both, whatever came before.
+            let shut = self.keys(false);
+            let hidden = self.hide();
+            took.and(shut).and(hidden)
+        }
+
+        /// What the [`Guard`] does: everything off and the window hidden, on the event loop, without
+        /// the host. A window that is gone from the screen takes nothing, whatever the compositor
+        /// still owes it.
+        pub(super) fn let_go(&self) -> impl FnOnce() + Send + 'static {
+            let (window, takes, route) = (self.window.clone(), self.takes.clone(), self.route);
+            move || {
+                takes.store(false, Ordering::SeqCst);
+                crate::display::arranging(false);
+                let on = window.clone();
+                let _ = window.run_on_main_thread(move || {
+                    if let Ok(w) = on.gtk_window() {
+                        shape(&w, &takes);
+                        set_keys(&w, route, false);
+                        w.hide();
+                    }
+                });
+            }
+        }
+
+        /// Move and size the window, shown or hidden. An error leaves it where it was. `keys`: a KWin
+        /// rule lets it have the keyboard there ([`Self::keys`] does the rest).
+        pub fn place(&self, place: &Place, keys: bool) -> Result<(), OverlayError> {
             let (area, monitor, route) = (place.area(), place.monitor, self.route);
-            if route == Route::KwinRule && !kwin_rule::update(&kwin_rule::rules_file()?, area)? {
+            if route == Route::KwinRule
+                && !kwin_rule::update(&kwin_rule::rules_file()?, area, keys)?
+            {
                 return Err(OverlayError::NeedsRule);
             }
             self.on_gtk(move |w| {
@@ -455,8 +610,82 @@ impl<R: Runtime> Surface<R> {
         Ok(self.window.set_ignore_cursor_events(true)?)
     }
 
+    /// Whether keys can reach the window at all.
+    pub fn can_keys(&self) -> Result<bool, OverlayError> {
+        Ok(true)
+    }
+
+    #[cfg(windows)]
+    pub(crate) fn set_pointer(&self, on: bool) -> Result<(), OverlayError> {
+        use windows::Win32::UI::WindowsAndMessaging::WS_EX_TRANSPARENT;
+        self.set_ex_style(WS_EX_TRANSPARENT.0, !on)
+    }
+
+    /// Whether a click gives the window the keyboard. The focus is never asked for.
+    #[cfg(windows)]
+    pub fn keys(&self, on: bool) -> Result<(), OverlayError> {
+        use windows::Win32::UI::WindowsAndMessaging::WS_EX_NOACTIVATE;
+        self.set_ex_style(WS_EX_NOACTIVATE.0, !on)
+    }
+
+    /// Set or clear `bits` of the window's extended style. Not by tao's own calls: it takes the
+    /// window for hidden (see [`Self::show`]) and hides it at each change of a flag. It never learns
+    /// of this, so whatever it writes later puts the window back to click-through.
+    #[cfg(windows)]
+    fn set_ex_style(&self, bits: u32, on: bool) -> Result<(), OverlayError> {
+        let window = self.handle().ok_or(OverlayError::Gone)?;
+        let (tx, rx) = channel();
+        self.window.run_on_main_thread(move || {
+            let _ = tx.send(ex_style(window, bits, on));
+        })?;
+        rx.recv()
+            .ok()
+            .filter(|done| *done)
+            .map(drop)
+            .ok_or(OverlayError::Gone)
+    }
+
+    #[cfg(windows)]
+    pub(crate) fn let_go(&self) -> impl FnOnce() + Send + 'static {
+        use windows::Win32::UI::WindowsAndMessaging::{
+            SWP_HIDEWINDOW, WS_EX_NOACTIVATE, WS_EX_TRANSPARENT,
+        };
+        let (window, takes, handle) = (self.window.clone(), self.takes.clone(), self.handle());
+        move || {
+            takes.store(false, Ordering::SeqCst);
+            crate::display::arranging(false);
+            let _ = window.run_on_main_thread(move || {
+                if let Some(h) = handle {
+                    ex_style(h, WS_EX_TRANSPARENT.0 | WS_EX_NOACTIVATE.0, true);
+                    set_shown_now(h, SWP_HIDEWINDOW);
+                }
+            });
+        }
+    }
+
+    #[cfg(not(windows))]
+    pub(crate) fn set_pointer(&self, on: bool) -> Result<(), OverlayError> {
+        Ok(self.window.set_ignore_cursor_events(!on)?)
+    }
+
+    #[cfg(not(windows))]
+    pub fn keys(&self, on: bool) -> Result<(), OverlayError> {
+        Ok(self.window.set_focusable(on)?)
+    }
+
+    #[cfg(not(windows))]
+    pub(crate) fn let_go(&self) -> impl FnOnce() + Send + 'static {
+        let (window, takes) = (self.window.clone(), self.takes.clone());
+        move || {
+            takes.store(false, Ordering::SeqCst);
+            crate::display::arranging(false);
+            let _ = window.set_ignore_cursor_events(true);
+            let _ = window.hide();
+        }
+    }
+
     /// Move and size the window, shown or hidden.
-    pub fn place(&self, place: &Place) -> Result<(), OverlayError> {
+    pub fn place(&self, place: &Place, _keys: bool) -> Result<(), OverlayError> {
         let area = place.area();
         // The monitor's own scale turns its logical px back into the physical ones Windows uses.
         let monitor = self
@@ -491,24 +720,15 @@ impl<R: Runtime> Surface<R> {
     }
 
     #[cfg(windows)]
-    #[allow(unsafe_code)]
     fn set_shown(
         &self,
         how: windows::Win32::UI::WindowsAndMessaging::SET_WINDOW_POS_FLAGS,
     ) -> Result<(), OverlayError> {
-        use windows::Win32::Foundation::HWND;
-        use windows::Win32::UI::WindowsAndMessaging::{
-            HWND_TOPMOST, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SetWindowPos,
-        };
         let window = self.handle().ok_or(OverlayError::Gone)?;
         let (tx, rx) = std::sync::mpsc::channel();
         // On the event loop, after the move and the resize `place` queued there.
         self.window.run_on_main_thread(move || {
-            let flags = how | SWP_NOACTIVATE | SWP_NOMOVE | SWP_NOSIZE;
-            // SAFETY: plain numbers and a window handle; one that went stale is an error.
-            let done =
-                unsafe { SetWindowPos(HWND(window as _), Some(HWND_TOPMOST), 0, 0, 0, 0, flags) };
-            let _ = tx.send(done.is_ok());
+            let _ = tx.send(set_shown_now(window, how));
         })?;
         match rx.recv() {
             Ok(true) => Ok(()),
@@ -536,9 +756,66 @@ impl<R: Runtime> Surface<R> {
     }
 }
 
+/// Show or hide `window` on top, never activated. On the event loop's thread.
+#[cfg(windows)]
+#[allow(unsafe_code)]
+fn set_shown_now(
+    window: isize,
+    how: windows::Win32::UI::WindowsAndMessaging::SET_WINDOW_POS_FLAGS,
+) -> bool {
+    use windows::Win32::Foundation::HWND;
+    use windows::Win32::UI::WindowsAndMessaging::{
+        HWND_TOPMOST, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SetWindowPos,
+    };
+    let flags = how | SWP_NOACTIVATE | SWP_NOMOVE | SWP_NOSIZE;
+    // SAFETY: plain numbers and a window handle; one that went stale is an error.
+    unsafe { SetWindowPos(HWND(window as _), Some(HWND_TOPMOST), 0, 0, 0, 0, flags) }.is_ok()
+}
+
+/// Set or clear `bits` of `window`'s extended style; whether it has them so now.
+#[cfg(windows)]
+#[allow(unsafe_code)]
+fn ex_style(window: isize, bits: u32, on: bool) -> bool {
+    use windows::Win32::Foundation::HWND;
+    use windows::Win32::UI::WindowsAndMessaging::{GWL_EXSTYLE, GetWindowLongW, SetWindowLongW};
+    let window = HWND(window as _);
+    // SAFETY: a window handle and plain numbers; one that went stale reads as 0 and changes
+    // nothing.
+    let read = || unsafe { GetWindowLongW(window, GWL_EXSTYLE) } as u32;
+    let was = read();
+    let next = if on { was | bits } else { was & !bits };
+    // SAFETY: as above.
+    unsafe { SetWindowLongW(window, GWL_EXSTYLE, next as i32) };
+    was != 0 && read() == next
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_guard_fires_only_when_nobody_renews_it() {
+        let (tx, rx) = channel();
+        let (fired, seen) = channel();
+        let limit = Duration::from_millis(300);
+        let t = std::thread::spawn(move || {
+            watch(&rx, limit, move || {
+                let _ = fired.send(());
+            });
+        });
+        for _ in 0..6 {
+            std::thread::sleep(limit / 6);
+            tx.send(()).unwrap();
+        }
+        assert!(seen.try_recv().is_err(), "renewed: longer than the limit");
+        assert!(seen.recv_timeout(limit * 20).is_ok(), "then left alone");
+        t.join().unwrap();
+        assert!(tx.send(()).is_err(), "and the host learns of it");
+        // Ended in order: nothing happens.
+        let (tx, rx) = channel();
+        drop(tx);
+        watch(&rx, limit, || panic!("not after an orderly end"));
+    }
 
     const WAYLAND: Probe = Probe {
         wayland: true,

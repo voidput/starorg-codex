@@ -18,6 +18,19 @@ stops, hide and show by a second launch, a page that is killed, another monitor,
     cargo build -p starorg-codex-app --example game-overlay-host-proof --features mock-backend
     python3 scripts/game-overlay-proof.py host --lib DIR
 
+`arrange` is Arrange on screen with the same program: the pointer and the keys go to the overlay
+and back to the game, by Esc, by --overlay, after a save, with a page that is killed, a page that
+hangs and a host that hangs.
+
+    python3 scripts/game-overlay-proof.py arrange --lib DIR
+
+`arrange-page` is the same with the app's own built pages (app/dist), the main window's included:
+its button starts it, a real pointer drags a part and presses Save, Save as a copy and Cancel on the
+bar, and what the app saved is read back.
+
+    (cd app && npm run build)
+    python3 scripts/game-overlay-proof.py arrange-page --lib DIR
+
 `pictures` runs the app's own built pages in it (app/dist) with a design that holds the party
 panel, clicks through a part, kills the overlay's page beside the open app window, and saves
 PREFIX-settings-page.png and PREFIX-SIZE.png:
@@ -200,6 +213,19 @@ class FakeInput:
             self.send(4, 2, struct.pack("<II", 0x110, state))
             self.done()
 
+    def drag(self, start, by):
+        """From `start` in ten steps. Alt is not held: it snaps as for a player."""
+        self.send(4, 9, struct.pack("<ii", int(start[0] * 256), int(start[1] * 256)))
+        self.done()
+        self.send(4, 2, struct.pack("<II", 0x110, 1))
+        self.done()
+        for n in range(1, 11):
+            x, y = (a + d * n / 10 for a, d in zip(start, by))
+            self.send(4, 9, struct.pack("<ii", int(x * 256), int(y * 256)))
+            self.done()
+        self.send(4, 2, struct.pack("<II", 0x110, 0))
+        self.done()
+
     def key(self, code):
         for state in (1, 0):
             self.send(4, 10, struct.pack("<II", code, state))
@@ -350,6 +376,13 @@ def children(pid):
     return out
 
 
+def screen_two(*words):
+    """The second monitor, as from the desktop's settings."""
+    subprocess.run(["kscreen-doctor", *(f"output.Virtual-1.{w}" for w in words)], timeout=20,
+                   env={**os.environ, "KSCREEN_BACKEND_INPROCESS": "1"},
+                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)  # fmt: skip
+
+
 def footprint(pid):
     rss = re.search(r"VmRSS:\s+(\d+)", Path(f"/proc/{pid}/status").read_text())
     pages = [p for p, name in children(pid) if name.startswith("WebKitWebProces")]
@@ -411,7 +444,7 @@ def inner(args):
                 stdout=kwin_log, stderr=kwin_log,
             )  # fmt: skip
             time.sleep(1)
-        {"host": prove_host, "pictures": prove_pictures}.get(args.route, prove)(args, runtime, started)
+        {"host": prove_host, "arrange": prove_arrange, "arrange-page": prove_arrange_page, "pictures": prove_pictures}.get(args.route, prove)(args, runtime, started)
     finally:
         for p in reversed(started):
             p.stop() if isinstance(p, Process) else p.terminate()
@@ -721,11 +754,6 @@ def prove_host(args, runtime, started):
     choice = {"monitor_name": side["name"], "monitor_x": int(side["x"]), "monitor_y": int(side["y"])}
     ask("set " + json.dumps(choice))
     until("it moves to the other monitor", lambda: (overlay() or {}).get("output") == "Virtual-1")
-    doctor = {**os.environ, "KSCREEN_BACKEND_INPROCESS": "1"}
-
-    def screen_two(*words):
-        subprocess.run(["kscreen-doctor", *(f"output.Virtual-1.{w}" for w in words)], env=doctor, timeout=20,
-                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)  # fmt: skip
 
     # Off and on before the list of monitors is read again (every 3 s): the surface went with it.
     screen_two("disable")
@@ -779,6 +807,222 @@ def prove_host(args, runtime, started):
     except subprocess.TimeoutExpired:
         code = "hangs"
     check("it ends by itself", code == 0, code)
+
+
+def prove_arrange(args, runtime, started):
+    kwin, fake = Kwin(), FakeInput(str(runtime / SOCKET))
+    under = Process([sys.executable, __file__, "--game"])
+    started.append(under)
+    time.sleep(2)
+    fake.click(800, 600)
+    env = {"WAYLAND_DEBUG": "client", **({"LD_LIBRARY_PATH": args.lib} if args.lib else {})}
+    log = runtime / "overlay.log"
+    app = Process([args.example], env, open(log, "w"))
+    started.append(app)
+
+    def ask(command):
+        got = app.tell(command, 60)
+        return json.loads(got[3:]) if got.startswith("ok ") else {"refused": got}
+
+    def page(script):
+        return ask(f"eval game-overlay {script}")
+
+    def overlay():
+        return next((w for w in kwin.windows() or [] if w["pid"] == app.p.pid), None)
+
+    def told():
+        """What the main window was told, in order."""
+        return [json.loads(line[5:]) for line in app.lines if line.startswith("main ")]
+
+    def until(what, test, wait=12):
+        start = time.time()
+        while time.time() < start + wait:
+            if test():
+                return check(what, True, f"{round(time.time() - start, 1)} s")
+            time.sleep(0.1)
+        return check(what, False, ask("status"))
+
+    def phase():
+        return (ask("status").get("arrange") or {}).get("phase")
+
+    def reaches_the_game(what, at=(900, 330)):
+        """A click and a key, and who has the focus: first as it is, before the click moves it."""
+        focus = kwin.active()
+        under.lines.clear()
+        fake.key(30)
+        fake.click(*at)
+        check(f"{what}: click, key and focus are the game's",
+              under.lines == ["key 30", f"click {at[0]} {at[1]}"] and focus == GAME, (focus, under.lines))  # fmt: skip
+
+    def begin(what=""):
+        st = ask("arrange")
+        check(f"arranging starts{what}", st.get("state") == "arrange", st.get("refused", ""))
+        until("... and is on once the page beats", lambda: phase() == "on" and overlay())
+        time.sleep(1)
+
+    def is_shown():
+        return ask("status").get("state") == "shown" and overlay()
+
+    def ended(why, draft):
+        until(f"it ends: {why}", lambda: phase() is None and told()
+              and told()[-1]["kind"] == "ended" and told()[-1]["data"]["why"] == why)  # fmt: skip
+        check("... kept" if draft else "... not kept", told()[-1]["data"]["draft"] == draft, told()[-1])
+
+    ask('set {"enabled": true, "design": "overlay-1"}')
+    if not args.lib:
+        check("the player's button adds the rule", ask("rule on").get("rule_installed") is True)
+    ask("game on")
+    until("the overlay shows", is_shown)
+    time.sleep(1)
+    reaches_the_game("before", (235, 100))
+    for cmd in ("game_overlay_arrange_beat", "game_overlay_arrange_save", "game_overlay_arrange_end",
+                "game_overlay_arrange", "game_overlay_arrange_stop"):  # fmt: skip
+        page(f"P.call('{cmd}', {{ session: 1, active: true, draft: null, slot: 'overlay-1', kit: {{}}, resume: false, why: 'esc' }}), 1")
+    time.sleep(1)
+    said = page("P.said")
+    check("the overlay's page can start and call nothing of it",
+          len(said) == 5 and all("window" in v for v in said.values()), said)  # fmt: skip
+
+    under.lines.clear()
+    begin()
+    seen = overlay()
+    print("      KWin: " + json.dumps(seen))
+    check("it covers the monitor", [seen[k] for k in "xywh"] == [0, 0, *SIZE], [seen[k] for k in "xywh"])
+    start = page("({ keys: P.on.keys, monitor: P.on.monitor, rects: P.on.rects })")
+    print("      told: " + json.dumps(start))
+    check("keys can come", start["keys"] is True)
+    # Nothing asks for it: KWin gives a new window that may have keys the focus. So Esc works at once.
+    print(f"      focus before the first click: the {'game' if kwin.active() == GAME else 'overlay'}")
+    under.lines.clear()
+    fake.click(900, 330)
+    fake.key(30)
+    got = page("({ clicks: P.clicks, keys: P.keys })")
+    check("a click and a key go to the overlay", got == {"clicks": [[900, 330]], "keys": ["a"]}, got)
+    check("... and not to the game", not [n for n in under.lines if n.startswith(("click", "key"))], under.lines)
+    time.sleep(1.5)
+    fake.key(1)
+    ended("esc", True)
+    until("the overlay is back as it was", is_shown)
+    if args.lib:
+        check("... as small as before", [overlay()[k] for k in "xywh"] == [196, 61, 1248, 224], overlay())
+    reaches_the_game("after Esc")
+    check("the arrangement is offered again", ask("status")["arrange_draft"] == "overlay-1")
+    said = page("(P.said = {}, P.call('game_overlay_arrange_beat', { session: 1, active: true, draft: null }), 1)")
+    time.sleep(0.5)
+    said = page("P.said")
+    check("its commands are shut again", "window" in said.get("game_overlay_arrange_beat", ""), said)
+
+    begin(" again")
+    fake.click(900, 330)
+    time.sleep(1.5)  # what changed goes out with the next beat
+    subprocess.run([args.example, "--overlay", "toggle"], env={**os.environ, **env}, timeout=20,
+                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)  # fmt: skip
+    ended("flag", True)
+    reaches_the_game("after --overlay toggle")
+    subprocess.run([args.example, "--overlay", "show"], env={**os.environ, **env}, timeout=20,
+                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)  # fmt: skip
+    until("shown again", is_shown)
+
+    begin(" to save")
+    fake.click(900, 330)
+    page("(P.call('game_overlay_arrange_save', { session: P.on.session, design: { w: 1 }, copy: false, force: false }), 1)")
+    until("the main window is asked to save", lambda: told()[-1]["kind"] == "save")
+    ask("saved " + json.dumps({"session": told()[-1]["data"]["session"], "outcome": {"ok": True, "slot": "overlay-1"}}))
+    ended("saved", False)
+    until("it shows again", is_shown)
+    reaches_the_game("after Save")
+
+    def rule_has_keys():
+        file = Path(os.environ["XDG_CONFIG_HOME"]) / "kwinrulesrc"
+        return "acceptfocus=true" in (file.read_text() if file.exists() else "")
+
+    ask('set {"scale": 0.8}')
+    begin(", saved and left before the answer")
+    fake.click(900, 330)
+    page("(P.call('game_overlay_arrange_save', { session: P.on.session, design: { w: 1 }, copy: false, force: false }), 1)")
+    until("the main window is asked again", lambda: told()[-1]["kind"] == "save")
+    late = told()[-1]["data"]["session"]
+    fake.key(1)
+    ended("esc", True)
+    st = ask("saved " + json.dumps({"session": late, "outcome": {"ok": True, "slot": "overlay-1"}}))
+    check("the late answer counts", st.get("arrange_draft") is None and st.get("prefs", {}).get("scale") == 1, st)
+    until("it shows after that", is_shown)
+
+    begin(", then the switch goes off")
+    fake.click(900, 330)
+    check("the KWin rule lets keys in meanwhile" if not args.lib else "no KWin rule", rule_has_keys() == (not args.lib))
+    ask('set {"enabled": false}')
+    ended("switch-off", True)
+    check("the rule is shut although nothing shows", not rule_has_keys() and not overlay())
+    reaches_the_game("after the switch")
+    ask('set {"enabled": true}')
+    until("shown when it is on again", is_shown)
+    reaches_the_game("after that")
+
+    one, two = (json.dumps({"monitor_name": m["name"], "monitor_x": int(m["x"]), "monitor_y": int(m["y"])})
+                for m in sorted(ask("monitors"), key=lambda m: m["x"]))  # fmt: skip
+    ask("set " + two)
+    until("it goes to the other monitor", lambda: (overlay() or {}).get("output") == "Virtual-1")
+    begin(" there, and that monitor goes")
+    fake.click(SIZE[0] + 900, 330)
+    time.sleep(1.5)
+    screen_two("disable")
+    until("it ends", lambda: phase() is None and told()[-1]["kind"] == "ended")
+    check("... for the monitor, kept", told()[-1]["data"]["why"] in ("monitor-gone", "window-gone") and told()[-1]["data"]["draft"], told()[-1])
+    until("it shows on the one left", lambda: is_shown() and overlay()["output"] == "Virtual-0", 25)
+    until("the game has the focus again", lambda: kwin.active() == GAME)
+    reaches_the_game("after a lost monitor")
+    time.sleep(3.5)
+    reaches_the_game("and later")
+    screen_two("enable", f"position.{SIZE[0]},0")
+    # By its name: KWin made the other one the main monitor as it came back.
+    ask("set " + one)
+    time.sleep(1)
+    until("shown on the first monitor", lambda: is_shown() and overlay()["output"] == "Virtual-0", 25)
+
+    begin(", then its page is killed")
+    fake.click(900, 330)
+    time.sleep(1.5)
+    for pid, name in children(app.p.pid):
+        if name.startswith("WebKitWebProces"):
+            os.kill(pid, signal.SIGKILL)
+    ended("page-ended", True)
+    reaches_the_game("after a killed page")
+    check("the app lives", app.p.poll() is None)
+    until("and the overlay comes back", is_shown, 20)
+
+    begin(", then its page hangs")
+    fake.click(900, 330)
+    time.sleep(1.5)
+    page("(setTimeout(() => { for (;;); }, 100), 1)")
+    ended("page-quiet", True)
+    reaches_the_game("after a page that hangs")
+    until("and the overlay comes back after it", is_shown, 25)
+    ask("retry")
+
+    begin(", then the host hangs")
+    fake.click(900, 330)
+    ask("stall 14")
+    # It stands still at its next look at the game (3 s at most); the guard waits 5 s.
+    time.sleep(9.5)
+    reaches_the_game("while the host hangs")
+    ended("error", True)
+    until("and the overlay comes back when it goes on", is_shown, 25)
+
+    begin(", then the app ends")
+    fake.click(900, 330)
+    app.p.stdin.write("quit\n")
+    app.p.stdin.flush()
+    try:
+        code = app.p.wait(10)
+    except subprocess.TimeoutExpired:
+        code = "hangs"
+    check("it ends by itself", code == 0, code)
+    time.sleep(0.5)
+    reaches_the_game("after the app ended")
+    if args.lib:
+        modes = re.findall(r"set_keyboard_interactivity\((\d)\)", log.read_text(errors="replace"))
+        check("wire: keys on demand, and none otherwise", set(modes) == {"0", "2"}, sorted(set(modes)))
 
 
 def proof_design():
@@ -860,6 +1104,8 @@ def prove_pictures(args, runtime, started):
         return False
 
     ask('set {"enabled": true, "design": "overlay-1"}')
+    if not args.lib:
+        ask("rule on")
     ask("game on")
     check("the overlay shows", wait(lambda: ask("status").get("state") == "shown" and overlay()), ask("status"))
     before = pages()
@@ -936,6 +1182,176 @@ def prove_pictures(args, runtime, started):
     check("it ends by itself", code == 0, code)
 
 
+def prove_arrange_page(args, runtime, started):
+    kwin, fake = Kwin(), FakeInput(str(runtime / SOCKET))
+    under = Process([sys.executable, __file__, "--game"])
+    started.append(under)
+    time.sleep(2)
+    fake.click(800, 600)
+    design = runtime / "design.json"
+    design.write_text(json.dumps(proof_design()))
+    env = {"PROOF_DIST": str(REPO / "app/dist"), "PROOF_DESIGN": str(design),
+           **({"LD_LIBRARY_PATH": args.lib} if args.lib else {})}  # fmt: skip
+    app = Process([args.example], env, open(runtime / "overlay.log", "w"))
+    started.append(app)
+
+    def ask(command):
+        got = app.tell(command, 60)
+        return json.loads(got[3:]) if got.startswith("ok ") else {"refused": got}
+
+    def page(script, label="game-overlay"):
+        return ask(f"eval {label} {script}")
+
+    def until(what, test, wait=15):
+        start = time.time()
+        while time.time() < start + wait:
+            if test():
+                return check(what, True, f"{round(time.time() - start, 1)} s")
+            time.sleep(0.1)
+        return check(what, False, ask("status"))
+
+    def phase():
+        return (ask("status").get("arrange") or {}).get("phase")
+
+    def ended():
+        return [json.loads(line[5:])["data"] for line in app.lines if line.startswith("main ") and '"ended"' in line]
+
+    def button(words):
+        """The main window's button that begins with these words."""
+        return f"[...document.querySelectorAll('button')].find((b) => b.textContent.trim().startsWith('{words}') && !b.disabled)"
+
+    def press(words):
+        """On the bar, with the pointer."""
+        at = page("(() => { const b = [...document.querySelectorAll('[role=toolbar] button')].find((b) => b.textContent.trim() === '"
+                  + words + "' && !b.disabled), r = b?.getBoundingClientRect(); return r ? [r.x + r.width / 2, r.y + r.height / 2] : null; })()")  # fmt: skip
+        if not isinstance(at, list):
+            return check(f"the bar has {words}", False, at)
+        fake.click(*at)
+
+    def place(part, inside):
+        got = page("(() => { const r = document.querySelector('" + inside + "[data-part=" + part
+                   + "]')?.getBoundingClientRect(); return r ? [r.x, r.y, r.width, r.height] : null; })()")  # fmt: skip
+        return got if isinstance(got, list) else None
+
+    def shown(part):
+        """Where the overlay as it plays has that part, on the screen."""
+        w = next((w for w in kwin.windows() or [] if w["pid"] == app.p.pid and w["caption"] != "StarOrg Codex"), None)
+        at = place(part, ".dov-at")
+        return at and w and [at[0] + w["x"], at[1] + w["y"], at[2], at[3]]
+
+    def near(a, b, by=1.5):
+        return bool(a and b) and all(abs(x - y) <= by for x, y in zip(a, b))
+
+    def saved():
+        """The overlays as the app has them saved."""
+        page("(window.__got = null, window.__TAURI_INTERNALS__.invoke('cockpit_layouts_get').then((v) => { window.__got = v.doc.overlay_designs; }), 1)", "main")
+        end = time.time() + 5
+        while time.time() < end:
+            got = page("window.__got", "main")
+            if got:
+                return got
+            time.sleep(0.1)
+        return {}
+
+    def begin(words="Arrange on screen"):
+        page(f"{button(words)}?.click(), 1", "main")
+        until(f"the app's button starts it ({words})", lambda: phase() == "on" and place("speed", ".oc-part"))
+        time.sleep(1)
+
+    def over(why, draft):
+        until(f"it ends: {why}", lambda: phase() is None and ended() and ended()[-1]["why"] == why)
+        check("... kept" if draft else "... not kept", ended()[-1]["draft"] == draft, ended()[-1])
+
+    def reaches_the_game(what, at=(900, 330)):
+        # The app's own window lies over the game since it opened; a player clicks the game again.
+        fake.click(SIZE[0] - 5, SIZE[1] // 2)
+        under.lines.clear()
+        fake.key(30)
+        fake.click(*at)
+        check(f"{what}: click and key are the game's",
+              under.lines == ["key 30", f"click {at[0]} {at[1]}"], under.lines)  # fmt: skip
+
+    ask('set {"enabled": true, "design": "overlay-1"}')
+    if not args.lib:
+        check("the player's button adds the rule", ask("rule on").get("rule_installed") is True)
+    ask("game on")
+    until("the overlay shows", lambda: ask("status").get("state") == "shown" and shown("speed"))
+    ask("main screen=game-overlay")
+    until("the app has the button", lambda: page(f"!!{button('Arrange on screen')}", "main") is True, 30)
+    before = {p: shown(p) for p in ("party", "speed", "guns")}
+
+    begin()
+    at = {p: place(p, ".oc-part") for p in before}
+    check("every part starts where and as large as it showed", all(near(at[p], before[p]) for p in at), (at, before))
+    # Without a graphics card a page is drawn on only while its window is asked for a picture.
+    raw = runtime / "shot.raw"
+    for _ in range(20):
+        got = ask(f"shot game-overlay {args.scale} {raw}")
+        time.sleep(0.05)
+    said = page("document.querySelector('[data-overlay-face]')?.textContent ?? ''")
+    check("made-up teammates are drawn", "Test Pilot" in str(said) and "INCAPACITATED" in str(said).upper(), str(said)[:80])
+    if args.shot and "w" in got:
+        from PIL import Image
+
+        image = Image.frombuffer("RGBa", (got["w"], got["h"]), raw.read_bytes(), "raw", "BGRa", got["stride"], 1)
+        ground = Image.new("RGBA", image.size, (60, 70, 90, 255))
+        ground.alpha_composite(image.convert("RGBA"))
+        ground.convert("RGB").save(f"{args.shot}-arrange.png")
+    x, y, w, h = at["speed"]
+    fake.drag((x + w / 2, y + h / 2), (-40, -150))
+    moved = place("speed", ".oc-part")
+    check("a drag moves the part and keeps its size", moved and moved[1] < y - 100 and near(moved[2:], [w, h]), moved)
+    press("Save")
+    # The stream overlay is off, and the canvas takes the monitor's shape: it asks once.
+    until("it says that a source in OBS changes too", lambda: "source in OBS" in str(page("document.querySelector('[role=toolbar]')?.textContent")))
+    press("Save anyway")
+    over("saved", False)
+    until("it shows again", lambda: ask("status").get("state") == "shown" and shown("speed"))
+    time.sleep(1)
+    now = {p: shown(p) for p in before}
+    check("it shows as it was placed, and the rest did not move",
+          near(now["speed"], moved) and all(near(now[p], before[p]) for p in ("party", "guns")), (now, moved))  # fmt: skip
+    first = saved().get("overlay-1", {})
+    check("the saved canvas has the monitor's shape", abs(first.get("w", 0) / first.get("h", 1) - SIZE[0] / SIZE[1]) < 0.002,
+          (first.get("w"), first.get("h")))  # fmt: skip
+    reaches_the_game("after Save", (round(moved[0] + moved[2] / 2), round(moved[1] + moved[3] / 2)))
+
+    begin()
+    x, y, w, h = place("speed", ".oc-part")
+    fake.drag((x + w / 2, y + h / 2), (150, 60))
+    kept = place("speed", ".oc-part")
+    time.sleep(1.5)  # what changed goes out with the next beat
+    fake.key(1)
+    over("esc", True)
+    check("nothing was saved", saved().get("overlay-1") == first)
+    reaches_the_game("after Esc")
+    begin("Arrange on screen (continue)")
+    check("it goes on where the player was", near(place("speed", ".oc-part"), kept), (place("speed", ".oc-part"), kept))
+    press("Save as a copy")
+    over("saved", False)
+    until("the copy shows", lambda: ask("status").get("state") == "shown" and ask("status")["prefs"]["design"] == "overlay-2")
+    until("... as it was placed", lambda: near(shown("speed"), kept))
+    got = saved()
+    check("the original is as it was", got.get("overlay-1") == first and "overlay-2" in got, sorted(got))
+    reaches_the_game("after Save as a copy")
+
+    begin()
+    x, y, w, h = place("speed", ".oc-part")
+    fake.drag((x + w / 2, y + h / 2), (-150, -60))
+    press("Cancel")
+    over("cancel", False)
+    check("Cancel changed nothing", saved() == got)
+    reaches_the_game("after Cancel")
+
+    begin()
+    page(f"{button('Stop arranging')}?.click(), 1", "main")
+    over("stopped", False)
+    reaches_the_game("after Stop arranging")
+    check("nothing went wrong in the app", app.p.poll() is None)
+    app.p.stdin.write("quit\n")
+    app.p.stdin.flush()
+
+
 def outer(args):
     """Start over with a clean environment, a throwaway HOME and a session bus of its own."""
     home = Path(tempfile.mkdtemp(prefix="overlay-proof-"))
@@ -988,7 +1404,7 @@ def main():
         return game()
     p = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     p.add_argument("--inner", action="store_true", help=argparse.SUPPRESS)
-    p.add_argument("route", choices=["layer-shell", "kwin-rule", "host", "pictures"])
+    p.add_argument("route", choices=["layer-shell", "kwin-rule", "host", "arrange", "arrange-page", "pictures"])
     p.add_argument("--lib", help="folder with libgtk-layer-shell.so.0")
     p.add_argument("--shot", help="save a picture of the nested screens here")
     p.add_argument("--cycles", type=int, default=10)
@@ -997,7 +1413,7 @@ def main():
     p.add_argument("--keep-logs", help="copy the logs to this folder")
     p.add_argument("--example", help="the built example, when it is not in target/debug/examples")
     args = p.parse_args()
-    name = "game-overlay-host-proof" if args.route in ("host", "pictures") else "game-overlay-proof"
+    name = "game-overlay-host-proof" if args.route in ("host", "arrange", "arrange-page", "pictures") else "game-overlay-proof"
     args.example = args.example or str(REPO / "target/debug/examples" / name)
     global SIZE
     args.pixels = [round(n * args.scale) for n in SIZE]

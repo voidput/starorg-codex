@@ -2,7 +2,7 @@
  * The game overlay's page in words (docs/plans/specs/game-overlay.md, Status texts), apart so node
  * can test it: why nothing shows and what the player does about it, and the monitor list.
  */
-import type { GameOverlayPrefs, GameOverlayStatus } from './contract/gameOverlay';
+import type { ArrangeEnd, GameOverlayPrefs, GameOverlayStatus } from './contract/gameOverlay';
 import type { StatusTone } from './format';
 import { monitorLabel, monitorPixels, type MonitorInfo } from './display.ts';
 
@@ -23,6 +23,11 @@ export function gameOverlayLine(s: GameOverlayStatus, names: { design: string | 
   const kde = s.route === 'kwin-rule';
   const where = `${names.design ?? 'Your overlay'}${names.monitor ? ` on ${names.monitor}` : ''}`;
   if (s.state === 'preview' && !s.reason) return { tone: 'info', label: 'Preview', text: `${names.design ?? 'Your overlay'} with made-up values${s.preview_left_s === null ? '' : `, ${s.preview_left_s} s left`}.` };
+  if (s.state === 'arrange') {
+    const left = s.arrange?.idle_left_s ?? null;
+    if (s.arrange?.phase === 'starting') return { tone: 'info', label: 'Opening', text: 'The window is on its way.' };
+    return { tone: 'info', label: 'Arranging', text: `${where}. Save or Cancel on the bar.${left === null ? '' : ` It ends in ${left} s without input.`}` };
+  }
   switch (s.reason) {
     case null:
       return { tone: 'success', label: 'Showing', text: `${where}.` };
@@ -53,6 +58,38 @@ export function gameOverlayLine(s: GameOverlayStatus, names: { design: string | 
     case 'error':
       return { tone: 'destructive', label: 'Not opened', text: `Could not open the window: ${s.error ?? 'no reason was given'}`, step: 'retry' };
   }
+}
+
+/** The Arrange on screen button of one overlay (ArrangeButton.svelte). `slot` null: not saved yet. */
+export function arrangeButton(s: GameOverlayStatus | null, slot: string | null): { label: string; stops: boolean; off: string | null } {
+  if (s?.arrange && s.arrange.slot === slot) return { label: 'Stop arranging', stops: true, off: null };
+  const label = slot !== null && s?.arrange_draft === slot ? 'Arrange on screen (continue)' : 'Arrange on screen';
+  return { label, stops: false, off: s?.arrange ? 'Another overlay is being arranged' : null };
+}
+
+const PAGE_STOPPED = "The overlay's page stopped. The app is fine.";
+const ENDED: Readonly<Record<ArrangeEnd, string | null>> = {
+  saved: null,
+  cancel: null,
+  esc: null,
+  stopped: null,
+  flag: 'Your show and hide command ended it.',
+  'switch-off': 'The game overlay was turned off.',
+  settings: 'The overlay or the monitor was changed in the app.',
+  'monitor-gone': 'The monitors changed.',
+  'design-gone': 'The overlay is not there any more.',
+  idle: 'There was no input for two minutes.',
+  'page-quiet': PAGE_STOPPED,
+  'page-ended': PAGE_STOPPED,
+  'window-gone': 'The desktop closed its window.',
+  error: 'The window could not be shown, or could not take the mouse.',
+};
+
+/** What the app says when arranging ended; null: the player did it, and nothing is left to offer. */
+export function arrangeEnded(why: ArrangeEnd, draft: boolean): string | null {
+  const text = Object.hasOwn(ENDED, why) ? ENDED[why] : null;
+  if (!draft) return text;
+  return `${text ?? 'You did not save.'} What you moved is kept until you close the app.`;
 }
 
 /** On Linux: how this desktop shows the window. Null elsewhere, and while it is not known. */
@@ -97,3 +134,53 @@ export function pickMonitor(id: string, list: readonly MonitorInfo[]): Pick<Game
   const m = id === GONE ? undefined : list[Number(id)];
   return m ? { monitor_name: m.name, monitor_x: Math.round(m.x), monitor_y: Math.round(m.y) } : null;
 }
+
+/** A rectangle as fractions of the monitor: x, y, width, height. */
+export type ScreenRect = [number, number, number, number];
+
+/** The canvas and the monitor have one shape (within a hundredth), so neither choice moves anything. */
+export function sameShape(canvas: { w: number; h: number }, monitor: { w: number; h: number }): boolean {
+  const a = canvas.w / canvas.h;
+  const b = monitor.w / monitor.h;
+  return Math.abs(a - b) / b < 0.01;
+}
+
+/**
+ * The small picture of "On a wider or taller screen": where the overlay's block and its parts land
+ * on the monitor, as fractions of it. Only a picture: the host places the window
+ * (game_overlay/fit.rs), and this follows the same rule for one page.
+ */
+export function screenPicture(
+  monitor: { w: number; h: number },
+  canvas: { w: number; h: number },
+  parts: readonly { x: number; y: number; w: number; h: number }[],
+  p: Pick<GameOverlayPrefs, 'fit' | 'anchor' | 'scale'>,
+): { block: ScreenRect; parts: ScreenRect[] } {
+  const { w: mw, h: mh } = monitor;
+  const { w: dw, h: dh } = canvas;
+  let k = Math.min(mw / dw, mh / dh) * p.scale;
+  for (const r of parts) k = Math.min(k, mw / (r.w * dw), mh / (r.h * dh));
+  const [rw, rh] = p.fit === 'keep' ? [Math.min(dw * k, mw), Math.min(dh * k, mh)] : [mw, mh];
+  const [ax, ay] = ANCHOR_AT[p.anchor];
+  const [rx, ry] = [(mw - rw) * ax, (mh - rh) * ay];
+  const along = (at: number, len: number, room: number, size: number) => Math.min(1, Math.max(0, len < 1 ? at / (1 - len) : 0.5)) * (room - size);
+  return {
+    block: [rx / mw, ry / mh, rw / mw, rh / mh],
+    parts: parts.map((r) => {
+      const [pw, ph] = [r.w * dw * k, r.h * dh * k];
+      return [(rx + along(r.x, r.w, rw, pw)) / mw, (ry + along(r.y, r.h, rh, ph)) / mh, pw / mw, ph / mh];
+    }),
+  };
+}
+
+const ANCHOR_AT: Record<GameOverlayPrefs['anchor'], [number, number]> = {
+  'top-left': [0, 0],
+  top: [0.5, 0],
+  'top-right': [1, 0],
+  left: [0, 0.5],
+  center: [0.5, 0.5],
+  right: [1, 0.5],
+  'bottom-left': [0, 1],
+  bottom: [0.5, 1],
+  'bottom-right': [1, 1],
+};

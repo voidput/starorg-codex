@@ -29,7 +29,7 @@ device's page (`app/remote.html`, `app/src/remote.ts`, `RemoteApp.svelte`, `app/
 - **A refresh keeps a pairing going.** The page waits on for the PC's Accept after a refresh, for up
   to five minutes, in that tab.
 - **Off until the user turns it on.** The **LAN view** card (Settings > LAN view, and the
-  same card on Cockpit > Sharing) has **Turn on** / **Turn off**, the address (blank:
+  same card on Live > Sharing) has **Turn on** / **Turn off**, the address (blank:
   automatic), the port, **Pair a device** (only while listening) and the paired devices. The
   Live telemetry page's **Telemetry settings** drawer has a **LAN view** switch, a status line,
   **Pair a device** and a link to the card.
