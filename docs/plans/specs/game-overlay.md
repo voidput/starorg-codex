@@ -56,7 +56,7 @@ Each round it reads the inputs, asks the pure `plan(&Inputs) -> Want`, and makes
 | What this desktop can do | `supported()` | at start, on a monitor change, after the rule button |
 | Game runs; its process id | `starorg_core::running::scan()`, any `Exe::Game` | every 3 s while the switch is on |
 | Game in front | Windows only: the foreground window's process id; the overlay's own window counts as the program before it | every 250 ms while the game runs |
-| Monitors | `app.available_monitors()` | every 3 s while the switch is on |
+| Monitors, and which is the main one | `main_monitor::now` ([below](#the-main-monitor)) | every 3 s while the switch is on |
 | The design, the view, values | the feed (below) | at most every 250 ms |
 | Hidden by the player | the flag or the page's button; not saved | on change |
 
@@ -123,7 +123,7 @@ only; never logged, saved or sent on.
 |---|---|---|
 | `enabled` | `false` | |
 | `design` | none | `overlay-1` to `overlay-8` |
-| `monitor_name`, `monitor_x`, `monitor_y` | none: the primary monitor | name and origin in physical px, as `display::MonitorAt` |
+| `monitor_name`, `monitor_x`, `monitor_y` | none: the [main monitor](#the-main-monitor) | name and origin in physical px, as `display::MonitorAt` |
 | `scale` | `1.0` | 0.25 to 2.0 |
 | `opacity` | `1.0` | 0.2 to 1.0 |
 | `fit` | `"keep"` | `"keep"`, `"spread"` |
@@ -232,12 +232,29 @@ from its upper left.
   again by each message), or a team clock tick while a team part shows. The stream page's 500 ms
   timer is not used here, and there is no animation loop.
 
+## The main monitor
+
+GDK names no primary monitor under Wayland, and counts a scale of 1.25 as 2. So `main_monitor.rs`
+asks the compositor itself: a short connection to the Wayland socket (no window, no process, under
+1 ms on the owner's PC, 300 ms at most) reads `kde_output_order_v1`, whose first output is the
+primary, and each output's place and mode. The first that answers counts:
+
+1. the window system's own primary (X11, Windows);
+2. the first output of KDE's order that is there;
+3. the largest landscape monitor; without one, the largest.
+
+The display windows use the same answer (their list, and the size of a first open). A monitor's
+size is shown to the player in its real pixels (`pixel_width`, `pixel_height`); GTK's rectangle
+stays what places are matched by. Not asked: XWayland's primary (it can start XWayland) and
+kscreen over D-Bus (KDE only as well, and heavier).
+
 ## Where the player finds it
 
 1. **Sidebar, Cockpit group: "Game overlay"**, right under Stream overlay, while it is on or its
    page is open: the sidebar lists nothing that is off. Off, it is found by the ways below and by a link on
    the Stream overlay page. Experimental badge.
-2. **Designer > Overlays**: **Show in game** on each of the player's overlays (chooses it, turns the
+2. **Designer > Overlays**: **Show in game** on each of the player's overlays and in the overlay editor, which saves
+   first (chooses it, turns the
    switch on, starts a Preview).
 3. Live telemetry's quick settings: the switch. Settings search and Ctrl+K: "overlay in game",
    "open overlay", "HUD over the game".
@@ -352,6 +369,7 @@ Between them: this section's tables, `GameOverlayStatus`, the fixture, and
 |---|---|
 | `plan`: every row of Window life and every reason | `game_overlay` unit tests |
 | `fit`: the owner's monitor, upright canvas, a part as wide as the canvas, no new overlap, box and cut | the same |
+| The main monitor: the owner's four, the primary not the first; no order; a compositor that is silent or talks nonsense | `main_monitor` unit tests |
 | `retry`: 2 s, 10 s, stop, and counting again after 10 minutes; `settle`: longer each time | the same |
 | Settings: defaults, bad values, round trip | `starorg-core` config tests |
 | Team parts in the window's config; `teammates_are_in_no_design` and the LAN test unchanged | `designer::overlay_design` |

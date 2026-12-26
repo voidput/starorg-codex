@@ -637,8 +637,8 @@ export function createTelemetryMock(data: TelemetryMockData, ctx: TelemetryMockC
   };
   // A desk with a main screen and a touch panel below it (the names display.rs tests use).
   const MONITORS: L.DisplayMonitor[] = [
-    { name: 'MOCK-MAIN', x: 0, y: 0, width: 2560, height: 1440, scale: 1, primary: true },
-    { name: 'MOCK-EDGE', x: 0, y: 1440, width: 2560, height: 720, scale: 1, primary: false },
+    { name: 'MOCK-MAIN', x: 0, y: 0, width: 2560, height: 1440, scale: 1, primary: true, pixel_width: 2560, pixel_height: 1440 },
+    { name: 'MOCK-EDGE', x: 0, y: 1440, width: 2560, height: 720, scale: 1, primary: false, pixel_width: 2560, pixel_height: 720 },
   ];
   const template = (data.frame.frame?.raw ?? {}) as Obj;
   const base = data.status;

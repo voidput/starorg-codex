@@ -601,6 +601,22 @@ fn a_new_place_is_hidden_placed_told_and_shown_and_a_new_opacity_only_told() {
     assert_eq!(r.done(), ["open"]);
 }
 
+/// The owner's desk: the first monitor of the list is a portrait one, the main one comes second.
+#[test]
+fn the_main_monitor_is_the_marked_one_and_not_the_first() {
+    let mut r = Rig::shown();
+    r.world().screens = vec![
+        screen("MOCK-TALL", 5248, 1152, 2048, false),
+        screen("MOCK-WIDE", 1152, 4096, 1728, true),
+        screen("MOCK-TALL", 0, 1152, 2048, false),
+        screen("MOCK-STRIP", 1966, 2560, 720, false),
+    ];
+    r.go(3_000);
+    let on = r.world().place.unwrap().monitor;
+    assert_eq!((on.x, on.width), (1152, 4096));
+    assert!(!r.e.last.as_ref().unwrap().monitor_missing);
+}
+
 /// The desktop closes the window with its monitor (gtk-layer-shell before 0.10).
 #[test]
 fn a_window_the_desktop_closed_opens_again_and_is_no_page_that_stopped() {

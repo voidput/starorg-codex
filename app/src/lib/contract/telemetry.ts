@@ -63,7 +63,11 @@ export interface DisplayMonitor {
   width: number;
   height: number;
   scale: number;
+  /** The desktop's main one (main_monitor.rs). */
   primary: boolean;
+  /** The pixels it really has: under Wayland `width` and `height` are GTK's, by a scale rounded up. */
+  pixel_width: number;
+  pixel_height: number;
 }
 
 /** `telemetry_display_monitors` (display.rs `DisplayMonitors`): `can_place` false under Wayland, where the desktop places windows. */

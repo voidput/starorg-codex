@@ -64,6 +64,8 @@ test('monitor labels name the monitor, its size and the main one', () => {
   assert.equal(monitorLabel(desk[0]!, 0), 'MOCK-MAIN, 2560 x 1440 (main)');
   assert.equal(monitorLabel(desk[1]!, 1), 'MOCK-EDGE, 2560 x 720');
   assert.equal(monitorLabel(desk[2]!, 2), 'Monitor 3, 3840 x 2160');
+  // Wayland at 1.25: GTK counts by 2, the monitor has fewer.
+  assert.equal(monitorLabel({ ...desk[2]!, width: 8192, height: 3456, pixel_width: 5120, pixel_height: 2160 }, 2), 'Monitor 3, 5120 x 2160');
 });
 
 test('the saved place points at the monitor holding it, else the only one of its name', () => {

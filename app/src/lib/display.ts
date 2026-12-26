@@ -429,14 +429,21 @@ export interface MonitorInfo {
   height: number;
   scale: number;
   primary: boolean;
+  /** Its real pixels, for the player to read; absent: `width` and `height`. */
+  pixel_width?: number;
+  pixel_height?: number;
 }
 
 /** The size a window never moved opens at (display.rs `DEFAULT_SIZE`), logical px. */
 export const DISPLAY_DEFAULT = { width: 1920, height: 540 } as const;
 
-/** "MOCK-EDGE, 2560 x 720 (main)": the name (or "Monitor n"), its size in physical px, primary. */
+/** What the monitor really has: under Wayland `width` and `height` are by a scale rounded up. */
+export const monitorPixels = (m: MonitorInfo): { w: number; h: number } => ({ w: Math.round(m.pixel_width ?? m.width), h: Math.round(m.pixel_height ?? m.height) });
+
+/** "MOCK-EDGE, 2560 x 720 (main)": the name (or "Monitor n"), its size in pixels, primary. */
 export function monitorLabel(m: MonitorInfo, i: number): string {
-  return `${m.name ?? `Monitor ${i + 1}`}, ${Math.round(m.width)} x ${Math.round(m.height)}${m.primary ? ' (main)' : ''}`;
+  const { w, h } = monitorPixels(m);
+  return `${m.name ?? `Monitor ${i + 1}`}, ${w} x ${h}${m.primary ? ' (main)' : ''}`;
 }
 
 /**
