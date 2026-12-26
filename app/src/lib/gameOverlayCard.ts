@@ -21,7 +21,7 @@ const OR_RULE = ' Or let KWin keep the window on top, below.';
 
 export function gameOverlayLine(s: GameOverlayStatus, names: { design: string | null; monitor: string | null }): StatusLine {
   const kde = s.route === 'kwin-rule';
-  const where = `${names.design ?? 'your overlay'}${names.monitor ? ` on ${names.monitor}` : ''}`;
+  const where = `${names.design ?? 'Your overlay'}${names.monitor ? ` on ${names.monitor}` : ''}`;
   if (s.state === 'preview' && !s.reason) return { tone: 'info', label: 'Preview', text: `${names.design ?? 'Your overlay'} with made-up values${s.preview_left_s === null ? '' : `, ${s.preview_left_s} s left`}.` };
   switch (s.reason) {
     case null:
