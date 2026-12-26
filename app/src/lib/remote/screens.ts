@@ -38,6 +38,21 @@ export const REMOTE_SCREEN_LAST_KEY = 'starorg.remote.screen.last';
 /** Which of the PC's settings this device has followed already: `<device id> <rev>`. */
 export const REMOTE_SCREEN_SEEN_KEY = 'starorg.remote.screen.seen';
 
+/** "Not now" on the offer to fill a large screen ([`offersFill`]): set once, it stays away. */
+export const REMOTE_FILL_KEY = 'starorg.remote.fill.hidden';
+/** The screen that offer opens (as lib/displaySets.ts `FIRST_SCREEN`; a test compares them). */
+export const FILL_SCREEN = { id: 'builtin-design-dashboard', name: 'Full dashboard' } as const;
+/** The narrowest window it is made to: a monitor or a large tablet lying down. */
+export const FILL_MIN_WIDTH = 1200;
+
+/**
+ * Whether the Cockpit page offers a screen that fills the window without scrolling: a large
+ * window lying down, on a device the PC shows screens on, where no screen was ever opened and
+ * the offer was not put away.
+ */
+export const offersFill = (o: { on: boolean | null; last: string | null; hidden: boolean; width: number; height: number }): boolean =>
+  o.on === true && o.last === null && !o.hidden && o.width >= FILL_MIN_WIDTH && o.width > o.height;
+
 /** The theme picked on this device for the screens it shows; absent: each screen's own look. */
 export const REMOTE_THEME_KEY = 'starorg.remote.theme';
 
