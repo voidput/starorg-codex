@@ -192,8 +192,9 @@ pub fn run() {
         return;
     }
     let (state, dialogs, update_host, job_feed, tray_slot, background) = backend();
-    // `--minimized`: start without showing the window this once (Settings -> Look and window).
-    let minimized = tray::minimized_flag(&std::env::args_os().collect::<Vec<_>>());
+    // `--minimized` (Settings -> Look and window) and `--overlay` (a key pressed in the game): start
+    // without showing the window this once.
+    let minimized = deeplink::starts_hidden(&std::env::args_os().collect::<Vec<_>>());
     // Single-instance first (its docs: before any other plugin), then deep-link: a second
     // launch (a `starorg-codex://` link, or the app started again) hands its arguments to
     // this process and exits before `setup`. Both from Rust only, no webview permission.

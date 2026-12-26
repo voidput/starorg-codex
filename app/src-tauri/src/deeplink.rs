@@ -446,6 +446,12 @@ pub fn classify(args: &[OsString]) -> Launch {
     Launch::Window { minimized, link }
 }
 
+/// A first launch that shows no window: `--minimized`, and `--overlay`, a key pressed in the game,
+/// which must not put the app over it.
+pub fn starts_hidden(args: &[OsString]) -> bool {
+    matches!(classify(args), Launch::Overlay(_)) || crate::tray::minimized_flag(args)
+}
+
 // ---------------------------------------------------------------------------------------
 // Start-up registration for dev and portable runs
 // ---------------------------------------------------------------------------------------
@@ -674,6 +680,8 @@ pub fn at_setup<R: tauri::Runtime>(app: &tauri::AppHandle<R>) {
             link: LinkArg::WithOthers(len),
             ..
         } => log_dropped(app, len, Dropped::ExtraArguments),
+        // It was not there to toggle or to show; asked to go, it stays away until the game ends.
+        Launch::Overlay(s @ crate::game_overlay::Switch::Hide) => to_overlay(app, s),
         _ => {}
     }
     let handle = app.clone();
@@ -687,6 +695,13 @@ pub fn at_setup<R: tauri::Runtime>(app: &tauri::AppHandle<R>) {
     register_scheme(app);
 }
 
+fn to_overlay<R: tauri::Runtime>(app: &tauri::AppHandle<R>, s: crate::game_overlay::Switch) {
+    use tauri::Manager;
+    if let Some(b) = app.try_state::<crate::contract::BackendState>() {
+        b.0.telemetry_host().game_overlay().switch(s);
+    }
+}
+
 /// The single-instance callback: another launch of the app, in this (the first) process.
 /// A link the plugin takes arrives by the open-url event (fired just before this); any other
 /// link is refused here. A link never brings the window forward unless it is held. A plain
@@ -696,12 +711,7 @@ pub fn on_second_instance<R: tauri::Runtime>(app: &tauri::AppHandle<R>, args: Ve
     let args: Vec<OsString> = args.into_iter().map(OsString::from).collect();
     match classify(&args) {
         Launch::Worker => {}
-        Launch::Overlay(s) => {
-            use tauri::Manager;
-            if let Some(b) = app.try_state::<crate::contract::BackendState>() {
-                b.0.telemetry_host().game_overlay().switch(s);
-            }
-        }
+        Launch::Overlay(s) => to_overlay(app, s),
         Launch::Window {
             link: LinkArg::Link(l),
             ..

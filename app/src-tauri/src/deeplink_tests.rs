@@ -568,3 +568,16 @@ fn the_overlay_flag_is_read_exactly() {
         assert!(!matches!(classify(&args(a)), Launch::Overlay(_)), "{a:?}");
     }
 }
+
+/// Pressed in the game with the app not running, the key must not put the app over it.
+#[test]
+fn a_first_launch_by_the_overlay_flag_shows_no_window() {
+    for word in ["toggle", "show", "hide"] {
+        assert!(starts_hidden(&args(&["app", "--overlay", word])));
+    }
+    assert!(starts_hidden(&args(&["app", "--minimized"])));
+    assert!(starts_hidden(&args(&["app", "--safe-gpu", "--minimized"])));
+    for a in [&["app"][..], &["app", LINK], &["app", "--overlay", "on"]] {
+        assert!(!starts_hidden(&args(a)), "{a:?}");
+    }
+}
