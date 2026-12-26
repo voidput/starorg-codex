@@ -28,11 +28,13 @@
   import Segmented from '@/components/common/Segmented.svelte';
   import SelectField from '@/components/common/SelectField.svelte';
   import SwitchRow from '@/components/common/SwitchRow.svelte';
+  import LabItemButton from '@/components/common/LabItemButton.svelte';
   import ErrorState from '@/components/common/ErrorState.svelte';
   import FullEmpty from '@/components/common/FullEmpty.svelte';
   import JobProgress from '@/components/common/JobProgress.svelte';
   import JsonTree from '@/components/dev/JsonTree.svelte';
   import RecordSheet from '@/components/dev/RecordSheet.svelte';
+  import BacklinksCard from '@/components/dev/BacklinksCard.svelte';
   import CombatCard from '@/components/dev/CombatCard.svelte';
   import SourcesCard from '@/components/dev/SourcesCard.svelte';
   import { hasSources } from '@/lib/sources';
@@ -892,6 +894,7 @@
               {/if}
               <div class="flex flex-wrap gap-1.5">
                 <ShowIdsToggle size="xs" />
+                {#if h.type === 'EntityClassDefinition'}<LabItemButton record={h.name} size="xs" />{/if}
                 <Button variant="outline" size="xs" onclick={() => void exportRecord()}><Download aria-hidden="true" /> Export record…</Button>
                 <Button variant="outline" size="xs" disabled={exporting} title="Export all {h.type} records" onclick={() => void askExportType()}><Download aria-hidden="true" /> Export type…</Button>
               </div>
@@ -965,6 +968,7 @@
               {#if hasSources(h.type)}
                 <SourcesCard {target} name={`${h.type}.${h.name}`} class="max-h-[45%]" />
               {/if}
+              <BacklinksCard {target} guid={h.guid} onopen={(g) => void openRecord(g)} class="max-h-[45%]" />
               {#if dataView === 'readable'}
                 <RecordSheet id="rec" json={rec.json} label={h.name} loc={rec.loc} labels={rec.labels} onfollow={follow} onload={loadAt} onloc={openLoc} class="min-h-0 flex-1" />
               {:else}

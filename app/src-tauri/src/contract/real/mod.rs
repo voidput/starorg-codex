@@ -32,6 +32,7 @@ mod memory;
 mod nav;
 mod overlay;
 mod packs;
+mod palette;
 mod patch_repos;
 mod plugins;
 mod refinery;
@@ -592,6 +593,8 @@ pub struct RealBackend {
     mem: Mutex<Mem>,
     /// Held while this app reads a channel's game data (see `loaded`) or applies.
     reads: Mutex<()>,
+    /// Ctrl+K's index of one build, by [`palette`]'s key; held while it is built.
+    palette: Mutex<Option<(String, Arc<starorg_core::palette::PaletteIndex>)>>,
     /// Held while an install is saved to config.toml (`register`).
     registering: Mutex<()>,
     /// [`Self::config_lock`]; shared with the plugin options store (`[plugins]`).
@@ -822,6 +825,7 @@ impl RealBackend {
             cfg,
             mem: Mutex::new(Mem::default()),
             reads: Mutex::new(()),
+            palette: Mutex::default(),
             registering: Mutex::new(()),
             config_writes,
             plugin_options,
@@ -4795,6 +4799,25 @@ impl Backend for RealBackend {
             "Opened StarOrg Lab in the browser",
         );
         Ok(())
+    }
+
+    fn palette_search(&self, req: PaletteSearchRequest) -> CmdResult<PaletteSearch> {
+        self.palette_search_of(req)
+    }
+
+    fn lab_item(&self, req: LabItemRequest) -> CmdResult<Option<LabTarget>> {
+        use starorg_core::lab;
+        if lab::channel(&req.target.channel).is_none() {
+            return Ok(None);
+        }
+        let f = self.resolve(&req.target)?;
+        let ch = f.channel(&req.target.channel)?.clone();
+        // GameData as cached; nothing is extracted for a link.
+        let Ok(d) = self.loaded(&f, &ch, false) else {
+            return Ok(None);
+        };
+        let class = lab::item_class(&d.game_data, &req.record);
+        Ok(lab::item(&d.game_data, &d.stock, &class).map(|i| LabTarget::of_item(i, class)))
     }
 
     fn install_update(&self) -> CmdResult<UpdateStatus> {

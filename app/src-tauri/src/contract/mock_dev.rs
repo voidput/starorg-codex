@@ -2352,6 +2352,50 @@ impl DevBackend for MockBackend {
         Ok(Some(out))
     }
 
+    fn dev_referenced_by(&self, req: DevReferencedByRequest) -> CmdResult<ReferrerPage> {
+        use starorg_core::dev::backlinks::{self, Backlinks};
+        let c = self.explorer(&req.target)?;
+        let to = c
+            .index
+            .find(&req.what)
+            .ok_or_else(|| not_found(format!("no record {:?}", req.what)))?;
+        let guid = c
+            .index
+            .entry(to)
+            .map(|e| e.guid.clone())
+            .unwrap_or_default();
+        let pairs = (0..c.index.len())
+            .filter(|i| c.index.entry(*i).is_some_and(|e| e.main))
+            .filter(|i| backlinks::places(&c.values[*i], &guid).1 > 0)
+            .map(|i| (to as u32, i as u32))
+            .collect();
+        let links = Backlinks::new(pairs, false);
+        let (total, hits) = backlinks::page(
+            &c.index,
+            &links,
+            to,
+            req.offset as usize,
+            req.limit as usize,
+        );
+        let items = hits
+            .into_iter()
+            .map(|(i, hit)| {
+                let (pointer, places) = backlinks::places(&c.values[i], &guid);
+                Referrer {
+                    hit,
+                    label: None,
+                    pointer,
+                    places,
+                }
+            })
+            .collect();
+        Ok(ReferrerPage {
+            total,
+            items,
+            partial: false,
+        })
+    }
+
     fn dev_search(&self, req: DevSearchRequest) -> CmdResult<SearchPage> {
         let c = self.explorer(&req.target)?;
         Ok(c.index.search(&req.query, req.limit as usize))

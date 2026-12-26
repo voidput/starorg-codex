@@ -675,6 +675,13 @@ not have a ship yet, its page says *Ship not found* and names the ship it shows 
 map* shows where an ore is found. An open contract's place opens there too
 ([Missions](#the-missions-panel)).
 
+One item opens there too: *Open in Lab* on an open blueprint, a shop item's comparison, a loot
+item or an Explorer record. A guided missile or torpedo opens *Missiles and countermeasures* with
+it picked; an armor piece or an FPS weapon opens *Personal kit* with it worn or carried. That
+replaces the kit you had open there; kits you saved in the Lab stay. The button needs the
+channel's game data and shows only for items the Lab lists, so ship weapons, rockets and grenades
+have none.
+
 ## Shops
 
 **Shops** (Game group, or Ctrl+K) shows where to buy or sell an item and what each shop sells.
@@ -1734,6 +1741,26 @@ ended. Arena Commander matches and seat time are not counted yet.
 **Stream Deck.** With the telemetry bridge on, `/api/missions` serves the server health only
 (level and score, for the OpenDeck server key); nothing else of the missions
 ([bridge](telemetry-bridge.md)).
+
+### Find anything with Ctrl+K
+
+Ctrl+K opens one search box over the whole app. Type a screen or a command, or two characters or
+more of a name; the results come in groups, a few of each, with the number found:
+
+| Group | Opens |
+|---|---|
+| Ships | Ships, *All ships of this build*, with that ship marked |
+| Missions | the mission in the Blueprints Plan view when it awards blueprints, else its text in Strings |
+| Blueprints | Blueprints, with that one open |
+| Items in shops | Shops, with that item's comparison open |
+| Items in loot | Loot, with that item's drops |
+| Settings | the setting |
+| Game records | the Explorer (items by name or class, only while the Developer tools are on; *Find record* searches every record) |
+
+Up, Down, Page Up and Page Down move, Enter opens, Esc closes. It searches the selected channel
+and only what the app has read already: typing never reads the game files. When something was not
+read yet, a row at the end says so and does it for you (*Read game data*, or the setting for shop
+prices).
 
 ### The Cockpit group in the sidebar
 
@@ -3153,6 +3180,10 @@ Developer mode on before 2.1, both start on.
   reads the loot and mining data from Data.p4k, which takes a minute or two and about 1.3 GB
   of memory. That data is cached and shared with the MCP server. The odds assume an even pick
   inside a loot pool, which the game data does not state.
+
+  Every record has a **Referenced by** card, closed until you open it: the records that name this
+  one, 50 at a time, each with the field that does. Click one to open it; Alt+Left goes back. The
+  first one per session reads every record of the build, so it takes a moment.
 - **Datasets:** the game data as tables, with group trees; also any folder of JSON files.
 - **Diff:** compare two builds, two dataset folders, or an old LIVE build against a new one;
   or compare a channel's current build with the previous one the app read (kept in the cache).

@@ -360,6 +360,11 @@ pub trait Backend:
     fn open_link(&self, link: ExternalLink) -> CmdResult<()>;
     /// "Open in Lab": a StarOrg Lab page in the system browser ([`LabRequest::url`]).
     fn open_lab(&self, req: LabRequest) -> CmdResult<()>;
+    /// Ctrl+K: ships, missions, blueprints and items by name, from cached data only.
+    fn palette_search(&self, req: PaletteSearchRequest) -> CmdResult<PaletteSearch>;
+    /// The Lab page of an item or of what a blueprint makes; `None` when it has none, or while
+    /// the build's game data was not read. Cached data only.
+    fn lab_item(&self, req: LabItemRequest) -> CmdResult<Option<LabTarget>>;
 
     // Experimental local MCP server (docs/mcp.md): off at every start, loopback only.
     fn mcp_status(&self) -> CmdResult<McpStatus>;
@@ -539,6 +544,8 @@ commands! {
     install_update() -> UpdateStatus;
     open_link(link: ExternalLink) -> ();
     open_lab(req: LabRequest) -> ();
+    lab_item(req: LabItemRequest) -> Option<LabTarget>;
+    palette_search(req: PaletteSearchRequest) -> PaletteSearch;
     mcp_status() -> McpStatus;
     set_mcp_enabled(req: McpToggle) -> McpStatus;
     set_mcp_design_drafts(req: McpToggle) -> McpStatus;
@@ -694,6 +701,8 @@ macro_rules! contract_handler {
             $crate::contract::install_update,
             $crate::contract::open_link,
             $crate::contract::open_lab,
+            $crate::contract::lab_item,
+            $crate::contract::palette_search,
             $crate::contract::dev::dev_status,
             $crate::contract::dev::dev_open,
             $crate::contract::dev::dev_close,
@@ -701,6 +710,7 @@ macro_rules! contract_handler {
             $crate::contract::dev::dev_tree,
             $crate::contract::dev::dev_list,
             $crate::contract::dev::dev_owner,
+            $crate::contract::dev::dev_referenced_by,
             $crate::contract::dev::dev_compare,
             $crate::contract::dev::dev_search,
             $crate::contract::dev::dev_record,
@@ -1001,6 +1011,8 @@ pub const COMMAND_NAMES: &[&str] = &[
     "install_update",
     "open_link",
     "open_lab",
+    "lab_item",
+    "palette_search",
     "dev_status",
     "dev_open",
     "dev_close",
@@ -1008,6 +1020,7 @@ pub const COMMAND_NAMES: &[&str] = &[
     "dev_tree",
     "dev_list",
     "dev_owner",
+    "dev_referenced_by",
     "dev_compare",
     "dev_search",
     "dev_record",

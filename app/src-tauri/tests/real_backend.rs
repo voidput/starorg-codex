@@ -64,7 +64,7 @@ fn test_keyrefs() -> starorg_core::groups::KeyRefs {
 
 /// Stock text from memory and one blueprint whose product is named by `item_NameRifle`.
 /// `.0`: milliseconds each load takes (a slow first read of Data.p4k); `.1` counts loads.
-/// `.2`: a second blueprint of the rifle's name ([`TWIN`]).
+/// `.2`: a second blueprint of the rifle's name ([`TWIN`]) and the rifle's item record.
 struct TestSource(u64, Arc<std::sync::atomic::AtomicUsize>, bool);
 
 /// Record id of the second rifle, a GUID like the game's; its record is `bp_fake_rifle_b`.
@@ -90,6 +90,16 @@ impl GameSource for TestSource {
                     ..Blueprint::default()
                 })
                 .collect(),
+                item_names: self
+                    .2
+                    .then(|| starorg_core::model::ItemName {
+                        class: "syn_rifle_01".into(),
+                        name: "@item_NameRifle".into(),
+                        desc: None,
+                        kind: "WeaponPersonal".into(),
+                    })
+                    .into_iter()
+                    .collect(),
                 ships: ["SYN_Alpha", "SYN_Alpha_PU_AI", "SYN_Bravo"]
                     .iter()
                     .map(|r| Ship {
@@ -5005,4 +5015,76 @@ fn an_assistants_design_drafts_are_a_saved_switch() {
         .set_mcp_design_drafts(McpToggle { enabled: false })
         .unwrap();
     assert!(!off.design_drafts && !starorg_mcp::designs::allowed(&dirs));
+}
+
+/// Ctrl+K: typing never loads the game data, however often it asks; once it is read the build's
+/// names are found, and game records only while the Developer tools are on.
+#[test]
+fn palette_search_reads_nothing_and_hides_records_without_developer_tools() {
+    let sources = TestSources(0, Default::default(), None, true);
+    let loads = sources.1.clone();
+    let f = Fake::with("http://127.0.0.1:9", sources);
+    let n = || loads.load(std::sync::atomic::Ordering::SeqCst);
+    let ask = |channel: &str, query: &str| {
+        f.backend
+            .palette_search(PaletteSearchRequest {
+                target: Some(ChannelRef {
+                    channel: channel.into(),
+                    ..f.live()
+                }),
+                query: query.into(),
+                limit: 5,
+            })
+            .unwrap()
+    };
+    let kinds = |s: &PaletteSearch| s.groups.iter().map(|g| g.kind).collect::<Vec<_>>();
+    assert_eq!(ask("LIVE", "kestrel").game_data, PaletteDataState::NotSetUp);
+    f.setup_live();
+    let before = n();
+    for q in ["k", "ke", "kes", "kestrel"] {
+        let r = ask("LIVE", q);
+        assert_eq!(r.game_data, PaletteDataState::Missing, "{q}");
+        assert!(r.groups.is_empty());
+    }
+    let item = || {
+        f.backend
+            .lab_item(LabItemRequest {
+                target: f.live(),
+                record: "syn_rifle_01".into(),
+            })
+            .unwrap()
+    };
+    assert_eq!(item(), None);
+    assert_eq!(n(), before, "typing read the game data");
+
+    f.backend
+        .read_game_data(ReadGameDataRequest { target: f.live() })
+        .unwrap();
+    let read = n();
+    let off = ask("LIVE", "kestrel");
+    assert_eq!(off.game_data, PaletteDataState::Ready);
+    assert_eq!(kinds(&off), [HitKind::Blueprint]);
+    assert_eq!(kinds(&ask("LIVE", "synthetic alpha")), [HitKind::Ship]);
+    // Another channel answers for itself, never with this one's names.
+    let ptu = ask("PTU", "kestrel");
+    assert_ne!(ptu.game_data, PaletteDataState::Ready);
+    assert!(ptu.groups.is_empty());
+
+    let developer = |on: bool| {
+        let mut s = f.backend.get_settings().unwrap();
+        s.advanced.developer_mode = on;
+        f.backend.save_settings(s).unwrap();
+    };
+    developer(true);
+    let on = ask("LIVE", "kestrel");
+    assert_eq!(kinds(&on), [HitKind::Blueprint, HitKind::Record]);
+    assert_eq!(
+        on.groups[1].hits[0].target,
+        HitTarget::Record {
+            name: "EntityClassDefinition.syn_rifle_01".into()
+        }
+    );
+    developer(false);
+    assert_eq!(kinds(&ask("LIVE", "kestrel")), [HitKind::Blueprint]);
+    assert_eq!(n(), read);
 }

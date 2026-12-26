@@ -255,6 +255,54 @@ fn protocol_answers_each_line_and_exits_on_eof() {
 }
 
 #[test]
+fn referenced_by_pages_the_records_that_name_a_maker() {
+    let bytes = synthetic::build(3, 10, 4);
+    let db = DevDatabase::parse(&bytes).unwrap();
+    // Item n names maker n % 3: maker 0 has items 0, 3, 6 and 9.
+    let maker = synthetic::guid_text(0, 0);
+    let lines = vec![
+        format!(r#"{{"id":1,"op":"referenced-by","what":"{maker}","limit":3}}"#),
+        format!(r#"{{"id":2,"op":"referenced-by","what":"{maker}","offset":3,"limit":3}}"#),
+        r#"{"id":3,"op":"referenced-by","what":"SYN_Item_001","limit":3}"#.to_string(),
+        r#"{"id":4,"op":"referenced-by","what":"nothing","limit":3}"#.to_string(),
+    ];
+    let r = run_lines(&db, &lines, Hooks::default());
+    let names = |v: &Value| -> Vec<String> {
+        v["result"]["items"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|i| i["name"].as_str().unwrap().to_string())
+            .collect()
+    };
+    assert_eq!(r[0]["result"]["total"], 4, "{r:?}");
+    assert_eq!(
+        names(&r[0]),
+        ["SYN_Item_000", "SYN_Item_003", "SYN_Item_006"]
+    );
+    assert_eq!(names(&r[1]), ["SYN_Item_009"]);
+    assert_eq!(r[0]["result"]["partial"], false);
+    let first = &r[0]["result"]["items"][0];
+    assert_eq!(first["places"], 1);
+    let at = first["pointer"].as_str().unwrap();
+    assert!(at.ends_with("/Maker"), "{at}");
+    assert_eq!(r[2]["result"]["total"], 0);
+    assert_eq!(r[3]["error"]["code"], "not-found");
+}
+
+#[test]
+fn the_link_scan_stops_at_its_limit_and_says_so() {
+    let bytes = synthetic::build(1, 200, 1);
+    let db = DevDatabase::parse(&bytes).unwrap();
+    let all = db.backlinks(usize::MAX);
+    assert_eq!(all.len(), 200);
+    assert!(!all.partial);
+    let some = db.backlinks(10);
+    assert!(some.partial);
+    assert!(some.len() < 200, "{}", some.len());
+}
+
+#[test]
 fn a_panic_becomes_an_error_reply_and_the_worker_keeps_serving() {
     let bytes = synthetic::build(1, 2, 1);
     let db = DevDatabase::parse(&bytes).unwrap();

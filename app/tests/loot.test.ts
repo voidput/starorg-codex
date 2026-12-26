@@ -4,7 +4,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { LOOT_SOURCES, dropSource, loadSources, parseSources, rowHasSource, saveSources, sourcesParam, toggledSource } from '../src/lib/loot.ts';
+import { LOOT_SOURCES, dropSource, loadSources, parseSources, rowHasSource, saveSources, sourcesFor, sourcesParam, toggledSource } from '../src/lib/loot.ts';
 import { visibleTree } from '../src/lib/loottree.ts';
 import { GEAR_KIND, GEAR_NOTE, NPC_KIND, NPC_NOTE, branchPer, conditionText, dropWhere, filterSummaries, groupPer, groupsOf, isGear, isNpc, listed, oddsText, perWhat, placesText, queryWords, rowPer, slotRank } from '../src/lib/loot.ts';
 import { branchId } from '../src/lib/loottree.ts';
@@ -279,6 +279,9 @@ test('source switches: remembered, all-on means no filter, and they cut rows and
   assert.ok(rowHasSource(onlyNpcs, ['npcs']) && !rowHasSource(onlyNpcs, ['containers', 'loose']));
   const both = { id: 'tok', count: 3, npcs: 0, worn: 2, loose: 1 };
   assert.ok(rowHasSource(both, ['loose']) && rowHasSource(both, ['npcs']) && !rowHasSource(both, ['containers']));
+  // A jump to a row the switches hide turns them all on; else they stay.
+  assert.deepEqual(sourcesFor(onlyNpcs, ['containers']), LOOT_SOURCES.map((s) => s.id));
+  assert.deepEqual(sourcesFor(both, ['loose']), ['loose']);
   // Drops: by the NPC row on either side.
   assert.equal(dropSource('items', 'tok', { id: 'gear:Foe', kind: 'worn' }), 'npcs');
   assert.equal(dropSource('areas', 'npc:T', { id: 'tok', kind: 'loot' }), 'npcs');

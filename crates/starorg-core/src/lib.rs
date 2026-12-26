@@ -29,6 +29,7 @@ pub mod lock;
 pub mod memlimit;
 pub mod merge;
 pub mod model;
+pub mod palette;
 pub mod patch;
 pub mod paths;
 pub mod running;
