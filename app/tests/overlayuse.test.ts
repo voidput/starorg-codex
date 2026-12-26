@@ -5,9 +5,9 @@ import assert from 'node:assert/strict';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { BUILTIN_OVERLAYS } from '../src/lib/designer/builtins/overlays.ts';
 import { BUILTIN_PANELS } from '../src/lib/designer/builtins/index.ts';
-import { emptyLayouts } from '../src/lib/designer/layouts.ts';
+import { emptyLayouts, putOverlayDesign, restoreOverlayDesign } from '../src/lib/designer/layouts.ts';
 import { BUILTIN_LOOKS } from '../src/lib/designer/look.ts';
-import { blankOverlay, type OverlayDesign } from '../src/lib/designer/overlayDesigns.ts';
+import { OVERLAY_SLOTS, blankOverlay, type OverlayDesign } from '../src/lib/designer/overlayDesigns.ts';
 import { otherSounds, overlaysUsing, pageNow, withOwnItems } from '../src/lib/designer/overlayUse.ts';
 import { packGroups, readPackDocs, shareOverlay, type PackItem } from '../src/lib/designer/packItems.ts';
 import type { Panel } from '../src/lib/designer/panel.ts';
@@ -122,4 +122,21 @@ test('the editor saves through the store’s conflict check and keeps the pictur
   assert.match(s, /readAsDataURL/);
   assert.doesNotMatch(s, /localStorage|sessionStorage|fetch\(/);
   assert.ok(BUILTIN_OVERLAYS.every((b) => b.design.pages.every((p) => p.parts.every((x) => x.alerts || BUILTIN_PANELS[x.panel!]))));
+});
+
+test('undo of a delete never writes over an overlay that took the place since', () => {
+  const back = blankOverlay('overlay-1', 'Old');
+  const free = restoreOverlayDesign(emptyLayouts(), 'overlay-1', back);
+  assert.equal(free.slot, 'overlay-1');
+  const taken = restoreOverlayDesign(putOverlayDesign(emptyLayouts(), 'overlay-1', blankOverlay('overlay-1', 'New')), 'overlay-1', back);
+  assert.equal(taken.slot, 'overlay-2');
+  assert.equal(taken.parts.overlayDesigns!['overlay-1']!.name, 'New');
+  assert.deepEqual([taken.parts.overlayDesigns!['overlay-2']!.name, taken.parts.overlayDesigns!['overlay-2']!.id], ['Old', 'overlay-2']);
+  // Something this build cannot read counts as taken too.
+  const l = emptyLayouts();
+  l.unread.overlayDesigns['overlay-1'] = { version: 9 };
+  assert.equal(restoreOverlayDesign(l, 'overlay-1', back).slot, 'overlay-2');
+  let full = putOverlayDesign(emptyLayouts(), 'overlay-1', back);
+  for (const s of OVERLAY_SLOTS) full = putOverlayDesign(full, s, blankOverlay(s, s));
+  assert.throws(() => restoreOverlayDesign(full, 'overlay-1', back), /taken/);
 });

@@ -9,7 +9,7 @@ import type { CockpitDoc, CockpitFileState, CockpitLayoutsView, CockpitObject } 
 import { parseLook, type Look } from './look.ts';
 import { parsePanel, toStored, type NewerItem, type Panel, type PanelIssue } from './panel.ts';
 import { layoutsFor, parseDesigns, type Design } from './designs.ts';
-import { parseOverlays, type OverlayDesign, type OverlaySlot } from './overlayDesigns.ts';
+import { freeOverlaySlot, parseOverlays, type OverlayDesign, type OverlaySlot } from './overlayDesigns.ts';
 import { parseOverlaySources, type OverlaySource, type PanelSlot } from './overlaySources.ts';
 
 export interface StoredPanel {
@@ -184,6 +184,15 @@ export function dropOverlay(l: LayoutsParts, slot: PanelSlot): LayoutsParts {
 /** The document with an overlay design put in its slot (its id says which). */
 export function putOverlayDesign(l: LayoutsParts, slot: OverlaySlot, d: OverlayDesign): LayoutsParts {
   return { ...partsOf(l), overlayDesigns: { ...(l.overlayDesigns ?? {}), [slot]: { ...d, id: slot } } };
+}
+
+/** Undo of a delete: back in its own slot, or in the first free one when something took it since. */
+export function restoreOverlayDesign(l: LayoutsParts, slot: OverlaySlot, d: OverlayDesign): { parts: LayoutsParts; slot: OverlaySlot } {
+  const designs = l.overlayDesigns ?? {};
+  const taken = !!designs[slot] || Object.hasOwn(l.unread?.overlayDesigns ?? {}, slot);
+  const to = taken ? freeOverlaySlot(designs, l.unread?.overlayDesigns) : slot;
+  if (!to) throw new Error('Every overlay place is taken: delete one to bring this one back.');
+  return { parts: putOverlayDesign(l, to, d), slot: to };
 }
 
 export function dropOverlayDesign(l: LayoutsParts, slot: OverlaySlot): LayoutsParts {

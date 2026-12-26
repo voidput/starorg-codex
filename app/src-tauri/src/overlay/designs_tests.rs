@@ -9,6 +9,7 @@ use crate::lan::assets::MemoryAssets;
 use crate::telemetry_hub::BridgeHub;
 use serde_json::{Value as Json, json};
 use starorg_signals::{Batch, SignalId, Source, Value};
+use starorg_telemetry::alerts::{Alert, Notifications, Severity};
 use std::collections::VecDeque;
 use std::io::{Read, Write};
 use std::net::TcpStream;
@@ -18,6 +19,7 @@ use std::time::{Duration, Instant};
 struct Rig {
     b: Arc<MockBackend>,
     h: OverlayHost,
+    hub: BridgeHub,
     port: u16,
     rev: u64,
 }
@@ -69,12 +71,18 @@ fn rig(more: &Json) -> Rig {
     let hub = BridgeHub::default();
     hub.begin("grpc 127.0.0.1:1", crate::telemetry_hub::status::STARTING);
     hub.push_frame(&json!({}));
-    let h = OverlayHost::with_availability(hub, true);
+    let h = OverlayHost::with_availability(hub.clone(), true);
     h.set_assets(assets());
     h.attach_backend(Arc::downgrade(&b) as BackendRef);
     h.sync(Some(0));
     let port = h.port().unwrap();
-    let mut r = Rig { b, h, port, rev: 0 };
+    let mut r = Rig {
+        b,
+        h,
+        hub,
+        port,
+        rev: 0,
+    };
     r.save(Some(design(more)));
     r
 }
@@ -326,6 +334,56 @@ fn alert_cards_come_with_a_sound_only_where_it_is_on_and_only_while_the_part_sho
     r.h.test_alert(None, None);
     let got = p.during(Duration::from_millis(900));
     assert!(!got.iter().any(|(n, _)| n == "alert"), "{got:?}");
+    r.h.shutdown();
+}
+
+/// Real alerts (not test ones, which skip these checks): only while Notifications is on, only
+/// those raised after the page opened, none while Sample data is on and none of them later.
+#[test]
+fn a_real_alert_reaches_a_page_once_and_only_while_it_may() {
+    let r = rig(&json!({}));
+    let raise = |rule: &str| {
+        r.hub.push_alerts(&[Alert {
+            rule: rule.into(),
+            severity: Severity::Critical,
+            text: "x".into(),
+            speech: None,
+            sound: None,
+            value: Some(0.2),
+            at_ms: 1,
+            test: false,
+            plan: None,
+            pc_sound: false,
+            stream_plan: None,
+            sound_only: false,
+        }]);
+    };
+    let cards = |got: Vec<(String, Json)>| -> Vec<String> {
+        got.into_iter()
+            .filter(|(n, _)| n == "alert")
+            .map(|(_, v)| v["rule"].as_str().unwrap().to_owned())
+            .collect()
+    };
+    let round = Duration::from_millis(900);
+    r.b.tele().alerts.notifications = Notifications::InApp;
+    r.set(50.0, false);
+    raise("quantum_low");
+    let mut p = r.open();
+    p.wait("view", "first", |v| v["page"] == "fly");
+    assert!(cards(p.during(round)).is_empty(), "raised before the page");
+    raise("hull_critical");
+    assert_eq!(cards(p.during(round)), ["hull_critical"]);
+    r.b.tele().alerts.notifications = Notifications::Off;
+    raise("shields_low");
+    assert!(cards(p.during(round)).is_empty(), "notifications off");
+    r.b.tele().alerts.notifications = Notifications::InApp;
+    r.h.set_sample(true);
+    p.wait("view", "sample", |v| v["link"] == "sample");
+    raise("hydrogen_low");
+    assert!(cards(p.during(round)).is_empty(), "sample data");
+    r.h.set_sample(false);
+    p.wait("view", "real again", |v| v["link"] != "sample");
+    assert!(cards(p.during(round)).is_empty(), "no late burst");
     r.h.shutdown();
 }
 

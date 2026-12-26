@@ -22,7 +22,7 @@
   import { MAX_OVERLAYS, blankOverlay, freeOverlaySlot, fromSource, isOverlaySlot, overlayDesignUrl, type OverlayDesign, type OverlaySlot } from '@/lib/designer/overlayDesigns';
   import { addImport } from '@/lib/designer/addImport';
   import { copyName } from '@/lib/designer/editor';
-  import { dropOverlayDesign, putOverlayDesign } from '@/lib/designer/layouts';
+  import { dropOverlayDesign, restoreOverlayDesign } from '@/lib/designer/layouts';
   import { packGroups, shareOverlay, type DesignShare, type PackItem } from '@/lib/designer/packItems';
   import { THEME_MAKER } from '@/lib/designer/viewer';
   import { designer } from '@/lib/designer/store.svelte';
@@ -86,10 +86,23 @@
       await designer.change((l) => dropOverlayDesign(l, slot));
       toast('info', `Deleted ${d.name}`, 'OBS shows nothing at its address now. Undo puts it back.', {
         label: 'Undo',
-        run: () => void designer.change((l) => putOverlayDesign(l, slot, d)).then(() => toast('success', `${d.name} is back`)).catch((e) => toast('error', 'Not restored', toContractError(e).message)),
+        run: () => void restore(d, slot),
       });
     } catch (e) {
       toast('error', 'Not deleted', toContractError(e).message);
+    }
+  }
+  async function restore(d: OverlayDesign, slot: OverlaySlot) {
+    let to = slot;
+    try {
+      await designer.change((l) => {
+        const r = restoreOverlayDesign(l, slot, d);
+        to = r.slot;
+        return r.parts;
+      });
+      toast('success', `${d.name} is back`, to === slot ? undefined : 'Another overlay took its place, so it has a new address: add it to OBS again.');
+    } catch (e) {
+      toast('error', 'Not restored', e instanceof Error && !('code' in e) ? e.message : toContractError(e).message);
     }
   }
   async function fromPack(it: PackItem) {

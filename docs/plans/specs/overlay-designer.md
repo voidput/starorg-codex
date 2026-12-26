@@ -62,7 +62,8 @@ Designer > **Overlays**: a canvas the size of the stream (1920 x 1080 to start w
 | Panels, instruments, looks, themes, maker colours | The same |
 | Page logic ("When ... show ...") | The same, up to 8 pages; no page keys |
 | Show and hide by rule | The same, with none, fade or slide (0.2 s; off for reduced motion) |
-| Alert in words, Game.log events | As a part to place |
+| Alert in words | As a part to place |
+| Game.log events | No part of their own: a panel with a readout of the last event |
 | Ready-made designs | Yes, see below |
 | Share file, code, packs | Yes, a new kind; import rules as today |
 | Drafts over MCP | Yes, the same tools with kind `overlay` |
