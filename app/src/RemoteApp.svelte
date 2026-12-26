@@ -66,7 +66,7 @@
   import { lanNoteOf, remoteHero, takeBanners, type AlertBanner } from '@/lib/remote/view';
   import LinkDiagram from '@/components/telemetry/LinkDiagram.svelte';
   import { LINK_DIAGRAM } from '@/lib/linkDiagram';
-  import { AlertGate, forgetSound, loadSound, saveSound, SOUND_OFF, type SoundPrefs } from '@/lib/remote/sound';
+  import { AlertGate, forgetSound, loadSound, saveSound, SOUND_KEY, SOUND_OFF, type SoundPrefs } from '@/lib/remote/sound';
   import RemoteSound from '@/components/remote/RemoteSound.svelte';
   import { planOfAlert, playbackSteps } from '@/lib/soundPlan';
   import { canPlay, ensureRunning, keepAudioAlive, onAudioState, playSteps, setFileLoader, stopAll, unlock, warmVoices } from '@/lib/alertSound';
@@ -150,25 +150,31 @@
     const top = topFired(fired);
     if (top) frameFire = { ...top, seq: (frameFire?.seq ?? 0) + 1, at: Date.now() };
     // Only a page that can play claims an alert: another tab of this browser may be the one.
-    if (sound.on) void ensureRunning().then((ok) => ok && sound.on && player.submit(gate.claim(fired, sent)));
+    if (sound.on) void ensureRunning().then((ok) => ok && sound.on && player.submit(gate.claim(fired, sent, (a) => stepsOf(a).length > 0)));
   };
   // One alert at a time, as in the app's windows: critical alerts and higher missile stages cut in.
+  const stepsOf = (a: TelemetryAlert) => playbackSteps(planOfAlert(a), a.severity, sound).steps;
   const player = new AlertPlayer({
-    steps(a) {
-      return playbackSteps(planOfAlert(a), a.severity, sound).steps;
-    },
+    steps: stepsOf,
     play: (steps, severity) => playSteps(steps, severity),
     stopAll,
   });
   // The user's own files, from the PC by id; what it does not send plays its tone.
   setFileLoader((id) => (remote && !removed ? remote.sound(id) : Promise.reject(new Error('no PC'))));
-  function setSound(p: SoundPrefs) {
-    if (p.on) unlock();
+  function takeSound(p: SoundPrefs) {
     // Off or muted: what sounds stops now; critical only holds for the next alert.
     if (!p.on || p.muted) player.stop();
     sound = p;
+  }
+  function setSound(p: SoundPrefs) {
+    if (p.on) unlock();
+    takeSound(p);
     if (!mock) saveSound(storage, p);
   }
+  /** Another tab of this browser changed them (or forgot the device): one set of choices per device. */
+  const onSoundStored = (e: StorageEvent) => {
+    if (!mock && !removed && (e.key === SOUND_KEY || e.key === null)) takeSound(loadSound(storage));
+  };
   function testSound() {
     unlock();
     const plan = { tone: 'critical', speech: null, file: null, fallback_tone: 'critical', voice: null };
@@ -438,12 +444,16 @@
     // This device's speech voices load late in Chromium: ask now, before the first alert.
     warmVoices();
     window.addEventListener('hashchange', onHash);
+    window.addEventListener('storage', onSoundStored);
     if (paired) void connect(paired);
     document.addEventListener('contextmenu', noMenu);
   });
   onDestroy(() => {
     if (typeof document !== 'undefined') document.removeEventListener('contextmenu', noMenu);
-    if (typeof window !== 'undefined') window.removeEventListener('hashchange', onHash);
+    if (typeof window !== 'undefined') {
+      window.removeEventListener('hashchange', onHash);
+      window.removeEventListener('storage', onSoundStored);
+    }
   });
 </script>
 

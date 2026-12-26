@@ -4,7 +4,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { ALERT_OLD_MS, AlertGate, MISSILE_OLD_MS, PLAYED_KEY, SEEN_MAX, SOUND_KEY, SOUND_OFF, clockAhead, forgetSound, isSoundId, loadSound, parseSound, saveSound } from '../src/lib/remote/sound.ts';
+import { ALERT_OLD_MS, AlertGate, MISSILE_OLD_MS, PLAYED_KEY, SEEN_MAX, SOUND_FETCH_MS, SOUND_KEY, SOUND_OFF, clockAhead, forgetSound, isSoundId, loadSound, parseSound, saveSound } from '../src/lib/remote/sound.ts';
 import { createRemoteTransport } from '../src/lib/remote/transport.ts';
 import { playbackSteps } from '../src/lib/soundPlan.ts';
 import { shape } from '../src/lib/contract/mock-telemetry.ts';
@@ -88,6 +88,19 @@ test('the same alert is taken once, and played once over two tabs and a reload',
   assert.equal(a.claim(list, 5000).length, 2);
 });
 
+test('a muted tab leaves the alert to the tab that is not', () => {
+  const s = store();
+  const [muted, loud] = [new AlertGate(s), new AlertGate(s)];
+  const list = [alert('fuel'), alert('missile_locked', 'critical')];
+  assert.deepEqual(muted.claim(list, 7000, () => false), []);
+  // Critical only takes the critical one, and leaves the other.
+  assert.deepEqual(muted.claim(list, 7000, (a) => a.severity === 'critical').map((a) => a.rule), ['missile_locked']);
+  assert.deepEqual(loud.claim(list, 7000).map((a) => a.rule), ['fuel']);
+  // And the choices are one set per device: the page follows another tab's change.
+  const app = readFileSync(new URL('../src/RemoteApp.svelte', import.meta.url), 'utf8');
+  assert.match(app, /addEventListener\('storage', onSoundStored\)/);
+});
+
 /** A PC that opens a session and answers the sound route with `answer`. */
 function soundPc(answer: (init: RequestInit) => Response | Promise<Response>) {
   const asked: { path: string; body: string }[] = [];
@@ -121,6 +134,22 @@ test('a sound the PC refuses rejects, so the alert plays its tone', async () => 
     const p = soundPc(() => new Response('{}', { status }));
     await assert.rejects(p.t.sound('0123456789abcdef'), (e: { code: string }) => e.code === code);
   }
+});
+
+test('a sound that does not come in time rejects, also behind a request that hangs', async (c) => {
+  c.mock.timers.enable({ apis: ['setTimeout'] });
+  const p = soundPc(() => new Promise<Response>(() => {}));
+  // An earlier request the PC never answers: the sound waits its turn behind it.
+  void p.t.call('telemetry_status', {} as never).catch(() => {});
+  let code = '';
+  const got = p.t.sound('0123456789abcdef').catch((e: { code: string }) => void (code = e.code));
+  for (let i = 0; i < 20; i++) await Promise.resolve();
+  c.mock.timers.tick(SOUND_FETCH_MS - 1);
+  for (let i = 0; i < 20; i++) await Promise.resolve();
+  assert.equal(code, '');
+  c.mock.timers.tick(1);
+  await got;
+  assert.equal(code, 'network-off');
 });
 
 test('`me` carries how far the PC clock is ahead', async () => {
