@@ -489,6 +489,16 @@ impl SoundSettings {
             .filter_map(SoundChoice::file)
     }
 
+    /// Whether one of this PC's alert or event choices plays library file `id` now (not the
+    /// stream's): what a paired device may ask for.
+    pub fn plays_file(&self, id: &str) -> bool {
+        [&self.info, &self.warn, &self.critical]
+            .into_iter()
+            .chain(self.rules.values())
+            .chain(self.events.values())
+            .any(|c| c.file() == Some(id))
+    }
+
     /// Every choice naming `file` becomes its fallback: a severity default its tone, a rule's
     /// or an event's own choice goes (back to the default). Returns whether anything changed.
     pub fn forget_file(&mut self, file: &str) -> bool {

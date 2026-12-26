@@ -13,7 +13,7 @@ const samples = JSON.parse(readFileSync(new URL('../src/lib/contract/samples.gen
 const view = samples.telemetry_alerts as TelemetryAlerts;
 const rule = (id: string) => view.rules.find((r) => r.id === id)!;
 
-const alert = (rule: string, severity: TelemetryAlert['severity'], sound: string | null = severity): TelemetryAlert => ({ rule, severity, text: rule, speech: null, sound, value: null, at_ms: 0, test: false, plan: null, sound_only: false });
+const alert = (rule: string, severity: TelemetryAlert['severity'], sound: string | null = severity): TelemetryAlert => ({ rule, severity, text: rule, speech: null, sound, value: null, at_ms: 0, test: false, plan: null, pc_sound: true, sound_only: false });
 
 test('the Rust samples: off by default, every rule but corpse and heart rate on, alerts on the frame event', () => {
   assert.equal(view.settings.notifications, 'off');

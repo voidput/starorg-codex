@@ -1872,7 +1872,14 @@
           "value": 0.207,
           "at_ms": 1767225622607,
           "test": false,
-          "plan": null,
+          "plan": {
+            "tone": "warn",
+            "speech": null,
+            "file": null,
+            "fallback_tone": "warn",
+            "voice": null
+          },
+          "pc_sound": false,
           "sound_only": false
         }
       ],
