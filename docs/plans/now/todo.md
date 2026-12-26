@@ -85,10 +85,10 @@ Interactive cockpit, stage 1: stateful buttons and the quick bar — [[specs/tel
 
 - [ ] Owner: press a few quick-bar buttons in game from the main window, the display and a phone (state, SENT, a rollback "No change"), edit a bar, and check a dangerous action still asks on the PC and stays inert on the phone; left from stage 1's spec for later: the bar's "More" button, Mute at the bar's end, drag reordering, the `Cockpit.svelte` split over `lib/cockpit/model.ts` (spec sections 9 and 10); stages 2–6 shipped in part with 2.0 (panels, layouts, sharing, several displays), pop-outs and keep-on-top did not (panels, layouts, windows, sharing) not started
 
-Alert sounds (app side; the paired LAN device is a later stage) — [[specs/alert-sounds]] ([plain](../specs/alert-sounds.md))
+Alert sounds (the app and a paired LAN device) — [[specs/alert-sounds]] ([plain](../specs/alert-sounds.md))
 
 - [ ] Per-alert sounds, volumes and Mute, own sound files, Game.log event sounds, display window sounds ([#114](https://github.com/voidput/starorg-codex/issues/114)); owner: listen on Windows (WebView2) and Linux (WebKitGTK), incl. an own Ogg and MP3
-- [ ] Paired device: tones, voice lines and tap to enable work; missing: your own sound files (an authenticated file route by id), choices saved per device (volume, Mute, Critical only), and sounds on the device without the PC playing them too ([#114](https://github.com/voidput/starorg-codex/issues/114))
+- [ ] Paired device: built (own sound files, its own volume, Mute and Critical only, sound without the PC playing too, no old or repeated alerts); owner: listen on a real phone and tablet, incl. an own Ogg on iOS ([#114](https://github.com/voidput/starorg-codex/issues/114))
 
 Mission reputation of every faction — [[specs/mission-rep-all-factions]] ([plain](../specs/mission-rep-all-factions.md))
 

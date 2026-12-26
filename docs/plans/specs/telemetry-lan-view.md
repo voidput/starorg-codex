@@ -33,7 +33,8 @@ app crate's dev-dependency turns on.
   device. See "Game actions" below.
 - The remote page is the display window's pages (`DisplayShell.svelte`) with a pairing screen in
   front; it has no window controls, no Start and no settings. Alerts show there as banners,
-  silent unless the device's user taps "Sound on this device".
+  silent unless the device's user turns on "Sound on this device" (its own volumes, Mute and
+  Critical only: [alert-sounds.md](alert-sounds.md#paired-devices-built)).
 
 ## When it listens
 
@@ -104,7 +105,8 @@ request included, answers `404`.
 | `POST /api/c/<name>` | signed | the read-only views in `REMOTE_SERVED` |
 | `POST /api/c/cockpit_screens` | signed, screens on | `{}`: the user's own designs (`id, name, shape, made_for, shapes, pages`); `{"id"}`: `{design, panels, looks}` of that one; `403 screens_off`, `404 no_screen`, `400 bad_body`, `429 rate_limited` over 2 a second |
 | `POST /api/c/cockpit_signals` | signed, screens on | `{"ids": [...]}` (320 at most): `{version, at_ms, values}` of those a device may see, plus `game.link`; `403 screens_off`, `400 bad_body`, `429 rate_limited` over 10 a second |
-| `POST /api/me` | signed | `{name, actions}`, and `screens: true` only while they are on, then with `screen: {id, rev}` when the PC set one: the device's name on the PC and `ready` / `device_off` / `game_actions_off` / `not_running` |
+| `POST /api/c/alert_sound` | signed | `{"id"}`: the bytes of one of the user's own alert sounds, only one a sound choice names now; `404 no_sound`, `400 bad_body`, `429 rate_limited` over 4 a second |
+| `POST /api/me` | signed | `{name, actions, now_ms}` (the PC's clock), and `screens: true` only while they are on, then with `screen: {id, rev}` when the PC set one: the device's name on the PC and `ready` / `device_off` / `game_actions_off` / `not_running` |
 | `POST /api/c/telemetry_actions` | signed, actions ready | `{actions: [{action_name, category}], pc_only}` (the dangerous ones are not in `actions`, only named in `pc_only`; kept 30 s, an empty one 5 s, dropped when actions stop being ready); `503 list_failed` when the game's list could not be read; else `403 {"error":"actions_off","reason"}` |
 | `POST /api/c/telemetry_trigger` | signed, actions ready | one press, `{"action"}` only (`400` for anything else, a confirmation included); `429 rate_limited` / `in_flight`; `403 actions_off` with the reason; `403 pc_only` for a dangerous action; `200` with the game's answer, the gate's refusal or a fixed failure text |
 
@@ -285,8 +287,8 @@ lib/actionsPad.ts), `LanDeviceList.svelte`.
   this device", "Forget this device", which deletes the key in that browser after a
   confirmation), and alert banners for the alerts that came with the stream (the PC's toast
   times; a tap closes one; sound only after "Sound on this device", which is under "This
-  device" at any time and with the banners; an own sound file plays its severity's tone
-  instead).
+  device" at any time and with the banners; an own sound file comes by
+  `/api/c/alert_sound`).
 - **Layout by room, not device.** Container queries, never a user-agent guess (`RemoteBar`
   `@container/rbar`, the cockpit's `@container/tele`, the Actions page's `@container/pad`): one
   slim bar row from 40rem (phone lying down, tablets), on a narrower bar the tabs take a row of

@@ -1432,7 +1432,9 @@ a phone you allowed to show them, still light up while a warning holds. A rule y
 reads *Alert switched off* there, and a warning line then says *Some alerts are off* in place of
 *All clear* when it was one of the most serious.
 
-**Sounds** (with In app + sound; [spec](plans/specs/alert-sounds.md)):
+**Sounds** (with In app + sound; [spec](plans/specs/alert-sounds.md)). To hear them on a paired
+phone or tablet only, choose them here, then set Notifications to **In app** and turn on
+**Sound on this device** there:
 
 - **What plays.** Each severity (Info, Warning, Critical) has a sound: *Silent*, one of ten
   tones the app makes itself, *Spoken callout*, a tone then the callout, or one of **your
@@ -1833,7 +1835,12 @@ mentions what is off ([Plugins](#plugins)).
   **Sound on this device** and **Forget this device** (deletes the key that browser keeps;
   remove it on the PC too). The alerts the PC's rules fire show as banners there, silent
   until you turn on **Sound on this device** (under **This device** at any time, or next to
-  the banners), and the page's edge blinks in the alert's colour for a few seconds (see
+  the banners). It then plays what you chose for each alert on the PC, your own sound files
+  too, also when the PC itself is silent (Notifications on **In app**); with Notifications
+  **Off** there are no alerts anywhere. **Mute**, **Critical only**, the volumes and **Test
+  sound** are the device's own and are kept there; after the page loads again, tap it once to
+  start the sound (browsers ask for that). An alert that reaches the device late, such as after
+  it slept, is dropped. When an alert fires, the page's edge blinks in the alert's colour for a few seconds (see
   **Alert edge**, under the cockpit display). Where the browser allows it, the bar has
   **Full screen** (and **Exit full screen**) beside **This device**; iPhone Safari has no full
   screen for pages, so the button is not there. While the page waits (connecting to the PC,
