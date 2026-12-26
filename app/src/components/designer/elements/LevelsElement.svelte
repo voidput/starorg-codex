@@ -67,9 +67,9 @@
     </span>
   {/if}
   {#if lay.mode === 'legend' || lay.mode === 'list'}
-    <span class="cp-level-list" data-bars={(lay.mode === 'list' && h / items.length >= 28) || undefined} aria-hidden="true" style:font-size="{lay.px}px">
+    <span class="cp-level-list" data-bars={(lay.mode === 'list' && lay.bars) || undefined} aria-hidden="true" style:font-size="{lay.px}px">
       {#each items as x (x.i)}
-        <span class="cp-level-row" data-tone={x.tone ?? undefined}>{#if lay.mode === 'legend'}<span class="cp-swatch" data-tone={x.tone ?? undefined} data-depth={x.i}></span>{/if}<span class="cp-label">{x.label}</span><b class="cp-value"><ToneMark tone={x.tone} />{x.text}</b>{#if lay.mode === 'list' && h / items.length >= 28}<span class="cp-row-track"><span style:width="{((x.level ?? 0) * 100).toFixed(1)}%"></span></span>{/if}</span>
+        <span class="cp-level-row" data-tone={x.tone ?? undefined}>{#if lay.mode === 'legend'}<span class="cp-swatch" data-tone={x.tone ?? undefined} data-depth={x.i}></span>{/if}<span class="cp-label">{x.label}</span><b class="cp-value"><ToneMark tone={x.tone} />{x.text}</b>{#if lay.mode === 'list' && lay.bars}<span class="cp-row-track"><span style:width="{((x.level ?? 0) * 100).toFixed(1)}%"></span></span>{/if}</span>
       {/each}
     </span>
   {:else if lay.mode === 'row'}

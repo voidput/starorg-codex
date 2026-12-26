@@ -160,7 +160,7 @@ fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
     m.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
-fn now_ms() -> i64 {
+pub(crate) fn now_ms() -> i64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map_or(0, |d| d.as_millis() as i64)
@@ -335,7 +335,7 @@ fn config_json(v: &View) -> Value {
 }
 
 /// The link state a page draws by: `idle` draws nothing.
-fn link_of(hub: &BridgeHub, sample: bool) -> &'static str {
+pub(crate) fn link_of(hub: &BridgeHub, sample: bool) -> &'static str {
     if sample {
         return "sample";
     }
@@ -1025,22 +1025,7 @@ impl OverlayHost {
         let rule = rule.unwrap_or(TEST_RULE);
         let (severity, plan) = test_plan(self.core.backend().as_deref(), rule);
         let n = self.core.test_seq.fetch_add(1, Ordering::SeqCst) + 1;
-        let a = HubAlert {
-            // Above any real id this process can reach in practice, so a page never collapses
-            // a test card into a real one; below 2^53, so JavaScript reads every one exactly.
-            id: TEST_ALERT_BASE + n,
-            rule: rule.into(),
-            severity,
-            text: String::new(),
-            speech: None,
-            sound: None,
-            t: now_ms() as f64 / 1000.0,
-            value: (rule == TEST_RULE).then_some(0.23),
-            test: true,
-            boot: String::new(),
-            supersedes: Vec::new(),
-            plan,
-        };
+        let a = test_card(n, rule, severity, plan);
         self.core.design_pages.test(id, &a);
         let mut q = lock(&self.core.tests);
         if q.len() < TEST_ALERTS_QUEUED {
@@ -1098,6 +1083,36 @@ impl OverlayHost {
 
 /// The alert a test card shows unless one is named.
 const TEST_RULE: &str = "hull_critical";
+
+/// The card "Test alert" shows for `rule`, number `n` of this process's.
+pub(crate) fn test_card(
+    n: u64,
+    rule: &str,
+    severity: Severity,
+    plan: Option<starorg_telemetry::alerts::SoundPlan>,
+) -> HubAlert {
+    HubAlert {
+        // Above any real id this process can reach in practice, so a page never collapses a test
+        // card into a real one; below 2^53, so JavaScript reads every one exactly.
+        id: TEST_ALERT_BASE + n,
+        rule: rule.into(),
+        severity,
+        text: String::new(),
+        speech: None,
+        sound: None,
+        t: now_ms() as f64 / 1000.0,
+        value: (rule == TEST_RULE).then_some(0.23),
+        test: true,
+        boot: String::new(),
+        supersedes: Vec::new(),
+        plan,
+    }
+}
+
+/// A made-up card without a sound, for a preview.
+pub(crate) fn preview_card(n: u64) -> HubAlert {
+    test_card(n, TEST_RULE, Severity::Critical, None)
+}
 
 /// The severity of a test card of `rule` and what it plays on an overlay with alert sounds: the
 /// alert's sound as the stream's choices give it (a test plays even with Notifications off, as

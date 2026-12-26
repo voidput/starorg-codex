@@ -12,6 +12,7 @@ const TEXT: Record<CockpitScreenId, string> = {
   'share-relay': 'The relay sends its live data to your team.',
   'share-lan': 'LAN view shows its live data on your device.',
   'share-overlay': 'The overlay shows its live data in OBS.',
+  'game-overlay': 'The overlay shows its live data over the game.',
   'tele-screens': 'Cockpits show its live data.',
   'tele-designer': 'Panels show sample data until it is on.',
   'tele-view': 'Cockpits show its live data.',

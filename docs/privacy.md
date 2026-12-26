@@ -95,6 +95,7 @@ network, port 8766; the overlay on this PC only, port 8768), as the table says:
 | Telemetry bridge (Settings > Add-ons > Telemetry bridge, off by default) | Nothing is sent anywhere. It opens a listening socket on `127.0.0.1` only (port 8765 unless you change it), and only while it and Live telemetry are both on. Programs on this PC can then read your live telemetry from it, and press game keys through it only with its own key-press switch on as well (off by default); other computers cannot reach it. Details [below](#telemetry-bridge-off-by-default). |
 | LAN view (Settings > LAN view, or COCKPIT > Sharing; off by default) | Nothing is sent to the internet. Only while it and Live telemetry are both on, it opens a listening socket on this PC's private network address (10.x, 172.16-31.x or 192.168.x: found by itself or typed by you; never `0.0.0.0`, loopback or a public address), port 8766 unless you change it, and answers only peers with private addresses. Every device on that network can reach it, but an unpaired one gets only the pairing page; a phone or tablet you paired and accepted on this PC gets your live telemetry, over plain HTTP (not encrypted). Details [below](#lan-view-off-by-default). |
 | Stream overlay (OBS) (Cockpit > Stream overlay, off by default) | Nothing is sent anywhere. Only while it and Live telemetry are both on, it opens a listening socket on `127.0.0.1` only (port 8768 unless you change it). Programs on this PC, such as OBS, can read the overlay data you switched on; other computers cannot reach it. Details [below](#stream-overlay-obs-off-by-default). |
+| Game overlay (Cockpit > Game overlay, off by default) | Nothing is sent anywhere, and nothing listens: it is a window of the app on your own screen. Details [below](#game-overlay-off-by-default). |
 | Download published LIVE builds for Diff (Developer mode only) | Only for Developer mode's Diff, to compare an old LIVE build with a new one: the Datasets and Diff screens ask `api.github.com` for the release list of `voidput/sc-gamedata-dumps` when they open or the channel changes (kept for 15 minutes), and **Download** on Datasets, or picking a published build that is not downloaded yet in Diff's **A** or **B** list, fetches that one build's tag, file list and data files from `api.github.com` and `raw.githubusercontent.com`, each checked by checksum and read as data only (the repository checked by its GitHub id first, no redirect followed). It sends only the app name and version as its user agent: nothing about you, no token, no install id. Downloaded builds stay in the app's cache until you delete them and work with the switch off. Applying never uses them: it always reads `Data.p4k` on this computer. |
 
 Like any web request, these reveal your IP address to the server (GitHub, StarOrg Tools, UEX
@@ -737,6 +738,31 @@ off until you turn it on; the switch, the port and each overlay's settings are s
   only that it started listening (with its loopback port), stopped or could not start.
 - **OBS draws the overlay into your stream or recording.** What you switch on is then part of
   the video you choose to broadcast; the app sends nothing to the internet itself.
+
+## Game overlay (off by default)
+
+Cockpit > **Game overlay** shows one of your own overlays in a see-through window over the running
+game ([details](user-guide.md#game-overlay-experimental)). It is off until you turn it on.
+
+- It is a window of the app on this PC. It opens no port, makes no network request and writes
+  nothing that comes from the game to a file. It puts nothing into the game, and reads neither the
+  game's memory nor its picture.
+- The window gets your design, the values that the parts showing right now read, and alerts in fixed
+  words. Never a signal that says who you are, and CrimeStat only with this window's own switch on
+  (off by default).
+- Party, fleet, target and help parts show the teammates that your relay sends you
+  ([See my team](#see-my-team-its-own-switch-off-by-default)). They are kept in memory only, and this
+  window passes them on to nothing: overlay designs in OBS and paired devices do not get them.
+- It takes no click and no key, and cannot press anything in the game.
+- **A capture of the whole monitor shows this window**, with teammates, and CrimeStat if you turned it
+  on: a screen share, or Display Capture in OBS. A capture of the game alone does not.
+- It looks at the list of running programs to know whether the game runs, as Live telemetry
+  does, and on Windows at which window is in front.
+- Its settings (on or off, which overlay, monitor, size, opacity) are saved in `config.toml`
+  (`[game_overlay]`). Activity and the logs get no value and no teammate.
+- On KDE without gtk-layer-shell it can add one rule to your KWin window rules, only when you press
+  **Add the rule**; **Remove the rule** takes it out. While it is there, the app updates the place and
+  size in it when you change the monitor, the size or the overlay.
 
 ## Telemetry relay (off by default)
 

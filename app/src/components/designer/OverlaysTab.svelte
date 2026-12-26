@@ -8,9 +8,11 @@
   import FileUp from '@lucide/svelte/icons/file-up';
   import Pencil from '@lucide/svelte/icons/pencil';
   import Plus from '@lucide/svelte/icons/plus';
+  import MonitorUp from '@lucide/svelte/icons/monitor-up';
   import Share2 from '@lucide/svelte/icons/share-2';
   import Trash2 from '@lucide/svelte/icons/trash-2';
   import { Button } from '@/components/ui/button';
+  import ToneBadge from '@/components/common/ToneBadge.svelte';
   import ImportDialog from './ImportDialog.svelte';
   import OverlayCard from './OverlayCard.svelte';
   import OverlayDesignObs from './OverlayDesignObs.svelte';
@@ -28,6 +30,8 @@
   import { designer } from '@/lib/designer/store.svelte';
   import { overlayApi, type OverlayStatus } from '@/lib/contract/overlay';
   import { app } from '@/lib/stores/app.svelte';
+  import { gameOverlay } from '@/lib/stores/gameOverlay.svelte';
+  import { gameOverlayLine } from '@/lib/gameOverlayCard';
   import { toast } from '@/lib/stores/toast.svelte';
   import { toContractError } from '@/lib/contract/client';
 
@@ -40,6 +44,7 @@
   let status = $state.raw<OverlayStatus | null>(null);
   let theme = $state<string | null>(null);
   let keySeq = 0;
+  gameOverlay.ensure();
   const names = $derived(designer.overlays.map((d) => d.name));
   const full = $derived(freeOverlaySlot(designer.data.overlayDesigns, designer.data.unread.overlayDesigns) === null);
   const packs = $derived(packGroups(designer.packItems, 'overlay'));
@@ -116,6 +121,16 @@
       toast('error', 'Not added', e instanceof Error && !('code' in e) ? e.message : toContractError(e).message);
     }
   }
+  /** Chosen, switched on and previewed; or why it cannot show, with the way to its page. */
+  async function showInGame(d: OverlayDesign) {
+    const page = { label: 'Game overlay', run: () => app.go('game-overlay') };
+    if (!(await gameOverlay.showInGame(d.id))) return void toast('error', 'Not shown over the game', gameOverlay.error, page);
+    const s = gameOverlay.status;
+    if (!s) return;
+    const opens = s.state === 'preview' || s.reason === 'opening' || s.reason === 'nothing-to-show';
+    if (opens) toast('success', `${d.name} shows over the game`, 'A preview for 20 seconds now, then whenever the game runs.', page);
+    else toast('warning', `${d.name} cannot show yet`, gameOverlayLine(s, { design: d.name, monitor: null }).text, page);
+  }
   async function copyUrl(slot: string) {
     try {
       await navigator.clipboard.writeText(overlayDesignUrl(status?.port ?? 8768, slot));
@@ -135,7 +150,7 @@
     <div class="flex flex-wrap items-center gap-2">
       <Button disabled={full} onclick={() => open(null, { ...blankOverlay('overlay'), name: copyName('My overlay', names) })}><Plus aria-hidden="true" /> New overlay</Button>
       <Button variant="outline" disabled={full} onclick={() => (importing = true)}><FileUp aria-hidden="true" /> Import…</Button>
-      <p class="text-muted-foreground min-w-0 flex-1 text-[12.5px]">A whole stream overlay in one Browser Source: place panels anywhere on a canvas the size of your stream, say when each shows, and add it to OBS.{full ? ` You have ${MAX_OVERLAYS}: delete one to add another.` : ''}</p>
+      <p class="text-muted-foreground min-w-0 flex-1 text-[12.5px]">A whole overlay for your stream or over the game: place panels anywhere on a canvas, say when each shows, then add it to OBS or show it in game.{full ? ` You have ${MAX_OVERLAYS}: delete one to add another.` : ''}</p>
     </div>
     {#if status && !status.enabled && designer.overlays.length}<p class="text-warning text-[12.5px]" role="status">The stream overlay is off (Cockpit > Stream overlay): these show nothing in OBS until it is on.</p>{/if}
     {#if unread}<p class="text-warning text-[12.5px]" role="status">{unread === 1 ? '1 overlay was' : `${unread} overlays were`} made by a newer version, or cannot be read: kept as they are.</p>{/if}
@@ -146,9 +161,11 @@
       <ul class="grid grid-cols-[repeat(auto-fill,minmax(min(100%,320px),1fr))] gap-3" aria-label="Your overlays">
         {#each designer.overlays as d (d.id)}
           <OverlayCard design={d}>
+            {#if gameOverlay.on && gameOverlay.status?.prefs.design === d.id}<div><ToneBadge tone="success" label="Shows over the game" /></div>{/if}
             <div class="flex flex-wrap items-center gap-1">
               <Button size="sm" variant="outline" aria-label="Edit {d.name}" onclick={() => open(d.id as OverlaySlot, d)}><Pencil aria-hidden="true" /> Edit</Button>
               <Button size="sm" variant="outline" aria-label="Add {d.name} to OBS" onclick={() => (inObs = d)}>Add to OBS</Button>
+              <Button size="sm" variant="outline" aria-label="Show {d.name} in game" onclick={() => void showInGame(d)}><MonitorUp aria-hidden="true" /> Show in game</Button>
               <Button size="sm" variant="ghost" aria-label="Copy the address of {d.name}" onclick={() => void copyUrl(d.id)}>Copy address</Button>
               <span class="flex-1"></span>
               <Button size="icon-sm" variant="ghost" aria-label="Duplicate {d.name}" disabled={full} onclick={() => open(null, copy(d))}><Copy aria-hidden="true" /></Button>

@@ -1632,7 +1632,8 @@ pub trait TelemetryBackend {
     fn telemetry_overlay_sync(&self) {}
     /// The stream overlay wants the stream with the Live page closed (its switch is on in a
     /// build with it, and an OBS page is connected:
-    /// `crate::contract::overlay::overlay_wants_background`).
+    /// `crate::contract::overlay::overlay_wants_background`), or the game overlay waits for the
+    /// game or shows (`crate::game_overlay::Host::wants_stream`).
     fn telemetry_overlay_wants(&self) -> bool {
         false
     }

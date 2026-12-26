@@ -484,7 +484,7 @@ pub fn unfocused_plan(p: &Placement, monitors: &[MonitorRect], scales: &[f64]) -
 
 /// A monitor's name; `None` for none and for an empty one (KWin's virtual outputs): that names
 /// nothing.
-fn monitor_name(m: &tauri::Monitor) -> Option<String> {
+pub(crate) fn monitor_name(m: &tauri::Monitor) -> Option<String> {
     m.name().filter(|n| !n.is_empty()).cloned()
 }
 
@@ -1090,6 +1090,9 @@ pub fn on_window_event<R: tauri::Runtime>(w: &tauri::Window<R>, e: &tauri::Windo
         }
         Reaction::Release(slot) => display_gone(app, slot),
         Reaction::CloseDisplays => {
+            if let Some(b) = app.try_state::<BackendState>() {
+                b.0.telemetry_host().game_overlay().close_with_main(app);
+            }
             for slot in Slot::all() {
                 close(app, slot);
             }
@@ -1107,23 +1110,39 @@ pub fn on_window_event<R: tauri::Runtime>(w: &tauri::Window<R>, e: &tauri::Windo
 /// cannot reach the LAN devices, the store, the settings or any other command.
 fn display_commands() -> &'static [String] {
     static LIST: std::sync::OnceLock<Vec<String>> = std::sync::OnceLock::new();
-    LIST.get_or_init(|| {
-        #[derive(Deserialize)]
-        struct File {
-            commands: Vec<String>,
-        }
-        serde_json::from_str::<File>(include_str!("../display-commands.json"))
-            .map(|f| f.commands)
-            // A broken list refuses everything from the display (the test below catches it).
-            .unwrap_or_default()
-    })
+    LIST.get_or_init(|| listed(include_str!("../display-commands.json")))
+}
+
+/// The same for the game overlay's window (`game-overlay-commands.json`): it says that it listens
+/// and reads the teammates. Nothing it can call sends anything.
+fn game_overlay_commands() -> &'static [String] {
+    static LIST: std::sync::OnceLock<Vec<String>> = std::sync::OnceLock::new();
+    LIST.get_or_init(|| listed(include_str!("../game-overlay-commands.json")))
+}
+
+fn listed(file: &str) -> Vec<String> {
+    #[derive(Deserialize)]
+    struct File {
+        commands: Vec<String>,
+    }
+    serde_json::from_str::<File>(file)
+        .map(|f| f.commands)
+        // A broken list refuses everything from the window (the test below catches it).
+        .unwrap_or_default()
 }
 
 /// Whether the window `label` may call the app command `cmd`: every command from the other
-/// windows, the listed ones from a display. A label that only starts like a display's gets no
-/// more than one.
+/// windows, the listed ones from a display and from the game overlay. A label that only starts
+/// like one of theirs gets no more than they do.
 pub fn display_may_call(label: &str, cmd: &str) -> bool {
-    !label.starts_with(DISPLAY_LABEL) || display_commands().iter().any(|c| c == cmd)
+    let list = if label.starts_with(DISPLAY_LABEL) {
+        display_commands()
+    } else if label.starts_with(crate::game_overlay::LABEL) {
+        game_overlay_commands()
+    } else {
+        return true;
+    };
+    list.iter().any(|c| c == cmd)
 }
 
 /// Wrap the app's invoke handler: a command the display window may not call is refused
@@ -1141,7 +1160,7 @@ pub fn guard<R: tauri::Runtime>(
                 .resolver
                 .reject(crate::contract::types::AppError::new(
                     crate::contract::types::ErrorCode::Invalid,
-                    "The telemetry display window cannot do this; use the main window.",
+                    "This window cannot do this; use the main window.",
                 ));
             return true;
         }
@@ -1726,6 +1745,33 @@ mod tests {
         }
     }
 
+    /// The game overlay's window reads and never acts: two commands, neither sends anything.
+    #[test]
+    fn the_game_overlay_may_call_its_two_commands_and_no_other() {
+        let label = crate::game_overlay::LABEL;
+        assert_eq!(
+            game_overlay_commands(),
+            ["game_overlay_ready", "relay_team"]
+        );
+        for c in crate::contract::COMMAND_NAMES {
+            let its = game_overlay_commands().iter().any(|x| x == c);
+            assert_eq!(display_may_call(label, c), its, "{c}");
+            assert!(display_may_call(MAIN_LABEL, c), "the main window keeps {c}");
+            // Nobody but the main window sets the overlay.
+            if c.starts_with("game_overlay_") {
+                assert!(!display_may_call(DISPLAY_LABEL, c), "{c}");
+            }
+        }
+        assert!(!display_may_call("game-overlay-2", "get_settings"));
+        let cap: serde_json::Value =
+            serde_json::from_str(include_str!("../capabilities/game-overlay.json")).unwrap();
+        assert_eq!(cap["windows"], serde_json::json!([label]));
+        assert_eq!(
+            cap["permissions"],
+            serde_json::json!(["core:event:allow-listen", "core:event:allow-unlisten"])
+        );
+    }
+
     #[test]
     fn every_window_gets_the_same_webview_args_with_autoplay() {
         // Setting the option replaces wry's default: keep every part of it.
@@ -1784,7 +1830,10 @@ mod tests {
             &mut bad,
             &mut found,
         );
-        assert!(found >= 2, "the display's two builders");
+        assert!(
+            found >= 3,
+            "the display's two builders and the game overlay's"
+        );
         assert!(
             bad.is_empty(),
             "a window builder without the arguments: {bad:?}"
@@ -1835,6 +1884,10 @@ mod tests {
             .unwrap()
             .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
             .collect();
-        assert_eq!(files.len(), 2, "no other capability: {files:?}");
+        assert_eq!(
+            files.len(),
+            3,
+            "the game overlay's and no other capability: {files:?}"
+        );
     }
 }

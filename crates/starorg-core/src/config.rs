@@ -1035,9 +1035,221 @@ pub fn set_overlay_prefs(cfg: &mut Config, p: &OverlayPrefs) {
     }
 }
 
+/// How a design's canvas goes on the monitor (`[game_overlay] fit`).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum GameOverlayFit {
+    /// The canvas stays together, put on the monitor by [`GameOverlayAnchor`].
+    #[default]
+    Keep,
+    /// Each part keeps its size and its distance from the nearest edges of the monitor.
+    Spread,
+}
+
+/// Where the canvas goes on a monitor of another shape (`[game_overlay] anchor`).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum GameOverlayAnchor {
+    TopLeft,
+    Top,
+    TopRight,
+    Left,
+    #[default]
+    Center,
+    Right,
+    BottomLeft,
+    Bottom,
+    BottomRight,
+}
+
+/// `config.toml` `[game_overlay]`: one overlay design over the running game
+/// (docs/plans/specs/game-overlay.md). Read by the desktop app only. An absent section is the
+/// game overlay off. No value from the game is ever in this section.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct GameOverlayPrefs {
+    pub enabled: bool,
+    /// The design shown, `overlay-1` to `overlay-8`; none: nothing shows.
+    pub design: Option<String>,
+    /// The chosen monitor, by name and origin in physical px. No origin: the primary monitor.
+    pub monitor_name: Option<String>,
+    pub monitor_x: Option<i64>,
+    pub monitor_y: Option<i64>,
+    /// 0.25 to 2.0, on top of the size that fits the monitor.
+    pub scale: f64,
+    /// 0.2 to 1.0.
+    pub opacity: f64,
+    pub fit: GameOverlayFit,
+    pub anchor: GameOverlayAnchor,
+    /// Show CrimeStat, whatever the design says for a stream.
+    pub crime_stat: bool,
+    /// Only while the game is in front, where the system can tell.
+    pub front_only: bool,
+}
+
+impl Default for GameOverlayPrefs {
+    fn default() -> Self {
+        Self {
+            enabled: false,
+            design: None,
+            monitor_name: None,
+            monitor_x: None,
+            monitor_y: None,
+            scale: 1.0,
+            opacity: 1.0,
+            fit: GameOverlayFit::Keep,
+            anchor: GameOverlayAnchor::Center,
+            crime_stat: false,
+            front_only: true,
+        }
+    }
+}
+
+impl GameOverlayPrefs {
+    pub const KEYS: [&str; 11] = [
+        "enabled",
+        "design",
+        "monitor_name",
+        "monitor_x",
+        "monitor_y",
+        "scale",
+        "opacity",
+        "fit",
+        "anchor",
+        "crime_stat",
+        "front_only",
+    ];
+
+    /// These settings with `key` set (`None`: its default). `None` for an unknown key and for a
+    /// value the key cannot have.
+    pub fn with(&self, key: &str, value: Option<toml::Value>) -> Option<Self> {
+        if !Self::KEYS.contains(&key) {
+            return None;
+        }
+        let mut t = toml::Table::try_from(self).ok()?;
+        match value {
+            Some(v) => t.insert(key.to_owned(), v),
+            None => t.remove(key),
+        };
+        let mut p: Self = t.try_into().ok()?;
+        let slot = |d: &str| matches!(d.strip_prefix("overlay-"), Some(n) if n.len() == 1 && ("1"..="8").contains(&n));
+        // NaN is in no range.
+        let ok = p.design.as_deref().is_none_or(slot)
+            && (0.25..=2.0).contains(&p.scale)
+            && (0.2..=1.0).contains(&p.opacity)
+            && p.monitor_name.as_ref().is_none_or(|n| n.len() <= 256);
+        let cents = |v: f64| (v * 100.0).round() / 100.0;
+        (p.scale, p.opacity) = (cents(p.scale), cents(p.opacity));
+        ok.then_some(p)
+    }
+
+    /// The chosen monitor's origin, when one is chosen.
+    pub fn monitor_at(&self) -> Option<(i64, i64)> {
+        self.monitor_x.zip(self.monitor_y)
+    }
+}
+
+/// The `[game_overlay]` settings (a missing key, or a value it cannot have, is its default).
+pub fn game_overlay_prefs(cfg: &Config) -> GameOverlayPrefs {
+    let t = cfg.extra.get("game_overlay").and_then(|t| t.as_table());
+    GameOverlayPrefs::KEYS
+        .iter()
+        .filter_map(|k| Some((k, t?.get(*k)?)))
+        .fold(GameOverlayPrefs::default(), |p, (k, v)| {
+            p.with(k, Some(v.clone())).unwrap_or(p)
+        })
+}
+
+/// Set the `[game_overlay]` settings. Defaults are stored as no key; keys the app does not know
+/// stay; a section left empty is removed.
+pub fn set_game_overlay_prefs(cfg: &mut Config, p: &GameOverlayPrefs) {
+    let table = |p: &GameOverlayPrefs| toml::Table::try_from(p).expect("plain settings");
+    let (now, default) = (table(p), table(&GameOverlayPrefs::default()));
+    let t = cfg
+        .extra
+        .entry("game_overlay")
+        .or_insert_with(|| toml::Value::Table(toml::Table::new()));
+    if !t.is_table() {
+        *t = toml::Value::Table(toml::Table::new());
+    }
+    let t = t.as_table_mut().expect("table");
+    for k in GameOverlayPrefs::KEYS {
+        match now.get(k) {
+            Some(v) if default.get(k) != Some(v) => t.insert(k.to_owned(), v.clone()),
+            _ => t.remove(k),
+        };
+    }
+    if t.is_empty() {
+        cfg.extra.remove("game_overlay");
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn game_overlay_prefs_are_off_and_keep_only_what_differs() {
+        let mut c = Config::default();
+        let d = game_overlay_prefs(&c);
+        assert_eq!(d, GameOverlayPrefs::default());
+        assert!(!d.enabled && !d.crime_stat && d.front_only && d.design.is_none());
+        let p = GameOverlayPrefs {
+            enabled: true,
+            design: Some("overlay-3".into()),
+            monitor_name: Some("MOCK-WIDE".into()),
+            monitor_x: Some(-1920),
+            monitor_y: Some(0),
+            scale: 1.25,
+            opacity: 0.8,
+            fit: GameOverlayFit::Spread,
+            anchor: GameOverlayAnchor::BottomRight,
+            crime_stat: true,
+            front_only: false,
+        };
+        set_game_overlay_prefs(&mut c, &p);
+        let text = toml::to_string(&c).unwrap();
+        assert!(text.contains("anchor = \"bottom-right\""), "{text}");
+        let back: Config = toml::from_str(&text).unwrap();
+        assert_eq!(game_overlay_prefs(&back), p);
+        assert_eq!(p.monitor_at(), Some((-1920, 0)));
+        // A key this version does not know stays; the rest goes with the defaults.
+        let mut c: Config = toml::from_str("[game_overlay]\nenabled = true\nlater = 1\n").unwrap();
+        set_game_overlay_prefs(&mut c, &GameOverlayPrefs::default());
+        let left = c.extra["game_overlay"].as_table().unwrap();
+        assert_eq!(left.keys().collect::<Vec<_>>(), ["later"]);
+        let mut c = back;
+        set_game_overlay_prefs(&mut c, &GameOverlayPrefs::default());
+        assert!(!c.extra.contains_key("game_overlay"));
+    }
+
+    /// One bad value never takes the good ones with it.
+    #[test]
+    fn game_overlay_values_out_of_range_are_their_default() {
+        let odd: Config = toml::from_str(
+            "[game_overlay]\nenabled = 1\ndesign = \"overlay-9\"\nscale = 3\nopacity = 0.1\n\
+             fit = \"stretch\"\nanchor = 4\nmonitor_x = \"left\"\ncrime_stat = true\n",
+        )
+        .unwrap();
+        let p = game_overlay_prefs(&odd);
+        let want = GameOverlayPrefs {
+            crime_stat: true,
+            ..Default::default()
+        };
+        assert_eq!(p, want);
+        // A whole number is a number.
+        let p = p.with("scale", Some(toml::Value::Integer(2))).unwrap();
+        assert_eq!(p.scale, 2.0);
+        assert_eq!(p.with("scale", None).unwrap().scale, 1.0);
+        assert!(
+            p.with("scale", Some(toml::Value::Float(f64::NAN)))
+                .is_none()
+        );
+        assert!(p.with("no_such_key", None).is_none());
+        for d in ["overlay-0", "overlay-12", "overlay-", "panel-1", ""] {
+            assert!(p.with("design", Some(d.into())).is_none(), "{d}");
+        }
+    }
 
     #[test]
     fn overlay_prefs_are_off_on_8768_unless_set() {

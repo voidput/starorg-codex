@@ -166,6 +166,14 @@ test('tree: the LAN view section and its entries only in a build with LAN view',
   assert.equal(hiddenDevCount('telemetry', false), 0);
 });
 
+test('the game overlay is found by what players call it, and search leads to its page', () => {
+  for (const q of ['overlay in game', 'open overlay', 'hud over the game', 'game overlay']) {
+    const hit = searchSettings(q, false).hits.find((e) => e.id === 'game-overlay');
+    assert.equal(hit?.page, 'game-overlay', q);
+  }
+  assert.ok(SETTINGS_INDEX.filter((e) => e.sec === 'Game overlay').every((e) => e.page === 'game-overlay'));
+});
+
 test('the stream overlay is not in Settings: search leads to its own page', () => {
   assert.ok(!SETTINGS_CATEGORIES.some((c) => c.children.some((ch) => ch.anchor === 'stream-overlay')));
   assert.equal(categoryOfSection('stream-overlay'), null);

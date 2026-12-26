@@ -917,7 +917,7 @@ impl TelemetryBackend for RealBackend {
         crate::contract::overlay::overlay_wants_background(
             &starorg_core::config::overlay_prefs(&self.config()),
             self.telemetry.overlay(),
-        )
+        ) || self.telemetry.game_overlay().wants_stream()
     }
 
     fn telemetry_devices_wants(&self) -> bool {

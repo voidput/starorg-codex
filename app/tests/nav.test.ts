@@ -39,7 +39,7 @@ test('the Cockpit group sits between Game and Dev, one entry while Live telemetr
     assert.ok(!navGroups(dev).some((g) => g.label === 'Cockpit'), 'nothing while its state is not read');
     assert.deepEqual(layout(dev, false, DEVICES)[3], ['Cockpit', ['telemetry:']], 'off: the one entry that says how to turn it on');
   }
-  const cockpit = ['Cockpit', ['telemetry:(tele-missions)', 'tele-sharing:(share-bridge share-relay share-lan)', 'share-overlay:', 'tele-screens:(tele-designer)', 'devices:']];
+  const cockpit = ['Cockpit', ['telemetry:(tele-missions)', 'tele-sharing:(share-bridge share-relay share-lan)', 'share-overlay:', 'game-overlay:', 'tele-screens:(tele-designer)', 'devices:']];
   assert.deepEqual(layout(false, true, DEVICES)[2], ['Game', ['shops:', 'commodities:', 'mining:', 'loot:', 'wikelo:']], 'Live telemetry left Game');
   assert.deepEqual(layout(false, true, DEVICES)[3], cockpit);
   assert.deepEqual(layout(false, true, DEVICES).at(-1), ['App', ['backups:7', 'activity:8', 'settings:9']]);
@@ -54,9 +54,9 @@ test('the Cockpit group sits between Game and Dev, one entry while Live telemetr
 
 test('Live telemetry keeps its id and Experimental badge; the pages have labels and icons-only names', () => {
   const items = navItems(false, true).filter((i) => isCockpitScreen(i.id));
-  assert.deepEqual(items.map((i) => i.label), ['Live telemetry', 'Missions & stats', 'Sharing', 'Programs on this PC', 'Team relay', 'Phone or tablet', 'Stream overlay', 'Cockpits', 'Designer']);
+  assert.deepEqual(items.map((i) => i.label), ['Live telemetry', 'Missions & stats', 'Sharing', 'Programs on this PC', 'Team relay', 'Phone or tablet', 'Stream overlay', 'Game overlay', 'Cockpits', 'Designer']);
   assert.equal(items[0]!.badge, 'Experimental');
-  assert.ok(items.slice(1).every((i) => !i.badge));
+  assert.deepEqual(items.slice(1).filter((i) => i.badge).map((i) => i.id), ['game-overlay']);
   assert.ok(items.every((i) => i.description.length > 0));
   // Deep links and the palette know the screens even while they are hidden.
   for (const id of COCKPIT_SCREENS) {
@@ -114,11 +114,12 @@ test('a way of sharing this build does not have is left out; the others stay', (
 test('the sidebar lists nothing that is off, but for the page on show', () => {
   const ids = (telemetry: boolean | null, off: ScreenId[], current: ScreenId | null = null, parts: CockpitParts = { devices: false, without: [] }) =>
     flatItems(sidebarGroups(false, telemetry, parts, off, current).filter((g) => g.label === 'Cockpit')).map((i) => i.id);
-  const all: ScreenId[] = [...SHARE_SCREENS, 'share-overlay'];
+  const all: ScreenId[] = [...SHARE_SCREENS, 'share-overlay', 'game-overlay'];
   assert.deepEqual(ids(true, all), ['telemetry', 'tele-missions', 'tele-sharing', 'tele-screens', 'tele-designer'], 'Sharing stays: it leads to what is off');
-  assert.deepEqual(ids(true, ['share-relay', 'share-overlay']), ['telemetry', 'tele-missions', 'tele-sharing', 'share-bridge', 'share-lan', 'tele-screens', 'tele-designer']);
+  assert.deepEqual(ids(true, ['share-relay', 'share-overlay', 'game-overlay']), ['telemetry', 'tele-missions', 'tele-sharing', 'share-bridge', 'share-lan', 'tele-screens', 'tele-designer']);
   assert.ok(ids(true, all, 'share-overlay').includes('share-overlay'), 'turned off while its page is open: stays until you leave');
   assert.ok(ids(true, all, 'share-lan').includes('share-lan'));
+  assert.ok(ids(true, all, 'game-overlay').includes('game-overlay'));
   assert.deepEqual(ids(false, all), [], 'Live telemetry off: no Cockpit group');
   assert.ok(!sidebarGroups(false, false).some((g) => g.label === 'Cockpit'), 'nor its heading');
   assert.deepEqual(ids(false, all, 'tele-sharing'), ['telemetry'], 'a page of the group on show keeps the one entry');

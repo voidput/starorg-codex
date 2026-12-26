@@ -29,8 +29,8 @@ x86_64 only. The summary for all platforms is in the
 | Flavour | Needs |
 |---|---|
 | AppImage | glibc 2.35+ and a `fusermount3` or `fusermount` program: `fuse3` on Arch, Debian, Ubuntu, Fedora and openSUSE (most desktops have it). The AppImage runtime has FUSE built in, so libfuse2 is **not** needed. No FUSE at all: `--appimage-extract-and-run` |
-| .deb | Debian 12 or Ubuntu 22.04+; apt installs `libwebkit2gtk-4.1-0` and `libgtk-3-0`, and recommends `gstreamer1.0-plugins-good` and `libayatana-appindicator3-1` |
-| .rpm | WebKitGTK 4.1 (`webkit2gtk4.1` on Fedora, `libwebkit2gtk-4_1-0` on openSUSE); recommends `gstreamer1-plugins-good` and `libayatana-appindicator-gtk3` (Fedora) or `gstreamer-plugins-good` and `libayatana-appindicator3-1` (openSUSE) |
+| .deb | Debian 12 or Ubuntu 22.04+; apt installs `libwebkit2gtk-4.1-0` and `libgtk-3-0`, and recommends `gstreamer1.0-plugins-good`, `libayatana-appindicator3-1` and `libgtk-layer-shell0` |
+| .rpm | WebKitGTK 4.1 (`webkit2gtk4.1` on Fedora, `libwebkit2gtk-4_1-0` on openSUSE); recommends `gstreamer1-plugins-good`, `libayatana-appindicator-gtk3` and `gtk-layer-shell` (Fedora) or `gstreamer-plugins-good`, `libayatana-appindicator3-1` and `libgtk-layer-shell0` (openSUSE) |
 | CLI tarball | Nothing: a static binary |
 
 For Settings > Look and window (close or minimize to tray, start minimized) only: the tray icon needs
@@ -39,6 +39,10 @@ For Settings > Look and window (close or minimize to tray, start minimized) only
 `libayatana-appindicator-gtk3`, openSUSE `libayatana-appindicator3-1`. The panel must show tray
 (StatusNotifierItem) icons: KDE, Xfce, Cinnamon and most others do; GNOME needs the
 AppIndicator extension. Without either the switches change nothing and Settings says so.
+
+For the game overlay on Wayland only: gtk-layer-shell 0.6 or newer, `gtk-layer-shell` on Arch/CachyOS
+and Fedora, `libgtk-layer-shell0` on Debian, Ubuntu and openSUSE. The AppImage brings its own.
+Without it the app runs as before. GNOME cannot show the overlay over a fullscreen game.
 
 For Developer mode only:
 

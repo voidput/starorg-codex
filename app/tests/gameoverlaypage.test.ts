@@ -1,0 +1,156 @@
+// The game overlay's page (lib/designer/gameOverlayPage.ts) over the messages the Rust host writes
+// (fixtures/game-overlay-page.json), its size and that it has no sound, and its settings in words.
+import assert from 'node:assert/strict';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { gzipSync } from 'node:zlib';
+import { test } from 'node:test';
+import type { GameOverlayMessage, GameOverlayPlace, GameOverlayPrefs, GameOverlayStatus } from '../src/lib/contract/gameOverlay.ts';
+import { EMPTY_GAME_OVERLAY, gameOverlayPage, nextLook, placedParts, readPlace, readsTeam, type GameOverlayView } from '../src/lib/designer/gameOverlayPage.ts';
+import { chosenMonitor, desktopLine, gameOverlayLine, monitorOptions, pickMonitor } from '../src/lib/gameOverlayCard.ts';
+import type { Card } from '../src/lib/overlay/cards.ts';
+
+const json = (p: string) => JSON.parse(readFileSync(new URL(p, import.meta.url), 'utf8'));
+const LIST = json('../../fixtures/game-overlay-page.json') as GameOverlayMessage[];
+const of = (k: string) => LIST.find((m) => m.kind === k)!;
+
+function open() {
+  let v: GameOverlayView = EMPTY_GAME_OVERLAY;
+  let t = 1000;
+  const alerts: string[] = [];
+  const take = gameOverlayPage((x) => (v = x), () => t, (a) => alerts.push(a.rule));
+  return { take, view: () => v, alerts, at: (n: number) => (t = n), ids: () => placedParts(v).map((x) => x.p.id) };
+}
+
+test('the host’s messages draw its parts, each at its place, until gone', () => {
+  const o = open();
+  o.take(of('hello'));
+  assert.deepEqual(o.ids(), [], 'no place and no view yet');
+  o.take(of('place'));
+  o.take(of('view'));
+  const place = of('place').data as GameOverlayPlace;
+  assert.deepEqual(placedParts(o.view()).map((x) => [x.p.id, x.at]), [['speed', place.parts.speed], ['team', place.parts.team]]);
+  assert.equal(o.view().values?.values['ship.speed'], 120);
+  o.at(1250);
+  o.take(of('values'));
+  assert.deepEqual([o.view().values?.values['ship.speed'], o.view().at], [130, 1250]);
+  o.take(of('alert'));
+  assert.deepEqual(o.alerts, ['hull_critical']);
+  assert.ok(readsTeam(o.view().design));
+  o.at(2000);
+  o.take(of('beat'));
+  assert.equal(o.view().at, 2000);
+  o.take(of('gone'));
+  assert.deepEqual([o.ids(), o.view().design, o.view().place], [[], null, null]);
+  for (const k of ['place', 'view', 'values', 'alert', 'beat']) o.take(of(k));
+  assert.deepEqual([o.ids(), o.alerts.length], [[], 1], 'nothing before the next hello');
+  o.take(of('hello'));
+  assert.deepEqual(o.ids(), ['speed', 'team'], 'it shows again');
+});
+
+test('a part without a place, and a page at another page’s place, draw nothing', () => {
+  const o = open();
+  for (const k of ['hello', 'view']) o.take(of(k));
+  const place = of('place').data as GameOverlayPlace;
+  o.take({ kind: 'place', data: { ...place, page: 'other' } });
+  assert.deepEqual(o.ids(), []);
+  o.take({ kind: 'place', data: { ...place, parts: { team: [1, 2] } } });
+  assert.deepEqual(o.ids(), ['team']);
+  for (const bad of [null, 'x', {}, { kind: 'place', data: null }, { kind: 'place', data: { ...place, k: 0 } }, { kind: 'nope', data: {} }]) o.take(bad);
+  assert.deepEqual(o.ids(), ['team'], 'junk changes nothing');
+  assert.equal(readPlace({ ...place, opacity: 7 })?.opacity, 1);
+  assert.deepEqual(readPlace({ ...place, parts: { a: [1, 'x'], b: [3, 4] } })?.parts, { b: [3, 4] });
+});
+
+test('the page looks again only when a card runs out or the app goes quiet', () => {
+  const card = (until: number) => ({ until }) as Card;
+  assert.equal(nextLook(1000, [], 1000), 3001);
+  assert.equal(nextLook(1000, [card(9000), card(1500)], 1000), 500);
+  assert.equal(nextLook(1000, [card(9000)], 5000), 4000);
+  assert.equal(nextLook(1000, [], 9000), null, 'quiet already: nothing runs');
+  assert.equal(nextLook(0, [], 9000), null);
+});
+
+test('the page has no sound, no key and no repeating clock of its own', () => {
+  const src = readFileSync(new URL('../src/GameOverlayApp.svelte', import.meta.url), 'utf8') + readFileSync(new URL('../src/gameOverlay.ts', import.meta.url), 'utf8') + readFileSync(new URL('../src/components/designer/DesignOverlayView.svelte', import.meta.url), 'utf8');
+  for (const no of ['alertSound', 'overlay/sound', 'voiceAssets', 'setInterval', 'requestAnimationFrame', 'help=', 'button=']) assert.ok(!src.includes(no), no);
+});
+
+test('nothing of a panel moves without end over the game', () => {
+  const at = new URL('../src/components/designer/', import.meta.url);
+  const files = (readdirSync(at, { recursive: true }) as string[]).filter((f) => /\.(css|svelte)$/.test(f));
+  /** The element that moves: the last word of a selector, without its states. */
+  const what = (sel: string) => sel.replace(/\[[^\]]*\]/g, '').trim().split(/\s+/).at(-1)!;
+  const rules = (css: string) => [...css.replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/([^{}]+)\{([^{}]*)\}/g)].map((m) => ({ on: m[1]!.split(/,(?![^(]*\))/).map(what), body: m[2]! }));
+  const moving = files.flatMap((f) => {
+    const src = readFileSync(new URL(f, at), 'utf8');
+    assert.ok(!/\banimate-(spin|pulse|ping|bounce)\b/.test(src), `${f}: a class that moves without end`);
+    return rules(f.endsWith('.css') ? src : (src.split('<style>')[1] ?? '')).filter((r) => /animation[^;]*\binfinite\b/.test(r.body)).flatMap((r) => r.on);
+  });
+  assert.ok(moving.length >= 3, moving.join());
+  const page = readFileSync(new URL('../src/GameOverlayApp.svelte', import.meta.url), 'utf8').split('<style>')[1]!.replace(/:global\(([^)]*)\)/g, '$1');
+  const still = rules(page).filter((r) => /animation: none !important/.test(r.body)).flatMap((r) => r.on);
+  for (const m of moving) assert.ok(still.includes(m), `${m} moves without end; stop it in GameOverlayApp.svelte`);
+});
+
+const samples = json('../src/lib/contract/samples.gen.json') as { game_overlay_scenes: Record<string, GameOverlayStatus> };
+const names = { design: 'Combat', monitor: 'DELL' };
+
+test('every state says what is happening, and what to do about it', () => {
+  const line = (k: string) => gameOverlayLine(samples.game_overlay_scenes[k]!, names);
+  const seen = new Set<string>();
+  for (const k of Object.keys(samples.game_overlay_scenes)) {
+    const l = line(k);
+    assert.ok(l.label && l.text.length > 5 && !/undefined|null/.test(l.text), k);
+    seen.add(`${l.label} ${l.text}`);
+  }
+  assert.ok(seen.size >= 14);
+  assert.equal(line('shown').text, 'Combat on DELL.');
+  assert.match(line('library-missing').text, /gtk-layer-shell \(Arch, Fedora\).*libgtk-layer-shell0 \(Debian, Ubuntu\)/);
+  assert.ok(!line('library-missing').text.includes('KWin'));
+  assert.match(line('library-missing-kde').text, /Or let KWin/);
+  assert.deepEqual(['page-failed', 'error', 'library-missing', 'hidden', 'shown'].map((k) => line(k).step), ['retry', 'retry', 'check', 'show', undefined]);
+  assert.match(line('preview').text, /made-up values, \d+ s left/);
+  assert.equal(desktopLine('plain'), null);
+});
+
+test('the monitor list keeps one that is not connected, and finds one that moved', () => {
+  const m = (name: string | null, x: number) => ({ name, x, y: 0, width: 1920, height: 1080, scale: 1, primary: x === 0 });
+  const list = [m('A', 0), m('B', 1920), m('B', 3840)];
+  const p = (monitor_name: string | null, monitor_x: number | null) => ({ monitor_name, monitor_x, monitor_y: monitor_x === null ? null : 0 }) as GameOverlayPrefs;
+  assert.equal(monitorOptions(p(null, null), list).value, 'main');
+  assert.equal(chosenMonitor(p('B', 3840), list), 2);
+  assert.equal(chosenMonitor(p('B', 99), list), null, 'two of one model');
+  assert.equal(chosenMonitor(p('A', 99), list), 0, 'the only one of its name');
+  const gone = monitorOptions(p('C', 0), list);
+  assert.equal(gone.options.at(-1)?.label, 'C (not connected)');
+  assert.equal(gone.value, gone.options.at(-1)?.id);
+  assert.equal(pickMonitor(gone.value, list), null);
+  assert.deepEqual(pickMonitor('1', list), { monitor_name: 'B', monitor_x: 1920, monitor_y: 0 });
+  assert.deepEqual(pickMonitor('main', list), { monitor_name: null, monitor_x: null, monitor_y: null });
+});
+
+test('bundle budget: the game overlay page is small, silent and loads no screen of the app', (t) => {
+  const dist = new URL('../dist/', import.meta.url);
+  const at = new URL('remote-manifest.json', dist);
+  if (!existsSync(at)) {
+    assert.ok(!process.env.OVERLAY_BUDGET, 'no build to measure');
+    return t.skip('no build (npm run test:budget)');
+  }
+  const m = JSON.parse(readFileSync(at, 'utf8')) as Record<string, { file: string; css?: string[]; imports?: string[] }>;
+  const files = new Set<string>();
+  const walk = (k: string) => {
+    const e = m[k];
+    if (!e || files.has(e.file)) return;
+    files.add(e.file);
+    for (const c of e.css ?? []) files.add(c);
+    for (const i of e.imports ?? []) walk(i);
+  };
+  walk('game-overlay.html');
+  assert.ok(files.size > 0);
+  assert.ok(!files.has(m['index.html']!.file));
+  const text = [...files].filter((f) => f.endsWith('.js')).map((f) => readFileSync(new URL(f, dist), 'utf8')).join('\n');
+  assert.ok(!text.includes('AudioContext') && !text.includes('speechSynthesis'), 'no sound code');
+  const kb = Math.round([...files].reduce((n, f) => n + gzipSync(readFileSync(new URL(f, dist))).length, 0) / 1024);
+  assert.ok(kb <= 200, `${kb} KB gzip`);
+  t.diagnostic(`${kb} KB gzip in ${files.size} files`);
+});

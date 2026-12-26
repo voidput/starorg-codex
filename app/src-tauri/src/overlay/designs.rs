@@ -23,11 +23,13 @@ use super::{
     now_ms, project,
 };
 use crate::contract::cockpit::CockpitDoc;
+use crate::contract::telemetry::TelemetryBackend;
 use crate::designer::overlay_design::{
     self, DESIGN_SLOTS, Follow, Serving, View, is_live, serve, view_values,
 };
 use crate::designer::panel_overlay::sample_values;
 use crate::overlay::views::{AlertFilter, Privacy};
+use crate::telemetry_hub::BridgeHub;
 use serde_json::{Value as Json, json};
 use starorg_bridge::{Reply, Router, SseEvent, SseSender};
 use std::collections::{BTreeMap, HashSet};
@@ -53,12 +55,79 @@ struct Cache {
 struct Client {
     id: String,
     tx: SseSender,
+    page: PageState,
+}
+
+/// What one open page was told, and what to tell it next. One rule for every host of a design: this
+/// server's pages and the game overlay's window (crate::game_overlay).
+pub struct PageState {
     config: Json,
     /// The link and view last sent; `None`: send both again.
     view: Option<(&'static str, View)>,
     values: BTreeMap<String, Json>,
     /// Alerts up to this id are from before the page opened.
     since_alert: u64,
+}
+
+impl PageState {
+    /// A page that was told `config` (in its `hello`) and nothing else.
+    pub fn new(config: Json, since_alert: u64) -> Self {
+        Self {
+            config,
+            view: None,
+            values: BTreeMap::new(),
+            since_alert,
+        }
+    }
+
+    /// One round: the messages (name, data) that bring the page to `v` with the values `read`, in
+    /// order, and `fresh` as cards. Nothing when nothing changed.
+    pub fn step<'a>(
+        &mut self,
+        s: &Serving,
+        link: &'static str,
+        v: &View,
+        read: &BTreeMap<String, Json>,
+        fresh: impl IntoIterator<Item = &'a HubAlert>,
+    ) -> Vec<(&'static str, Json)> {
+        let mut out = Vec::new();
+        if self.config != s.config {
+            out.push(("config", s.config.clone()));
+            self.config = s.config.clone();
+            self.view = None;
+        }
+        if self.view.as_ref().is_none_or(|(l, x)| *l != link || x != v) {
+            // The view and its values in one event: a part never shows without its values.
+            let mut j = v.to_json();
+            j["link"] = json!(link);
+            j["values"] = json!(read);
+            out.push(("view", j));
+            self.view = Some((link, v.clone()));
+            self.values = read.clone();
+        } else if self.values != *read {
+            out.push(("values", json!({ "values": read })));
+            self.values = read.clone();
+        }
+        let d = &s.design;
+        if v.alerts(d) {
+            let privacy = Privacy {
+                crime_stat: d.privacy.crime_stat,
+                ..Privacy::none()
+            };
+            let filter = AlertFilter::default();
+            for a in fresh.into_iter().filter(|a| a.id > self.since_alert) {
+                if let Some(mut x) = project::overlay_alert(a, &filter, &privacy) {
+                    if d.plays_sound()
+                        && let Some(snd) = a.plan.as_ref().and_then(project::overlay_sound)
+                    {
+                        x["sound"] = snd;
+                    }
+                    out.push(("alert", x));
+                }
+            }
+        }
+        out
+    }
 }
 
 /// The pages of overlay designs, apart from the preset overlays' and the panel sources'.
@@ -132,11 +201,8 @@ fn open_events(core: &Arc<Core>, id: &str, tx: SseSender) -> Result<(), Reply> {
     clients.push(Client {
         id: id.to_owned(),
         tx,
-        config: s.config.clone(),
-        view: None,
-        values: BTreeMap::new(),
         // Under the clients lock, as the preset overlays' (`super::open_events`).
-        since_alert: core.hub.alert_last_id(),
+        page: PageState::new(s.config.clone(), core.hub.alert_last_id()),
     });
     core.design_pages_now(clients.len());
     drop(clients);
@@ -200,22 +266,26 @@ pub(super) fn routes(
 }
 
 /// New alerts since `seen` (oldest first), up to `last`, none while Notifications is Off.
-fn fresh_alerts(core: &Core, seen: u64, last: u64) -> Vec<(Option<String>, HubAlert)> {
+pub(crate) fn fresh_alerts(
+    b: Option<&(dyn TelemetryBackend + Send + Sync)>,
+    hub: &BridgeHub,
+    seen: u64,
+    last: u64,
+) -> Vec<HubAlert> {
     use starorg_telemetry::alerts::Notifications;
     if last == seen {
         return Vec::new();
     }
-    let on = core
-        .backend()
+    let on = b
         .and_then(|b| b.telemetry_alerts().ok())
         .is_some_and(|a| a.settings.notifications != Notifications::Off);
     if !on {
         return Vec::new();
     }
-    let mut new = core.hub.alerts_since(seen);
+    let mut new = hub.alerts_since(seen);
     new.retain(|a| a.id <= last);
     new.sort_by_key(|a| a.id);
-    new.into_iter().map(|a| (None, a)).collect()
+    new
 }
 
 /// The design pages' pump.
@@ -224,7 +294,6 @@ pub(super) fn pump(core: Arc<Core>, stop: Arc<AtomicBool>, mut seen_alert: u64) 
     let mut last_beat = Instant::now();
     // Page logic's state by slot, while a page of it is open.
     let mut follows: BTreeMap<String, Follow> = BTreeMap::new();
-    let filter = AlertFilter::default();
     while !stop.load(Ordering::SeqCst) {
         let tick = Instant::now();
         // Before the look at the pages, as in `super::pump`.
@@ -259,8 +328,11 @@ pub(super) fn pump(core: Arc<Core>, stop: Arc<AtomicBool>, mut seen_alert: u64) 
                 .unwrap_or_default(),
         };
         let link = link_of(&core.hub, sample.is_some());
-        let mut fresh = if sample.is_none() {
-            fresh_alerts(&core, seen_alert, last)
+        let mut fresh: Vec<(Option<String>, HubAlert)> = if sample.is_none() {
+            fresh_alerts(core.backend().as_deref(), &core.hub, seen_alert, last)
+                .into_iter()
+                .map(|a| (None, a))
+                .collect()
         } else {
             Vec::new()
         };
@@ -293,45 +365,16 @@ pub(super) fn pump(core: Arc<Core>, stop: Arc<AtomicBool>, mut seen_alert: u64) 
             let Some((v, read)) = views.get(c.id.as_str()) else {
                 return true;
             };
-            let mut out = Vec::new();
-            if c.config != s.config {
-                out.push(SseEvent::named("config", &s.config.to_string()));
-                c.config = s.config.clone();
-                c.view = None;
-            }
-            if c.view.as_ref().is_none_or(|(l, x)| *l != link || x != v) {
-                // The view and its values in one event: a part never shows without its values.
-                let mut j = v.to_json();
-                j["link"] = json!(link);
-                j["values"] = json!(read);
-                out.push(SseEvent::named("view", &j.to_string()));
-                c.view = Some((link, v.clone()));
-                c.values = read.clone();
-            } else if c.values != *read {
-                let j = json!({ "values": read });
-                out.push(SseEvent::named("values", &j.to_string()));
-                c.values = read.clone();
-            }
-            let d = &s.design;
-            if v.alerts(d) {
-                let privacy = Privacy {
-                    crime_stat: d.privacy.crime_stat,
-                    ..Privacy::none()
-                };
-                for (only, a) in &fresh {
-                    if only.as_deref().is_some_and(|o| o != c.id) || a.id <= c.since_alert {
-                        continue;
-                    }
-                    if let Some(mut x) = project::overlay_alert(a, &filter, &privacy) {
-                        if d.plays_sound()
-                            && let Some(snd) = a.plan.as_ref().and_then(project::overlay_sound)
-                        {
-                            x["sound"] = snd;
-                        }
-                        out.push(SseEvent::named("alert", &x.to_string()));
-                    }
-                }
-            }
+            let mine = fresh
+                .iter()
+                .filter(|(only, _)| only.as_deref().is_none_or(|o| o == c.id))
+                .map(|(_, a)| a);
+            let mut out: Vec<SseEvent> = c
+                .page
+                .step(s, link, v, read, mine)
+                .into_iter()
+                .map(|(name, j)| SseEvent::named(name, &j.to_string()))
+                .collect();
             if beat_due {
                 out.push(beat.clone());
             }

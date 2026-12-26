@@ -7,6 +7,7 @@ pub mod deeplink;
 pub mod designer;
 pub mod devices;
 pub mod display;
+pub mod game_overlay;
 pub mod gpu;
 pub mod joysticks;
 pub mod lan;
@@ -49,7 +50,8 @@ pub fn builder<R: tauri::Runtime>(
         .manage(openlink::PendingOpen::default())
         // The watch over an assistant's cockpit drafts, while its switch is on.
         .manage(contract::design_drafts::DraftsWatch::default())
-        // The telemetry display window may call only its own commands (display.rs `guard`).
+        // A telemetry display and the game overlay's window may call only their own commands
+        // (display.rs `guard`).
         .invoke_handler(display::guard(contract_handler![
             commands::list_channels,
             commands::app_info
@@ -190,8 +192,9 @@ pub fn run() {
         return;
     }
     let (state, dialogs, update_host, job_feed, tray_slot, background) = backend();
-    // `--minimized`: start without showing the window this once (Settings -> Look and window).
-    let minimized = tray::minimized_flag(&std::env::args_os().collect::<Vec<_>>());
+    // `--minimized` (Settings -> Look and window) and `--overlay` (a key pressed in the game): start
+    // without showing the window this once.
+    let minimized = deeplink::starts_hidden(&std::env::args_os().collect::<Vec<_>>());
     // Single-instance first (its docs: before any other plugin), then deep-link: a second
     // launch (a `starorg-codex://` link, or the app started again) hands its arguments to
     // this process and exits before `setup`. Both from Rust only, no webview permission.
@@ -385,6 +388,10 @@ pub fn run() {
                     },
                 ));
             }
+            // The game overlay (crate::game_overlay): its thread sleeps while its switch is off.
+            b.telemetry_host()
+                .game_overlay()
+                .run(app.handle(), &b, crate::game_overlay::find_game);
             let _ = std::thread::Builder::new()
                 .name("starorg-telemetry-bridge-sync".into())
                 .spawn(move || {
@@ -416,6 +423,10 @@ pub fn run() {
         if let tauri::RunEvent::Exit = event {
             use tauri::Manager;
             let b = app.state::<BackendState>().0.clone();
+            // First: its thread reads the stream. It is gone already when the main window closed.
+            b.telemetry_host()
+                .game_overlay()
+                .shutdown(std::time::Duration::from_secs(1));
             contract::relay::RelayBackend::relay_host(b.as_ref()).shutdown();
             // Device lights release every device before the plugin host stops Live telemetry
             // and the device plugin (devices spec D18).

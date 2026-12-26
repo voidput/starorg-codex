@@ -384,6 +384,11 @@ interface Samples {
   joystick_slots: T.JoystickSlots;
   joystick_slots_save: T.JoystickSlots;
   joystick_slots_scenes: Record<string, T.JoystickSlots>;
+  game_overlay_status: T.GameOverlayStatus;
+  game_overlay_set: T.GameOverlayStatus;
+  game_overlay_scenes: Record<string, T.GameOverlayStatus>;
+  game_overlay_event: string;
+  game_overlay_page_event: string;
   nav_daylight: T.NavDaylight;
   nav_daylight_places: T.NavDaylight;
   nav_read: T.NavSpot;
