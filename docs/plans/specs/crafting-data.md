@@ -1,8 +1,8 @@
 ---
 title: "Crafting data: recipes, quality and blueprint sources in the MCP server"
 tags: [docs, plans, specs]
-updated: 2026-12-13
-status: draft
+updated: 2026-12-25
+status: active
 ---
 
 # Crafting data: recipes, quality and blueprint sources in the MCP server
@@ -10,7 +10,36 @@ status: draft
 Game patch 5.0 makes crafting a main loop: blueprints, a bill of materials, craft time,
 fabricators, and input material quality (0 to 1000) that changes the crafted item's stats.
 This app extracts part of that today and its MCP server answers almost none of it. This spec
-says what is there, what is dropped, and what to add. Draft: nothing here is built.
+says what is there, what is dropped, and what to add. Partly built, see below.
+
+## Built (2026-12-25)
+
+On the data the local extractor and the published files already carry:
+
+- `blueprint` (`crates/starorg-mcp/src/tools_recipes.rs`): recipe, craft time, materials with
+  their sources, per-slot ranges and `atQuality`, the contracts that award it, `notStated`; list
+  mode by `material` or `category`; `owned_by`. `query/craft.rs` holds the shared model
+  (`recipe_slots`, `materials`, `recorded_at`).
+- `diff`: the `crafting` list, `match` on names, the generator + contract key for `missions`,
+  and fields only one build was read with left out of both sides (`notes`).
+- `how_to_obtain`: `craftTimeSeconds`, and "names no source" in place of "no mission awards it".
+
+Not built, because the data is not there yet (upstream phases 2 to 4): starter blueprints,
+scenario rewards, fabricators and their times, the crafting rules, what `quantityMultiplier`
+(shown as recorded) and `composition` do, property units, `game-item-obtain` rows. `where_mined` does not count the
+blueprints an ore is used by; `blueprint` with `material` lists them.
+
+Choices made with the proposed answer of an open question below, for the owner to confirm:
+
+| Question | Built as |
+|---|---|
+| 1 markers or a schema bump | No bump. Presence of the field in the data decides, on each side of a diff too |
+| 2 value at a quality | `quality` is there; `atQuality` names its basis and is empty outside every range |
+| 3 combining slots | `blueprint` does not combine; it points at `crafted` in `item`, which is marked inferred |
+| 4 property to stat | The property's name only |
+| 5 no source in the data | "The game data read here names no source"; log history is not offered |
+| 6 temporary blueprints | Left out |
+| 7 `game-item-obtain` | Query-time joins through `obtain` kept |
 
 **Upstream contract.** The extractor-side spec is `docs/plans/specs/crafting-data.md` in the
 `sc-gamedata` checkout ("the upstream spec"; a draft of the same day, uncommitted there, read
