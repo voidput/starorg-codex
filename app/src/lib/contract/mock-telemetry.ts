@@ -464,18 +464,19 @@ export function mockAlertEngine() {
         if (!on || t - s.last < r.cooldown_s) continue;
         s.armed = false;
         s.last = t;
-        out.push({ rule: r.id, severity: r.severity, text: renderAlert(r.message, v), speech: r.speech ? renderAlert(r.speech, v) : null, sound: r.sound, value: v, at_ms: atMs, test: false, plan: null, sound_only: false });
+        out.push({ rule: r.id, severity: r.severity, text: renderAlert(r.message, v), speech: r.speech ? renderAlert(r.speech, v) : null, sound: r.sound, value: v, at_ms: atMs, test: false, plan: null, pc_sound: false, sound_only: false });
       }
       return out;
     },
   };
 }
 
-/** What the user asked for only (the Rust `deliver`): no sound unless "In app + sound", then the rule's or event's sound choice as its plan. */
+/** The Rust `deliver`: the rule's or event's sound choice as its plan unless Notifications is Off; the PC itself plays it (`pc_sound`) only with "In app + sound". */
 export function shape(a: L.TelemetryAlert, s: L.TelemetryAlertSettings): L.TelemetryAlert {
   const plan =
-    s.notifications !== 'in_app_sound' ? null : a.sound_only ? planEvent(s.sounds, a.rule.replace(/^event:/, ''), a.text) : planRule(s.sounds, a.rule, a.severity, a.sound !== null, a.speech, a.text);
-  return { ...a, plan, sound: plan?.tone ?? null, speech: plan?.speech ?? null };
+    s.notifications === 'off' ? null : a.sound_only ? planEvent(s.sounds, a.rule.replace(/^event:/, ''), a.text) : planRule(s.sounds, a.rule, a.severity, a.sound !== null, a.speech, a.text);
+  const pc_sound = s.notifications === 'in_app_sound';
+  return { ...a, plan, pc_sound, sound: (pc_sound && plan?.tone) || null, speech: (pc_sound && plan?.speech) || null };
 }
 
 /** Synthetic lines for a watch's Test. */
@@ -1293,10 +1294,10 @@ export function createTelemetryMock(data: TelemetryMockData, ctx: TelemetryMockC
       if (alertSettings.notifications === 'off') ctx.fail('invalid', 'Turn on Notifications under Settings > Add-ons > Live telemetry > Alerts and sounds first.');
       if (req.rule.startsWith('event:')) {
         const e = (data.alerts.event_sounds ?? []).find((x) => `event:${x.kind}` === req.rule) ?? ctx.fail('not-found', `No Game.log event ${req.rule.slice(6)}`);
-        return shape({ rule: req.rule, severity: 'info', text: `TEST: ${e.label}`, speech: null, sound: null, value: null, at_ms: Date.now(), test: true, plan: null, sound_only: true }, alertSettings);
+        return shape({ rule: req.rule, severity: 'info', text: `TEST: ${e.label}`, speech: null, sound: null, value: null, at_ms: Date.now(), test: true, plan: null, pc_sound: false, sound_only: true }, alertSettings);
       }
       const r = rules().find((x) => x.id === req.rule) ?? ctx.fail('not-found', `No alert rule ${req.rule}`);
-      const a: L.TelemetryAlert = { rule: r.id, severity: r.severity, text: `TEST: ${renderAlert(r.message, r.threshold)}`, speech: r.speech ? renderAlert(r.speech, r.threshold) : null, sound: r.sound, value: r.threshold, at_ms: Date.now(), test: true, plan: null, sound_only: false };
+      const a: L.TelemetryAlert = { rule: r.id, severity: r.severity, text: `TEST: ${renderAlert(r.message, r.threshold)}`, speech: r.speech ? renderAlert(r.speech, r.threshold) : null, sound: r.sound, value: r.threshold, at_ms: Date.now(), test: true, plan: null, pc_sound: false, sound_only: false };
       return shape(a, alertSettings);
     },
     telemetry_sounds: () => soundView(),

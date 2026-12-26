@@ -51740,6 +51740,7 @@
   },
   "telemetry_alert_test": {
     "at_ms": 1795123456789,
+    "pc_sound": true,
     "plan": {
       "fallback_tone": "warn",
       "file": null,
@@ -51758,6 +51759,7 @@
   },
   "telemetry_alert_test_event": {
     "at_ms": 1795123456789,
+    "pc_sound": true,
     "plan": {
       "fallback_tone": "info",
       "file": null,
@@ -57684,6 +57686,7 @@
     "alerts": [
       {
         "at_ms": 1795123456789,
+        "pc_sound": true,
         "plan": {
           "fallback_tone": "warn",
           "file": null,
