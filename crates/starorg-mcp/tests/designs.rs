@@ -206,7 +206,7 @@ fn off_the_tools_are_neither_listed_nor_callable_and_the_switch_is_read_each_tim
 fn only_design_draft_writes_and_it_says_so() {
     let p = Player::new(true);
     let a = stdio(&p)(&request("tools/list", json!({})));
-    for t in &a["result"]["tools"].as_array().unwrap()[27..] {
+    for t in &a["result"]["tools"].as_array().unwrap()[29..] {
         let an = &t["annotations"];
         assert_eq!(an["readOnlyHint"], t["name"] != "design_draft", "{t}");
         assert_eq!(an["destructiveHint"], false);
