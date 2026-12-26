@@ -1433,6 +1433,7 @@ fn notifications_gate_lets_only_test_alerts_through_without_a_backend() {
         at_ms: 1,
         test: false,
         plan: None,
+        pc_sound: false,
         stream_plan: None,
         sound_only: false,
     }]);
@@ -1611,6 +1612,7 @@ fn real_alert(rule: &str, severity: Severity, value: f64) -> Alert {
         at_ms: 1,
         test: false,
         plan: None,
+        pc_sound: false,
         stream_plan: None,
         sound_only: false,
     }

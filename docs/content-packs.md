@@ -106,7 +106,8 @@ couple of seconds, with any error named by file and line.
   computer's voice. Turn the pack on again or add it back and the choice plays again.
 - **Where they play:** on this computer only (the main window and the display window). LAN
   view devices and the stream overlay never receive a pack's sound: they play the severity's
-  tone instead, as they do for your own sound files.
+  tone instead. (Your own sound files do go to a paired device with its sound on; the stream
+  overlay gets neither.)
 - **Older versions of the app** read a pack sound choice as the default and a voice pack that
   is not bundled as the default voice; if an older version saves the alert settings, those
   choices are gone.

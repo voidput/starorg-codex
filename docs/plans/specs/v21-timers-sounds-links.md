@@ -65,8 +65,7 @@ confirmed. Record the 34 in the same style, then the "Adding a voice pack" check
 
 ## 4. Sounds on a paired device
 
-As written in `alert-sounds.md`, "Remote stage": authenticated file route by id, choices per
-device, tap to enable (browsers block sound before a tap).
+Built: see `alert-sounds.md`, "Paired devices". Left: hear it on a real phone and tablet.
 
 ## 5. Community packs in the app
 
