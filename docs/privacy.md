@@ -42,7 +42,10 @@ no crash upload and no account of its own.**
   with its search filled in and does nothing else
   ([user guide](user-guide.md#links-that-open-a-screen)); Activity notes the screen, never the
   search. The relay's join link (`starorg-codex://relay/join`) only fills in a dialog you confirm
-  ([below](#telemetry-relay-off-by-default)). The
+  ([below](#telemetry-relay-off-by-default)). Three links from a program on
+  this PC, such as the OBS plugin (`overlay/sample`, `overlay/sample-off`, `overlay/test-alert`),
+  press the stream overlay's **Sample data** and **Test alert** and nothing else, only while the
+  overlay is on ([stream overlay](telemetry-overlay.md#links-from-another-program)). The
   installers register the link; an AppImage, portable or self-built copy registers it when it
   starts, unless an installed copy handles it already: on
   Linux the file `~/.local/share/applications/starorg-codex-app-handler.desktop` and one line in

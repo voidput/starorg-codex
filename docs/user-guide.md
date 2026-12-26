@@ -2475,6 +2475,10 @@ game.
   playing. It turns itself off after 5 minutes.
 - **Test alert** shows one sample card on an overlay with alerts that is open in OBS (the button
   waits until a page is connected).
+- The [OBS plugin](https://github.com/voidput/starorg-codex-obs) has **Sample data on**,
+  **Sample data off** and **Test alert** buttons of its own. They ask the app with a link
+  (`starorg-codex://overlay/...`) that works only while the overlay is on and turns nothing
+  else on ([details](telemetry-overlay.md#links-from-another-program)).
 - **Alerts in this overlay** picks the lowest severity shown (default: Warning and up) and the
   kinds: Ship, Combat, Missions and Session (Session is off by default; Leaving armistice shows
   only with Location on).
