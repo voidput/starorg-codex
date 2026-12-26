@@ -350,11 +350,11 @@ pub fn receive_overlay<B: crate::contract::overlay::OverlayBackend + ?Sized>(
             );
             OverlayOutcome::Done(link)
         }
-        OverlayLink::TestAlert if host.open_streams() == 0 => {
+        OverlayLink::TestAlert if host.preset_pages() == 0 => {
             ignored("no OBS page is connected to show a test alert")
         }
         OverlayLink::TestAlert => {
-            host.test_alert(None);
+            host.test_alert(None, None);
             b.overlay_activity(
                 "Stream overlay: test alert sent by a link from another program on this PC",
                 false,
