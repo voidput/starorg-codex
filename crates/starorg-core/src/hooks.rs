@@ -10,15 +10,17 @@ use std::path::{Path, PathBuf};
 
 pub const BEGIN: &str = "# >>> starorg-codex hook >>>";
 pub const END: &str = "# <<< starorg-codex hook <<<";
-/// The markers before 0.3.0. A block between them is found like a current one, reported as
-/// [`BlockState::Outdated`], and `install` replaces it in place with the new block.
+/// The markers before 0.3.0. They are never written or replaced; a block between them is
+/// still found, reported as [`BlockState::Broken`] ([`OLD_BLOCK`]) and removed by [`uninstall`].
 pub const LEGACY_BEGIN: &str = "# >>> starorg-strings hook >>>";
 pub const LEGACY_END: &str = "# <<< starorg-strings hook <<<";
 
 /// The CLI the block calls (from `PATH` unless `--bin` is given).
 pub const CLI: &str = "starorg-codex";
-/// The CLI's name before 0.3.0; still installed as an alias for one release.
+/// The CLI's name before 0.3.0 (only looked for in hand-made calls).
 pub const LEGACY_CLI: &str = "starorg-strings";
+/// Why a block with the old markers is not updated, and the way on.
+pub const OLD_BLOCK: &str = "the block is from before version 0.3 and calls starorg-strings, which is no longer installed; remove the hooks, then install them again";
 
 /// The installed [`CLI`] on `PATH` (absolute entries only, executable), for the block's
 /// `bin`: the game launch then runs that file, not whatever `PATH` finds at that moment.
@@ -141,14 +143,15 @@ pub enum BlockState {
     Current,
     /// Present but not what `install` would write now (older version, other options).
     Outdated,
-    /// Markers unbalanced or repeated: refuse to edit.
+    /// Markers unbalanced or repeated (refuse to edit), or a pre-0.3.0 block ([`OLD_BLOCK`]:
+    /// only [`uninstall`] edits it).
     Broken {
         why: String,
     },
 }
 
 /// Line spans of the block: (first line index, last line index). Old (pre-0.3.0) and new
-/// markers count alike, so an old block is found, and replaced, like a current one.
+/// markers count alike, so an old block is found, and removed, like a current one.
 fn find(lines: &[&str]) -> Result<Option<(usize, usize)>, String> {
     let is = |l: &str, m: &[&str]| m.contains(&l.trim_end_matches('\r').trim());
     let begins: Vec<usize> = (0..lines.len())
@@ -189,6 +192,9 @@ pub fn inspect(text: &str, expected: &str) -> BlockState {
     match find(&lines) {
         Err(why) => BlockState::Broken { why },
         Ok(None) => BlockState::Absent,
+        Ok(Some((b, e))) if is_old(&lines[b..=e]) => BlockState::Broken {
+            why: OLD_BLOCK.into(),
+        },
         Ok(Some((b, e))) => {
             let have: Vec<&str> = lines[b..=e]
                 .iter()
@@ -204,10 +210,10 @@ pub fn inspect(text: &str, expected: &str) -> BlockState {
     }
 }
 
-/// The block (or a stray marker) uses the pre-0.3.0 markers.
-pub fn has_legacy_markers(text: &str) -> bool {
-    text.lines().any(|l| {
-        let t = l.trim_end_matches('\r').trim();
+/// The block uses a pre-0.3.0 marker.
+fn is_old(block: &[&str]) -> bool {
+    block.iter().any(|l| {
+        let t = l.trim();
         t == LEGACY_BEGIN || t == LEGACY_END
     })
 }
@@ -251,7 +257,8 @@ pub fn other_tools(text: &str) -> Vec<String> {
     out
 }
 
-/// `text` with the block installed (or replaced). Unchanged text when already current.
+/// `text` with the block installed (or replaced). Unchanged text when already current. A
+/// pre-0.3.0 block is an error ([`OLD_BLOCK`]), never a second block beside it.
 ///
 /// The block's lines always end in `\n`, also in a CRLF script: bash reads `then\r` as a
 /// syntax error, and a mixed file still gives the user's lines back byte for byte. When the
@@ -267,6 +274,9 @@ pub fn install(text: &str, block: &str) -> Result<String, String> {
         v
     };
     if let Some((b, e)) = find(&lines)? {
+        if is_old(&lines[b..=e]) {
+            return Err(OLD_BLOCK.into());
+        }
         let at_eof_open = e + 1 == lines.len() && !lines[e].ends_with('\n');
         let mut out: String = lines[..b].concat();
         out.extend(if at_eof_open {
@@ -478,31 +488,38 @@ mod tests {
     }
 
     /// The block 0.2.x wrote (old markers, old CLI name), as in a real LUG Helper script.
-    const OLD_BLOCK: &str = "# >>> starorg-strings hook >>>\n# StarOrg Codex: re-apply enhanced strings when the build or settings changed.\n# Managed by `starorg-strings hook install`; `hook uninstall` removes it. Edit outside.\nif command -v starorg-strings >/dev/null 2>&1; then\n    starorg-strings hook prelaunch ${WINEPREFIX:+--prefix \"$WINEPREFIX\"} --timeout 60 || true\nfi\n# <<< starorg-strings hook <<<\n";
+    const BLOCK_0_2: &str = "# >>> starorg-strings hook >>>\n# StarOrg Codex: re-apply enhanced strings when the build or settings changed.\n# Managed by `starorg-strings hook install`; `hook uninstall` removes it. Edit outside.\nif command -v starorg-strings >/dev/null 2>&1; then\n    starorg-strings hook prelaunch ${WINEPREFIX:+--prefix \"$WINEPREFIX\"} --timeout 60 || true\nfi\n# <<< starorg-strings hook <<<\n";
 
     #[test]
-    fn old_marker_block_is_outdated_and_replaced_in_place() {
-        let s = format!("#!/bin/bash\necho user\n{OLD_BLOCK}exit 0\n");
-        assert_eq!(inspect(&s, &blk()), BlockState::Outdated);
-        assert!(has_legacy_markers(&s));
+    fn old_marker_block_is_only_removed() {
+        let s = format!("#!/bin/bash\necho user\n{BLOCK_0_2}exit 0\n");
+        assert_eq!(
+            inspect(&s, &blk()),
+            BlockState::Broken {
+                why: OLD_BLOCK.into()
+            }
+        );
         assert!(
             manual_calls(&s).is_empty(),
             "the old block is not a hand-made call"
         );
-        let out = install(&s, &blk()).unwrap();
-        assert_eq!(out, format!("#!/bin/bash\necho user\n{}exit 0\n", blk()));
-        assert!(!out.contains("starorg-strings"), "{out}");
-        assert!(out.contains("if command -v starorg-codex >/dev/null 2>&1; then"));
-        assert!(out.contains("    starorg-codex hook prelaunch "));
+        // Neither upgraded nor joined by a second block.
+        assert_eq!(install(&s, &blk()).unwrap_err(), OLD_BLOCK);
+        let clean = uninstall(&s).unwrap().unwrap();
+        assert_eq!(clean, "#!/bin/bash\necho user\nexit 0\n");
+        let out = install(&clean, &blk()).unwrap();
         assert_eq!(inspect(&out, &blk()), BlockState::Current);
-        assert!(!has_legacy_markers(&out));
-        // Uninstall removes an old block too.
+        // CRLF scripts and one marker of each age are recognised too.
+        let crlf = s.replace('\n', "\r\n");
         assert_eq!(
-            uninstall(&s).unwrap().unwrap(),
-            "#!/bin/bash\necho user\nexit 0\n"
+            uninstall(&crlf).unwrap().unwrap(),
+            clean.replace('\n', "\r\n")
         );
+        let mixed = format!("{LEGACY_BEGIN}\nx\n{END}\n");
+        assert_eq!(uninstall(&mixed).unwrap().unwrap(), "");
+        assert!(install(&mixed, &blk()).is_err());
         // An old block next to a new one is two blocks: refused, fixed by hand.
-        let two = format!("{OLD_BLOCK}{}", blk());
+        let two = format!("{BLOCK_0_2}{}", blk());
         assert!(matches!(inspect(&two, &blk()), BlockState::Broken { .. }));
         assert!(install(&two, &blk()).is_err());
     }

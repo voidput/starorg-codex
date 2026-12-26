@@ -3719,52 +3719,31 @@ fn measure_strings_owners_on_real_live() {
     }
 }
 
-/// The start-up folder move (0.3.0 rename) is told in Activity: one line per outcome.
+/// Pre-0.3.0 app folders are named in Activity once, with the version that moves them.
 #[test]
-fn folder_migration_is_one_activity_line_per_outcome() {
-    use starorg_core::legacy::{Event, Report};
+fn old_app_folders_are_said_once() {
+    use starorg_core::appdirs::OldFolder;
     let f = Fake::new();
-    let r = Report {
-        events: vec![
-            Event::Moved {
-                old: "/h/.config/starorg-strings".into(),
-                new: "/h/.config/starorg-codex".into(),
-            },
-            Event::Moved {
-                old: "/h/.local/share/starorg-strings".into(),
-                new: "/h/.local/share/starorg-codex".into(),
-            },
-            Event::BothExist {
-                old: "/h/.cache/starorg-strings".into(),
-                new: "/h/.cache/starorg-codex".into(),
-            },
-        ],
+    let found = vec![OldFolder {
+        old: "/h/.config/starorg-strings".into(),
+        new: "/h/.config/starorg-codex".into(),
+    }];
+    let said = || {
+        f.backend
+            .activity(50)
+            .unwrap()
+            .into_iter()
+            .filter(|e| e.message.contains("/h/.config/starorg-strings"))
+            .collect::<Vec<_>>()
     };
-    f.backend.log_folder_migration(&r);
-    let log = f.backend.activity(10).unwrap();
-    let moved: Vec<_> = log
-        .iter()
-        .filter(|e| e.message.starts_with("App folders moved"))
-        .collect();
-    assert_eq!(moved.len(), 1, "{log:?}");
-    assert_eq!(moved[0].level, LogLevel::Info);
-    assert!(moved[0].message.contains("/h/.local/share/starorg-codex"));
-    assert!(log.iter().any(
-        |e| e.message.contains("left alone") && e.message.contains("/h/.cache/starorg-strings")
-    ));
-    f.backend.log_folder_migration(&Report {
-        events: vec![Event::Failed {
-            old: "/h/x-old".into(),
-            new: "/h/x-new".into(),
-            error: "rename: busy".into(),
-        }],
-    });
-    let log = f.backend.activity(10).unwrap();
-    assert!(
-        log.iter()
-            .any(|e| e.level == LogLevel::Warn && e.message.contains("rename: busy")),
-        "{log:?}"
-    );
+    f.backend.say_old_folders(Vec::new());
+    assert!(said().is_empty());
+    f.backend.say_old_folders(found.clone());
+    f.backend.say_old_folders(found);
+    let said = said();
+    assert_eq!(said.len(), 1, "{said:?}");
+    assert_eq!(said[0].level, LogLevel::Warn);
+    assert!(said[0].message.contains("StarOrg Codex 2.0"), "{said:?}");
 }
 
 /// A schema-1 `profile.toml` is rewritten once when the channel is listed: one Activity

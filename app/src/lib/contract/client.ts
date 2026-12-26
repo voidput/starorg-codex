@@ -110,6 +110,7 @@ export interface CommandMap extends DevCommandMap, AssetCommandMap, TelemetryCom
   review_patch_repo: [{ req: T.RepoKeyRequest }, T.RepoReview];
   accept_patch_repo: [{ req: T.RepoCommitRequest }, T.PatchReposView];
   remove_patch_repo: [{ req: T.RepoKeyRequest }, T.PatchReposView];
+  set_patch_repo_token: [{ req: T.RepoTokenRequest }, T.PatchReposView];
   copy_patch_to_own: [{ req: T.PatchRef }, T.PatchView];
   activity: [{ limit: number }, T.LogEntry[]];
   get_settings: [Record<string, never>, T.Settings];
@@ -236,6 +237,7 @@ export const COMMANDS = [
   'review_patch_repo',
   'accept_patch_repo',
   'remove_patch_repo',
+  'set_patch_repo_token',
   'copy_patch_to_own',
   'activity',
   'get_settings',
@@ -717,6 +719,7 @@ export const api = {
   addPatchRepo: (req: T.RepoCommitRequest) => call('add_patch_repo', { req }),
   reviewPatchRepo: (req: T.RepoKeyRequest) => call('review_patch_repo', { req }),
   acceptPatchRepo: (req: T.RepoCommitRequest) => call('accept_patch_repo', { req }),
+  setPatchRepoToken: (req: T.RepoTokenRequest) => call('set_patch_repo_token', { req }),
   removePatchRepo: (req: T.RepoKeyRequest) => call('remove_patch_repo', { req }),
   copyPatchToOwn: (req: T.PatchRef) => call('copy_patch_to_own', { req }),
   activity: (limit = 200) => call('activity', { limit }),

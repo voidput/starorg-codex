@@ -181,8 +181,7 @@ Do this on a scratch repo or a branch with Actions enabled, never against the re
 3. In the release PR diff verify: `Cargo.toml` `[workspace.package] version`, every workspace crate in
    `Cargo.lock` (the 7 listed above), `.release-please-manifest.json`, `CHANGELOG.md` move to `0.0.1` together.
 4. Merge it. Verify tag `v0.0.1`, release created, `cli` jobs attached `starorg-codex-v0.0.1-*.tar.gz|zip`
-   (each with `starorg-codex` and, for 0.3.x only, the `starorg-strings` alias: a link in the
-   tarball, a copy in the zip),
+   (each with `starorg-codex`),
    and `SHA256SUMS` is present and matches `sha256sum -c SHA256SUMS` after downloading.
 5. Confirm the Tauri bundle filenames carry `0.0.1` (proves `version.workspace = true` resolves).
 6. Delete the throwaway repo (or the release and tag) afterwards.

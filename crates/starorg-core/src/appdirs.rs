@@ -11,15 +11,14 @@
 //! directory, so the launcher's "Verify files" cannot remove it.
 //!
 //! Until 0.3.0 the folders were named `starorg-strings` (Linux) and `StarOrg Tools\Strings`
-//! (Windows). [`crate::legacy`] moves them once; until it has, a folder that exists only under
-//! the old name is used where it is, so nothing is ever looked for in an empty new folder.
+//! (Windows). StarOrg Codex 0.3 to 2.0 moved them; this version neither reads nor moves them,
+//! it only says where they still are ([`crate::old_folders`]).
 //!
 //! `STARORG_CACHE_DIR=<absolute path>` puts the cache folder there instead (config and data
 //! stay where they are), for every program that resolves its folders here: the app, the
 //! command-line tool and the launch hooks it runs. Two builds of the app (an installed release
 //! and a test build) then keep their game data apart instead of refusing each other's. The
-//! webview's own cache is not moved, and the folder is never a migration source or target
-//! ([`Layout::pairs`]).
+//! webview's own cache is not moved.
 //!
 //! The cache folder is pruned without asking (`crate::storage::enforce`), so the value is
 //! only used for a folder that is the app's alone ([`CacheOverride`]): new or empty (it then
@@ -40,16 +39,16 @@ pub struct AppDirs {
 
 /// Linux XDG folder name.
 pub const NAME: &str = "starorg-codex";
-/// Linux XDG folder name before 0.3.0 (migration only).
+/// Linux XDG folder name before 0.3.0 (only looked for, never used).
 pub const LEGACY_NAME: &str = "starorg-strings";
 /// Windows: `%APPDATA%\<VENDOR>\<WIN_NAME>`.
 pub const VENDOR: &str = "StarOrg Tools";
 pub const WIN_NAME: &str = "Codex";
-/// Windows folder name before 0.3.0 (migration only).
+/// Windows folder name before 0.3.0 (only looked for, never used).
 pub const LEGACY_WIN_NAME: &str = "Strings";
 /// The Tauri identifier: the webview keeps its storage in a folder of this name.
 pub const WEBVIEW_ID: &str = "tools.starorg.codex";
-/// The Tauri identifier before 0.3.0 (migration only).
+/// The Tauri identifier before 0.3.0 (only looked for, never used).
 pub const LEGACY_WEBVIEW_ID: &str = "tools.starorg.strings";
 /// Puts the cache folder elsewhere (an absolute path; see the module notes).
 pub const CACHE_ENV: &str = "STARORG_CACHE_DIR";
@@ -203,47 +202,47 @@ fn judge_cache(
     }
 }
 
-/// One app folder under its old and its new name.
+/// A pre-0.3.0 folder and the one used in its place.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct LegacyPair {
+pub struct OldFolder {
     pub old: PathBuf,
     pub new: PathBuf,
 }
 
-impl LegacyPair {
+impl OldFolder {
     fn new(parent: &Path, old: &str, new: &str) -> Self {
         Self {
             old: parent.join(old),
             new: parent.join(new),
         }
     }
-
-    /// The folder to use now: the new one, unless only the old one exists (not moved yet,
-    /// or the move failed).
-    pub fn current(&self) -> &Path {
-        if !self.new.exists() && self.old.exists() {
-            &self.old
-        } else {
-            &self.new
-        }
-    }
 }
 
-/// Where the app folders live, under their old and new names.
+/// Where the app folders live.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Layout {
-    pub config: LegacyPair,
-    pub data: LegacyPair,
-    pub cache: LegacyPair,
-    /// Every folder the migration moves, each once: the three above (on Windows the roaming
-    /// and local roots that hold them) and the webview's storage.
-    pub pairs: Vec<LegacyPair>,
-    /// Serialises the migration between processes (outside every folder it moves).
-    pub lock: PathBuf,
-    /// [`CACHE_ENV`]: the cache folder to use instead of `cache` (never in `pairs`), or why
-    /// it is not used.
+    /// The folders that hold config, data and cache (on Windows the roaming root twice and
+    /// the local root).
+    pub config: PathBuf,
+    pub data: PathBuf,
+    pub cache: PathBuf,
+    /// Every pre-0.3.0 folder there could be, each once: the three above and the webview's
+    /// storage. Never read, moved or deleted ([`crate::old_folders`]).
+    pub old: Vec<OldFolder>,
+    /// [`CACHE_ENV`]: the cache folder to use instead of `cache`, or why it is not used.
     pub cache_override: CacheOverride,
     windows: bool,
+}
+
+/// `list` without repeats (roaming and local can be one folder).
+fn unique<const N: usize>(list: [OldFolder; N]) -> Vec<OldFolder> {
+    let mut out: Vec<OldFolder> = Vec::new();
+    for p in list {
+        if !out.contains(&p) {
+            out.push(p);
+        }
+    }
+    out
 }
 
 impl Layout {
@@ -259,19 +258,17 @@ impl Layout {
         if windows {
             let roaming = var("APPDATA")?;
             let local = var("LOCALAPPDATA").unwrap_or_else(|| roaming.clone());
-            let roam = LegacyPair::new(&roaming.join(VENDOR), LEGACY_WIN_NAME, WIN_NAME);
-            let loc = LegacyPair::new(&local.join(VENDOR), LEGACY_WIN_NAME, WIN_NAME);
-            let mut pairs = vec![roam.clone()];
-            if loc != roam {
-                pairs.push(loc.clone());
-            }
-            pairs.push(LegacyPair::new(&local, LEGACY_WEBVIEW_ID, WEBVIEW_ID));
+            let roam = OldFolder::new(&roaming.join(VENDOR), LEGACY_WIN_NAME, WIN_NAME);
+            let loc = OldFolder::new(&local.join(VENDOR), LEGACY_WIN_NAME, WIN_NAME);
             let mut l = Self {
-                config: roam.clone(),
-                data: roam.clone(),
-                cache: loc,
-                pairs,
-                lock: roaming.join(VENDOR).join(".codex-migration.lock"),
+                config: roam.new.clone(),
+                data: roam.new.clone(),
+                cache: loc.new.clone(),
+                old: unique([
+                    roam,
+                    loc,
+                    OldFolder::new(&local, LEGACY_WEBVIEW_ID, WEBVIEW_ID),
+                ]),
                 cache_override: CacheOverride::Unset,
                 windows,
             };
@@ -291,23 +288,18 @@ impl Layout {
             let config_home = pick("XDG_CONFIG_HOME", &[".config"])?;
             let data_home = pick("XDG_DATA_HOME", &[".local", "share"])?;
             let cache_home = pick("XDG_CACHE_HOME", &[".cache"])?;
-            let config = LegacyPair::new(&config_home, LEGACY_NAME, NAME);
-            let data = LegacyPair::new(&data_home, LEGACY_NAME, NAME);
-            let cache = LegacyPair::new(&cache_home, LEGACY_NAME, NAME);
-            let mut pairs = vec![config.clone(), data.clone(), cache.clone()];
-            // WebKitGTK's storage (the UI's remembered layout and filters).
-            pairs.push(LegacyPair::new(&data_home, LEGACY_WEBVIEW_ID, WEBVIEW_ID));
-            let wv_cache = LegacyPair::new(&cache_home, LEGACY_WEBVIEW_ID, WEBVIEW_ID);
-            if !pairs.contains(&wv_cache) {
-                pairs.push(wv_cache);
-            }
-            pairs.dedup();
             let mut l = Self {
-                config,
-                data,
-                cache,
-                pairs,
-                lock: data_home.join(".starorg-codex-migration.lock"),
+                config: config_home.join(NAME),
+                data: data_home.join(NAME),
+                cache: cache_home.join(NAME),
+                old: unique([
+                    OldFolder::new(&config_home, LEGACY_NAME, NAME),
+                    OldFolder::new(&data_home, LEGACY_NAME, NAME),
+                    OldFolder::new(&cache_home, LEGACY_NAME, NAME),
+                    // WebKitGTK's storage (the UI's remembered layout and filters).
+                    OldFolder::new(&data_home, LEGACY_WEBVIEW_ID, WEBVIEW_ID),
+                    OldFolder::new(&cache_home, LEGACY_WEBVIEW_ID, WEBVIEW_ID),
+                ]),
                 cache_override: CacheOverride::Unset,
                 windows,
             };
@@ -320,14 +312,15 @@ impl Layout {
     fn judge(&self, raw: Option<OsString>, home: Option<&Path>) -> CacheOverride {
         let d = self.default_dirs();
         let roots: Vec<PathBuf> = [&self.config, &self.data, &self.cache]
-            .iter()
-            .flat_map(|p| [p.old.clone(), p.new.clone()])
+            .into_iter()
+            .cloned()
+            .chain(self.old.iter().map(|p| p.old.clone()))
             .collect();
         judge_cache(raw, home, &[d.config, d.data, d.cache], &roots)
     }
 
-    /// The folders to use now ([`LegacyPair::current`] for each; the cache folder
-    /// [`CACHE_ENV`] names, as given, when it is used: [`CacheOverride`]).
+    /// The folders to use (the cache folder [`CACHE_ENV`] names, as given, when it is used:
+    /// [`CacheOverride`]).
     pub fn dirs(&self) -> AppDirs {
         let mut d = self.default_dirs();
         if let Some(c) = self.cache_override.used() {
@@ -339,15 +332,15 @@ impl Layout {
     fn default_dirs(&self) -> AppDirs {
         if self.windows {
             AppDirs {
-                config: self.config.current().join("config"),
-                data: self.data.current().join("data"),
-                cache: self.cache.current().join("cache"),
+                config: self.config.join("config"),
+                data: self.data.join("data"),
+                cache: self.cache.join("cache"),
             }
         } else {
             AppDirs {
-                config: self.config.current().to_path_buf(),
-                data: self.data.current().to_path_buf(),
-                cache: self.cache.current().to_path_buf(),
+                config: self.config.clone(),
+                data: self.data.clone(),
+                cache: self.cache.clone(),
             }
         }
     }
@@ -355,9 +348,6 @@ impl Layout {
 
 impl AppDirs {
     /// From the process environment. `None` when no home directory can be found.
-    ///
-    /// The new folders, except one that exists only under its pre-0.3.0 name (see
-    /// [`crate::legacy::migrate_from_env`], which every entry point runs first).
     pub fn from_env() -> Option<Self> {
         Layout::from_env().map(|l| l.dirs())
     }
@@ -465,6 +455,36 @@ mod tests {
         move |k| m.get(k).cloned()
     }
 
+    /// An old folder is never used in place of a missing new one.
+    #[test]
+    fn old_folders_are_known_and_never_used() {
+        let t = tempfile::tempdir().unwrap();
+        let h = t.path().to_str().unwrap();
+        let old = t.path().join(".local/share/starorg-strings");
+        std::fs::create_dir_all(&old).unwrap();
+        let l = Layout::from_vars(vars(&[("HOME", h)]), false).unwrap();
+        assert_eq!(l.dirs().data, t.path().join(".local/share/starorg-codex"));
+        assert_eq!(l.old.len(), 5, "{:?}", l.old);
+        assert!(l.old.iter().any(|p| p.old == old));
+        assert!(
+            l.old.iter().any(|p| p.old == t.path().join(".cache/tools.starorg.strings")
+                && p.new == t.path().join(".cache/tools.starorg.codex"))
+        );
+        // Windows: the roaming and local roots and the webview; one root is listed once.
+        let (roaming, local) = (t.path().join("Roaming"), t.path().join("Local"));
+        let w = [("APPDATA", roaming.to_str().unwrap())];
+        let one = Layout::from_vars(vars(&w), true).unwrap();
+        assert_eq!(one.old.len(), 2, "{:?}", one.old);
+        let two = Layout::from_vars(
+            vars(&[w[0], ("LOCALAPPDATA", local.to_str().unwrap())]),
+            true,
+        )
+        .unwrap();
+        assert_eq!(two.old.len(), 3, "{:?}", two.old);
+        assert_eq!(two.old[0].old, roaming.join("StarOrg Tools").join("Strings"));
+        assert_eq!(two.dirs().data, roaming.join("StarOrg Tools/Codex/data"));
+    }
+
     #[test]
     fn hotfix_takes_lives_blueprint_lock() {
         let d = AppDirs::under(Path::new("/x"));
@@ -500,19 +520,7 @@ mod tests {
         assert_eq!(set.cache_override.warning(), None);
         assert_eq!(d.config, unset.dirs().config, "config stays");
         assert_eq!(d.data, unset.dirs().data, "data stays");
-        assert_eq!(set.pairs, unset.pairs, "never a migration source or target");
         assert_eq!(set.cache, unset.cache);
-        assert!(
-            !set.pairs.iter().any(|p| p.old == own || p.new == own),
-            "{:?}",
-            set.pairs
-        );
-        // The webview's cache stays where Tauri keeps it.
-        assert!(
-            set.pairs
-                .iter()
-                .any(|p| p.new == home.join(".cache").join(WEBVIEW_ID))
-        );
     }
 
     #[test]
@@ -623,8 +631,6 @@ mod tests {
             local.join("StarOrg Tools/Codex/cache"),
             "unset: the default"
         );
-        assert_eq!(set.pairs, unset.pairs);
-        assert_eq!(set.lock, unset.lock);
         // The user guide's example: a folder beside the default cache folder.
         let mut beside = base.to_vec();
         let test = local.join("StarOrg Tools/Codex/cache-test");
