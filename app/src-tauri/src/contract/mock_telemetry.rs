@@ -460,6 +460,19 @@ impl TelemetryBackend for MockBackend {
     fn telemetry_plugins_changed(&self) {
         self.plugins.host().refresh();
     }
+    fn telemetry_device_sound(
+        &self,
+        id: &str,
+    ) -> Option<(crate::contract::telemetry::TelemetrySoundFormat, Vec<u8>)> {
+        let t = self.tele();
+        if !crate::lan::sounds::chosen(&t.alerts, id) {
+            return None;
+        }
+        t.sounds
+            .iter()
+            .find(|(f, _)| f.id == id)
+            .map(|(f, b)| (f.format, b.clone()))
+    }
     fn telemetry_cockpit_doc(&self) -> Option<crate::contract::cockpit::CockpitDoc> {
         self.cockpit_doc_reads
             .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
