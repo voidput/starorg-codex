@@ -1912,6 +1912,40 @@ does). They are the same settings as in Settings, saved the same way: a change i
 shows in the other. The Live telemetry mode and the channel are not there, because they change
 `USER.cfg`; nor are LAN view's address and port or the overlay's port and privacy switches.
 
+### Drafts from your assistant
+
+"Make me a mining cockpit for my tablet, big fuel gauge, orange", or "move the shields to the left
+on Night desk": an assistant connected over the [local MCP server](mcp.md) can draft cockpits, panels
+and looks. Turn on **Let an assistant draft cockpit designs** (Settings > Add-ons > Plugins >
+Local MCP server; off by default), then reconnect the assistant once.
+
+The names and texts you typed into your designs go to that assistant. It only hands in drafts: it
+cannot save, replace or delete one, open a display or press a button.
+
+A draft waits on the **Cockpits** page, under **Draft from your assistant**; a dot beside Cockpits in
+the sidebar says that one is there. You see:
+
+- the draft drawn with sample values, page by page. For a change of one of yours, the version you
+  have now beside it, and what changes in a short list;
+- every button, with the action it really presses. Dangerous ones are left out unless you tick to keep
+  them, as for an import;
+- what is not shown (who you are), what needs a newer version, and which other cockpits use a panel
+  that the draft changes.
+
+**Save as new** adds it beside yours. **Replace** writes it over the one it is a change of; it asks
+first when your designs were saved after the assistant read them. **Discard** throws it away. While
+you look, a newer version of the draft does not come in by itself: **Show the newer version** does that.
+
+After a Replace the page keeps the version before it: **Bring it back** swaps the two, also after a
+restart of the app, and again if you change your mind. One such version is kept. When
+your assistant changes the same design again and you did not edit it in between, your own version from
+before its first change stays the kept one; else the new one takes its place, and the page says so beside
+**Replace**. If you deleted the design since, **Bring it back** puts it back and keeps the panels and looks you
+have now. **Forget it** removes the kept version, and Undo keeps it again.
+
+The assistant can ask for a picture of a draft or a design, to check its own work. The app draws it with
+sample values, never from your screen, and only while its window is open.
+
 ### Cockpit display (second screen)
 
 **Open cockpit** (on the Live telemetry page beside Start and Stop, and in Telemetry settings), or
@@ -2897,7 +2931,9 @@ with Developer mode on (a card says how many it hides). Changes save as you make
   ([below](#storage)); with Developer mode on, **Clear asset cache** (refused while an export runs).
 - **Add-ons > Plugins > Local MCP server** (experimental, off): read-only game data tools for
   Claude Code or Claude Desktop ([mcp](mcp.md)). Its page holds the switch and, while it runs,
-  the address, token, **How to connect** and the memory limit of its workers.
+  the address, token, **How to connect** and the memory limit of its workers. **Let an assistant
+  draft cockpit designs** (off) is there with the server off too, see
+  [Drafts from your assistant](#drafts-from-your-assistant).
 - **Add-ons > Plugins > Live telemetry** (experimental, off): your vitals, ship and shields while
   you play, from the game's own local service, for 5.0 builds ([below](#live-telemetry));
   Record sessions, Read Game.log events, People, Shard history and Notifications are more

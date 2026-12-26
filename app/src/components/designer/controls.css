@@ -402,3 +402,41 @@
 .cp[data-motion='none'] .cp-key .ab-btn::after {
   animation: none;
 }
+
+/* The wheel (ControlsElement, lib/designer/wheel.ts): keys placed on a ring round a hub. */
+.cp-wheel {
+  position: relative;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+}
+.cp-wheel-ring {
+  position: absolute;
+  inset: 0;
+  fill: none;
+  stroke: var(--look-muted);
+  stroke-opacity: 0.35;
+  stroke-width: 1;
+  pointer-events: none;
+}
+.cp-wheel-hub {
+  fill: var(--look-muted);
+  fill-opacity: 0.06;
+}
+.cp-wheel-slot {
+  position: absolute;
+  display: grid;
+}
+/* Round keys: on a ring they fit closer than squares (wheel.ts sizes them as circles). */
+.cp-wheel-slot .cp-key,
+.cp-wheel-slot .ab-btn {
+  border-radius: 50%;
+}
+.cp-wheel-label {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  text-align: center;
+  line-height: 1.15;
+  overflow-wrap: anywhere;
+  pointer-events: none;
+}

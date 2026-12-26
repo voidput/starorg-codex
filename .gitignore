@@ -43,3 +43,6 @@ test-results/
 *~
 .DS_Store
 Thumbs.db
+
+# Written by a Windows cross-check on Linux
+app/src-tauri/gen/schemas/windows-schema.json

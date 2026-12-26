@@ -60,7 +60,9 @@
     telemetry = null,
     parts = undefined,
     off = [],
-  }: { current: ScreenId; version?: string; dev?: boolean; /** Live telemetry is on (the whole Cockpit group), off (none of it), or not known yet (none). */ telemetry?: boolean | null; /** What the Cockpit group has besides (lib/nav.ts). */ parts?: CockpitParts; /** Ways of sharing that are off: not listed. */ off?: readonly ScreenId[] } = $props();
+    waiting = 0,
+  }: { current: ScreenId; version?: string; dev?: boolean; /** Live telemetry is on (the whole Cockpit group), off (none of it), or not known yet (none). */ telemetry?: boolean | null; /** What the Cockpit group has besides (lib/nav.ts). */ parts?: CockpitParts; /** Ways of sharing that are off: not listed. */ off?: readonly ScreenId[]; /** Drafts of the player's assistant that wait on the Cockpits page. */ waiting?: number } = $props();
+  const mark = (id: ScreenId) => (id === 'tele-screens' && waiting ? `${waiting} ${waiting === 1 ? 'draft waits' : 'drafts wait'}` : null);
 
   const icons = { home: House, enhancements: Sparkles, strings: Table2, patches: Wrench, blueprints: BookOpenCheck, ships: Rocket, shops: Store, commodities: Boxes, mining: Gem, loot: PackageOpen, wikelo: Gift, nav: Compass, telemetry: Gauge, 'tele-missions': ClipboardList, 'tele-sharing': Share2, 'share-bridge': AppWindow, 'share-relay': Radio, 'share-lan': Smartphone, 'share-overlay': Cast, 'tele-screens': MonitorSmartphone, 'tele-view': MonitorSmartphone, 'tele-designer': PencilRuler, devices: Lightbulb, joysticks: Joystick, backups: Archive, activity: ScrollText, settings: Settings, explorer: Binary, datasets: Sheet, diff: GitCompare, files: FolderTree } as const;
   const NAV = $derived(sidebarGroups(dev, telemetry, parts, off, current));
@@ -207,7 +209,7 @@
     onclick={() => pick(item.id)}
   >
     <Icon class={cn('shrink-0', level ? 'size-3.5' : 'size-4')} aria-hidden="true" />
-    {#if !rail}<span class="min-w-0 flex-1 truncate" title={item.badge ? `${item.label} (${item.badge.toLowerCase()})` : item.label}>{item.label}</span>{#if item.badge}<span class="sr-only">({item.badge.toLowerCase()})</span>{/if}{/if}
+    {#if !rail}<span class="min-w-0 flex-1 truncate" title={item.badge ? `${item.label} (${item.badge.toLowerCase()})` : item.label}>{item.label}</span>{#if item.badge}<span class="sr-only">({item.badge.toLowerCase()})</span>{/if}{#if mark(item.id)}<span class="bg-primary size-1.5 shrink-0 rounded-full" title={mark(item.id)} aria-hidden="true"></span><span class="sr-only">({mark(item.id)})</span>{/if}{/if}
   </button>
 {/snippet}
 
@@ -217,9 +219,10 @@
   <DropdownMenu.Root>
     <DropdownMenu.Trigger>
       {#snippet child({ props })}
-        <button {...props} type="button" data-nav-item={item.id} tabindex={tabStop === item.id ? 0 : -1} class={cn(ITEM, 'relative justify-center px-0', active ? 'bg-sidebar-accent text-sidebar-primary' : 'text-sidebar-foreground/85')} aria-label="{item.label}, and the pages under it" title={item.label}>
+        <button {...props} type="button" data-nav-item={item.id} tabindex={tabStop === item.id ? 0 : -1} class={cn(ITEM, 'relative justify-center px-0', active ? 'bg-sidebar-accent text-sidebar-primary' : 'text-sidebar-foreground/85')} aria-label="{item.label}{mark(item.id) ? ` (${mark(item.id)})` : ''}, and the pages under it" title={item.label}>
           <Icon class="size-4 shrink-0" aria-hidden="true" />
           <ChevronRight class="text-muted-foreground absolute right-0 size-2.5" aria-hidden="true" />
+          {#if mark(item.id)}<span class="bg-primary absolute top-1 right-1 size-1.5 rounded-full" aria-hidden="true"></span>{/if}
         </button>
       {/snippet}
     </DropdownMenu.Trigger>
@@ -235,6 +238,7 @@
             <CIcon class="size-4 shrink-0" aria-hidden="true" />
             <span class="min-w-0 flex-1 truncate">{c.label}</span>
             {#if c.badge}<span class="sr-only">({c.badge.toLowerCase()})</span>{/if}
+            {#if mark(c.id)}<span class="bg-primary size-1.5 shrink-0 rounded-full" aria-hidden="true"></span><span class="sr-only">({mark(c.id)})</span>{/if}
           </DropdownMenu.Item>
         {/each}
       </DropdownMenu.Content>

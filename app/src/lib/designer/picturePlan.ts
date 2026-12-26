@@ -1,0 +1,83 @@
+/**
+ * What an assistant's `design_picture` is a picture of (docs/plans/specs/mcp-cockpit-designs.md):
+ * the document read as an import, the page and shape asked for, the size drawn at and the size
+ * given out. Pure; node tests (tests/designerpicture.test.ts). The drawing is picture.ts.
+ */
+import type { DesignPicture } from '../contract/designDrafts';
+import { SHAPE_SIZE, type Design } from './designs.ts';
+import { BUILTIN_LOOKS, type Look } from './look.ts';
+import { walk, type Panel } from './panel.ts';
+import { buildPreview } from './share.ts';
+import { isShape, type Shape } from './shapes.ts';
+import { panelFor } from './viewer.ts';
+
+/** `PICTURE_MAX_SIDE` of the contract (a test compares them; that module needs the app's client). */
+export const PICTURE_MAX_SIDE = 1280;
+
+/** `message` is in words for the assistant. */
+export class PictureError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'PictureError';
+  }
+}
+
+/** `w` by `h`: drawn at; `scale`: to the picture's pixels. */
+export type PicturePlan = { w: number; h: number; scale: number } & (
+  | { what: 'design'; design: Design; page: number; shape: Shape; looks: Readonly<Record<string, Look>>; panelOf: (ref: string) => Panel | null }
+  | { what: 'panel'; panel: Panel; look: Look }
+  | { what: 'look'; look: Look }
+);
+
+/** The size drawn at brought down to `width`, and no side over the cap; never up, which only blurs. */
+export function pictureScale(w: number, h: number, width: number): number {
+  return Math.min(1, Math.max(1, width) / w, PICTURE_MAX_SIDE / w, PICTURE_MAX_SIDE / h);
+}
+
+/** A clock of this PC says its time zone: the picture's shows UTC, under the same name (times inside other elements: zone.ts). */
+function noZone(p: Panel): Panel {
+  const out = structuredClone(p) as Panel;
+  for (const els of [out.elements, ...Object.values(out.shapes ?? {}).map((x) => x!.elements)])
+    walk(els, '', (e) => {
+      if (e.kind !== 'clock' || (e.zone ?? 'local') !== 'local') return;
+      e.zone = 'utc';
+      e.label ??= 'Local time';
+    });
+  return out;
+}
+
+/** `panels`, `looks`: the player's own and their packs', which the document may name by id. */
+export function planPicture(p: DesignPicture, panels: Readonly<Record<string, { panel: Panel }>>, looks: Readonly<Record<string, Look>>): PicturePlan {
+  // Dangerous buttons are drawn: nothing presses here, and the assistant should see its own layout.
+  const r = buildPreview(p.document, { keepDangerous: true });
+  if (!r.ok) throw new PictureError(`the app cannot read it: ${r.error}`);
+  const width = Number.isFinite(p.width) ? p.width : PICTURE_MAX_SIDE;
+  if (r.preview.kind === 'panel') {
+    const [w, h] = r.preview.panels[0]!.panel.size.default;
+    // As large as on a wide screen: 24 by 12 cells of 1920 by 1080.
+    const size = { w: w * 80, h: h * 90 };
+    return { what: 'panel', panel: noZone(r.preview.panels[0]!.panel), look: BUILTIN_LOOKS.hud, ...size, scale: pictureScale(size.w, size.h, width) };
+  }
+  if (r.preview.kind === 'look') return { what: 'look', look: r.preview.looks[0]!.look, w: 960, h: 600, scale: pictureScale(960, 600, width) };
+  const design = r.preview.design!.design;
+  const page = p.page - 1;
+  if (!design.pages[page]) throw new PictureError(`the design has ${design.pages.length} ${design.pages.length === 1 ? 'page' : 'pages'}`);
+  if (p.shape !== null && !isShape(p.shape)) throw new PictureError('not a screen shape');
+  const shape = p.shape ?? design.hints.shape;
+  const [w, h] = SHAPE_SIZE[shape];
+  const own = new Map(r.preview.panels.map((x) => [`u${x.index}`, x.panel]));
+  const drawn = new Map<string, Panel | null>();
+  const panelOf = (ref: string) => {
+    if (!drawn.has(ref)) {
+      const x = own.get(ref) ?? panelFor(ref, panels);
+      drawn.set(ref, x ? noZone(x) : null);
+    }
+    return drawn.get(ref)!;
+  };
+  return { what: 'design', design, page, shape, panelOf, looks: { ...looks, ...Object.fromEntries(r.preview.looks.map((x) => [`l${x.index}`, x.look])) }, w, h, scale: pictureScale(w, h, width) };
+}
+
+/** The app's rules without fonts, imports and anything that names a file or an address: the picture loads nothing. */
+export function cssForPicture(css: string): string {
+  return css.replace(/@import[^;]*;/g, '').replace(/url\(\s*(?!["']?(?:data:|#))(?:"[^"]*"|'[^']*'|[^)]*)\)/g, 'none');
+}

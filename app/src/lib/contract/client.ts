@@ -18,6 +18,7 @@ import type { DeviceCommandMap } from './devices';
 import type { JoystickCommandMap } from './joysticks';
 import type { NavCommandMap } from './nav';
 import type { PacksCommandMap } from './packs';
+import type { DesignDraftCommandMap } from './designDrafts';
 import type { CockpitCommandMap, CockpitLayoutsEvent } from './cockpit';
 import type { OpenCommandMap, OpenLink } from './open';
 import { CONTRACT_VERSION, JOB_EVENT } from './types';
@@ -42,7 +43,7 @@ const LAN_EVENT = 'lan';
 const PLUGINS_EVENT = 'plugins';
 
 /** Command name -> [arguments object, result]. Argument names match the Rust parameters. */
-export interface CommandMap extends DevCommandMap, AssetCommandMap, TelemetryCommandMap, RelayCommandMap, LanCommandMap, OverlayCommandMap, PluginCommandMap, PacksCommandMap, CockpitCommandMap, DeviceCommandMap, JoystickCommandMap, NavCommandMap, OpenCommandMap {
+export interface CommandMap extends DevCommandMap, AssetCommandMap, TelemetryCommandMap, RelayCommandMap, LanCommandMap, OverlayCommandMap, PluginCommandMap, PacksCommandMap, CockpitCommandMap, DesignDraftCommandMap, DeviceCommandMap, JoystickCommandMap, NavCommandMap, OpenCommandMap {
   overview: [Record<string, never>, T.Overview];
   discover_installs: [{ deep: boolean }, T.InstallSummary[]];
   pick_install_folder: [Record<string, never>, T.InstallSummary | null];
@@ -148,6 +149,7 @@ export interface CommandMap extends DevCommandMap, AssetCommandMap, TelemetryCom
   open_lab: [{ req: T.LabRequest }, null];
   mcp_status: [Record<string, never>, T.McpStatus];
   set_mcp_enabled: [{ req: T.McpToggle }, T.McpStatus];
+  set_mcp_design_drafts: [{ req: T.McpToggle }, T.McpStatus];
   memory_status: [Record<string, never>, T.MemoryStatus];
   set_memory_limit: [{ req: T.MemoryLimitRequest }, T.MemoryStatus];
   storage_status: [Record<string, never>, T.StorageStatus];
@@ -322,6 +324,7 @@ export const COMMANDS = [
   'asset_cache_move',
   'mcp_status',
   'set_mcp_enabled',
+  'set_mcp_design_drafts',
   'memory_status',
   'set_memory_limit',
   'storage_status',
@@ -454,6 +457,10 @@ export const COMMANDS = [
   'packs_export',
   'cockpit_layouts_get',
   'cockpit_layouts_save',
+  'design_drafts_get',
+  'design_draft_answer',
+  'design_draft_save',
+  'design_picture_answer',
 ] as const satisfies readonly Command[];
 
 // Compile-time: COMMANDS covers every key of CommandMap.
@@ -487,6 +494,8 @@ export interface Transport {
   onPlugins(cb: (e: PluginList) => void): Promise<() => void>;
   /** Subscribe to a window's save of the cockpit layouts file (the designer's panels, looks and designs). */
   onCockpitLayouts(cb: (e: CockpitLayoutsEvent) => void): Promise<() => void>;
+  /** Subscribe to "an assistant's drafts changed, or their switch went off" (no payload; read them again). */
+  onDesignDrafts(cb: () => void): Promise<() => void>;
   /** Subscribe to "a content pack was added, removed or switched" (no payload). */
   onPacks(cb: () => void): Promise<() => void>;
 }
@@ -557,6 +566,10 @@ async function tauriTransport(): Promise<Transport> {
     async onCockpitLayouts(cb) {
       // cockpit.ts `COCKPIT_LAYOUTS_EVENT` (not imported: cockpit.ts imports this module).
       return listen<CockpitLayoutsEvent>('cockpit-layouts', (ev) => cb(ev.payload));
+    },
+    async onDesignDrafts(cb) {
+      // designDrafts.ts `DESIGN_DRAFTS_EVENT` (not imported: designDrafts.ts imports this module).
+      return listen<null>('design-drafts', () => cb());
     },
     async onPacks(cb) {
       // packs.ts `PACKS_EVENT` (not imported: packs.ts imports this module).
@@ -740,6 +753,8 @@ export const api = {
   /** Experimental local MCP server: off at every start, 127.0.0.1 only. */
   mcpStatus: () => call('mcp_status', none),
   setMcpEnabled: (enabled: boolean) => call('set_mcp_enabled', { req: { enabled } }),
+  /** Let an assistant read the cockpit designs and hand in drafts (saved, off by default). */
+  setMcpDesignDrafts: (enabled: boolean) => call('set_mcp_design_drafts', { req: { enabled } }),
   /** Memory limit of the Developer mode and MCP workers (Settings > Advanced). */
   memoryStatus: () => call('memory_status', none),
   /** null resets to the default. */
@@ -775,6 +790,8 @@ export const api = {
   /** LAN view: a device asks to pair, or the device list changed (read `lanApi.status()` again). */
   onLan: async (cb: (e: LanEvent) => void) => (await getTransport()).onLan(cb),
   onCockpitLayouts: async (cb: (e: CockpitLayoutsEvent) => void) => (await getTransport()).onCockpitLayouts(cb),
+  /** An assistant's drafts changed, or their switch went off. */
+  onDesignDrafts: async (cb: () => void) => (await getTransport()).onDesignDrafts(cb),
   /** A content pack was added, removed or switched (the designer reads the pack items again). */
   onPacks: async (cb: () => void) => (await getTransport()).onPacks(cb),
 };

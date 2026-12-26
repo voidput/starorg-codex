@@ -59,7 +59,7 @@ export const FULL: Rect = [0, 0, PANEL_GRID, PANEL_GRID];
 export const PALETTE_GROUPS: readonly { label: string; kinds: readonly ElementKind[] }[] = [
   { label: 'Values', kinds: ['readout', 'bar', 'gauge', 'tape', 'compass', 'lamp', 'lamps', 'timer', 'list', 'guns'] },
   { label: 'Instruments', kinds: ['levels', 'dial', 'steps', 'progress', 'chart', 'spark', 'banner', 'ship', 'shield', 'clock'] },
-  { label: 'Controls', kinds: ['button', 'toggle', 'selector', 'stepper', 'page', 'sounds', 'map'] },
+  { label: 'Controls', kinds: ['button', 'toggle', 'selector', 'stepper', 'wheel', 'page', 'sounds', 'map'] },
   { label: 'Words and logic', kinds: ['text', 'frame', 'stack'] },
 ];
 export const PALETTE: readonly ElementKind[] = PALETTE_GROUPS.flatMap((g) => g.kinds);
@@ -95,6 +95,7 @@ export const KIND_LABEL: Readonly<Record<ElementKind | 'placeholder', string>> =
   page: 'Page button',
   sounds: 'Alert sounds',
   map: 'Contract on the map',
+  wheel: 'Wheel',
   placeholder: 'Newer element',
 };
 
@@ -129,6 +130,7 @@ export const KIND_HINT: Readonly<Record<ElementKind, string>> = {
   page: 'Goes to a page of your design; nothing goes to the game',
   sounds: 'On, Critical only or Off for the alert sounds',
   map: 'Opens the tracked contract\'s place on StarOrg Lab\'s map',
+  wheel: 'Two to twelve actions round a ring: emotes, ship keys',
 };
 
 /** Size a new element takes on the inner grid, `[w, h]`. */
@@ -161,6 +163,7 @@ export const DEFAULT_SIZE: Readonly<Record<ElementKind, [number, number]>> = {
   selector: [24, 10],
   stepper: [16, 7],
   page: [8, 6], sounds: [24, 8], map: [12, 8],
+  wheel: [12, 24],
 };
 
 /** Kinds that need a signal (`signal`) to be kept on save. */
@@ -232,6 +235,24 @@ export const TEMPLATES = {
     },
   },
   page: { label: 'Page button', hint: 'Moves to a page of your design', element: { kind: 'page', go: 'next' } },
+  wheel: {
+    label: 'Emote wheel',
+    hint: 'Actions round a ring, the first at the top',
+    element: {
+      kind: 'wheel',
+      label: 'Emotes',
+      items: [
+        { label: 'Wave', action: 'emote_wave' },
+        { label: 'Salute', action: 'emote_salute' },
+        { label: 'Point', action: 'emote_point' },
+        { label: 'Come', action: 'emote_come' },
+        { label: 'Agree', action: 'emote_agree' },
+        { label: 'Disagree', action: 'emote_disagree' },
+        { label: 'Wait', action: 'emote_wait' },
+        { label: 'Cheer', action: 'emote_cheer' },
+      ],
+    },
+  },
 } as const satisfies Record<string, { label: string; hint: string; element: object }>;
 export type TemplateId = keyof typeof TEMPLATES;
 
@@ -279,6 +300,8 @@ export function newElement(kind: ElementKind, at: Rect, signal?: string): Elemen
       return { kind, at, label: 'Alert sounds' };
     case 'map':
       return { kind, at };
+    case 'wheel':
+      return structuredClone({ ...TEMPLATES.wheel.element, at }) as unknown as Element;
     default:
       return { kind, at, signal: signal ?? '' } as Element;
   }
@@ -536,7 +559,7 @@ export function elementName(el: Element): string {
   if (el.kind === 'lamps') return `${kind}: ${el.items.length} lamps`;
   if (el.kind === 'steps') return `${kind}: ${el.steps.map((s) => s.label).join(', ')}`;
   if (el.kind === 'levels' || el.kind === 'chart') return `${kind}: ${el.items.map((i) => i.label ?? i.signal).join(', ')}`;
-  if (el.kind === 'selector') return `${kind}: ${el.label ?? el.items.map((i) => i.label).join(', ')}`;
+  if (el.kind === 'selector' || el.kind === 'wheel') return `${kind}: ${el.label ?? el.items.map((i) => i.label).join(', ')}`;
   if (el.kind === 'banner') return `${kind}: ${el.items[0]?.text ?? ''}`;
   if (el.kind === 'toggle' || el.kind === 'stepper' || el.kind === 'page' || el.kind === 'sounds' || el.kind === 'map' || el.kind === 'clock') return el.label ? `${kind}: ${el.label}` : kind;
   if (el.kind === 'placeholder') return `${kind}: ${el.wanted}`;

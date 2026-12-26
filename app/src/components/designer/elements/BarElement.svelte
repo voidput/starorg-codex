@@ -6,14 +6,16 @@
   import { MIN_WORD_PX, barFit } from '@/lib/designer/fit';
   import { Glide } from '@/lib/designer/glide';
   import ToneMark from './ToneMark.svelte';
+  import { inUtc } from '@/lib/designer/zone';
   import MissingFace from './MissingFace.svelte';
 
   let { el, r, def, tone, wrong = false, labelPx = 14, wide = 1 }: { el: BarEl; r: Reading; def: SignalDef | undefined; tone: Tone | null; wrong?: boolean; labelPx?: number; wide?: number } = $props();
+  const utc = inUtc();
   const missing = $derived(wrong || isMissing(r));
   const level = $derived(wrong ? null : levelOf(r, def));
   const slides = new Glide();
   const glide = $derived(slides.of(0, level));
-  const text = $derived(readingText(r, def));
+  const text = $derived(readingText(r, def, { utc }));
   const word = $derived(tone && tone !== 'dim' ? TONE_WORD[tone] : '');
   let w = $state(0);
   let h = $state(0);

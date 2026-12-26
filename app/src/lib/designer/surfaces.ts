@@ -14,7 +14,7 @@ export const CRIME_STAT_SIGNALS: readonly string[] = ['game.crime_stat', 'alert.
 /** Alert summaries an overlay source with that switch off works out without the CrimeStat alerts. */
 export const ALERT_SUMMARIES: readonly string[] = ['alert.active.count', 'alert.active.severity'];
 
-const KEYS = ['button', 'toggle', 'selector', 'stepper'];
+const KEYS = ['button', 'toggle', 'selector', 'stepper', 'wheel'];
 function count(p: Panel, kinds: readonly string[]): number {
   let n = 0;
   for (const els of [p.elements, ...Object.values(p.shapes ?? {}).map((x) => x!.elements)]) walk(els, '', (e) => kinds.includes(e.kind) && n++);

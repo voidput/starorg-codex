@@ -65,6 +65,10 @@ pub struct CockpitDoc {
     /// (crate::overlay::panels) only while its switch is on.
     #[serde(default)]
     pub overlays: BTreeMap<String, Json>,
+    /// What the last Replace of an assistant's draft wrote over, so the player can bring it back
+    /// (docs/plans/specs/mcp-cockpit-designs.md). In this file, so one write does both.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub before: Option<Json>,
 }
 
 impl CockpitDoc {
@@ -76,6 +80,7 @@ impl CockpitDoc {
             looks: BTreeMap::new(),
             layouts: Vec::new(),
             overlays: BTreeMap::new(),
+            before: None,
         }
     }
 }
@@ -191,6 +196,9 @@ pub fn check_envelope(doc: &CockpitDoc) -> Result<(), AppError> {
     }
     if doc.layouts.iter().any(|l| !l.is_object()) {
         return Err(invalid("Each layout is an object."));
+    }
+    if doc.before.as_ref().is_some_and(|b| !b.is_object()) {
+        return Err(invalid("before is not an object."));
     }
     for (id, body) in &doc.overlays {
         if !crate::designer::panel_overlay::is_panel_slot(id) {
@@ -402,6 +410,37 @@ pub(crate) mod tests {
         (dir, path)
     }
 
+    /// The MCP server reads this file in every version of the app that ships with it.
+    #[test]
+    fn the_mcp_server_reads_the_file_as_the_app_writes_it() {
+        use starorg_mcp::designs::drafts::Kind;
+        use starorg_mcp::designs::layouts::{self, Layouts, State};
+        assert_eq!(layouts::FILE, COCKPIT_LAYOUTS_FILE);
+        assert_eq!(layouts::MAX_BYTES, COCKPIT_LAYOUTS_MAX_BYTES);
+        assert_eq!(layouts::DOC_VERSION, u64::from(COCKPIT_DOC_VERSION));
+        assert_eq!(
+            (
+                layouts::MAX_PANELS,
+                layouts::MAX_LOOKS,
+                layouts::MAX_LAYOUTS
+            ),
+            (MAX_PANELS, MAX_LOOKS, MAX_LAYOUTS)
+        );
+        for id in ["a", "A_b-9", "", "a.b", "../a", "é", "a b", "__proto__"] {
+            assert_eq!(layouts::valid_id(id), valid_id(id), "{id}");
+        }
+        for n in [MAX_ID_CHARS, MAX_ID_CHARS + 1] {
+            assert_eq!(layouts::valid_id(&"a".repeat(n)), valid_id(&"a".repeat(n)));
+        }
+        let t = tempfile::tempdir().unwrap();
+        let dirs = starorg_core::appdirs::AppDirs::under(t.path());
+        let s = CockpitStore::File(dirs.config.join(COCKPIT_LAYOUTS_FILE));
+        save(&s, save_req(doc_with(2), 0)).unwrap();
+        let l = Layouts::load(&dirs).unwrap();
+        assert_eq!((l.state, l.rev), (State::Ok, 1));
+        assert!(l.has(Kind::Panel, "p1") && !l.has(Kind::Panel, "p2"));
+    }
+
     #[test]
     fn no_file_is_an_empty_document_and_saves_count_up() {
         let (_d, path) = file_store();
@@ -491,6 +530,17 @@ pub(crate) mod tests {
         assert!(!ok(&d));
         d.layouts = vec![json!(3)];
         assert!(!ok(&d));
+        let mut d = CockpitDoc::empty();
+        d.before = Some(json!([]));
+        assert!(!ok(&d));
+        d.before = Some(json!({"any": "object"}));
+        assert!(ok(&d));
+        // A kept version of a design that was deleted then.
+        d.before = Some(
+            json!({"at": 1, "kind": "design", "id": "design-a", "name": "A",
+            "panels": {"panel-a": {}, "panel-b": null}, "looks": {}, "design": null}),
+        );
+        assert!(ok(&d));
         // Content is TypeScript's: any object passes here.
         let mut d = CockpitDoc::empty();
         d.panels.insert(

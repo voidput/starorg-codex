@@ -45,10 +45,14 @@
   import MiningDetailView from '@/components/commodities/MiningDetailView.svelte';
   import MiningPlaceView from '@/components/commodities/MiningPlaceView.svelte';
   import MiningSignature from '@/components/commodities/MiningSignature.svelte';
+  import MiningTargets from '@/components/commodities/MiningTargets.svelte';
+  import Crosshair from '@lucide/svelte/icons/crosshair';
+  import { targetFor } from '@/lib/miningTargets';
+  import { miningTargets } from '@/lib/stores/miningTargets.svelte';
   import RefineryOrdersCard from '@/components/commodities/RefineryOrdersCard.svelte';
   import Segmented from '@/components/common/Segmented.svelte';
   import { api, toContractError, type ContractError } from '@/lib/contract/client';
-  import type { CommodityDirectory, CommodityInfo, MiningDirectory, MiningInfo } from '@/lib/contract/types';
+  import type { CommodityDirectory, CommodityInfo, MineralSummary, MiningDirectory, MiningInfo } from '@/lib/contract/types';
   import { currentId, filterCommodities, flatRows, groupChips, stepId, visibleRange } from '@/lib/commodities';
   import { filterMinerals, filterPlaces, GRADE_LABEL, gradeTone, KINDS, kindLabel, sortMinerals, type MineralSort, type MiningKind } from '@/lib/mining';
   import { pctText } from '@/lib/sources';
@@ -164,7 +168,11 @@
   const win = $derived(visibleRange(scrollTop, viewH, ROW, rows.length));
   const current = $derived(currentId(shown, picked));
 
-  const minerals = $derived(sortMinerals(filterMinerals(mdir?.minerals, query, mKind), mSort));
+  /** The channel's ore targets; "Targets only" narrows the list to them. */
+  const mTargets = $derived(miningTargets.of(app.targetKey));
+  let mTargetsOnly = $state(false);
+  const isTarget = (r: MineralSummary) => targetFor(mTargets, r.name, r.refined) !== null;
+  const minerals = $derived(sortMinerals(filterMinerals(mdir?.minerals, query, mKind).filter((r) => !mTargetsOnly || !mTargets.length || isTarget(r)), mSort));
   const mWin = $derived(visibleRange(mScrollTop, mViewH, ROW, minerals.length));
   const places = $derived(filterPlaces(mdir?.places, query, mKind));
   const placeShown = $derived(places.find((p) => p.key === mPlace) ?? places[0] ?? null);
@@ -489,6 +497,7 @@
         {/if}
       </p>
       <div class="@container"><MiningSignature /></div>
+      {#if mdir}<MiningTargets scope={app.targetKey} minerals={mdir.minerals} onmineral={openMineral} />{/if}
     {/if}
 
     <!-- List beside the detail from 40rem of content width (a container query, not the window's);
@@ -524,6 +533,7 @@
               {#each KINDS as k (k.id)}
                 <FilterChip pressed={mKind === k.id} label={k.label} onclick={() => (mKind = k.id)} />
               {/each}
+              {#if mTargets.length}<FilterChip pressed={mTargetsOnly} label="Targets only" count={mTargets.length} onclick={() => (mTargetsOnly = !mTargetsOnly)} />{/if}
               <span class="text-muted-foreground ml-auto text-[11.5px]" aria-live="polite">{minerals.length} of {mdir?.minerals.length ?? 0}</span>
             </div>
             <Segmented size="sm" ariaLabel="Mining view" class="justify-self-start" options={VIEWS} bind:value={mView} />
@@ -652,6 +662,7 @@
                   onkeydown={(e) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), pickMineral(r.id))}
                 >
                   <span class={cn('min-w-0 flex-1 truncate text-[13px]', on && 'font-medium')} title={r.name}>{r.name}</span>
+                  {#if isTarget(r)}<Crosshair class="text-primary size-3 shrink-0" aria-label="Target" />{/if}
                   {#if r.difficulty}<span class={cn('shrink-0 text-[10.5px]', gradeTone(r.difficulty))} title="Difficulty at the hardest place (estimate)">{GRADE_LABEL[r.difficulty]}</span>{/if}
                   <span class="text-muted-foreground shrink-0 text-[10.5px]" title="Mining kinds">{r.kinds.map(kindLabel).join(' ') || '–'}</span>
                   {#if mSort === 'quality'}<span class={cn('shrink-0 text-[10.5px] tabular-nums', r.best_high_uncertain && 'text-muted-foreground')} title={r.best_high_uncertain ? 'Best place: estimated share of rolls at 700 or more; only from places with a quality scale below 1 or an unknown curve, so it may be lower' : 'Best place: estimated share of rolls at 700 or more'}>{pctText(r.best_high)}{r.best_high_uncertain ? '*' : ''}</span>{/if}

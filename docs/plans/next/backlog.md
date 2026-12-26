@@ -1,7 +1,7 @@
 ---
 title: Next
 tags: [docs, plans, next]
-updated: 2026-11-27
+updated: 2026-12-25
 ---
 
 # Next
@@ -22,3 +22,5 @@ info, app screens, releases and the updater); see [CHANGELOG.md](../../../CHANGE
 - Telemetry relay (draft spec, 2026-12-18, tracking issue to be created): the app as a publisher for sc-tel-relay, with a user-typed relay address (no default), its own switch and a per-group choice of what is sent, all off; seven open questions first ([spec](../specs/telemetry-relay.md))
 - Wikelo trades (draft spec, 2026-12-13, tracking issue to be created): new `wikelo` MCP tool and trade-aware `diff`, consuming the upstream `game-wikelo-trades` dataset in place of the local extractor ([spec](../specs/wikelo-trades.md))
 - Navigation (`/showlocation` guidance), overlays over the game, Lab and Snares links both ways — [[specs/nav-game-overlay]] ([plain](../specs/nav-game-overlay.md))
+- 2.1 (owner 2026-12-25, on `dev`): [ore targets](../specs/ore-targets.md) (blueprint plan -> Mining targets) and the [radial wheel](../specs/radial-wheel.md) element + wheel pack; owner checks both in the real app. 2.2: [on-foot HUD](../specs/on-foot-hud.md) needs no work (the On foot design has it); [ship deck map](../specs/ship-deck-map.md) spike (owner ask 2026-12-25). Overview: [2.2 and 2.3](../specs/v2-2-v2-3-roadmap.md)
+- 2.3 (draft specs 2026-12-25, owner questions open): [ops calendar](../specs/ops-calendar.md) (needs a StarOrg ops API and sign-in #18), [relay party fleet](../specs/relay-party-fleet.md) (needs a relay subscriber role), [mining auto-read](../specs/mining-auto-read.md) (spec only; new `screen` permission in the threat model first)

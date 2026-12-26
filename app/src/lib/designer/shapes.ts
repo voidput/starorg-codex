@@ -21,6 +21,7 @@
  * overlay is always view) or set by hand per screen. Stored with the screen, never in a design.
  */
 import { gridFor } from './keys.ts';
+import { wheelLayout } from './wheel.ts';
 import { reflow, type GridItem, type GridOpts } from '../cockpit/grid.ts';
 
 export const SHAPES = ['strip', 'wide', 'desk', 'tall', 'column'] as const;
@@ -128,7 +129,7 @@ const INNER = 24;
 
 /** The parts of a panel document the touch check reads (lib/designer/panel.ts `Panel` fits it). */
 /** The kinds with keys to press. */
-const PRESSED = ['button', 'toggle', 'selector', 'stepper', 'page', 'sounds', 'map'];
+const PRESSED = ['button', 'toggle', 'selector', 'stepper', 'page', 'sounds', 'map', 'wheel'];
 
 export interface TouchElement {
   kind: string;
@@ -175,6 +176,11 @@ export function touchIssues(panel: TouchPanel, tile: number | { w: number; h: nu
           const g = gridFor(Math.max(1, e.items?.length ?? 1), cw, ch);
           cw /= g.cols;
           ch /= g.rows;
+        } else if (e.kind === 'wheel') {
+          // Its keys on the ring, each a square (wheel.ts), so the check measures what is drawn.
+          const k = wheelLayout(Math.max(1, e.items?.length ?? 1), cw, ch).key;
+          cw = k;
+          ch = k;
         } else if (e.kind === 'stepper') {
           // Its two keys: a side of it each, or its ends when it stands upright (controls.css).
           if (ch > cw * 1.1) ch = Math.min(ch * 0.32, cw * 0.8);

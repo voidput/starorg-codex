@@ -16,6 +16,9 @@
   import TotalsCard from '@/components/wikelo/TotalsCard.svelte';
   import { api, toContractError, type ContractError } from '@/lib/contract/client';
   import type { BlueprintMaterials, ChannelRef } from '@/lib/contract/types';
+  import { planTargets } from '@/lib/miningTargets';
+  import { miningTargets } from '@/lib/stores/miningTargets.svelte';
+  import Crosshair from '@lucide/svelte/icons/crosshair';
   import { loadPlanMarks, materialsText, planLoad, planMaterials, planPick, planTick, savePlanMarks } from '@/lib/bpmaterials';
   import type { MarksStore, TradeMarks } from '@/lib/wikelo';
   import { toast } from '@/lib/stores/toast.svelte';
@@ -134,6 +137,14 @@
     }
   }
   const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`;
+
+  /** "Mine these": the sum's SCU resources not ticked, to the channel's ore targets. */
+  const toMine = $derived(sum ? planTargets(sum.plan.rows, got) : []);
+  function mineThese() {
+    if (!toMine.length) return;
+    miningTargets.add(scope, toMine);
+    toast('success', `${plural(toMine.length, 'resource')} added to mining targets`, 'Mining shows them under Targets.', { label: 'Open Mining', run: () => app.go('mining') });
+  }
 </script>
 
 <section class="grid gap-2 text-left" aria-label="Materials for the list" aria-busy={keys.length > 0 && load.busy}>
@@ -179,6 +190,12 @@
         note="Tick what you already have. Ticks and picks are kept for {target.channel} on this PC until the build changes."
       />
     </div>
+    {#if toMine.length}
+      <div class="flex flex-wrap items-center gap-2 text-[12px]">
+        <Button size="sm" variant="outline" onclick={mineThese}><Crosshair aria-hidden="true" /> Mine these</Button>
+        <span class="text-muted-foreground">Adds the {plural(toMine.length, 'resource')} not ticked to your mining targets for {target.channel}.</span>
+      </div>
+    {/if}
     {#if sum.noRecipe.length}
       <p class="text-muted-foreground text-[11.5px]">{plural(sum.noRecipe.length, 'blueprint')} in the list {sum.noRecipe.length === 1 ? 'has' : 'have'} no recipe in the game data of {shown.build ?? target.channel}: not in the sum.</p>
     {/if}

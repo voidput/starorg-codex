@@ -86,6 +86,7 @@ import { createJoysticksMock } from './mock-joysticks';
 import { createNavMock } from './mock-nav';
 import { createPacksMock } from './mock-packs';
 import { createCockpitMock, demoCockpitDoc } from './mock-cockpit';
+import { createDraftsMock } from './mock-drafts';
 import { mockItemSearch, type ShopItemCatalogue } from './mock-shops';
 import { createRepoMock, REPLACED, switchPatch } from './mock-repos';
 
@@ -129,6 +130,7 @@ const SAMPLES = samples as unknown as {
   save_ship_names: T.FleetView;
   mcp_status: T.McpStatus;
   set_mcp_enabled: T.McpStatus;
+  set_mcp_design_drafts: T.McpStatus;
   memory_status: T.MemoryStatus;
   set_memory_limit: T.MemoryStatus;
   storage_status: T.StorageStatus;
@@ -1260,8 +1262,14 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
   const designerParam = params.get('designer');
   const cockpit = createCockpitMock((c, m) => fail(c, m), designerParam === 'demo' ? demoCockpitDoc() : null, designerParam === 'damaged' || designerParam === 'newer' ? designerParam : null);
 
+  // An assistant's drafts (mock-drafts.ts): `&drafts=new|change|danger|panel|unreadable|round|twice|many|crowded`.
+  const designDrafts = createDraftsMock(params.get('drafts'), (req) => cockpit.handlers.cockpit_layouts_save({ req }));
+  // For the picture check (scripts/check-design-picture.cjs).
+  if (params.has('drafts')) Object.assign(globalThis, { __designDrafts: designDrafts });
+
   const h: Handlers = {
     ...cockpit.handlers,
+    ...designDrafts.handlers,
     ...dev.handlers,
     ...assets.handlers,
     ...telemetry.handlers,
@@ -2177,7 +2185,11 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
     },
     // Experimental local MCP server. The browser cannot listen on a port: "on" shows the
     // sample status of a running server (fixed URL and token). `?mcp=on` starts it on.
-    mcp_status: () => clone(mcp),
+    mcp_status: () => ({ ...clone(mcp), design_drafts: designDrafts.isOn() }),
+    set_mcp_design_drafts: ({ req }) => {
+      designDrafts.setOn(req.enabled);
+      return { ...clone(mcp), design_drafts: designDrafts.isOn() };
+    },
     set_mcp_enabled: ({ req }) => {
       if (req.enabled && !mcp.running) {
         mcp = { ...clone(SAMPLES.set_mcp_enabled), requests: [] };
@@ -2186,7 +2198,7 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
         mcp = clone(SAMPLES.mcp_status);
         addLog('info', 'mcp', null, 'Local MCP server stopped');
       }
-      return clone(mcp);
+      return { ...clone(mcp), design_drafts: designDrafts.isOn() };
     },
     memory_status: () => clone(memory),
     window_settings: () => clone(windowSettings),
@@ -2456,6 +2468,9 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
     // One window: no other window saves the cockpit layouts.
     async onCockpitLayouts() {
       return () => {};
+    },
+    async onDesignDrafts(cb) {
+      return designDrafts.onChange(cb);
     },
     async onPacks(cb) {
       return packsMock.onChange(cb);

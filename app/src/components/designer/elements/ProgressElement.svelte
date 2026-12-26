@@ -13,9 +13,11 @@
   import { signalWords } from '@/lib/designer/catalog';
   import { Glide } from '@/lib/designer/glide';
   import ToneMark from './ToneMark.svelte';
+  import { inUtc } from '@/lib/designer/zone';
   import MissingFace from './MissingFace.svelte';
 
   let { el, r, def, tone, wrong = false, values, now, labelPx = 14, valuePx = 18, wide = 1 }: { el: ProgressEl; r: Reading; def: SignalDef | undefined; tone: Tone | null; wrong?: boolean; values: TelemetrySignals | null; now: number; labelPx?: number; valuePx?: number; wide?: number } = $props();
+  const utc = inUtc();
   let w = $state(0);
   let h = $state(0);
   const goalR = $derived(el.goal_signal ? readSignal(values, el.goal_signal) : null);
@@ -26,7 +28,7 @@
   const name = $derived(el.label ?? signalWords(el.signal));
   const lost = $derived(wrong || isMissing(r) ? (isMissing(r) ? r : { t: 'bad' as const }) : goalR && isMissing(goalR) ? goalR : p.share === null ? { t: 'na' as const } : null);
   const counts = $derived(p.goal !== null && Number.isInteger(p.goal) && p.goal <= 12 && def?.kind.t === 'count' ? p.goal : 0);
-  const text = $derived(lost ? '' : p.done && el.done_text ? el.done_text : p.goal !== null ? `${readingText(r, def)} of ${formatNumber(p.goal, def, undefined, now)}` : `${Math.round((p.share ?? 0) * 100)}%`);
+  const text = $derived(lost ? '' : p.done && el.done_text ? el.done_text : p.goal !== null ? `${readingText(r, def, { utc })} of ${formatNumber(p.goal, def, undefined, now, utc)}` : `${Math.round((p.share ?? 0) * 100)}%`);
   const left = $derived(p.left === null || p.done ? '' : `${formatNumber(p.left, undefined, 'duration')} left`);
   const t = $derived<Tone | null>(p.done ? 'ok' : tone);
 

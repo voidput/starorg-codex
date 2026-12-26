@@ -15,7 +15,7 @@
  * (`packs` event). `panels` and `looks` are the user's and the packs' together: what a design may
  * name. `data` stays the user's own; a pack item is never saved.
  */
-import { cockpitApi } from '@/lib/contract/cockpit';
+import { cockpitApi, type CockpitLayoutsSave, type CockpitLayoutsView } from '@/lib/contract/cockpit';
 import { api, toContractError } from '@/lib/contract/client';
 import { designsOf, docForSave, emptyLayouts, loadLayouts, userPanelCount, type LayoutsParts, type LoadedLayouts } from '@/lib/designer/layouts';
 import type { Design } from '@/lib/designer/designs';
@@ -100,11 +100,14 @@ class DesignerStore {
     });
   }
 
-  /** Save `next` (built from what was loaded). Throws the contract error; on `stale` the file is read again first. */
-  async save(next: LayoutsParts): Promise<void> {
+  /**
+   * Save `next` (built from what was loaded). Throws the contract error; on `stale` the file is
+   * read again first. `send`: another command that saves the same (an assistant's draft).
+   */
+  async save(next: LayoutsParts, send: (req: CockpitLayoutsSave) => Promise<CockpitLayoutsView> = cockpitApi.saveLayouts): Promise<void> {
     const base = this.data.rev;
     try {
-      const v = await cockpitApi.saveLayouts({ doc: docForSave({ ...next, unread: next.unread ?? this.data.unread, overlays: next.overlays ?? this.data.overlays, rev: base }), base_rev: base });
+      const v = await send({ doc: docForSave({ ...next, unread: next.unread ?? this.data.unread, overlays: next.overlays ?? this.data.overlays, before: next.before === undefined ? this.data.before : next.before, rev: base }), base_rev: base });
       this.#loads++;
       this.data = loadLayouts(v);
     } catch (e) {
@@ -119,8 +122,8 @@ class DesignerStore {
    * the editor found it) the edit is made again on the new file, else `DesignerConflict`.
    * `force` writes over the other window's version.
    */
-  async change(edit: (l: LayoutsParts) => LayoutsParts, unchanged: (l: LoadedLayouts) => boolean = () => true, force = false): Promise<void> {
-    await itemChange({ data: () => this.data, save: (next) => this.save(next) }, edit, unchanged, force);
+  async change(edit: (l: LayoutsParts) => LayoutsParts, unchanged: (l: LoadedLayouts) => boolean = () => true, force = false, send?: (req: CockpitLayoutsSave) => Promise<CockpitLayoutsView>): Promise<void> {
+    await itemChange({ data: () => this.data, save: (next) => this.save(next, send) }, edit, unchanged, force);
   }
 
 }

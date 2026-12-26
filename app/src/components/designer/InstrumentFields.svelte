@@ -14,7 +14,7 @@
   import RuleBuilder from './RuleBuilder.svelte';
   import SignalPicker from './SignalPicker.svelte';
   import TonesEditor from './TonesEditor.svelte';
-  import { DANGEROUS_ACTIONS, FORMATS, ICONS, KEY_LOOKS, LEVEL_STYLES, MAX_BANNERS, MAX_BANNER_TEXT, MAX_CHART_LINES, MAX_CHOICES, MAX_LABEL, MAX_LEVELS, MAX_MARKS, MAX_NAME, MAX_SHIP_MARKS, MAX_STATES, MAX_STEPS, MAX_UNIT, PROGRESS_STYLES, TONES, accepts, type ControlEl, type Element, type Enabled, type Mark, type SignalUse } from '@/lib/designer/panel';
+  import { DANGEROUS_ACTIONS, FORMATS, ICONS, KEY_LOOKS, LEVEL_STYLES, MAX_BANNERS, MAX_BANNER_TEXT, MAX_CHART_LINES, MAX_CHOICES, MAX_LABEL, MAX_SLICES, MIN_SLICES, MAX_LEVELS, MAX_MARKS, MAX_NAME, MAX_SHIP_MARKS, MAX_STATES, MAX_STEPS, MAX_UNIT, PROGRESS_STYLES, TONES, accepts, type ControlEl, type Element, type Enabled, type Mark, type SignalUse } from '@/lib/designer/panel';
   import { signalDef } from '@/lib/designer/signals';
   import { signalWords } from '@/lib/designer/catalog';
   import type { Rule } from '@/lib/designer/rules';
@@ -231,7 +231,7 @@
   {@render action('Turns it off', el.off, (a) => a && onpatch({ off: a }))}
   <fieldset class="grid gap-1"><legend class="mb-1 text-[12px] font-medium">It is on when</legend><RuleBuilder label="It is on when" none={null} rule={el.when} {values} onchange={(r: Rule | undefined) => onpatch({ when: r ?? lit })} /></fieldset>
   {@render pressable(el.enabled)}
-{:else if el.kind === 'selector'}
+{:else if el.kind === 'selector' || el.kind === 'wheel'}
   {@render words(`${uid}-label`, 'Name', el.label, MAX_LABEL, (v) => onpatch({ label: v }, 'label'))}
   {#each el.items as c, i (i)}
     <div class="grid gap-1.5 rounded-md border p-2">
@@ -244,7 +244,12 @@
       <RuleBuilder label="In force when" none="Never lit" empty="Never lit." rule={c.when} {values} onchange={(r: Rule | undefined) => put('items', el.items, i, { when: r })} />
     </div>
   {/each}
-  {@render more('items', el.items, MAX_CHOICES, 'Choice', { label: 'Flight', action: 'v_set_flight_mode', when: { signal: 'control.operator_mode', is: 'FLIGHT' } })}
+  {#if el.kind === 'wheel'}
+    {@render more('items', el.items, MAX_SLICES, 'Slice', { label: 'Wave', action: 'emote_wave' })}
+    <p class="text-muted-foreground text-[11.5px]">The first slice is at the top, the rest go round clockwise. A wheel needs at least {MIN_SLICES}.</p>
+  {:else}
+    {@render more('items', el.items, MAX_CHOICES, 'Choice', { label: 'Flight', action: 'v_set_flight_mode', when: { signal: 'control.operator_mode', is: 'FLIGHT' } })}
+  {/if}
   {@render pressable(el.enabled)}
 {:else if el.kind === 'stepper'}
   {@render words(`${uid}-label`, 'Name', el.label, MAX_LABEL, (v) => onpatch({ label: v }, 'label'))}
@@ -265,7 +270,7 @@
   {@render words(`${uid}-label`, 'Label', el.label, MAX_LABEL, (v) => onpatch({ label: v }, 'label'))}
   <p class="text-muted-foreground text-[11.5px]">Opens the place of the contract you track on StarOrg Lab's map, in this PC's browser: up to three places, else its system. It never shows the place's name. Nothing goes to the game. A paired device shows it but opens nothing.</p>
 {/if}
-{#if el.kind === 'button' || el.kind === 'toggle' || el.kind === 'selector' || el.kind === 'stepper'}
+{#if el.kind === 'button' || el.kind === 'toggle' || el.kind === 'selector' || el.kind === 'stepper' || el.kind === 'wheel'}
   <p class="text-muted-foreground text-[11.5px]">One press sends one action. A rule changes what it shows and which action that is; it never presses by itself.</p>
 {/if}
 
