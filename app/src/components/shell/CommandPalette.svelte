@@ -88,15 +88,18 @@
   // What the backend finds: asked after a short pause, an older answer is dropped. Until the new
   // answer is here the last one's hits stay as long as they still match.
   let answer = $state.raw<PaletteSearch | null>(null);
+  /** The channel `answer` is of: another channel's hits are not shown while the new ones load. */
+  let answerOf = '';
   let failed = $state<string | null>(null);
   let searching = $state(false);
   const seq = guard();
   const query = $derived(open && q.trim().length >= MIN_QUERY ? q.trim() : '');
   $effect(() => {
     const query_ = query;
-    void app.targetKey;
+    const channel = app.targetKey;
     void app.rev;
     const live = seq.next();
+    if (channel !== answerOf) answer = null;
     if (!query_) {
       answer = null;
       failed = null;
@@ -111,6 +114,7 @@
         .then((r) => {
           if (!live()) return;
           answer = r;
+          answerOf = channel;
           failed = null;
         })
         .catch((e) => {
