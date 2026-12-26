@@ -18,7 +18,8 @@ Tracking issue: [#179](https://github.com/voidput/starorg-codex/issues/179). Bra
 **Built:** the window and part A of the [work split](#work-split) (`app/src-tauri/src/game_overlay/`,
 `contract/game_overlay.rs`), proven in an off-screen KWin 6.8 by `scripts/game-overlay-proof.py`;
 the packages' share (the AppImage's is not built yet). **Not built:** part B, so `game-overlay.html`
-does not exist and the window has nothing to load. Never tried: Windows, X11, a real GPU, a real
+does not exist and the window has nothing to load. The proof runs with the graphics card hidden;
+KWin then draws one picture per window, so a moving picture is not proven there. Never tried: Windows, X11, a real GPU, a real
 game.
 
 ## Decisions
