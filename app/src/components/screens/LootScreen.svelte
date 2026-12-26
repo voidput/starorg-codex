@@ -30,6 +30,7 @@
   import FilterChip from '@/components/common/FilterChip.svelte';
   import Segmented from '@/components/common/Segmented.svelte';
   import VirtualList from '@/components/common/VirtualList.svelte';
+  import LabItemButton from '@/components/common/LabItemButton.svelte';
   import ErrorState from '@/components/common/ErrorState.svelte';
   import FullEmpty from '@/components/common/FullEmpty.svelte';
   import { api, toContractError, type ContractError } from '@/lib/contract/client';
@@ -339,6 +340,15 @@
       if (view !== 'items') setView('items');
       query = q;
       group = '';
+    });
+  });
+  // An item picked in Ctrl+K: that row in the Items view, its branches opened.
+  $effect(() => {
+    const p = app.takePick('loot');
+    if (p?.to !== 'loot-item') return;
+    untrack(() => {
+      if (view !== 'items') setView('items');
+      goTo(p.id);
     });
   });
   function pick(id: string) {
@@ -663,6 +673,7 @@
                 {/if}
               {/if}
             </div>
+            {#if view === 'items' && shownDetail?.record}<LabItemButton record={shownDetail.record.class_name} />{/if}
             {#if view === 'items' && shownDetail?.record && devOn}
               {@const rec = shownDetail.record}
               <Button variant="outline" size="sm" onclick={() => openRecord(rec.guid)} title="Open {rec.class_name} in the Explorer">
