@@ -2015,6 +2015,23 @@ have now. **Forget it** removes the kept version, and Undo keeps it again.
 The assistant can ask for a picture of a draft or a design, to check its own work. The app draws it with
 sample values, never from your screen, and only while its window is open.
 
+#### Overlays over the game from your assistant
+
+"Make me an overlay for over the game with my team on the left and my vitals": the assistant can draft
+an overlay for your stream or for over the game on your own monitor, and asks which you mean. For the
+game it makes the canvas your monitor's size: the app tells it the pixels of the monitor the game overlay
+shows on (the one you chose on the **Game overlay** page, else your main one), never its name. When the app
+has not told it yet, the assistant asks you.
+
+With each draft the assistant gets advice for the game, which it follows unless you want otherwise: keep
+the middle of the screen free, keep away from the edge, not too small to read over the moving picture,
+not too many parts at once. Its pictures show made-up teammates, never your team.
+
+Then it is your turn, as for any draft: on **Overlays & screens > Cockpits**, **Save as new** (or
+**Replace**). Then on **Overlays & screens > Designer > Overlays**, the overlay's card has **Show in game**,
+and **Arrange on screen** to move and size its parts over the game. The assistant cannot save, show or
+arrange an overlay or turn anything on. Teammates, CrimeStat and alert sounds stay yours to turn on.
+
 ### Cockpit display (second screen)
 
 **Open cockpit** (on the Live telemetry page beside Start and Stop, and in Telemetry settings), or

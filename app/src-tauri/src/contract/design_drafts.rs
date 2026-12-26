@@ -7,7 +7,8 @@
 //!   pictures asked for. While the switch is on it also starts the folder's watch: one listing of
 //!   the folder every [`EVERY`], told to the main window as [`DESIGN_DRAFTS_EVENT`] when something
 //!   for the app changed. The watch ends by itself once the switch is off; off, nothing runs and
-//!   nothing is read.
+//!   nothing is read. It also writes the pixels of the monitor the game overlay shows on
+//!   (`monitor.json`, [`overlay_monitor`]: no name, no place), for an assistant's overlay.
 //! - `design_draft_answer`: what became of one round of a draft, short of saving it. `false`: the
 //!   assistant has handed in a newer round, or the draft is gone; nothing was written.
 //! - `design_draft_save`: the player's save of the round they saw, `cockpit_layouts_save` and the
@@ -23,9 +24,10 @@ use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value as Json;
+use starorg_core::config::GameOverlayPrefs;
 use starorg_mcp::designs::check::Finding;
 use starorg_mcp::designs::drafts::{
-    Draft, DraftResult, DraftState, Drafts, Finished, Kind, Replaces,
+    Draft, DraftResult, DraftState, Drafts, Finished, Kind, MonitorSize, Replaces,
 };
 use starorg_mcp::designs::pictures::{PictureAnswer, PictureRequest};
 use starorg_mcp::store::ToolError;
@@ -299,6 +301,41 @@ fn watch(
     }
 }
 
+/// A monitor as [`overlay_monitor`] looks at it: its name, its corner in physical px (as the game
+/// overlay's settings keep it), its real pixels.
+pub struct MonitorSeen {
+    pub name: Option<String>,
+    pub at: (i64, i64),
+    pub pixels: (u32, u32),
+}
+
+/// The monitor the game overlay shows on, as the game overlay finds it: the chosen one by name and
+/// corner (or the only one of that name), else the main one, else the first.
+pub fn overlay_monitor(
+    prefs: &GameOverlayPrefs,
+    seen: &[MonitorSeen],
+    main: Option<usize>,
+) -> Option<MonitorSize> {
+    let chosen = prefs.monitor_at().and_then(|at| {
+        let same = |m: &&MonitorSeen| m.name == prefs.monitor_name;
+        let mut named = seen
+            .iter()
+            .filter(same)
+            .filter(|_| prefs.monitor_name.is_some());
+        let only = named.next().filter(|_| named.next().is_none());
+        seen.iter().filter(same).find(|m| m.at == at).or(only)
+    });
+    let (m, chosen) = match chosen {
+        Some(m) => (m, true),
+        None => (main.and_then(|i| seen.get(i)).or(seen.first())?, false),
+    };
+    Some(MonitorSize {
+        w: m.pixels.0,
+        h: m.pixels.1,
+        chosen,
+    })
+}
+
 /// Reads the drafts, and watches the folder from then on while the switch is on.
 #[tauri::command(rename_all = "snake_case")]
 pub async fn design_drafts_get<R: tauri::Runtime>(
@@ -306,11 +343,32 @@ pub async fn design_drafts_get<R: tauri::Runtime>(
     state: tauri::State<'_, BackendState>,
     watch: tauri::State<'_, DraftsWatch>,
 ) -> CmdResult<DesignDraftsView> {
+    let now = crate::main_monitor::now(&app);
+    let seen: Vec<MonitorSeen> = now
+        .list
+        .iter()
+        .zip(&now.pixels)
+        .map(|(m, px)| MonitorSeen {
+            name: crate::display::monitor_name(m),
+            at: (i64::from(m.position().x), i64::from(m.position().y)),
+            pixels: *px,
+        })
+        .collect();
+    let main = now.main;
     // Before the folder is read: what changes in between is told.
     watch.start(&state.0, EVERY, move || {
         let _ = app.emit_to("main", DESIGN_DRAFTS_EVENT, ());
     });
-    run(&state, move |b| b.design_drafts_get()).await
+    run(&state, move |b| {
+        if let Some(folder) = b.design_drafts_folder()
+            && let Some(m) = overlay_monitor(&b.game_overlay_prefs(), &seen, main)
+        {
+            // An assistant then asks the player; nothing else depends on it.
+            let _ = folder.put_monitor(m);
+        }
+        b.design_drafts_get()
+    })
+    .await
 }
 
 #[tauri::command(rename_all = "snake_case")]
@@ -587,6 +645,50 @@ pub(crate) mod tests {
             h.join().unwrap();
             assert!(!*running.lock().unwrap(), "can be started again");
         });
+    }
+
+    #[test]
+    fn the_monitor_for_an_assistant_is_the_game_overlays_with_no_name() {
+        let seen = [
+            MonitorSeen {
+                name: Some("DELL U2723QE".into()),
+                at: (0, 0),
+                pixels: (3840, 2160),
+            },
+            MonitorSeen {
+                name: Some("LG 45GR95QE".into()),
+                at: (3840, 0),
+                pixels: (5120, 2160),
+            },
+            MonitorSeen {
+                name: Some("LG 45GR95QE".into()),
+                at: (8960, 0),
+                pixels: (3440, 1440),
+            },
+        ];
+        let mut p = GameOverlayPrefs::default();
+        let size = |w, h, chosen| Some(MonitorSize { w, h, chosen });
+        // Nothing chosen: the main one; without a main one, the first.
+        assert_eq!(overlay_monitor(&p, &seen, Some(1)), size(5120, 2160, false));
+        assert_eq!(overlay_monitor(&p, &seen, None), size(3840, 2160, false));
+        // Chosen by name and corner; two of one model differ by their corner.
+        (p.monitor_name, p.monitor_x, p.monitor_y) =
+            (Some("LG 45GR95QE".into()), Some(8960), Some(0));
+        assert_eq!(overlay_monitor(&p, &seen, Some(0)), size(3440, 1440, true));
+        // Moved, and two of that name: the main one, as the game overlay does.
+        p.monitor_x = Some(1);
+        assert_eq!(overlay_monitor(&p, &seen, Some(0)), size(3840, 2160, false));
+        // Moved, and the only one of its name: still that one.
+        (p.monitor_name, p.monitor_x) = (Some("DELL U2723QE".into()), Some(7));
+        assert_eq!(overlay_monitor(&p, &seen, Some(1)), size(3840, 2160, true));
+        assert_eq!(overlay_monitor(&p, &[], Some(0)), None);
+        // What goes into the folder: the pixels and whether it was chosen, nothing else.
+        let t = tempfile::tempdir().unwrap();
+        let dirs = starorg_core::appdirs::AppDirs::under(t.path());
+        let folder = Drafts::new(&dirs);
+        folder.put_monitor(size(5120, 2160, true).unwrap()).unwrap();
+        let text = std::fs::read_to_string(folder.dir().join("monitor.json")).unwrap();
+        assert_eq!(text, r#"{"w":5120,"h":2160,"chosen":true}"#);
     }
 
     #[test]

@@ -1464,3 +1464,367 @@ fn what_a_hand_edited_file_hides_in_known_fields_stays_here() {
         json!({"all": [{"signal": "game.in_ship", "is": true}]})
     );
 }
+
+// ---- Overlays over the game -----------------------------------------------------------------
+
+/// An overlay over the game on a monitor of `w` by `h`: teammates without the player's own row,
+/// vitals, a part a size larger.
+fn game_overlay(w: u64, h: u64, parts: Value) -> Value {
+    json!({"format": "starorg-codex-layout", "version": 1, "kind": "overlay", "name": "Over the game",
+        "panels": [{"format": "starorg-codex-panel", "version": 1, "name": "Teammates", "size": {"default": [8, 9]},
+            "elements": [{"kind": "party", "at": [0, 0, 24, 24], "size": "compact", "hide_me": true}]}],
+        "looks": [],
+        "overlays": [{"kind": "overlay", "id": "d0", "name": "Over the game", "w": w, "h": h, "look": "hud",
+            "pages": [{"id": "page-1", "name": "Page 1", "parts": parts}]}]})
+}
+
+fn good_parts() -> Value {
+    json!([
+        {"id": "team", "panel": "u0", "x": 0.02, "y": 0.3, "w": 0.15, "h": 0.3},
+        {"id": "strip", "panel": "builtin-party-strip", "x": 0.3, "y": 0.04, "w": 0.3, "h": 0.08},
+        {"id": "vitals", "panel": "builtin-vitals", "x": 0.02, "y": 0.72, "w": 0.15, "h": 0.22, "scale": 1.5},
+        {"id": "fleet", "panel": "builtin-fleet", "x": 0.8, "y": 0.3, "w": 0.17, "h": 0.25, "scale": 0.8}
+    ])
+}
+
+fn whats(v: &Value) -> Vec<(String, String)> {
+    v.as_array()
+        .unwrap()
+        .iter()
+        .map(|f| {
+            (
+                f["path"].as_str().unwrap().into(),
+                f["what"].as_str().unwrap().into(),
+            )
+        })
+        .collect()
+}
+
+#[test]
+fn the_guide_tells_both_uses_of_an_overlay_and_the_tools_say_so() {
+    let p = Player::new(true);
+    let ask = stdio(&p);
+    let o = call(&ask, "design_guide", json!({"topic": "overlays"})).unwrap();
+    let what = o["what"].as_str().unwrap();
+    assert!(
+        what.contains("on a stream") && what.contains("over the game"),
+        "{what}"
+    );
+    assert!(o["canvas"].as_str().unwrap().contains("7680"));
+    let game = o["game_advice"].to_string();
+    for needle in [
+        "middle",
+        "scale",
+        "3 %",
+        "Six parts",
+        "builtin-party",
+        "hide_me",
+        "CrimeStat",
+        "design_picture",
+    ] {
+        assert!(game.contains(needle), "{needle}: {game}");
+    }
+    // The worked example is a whole file the check takes without a word.
+    let ex = o["game_example"].clone();
+    assert_eq!(ex["overlays"][0]["w"], 3840);
+    let d = call(&ask, "design_draft", json!({"document": ex})).unwrap();
+    assert_eq!(d["found"], json!([]), "{d}");
+    assert_eq!(d["advice"]["found"], json!([]), "{d}");
+    // tools/list names the game.
+    let tl = ask(&request("tools/list", json!({})));
+    let text = tl["result"]["tools"].to_string();
+    assert!(text.contains("over the game"), "{text}");
+    let init = ask(&request(
+        "initialize",
+        json!({"protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "t", "version": "1"}}),
+    ));
+    assert!(
+        init["result"]["instructions"]
+            .as_str()
+            .unwrap()
+            .contains("over the game")
+    );
+}
+
+#[test]
+fn the_players_monitor_is_told_when_the_app_wrote_it_and_asked_for_otherwise() {
+    let p = Player::new(true);
+    let ask = stdio(&p);
+    for (tool, args) in [
+        ("design_guide", json!({})),
+        ("design_guide", json!({"topic": "overlays"})),
+        ("designs_list", json!({"kind": "overlay"})),
+    ] {
+        let m = call(&ask, tool, args.clone()).unwrap()["monitor"].clone();
+        assert!(
+            m.as_str().unwrap().contains("ask the player"),
+            "{tool} {args}: {m}"
+        );
+    }
+    assert!(
+        call(&ask, "designs_list", json!({"kind": "panel"}))
+            .unwrap()
+            .get("monitor")
+            .is_none()
+    );
+    p.drafts()
+        .put_monitor(starorg_mcp::designs::drafts::MonitorSize {
+            w: 5120,
+            h: 2160,
+            chosen: true,
+        })
+        .unwrap();
+    for (tool, args) in [
+        ("design_guide", json!({})),
+        ("design_guide", json!({"topic": "overlays"})),
+        ("designs_list", json!({})),
+    ] {
+        let m = call(&ask, tool, args.clone()).unwrap()["monitor"].clone();
+        let m = m.as_str().unwrap();
+        assert!(
+            m.starts_with("the player's monitor: 5120 x 2160 (the one chosen"),
+            "{tool}: {m}"
+        );
+        assert!(m.contains("w 5120, h 2160"));
+    }
+    // A damaged or foreign file is no monitor.
+    std::fs::write(
+        p.drafts().dir().join("monitor.json"),
+        r#"{"w":0,"h":2160,"chosen":false}"#,
+    )
+    .unwrap();
+    let m = call(&ask, "designs_list", json!({})).unwrap()["monitor"].clone();
+    assert!(m.as_str().unwrap().contains("ask the player"), "{m}");
+    assert!(
+        p.drafts()
+            .put_monitor(starorg_mcp::designs::drafts::MonitorSize {
+                w: 20000,
+                h: 1,
+                chosen: false
+            })
+            .is_err()
+    );
+}
+
+#[test]
+fn team_parts_scale_hide_me_and_a_large_canvas_are_taken_with_exact_errors_otherwise() {
+    let p = Player::new(true);
+    let ask = stdio(&p);
+    let d = call(
+        &ask,
+        "design_draft",
+        json!({"document": game_overlay(7680, 3240, good_parts())}),
+    )
+    .unwrap();
+    assert_eq!(d["found"], json!([]), "{d}");
+    // One over each limit, and hide_me put on the part instead of the party element.
+    let mut parts = good_parts();
+    parts[0]["hide_me"] = true.into();
+    parts[2]["scale"] = 3.5.into();
+    parts[3]["scale"] = 0.3.into();
+    let d = call(
+        &ask,
+        "design_draft",
+        json!({"document": game_overlay(7681, 2160, parts)}),
+    )
+    .unwrap();
+    let f = d["found"].as_array().unwrap();
+    let by = |path: &str| {
+        f.iter()
+            .find(|x| x["path"] == path)
+            .unwrap_or_else(|| panic!("{path}: {d}"))
+    };
+    assert_eq!(by("overlays.0.w")["what"], "bad_value");
+    assert_eq!(
+        by("overlays.0.pages.0.parts.0.hide_me")["what"],
+        "unknown_field"
+    );
+    assert!(
+        by("overlays.0.pages.0.parts.0.hide_me")["detail"]
+            .as_str()
+            .unwrap()
+            .contains("party element")
+    );
+    assert_eq!(
+        by("overlays.0.pages.0.parts.2.scale")["detail"],
+        "3.5: a number from 0.4 to 3"
+    );
+    assert_eq!(
+        by("overlays.0.pages.0.parts.3.scale")["detail"],
+        "0.3: a number from 0.4 to 3"
+    );
+    // Not every unknown field gets the hint.
+    let mut parts = good_parts();
+    parts[0]["hide_you"] = true.into();
+    let d = call(
+        &ask,
+        "design_draft",
+        json!({"document": game_overlay(3840, 2160, parts)}),
+    )
+    .unwrap();
+    assert_eq!(d["found"][0]["detail"], "not read", "{d}");
+}
+
+#[test]
+fn advice_for_the_game_is_given_with_the_draft_and_is_not_an_error() {
+    let p = Player::new(true);
+    let ask = stdio(&p);
+    let parts = json!([
+        {"id": "centre", "panel": "builtin-vitals", "x": 0.4, "y": 0.4, "w": 0.2, "h": 0.2},
+        {"id": "edge", "panel": "builtin-hull", "x": 0.005, "y": 0.5, "w": 0.1, "h": 0.1},
+        {"id": "small", "panel": "builtin-speed", "x": 0.8, "y": 0.1, "w": 0.1, "h": 0.1, "scale": 0.5},
+        {"id": "a", "panel": "builtin-fuel", "x": 0.05, "y": 0.05, "w": 0.1, "h": 0.1},
+        {"id": "b", "panel": "builtin-g", "x": 0.05, "y": 0.2, "w": 0.1, "h": 0.1},
+        {"id": "c", "panel": "builtin-boost", "x": 0.8, "y": 0.3, "w": 0.1, "h": 0.1},
+        {"id": "d", "panel": "builtin-heading", "x": 0.8, "y": 0.5, "w": 0.1, "h": 0.1}
+    ]);
+    let d = call(
+        &ask,
+        "design_draft",
+        json!({"document": game_overlay(3840, 2160, parts)}),
+    )
+    .unwrap();
+    assert_eq!(d["found"], json!([]), "advice is not found: {d}");
+    assert!(d["advice"]["about"].as_str().unwrap().starts_with("Advice"));
+    assert_eq!(
+        whats(&d["advice"]["found"]),
+        [
+            ("overlays.0.pages.0.parts".into(), "many_parts".into()),
+            ("overlays.0.pages.0.parts.0".into(), "over_centre".into()),
+            ("overlays.0.pages.0.parts.1".into(), "near_edge".into()),
+            ("overlays.0.pages.0.parts.2".into(), "small_text".into()),
+        ]
+    );
+    let f = d["advice"]["found"].as_array().unwrap();
+    assert!(
+        f[0]["detail"]
+            .as_str()
+            .unwrap()
+            .starts_with("7 parts on one page")
+    );
+    assert!(
+        f[2]["detail"].as_str().unwrap().contains("within 65 px"),
+        "{}",
+        f[2]
+    );
+    assert!(f[3]["detail"].as_str().unwrap().contains("50%"), "{}", f[3]);
+    // The draft was taken; a design gets no advice block.
+    assert_eq!(p.drafts().list().unwrap().len(), 1);
+    let d = call(&ask, "design_draft", json!({"document": example(&ask)})).unwrap();
+    assert!(d.get("advice").is_none());
+    // Over the edge, and a canvas not of the player's monitor's shape.
+    p.drafts()
+        .put_monitor(starorg_mcp::designs::drafts::MonitorSize {
+            w: 5120,
+            h: 2160,
+            chosen: false,
+        })
+        .unwrap();
+    let parts =
+        json!([{"id": "out", "panel": "builtin-hull", "x": 0.95, "y": 0.5, "w": 0.1, "h": 0.1}]);
+    let d = call(
+        &ask,
+        "design_draft",
+        json!({"document": game_overlay(1920, 1080, parts)}),
+    )
+    .unwrap();
+    assert_eq!(
+        whats(&d["found"]),
+        [("overlays.0.pages.0.parts.0".into(), "bad_place".into())]
+    );
+    assert_eq!(
+        whats(&d["advice"]["found"]),
+        [("overlays.0".into(), "not_the_monitor".into())]
+    );
+    assert!(
+        d["advice"]["found"][0]["detail"]
+            .as_str()
+            .unwrap()
+            .contains("(5120 x 2160)")
+    );
+    let d = call(
+        &ask,
+        "design_draft",
+        json!({"document": game_overlay(5120, 2160, good_parts())}),
+    )
+    .unwrap();
+    assert_eq!(d["advice"]["found"], json!([]), "{d}");
+}
+
+#[test]
+fn a_wide_overlay_is_pictured_whole_and_smaller_and_the_answer_says_by_how_much() {
+    let p = Player::new(true);
+    let ask = stdio(&p);
+    for (w, h, width, drawn, png) in [
+        (5120, 2160, None, 0.1875, "AAAA"),
+        (5120, 2160, Some(1280), 0.25, "AAAB"),
+        (3840, 1080, Some(1280), 0.3333, "AAAC"),
+        (1280, 720, Some(1280), 1.0, "AAAD"),
+    ] {
+        let id = call(
+            &ask,
+            "design_draft",
+            json!({"document": game_overlay(w, h, good_parts())}),
+        )
+        .unwrap()["draft"]
+            .clone();
+        let app = app_draws(p.drafts(), |id| {
+            PictureAnswer::new(id, Some("iVBORw0KGgo=".into()), None)
+        });
+        let mut args = json!({"draft": id});
+        if let Some(width) = width {
+            args["width"] = width.into();
+        }
+        let a = ask(&request(
+            "tools/call",
+            json!({"name": "design_picture", "arguments": args}),
+        ));
+        let asked = app.join().unwrap();
+        assert_eq!(asked["document"]["overlays"][0]["w"], w);
+        let text: Value =
+            serde_json::from_str(a["result"]["content"][1]["text"].as_str().unwrap()).unwrap();
+        assert_eq!(text["canvas"], json!([w, h]), "{png}");
+        assert!(
+            (text["drawn_at"].as_f64().unwrap() - drawn).abs() < 0.001,
+            "{png}: {text}"
+        );
+        let note = text["note"].as_str().unwrap();
+        assert!(note.contains("made-up teammates"));
+        assert_eq!(note.contains("Drawn whole at"), drawn < 1.0, "{note}");
+    }
+}
+
+#[test]
+fn the_player_is_told_what_to_do_next_and_the_assistant_that_it_cannot() {
+    let p = Player::new(true);
+    let ask = stdio(&p);
+    let d = call(
+        &ask,
+        "design_draft",
+        json!({"document": game_overlay(3840, 2160, good_parts())}),
+    )
+    .unwrap();
+    let note = d["note"].as_str().unwrap();
+    for needle in [
+        "Overlays & screens > Cockpits",
+        "Save as new",
+        "Overlays & screens > Designer > Overlays",
+        "Show in game",
+        "Arrange on screen",
+        "You cannot save, show, arrange or turn on anything",
+    ] {
+        assert!(note.contains(needle), "{needle}: {note}");
+    }
+    let s = call(&ask, "design_draft_status", json!({"draft": d["draft"]})).unwrap();
+    assert_eq!(s["state"], "waiting");
+    assert!(s["next"].as_str().unwrap().contains("Show in game"), "{s}");
+    // A design is told the way to save it, not the game.
+    let d = call(&ask, "design_draft", json!({"document": example(&ask)})).unwrap();
+    assert!(
+        d["note"]
+            .as_str()
+            .unwrap()
+            .contains("Overlays & screens > Cockpits")
+    );
+    assert!(!d["note"].as_str().unwrap().contains("Show in game"));
+}

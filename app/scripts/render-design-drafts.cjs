@@ -3,7 +3,7 @@
  * Photographs the assistant's drafts on the Cockpits page in the browser mock, and checks the
  * drawing of `design_picture` (lib/designer/picture.ts) in a real browser under the app's CSP.
  *
- *   node scripts/render-design-drafts.cjs --out <folder> [--only new-dark,picture-wide]
+ *   node scripts/render-design-drafts.cjs --out <folder> [--only new-dark,picture-wide,picture-game-4k]
  *
  * Every state is a PNG in the folder; exits 1 when a step fails or the page throws. As
  * render-builtins.cjs: the project's own Vite on a free port and a local Chromium over its
@@ -326,6 +326,41 @@ const pictures = [
         } else {
           console.error(`picture-overlay: ${a.error}`);
           code = 1;
+        }
+        await o.close();
+      }
+      // The guide's overlay over the game (gen-design-guide.ts), on a 4K, a 21:9 and a 32:9 monitor:
+      // drawn whole and made smaller, the team parts with made-up teammates.
+      const games = [
+        ['picture-game-4k', 3840, 2160],
+        ['picture-game-21-9', 5120, 2160],
+        ['picture-game-32-9', 3840, 1080],
+      ];
+      if (!only || games.some(([n]) => only.includes(n))) {
+        const guide = JSON.parse(readFileSync(resolve(app, '../crates/starorg-mcp/src/designs/guide.gen.json'), 'utf8'));
+        const o = await open(chrome.port, `${base}drafts=overlay`);
+        await until(o, 'globalThis.__designDrafts');
+        for (const [name, w, h] of games) {
+          if (only && !only.includes(name)) continue;
+          const doc = structuredClone(guide.topics.overlays.game_example);
+          Object.assign(doc.overlays[0], { w, h });
+          const a = await o.run(`(async () => {
+            const m = globalThis.__designDrafts;
+            m.ask({ id: ${lit(name)}, shape: null, page: 1, width: 1280, document: ${lit(doc)} });
+            for (let i = 0; i < 200; i++) {
+              const a = m.answers.find((x) => x.id === ${lit(name)});
+              if (a) return a;
+              await new Promise((r) => setTimeout(r, 100));
+            }
+            return { error: 'no answer in 20 s' };
+          })()`);
+          if (a.png) {
+            writeFileSync(join(out, `${name}.png`), Buffer.from(a.png, 'base64'));
+            console.log(join(out, `${name}.png`), a.png.length);
+          } else {
+            console.error(`${name}: ${a.error}`);
+            code = 1;
+          }
         }
         await o.close();
       }
