@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { createNavMock } from '../src/lib/contract/mock-nav.ts';
 import type { NavDaylight, NavRow } from '../src/lib/contract/nav.ts';
-import { bearingText, groups, isPaste, leftText, localTime, metres, span, spotAt, ticks } from '../src/lib/daylight.ts';
+import { GUIDE, bearingText, correctionText, fixText, groups, isPaste, leftText, localTime, metres, span, spotAt, ticks } from '../src/lib/daylight.ts';
 import { openRequestOf } from '../src/lib/openlink.ts';
 import { isScreen, navGroups, navItems } from '../src/lib/nav.ts';
 
@@ -67,4 +67,25 @@ test('the one box tells a link and a position from a search', () => {
   assert.deepEqual(openRequestOf({ screen: 'navigation', q: link }), { screen: 'nav', q: link }, 'a long link arrives whole');
   assert.deepEqual([metres(850), metres(4200), metres(1_240_000)], ['850 m', '4.2 km', '1,240 km']);
   assert.deepEqual([bearingText(74), bearingText(359.7), bearingText(null)], ['bearing 074 (east)', 'bearing 000 (north)', '']);
+});
+
+test('the guidance page: the age of the position, a correction, every clipboard state', () => {
+  assert.equal(fixText(0, 'fix', 20_400), 'Position read 20 s ago');
+  assert.equal(fixText(0, 'estimate', 185_000), 'Position read 3 min ago, worked out since from your heading and speed');
+  assert.match(fixText(5000, 'poor', 0), /^Position read 0 s ago, too old/);
+  assert.deepEqual([correctionText(0.14), correctionText(-0.342)], ['0.14° further round', '0.34° back']);
+  assert.deepEqual(Object.keys(GUIDE.clipboard).sort(), ['missing', 'off', 'reading', 'waiting']);
+});
+
+test('the mock guides: a destination, a line, then "I am here"', () => {
+  const fail = (c: string, m: string): never => { throw new Error(`${c}: ${m}`); };
+  const h = createNavMock(samples, 'on', fail).handlers;
+  const dest = { body: 'Nyx1', name: 'Somewhere', loc: [1, 2, 3] as [number, number, number] };
+  assert.equal(h.nav_live().step, 'pick');
+  assert.equal(h.nav_go({ req: { dest } }).step, 'locate');
+  assert.throws(() => h.nav_here({ req: dest }), /Stand still/);
+  assert.equal(h.nav_fix({ req: { text: 'x:1 y:2 z:3', body: 'Nyx1' } }).step, 'fly');
+  assert.equal(h.nav_here({ req: dest }).corrections.length, 1);
+  assert.equal(h.nav_forget({ req: { correction: 'Nyx1' } }).corrections.length, 0);
+  assert.equal(h.nav_forget({ req: { correction: null } }).you, null);
 });

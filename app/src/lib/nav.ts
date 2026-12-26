@@ -128,7 +128,7 @@ export const DEVICES_ITEM: NavItem = { id: 'devices', label: 'Devices', descript
  */
 export const JOYSTICKS_ITEM: NavItem = { id: 'joysticks', label: 'Joysticks', description: 'Which stick is in which slot, against the order you saved as good', key: '', badge: 'Experimental' };
 /** Navigation (experimental): last in the Game group while its plugin is on. */
-export const NAVIGATION_ITEM: NavItem = { id: 'nav', label: 'Navigation', description: 'Where it is day or night on Nyx I and other bodies, and for how long', key: '', badge: 'Experimental' };
+export const NAVIGATION_ITEM: NavItem = { id: 'nav', label: 'Navigation', description: 'The way to a place on a planet, and where it is day or night', key: '', badge: 'Experimental' };
 /** Live telemetry's own sidebar item. */
 export const TELEMETRY_ITEM: NavItem = COCKPIT_GROUP.items[0]!;
 export const COCKPIT_SCREENS: readonly CockpitScreenId[] = ['telemetry', 'tele-missions', 'tele-sharing', 'share-bridge', 'share-relay', 'share-lan', 'share-overlay', 'tele-screens', 'tele-designer', 'tele-view'];
