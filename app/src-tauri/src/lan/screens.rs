@@ -158,8 +158,7 @@ pub fn signals(
     args: &Value,
 ) -> Result<Value, &'static str> {
     let ids = wanted(args).ok_or("bad_body")?;
-    let values: BTreeMap<String, Value> =
-        served_values(&all.values, &ids, PanelPrivacy { crime_stat: false });
+    let values: BTreeMap<String, Value> = served_values(&all.values, &ids, PanelPrivacy::default());
     Ok(json!({ "version": all.version, "at_ms": all.at_ms, "values": values }))
 }
 

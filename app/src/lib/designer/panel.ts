@@ -1576,6 +1576,13 @@ export function signalsOf(panel: Panel): string[] {
   return out;
 }
 
+/** The panel has a team part: a stream overlay asks about teammates only then. */
+export function hasTeamPart(p: Panel | null): boolean {
+  let n = 0;
+  if (p) for (const els of [p.elements, ...Object.values(p.shapes ?? {}).map((x) => x!.elements)]) walk(els, '', (e) => (TEAM_KINDS as readonly string[]).includes(e.kind) && n++);
+  return n > 0;
+}
+
 /** An element to draw now: stacks resolved, hidden ones left out (their space stays empty). */
 export type DrawElement = Exclude<Element, StackEl>;
 

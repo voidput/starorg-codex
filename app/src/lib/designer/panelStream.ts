@@ -10,6 +10,8 @@ export interface PanelStreamHandlers {
   source(raw: unknown): void;
   state(link: string): void;
   values(raw: unknown): void;
+  /** The teammates, only for a source with its Teammates switch on. */
+  team(raw: unknown): void;
   connected(on: boolean): void;
   /** Still no stream after a try to reconnect (the app quit, the source was removed). */
   gone(): void;
@@ -80,6 +82,7 @@ export function openPanelStream(url: string, h: PanelStreamHandlers, deps: Strea
     on('config', (v) => h.source(v));
     on('state', (v) => h.state(String((v as { link?: unknown } | null)?.link ?? 'idle')));
     on('values', (v) => h.values(v));
+    on('team', (v) => h.team(v));
     on('beat', () => {});
     s.onerror = () => {
       lost();

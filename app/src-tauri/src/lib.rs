@@ -359,6 +359,13 @@ pub fn run() {
                 use tauri::Emitter;
                 let o = b.telemetry_host().overlay();
                 o.attach_backend(std::sync::Arc::downgrade(&b) as _);
+                // The relay's teammates, for a panel source with its Teammates switch on.
+                let team = std::sync::Arc::downgrade(&b);
+                o.set_team(move || {
+                    team.upgrade()
+                        .map(|b| contract::relay::RelayBackend::relay(b.as_ref()).team())
+                        .unwrap_or_default()
+                });
                 // An OBS page's event stream holds the live stream as a LAN view device does
                 // (crate::stream_hold: the first page starts it, the last one leaving lets go
                 // after the grace).

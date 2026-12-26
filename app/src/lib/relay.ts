@@ -121,8 +121,9 @@ export function teamStatus(s: TeamStatus): { tone: StatusTone; label: string; se
   if (s.team.link === 'live') return { tone: 'success', label: viewOnly(s) ? 'Seeing your team, not sharing' : 'Seeing your team', sentence: viewOnly(s) ? 'Connected to your room. Nothing of your game is sent.' : 'Connected to your room.' };
   if (s.team.link === 'lost') return { tone: 'warning', label: 'Link lost', sentence: 'The link to your room is lost. Connecting again by itself.' };
   if (s.team.link === 'connecting' || p.state === 'connecting') return { tone: 'info', label: 'Connecting', sentence: 'Connecting to your room.' };
-  // Neither sharing nor a kind of data is needed to see the team.
-  const block = (Array.isArray(s.blocked_by) ? s.blocked_by : []).find((b) => b !== 'relay_off' && b !== 'no_groups');
+  // Neither sharing nor a kind of data is needed to see the team. What the user fills in comes first.
+  const left = (Array.isArray(s.blocked_by) ? s.blocked_by : []).filter((b) => b !== 'relay_off' && b !== 'no_groups');
+  const block = setupBlock(left) ?? left[0];
   return { tone: 'warning', label: 'Not connected', sentence: block ? BLOCK_TEXT[block] : 'Not connected to your room yet.' };
 }
 

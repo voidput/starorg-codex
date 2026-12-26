@@ -22,6 +22,8 @@
   const px = $derived(Math.max(11, labelPx));
   /** The place under the name: no room beside it. */
   const narrow = $derived(w > 0 && w / px < 20);
+  /** The ring goes: the seconds beside it say the same. */
+  const tiny = $derived(w > 0 && w / px < 13);
   const rowH = $derived((narrow ? px * 2.7 : px * 1.5) + 8);
   const fit = $derived(teamFit({ h, rowH, n: rows.length, max: el.max, lineH: px * 1.4, gap: 4 }));
 
@@ -61,7 +63,7 @@
       {:else}
         <ul data-size="compact" aria-label="Calls for help">
           {#each rows.slice(0, fit.shown) as r (r.key)}
-            <li class="cp-tm" data-size="help" data-narrow={narrow || undefined}>
+            <li class="cp-tm" data-size="help" data-narrow={narrow || undefined} data-tiny={tiny || undefined}>
               <span class="cp-tm-in">
                 <LifeBuoy class="cp-tm-call" aria-hidden="true" />
                 <span class="cp-tm-id"><span class="cp-tm-name"><b>{r.name}</b>{#if r.me}<i>YOU</i>{/if}</span><span class="cp-tm-sub">{r.place}</span></span>

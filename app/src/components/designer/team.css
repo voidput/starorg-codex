@@ -524,6 +524,10 @@ ul[data-size='strip']:not([data-one]) > .cp-tm-more {
   grid-row: 1 / span 3;
 }
 
+.cp-tm-target[data-narrow] .cp-tm-by {
+  white-space: normal;
+}
+
 /* ---- need help ---- */
 .cp-tm[data-size='help'] .cp-tm-in {
   grid-template-columns: auto minmax(0, 1fr) auto auto;
@@ -542,6 +546,9 @@ ul[data-size='strip']:not([data-one]) > .cp-tm-more {
   fill: none;
   stroke: var(--look-track);
   stroke-width: 3;
+}
+.cp-tm[data-size='help'][data-tiny] .cp-tm-ring {
+  display: none;
 }
 .cp-tm-ring-on {
   stroke: var(--look-accent);

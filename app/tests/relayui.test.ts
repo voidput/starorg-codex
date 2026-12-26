@@ -194,5 +194,6 @@ test('See my team has a sentence for every state, and names what is missing, not
       if (['waiting', 'refused', 'unreachable', 'needs_sign_in', 'replaced'].includes(p.state)) assert.notEqual(t.tone, 'success', p.state);
     }
   const s = seeing({ state: 'off' }, { on: true, mode: 'off', link: 'off' });
-  assert.equal(teamStatus({ ...s, blocked_by: ['relay_off', 'no_groups', 'signed_out'] })?.sentence, BLOCK_TEXT.signed_out);
+  assert.equal(teamStatus({ ...s, blocked_by: ['not_live', 'relay_off', 'no_groups', 'signed_out'] })?.sentence, BLOCK_TEXT.signed_out);
+  assert.equal(teamStatus({ ...s, blocked_by: ['not_live', 'no_groups'] })?.sentence, BLOCK_TEXT.not_live);
 });
