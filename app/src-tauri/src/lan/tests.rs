@@ -3504,6 +3504,7 @@ fn served_of(hidden: bool) -> Value {
             pc_sound: false,
             stream_plan: None,
             sound_only: false,
+            local_only: false,
         })
         .collect();
     let batch = frame_batch(
@@ -3742,6 +3743,32 @@ fn a_device_file_from_before_screens_reads_as_off_and_the_pairing_question_can_t
     let r: crate::contract::lan::LanDecideRequest =
         serde_json::from_value(json!({"request": "x", "accept": true})).unwrap();
     assert!(!r.screens);
+}
+
+/// A part that shows a relay's teammates travels as its place alone.
+#[test]
+fn a_teammates_part_reaches_no_device() {
+    let v = screens::rebuild(
+        &json!({"elements": [
+            {"kind": "party", "at": [0, 0, 6, 6], "label": "CANARY", "max": 12, "size": "full"},
+            {"kind": "stack", "at": [6, 0, 6, 6], "else": [
+                {"kind": "help", "at": [0, 0, 6, 6], "label": "CANARY"}]},
+            {"kind": "fleet", "at": [0, 6, 6, 6], "text": "CANARY"},
+            {"kind": "target", "at": [6, 6, 6, 6], "label": "CANARY"}]}),
+        0,
+        &mut 1000,
+        false,
+    )
+    .unwrap();
+    assert!(!v.to_string().contains("CANARY"), "{v}");
+    assert_eq!(
+        v["elements"][0],
+        json!({"kind": "party", "at": [0, 0, 6, 6]})
+    );
+    assert_eq!(
+        v["elements"][1]["else"][0],
+        json!({"kind": "help", "at": [0, 0, 6, 6]})
+    );
 }
 
 /// panel.ts's element fields are all in the rebuild's list: a field added there and not here would

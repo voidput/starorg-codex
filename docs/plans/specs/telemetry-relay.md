@@ -2,7 +2,7 @@
 title: "Telemetry relay: share chosen live data with a team's own relay"
 tags: [docs, plans, specs]
 status: active
-updated: 2026-12-24
+updated: 2026-12-25
 ---
 
 # Telemetry relay: share chosen live data with a team's own relay
@@ -80,8 +80,10 @@ relay code in this repository.
   own masking, `scripts/gen_api_spec.py` `SENSITIVE`). The relay's
   per-reporter sightings (`"own":true`) are out of scope.
 - **Send only.** First version publishes (`role:"pub"`, no `recv`). Seeing the team is the
-  relay's web UI, opened in the system browser by a button. A team panel inside the app is
-  a later step.
+  relay's web UI, opened in the system browser by a button. The team inside the app is 2.2:
+  [party and fleet view](relay-party-fleet.md). It needs no relay change (`recv:true` on the
+  publishing socket, or `role:"view"`), has its own switch, off, and adds one field to the
+  pilot group (the life state: downed, down or dead, and its age).
 - **Sign-in** (decided 2026-12-18): Discord sign-in through the relay's native flow
   (`/auth/login?port=&state=&challenge=`, then `/auth/exchange`) in the system browser,
   with pasting a client token as the fallback. Never a token inside a link. The sign-in

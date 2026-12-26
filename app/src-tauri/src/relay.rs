@@ -17,6 +17,15 @@
 //!    Sign out is never used);
 //! 7. at least one data group that sends something is on (every group is off by default).
 //!
+//! **See my team** (`[relay] team`, off by default) is a switch of its own
+//! (docs/plans/specs/relay-party-fleet.md). With it on, a sharing connection also receives the
+//! room ([`Mode::PublishReceive`]), and without sharing (3 or 7 missing) a connection that only
+//! receives runs ([`Mode::View`]: it sends its hello and nothing else). 1, 2, 4, 5 and 6 hold
+//! for it as well. What teammates send lives in the publisher's memory: read with
+//! [`RelayHost::team`], never copied here, never logged, gone with the connection. The player's
+//! own life state ([`LifeTracker`]) is written into each frame before the allowlist, and a call
+//! for help goes out only through [`RelayHost::need_help`].
+//!
 //! The keyring is read only once 1 to 5 and 7 hold (or when Settings asks for the status
 //! with an address set, and no other caller reads it now: the status never waits for a
 //! keyring unlock prompt). The token and the room password or invite live in the OS keyring
@@ -43,10 +52,12 @@ use crate::tokens::{Slot, TokenStore};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use starorg_core::config::RelayPrefs;
+use starorg_relay::team::{Pulses, Team};
 use starorg_relay::{
-    ClientToken, Door, Group, InviteCode, PublisherConfig, RelayAddress, Secret, Selection, Status,
-    TokenGrant,
+    ClientToken, Door, Group, HelpCall, InviteCode, Mode, PublisherConfig, RelayAddress, Secret,
+    Selection, Status, TokenGrant,
 };
+use starorg_telemetry::life::LifeTracker;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -81,6 +92,8 @@ pub const LINK_GRACE: Duration = Duration::from_secs(15);
 pub const REFRESH_AHEAD_S: u64 = 300;
 /// How often the watcher looks at the publisher.
 const WATCH_EVERY: Duration = Duration::from_millis(200);
+/// At most one call for help in this long.
+pub const HELP_EVERY: Duration = Duration::from_secs(10);
 /// A frames-sent count goes to the window at most this often.
 const COUNT_EVERY: Duration = Duration::from_secs(1);
 
@@ -146,6 +159,14 @@ pub trait PublisherPort: Send {
     /// The relay's close code behind the last `Refused` or `Unreachable`: with one, the status'
     /// reason is the relay's own text ([`starorg_relay::Publisher::close_code`]).
     fn close_code(&self) -> Option<u16>;
+    /// The teammates now (empty on a send-only connection).
+    fn team(&self) -> Team;
+    /// Whether [`Self::team`] changed since the last call.
+    fn team_changed(&mut self) -> bool;
+    fn team_pulses(&self) -> Pulses;
+    fn set_help(&self, call: Option<HelpCall>);
+    /// A call for help would go out now.
+    fn help_ready(&self) -> bool;
 }
 
 /// Starts a publisher.
@@ -156,6 +177,7 @@ pub type Spawn =
 struct LivePort {
     publisher: starorg_relay::Publisher,
     changed: Box<dyn FnMut() -> Option<Status> + Send>,
+    team_changed: Box<dyn FnMut() -> bool + Send>,
 }
 
 impl PublisherPort for LivePort {
@@ -189,6 +211,21 @@ impl PublisherPort for LivePort {
     fn close_code(&self) -> Option<u16> {
         self.publisher.close_code()
     }
+    fn team(&self) -> Team {
+        self.publisher.team()
+    }
+    fn team_changed(&mut self) -> bool {
+        (self.team_changed)()
+    }
+    fn team_pulses(&self) -> Pulses {
+        self.publisher.team_pulses()
+    }
+    fn set_help(&self, call: Option<HelpCall>) {
+        self.publisher.set_help(call);
+    }
+    fn help_ready(&self) -> bool {
+        self.publisher.help_ready()
+    }
 }
 
 /// The real publisher, on the app's runtime.
@@ -199,6 +236,7 @@ pub fn tauri_spawn() -> Spawn {
             let publisher =
                 starorg_relay::Publisher::spawn_on(rt.inner(), config, token, selection);
             let mut rx = publisher.watch_status();
+            let mut team = publisher.watch_team();
             Box::new(LivePort {
                 publisher,
                 changed: Box::new(move || {
@@ -207,6 +245,13 @@ pub fn tauri_spawn() -> Spawn {
                     } else {
                         None
                     }
+                }),
+                team_changed: Box::new(move || {
+                    let changed = team.has_changed().unwrap_or(false);
+                    if changed {
+                        team.borrow_and_update();
+                    }
+                    changed
                 }),
             }) as Box<dyn PublisherPort>
         },
@@ -579,17 +624,23 @@ impl SecretCache {
 /// Where [`RelayEvent`]s go (the app emits them to the window).
 pub type RelayEmit = Arc<dyn Fn(RelayEvent) + Send + Sync>;
 
+/// Told what happened to a teammate: the kind of alert, never whom.
+pub type OnTeammate = Arc<dyn Fn(&'static str) + Send + Sync>;
+
 #[derive(Clone, PartialEq)]
 struct RunKey {
     origin: String,
     room: String,
     door: Door,
     member: Option<String>,
+    mode: Mode,
 }
 
 struct Run {
     epoch: u64,
     key: RunKey,
+    /// The changes of teammates already told ([`RelayHost::set_on_teammate`]).
+    told: Pulses,
     relay: RelayAddress,
     port: Box<dyn PublisherPort>,
     token: ClientToken,
@@ -605,6 +656,14 @@ struct State {
     frame: Option<Arc<Value>>,
     signals: Option<Value>,
     session: Option<Value>,
+    /// The player's own life state, whatever is shared.
+    life: LifeTracker,
+    /// The last call for help, and when the one that runs ends.
+    called_at: Option<Instant>,
+    help_until: Option<Instant>,
+    /// A connection that shows the team started or stopped: the window is told with the next
+    /// [`RelayHost::emit`], outside the state lock.
+    team_moved: bool,
     run: Option<Run>,
     epoch: u64,
     status: Status,
@@ -730,6 +789,12 @@ struct Inner {
     /// The connection last given to `on_change` (a frame count alone is no change).
     told: Mutex<Status>,
     emit: Mutex<Option<RelayEmit>>,
+    /// Told that the team changed, without it ([`RelayHost::set_team_emitter`]).
+    on_team: Mutex<Option<Arc<dyn Fn() + Send + Sync>>>,
+    /// Told what happened to a teammate, never to whom ([`RelayHost::set_on_teammate`]).
+    on_teammate: Mutex<Option<OnTeammate>>,
+    /// The clock of [`State::life`].
+    epoch: Instant,
     /// One reconcile at a time.
     reconciling: Mutex<()>,
     /// One read-and-note of the Live telemetry switch at a time ([`RelayHost::sync_telemetry_on`]).
@@ -775,6 +840,8 @@ pub struct RelayFacts {
     /// The game streams.
     pub live: bool,
     pub publisher: Status,
+    /// What the connection is for (none: no connection).
+    pub mode: Option<Mode>,
 }
 
 impl Default for RelayFacts {
@@ -787,6 +854,7 @@ impl Default for RelayFacts {
             blocked_by: Vec::new(),
             live: false,
             publisher: Status::Off,
+            mode: None,
         }
     }
 }
@@ -808,6 +876,7 @@ struct Plan {
     member: Option<String>,
     token: ClientToken,
     selection: Selection,
+    mode: Mode,
 }
 
 struct Eval {
@@ -827,14 +896,24 @@ pub fn selection_of(p: &RelayPrefs) -> Selection {
     }
 }
 
+/// Sharing is started and some group sends.
+fn shares(p: &RelayPrefs) -> bool {
+    p.enabled && selection_of(p).sends_anything()
+}
+
 /// Accepting `j` turns the sharing switch off: it is on, and the link names another relay or
 /// another room than the saved ones. Sharing never moves to a new room by itself.
 fn turns_sharing_off(prefs: &RelayPrefs, j: &starorg_relay::JoinRequest) -> bool {
+    prefs.enabled && leaves_room(prefs, j)
+}
+
+/// `j` names another relay or another room than the saved ones.
+fn leaves_room(prefs: &RelayPrefs, j: &starorg_relay::JoinRequest) -> bool {
     let same_relay =
         RelayAddress::parse_setting(&prefs.address).is_ok_and(|r| r.origin() == j.relay.origin());
     let same_room = starorg_relay::normalize_label(&prefs.room)
         .is_some_and(|r| Some(r) == starorg_relay::normalize_label(&j.room));
-    prefs.enabled && !(same_relay && same_room)
+    !(same_relay && same_room)
 }
 
 /// Why a publisher stopped for new settings.
@@ -854,7 +933,7 @@ fn same_account(a: &ClientToken, b: &ClientToken) -> bool {
 
 /// Saving `after` (and `password`, when one is given) over `before` changes where or what is
 /// shared beyond adding to it: another relay, room or name in the room, a new room password,
-/// a group turned off. Such a save stops the publisher before it waits.
+/// a group or See my team turned off. Such a save stops the publisher before it waits.
 fn moves_or_narrows(before: &RelayPrefs, after: &RelayPrefs, password: Option<&str>) -> bool {
     let origin = |p: &RelayPrefs| {
         RelayAddress::parse_setting(&p.address)
@@ -876,6 +955,49 @@ fn moves_or_narrows(before: &RelayPrefs, after: &RelayPrefs, password: Option<&s
         || member(before) != member(after)
         || password.is_some_and(|p| !p.is_empty())
         || narrowed
+        || (before.team && !after.team)
+}
+
+/// `frame` with the player's life state as `actor.life` (`state`, `age_s`), and never with one
+/// that came with it. The allowlist sends the two with the pilot group. `team`: See my team is
+/// on; without it sharing sends what it sent before there was one, so no life state.
+fn with_life(frame: Arc<Value>, life: &LifeTracker, now: f64, team: bool) -> Arc<Value> {
+    let name = life.life().name().filter(|_| team);
+    if name.is_none() && frame.pointer("/actor/life").is_none() {
+        return frame;
+    }
+    let mut f = (*frame).clone();
+    if let Some(root) = f.as_object_mut() {
+        let actor = root.entry("actor").or_insert_with(|| json!({}));
+        if !actor.is_object() {
+            *actor = json!({});
+        }
+        let actor = actor.as_object_mut().expect("just made one");
+        match name {
+            Some(n) => {
+                let age = life.age_s(now).unwrap_or(0);
+                actor.insert("life".into(), json!({ "state": n, "age_s": age }));
+            }
+            None => {
+                actor.remove("life");
+            }
+        }
+    }
+    Arc::new(f)
+}
+
+/// See my team in the status: no count, no name.
+fn team_status(run: Option<&Run>, on: bool) -> RelayTeamStatus {
+    let run = run.filter(|r| r.key.mode.receives());
+    RelayTeamStatus {
+        on,
+        mode: match run.map(|r| r.key.mode) {
+            Some(Mode::View) => RelayTeamMode::View,
+            Some(Mode::PublishReceive) => RelayTeamMode::PubRecv,
+            _ => RelayTeamMode::Off,
+        },
+        link: run.map(|r| r.port.team().link).unwrap_or_default(),
+    }
 }
 
 fn names(groups: &[Group]) -> String {
@@ -910,6 +1032,10 @@ impl RelayHost {
                     frame: None,
                     signals: None,
                     session: None,
+                    life: LifeTracker::default(),
+                    called_at: None,
+                    help_until: None,
+                    team_moved: false,
                     run: None,
                     epoch: 0,
                     status: Status::Off,
@@ -928,6 +1054,9 @@ impl RelayHost {
                     holds: 0,
                 }),
                 emit: Mutex::new(None),
+                on_team: Mutex::new(None),
+                on_teammate: Mutex::new(None),
+                epoch: Instant::now(),
                 on_change: Mutex::new(None),
                 told: Mutex::new(Status::Off),
                 reconciling: Mutex::new(()),
@@ -1032,6 +1161,25 @@ impl RelayHost {
         *lock(&self.inner.emit) = Some(emit);
     }
 
+    /// Told that the team ([`Self::team`]) changed or is gone. It gets nothing about it: the
+    /// window asks.
+    pub fn set_team_emitter(&self, f: Arc<dyn Fn() + Send + Sync>) {
+        *lock(&self.inner.on_team) = Some(f);
+    }
+
+    /// Told what happened to some teammate (`team_down`, `team_dead`, `team_help`), seen live
+    /// and never about the own member: the alerts of this PC.
+    pub fn set_on_teammate(&self, f: OnTeammate) {
+        *lock(&self.inner.on_teammate) = Some(f);
+    }
+
+    fn tell_team(&self) {
+        let f = lock(&self.inner.on_team).clone();
+        if let Some(f) = f {
+            f();
+        }
+    }
+
     /// Who is told when something [`Self::facts`] shows may have changed (the Plugins list).
     /// Called under the relay's own locks: it must only queue, never wait or call back in.
     pub fn set_on_change(&self, f: Arc<dyn Fn() + Send + Sync>) {
@@ -1057,9 +1205,14 @@ impl RelayHost {
             return RelayFacts::default();
         }
         let prefs = self.load_prefs();
-        let (telemetry_on, live, publisher) = {
+        let (telemetry_on, live, publisher, mode) = {
             let s = self.state();
-            (s.telemetry_on, s.live_ok(), s.status.clone())
+            (
+                s.telemetry_on,
+                s.live_ok(),
+                s.status.clone(),
+                s.run.as_ref().map(|r| r.key.mode),
+            )
         };
         // A screen may read the status at this very moment. Giving up at once would leave the row
         // on a guess, and nothing asks again; a keyring read that takes longer tells the row when
@@ -1096,6 +1249,7 @@ impl RelayHost {
             blocked_by: eval.blocks,
             live,
             publisher,
+            mode,
         }
     }
 
@@ -1109,6 +1263,10 @@ impl RelayHost {
                 publisher,
                 frames_sent,
             });
+        }
+        let moved = std::mem::take(&mut self.state().team_moved);
+        if moved {
+            self.tell_team();
         }
     }
 
@@ -1277,8 +1435,12 @@ impl RelayHost {
                 if stale(&s) {
                     return;
                 }
+                let now = self.inner.epoch.elapsed().as_secs_f64();
+                s.life.frame(&frame, now);
                 if let Some(r) = &s.run {
-                    r.port.set_frame((*frame).clone());
+                    let team = r.key.mode.receives();
+                    let f = with_life(frame.clone(), &s.life, now, team);
+                    r.port.set_frame((*f).clone());
                 }
                 s.frame = Some(frame);
             }
@@ -1301,6 +1463,12 @@ impl RelayHost {
                 }
                 s.signals = Some(signals);
                 s.session = Some(session);
+            }
+            RelayFeed::Spawned => {
+                let mut s = self.state();
+                if !stale(&s) {
+                    s.life.spawned();
+                }
             }
             RelayFeed::Link(true) => {
                 let start = {
@@ -1352,6 +1520,7 @@ impl RelayHost {
                     s.frame = None;
                     s.signals = None;
                     s.session = None;
+                    s.life.reset();
                     // Under the same lock as the stop: a reconcile in flight sees it.
                     s.inputs += 1;
                     self.stop_locked(&mut s, RelayBlock::NotLive.describe())
@@ -1372,13 +1541,21 @@ impl RelayHost {
         if let Some(l) = s.lines.flush(Instant::now(), true) {
             s.note(LogLevel::Warn, l);
         }
-        s.note(
-            LogLevel::Info,
-            format!(
-                "Telemetry relay: stopped sharing with {} ({why})",
-                run.relay.host()
-            ),
-        );
+        let host = run.relay.host();
+        if run.key.mode.sends() {
+            s.note(
+                LogLevel::Info,
+                format!("Telemetry relay: stopped sharing with {host} ({why})"),
+            );
+        }
+        if run.key.mode.receives() {
+            s.note(
+                LogLevel::Info,
+                format!("Telemetry relay: stopped seeing the team of {host} ({why})"),
+            );
+            s.team_moved = true;
+        }
+        s.help_until = None;
         s.status = Status::Off;
         s.frames_sent = 0;
         true
@@ -1403,10 +1580,16 @@ impl RelayHost {
     /// App exit: close the connection, for good. A reconcile in flight, a settings change, a
     /// sign-in or a live stream that comes after never starts sharing again.
     pub fn shutdown(&self) {
-        let mut s = self.state();
-        s.closed = true;
-        s.inputs += 1;
-        self.stop_locked(&mut s, CLOSING);
+        let moved = {
+            let mut s = self.state();
+            s.closed = true;
+            s.inputs += 1;
+            self.stop_locked(&mut s, CLOSING);
+            std::mem::take(&mut s.team_moved)
+        };
+        if moved {
+            self.tell_team();
+        }
     }
 
     // -- secrets ------------------------------------------------------------------------
@@ -1707,7 +1890,9 @@ impl RelayHost {
 
     // -- the decision ---------------------------------------------------------------------
 
-    /// What is missing for sharing, and the plan when nothing is. The keyring is read (with
+    /// What is missing for sharing, and the plan when nothing is: to share, to share and see
+    /// the team, or with See my team on and only the start of sharing or a data group missing,
+    /// to see the team alone ([`Mode::View`]). The keyring is read (with
     /// `read`) only when everything else is there, or when `secrets` asks for it (the status).
     /// No `read`: the secrets cannot be looked at now (the status while another caller reads
     /// the keyring); neither their absence nor a plan is reported.
@@ -1740,7 +1925,13 @@ impl RelayHost {
         if !selection.sends_anything() {
             blocks.push(RelayBlock::NoGroups);
         }
-        if !(blocks.is_empty() || secrets) {
+        let mode = match (blocks.is_empty(), prefs.team) {
+            (true, false) => Some(Mode::Publish),
+            (true, true) => Some(Mode::PublishReceive),
+            (false, true) if blocks.iter().all(|b| b.only_sharing()) => Some(Mode::View),
+            _ => None,
+        };
+        if !(mode.is_some() || secrets) {
             return Eval { blocks, plan: None };
         }
         let Some(read) = read else {
@@ -1757,17 +1948,19 @@ impl RelayHost {
         if relay.is_some() && token.is_none() {
             blocks.push(RelayBlock::SignedOut);
         }
-        let plan = match (blocks.is_empty(), relay, room, door, token) {
-            (true, Some(relay), Some(room), Some(door), Some(token)) => Some(Plan {
+        let plan = match (mode, relay, room, door, token) {
+            (Some(mode), Some(relay), Some(room), Some(door), Some(token)) => Some(Plan {
                 relay,
                 room,
                 door,
                 member: prefs
                     .member_name
                     .as_deref()
+                    .filter(|_| mode.sends())
                     .and_then(starorg_relay::normalize_label),
                 token,
                 selection,
+                mode,
             }),
             _ => None,
         };
@@ -1910,7 +2103,13 @@ impl RelayHost {
             }
             break match eval.plan {
                 None => {
-                    let why = eval.blocks.first().map_or("stopped", |b| b.describe());
+                    // With See my team on, sharing being off is not what is in the way.
+                    let why = eval
+                        .blocks
+                        .iter()
+                        .find(|b| !(prefs.team && b.only_sharing()))
+                        .or(eval.blocks.first())
+                        .map_or("stopped", |b| b.describe());
                     self.stop_locked(&mut s, why).then_some((Status::Off, 0))
                 }
                 // A command that stops sharing waits for its write: never start meanwhile.
@@ -1936,6 +2135,7 @@ impl RelayHost {
             room: p.room.clone(),
             door: p.door.clone(),
             member: p.member.clone(),
+            mode: p.mode,
         };
         if let Some(run) = s.run.as_mut()
             && run.key == key
@@ -1976,10 +2176,13 @@ impl RelayHost {
             room: p.room,
             door: p.door,
             member_name: p.member,
+            mode: p.mode,
         };
         let port = (self.deps().spawn)(config, p.token.clone(), p.selection);
         if let Some(f) = &s.frame {
-            port.set_frame((**f).clone());
+            let now = self.inner.epoch.elapsed().as_secs_f64();
+            let f = with_life(f.clone(), &s.life, now, p.mode.receives());
+            port.set_frame((*f).clone());
         }
         if let Some(v) = &s.signals {
             port.set_signals(v.clone());
@@ -1991,17 +2194,27 @@ impl RelayHost {
         s.frames_sent = 0;
         s.refresh_tried = false;
         s.renew_asked = false;
-        s.note(
-            LogLevel::Info,
-            format!(
-                "Telemetry relay: sharing with {} (groups: {})",
-                p.relay.host(),
-                names(&p.selection.sending())
-            ),
-        );
+        if p.mode.sends() {
+            s.note(
+                LogLevel::Info,
+                format!(
+                    "Telemetry relay: sharing with {} (groups: {})",
+                    p.relay.host(),
+                    names(&p.selection.sending())
+                ),
+            );
+        }
+        if p.mode.receives() {
+            s.note(
+                LogLevel::Info,
+                format!("Telemetry relay: seeing the team of {}", p.relay.host()),
+            );
+            s.team_moved = true;
+        }
         s.run = Some(Run {
             epoch,
             key,
+            told: Pulses::default(),
             relay: p.relay,
             port,
             token: p.token,
@@ -2044,6 +2257,8 @@ impl RelayHost {
         let mut events = Vec::new();
         let mut refresh = None;
         let grace_over;
+        let team_changed;
+        let mut happened = Vec::new();
         {
             let mut s = self.state();
             let Some(run) = s.run.as_mut().filter(|r| r.epoch == epoch) else {
@@ -2052,6 +2267,18 @@ impl RelayHost {
             let changed = run.port.status_changed();
             let sent = run.port.frames_sent();
             let code = run.port.close_code();
+            team_changed = run.port.team_changed();
+            let pulses = run.port.team_pulses();
+            for (was, now, kind) in [
+                (run.told.downs, pulses.downs, "team_down"),
+                (run.told.deads, pulses.deads, "team_dead"),
+                (run.told.helps, pulses.helps, "team_help"),
+            ] {
+                if was != now {
+                    happened.push(kind);
+                }
+            }
+            run.told = pulses;
             let host = run.relay.host().to_string();
             let expiring = run
                 .token
@@ -2152,6 +2379,15 @@ impl RelayHost {
         }
         for (st, n) in events {
             self.emit(st, n);
+        }
+        if team_changed {
+            self.tell_team();
+        }
+        if !happened.is_empty() {
+            let f = lock(&self.inner.on_teammate).clone();
+            if let Some(f) = f {
+                happened.into_iter().for_each(|k| f(k));
+            }
         }
         if grace_over {
             return false;
@@ -2323,6 +2559,7 @@ impl RelayHost {
             frame,
             signals,
             session,
+            team,
         ) = {
             let s = self.state();
             (
@@ -2332,9 +2569,13 @@ impl RelayHost {
                 s.frames_sent,
                 s.signin_active,
                 s.signin_error.clone(),
-                s.frame.clone(),
+                s.frame.clone().map(|f| {
+                    let now = self.inner.epoch.elapsed().as_secs_f64();
+                    with_life(f, &s.life, now, prefs.team)
+                }),
                 s.signals.clone(),
                 s.session.clone(),
+                team_status(s.run.as_ref(), prefs.team),
             )
         };
         let parsed = RelayAddress::parse_setting(&prefs.address);
@@ -2431,7 +2672,73 @@ impl RelayHost {
             groups,
             preview,
             never_sent: NEVER_SENT.iter().map(|s| s.to_string()).collect(),
+            team,
         }
+    }
+
+    /// [`Self::team`] for a window that draws it: refused in a build without the relay.
+    pub fn team_for_window(&self) -> CmdResult<RelayTeam> {
+        if !self.available() {
+            return Err(not_available());
+        }
+        Ok(self.team())
+    }
+
+    /// `relay_team`: the teammates now and the state of the Need help key. Read from the
+    /// connection at each call and kept nowhere; empty without one that receives.
+    pub fn team(&self) -> RelayTeam {
+        if !self.on() {
+            return RelayTeam::default();
+        }
+        let s = self.state();
+        let run = s.run.as_ref();
+        let left = s
+            .help_until
+            .map(|t| t.saturating_duration_since(Instant::now()).as_secs())
+            .filter(|n| *n > 0);
+        let call = HelpCall::from_log(s.signals.as_ref(), s.session.as_ref());
+        RelayTeam {
+            team: run
+                .filter(|r| r.key.mode.receives())
+                .map(|r| r.port.team())
+                .unwrap_or_default(),
+            help: RelayHelpKey {
+                ready: run.is_some_and(|r| r.port.help_ready()),
+                left_s: left,
+                place: call.place().map(str::to_string),
+                system: call.system().map(str::to_string),
+            },
+        }
+    }
+
+    /// `relay_need_help`: the user's own press, the one way a call for help goes out. `false`
+    /// takes it back. Refused without a connection that shares, and within [`HELP_EVERY`] of the
+    /// last call.
+    pub fn need_help(&self, on: bool) -> CmdResult<RelayTeam> {
+        self.need_on()?;
+        {
+            let mut s = self.state();
+            let now = Instant::now();
+            let ready = s.run.as_ref().is_some_and(|r| r.port.help_ready());
+            if on {
+                if !ready {
+                    return Err(err(ErrorCode::Invalid, "Start sharing to call for help."));
+                }
+                if s.called_at.is_some_and(|t| now - t < HELP_EVERY) {
+                    return Err(err(
+                        ErrorCode::Busy,
+                        "Wait a few seconds before you call for help again.",
+                    ));
+                }
+                s.called_at = Some(now);
+            }
+            let call = on.then(|| HelpCall::from_log(s.signals.as_ref(), s.session.as_ref()));
+            s.help_until = on.then(|| now + Duration::from_secs(starorg_relay::filter::HELP_TTL_S));
+            if let Some(r) = &s.run {
+                r.port.set_help(call);
+            }
+        }
+        Ok(self.team())
     }
 
     /// Save Settings. The address, room and member name are checked first; nothing is saved
@@ -2481,12 +2788,14 @@ impl RelayHost {
         // Another relay is another consent: a switch left on would share there as soon as its
         // password and sign-in are filled in. Start sharing turns it on again.
         let before = self.load_prefs();
-        let moved = before.enabled
-            && RelayAddress::parse_setting(&before.address)
-                .ok()
-                .map(|r| r.origin().to_string())
-                != relay.as_ref().map(|r| r.origin().to_string());
+        let other_relay = RelayAddress::parse_setting(&before.address)
+            .ok()
+            .map(|r| r.origin().to_string())
+            != relay.as_ref().map(|r| r.origin().to_string());
+        let moved = before.enabled && other_relay;
         let prefs = RelayPrefs {
+            // The same for See my team: it shows the user's sign-in to whoever runs that relay.
+            team: s.team && !(before.team && other_relay),
             address: relay
                 .as_ref()
                 .map(|r| r.origin().to_string())
@@ -2511,10 +2820,15 @@ impl RelayHost {
         // of where or what is shared (the address, the room, the name in it, the password, a
         // group turned off): the publisher never keeps sending under the old values while a
         // reconcile in flight sits in a keyring unlock prompt.
-        let stops = if !prefs.enabled {
-            Some(RelayBlock::RelayOff.describe())
-        } else if !selection_of(&prefs).sends_anything() {
-            Some(RelayBlock::NoGroups.describe())
+        // See my team on before and after with nothing shared: its connection has nothing to stop
+        // for a group's switch.
+        let sees = before.team && prefs.team && !shares(&before);
+        let stops = if !shares(&prefs) && !sees {
+            Some(if prefs.enabled {
+                RelayBlock::NoGroups.describe()
+            } else {
+                RelayBlock::RelayOff.describe()
+            })
         } else if password.as_deref() == Some("") {
             Some(RelayBlock::NoDoor.describe())
         } else if moves_or_narrows(&before, &prefs, password.as_deref()) {
@@ -2582,6 +2896,12 @@ impl RelayHost {
                     n if n.is_empty() => "none".to_string(),
                     n => n,
                 }
+            ));
+        }
+        if before.team != prefs.team {
+            lines.push(format!(
+                "Telemetry relay: See my team {}",
+                if prefs.team { "on" } else { "off" }
             ));
         }
         if password.is_some_and(|p| !p.is_empty()) {
@@ -2923,7 +3243,7 @@ impl RelayHost {
             }
             saved
         };
-        if prefs.enabled {
+        if prefs.enabled || prefs.team {
             let why = if turns_sharing_off(&prefs, &j) {
                 RelayBlock::RelayOff.describe()
             } else {
@@ -2940,12 +3260,17 @@ impl RelayHost {
     fn save_join(&self, j: &starorg_relay::JoinRequest) -> CmdResult<()> {
         let mut prefs = self.load_prefs();
         let paused = turns_sharing_off(&prefs, j);
+        // A link never moves See my team to another relay or room either.
+        let blind = prefs.team && leaves_room(&prefs, j);
         prefs.address = j.relay.origin().to_string();
         prefs.room = j.room.clone();
         // "Start it again?" was about the relay before.
         prefs.was_on = false;
         if paused {
             prefs = prefs.switched(false);
+        }
+        if blind {
+            prefs.team = false;
         }
         self.store_door(&j.relay, &j.room, &Door::Invite(j.invite.clone()))?;
         self.deps()
@@ -2967,6 +3292,12 @@ impl RelayHost {
                 )
             },
         );
+        if blind {
+            self.state().note(
+                LogLevel::Info,
+                "Telemetry relay: See my team is off until you turn it on for the new room".into(),
+            );
+        }
         Ok(())
     }
 }
@@ -2997,6 +3328,13 @@ pub mod fake {
         pub retries: u32,
         /// What the next status says the relay closed with.
         pub close_code: Option<u16>,
+        /// What each publisher was started for.
+        pub modes: Vec<Mode>,
+        /// The team the next look finds, whether it changed, and what happened so far.
+        pub team: Team,
+        pub team_changed: bool,
+        pub pulses: Pulses,
+        pub helps: Vec<Option<HelpCall>>,
     }
 
     /// A publisher that connects to nothing: it reports `Connected` at once (or the status
@@ -3004,6 +3342,7 @@ pub mod fake {
     pub struct FakePort {
         seen: Arc<Mutex<Seen>>,
         status: Arc<Mutex<(Status, bool)>>,
+        mode: Mode,
     }
 
     impl PublisherPort for FakePort {
@@ -3038,6 +3377,25 @@ pub mod fake {
         fn close_code(&self) -> Option<u16> {
             lock(&self.seen).close_code
         }
+        fn team(&self) -> Team {
+            if self.mode.receives() {
+                lock(&self.seen).team.clone()
+            } else {
+                Team::default()
+            }
+        }
+        fn team_changed(&mut self) -> bool {
+            std::mem::take(&mut lock(&self.seen).team_changed)
+        }
+        fn team_pulses(&self) -> Pulses {
+            lock(&self.seen).pulses
+        }
+        fn set_help(&self, call: Option<HelpCall>) {
+            lock(&self.seen).helps.push(call);
+        }
+        fn help_ready(&self) -> bool {
+            self.mode.sends() && matches!(self.status(), Status::Connected { .. })
+        }
     }
 
     /// The fake publishers' shared view, and a way to set their status.
@@ -3061,11 +3419,19 @@ pub mod fake {
             let me = self.clone();
             Arc::new(
                 move |config: PublisherConfig, _token: ClientToken, _s: Selection| {
-                    lock(&me.seen).spawned += 1;
+                    {
+                        let mut s = lock(&me.seen);
+                        s.spawned += 1;
+                        s.modes.push(config.mode);
+                    }
                     *lock(&me.status) = (
                         Status::Connected {
                             room: config.room.clone(),
-                            member: config.member_name.clone().or(Some("Test Pilot".into())),
+                            member: config
+                                .member_name
+                                .clone()
+                                .or(Some("Test Pilot".into()))
+                                .filter(|_| config.mode.sends()),
                             members: None,
                         },
                         true,
@@ -3073,6 +3439,7 @@ pub mod fake {
                     Box::new(FakePort {
                         seen: me.seen.clone(),
                         status: me.status.clone(),
+                        mode: config.mode,
                     }) as Box<dyn PublisherPort>
                 },
             )

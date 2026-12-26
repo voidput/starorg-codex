@@ -211,6 +211,10 @@ struct Ctx {
     added: Vec<&'static str>,
     /// What is left of [`SCAN_BUDGET`]; never given back.
     budget: usize,
+    /// The source shows teammates.
+    teammates: bool,
+    /// A teammates' part was kept.
+    team: bool,
 }
 
 impl Ctx {
@@ -371,11 +375,55 @@ const MAX_STATES: usize = 8;
 const BANNER_CHARS: usize = 40;
 const SESSION_SIGNAL: &str = "mission.session.play_time";
 const SIZES: [&str; 3] = ["m", "l", "xl"];
+/// The parts that show a relay's teammates (docs/plans/specs/relay-party-fleet.md): other
+/// people's data. A paired device never gets them, a stream overlay only with its source's
+/// Teammates switch on ([`project_panel_with`]).
+pub const TEAM_KINDS: [&str; 4] = ["party", "fleet", "target", "help"];
+
+/// How much of a teammate a part shows, and its rows at most (panel.ts `TEAM_SIZES`,
+/// `MAX_TEAM_ROWS`).
+const TEAM_SIZES: [&str; 3] = ["full", "compact", "strip"];
+const MAX_TEAM_ROWS: f64 = 12.0;
+
+/// A teammates' part, only for a source that shows them.
+fn team_part(
+    kind: &str,
+    o: &Map<String, Json>,
+    mut out: Map<String, Json>,
+    cx: &mut Ctx,
+) -> Option<Json> {
+    if !cx.teammates {
+        return None;
+    }
+    if let Some(s) = o.get("show") {
+        let r = rules::validate(s).ok()?;
+        cx.rule_reads(&r);
+        out.insert("show".into(), rules::to_json(&r));
+    }
+    out.insert("kind".into(), json!(kind));
+    if matches!(kind, "party" | "fleet")
+        && let Some(v) = pick(o, "size", &TEAM_SIZES)
+    {
+        out.insert("size".into(), v);
+    }
+    if kind != "target"
+        && let Some(v) = num_in(o, "max", 1.0, MAX_TEAM_ROWS, true)
+    {
+        out.insert("max".into(), v);
+    }
+    flag(o, "hide_empty", &mut out);
+    text_field(o, "label", 24, &mut out);
+    cx.team = true;
+    Some(Json::Object(out))
+}
 
 fn element(o: &Map<String, Json>, at: [i64; 4], depth: usize, cx: &mut Ctx) -> Option<Json> {
     let kind = o.get("kind").and_then(Json::as_str).unwrap_or("");
     let mut out = Map::new();
     out.insert("at".into(), json!(at));
+    if TEAM_KINDS.contains(&kind) {
+        return team_part(kind, o, out, cx);
+    }
     let known = [
         "readout", "text", "bar", "gauge", "tape", "compass", "lamp", "lamps", "shield", "spark",
         "timer", "list", "button", "stack", "frame", "levels", "dial", "steps", "progress",
@@ -905,10 +953,18 @@ fn list(v: Option<&Json>, within: [i64; 4], depth: usize, cx: &mut Ctx) -> Vec<J
 pub struct Projected {
     pub panel: Json,
     pub signals: BTreeSet<String>,
+    /// It has a teammates' part (never without `teammates`).
+    pub team: bool,
 }
 
-/// The stored panel projected by allowlist; `None` when it is not a version 1 panel.
+/// The stored panel projected by allowlist, without the teammates' parts; `None` when it is not a
+/// version 1 panel.
 pub fn project_panel(v: &Json) -> Option<Projected> {
+    project_panel_with(v, false)
+}
+
+/// [`project_panel`], with the teammates' parts when `teammates` says so.
+pub fn project_panel_with(v: &Json, teammates: bool) -> Option<Projected> {
     let o = v.as_object()?;
     if o.get("format").and_then(Json::as_str) != Some("starorg-codex-panel")
         || o.get("version").and_then(Json::as_u64) != Some(1)
@@ -920,6 +976,8 @@ pub fn project_panel(v: &Json) -> Option<Projected> {
         signals: BTreeSet::new(),
         added: Vec::new(),
         budget: SCAN_BUDGET,
+        teammates,
+        team: false,
     };
     let grid = [0, 0, GRID, GRID];
     let mut out = Map::new();
@@ -992,6 +1050,7 @@ pub fn project_panel(v: &Json) -> Option<Projected> {
     Some(Projected {
         panel: Json::Object(out),
         signals: cx.signals,
+        team: cx.team,
     })
 }
 
@@ -1072,6 +1131,8 @@ pub fn project_look(v: &Json) -> Option<Json> {
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct PanelPrivacy {
     pub crime_stat: bool,
+    /// The team parts and the relay's teammates in them.
+    pub teammates: bool,
 }
 
 /// The signals a source's stream may carry: the panel's reads (never identity class), minus what
@@ -1256,6 +1317,7 @@ pub fn sources(overlays: &BTreeMap<String, Json>) -> Vec<PanelSource> {
             h: dim("h", 40, 2160, 360),
             privacy: PanelPrivacy {
                 crime_stat: o.get("crime_stat") == Some(&Json::Bool(true)),
+                teammates: o.get("teammates") == Some(&Json::Bool(true)),
             },
         });
     }
@@ -1271,7 +1333,7 @@ pub fn page_config(
     panels: &BTreeMap<String, Json>,
     looks: &BTreeMap<String, Json>,
 ) -> Option<(Json, Projected)> {
-    let p = project_panel(panels.get(&src.panel)?)?;
+    let p = project_panel_with(panels.get(&src.panel)?, src.privacy.teammates)?;
     let look = match looks.get(&src.look).and_then(project_look) {
         Some(l) => json!({ "doc": l }),
         None => json!({ "builtin": src.look }),
@@ -1333,6 +1395,63 @@ mod tests {
         );
     }
 
+    /// Teammates' parts are in no stream, alone or inside a stack.
+    #[test]
+    fn sinks_refuse_the_parts() {
+        let mut els: Vec<Json> = TEAM_KINDS
+            .iter()
+            .enumerate()
+            .map(|(i, k)| json!({"kind": k, "at": [i * 6, 0, 6, 6], "label": "CANARY"}))
+            .collect();
+        els.push(json!({"kind": "stack", "at": [0, 6, 12, 12],
+            "cases": [{"when": {"signal": "control.gear", "is": "DOWN"}, "elements": [
+                {"kind": "help", "at": [0, 6, 12, 12], "label": "CANARY"}]}],
+            "else": [
+            {"kind": "party", "at": [0, 6, 12, 12], "label": "CANARY"},
+            {"kind": "text", "at": [0, 6, 12, 12], "text": "Inside"}]}));
+        els.push(json!({"kind": "text", "at": [0, 18, 6, 6], "text": "Kept"}));
+        let p = project_panel(&panel(Json::Array(els))).unwrap();
+        let text = p.panel.to_string();
+        assert!(text.contains("Kept") && text.contains("Inside"), "{text}");
+        assert!(!text.contains("CANARY"), "{text}");
+        for k in TEAM_KINDS {
+            assert!(!text.contains(&format!("\"{k}\"")), "{k}: {text}");
+        }
+    }
+
+    /// With the source's Teammates switch on: the four parts, their named fields only.
+    #[test]
+    fn team_parts_wait_for_their_switch() {
+        let v = panel(json!([
+            {"kind": "party", "at": [0, 0, 12, 12], "size": "strip", "max": 5, "hide_empty": true, "label": "Wing", "script": "x"},
+            {"kind": "fleet", "at": [12, 0, 12, 12], "size": "huge", "max": 99},
+            {"kind": "target", "at": [0, 12, 12, 12]},
+            {"kind": "help", "at": [12, 12, 12, 12], "show": {"signal": "no", "above": "x"}},
+        ]));
+        let off = project_panel(&v).unwrap();
+        assert!(!off.team);
+        assert_eq!(off.panel["elements"], json!([]));
+        let on = project_panel_with(&v, true).unwrap();
+        assert!(on.team);
+        assert_eq!(
+            on.panel["elements"],
+            json!([
+                {"kind": "party", "at": [0, 0, 12, 12], "size": "strip", "max": 5.0, "hide_empty": true, "label": "Wing"},
+                {"kind": "fleet", "at": [12, 0, 12, 12]},
+                {"kind": "target", "at": [0, 12, 12, 12]},
+            ]),
+            "named fields only; a part whose rule fails is left out"
+        );
+        let src = |t: Json| {
+            let o = json!({"panel": "p-1", "teammates": t});
+            sources(&BTreeMap::from([("panel-1".to_owned(), o)])).remove(0)
+        };
+        assert!(src(json!(true)).privacy.teammates);
+        for t in [json!(false), json!("true"), json!(1), Json::Null] {
+            assert!(!src(t).privacy.teammates);
+        }
+    }
+
     #[test]
     fn crime_stat_waits_for_its_switch() {
         let p = project_panel(&panel(
@@ -1340,7 +1459,11 @@ mod tests {
         ))
         .unwrap();
         assert!(!served_ids(&p, PanelPrivacy::default()).contains("game.crime_stat"));
-        assert!(served_ids(&p, PanelPrivacy { crime_stat: true }).contains("game.crime_stat"));
+        let on = PanelPrivacy {
+            crime_stat: true,
+            ..Default::default()
+        };
+        assert!(served_ids(&p, on).contains("game.crime_stat"));
     }
 
     #[test]
@@ -1620,7 +1743,10 @@ mod tests {
             "a counter cannot leave them out"
         );
         assert!(!v.contains_key("alert.boost_low"), "not one of its signals");
-        let on = PanelPrivacy { crime_stat: true };
+        let on = PanelPrivacy {
+            crime_stat: true,
+            ..Default::default()
+        };
         let v = served_values(&bus, &served_ids(&p, on), on);
         assert_eq!(v["alert.active.count"], json!(3));
         assert_eq!(v["alert.active.severity"], state("critical"));

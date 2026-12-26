@@ -405,6 +405,7 @@ fn alert(rule: &str, test: bool, sound_only: bool) -> Alert {
         pc_sound: false,
         stream_plan: None,
         sound_only,
+        local_only: false,
     }
 }
 

@@ -332,6 +332,11 @@ What a panel source serves (`app/src-tauri/src/overlay/panels.rs`,
   every alert) is not served. Changing the switch reaches an open page within about 2 seconds;
 - the look: a built-in by name, or yours rebuilt by allowlist (the page checks every token again).
 
+Only with the source's **Show teammates on stream** switch on (off by default; offered for a panel
+with a team part), the stream also has a `team` event with your relay's teammates, for the team parts:
+names, ships, values and states, never a place. With it off the parts are left out and the
+relay is not asked. With **Sample data** on, the page draws a made-up team instead.
+
 The page (`panel-overlay.html`, its own entry) draws with the same panel drawing as the app
 (`PanelBody.svelte`) on a see-through background. History lines read N/A there (the history is not
 sent). While nothing streams the page holds no value (NO DATA, STALE), and when the connection

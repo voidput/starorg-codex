@@ -610,7 +610,10 @@ pub fn alert_batch(input: AlertInput<'_>) -> Batch {
 /// event rule. Test alerts and Game.log sounds are not alerts and count nowhere. Also the
 /// whole batch for the event alerts of the Game.log thread.
 pub fn alert_pulses(batch: &mut Batch, fired: &[Alert]) {
-    for f in fired.iter().filter(|f| !f.test && !f.sound_only) {
+    for f in fired
+        .iter()
+        .filter(|f| !f.test && !f.sound_only && !f.local_only)
+    {
         batch.pulse(sig("alert.fired"));
         if let Some(id) = SignalId::of(&format!("alert.{}", f.rule))
             && matches!(id.def().kind, Kind::AlertPulse { .. })

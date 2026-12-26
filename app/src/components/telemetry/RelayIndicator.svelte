@@ -1,7 +1,7 @@
 <script lang="ts">
   /**
    * The Live telemetry status strip's relay part: the connection state as a pill while sharing
-   * is on ("Sharing to <room>", or the problem in a few words), and a labelled "Relay settings"
+   * or See my team is on ("Sharing to <room>", or the problem in a few words), and a labelled "Relay settings"
    * button with a gear ("· off" while sharing is off) that opens and closes the page's Relay
    * settings drawer (`relay.panelOpen`, RelayDrawer.svelte). Nothing at all in a build without the
  * relay or with its plugin off (`relay.on`).

@@ -19,7 +19,7 @@
   import RuleBuilder from './RuleBuilder.svelte';
   import InstrumentFields from './InstrumentFields.svelte';
   import TonesEditor from './TonesEditor.svelte';
-  import { ALIGNS, BAR_DIRS, CONTEXTS, FORMATS, FRAME_EDGES, GAUGE_SWEEPS, ICONS, MAX_CASES, MAX_LABEL, MAX_LAMPS, MAX_NAME, MAX_TEXT, MAX_UNIT, PAGE_COLS, PAGE_MAX_ROWS, SIZED_KINDS, SIZES, SPARK_SERIES, TEXT_ROLES, accepts, isRelabelled, type Element, type ElementKind, type Panel } from '@/lib/designer/panel';
+  import { ALIGNS, BAR_DIRS, CONTEXTS, FORMATS, FRAME_EDGES, GAUGE_SWEEPS, ICONS, MAX_CASES, MAX_LABEL, MAX_LAMPS, MAX_NAME, MAX_TEAM_ROWS, MAX_TEXT, MAX_UNIT, PAGE_COLS, PAGE_MAX_ROWS, SIZED_KINDS, SIZES, SPARK_SERIES, TEAM_SIZES, TEXT_ROLES, accepts, isRelabelled, type Element, type ElementKind, type Panel } from '@/lib/designer/panel';
   import { KIND_LABEL, elementName, kindsFor, type LayerRef } from '@/lib/designer/editor';
   import { kindWords, mapKeysFor, signalWords } from '@/lib/designer/catalog';
   import { MAX_MAP } from '@/lib/designer/panel';
@@ -290,6 +290,12 @@
             <Button size="sm" variant="outline" onclick={() => onenter('else')}><Layers aria-hidden="true" /> Edit "otherwise" ({el.else?.length ?? 0})</Button>
           </div>
         </fieldset>
+      {:else if el.kind === 'party' || el.kind === 'fleet' || el.kind === 'target' || el.kind === 'help'}
+        {@render textInput('label', 'Label', el.label, MAX_LABEL)}
+        {#if el.kind === 'party' || el.kind === 'fleet'}{@render pickSelect('size', 'Size', el.size, TEAM_SIZES, { full: 'Full: two lines each', compact: 'Compact: one line each', strip: 'Strip: a chip each' })}{/if}
+        {#if el.kind !== 'target'}<div class="grid gap-1">{@render field(`${uid}-max`, 'At most', `1 to ${MAX_TEAM_ROWS}, empty: as many as fit`)}<Input id="{uid}-max" type="number" min="1" max={MAX_TEAM_ROWS} disabled={readonly} value={el.max ?? ''} onchange={(e) => onpatch({ max: e.currentTarget.value === '' ? undefined : int(e.currentTarget.value, 1, MAX_TEAM_ROWS, 5) })} /></div>{/if}
+        <label class="flex items-center gap-2 text-[12.5px]"><input type="checkbox" disabled={readonly} checked={el.hide_empty === true} onchange={(e) => onpatch({ hide_empty: e.currentTarget.checked || undefined })} /> Draw nothing while there is nothing to show</label>
+        <p class="text-muted-foreground text-[11.5px]">Shows your room while "See my team" is on (Live telemetry, Relay settings). Never on a paired device; on a stream only with that source's Teammates switch on.{#if el.kind === 'help'} The key sends the name of your place to the room, only when you press it.{/if}</p>
       {:else if el.kind !== 'frame' && el.kind !== 'compass'}
         <InstrumentFields {el} {values} {onpatch} {readonly} />
       {:else if el.kind === 'frame'}

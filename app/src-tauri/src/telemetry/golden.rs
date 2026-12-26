@@ -278,6 +278,7 @@ fn relay_row(session: u64, f: &RelayFeed) -> Value {
     match f {
         RelayFeed::Link(up) => json!({"session": session, "feed": "link", "up": up}),
         RelayFeed::Ended => json!({"session": session, "feed": "ended"}),
+        RelayFeed::Spawned => json!({"session": session, "feed": "spawned"}),
         RelayFeed::Frame(raw) => json!({
             "session": session,
             "feed": "frame",

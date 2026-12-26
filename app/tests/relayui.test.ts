@@ -5,7 +5,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { BLOCK_TEXT, JOIN_ONLY_FILLS, JOIN_TURNS_OFF, NOT_SENDING_YET, StatusGate, expiryText, fieldParts, groupRows, indicatorView, joinModel, previewBlocks, publisherView, setupBlock, statusSentence } from '../src/lib/relay.ts';
+import { BLOCK_TEXT, JOIN_ONLY_FILLS, JOIN_TURNS_OFF, NOT_SENDING_YET, StatusGate, expiryText, fieldParts, groupRows, indicatorView, joinModel, previewBlocks, publisherView, setupBlock, statusSentence, teamStatus } from '../src/lib/relay.ts';
 import { RELAY_DEMO_STATES, demoStatus } from '../src/lib/contract/mock-relay.ts';
 import type { RelayBlock, RelayGroups, RelayLinkCheck, RelayPublisher, RelayStatus } from '../src/lib/contract/relay.ts';
 
@@ -168,4 +168,32 @@ test('a poll asked before a save never puts the old settings back', () => {
   g.end();
   assert.ok(g.fresh(g.ticket()));
   assert.ok(!g.fresh(t));
+});
+
+const seeing = (publisher: RelayPublisher, team: RelayStatus['team'], enabled = false): RelayStatus => ({ ...sharing, settings: { ...sharing.settings, enabled, team: true }, publisher, team });
+
+test('seeing the team alone never reads as sharing, and says so', () => {
+  const s = seeing(PUBLISHERS[3]!, { on: true, mode: 'view', link: 'live' });
+  assert.equal(statusSentence(s).view.label, 'Not sharing');
+  assert.equal(teamStatus(s)?.tone, 'success');
+  assert.match(teamStatus(s)!.sentence, /Nothing of your game is sent/);
+  assert.equal(indicatorView(s)?.label, 'Seeing your team, not sharing');
+  // Sharing on, nothing chosen: still nothing is sent.
+  assert.equal(indicatorView({ ...s, settings: { ...s.settings, enabled: true }, blocked_by: ['no_groups'] })?.label, 'Relay: not sharing');
+  const both = seeing(PUBLISHERS[3]!, { on: true, mode: 'pub_recv', link: 'live' }, true);
+  assert.equal(statusSentence(both).view.label, 'Sharing to alpha');
+  assert.doesNotMatch(teamStatus(both)!.sentence, /Nothing/);
+});
+
+test('See my team has a sentence for every state, and names what is missing, not sharing', () => {
+  assert.equal(teamStatus(off), null);
+  for (const p of PUBLISHERS)
+    for (const link of ['off', 'connecting', 'live', 'lost', 'unsupported'] as const) {
+      const t = teamStatus(seeing(p, { on: true, mode: 'view', link }))!;
+      assert.ok(t.label && t.sentence.endsWith('.'), `${p.state} ${link}`);
+      if (['waiting', 'refused', 'unreachable', 'needs_sign_in', 'replaced'].includes(p.state)) assert.notEqual(t.tone, 'success', p.state);
+    }
+  const s = seeing({ state: 'off' }, { on: true, mode: 'off', link: 'off' });
+  assert.equal(teamStatus({ ...s, blocked_by: ['not_live', 'relay_off', 'no_groups', 'signed_out'] })?.sentence, BLOCK_TEXT.signed_out);
+  assert.equal(teamStatus({ ...s, blocked_by: ['not_live', 'no_groups'] })?.sentence, BLOCK_TEXT.not_live);
 });

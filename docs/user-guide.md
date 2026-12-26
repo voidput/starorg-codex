@@ -2243,6 +2243,8 @@ the X or a click beside it closes it), so you can change it while you play:
 - **Sign-in**: **Sign out** removes the sign-in and stops sharing.
 - **What is sent**: one switch per kind of data, with its exact fields.
 
+- **Your team**: the **See my team** switch ([below](#see-my-team)). It is apart from sharing.
+
 The three parts are closed, each with a line that says what is set; the first one that still needs
 something is open.
 
@@ -2293,7 +2295,7 @@ still stops it). Everything stays editable in the section itself.
 
 The section says which of these is missing. The groups, all off at first, each list the exact
 fields they send: **Ship** (class, hull, shields, fuel, the ship's name), **Pilot** (health,
-oxygen, heart rate, role), **Flight** (speed, boost, mode, gear; only together with Ship),
+oxygen, heart rate, role, and while See my team is on whether you are incapacitated or dead), **Flight** (speed, boost, mode, gear; only together with Ship),
 **Location** (zone, armistice, star system; needs Read Game.log events) and **Crime** and
 **Contract** (they send nothing yet). A preview shows the next message as it would leave the
 PC, and a counter the frames sent. Other players' names, your wallet, ids, the server and
@@ -2329,6 +2331,47 @@ How a join link reaches the app:
   version. The AppImage and a copy you unpacked yourself register it the first time they start,
   unless an installed copy handles it already. To set it up by hand on Linux, see
   [Linux](linux.md#the-app-link-starorg-codex).
+
+#### See my team
+
+**Off by default.** See my team shows the other members of your room inside the app, in a panel of your
+cockpit. Turn it on in **Relay settings**, under Your team. You need what sharing needs (the address,
+the room, a sign-in, the game streaming), but no data group: you can see your team and share nothing.
+Everyone in the room then sees that you are there, with your Discord user id and name. The line under the switch says
+whether you are connected, or what is missing.
+
+Then open the ready-made screen **Team**, or add one of the ready-made panels to a screen of yours:
+
+- **Party** in three sizes: full rows, compact rows (one line a member) and a small strip. A row has a
+  sign for the state, the name (yours is marked YOU, the room's host has a star), the ship or "On
+  foot", and hull and shields in a ship or health on foot, each as a bar with its number.
+- **Fleet list**: who is in a ship, the worst hull first, with place and fuel.
+- **Called target**: the target the room called, who called it and how long ago.
+- **Need help**: who called for help, where, and how long the call still runs, and your own key.
+
+What a row can say instead of numbers:
+
+| It says | It means |
+|---|---|
+| INCAPACITATED (INCAP where it is narrow) | They are down and can be revived. The time is how long. |
+| DOWN | Their health reads 0. The game did not say whether they are incapacitated or dead. **With the game's current build most rows say this.** |
+| DEAD | The game itself said so |
+| Not shared | They do not share this. It is not 0 %. |
+| STALE | Nothing came for 15 seconds or more |
+| DISCONNECTED | They left the room a moment ago |
+
+Members who are down come first, then the dead, then the rest. At most 12 are shown; the heading counts all.
+
+**Need help**: hold the key. It sends the name of the place you are at to your room, never
+coordinates, and only when you hold it. Press again to take it back; it also ends by itself. It works while
+you share. An overlay has no key: overlays take no clicks.
+
+The team's data stays in this PC's memory and is gone when you stop. It never goes to a phone or
+tablet. A [stream overlay](telemetry-overlay.md#panel-overlay-sources-your-own-panels) shows it only
+with that source's own switch on. Three alerts (teammate down, dead, needs help) follow your
+[Notifications](telemetry-alerts.md#alerts-about-your-team) choice. In a version of the app without
+the relay the parts read "Not in this version".
+([privacy](privacy.md#see-my-team-its-own-switch-off-by-default))
 
 ### Telemetry bridge
 

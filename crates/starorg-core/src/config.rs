@@ -527,6 +527,8 @@ pub struct RelayPrefs {
     pub room: String,
     /// `member_name`: the name shown in the room; `None`: the name in the sign-in.
     pub member_name: Option<String>,
+    /// `team`: See my team, the user's own switch, apart from sharing (off unless set to true).
+    pub team: bool,
     /// `[relay.groups]`.
     pub groups: RelayGroupPrefs,
 }
@@ -582,6 +584,7 @@ pub fn relay_prefs(cfg: &Config) -> RelayPrefs {
         was_on: get("was_on")
             .and_then(toml::Value::as_bool)
             .unwrap_or(false),
+        team: get("team").and_then(toml::Value::as_bool).unwrap_or(false),
         address: text("address"),
         room: text("room"),
         member_name: (!member.is_empty()).then_some(member),
@@ -661,6 +664,11 @@ pub fn set_relay_prefs(cfg: &mut Config, p: &RelayPrefs) {
         t.insert("was_on".into(), toml::Value::Boolean(true));
     } else {
         t.remove("was_on");
+    }
+    if p.team {
+        t.insert("team".into(), toml::Value::Boolean(true));
+    } else {
+        t.remove("team");
     }
     let g = t
         .entry("groups")
@@ -1180,6 +1188,13 @@ mod tests {
         set_relay_prefs(&mut c, &off);
         assert!(!toml::to_string(&c).unwrap().contains("consent"));
         assert!(off.switched(true).sharing());
+        // See my team is its own switch: sharing never moves it.
+        let seeing = RelayPrefs {
+            team: true,
+            ..RelayPrefs::default()
+        };
+        assert!(seeing.clone().switched(true).team && seeing.switched(false).team);
+        assert!(!RelayPrefs::default().switched(true).team);
     }
 
     #[test]
@@ -1191,6 +1206,7 @@ mod tests {
             consent: RELAY_CONSENT,
             plugin: true,
             was_on: false,
+            team: true,
             address: "https://relay.example.org".into(),
             room: "alpha".into(),
             member_name: Some("Test Pilot".into()),
@@ -1209,6 +1225,7 @@ mod tests {
                 && text.contains("address = \"https://relay.example.org\"")
                 && text.contains("[relay.groups]")
                 && text.contains("ship = true")
+                && text.contains("team = true")
                 && !text.contains("pilot"),
             "{text}"
         );
@@ -1219,11 +1236,11 @@ mod tests {
         assert!(c.extra.is_empty(), "{:?}", c.extra);
         // Hand edits: a mistyped key is off or empty, an unknown key stays.
         let mut hand: Config = toml::from_str(
-            "[relay]\nenabled = \"yes\"\naddress = 5\nmember_name = \"  \"\nfuture = 1\n[relay.groups]\nship = 1\npilot = true\n",
+            "[relay]\nenabled = \"yes\"\nteam = 1\naddress = 5\nmember_name = \"  \"\nfuture = 1\n[relay.groups]\nship = 1\npilot = true\n",
         )
         .unwrap();
         let p = relay_prefs(&hand);
-        assert!(!p.enabled && p.address.is_empty() && p.member_name.is_none());
+        assert!(!p.enabled && !p.team && p.address.is_empty() && p.member_name.is_none());
         assert_eq!(
             p.groups,
             RelayGroupPrefs {
@@ -1293,6 +1310,7 @@ mod tests {
             consent: RELAY_CONSENT,
             plugin: true,
             was_on: false,
+            team: true,
             address: "https://relay.example.org".into(),
             room: "alpha".into(),
             member_name: None,

@@ -31,6 +31,8 @@ export interface RelayMockData {
   demo?: string | null;
   /** The plugin is off at start, as in a new install (default: on). */
   pluginOff?: boolean;
+  /** The Rust mock's made-up teammates (`relay_team`), answered while See my team is on. */
+  team?: R.RelayTeam;
   /** A join link waiting as if it had opened the app (`?relaylink=1`: [`DEMO_JOIN_LINK`]). */
   pendingLink?: string | null;
   /** The status of a build without the relay; used with `demo: 'unavailable'`. */
@@ -107,6 +109,8 @@ export interface RelayHandlers {
   relay_accept_join: H<{ req: R.RelayLinkRequest }, R.RelayStatus>;
   relay_pending_link: H<Record<string, never>, R.RelayPendingLink | null>;
   relay_dismiss_link: H<Record<string, never>, null>;
+  relay_team: H<Record<string, never>, R.RelayTeam>;
+  relay_need_help: H<{ req: { on: boolean } }, R.RelayTeam>;
 }
 
 const GROUPS: R.RelayGroup[] = ['ship', 'pilot', 'flight', 'location', 'crime', 'contract'];
@@ -188,6 +192,11 @@ function sends(groups: R.RelayGroups, info: R.RelayGroupInfo): boolean {
   return groups[info.group] && info.sends_data && (info.requires === null || groups[info.requires]);
 }
 
+/** `relay_team` with nobody to show. */
+function emptyTeam(): R.RelayTeam {
+  return { link: 'off', me: null, count: 0, members: [], fleet: [], target: null, help: { ready: false, left_s: null, place: null, system: null } };
+}
+
 export function createRelayMock(data: RelayMockData, ctx: RelayMockCtx) {
   if (data.demo === 'unavailable' && data.unavailable) return createUnavailableRelayMock(data.unavailable, ctx);
   let demo = data.sharing ? (data.demo ? demoStatus(data.sharing, data.demo) : data.demoSharing ? data.sharing : null) : null;
@@ -200,6 +209,9 @@ export function createRelayMock(data: RelayMockData, ctx: RelayMockCtx) {
   let signInError: string | null = null;
   const listeners = new Set<(e: R.RelayEvent) => void>();
   const linkListeners = new Set<() => void>();
+  const teamListeners = new Set<() => void>();
+  /** The user's own call for help ends at (ms). */
+  let helpUntil = 0;
   /** The join link "that opened the app": held only, like the Rust side (no expiry here). */
   let pending: string | null = data.pendingLink ?? null;
   const groupInfo = data.status.groups;
@@ -271,6 +283,7 @@ export function createRelayMock(data: RelayMockData, ctx: RelayMockCtx) {
       groups,
       preview: null,
       never_sent: [...data.status.never_sent],
+      team: { on: settings.team, mode: 'off', link: 'off' },
     };
   }
 
@@ -280,7 +293,17 @@ export function createRelayMock(data: RelayMockData, ctx: RelayMockCtx) {
     return settings.enabled && !(a && a.origin === j.relay.origin && label(settings.room) === label(j.room));
   }
 
+  /** See my team on: the made-up teammates; off: nobody. */
+  function team(): R.RelayTeam {
+    const on = plugin && (demo ? demo.settings.team : settings.team);
+    if (!on || !data.team) return emptyTeam();
+    const left = Math.ceil((helpUntil - Date.now()) / 1000);
+    const t = structuredClone(data.team);
+    return { ...t, help: { ...t.help, left_s: left > 0 ? left : null } };
+  }
+
   function emit(): void {
+    for (const cb of teamListeners) cb();
     for (const cb of listeners) cb({ publisher: { state: 'off' }, frames_sent: 0 });
     ctx.changed?.();
   }
@@ -333,7 +356,7 @@ export function createRelayMock(data: RelayMockData, ctx: RelayMockCtx) {
       }
       // As the app: another relay never starts by itself.
       const moved = before.enabled && !!before.address && before.address !== origin;
-      settings = { enabled: s.enabled && !moved, address: origin, room, member_name: member, groups };
+      settings = { enabled: s.enabled && !moved, address: origin, room, member_name: member, groups, team: !!s.team && !(before.team && before.address !== origin) };
       if (before.enabled && !settings.enabled) {
         ctx.log('Telemetry relay: sharing off; the relay sign-in is kept');
       } else if (!before.enabled && settings.enabled) {
@@ -411,11 +434,13 @@ export function createRelayMock(data: RelayMockData, ctx: RelayMockCtx) {
       if ('refused' in j) ctx.fail('invalid', (j as R.RelayLinkCheck).refused!.message);
       const ok = j as { relay: Addr; room: string };
       const paused = turnsSharingOff(ok);
+      const a = addr();
+      const blind = !(a && a.origin === ok.relay.origin && label(settings.room) === label(ok.room));
       plugin = true;
       door = { origin: ok.relay.origin, room: ok.room, kind: 'invite' };
       // Only the address and the room: the groups and the sign-in stay as they are. The switch
       // is never turned on; it is turned off when the link moves sharing to another room.
-      settings = { ...settings, address: ok.relay.origin, room: ok.room, enabled: paused ? false : settings.enabled };
+      settings = { ...settings, address: ok.relay.origin, room: ok.room, enabled: paused ? false : settings.enabled, team: settings.team && !blind };
       ctx.log(
         paused
           ? `Telemetry relay: join link accepted for ${ok.relay.host}; sharing was turned off until you turn it on for the new room`
@@ -433,6 +458,15 @@ export function createRelayMock(data: RelayMockData, ctx: RelayMockCtx) {
       pending = null;
       return null;
     },
+    relay_team: team,
+    relay_need_help: ({ req }) => {
+      needPlugin();
+      const t = team();
+      if (req.on && !t.help.ready) ctx.fail('invalid', 'Start sharing to call for help.');
+      helpUntil = req.on ? Date.now() + 120_000 : 0;
+      for (const cb of teamListeners) cb();
+      return team();
+    },
   };
 
   return {
@@ -447,6 +481,10 @@ export function createRelayMock(data: RelayMockData, ctx: RelayMockCtx) {
     onRelayLink(cb: () => void): () => void {
       linkListeners.add(cb);
       return () => linkListeners.delete(cb);
+    },
+    onRelayTeam(cb: () => void): () => void {
+      teamListeners.add(cb);
+      return () => teamListeners.delete(cb);
     },
     /** For tests: a link "opens the app" while it runs (held, then the event; `null`: the
      *  event only, as for a link fetched already). */
@@ -473,6 +511,8 @@ function createUnavailableRelayMock(unavailable: R.RelayStatus, ctx: RelayMockCt
     relay_accept_join: refuse,
     relay_pending_link: () => null,
     relay_dismiss_link: () => null,
+    relay_team: refuse,
+    relay_need_help: refuse,
   };
   return {
     setPlugin(_on: boolean): void {},
@@ -481,6 +521,9 @@ function createUnavailableRelayMock(unavailable: R.RelayStatus, ctx: RelayMockCt
       return () => {};
     },
     onRelayLink(_cb: () => void): () => void {
+      return () => {};
+    },
+    onRelayTeam(_cb: () => void): () => void {
       return () => {};
     },
     deliverLink(_link: string | null): void {},

@@ -11,6 +11,9 @@
 //!   switch keeps back, plus `game.link`; from `telemetry_signals_served`, already identity-free,
 //!   its alerts `N/A` while Notifications is Off), `beat`
 //!   every second (the page tells a quiet stream from a stuck one by it).
+//! - `team` (the relay's teammates, [`stream_team`]) goes only to a source with its Teammates switch
+//!   on whose panel has a team part; for every other source the relay is not even asked. Never
+//!   where they are, and never while Sample data is on (the page then draws its own made-up team).
 //! - While the overlay's Sample data is on, `values` is made up from the catalogue
 //!   ([`crate::designer::panel_overlay::sample_values`]) and the bus is not read.
 //! - Read-only: no `POST` route, nothing here can reach a game action. Nothing is reachable while
@@ -23,6 +26,7 @@
 
 use super::{Core, RETRY_MS, SLOW_INTERVAL, STREAMS_PER_ID, empty, link_of, lock, now_ms};
 use crate::contract::cockpit::CockpitDoc;
+use crate::contract::relay::RelayTeam;
 use crate::designer::panel_overlay::{
     self, PANEL_SLOTS, PanelPrivacy, sample_values, served_ids, served_values,
 };
@@ -50,6 +54,8 @@ struct Served {
     config: Json,
     ids: BTreeSet<String>,
     privacy: PanelPrivacy,
+    /// Its Teammates switch is on and its panel has a team part.
+    team: bool,
 }
 
 type Slots = BTreeMap<String, Served>;
@@ -68,13 +74,49 @@ struct Client {
     served: Served,
     values: Option<BTreeMap<String, Json>>,
     link: Option<&'static str>,
+    team: Option<Json>,
 }
+
+/// Asks the relay for the teammates now.
+type TeamSource = Box<dyn Fn() -> RelayTeam + Send + Sync>;
 
 /// The pages of panel sources, apart from the preset overlays' (`Core::clients`).
 #[derive(Default)]
 pub struct PanelPages {
     clients: std::sync::Mutex<Vec<Client>>,
     cache: std::sync::Mutex<Cache>,
+    team: std::sync::Mutex<Option<TeamSource>>,
+}
+
+impl super::OverlayHost {
+    /// Where the teammates of a source with its Teammates switch on come from.
+    pub fn set_team(&self, f: impl Fn() -> RelayTeam + Send + Sync + 'static) {
+        *lock(&self.core.panel_pages.team) = Some(Box::new(f));
+    }
+}
+
+/// The teammates as a stream gets them: what the parts draw, field by field. No place, system or
+/// armistice zone (a stream's viewers could look for them), no ship class name, and nothing of the
+/// user's own Need help key.
+fn stream_team(t: &RelayTeam) -> Json {
+    let members: Vec<Json> = t
+        .team
+        .members
+        .iter()
+        .map(|m| {
+            json!({
+                "name": m.name, "me": m.me, "host": m.host, "row": m.row,
+                "life": m.life, "life_age_s": m.life_age_s, "stale_s": m.stale_s,
+                "shared": m.shared, "ship": m.ship, "hull": m.hull, "shield": m.shield,
+                "fuel_h": m.fuel_h, "fuel_q": m.fuel_q, "health": m.health, "oxygen": m.oxygen,
+                "help": m.help.as_ref().map(|h| json!({ "age_s": h.age_s, "left_s": h.left_s })),
+            })
+        })
+        .collect();
+    json!({
+        "link": t.team.link, "me": t.team.me, "count": t.team.count, "members": members,
+        "fleet": t.team.fleet, "target": t.team.target,
+    })
 }
 
 impl PanelPages {
@@ -103,6 +145,7 @@ fn project(doc: &CockpitDoc) -> Slots {
                 config,
                 ids: served_ids(&projected, src.privacy),
                 privacy: src.privacy,
+                team: src.privacy.teammates && projected.team,
             };
             Some((src.id, served))
         })
@@ -149,6 +192,7 @@ fn open_events(core: &Arc<Core>, id: &str, tx: SseSender) -> Result<(), Reply> {
         served,
         values: None,
         link: None,
+        team: None,
     });
     core.panel_pages_now(clients.len());
     drop(clients);
@@ -238,6 +282,11 @@ pub(super) fn pump(core: Arc<Core>, stop: Arc<AtomicBool>) {
         if beat_due {
             last_beat = Instant::now();
         }
+        // Asked only for a source that shows teammates, and not while sample data is on.
+        let team = (sample.is_none() && slots.values().any(|s| s.team))
+            .then(|| lock(&core.panel_pages.team).as_ref().map(|f| f()))
+            .flatten()
+            .map(|t| stream_team(&t));
         let mut clients = lock(&core.panel_pages.clients);
         let before = clients.len();
         clients.retain_mut(|c| {
@@ -256,6 +305,7 @@ pub(super) fn pump(core: Arc<Core>, stop: Arc<AtomicBool>) {
                 // Also when only a switch changed, which the config does not tell.
                 c.served = now.clone();
                 c.values = None;
+                c.team = None;
             }
             if c.link != Some(link) {
                 c.link = Some(link);
@@ -265,6 +315,7 @@ pub(super) fn pump(core: Arc<Core>, stop: Arc<AtomicBool>) {
                 ));
                 // The page drops its values while nothing streams: send them again.
                 c.values = None;
+                c.team = None;
             }
             let v = served_values(&values, &c.served.ids, c.served.privacy);
             if c.values.as_ref() != Some(&v) {
@@ -273,6 +324,12 @@ pub(super) fn pump(core: Arc<Core>, stop: Arc<AtomicBool>) {
                     &json!({ "values": v }).to_string(),
                 ));
                 c.values = Some(v);
+            }
+            if c.served.team && c.team != team {
+                if let Some(t) = &team {
+                    out.push(SseEvent::named("team", &t.to_string()));
+                }
+                c.team = team.clone();
             }
             if beat_due {
                 out.push(beat.clone());

@@ -31,7 +31,7 @@
   import ToneBadge from '@/components/common/ToneBadge.svelte';
   import { toContractError } from '@/lib/contract/client';
   import type { RelayGroup } from '@/lib/contract/relay';
-  import { BLOCK_TEXT, RELAY_SECTION, RELAY_WARNING, WAS_ON_OFF, expiryText, fieldParts, groupRows, keyringChecking, needsText, previewBlocks, setupBlock, signInNeeded, statusSentence, wasOnText } from '@/lib/relay';
+  import { BLOCK_TEXT, RELAY_SECTION, RELAY_WARNING, TEAM_LIFE_NOTE, TEAM_NOTE, WAS_ON_OFF, expiryText, fieldParts, groupRows, keyringChecking, needsText, previewBlocks, setupBlock, signInNeeded, statusSentence, teamStatus, wasOnText } from '@/lib/relay';
   import { entryLabel } from '@/lib/relaywizard';
   import { RELAY_PLUGIN, sentence } from '@/lib/plugins';
   import { plugins } from '@/lib/stores/plugins.svelte';
@@ -68,7 +68,7 @@
   let linkText = $state('');
 
   /** The backend's refusal for the field that was saved last. */
-  let errors = $state<{ address?: string; room?: string; member?: string; password?: string; token?: string; other?: string }>({});
+  let errors = $state<{ address?: string; room?: string; member?: string; password?: string; token?: string; team?: string; other?: string }>({});
 
   async function save(patch: Parameters<typeof relay.save>[0], field: keyof typeof errors, pw: string | null = null): Promise<boolean> {
     errors = { ...errors, [field]: undefined };
@@ -87,7 +87,10 @@
   }
   async function saveNewAddress() {
     const on = !!st?.settings.enabled;
-    if ((await save({ address: address.trim() }, 'address')) && on && !relay.status?.settings.enabled)
+    const saw = !!st?.settings.team;
+    if (!(await save({ address: address.trim() }, 'address'))) return;
+    if (saw && !relay.status?.settings.team) toast('info', 'See my team off', 'The relay address changed. Turn it on again to connect to the new relay.');
+    if (on && !relay.status?.settings.enabled)
       toast('info', 'Relay sharing off', 'The relay address changed. Nothing is sent to the new one until you start sharing again.');
   }
   function saveRoom() {
@@ -134,6 +137,7 @@
   }
 
   const status = $derived(st ? statusSentence(st) : null);
+  const team = $derived(st ? teamStatus(st) : null);
   const wasOn = $derived(wasOnText(st));
   const rows = $derived(st ? groupRows(st.groups, st.settings.groups) : []);
   const anySends = $derived(Array.isArray(st?.groups) && st.groups.some((g) => g.sends));
@@ -194,7 +198,7 @@
     <!-- Sharing: always open. Only the sentence is announced. -->
     <section class="grid gap-2" aria-labelledby="{uid}-sharing" data-relay-controls>
       <h3 id="{uid}-sharing" class="text-[13px] font-semibold">Share with your team's relay</h3>
-      <div class={cn('bg-card flex flex-wrap items-center gap-x-2 gap-y-1 rounded-lg border px-2.5 py-2', st.publisher.state === 'connected' && 'border-success/45')}>
+      <div class={cn('bg-card flex flex-wrap items-center gap-x-2 gap-y-1 rounded-lg border px-2.5 py-2', status?.view.tone === 'success' && 'border-success/45')}>
         {#if status}
           <ToneBadge tone={status.view.tone} label={status.view.label} />
           <span class="min-w-0 flex-1 basis-40 [overflow-wrap:anywhere]" role="status">{status.view.sentence}</span>
@@ -214,7 +218,7 @@
         </div>
       {/if}
       <p id="{uid}-start-why" class="text-muted-foreground">
-        {#if st.settings.enabled}Stopping keeps your sign-in and choices. Sign out removes the sign-in.{:else if needs}{needs}{:else}Ready. Starting sends only the kinds of data you turned on, to the room <span class="text-foreground font-medium">{st.settings.room}</span>, only while the game streams.{/if}
+        {#if st.settings.enabled}Stopping keeps your sign-in and choices{#if st.settings.team}, and See my team stays on{/if}. Sign out removes the sign-in.{:else if needs}{needs}{:else}Ready. Starting sends only the kinds of data you turned on, to the room <span class="text-foreground font-medium">{st.settings.room}</span>, only while the game streams.{/if}
       </p>
       <div class="flex flex-wrap gap-2">
         {#if st.settings.enabled}
@@ -226,6 +230,22 @@
         {#if startBlock}<Button variant="outline" onclick={() => relay.openWizard('missing')}><Wand aria-hidden="true" /> Set up step by step</Button>{/if}
       </div>
       <p class="text-warning flex items-start gap-2" role="note"><TriangleAlert class="mt-0.5 size-3.5 shrink-0" aria-hidden="true" /> {RELAY_WARNING}</p>
+    </section>
+
+    <!-- See my team: its own switch, apart from sharing. -->
+    <section class="grid gap-1.5 border-t pt-2.5" aria-labelledby="{uid}-team-h" data-relay-team>
+      <h3 id="{uid}-team-h" class="text-[13px] font-semibold">Your team</h3>
+      <SwitchRow id="{uid}-team" size="sm" class="[&_label]:text-[12.5px]" label="See my team" hint={TEAM_NOTE} checked={st.settings.team} disabled={relay.busy} onchange={(v) => void save({ team: v }, 'team')} />
+      <div class={cn(SWITCH_INDENT_SM, 'grid gap-1.5')}>
+        <div class="flex flex-wrap items-center gap-x-2 gap-y-1" role="status">
+          {#if team}
+            <ToneBadge tone={team.tone} label={team.label} />
+            <span class="min-w-0 flex-1 basis-40 [overflow-wrap:anywhere]">{team.sentence}</span>
+          {/if}
+        </div>
+        {#if st.settings.team && st.settings.enabled}<p class="text-muted-foreground">{TEAM_LIFE_NOTE}</p>{/if}
+        {#if errors.team}<p class="text-destructive" role="alert">{errors.team}</p>{/if}
+      </div>
     </section>
 
     <PluginSection title="Relay and room" id="relay-part-join" summary={lines?.join ?? ''} attention={need === 'join'} bind:open={opened.join}>

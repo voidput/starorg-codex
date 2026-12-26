@@ -489,6 +489,10 @@ const shots = [
   ['cockpit-share-bridge', 'share-bridge', async (p) => p.getByRole('button', { name: /^Key presses/ }).waitFor(), '&plugins=on'],
   ['cockpit-share-bridge-off', 'share-bridge', async (p) => p.getByText('Telemetry bridge is off.').waitFor(), '&plugins=mix'],
   ['cockpit-share-relay', 'share-relay', async (p) => p.getByRole('button', { name: 'Stop sharing' }).waitFor(), '&plugins=on&relay=sharing'],
+  ['cockpit-share-relay-team', 'share-relay', async (p) => {
+    await p.getByRole('switch', { name: 'See my team' }).click();
+    await p.locator('[data-relay-team] [role=status]').getByText(/./).first().waitFor();
+  }, '&plugins=on&relay=on'],
   ['cockpit-share-relay-off', 'share-relay', async (p) => p.getByText('Telemetry relay is off.').waitFor(), '&plugins=mix&relay=off'],
   ['cockpit-share-lan-off', 'share-lan', async (p) => p.locator('#lan-on').waitFor(), '&plugins=on'],
   ['cockpit-share-overlay-off', 'share-overlay', async (p) => p.locator('#overlay-on').waitFor(), '&plugins=on'],

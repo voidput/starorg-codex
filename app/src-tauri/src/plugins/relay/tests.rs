@@ -85,6 +85,7 @@ fn settings(enabled: bool) -> RelaySettings {
             pilot: true,
             ..RelayGroups::none()
         },
+        team: false,
     }
 }
 
@@ -1108,4 +1109,50 @@ fn a_sign_in_that_does_not_finish_leaves_the_way_open() {
     auth.0.store(true, Ordering::SeqCst);
     assert!(a.b.relay_sign_in().unwrap().sign_in.error.is_none());
     assert_eq!((a.state().as_str(), relay.seen().spawned), ("idle", 0));
+}
+
+/// See my team without sharing: the row says that nothing is sent, asks for what a connection
+/// needs, and never for a kind of data.
+#[test]
+fn seeing_the_team_alone_has_its_own_row() {
+    let relay = FakeRelay::default();
+    let a = app(fake::deps(&relay, Arc::new(FakeAuth::default())), true);
+    a.h().set_plugin(true).unwrap();
+    a.save(
+        RelaySettings {
+            groups: RelayGroups::none(),
+            team: true,
+            ..settings(false)
+        },
+        Some(PASSWORD),
+    );
+    let f = a.h().facts();
+    assert!(matches!(readiness_of(&f), Readiness::Blocked(_)), "{f:?}");
+    a.sign_in();
+    a.game_streams();
+    let f = a.h().facts();
+    assert_eq!(f.mode, Some(Mode::View));
+    assert_eq!(readiness_of(&f), Readiness::Ready);
+    assert_eq!(
+        a.row().activity.as_deref(),
+        Some("Seeing your team at relay.example.org. Nothing is sent")
+    );
+    // Sharing as well, then sharing alone.
+    a.save(
+        RelaySettings {
+            team: true,
+            ..settings(true)
+        },
+        None,
+    );
+    let text = a.row().activity.unwrap();
+    assert!(
+        text.starts_with("Sharing with relay.example.org: ")
+            && text.ends_with(". Seeing your team"),
+        "{text}"
+    );
+    a.save(settings(true), None);
+    let text = a.row().activity.unwrap();
+    assert!(!text.contains("team"), "{text}");
+    assert!(!text.contains("CANARY"), "{text}");
 }

@@ -206,6 +206,7 @@ fn alert(rule: &str, text: &str) -> Alert {
         pc_sound: false,
         stream_plan: None,
         sound_only: false,
+        local_only: false,
     }
 }
 

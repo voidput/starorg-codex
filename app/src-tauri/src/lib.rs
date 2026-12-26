@@ -264,6 +264,20 @@ pub fn run() {
                     let _ = handle.emit(contract::relay::RELAY_EVENT, e);
                 },
             ));
+            // See my team: the window is told that something changed and asks for it; what
+            // happened to a teammate is an alert of this PC's windows only.
+            let handle = app.handle().clone();
+            b.relay_host()
+                .set_team_emitter(std::sync::Arc::new(move || {
+                    let _ = handle.emit(contract::relay::RELAY_TEAM_EVENT, ());
+                }));
+            let weak = std::sync::Arc::downgrade(&b);
+            b.relay_host()
+                .set_on_teammate(std::sync::Arc::new(move |kind| {
+                    if let Some(b) = weak.upgrade() {
+                        b.telemetry_host().team_alert(kind);
+                    }
+                }));
             b.relay_host().sync_telemetry_on(|| b.relay_telemetry_on());
             // Sharing left on in 1.x: off, and the window asks (reads config.toml only).
             b.relay_host().settle_update();
@@ -345,6 +359,13 @@ pub fn run() {
                 use tauri::Emitter;
                 let o = b.telemetry_host().overlay();
                 o.attach_backend(std::sync::Arc::downgrade(&b) as _);
+                // The relay's teammates, for a panel source with its Teammates switch on.
+                let team = std::sync::Arc::downgrade(&b);
+                o.set_team(move || {
+                    team.upgrade()
+                        .map(|b| contract::relay::RelayBackend::relay(b.as_ref()).team())
+                        .unwrap_or_default()
+                });
                 // An OBS page's event stream holds the live stream as a LAN view device does
                 // (crate::stream_hold: the first page starts it, the last one leaving lets go
                 // after the grace).

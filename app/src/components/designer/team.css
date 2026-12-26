@@ -1,0 +1,624 @@
+/*
+ * The team parts of a panel (elements/PartyElement.svelte, TargetElement.svelte, HelpElement.svelte;
+ * docs/plans/specs/relay-party-fleet.md 12.1): members of the player's room in the cockpit's own
+ * instruments, every colour, face and shape from the look. `--tm` is the text size, `--tm-row` a
+ * row's height; both are what the elements count with.
+ */
+.cp-team {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  gap: 6px;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  font-size: var(--tm);
+  line-height: 1.2;
+}
+.cp-team[data-keyed] {
+  grid-template-rows: auto minmax(0, 1fr) auto;
+}
+/* A plate of the look's surface. A see-through surface is laid three deep, so the words on it read over
+ * a bright and a dark game picture alike (tests/designerteam.test.ts measures it). */
+.cp-tm-head,
+.cp-tm,
+.cp-tm-target,
+.cp-tm-more,
+.cp-tm-empty {
+  background: linear-gradient(var(--look-surface), var(--look-surface)), linear-gradient(var(--look-surface), var(--look-surface)), var(--look-surface);
+}
+.cp-tm-head {
+  display: flex;
+  align-items: center;
+  gap: 0.6em;
+  min-width: 0;
+  padding: 2px 6px 4px;
+  border-bottom: max(1px, var(--look-edge-width)) solid var(--look-edge);
+}
+.cp-tm-title {
+  color: var(--look-heading);
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: var(--look-caps);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cp-tm-count,
+.cp-tm-time,
+.cp-tm-num,
+.cp-tm-fuel,
+.cp-tm-note,
+.cp-tm-more {
+  font-family: var(--look-value-face, var(--look-face));
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.cp-tm-count {
+  color: var(--look-text);
+  font-weight: 700;
+}
+.cp-tm-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35em;
+  margin-left: auto;
+  color: var(--look-muted);
+  font-size: max(11px, 0.8em);
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  white-space: nowrap;
+}
+
+/* ---- lamps: the shape says the state ---- */
+.cp-tm-lamp {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 1.05em;
+  height: 1.05em;
+  color: var(--look-muted);
+}
+.cp-tm-lamp svg {
+  width: 100%;
+  height: 100%;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+}
+.cp-tm-lamp[data-shape='live'] {
+  color: var(--look-ok);
+}
+.cp-tm-lamp .cp-tm-disc {
+  fill: currentColor;
+  stroke: none;
+}
+.cp[data-lamp='tile'] .cp-tm-disc {
+  rx: 1px;
+}
+.cp-tm-lamp[data-shape='down'] {
+  color: var(--look-danger);
+}
+.cp-tm-lamp .cp-tm-warn {
+  fill: currentColor;
+  stroke: currentColor;
+  stroke-width: 1;
+  stroke-linejoin: round;
+}
+.cp-tm-lamp .cp-tm-bang {
+  stroke: var(--look-surface);
+}
+
+/* ---- rows ---- */
+.cp-tm-list {
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+.cp-tm-list ul {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.cp-tm-list ul[data-size='strip'] {
+  grid-template-columns: repeat(var(--tm-cols, 1), minmax(0, 1fr));
+  column-gap: 6px;
+}
+.cp-tm {
+  position: relative;
+  box-sizing: border-box;
+  height: var(--tm-row);
+  min-width: 0;
+  overflow: hidden;
+  border: 1px solid var(--look-edge);
+  border-radius: calc(var(--look-radius) / 2);
+}
+.cp[data-corner='square'] .cp-tm,
+.cp[data-corner='cut'] .cp-tm {
+  border-radius: 0;
+}
+/* The own row: a rail in the accent. */
+.cp-tm::before {
+  content: '';
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 3px;
+}
+.cp-tm[data-me]::before {
+  background: var(--look-accent);
+}
+.cp-tm-in {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) minmax(0, 1.3fr);
+  align-items: center;
+  column-gap: 0.55em;
+  height: 100%;
+  padding: 0 7px 0 9px;
+}
+.cp-tm-id {
+  display: grid;
+  min-width: 0;
+}
+.cp-tm-name {
+  display: flex;
+  align-items: center;
+  gap: 0.35em;
+  min-width: 0;
+  color: var(--look-text);
+  font-weight: 600;
+  white-space: nowrap;
+}
+.cp-tm-name b {
+  min-width: 0;
+  overflow: hidden;
+  font-weight: inherit;
+  text-overflow: ellipsis;
+}
+.cp-tm-name i {
+  flex: none;
+  color: var(--look-muted);
+  font-size: max(11px, 0.76em);
+  font-style: normal;
+  letter-spacing: 0.06em;
+}
+.cp-tm-star {
+  flex: none;
+  width: 0.95em;
+  height: 0.95em;
+  fill: var(--look-heading);
+}
+.cp-tm .cp-tm-call {
+  flex: none;
+  width: 1.05em;
+  height: 1.05em;
+  color: var(--look-danger);
+}
+.cp-tm-sub,
+.cp-tm-note {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--look-muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cp-tm-sub {
+  font-size: max(11px, 0.88em);
+}
+.cp-tm-note {
+  text-align: right;
+}
+.cp-tm-values {
+  display: grid;
+  gap: 1px;
+  min-width: 0;
+}
+
+/* A value: label, bar, number, in columns that line up from row to row. */
+.cp-tm-value {
+  display: grid;
+  grid-template-columns: 4.1em minmax(1.5em, 1fr) minmax(4.4em, max-content);
+  align-items: center;
+  column-gap: 0.4em;
+  min-width: 0;
+}
+.cp-tm-tag {
+  color: var(--look-muted);
+  font-size: max(11px, 0.8em);
+  letter-spacing: 0.05em;
+}
+.cp-tm-track {
+  position: relative;
+  display: block;
+  height: max(6px, 0.58em);
+  overflow: hidden;
+  background: var(--look-track);
+  /* The start mark: an empty bar still shows where it begins. */
+  border-left: 2px solid var(--look-muted);
+}
+.cp-tm-value[data-none] .cp-tm-track {
+  background: transparent;
+  border: 1px dashed var(--look-muted);
+}
+/* As wide as the track and cut at the level: the look's segments then line up from row to row. */
+.cp-tm-track .cp-tm-fill {
+  width: 100%;
+  clip-path: inset(0 calc(100% - var(--cp-level) * 100%) 0 0);
+}
+.cp-tm-value[data-tone='ok'] .cp-tm-fill {
+  background: var(--look-ok);
+}
+.cp-tm-value[data-tone='warn'] .cp-tm-fill {
+  background: var(--look-warn);
+}
+.cp-tm-value[data-tone='danger'] .cp-tm-fill {
+  background: var(--look-danger);
+}
+/* A shield: ten segments in every look, in the accent at every level. */
+.cp-tm-value[data-value='shield']:not([data-none]) .cp-tm-track {
+  display: grid;
+  grid-template-columns: repeat(10, minmax(0, 1fr));
+  /* Narrower gaps in a short bar: they never take its room. */
+  gap: min(2px, 4%);
+  padding-left: 2px;
+  background: transparent;
+}
+.cp-tm-seg {
+  background: var(--look-track);
+}
+.cp-tm-seg > span {
+  display: block;
+  height: 100%;
+  background: var(--look-accent);
+}
+.cp-tm-num {
+  color: var(--look-text);
+  font-weight: 700;
+  text-align: right;
+}
+.cp-tm-value[data-none] .cp-tm-num {
+  color: var(--look-muted);
+  font-weight: 500;
+}
+.cp-tm-num .cp-mark {
+  margin-right: 0.35em;
+}
+.cp-tm-fuel {
+  display: flex;
+  justify-content: flex-end;
+  gap: 1em;
+  color: var(--look-muted);
+  font-size: max(11px, 0.8em);
+}
+
+/* ---- the life plate: in place of the values ---- */
+.cp-tm-life {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 0.5em;
+  min-width: 0;
+  color: var(--look-text);
+}
+.cp-tm[data-size='full'][data-life]:not([data-narrow]) .cp-tm-in {
+  grid-template-columns: auto minmax(0, 1fr) minmax(0, 1.75fr);
+}
+.cp-tm-life strong {
+  min-width: 0;
+  overflow: hidden;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cp-tm-life svg {
+  flex: none;
+  width: 1.35em;
+  height: 1.35em;
+  color: var(--look-danger);
+}
+.cp-tm-time {
+  color: var(--look-text);
+  font-weight: 600;
+}
+.cp-tm-life .cp-tm-time {
+  margin-left: auto;
+}
+.cp-tm[data-size='full'] .cp-tm-life {
+  height: calc(100% - 8px);
+  max-height: 2.3em;
+  padding: 0 0.5em;
+  border: 2px solid var(--look-danger);
+}
+.cp-tm[data-size='full'][data-life='dead'] .cp-tm-life {
+  border-color: var(--look-muted);
+}
+.cp-tm[data-life='dead'] .cp-tm-life svg {
+  color: var(--look-muted);
+}
+.cp-tm[data-life='downed'],
+.cp-tm[data-life='down'] {
+  border-color: var(--look-danger);
+}
+.cp-tm[data-life='dead'] {
+  border-color: var(--look-muted);
+}
+/* New: its edge steps on and off once a second, for ten seconds. */
+.cp-tm[data-fresh]::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border: 2px solid var(--look-danger);
+  border-radius: inherit;
+  animation: cp-tm-blink 1s steps(1, end) infinite;
+}
+.cp[data-motion='none'] .cp-tm[data-fresh]::after {
+  animation: none;
+}
+@keyframes cp-tm-blink {
+  50% {
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .cp-tm[data-fresh]::after {
+    animation: none;
+  }
+}
+
+/* ---- full, with no room beside the name ---- */
+.cp-tm[data-size='full'][data-narrow] .cp-tm-in {
+  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr);
+  padding-block: 4px;
+}
+.cp-tm[data-size='full'][data-narrow] .cp-tm-in > :nth-child(3) {
+  grid-column: 1 / -1;
+}
+
+/* ---- compact: one line ---- */
+.cp-tm[data-size='compact'] .cp-tm-in {
+  grid-template-columns: auto minmax(0, 1fr) minmax(11.6em, 1.3fr);
+}
+.cp-tm[data-size='compact'][data-nobars] .cp-tm-in,
+.cp-tm[data-size='compact'][data-said] .cp-tm-in {
+  grid-template-columns: auto minmax(0, 1fr) auto;
+}
+.cp .cp-tm[data-nobars] .cp-tm-value .cp-tm-track {
+  display: none;
+}
+.cp-tm[data-size='compact'][data-narrow] .cp-tm-in {
+  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-rows: 1fr 1fr;
+}
+.cp-tm[data-size='compact'][data-narrow] .cp-tm-in > :nth-child(3) {
+  grid-column: 1 / -1;
+  justify-content: start;
+}
+.cp-tm[data-size='compact'][data-narrow] .cp-tm-note {
+  text-align: left;
+}
+.cp-tm[data-size='compact'] .cp-tm-id {
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: baseline;
+  column-gap: 0.6em;
+}
+.cp-tm[data-size='compact'] .cp-tm-values {
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  column-gap: 0.7em;
+}
+.cp-tm[data-size='compact'] .cp-tm-value {
+  grid-template-columns: 1.6em minmax(0.8em, 1fr) minmax(2.7em, max-content);
+  column-gap: 0.25em;
+}
+.cp-tm[data-size='compact'][data-nobars] .cp-tm-value {
+  grid-template-columns: 1.6em minmax(2.7em, max-content);
+}
+.cp-tm[data-size='compact'][data-nobars] .cp-tm-values {
+  grid-auto-columns: auto;
+}
+.cp-tm[data-size='compact'] .cp-tm-life {
+  justify-content: flex-end;
+}
+.cp-tm[data-size='compact'] .cp-tm-life .cp-tm-time {
+  min-width: 3.6em;
+  margin-left: 0;
+  text-align: right;
+}
+
+/* ---- strip: a chip ---- */
+.cp-tm[data-size='strip'] .cp-tm-in {
+  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr);
+  column-gap: 0.35em;
+  padding: 3px 5px 3px 7px;
+}
+.cp-tm[data-size='strip'] .cp-tm-in > :nth-child(3) {
+  grid-column: 1 / -1;
+  align-self: center;
+}
+.cp-tm[data-size='strip'] .cp-tm-values {
+  gap: 0;
+}
+.cp-tm[data-size='strip'] .cp-tm-value {
+  grid-template-columns: minmax(0, 1fr) minmax(3.7em, max-content);
+}
+.cp-tm[data-size='strip'] .cp-tm-track {
+  height: 5px;
+}
+.cp-tm[data-size='strip'] .cp-tm-note {
+  text-align: left;
+}
+.cp-tm[data-size='strip'] :is(.cp-tm-num, .cp-tm-note) {
+  font-size: max(11px, 0.88em);
+}
+.cp-tm-more {
+  box-sizing: border-box;
+  padding: 1px 8px;
+  color: var(--look-text);
+  font-weight: 600;
+}
+ul[data-size='strip']:not([data-one]) > .cp-tm-more {
+  display: grid;
+  place-items: center;
+  height: var(--tm-row);
+  border: 1px solid var(--look-edge);
+}
+.cp-tm-empty {
+  margin: 0;
+  padding: 6px 8px;
+  color: var(--look-muted);
+}
+
+/* ---- the called target ---- */
+.cp-tm-target {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: 0.7em;
+  padding: 6px 9px;
+  border: 1px solid var(--look-edge);
+}
+.cp-tm-target[data-hostile] {
+  border-color: var(--look-danger);
+}
+.cp-tm-cross {
+  display: grid;
+  grid-row: 1 / span 2;
+  color: var(--look-accent);
+}
+.cp-tm-cross svg {
+  width: 1em;
+  height: 1em;
+}
+.cp-tm-tid {
+  overflow: hidden;
+  color: var(--look-heading);
+  font-weight: 700;
+  line-height: 1.15;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.cp-tm-status {
+  color: var(--look-text);
+  font-weight: 800;
+  letter-spacing: 0.05em;
+}
+.cp-tm-target[data-hostile] .cp-tm-status {
+  color: var(--look-danger);
+}
+.cp-tm-by {
+  grid-column: 2 / -1;
+  overflow: hidden;
+  color: var(--look-muted);
+  font-variant-numeric: tabular-nums;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cp-tm-target[data-narrow] :is(.cp-tm-tid, .cp-tm-status) {
+  grid-column: 2 / -1;
+}
+.cp-tm-target[data-narrow] .cp-tm-cross {
+  grid-row: 1 / span 3;
+}
+
+.cp-tm-target[data-narrow] .cp-tm-by {
+  white-space: normal;
+}
+
+/* ---- need help ---- */
+.cp-tm[data-size='help'] .cp-tm-in {
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
+}
+.cp-tm[data-size='help'] .cp-tm-id {
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: baseline;
+  column-gap: 0.6em;
+}
+.cp-tm[data-size='help'][data-narrow] .cp-tm-id {
+  grid-template-columns: minmax(0, 1fr);
+}
+.cp-tm-ring {
+  width: 1.25em;
+  height: 1.25em;
+  fill: none;
+  stroke: var(--look-track);
+  stroke-width: 3;
+}
+.cp-tm[data-size='help'][data-tiny] .cp-tm-ring {
+  display: none;
+}
+.cp-tm-ring-on {
+  stroke: var(--look-accent);
+}
+.cp-tm-key {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 0.7em;
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  padding: 4px 12px;
+  overflow: hidden;
+  font: inherit;
+  color: var(--look-text);
+  text-align: left;
+  background: linear-gradient(var(--look-surface), var(--look-surface)), linear-gradient(var(--look-surface), var(--look-surface)), var(--look-surface);
+  border: max(1px, var(--look-edge-width)) solid var(--look-danger);
+  border-radius: var(--look-radius);
+  cursor: pointer;
+  touch-action: none;
+  user-select: none;
+}
+.cp[data-corner='square'] .cp-tm-key,
+.cp[data-corner='cut'] .cp-tm-key {
+  border-radius: 0;
+}
+.cp[data-button='pill'] .cp-tm-key {
+  border-radius: 22px;
+}
+.cp-tm-key:focus-visible {
+  outline: 2px solid var(--look-text);
+  outline-offset: -4px;
+}
+.cp-tm-key > svg {
+  flex: none;
+  width: 1.5em;
+  height: 1.5em;
+  color: var(--look-danger);
+}
+.cp-tm-key-words {
+  display: grid;
+  min-width: 0;
+}
+/* Whole, on as many lines as it takes: it says what a press sends. */
+.cp-tm-key-words > span {
+  color: var(--look-muted);
+  font-size: max(11px, 0.85em);
+}
+.cp-tm-key[data-state='off'] {
+  border-style: dashed;
+  border-color: var(--look-muted);
+  cursor: default;
+}
+.cp-tm-key[data-state='off'] > svg {
+  color: var(--look-muted);
+}
+/* While the press is held a line fills; what it takes is elements/HelpElement.svelte `HELP_HOLD_MS`. */
+.cp-tm-key[data-holding]::after {
+  content: '';
+  position: absolute;
+  inset: auto 0 0 0;
+  height: 5px;
+  background: var(--look-danger);
+  transform-origin: left;
+  animation: cp-tm-hold 600ms linear both;
+}
+@keyframes cp-tm-hold {
+  from {
+    transform: scaleX(0);
+  }
+}

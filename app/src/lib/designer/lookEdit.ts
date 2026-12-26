@@ -187,4 +187,13 @@ export const LOOK_SAMPLE_PANELS: readonly { panel: Panel; at: [number, number, n
       { kind: 'wheel', at: [22, 0, 2, 24], items: [{ label: 'Wave', action: 'emote_wave' }, { label: 'Salute', action: 'emote_salute' }, { label: 'Point', action: 'emote_point' }, { label: 'Cheer', action: 'emote_cheer' }] },
     ]),
   },
+  {
+    at: [0, 12, 24, 5],
+    panel: panel('Team', [24, 5], [
+      { kind: 'party', at: [0, 0, 12, 24], size: 'compact' },
+      { kind: 'fleet', at: [12, 0, 6, 24], size: 'strip' },
+      { kind: 'target', at: [18, 0, 6, 10] },
+      { kind: 'help', at: [18, 10, 6, 14] },
+    ]),
+  },
 ];

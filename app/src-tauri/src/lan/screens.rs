@@ -24,7 +24,7 @@
 use super::{Core, body_json, lock, unauthorized};
 use crate::contract::cockpit::{CockpitDoc, MAX_LAYOUTS};
 use crate::designer::panel_overlay::{
-    CRIME_STAT_SIGNALS, PanelPrivacy, clean_text, project_look, served_values,
+    CRIME_STAT_SIGNALS, PanelPrivacy, TEAM_KINDS, clean_text, project_look, served_values,
 };
 use crate::designer::rules::removed_char;
 use serde_json::{Map, Value, json};
@@ -158,8 +158,7 @@ pub fn signals(
     args: &Value,
 ) -> Result<Value, &'static str> {
     let ids = wanted(args).ok_or("bad_body")?;
-    let values: BTreeMap<String, Value> =
-        served_values(&all.values, &ids, PanelPrivacy { crime_stat: false });
+    let values: BTreeMap<String, Value> = served_values(&all.values, &ids, PanelPrivacy::default());
     Ok(json!({ "version": all.version, "at_ms": all.at_ms, "values": values }))
 }
 
@@ -329,7 +328,7 @@ fn names_watch(o: &Map<String, Value>) -> bool {
 /// `v` made again from the names in [`FIELDS`]: cleaned short texts, finite numbers, true and
 /// false. `hush`: it is part of something that reads a log watch, so [`TEXTS`] are left out. The
 /// page's own parsers then check it as they check a file.
-fn rebuild(v: &Value, depth: usize, left: &mut usize, hush: bool) -> Option<Value> {
+pub(super) fn rebuild(v: &Value, depth: usize, left: &mut usize, hush: bool) -> Option<Value> {
     if depth > DEPTH_MAX || *left == 0 {
         return None;
     }
@@ -344,11 +343,18 @@ fn rebuild(v: &Value, depth: usize, left: &mut usize, hush: bool) -> Option<Valu
                 .collect(),
         ),
         Value::Object(o) => {
+            // A part that shows a relay's teammates: its place alone, for the device to say it is
+            // not shown there.
+            let team = o
+                .get("kind")
+                .and_then(Value::as_str)
+                .is_some_and(|k| TEAM_KINDS.contains(&k));
             let hush = hush || names_watch(o);
             let mut m = Map::new();
             for (k, x) in o {
                 let k = k.as_str();
                 if !FIELDS.contains(&k)
+                    || (team && !["kind", "at"].contains(&k))
                     || (hush && TEXTS.contains(&k))
                     || (WORDS.contains(&k) && x.as_str().is_some_and(|s| !is_word(s)))
                 {
