@@ -7,7 +7,7 @@ updated: 2026-12-25
 
 # 2.1 / 2.2: hangar timers, sounds, StarOrg Tools and Lab links
 
-Owner picks, 2026-12-25. Nothing here is built. #158 (designs over MCP), #160 (overlay designer)
+Owner picks, 2026-12-25. Built: 6 for ships and ores, and 7. #158 (designs over MCP), #160 (overlay designer)
 and the Dumper's Repo upload are 2.1 too and keep their own plans. The timers and their sounds
 moved to 2.2 or later (owner, 2026-12-25): 2.1 keeps the rest of its scope.
 

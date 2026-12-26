@@ -6,13 +6,13 @@ updated: 2026-12-25
 
 # Now
 
-Open items only; done work is in [CHANGELOG.md](../../../CHANGELOG.md) (v0.3.0 is released, `main`
+Open items only; done work is in [CHANGELOG.md](../../../CHANGELOG.md) (2.0.0 is released, `main`
 is pushed). Spec: [[specs/starorg-codex-v1]] ([plain](../specs/starorg-codex-v1.md)) and its
 addendum [[specs/starorg-codex-v1-addendum]] ([plain](../specs/starorg-codex-v1-addendum.md)).
 
 Release 2.1
 
-- [ ] Dumper's Repo blueprint upload ([[specs/dumpers-repo-upload]], [plain](../specs/dumpers-repo-upload.md)): built and on top of 2.0; waits for upstream to accept the `starorg-codex` client id (dumpers_repo PR 540), then a check against a real account
+- [ ] Dumper's Repo blueprint upload ([[specs/dumpers-repo-upload]], [plain](../specs/dumpers-repo-upload.md)): built, off by default, on `dev`; waits for upstream to accept the `starorg-codex` client id (dumpers_repo PR 540), then a check against a real account
 
 Release and Windows
 
@@ -24,11 +24,11 @@ Release and Windows
 
 Apply, hooks and blueprints
 
-- [ ] Blueprint names with quotes are not imported from Game.log: fixed on `fix/blueprint-names-with-quotes`; owner checks after updating that the Model-K2 / Verdict variants show as owned ([#118](https://github.com/voidput/starorg-codex/issues/118))
+- [ ] Blueprint names with quotes are not imported from Game.log: fixed (#119); owner checks after updating that the Model-K2 / Verdict variants show as owned ([#118](https://github.com/voidput/starorg-codex/issues/118))
 
 - [ ] "Added in" on Blueprints: owner checks the chips, New in filter and Added in sort against a real install with the index downloaded ([#112](https://github.com/voidput/starorg-codex/issues/112)) — [[specs/first-seen-version]] ([plain](../specs/first-seen-version.md))
 - [ ] M1/M2 in-game checks (spec 13): owner plays a session with an applied LIVE file ([#10](https://github.com/voidput/starorg-codex/issues/10), [#14](https://github.com/voidput/starorg-codex/issues/14))
-- [ ] Blueprints Plan materials: built locally on `feat/plan-materials` (uncommitted); owner checks the sum of two or three LIVE blueprints against their in-game recipes — [[specs/blueprint-plan-materials]] ([plain](../specs/blueprint-plan-materials.md))
+- [ ] Blueprints Plan materials: on `dev`; owner checks the sum of two or three LIVE blueprints against their in-game recipes — [[specs/blueprint-plan-materials]] ([plain](../specs/blueprint-plan-materials.md))
 - [ ] Owner: replace the Smart Citizen block in the real `sc-prelaunch.sh` with `hook install` (agents never edit the real prefix) ([#11](https://github.com/voidput/starorg-codex/issues/11))
 
 Fleet import and ship ordering (addendum §6)
@@ -39,12 +39,11 @@ Fleet import and ship ordering (addendum §6)
 Developer mode (addendum §7)
 
 - [ ] Owner: download two published LIVE builds on Datasets and compare them on Diff in the real app (rescoped 2026-11-17: dumps are Diff-only, apply reads Data.p4k; built on `feat/dump-diff`) ([#15](https://github.com/voidput/starorg-codex/issues/15))
-- [ ] Backlinks ("Referenced by", Q-D2) and the `starorg-gamedata` domain outputs as a source ([#15](https://github.com/voidput/starorg-codex/issues/15))
+- [ ] Backlinks ("Referenced by", Q-D2) ([#15](https://github.com/voidput/starorg-codex/issues/15))
 - [ ] Owner: open Explorer on LIVE in the real app and try a type export ([#15](https://github.com/voidput/starorg-codex/issues/15))
 
 Model export 3D print processing, experimental — [[specs/model-print]] ([plain](../specs/model-print.md))
 
-- [ ] Fill the stubs (scale: drop tiny + bed check; voxel: solid, thicken, hollow, pegs, extract; split; color; simplify; weapons) per the spec's module table
 - [ ] Owner: print a Skylark from `dev print-glb` output and report what the slicer says
 
 Local MCP server, experimental (addendum §10)
@@ -57,22 +56,18 @@ Patch repos
 
 Live telemetry page: more live info — [[specs/telemetry-xeon-port]] ([plain](../specs/telemetry-xeon-port.md))
 
-- [ ] Package A: ship and location on the Now tab and glance bar ([#103](https://github.com/voidput/starorg-codex/pull/103))
-- [ ] Package B: farm rows, cooldown stages, the contract-is-back alert, quiet mode ([#103](https://github.com/voidput/starorg-codex/pull/103))
-- [ ] Package C: session card, timeline and server values on the Session tab ([#103](https://github.com/voidput/starorg-codex/pull/103))
-- [ ] Package D: long-term totals, ships flown, the away view ([#103](https://github.com/voidput/starorg-codex/pull/103))
 - [ ] Owner: answer the spec's three open questions (tab rename, shard instance hash, `usage.json` switch) ([#103](https://github.com/voidput/starorg-codex/pull/103))
 
 Telemetry display window (Xeneon Edge, touch) — [[specs/telemetry-display-window]] ([plain](../specs/telemetry-display-window.md))
 
 - [ ] Second window for the Corsair Xeneon Edge, opened from the Live telemetry page ([#104](https://github.com/voidput/starorg-codex/issues/104)); owner: check it on the real panel (touch, fullscreen, Wayland placement)
 - [ ] Windowed / Borderless / Fullscreen modes and borderless resize edges (owner ask 2026-12-21); owner: switch modes on KDE Wayland (reopen) and Windows (live), resize a borderless window from its edges with the mouse
-- [ ] Actions page (shared with the LAN Actions tab), Start / Stop telemetry and compact Mute in the bar (owner ask 2026-12-21; built locally on `feat/lan-actions`, uncommitted) — [[specs/telemetry-display-window]] ([plain](../specs/telemetry-display-window.md#actions-page-and-quick-buttons)); owner: press a few actions and a dangerous one (dialog) from the display on the real panel; review fixes in: the display window may call only its own commands (Rust guard, `display-commands.json`), a failed save of a device's "Allow actions" off still revokes, the bar's Start / Stop follows the cockpit and keeps the main window's channel, keyboard focus kept on a press, a short 1280x360 Actions page; owner: check the display still does everything on the real panel (Start, Stop, Mute, mode, passphrase, actions) now that other commands are refused
+- [ ] Actions page (shared with the LAN Actions tab), Start / Stop telemetry and compact Mute in the bar (owner ask 2026-12-21) — [[specs/telemetry-display-window]] ([plain](../specs/telemetry-display-window.md#actions-page-and-quick-buttons)); owner: press a few actions and a dangerous one (dialog) from the display on the real panel; review fixes in: the display window may call only its own commands (Rust guard, `display-commands.json`), a failed save of a device's "Allow actions" off still revokes, the bar's Start / Stop follows the cockpit and keeps the main window's channel, keyboard focus kept on a press, a short 1280x360 Actions page; owner: check the display still does everything on the real panel (Start, Stop, Mute, mode, passphrase, actions) now that other commands are refused
 
 Stream overlay (OBS), in every shipped build from `feat/ship-lan-overlay` on (`overlay` in the app's `default`, off until the user turns it on) — [[specs/obs-overlay]] ([plain](../specs/obs-overlay.md))
 
 - [ ] Stages 1-4 built on `feat/obs-overlay`, merged with #126; turned on for shipped builds on `feat/ship-lan-overlay` (stage 6, owner's yes 2026-12-22: "i need obs and lan released"). Owner: open a tracking issue, confirm the spec's "Decided by default" list, run stage 0 in a real OBS (Windows and Linux), then commit and open the PR. Review findings fixed (player objective, armistice alert, alert order, test alert queue, sample countdown, fit to the box, alert filter, port warning); decisions 28-35 added
-- [ ] Sample data and Test alert by link (`starorg-codex://overlay/sample`, `sample-off`, `test-alert`) for the OBS plugin: built on `feat/overlay-sample-link`; opened through the system on Linux 2026-12-23 (`xdg-open` and the plugin's buttons, overlay on); left: Windows (`start`, the plugin in OBS on Windows) and the overlay off through the system ([#147](https://github.com/voidput/starorg-codex/issues/147))
+- [ ] Sample data and Test alert by link (`starorg-codex://overlay/sample`, `sample-off`, `test-alert`) for the OBS plugin: on `dev`; opened through the system on Linux 2026-12-23 (`xdg-open` and the plugin's buttons, overlay on); left: Windows (`start`, the plugin in OBS on Windows) and the overlay off through the system ([#147](https://github.com/voidput/starorg-codex/issues/147))
 
 Live telemetry: refinery done and ATC place hint — [[specs/telemetry-refinery-atc]] ([plain](../specs/telemetry-refinery-atc.md))
 
@@ -86,14 +81,14 @@ LAN view actions and the paired-device list (owner ask 2026-12-21; committed on 
 
 - [ ] Owner: review stage 5 (per-device "Allow actions", Actions tab on the device, "This device", alert banners), then try it from a real phone against the game
 
-Interactive cockpit, stage 1: stateful buttons and the quick bar (committed on `local/all` in 888c364, not pushed) — [[specs/telemetry-interactive-cockpit]] ([plain](../specs/telemetry-interactive-cockpit.md))
+Interactive cockpit, stage 1: stateful buttons and the quick bar — [[specs/telemetry-interactive-cockpit]] ([plain](../specs/telemetry-interactive-cockpit.md))
 
-- [ ] Owner: press a few quick-bar buttons in game from the main window, the display and a phone (state, SENT, a rollback "No change"), edit a bar, and check a dangerous action still asks on the PC and stays inert on the phone; left from stage 1's spec for later: the bar's "More" button, Mute at the bar's end, drag reordering, the `Cockpit.svelte` split over `lib/cockpit/model.ts` (spec sections 9 and 10); stages 2–6 (panels, layouts, windows, sharing) not started
+- [ ] Owner: press a few quick-bar buttons in game from the main window, the display and a phone (state, SENT, a rollback "No change"), edit a bar, and check a dangerous action still asks on the PC and stays inert on the phone; left from stage 1's spec for later: the bar's "More" button, Mute at the bar's end, drag reordering, the `Cockpit.svelte` split over `lib/cockpit/model.ts` (spec sections 9 and 10); stages 2–6 shipped in part with 2.0 (panels, layouts, sharing, several displays), pop-outs and keep-on-top did not (panels, layouts, windows, sharing) not started
 
 Alert sounds (app side; the paired LAN device is a later stage) — [[specs/alert-sounds]] ([plain](../specs/alert-sounds.md))
 
 - [ ] Per-alert sounds, volumes and Mute, own sound files, Game.log event sounds, display window sounds ([#114](https://github.com/voidput/starorg-codex/issues/114)); owner: listen on Windows (WebView2) and Linux (WebKitGTK), incl. an own Ogg and MP3
-- [ ] Remote stage: authenticated file route by id, per-device prefs, tap to enable ([#114](https://github.com/voidput/starorg-codex/issues/114))
+- [ ] Paired device: tones, voice lines and tap to enable work; missing: your own sound files (an authenticated file route by id), choices saved per device (volume, Mute, Critical only), and sounds on the device without the PC playing them too ([#114](https://github.com/voidput/starorg-codex/issues/114))
 
 Mission reputation of every faction — [[specs/mission-rep-all-factions]] ([plain](../specs/mission-rep-all-factions.md))
 
@@ -107,12 +102,12 @@ Live telemetry: find the game's port and passphrase — [[specs/telemetry-port-d
 
 Settings tree and Live telemetry quick settings — [[specs/settings-tree]] ([plain](../specs/settings-tree.md))
 
-- [ ] Settings as a tree with Live telemetry as its own category, Telemetry settings on the Live page, the bridge's root page (`feat/settings-tree`); owner: try the tree and the quick settings on a real install; after #120 and #115 merge, fill the spec's slots
+- [ ] Settings as a tree with Live telemetry as its own category, Telemetry settings on the Live page, the bridge's root page (on `dev`); owner: try the tree and the quick settings on a real install; after #120 and #115 merge, fill the spec's slots
 
 Cockpit group in the sidebar — [[specs/cockpit-group]] ([plain](../specs/cockpit-group.md))
 
-- [ ] Cockpit group (Live telemetry, Missions & stats, Sharing, Display window), built locally on `local/integration`, not committed; owner: try it, then commit and open the PR; check the display window's monitor pick on a multi-monitor desk and that an open display follows the page picked
-- [ ] "Follow what I'm doing" (display window and Live telemetry page follow the game context; off by default), built locally on `local/integration`, not committed — [[specs/telemetry-display-window]] ([plain](../specs/telemetry-display-window.md#follow-what-im-doing)); owner: try it in game (on foot, a seat, quantum, a ground vehicle, mining), then commit with the Cockpit group
+- [ ] Cockpit group (Live telemetry, Missions & stats, Sharing, Display window), on `dev`; owner: try it; check the display window's monitor pick on a multi-monitor desk and that an open display follows the page picked
+- [ ] "Follow what I'm doing" (display window and Live telemetry page follow the game context; off by default), on `dev` — [[specs/telemetry-display-window]] ([plain](../specs/telemetry-display-window.md#follow-what-im-doing)); owner: try it in game (on foot, a seat, quantum, a ground vehicle, mining)
 
 Mission reputation: per-faction title tag and affinity — [[specs/mission-rep-toggles]] ([plain](../specs/mission-rep-toggles.md))
 
@@ -120,7 +115,7 @@ Mission reputation: per-faction title tag and affinity — [[specs/mission-rep-t
 
 Refinery orders on the Mining tab — [[specs/refinery-orders]] ([plain](../specs/refinery-orders.md))
 
-- [ ] Owner: add a real order with the refinery's time left and see it go READY from the Game.log notice while Live telemetry runs (branch `feat/refinery-orders`, local only, not pushed)
+- [ ] Owner: add a real order with the refinery's time left and see it go READY from the Game.log notice while Live telemetry runs
 - [ ] Later: next due order and READY count on the telemetry display (Edge tile) through the bridge (spec "Later")
 Cockpit: the current ship in 3D — [[specs/cockpit-ship-model]] ([plain](../specs/cockpit-ship-model.md))
 
@@ -128,19 +123,20 @@ Cockpit: the current ship in 3D — [[specs/cockpit-ship-model]] ([plain](../spe
 
 Look
 
-- [ ] Ship maker theme (Appearance -> Ship maker: Auto): built locally on `feat/maker-theme` (uncommitted); owner checks a ship of each styled maker in game against the reference sheet, light and dark, display window and phone — [[specs/maker-theme]] ([plain](../specs/maker-theme.md))
+- [ ] Ship maker theme (Appearance -> Ship maker: Auto): on `dev`; owner checks a ship of each styled maker in game against the reference sheet, light and dark, display window and phone — [[specs/maker-theme]] ([plain](../specs/maker-theme.md))
 
 Apply
 
-- [ ] Apply when the game closes (yellow header toggle while the game runs) and Settings -> Game -> "Always apply automatically when needed": built locally on `feat/lan-actions` (uncommitted); owner queues an apply while playing and quits, then tries "Always" with a settings change and a launcher patch while the app runs, also with the window in the tray (review fixes applied: skip is not an attempt, Remove/Restore cancel the queue, Activity line when a queued apply does not run, unsaved-edits ask) — [[specs/apply-on-game-close]] ([plain](../specs/apply-on-game-close.md))
+- [ ] Apply when the game closes (yellow header toggle while the game runs) and Settings -> Game -> "Always apply automatically when needed": on `dev`; owner queues an apply while playing and quits, then tries "Always" with a settings change and a launcher patch while the app runs, also with the window in the tray (review fixes applied: skip is not an attempt, Remove/Restore cancel the queue, Activity line when a queued apply does not run, unsaved-edits ask) — [[specs/apply-on-game-close]] ([plain](../specs/apply-on-game-close.md))
 
 2.1 / 2.2: hangar timers, sounds, StarOrg Tools and Lab links — [[specs/v21-timers-sounds-links]] ([plain](../specs/v21-timers-sounds-links.md))
 
 - [ ] Owner: publish `starorg-codex-designs`, confirm the Sedona voice
-- [ ] 2.1: Open in Lab links ([#163](https://github.com/voidput/starorg-codex/issues/163)): built on `feat/open-in-lab`; owner: open a few ships and ores from the app
+- [ ] 2.1: Open in Lab links ([#163](https://github.com/voidput/starorg-codex/issues/163)): ships and ores on `dev`; weapons, missiles and armour not yet; owner: open a few ships and ores from the app
 - [ ] 2.1: missions show their place, a click opens the Lab map: on `dev`; owner: Read game data once, track a few contracts and open their places — [[specs/mission-places]] ([plain](../specs/mission-places.md))
+- [ ] 2.1: Developer tools plugin (Developer mode before) and Show internal names: on `dev`; owner: update a 1.x settings folder with Developer mode on and check that Explorer and both exports stay on
+- [ ] 2.1: ace pilot chance in the SPAWNS section: on `dev`; owner: Read game data once, apply, check a contract's text in game
 - [ ] 2.1: refinery orders on the bridge ([#164](https://github.com/voidput/starorg-codex/issues/164)): on `dev`; owner: check it with real orders; next, the Edge mining tile reads `/api/refinery`
-- [ ] 2.1: alert sounds on a paired device ([#114](https://github.com/voidput/starorg-codex/issues/114))
 - [ ] 2.1: community packs in the app; Sedona's missing lines
 - [ ] 2.2: wider Ctrl+K search, what changed this patch, StarOrg Tools panels
 - [ ] 2.2+: hangar and contested-zone timers, then their sounds (moved from 2.1, owner 2026-12-25)

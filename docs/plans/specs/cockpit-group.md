@@ -1,8 +1,8 @@
 ---
 title: Cockpit group in the sidebar
 tags: [docs, plans, specs]
-status: active
-updated: 2026-12-22
+status: done
+updated: 2026-12-25
 ---
 
 # Cockpit group in the sidebar
