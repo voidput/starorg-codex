@@ -36,7 +36,7 @@ them up in OBS by hand.
 ## What the player gets
 
 Designer > **Overlays**: a canvas the size of the stream (1920 x 1080 to start with, or 2560 x 1440,
-3840 x 2160, 1080 x 1920 upright, or typed). Drag panels anywhere on it, pick a theme, press
+3840 x 2160, 1080 x 1920 upright, one of the player's monitors, or typed, up to 7680 each way). Drag panels anywhere on it, pick a theme, press
 **Add to OBS**. One Browser Source shows all of it.
 
 ## Decisions
@@ -114,7 +114,7 @@ Settled while building, where the text above left room:
 | Alerts in words | One part a page |
 | A part whose rule cannot be read | Left out, not shown always |
 | A pack's panel or look in a design | Copied into the player's own when it is saved, so the server reads only those |
-| Size of a new part | 50 px a page cell on a canvas 1080 px on its shorter side; the look's type grows with the canvas, up to 2.2 times |
+| Size of a new part | 50 px a page cell on a canvas 1080 px on its shorter side; the look's type grows with the canvas, up to 4 times (8K) |
 | When the connection breaks | Values go at once; after one failed reconnect nothing is drawn |
 
 ## What a second host needs

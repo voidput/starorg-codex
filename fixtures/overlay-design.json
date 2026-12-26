@@ -27,6 +27,16 @@
       }
     },
     {
+      "name": "the largest canvas",
+      "input": { "kind": "overlay", "name": "Wide", "w": 7680, "h": 7680 },
+      "read": { "id": "overlay-1", "name": "Wide", "w": 7680, "h": 7680, "look": "hud", "crime_stat": false, "sound": false, "pages": [{ "id": "page-1", "name": "Page 1", "parts": [] }] }
+    },
+    {
+      "name": "a canvas past the largest",
+      "input": { "kind": "overlay", "name": "Wide", "w": 7681, "h": 7681 },
+      "read": { "id": "overlay-1", "name": "Wide", "w": 1920, "h": 1080, "look": "hud", "crime_stat": false, "sound": false, "pages": [{ "id": "page-1", "name": "Page 1", "parts": [] }] }
+    },
+    {
       "name": "nothing but the kind",
       "input": { "kind": "overlay" },
       "read": { "id": "overlay-1", "name": "Overlay", "w": 1920, "h": 1080, "look": "hud", "crime_stat": false, "sound": false, "pages": [{ "id": "page-1", "name": "Page 1", "parts": [] }] }

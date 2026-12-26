@@ -398,7 +398,7 @@
 {#snippet settings()}
   <h3 class="text-[14px] font-semibold">Overlay</h3>
   <CanvasSize id={uid} w={d.w} h={d.h} onchange={(w, h) => commit(forSize(d, w, h), `${w} by ${h} pixels.`)} />
-  <p class="text-muted-foreground text-[11.5px]">The size of its Browser Source in OBS: your stream's canvas.</p>
+  <p class="text-muted-foreground text-[11.5px]">What you place the parts on. In OBS it is the size of the Browser Source, so take your stream's. Over the game it is made to fit the monitor: take your monitor's, and the parts reach its corners.</p>
   <div class="grid gap-1">
     <label for="{uid}-look" class="text-[12px] font-medium">Theme or look</label>
     <select id="{uid}-look" class={sel} value={d.look} onchange={(e) => commit({ ...d, look: e.currentTarget.value })}>

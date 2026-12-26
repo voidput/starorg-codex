@@ -4,9 +4,10 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import {
-  MAX_OVERLAY_PAGES, MAX_PARTS, OVERLAY_SLOTS, addOverlayPage, addPart, blankOverlay, duplicateOverlayPage, fitRect, forSize, freeOverlaySlot, fromSource, moveOverlayPage, orderPart, overlayLookRefs, overlayPanelRefs, parseOverlay,
+  MAX_OVERLAY_PAGES, MAX_PARTS, OVERLAY_SLOTS, addOverlayPage, addPart, blankOverlay, canvasOf, duplicateOverlayPage, fitRect, forSize, freeOverlaySlot, fromSource, moveOverlayPage, orderPart, overlayLookRefs, overlayPanelRefs, parseOverlay,
   patchPart, playsSound, removeOverlayPage, removePart, renameRefs, safePx, slideFrom, snapMove, snapResize, type OverlayDesign,
 } from '../src/lib/designer/overlayDesigns.ts';
+import { monitorCanvases } from '../src/lib/designer/monitorCanvases.ts';
 import { docForSave, dropOverlayDesign, loadLayouts, putOverlayDesign } from '../src/lib/designer/layouts.ts';
 import { builtinLogic, followStep, parseLogic, startFollow } from '../src/lib/designer/pageLogic.ts';
 import { ruleValue } from '../src/lib/designer/values.ts';
@@ -24,6 +25,23 @@ test('a saved design reads as in Rust, and reads the same once more', () => {
     assert.deepEqual(again?.issues, [], c.name);
   }
   for (const v of fx.not_a_design) assert.equal(parseOverlay(v), null);
+});
+
+test('a canvas for each monitor, the main one first, in its own pixels or its shape', () => {
+  const m = (name: string | null, w: number, h: number, primary = false) => ({ name, x: 0, y: 0, width: w * 2, height: h * 2, scale: 2, primary, pixel_width: w, pixel_height: h });
+  const list = [m('TALL', 1440, 2560), m('WIDE', 5120, 2160, true), m('TALL', 1440, 2560), m(null, 2560, 720)];
+  assert.deepEqual(monitorCanvases(list), [
+    { w: 5120, h: 2160, label: 'WIDE (5120 x 2160, main)' },
+    { w: 1440, h: 2560, label: 'TALL (1440 x 2560)' },
+    { w: 2560, h: 720, label: 'Monitor 4 (2560 x 720)' },
+  ]);
+  assert.deepEqual(monitorCanvases([list[1]!]), [{ w: 5120, h: 2160, label: 'This monitor (5120 x 2160)' }]);
+  assert.deepEqual(monitorCanvases([]), []);
+  assert.deepEqual(canvasOf(11520, 2160), { w: 7680, h: 1440 }, 'the same shape');
+  assert.deepEqual(canvasOf(160, 90), { w: 320, h: 180 });
+  // What it gives is read back as it was written.
+  const d = parseOverlay({ ...plain(blankOverlay('overlay-1')), w: 5120, h: 2160 })!.design;
+  assert.deepEqual([d.w, d.h], [5120, 2160]);
 });
 
 test('a rule reads a served value as in Rust', () => {

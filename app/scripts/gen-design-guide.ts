@@ -208,7 +208,7 @@ export const OVERLAY: Fields = {
   kind: req(oneOf([OVERLAY_KIND])),
   id: { t: 'id', about: 'Any; the app gives its own.', ex: 'd0' },
   name: req(text(MAX_NAME)),
-  w: { ...int(CANVAS_W[0], CANVAS_W[1], 'The canvas in pixels: the size of the stream.'), ex: 1920 },
+  w: { ...int(CANVAS_W[0], CANVAS_W[1], 'The canvas in pixels: the size of the stream, or of the monitor it shows on over the game.'), ex: 1920 },
   h: { ...int(CANVAS_H[0], CANVAS_H[1]), ex: 1080 },
   look: { t: 'id', about: 'A ready-made look\'s id, or l0 for the file\'s own first look.', ex: 'hud' },
   follow_maker: { ...bool('Draw in the look of the flown ship\'s maker when there is one.'), ex: true },
