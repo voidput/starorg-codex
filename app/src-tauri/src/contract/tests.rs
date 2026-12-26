@@ -959,6 +959,33 @@ pub(super) fn sorted(v: Value) -> Value {
     }
 }
 
+/// The same line, or the same key with a fraction that differs by less than a billionth: `sin`
+/// and `cos` give other last digits on Windows (the navigation samples).
+fn same_sample_line(a: &str, b: &str) -> bool {
+    fn split(line: &str) -> Option<(&str, f64)> {
+        let at = line.rfind(' ').map_or(0, |i| i + 1);
+        let number = line[at..].trim_end_matches(',');
+        let n = number.parse().ok().filter(|_| number.contains('.'))?;
+        Some((&line[..at], n))
+    }
+    a == b
+        || a.ends_with(',') == b.ends_with(',')
+            && matches!((split(a), split(b)), (Some((ka, x)), Some((kb, y)))
+                if ka == kb && (x - y).abs() <= 1e-9 * x.abs().max(y.abs()))
+}
+
+#[test]
+fn sample_lines_forgive_only_the_last_digits() {
+    let line = "    \"alt\": 1998.7225642419653,";
+    assert!(same_sample_line(line, line));
+    assert!(same_sample_line(line, "    \"alt\": 1998.7225642418489,"));
+    assert!(!same_sample_line(line, "    \"alt\": 1998.7226,"));
+    assert!(!same_sample_line(line, "    \"alt\": 1998.7225642418489"));
+    assert!(!same_sample_line(line, "    \"lat\": 1998.7225642419653,"));
+    assert!(!same_sample_line("  \"n\": 3,", "  \"n\": 4,"));
+    assert!(!same_sample_line("  \"v\": \"2.0\"", "  \"v\": \"2.1\""));
+}
+
 #[test]
 fn samples_match_the_committed_file() {
     let path = app_src().join("samples.gen.json");
@@ -974,10 +1001,10 @@ fn samples_match_the_committed_file() {
         .lines()
         .zip(text.lines())
         .enumerate()
-        .find(|(_, (a, b))| a != b)
+        .find(|(_, (a, b))| !same_sample_line(a, b))
         .map(|(i, (a, b))| format!("line {}: file {a:?}, now {b:?}", i + 1));
     assert!(
-        committed == text,
+        differs.is_none() && committed.lines().count() == text.lines().count(),
         "{} is out of date ({}): run UPDATE_CONTRACT_SAMPLES=1 cargo test -p starorg-codex-app, then npm run check",
         path.display(),
         differs.as_deref().unwrap_or("one is longer")
