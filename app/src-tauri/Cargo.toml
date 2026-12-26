@@ -210,13 +210,18 @@ starorg-core = { workspace = true, features = ["test-hooks"] }
 starorg-data = { workspace = true, features = ["synthetic-dcb"] }
 tempfile.workspace = true
 
+# examples/game-overlay-host-proof.rs asks a page for its picture. The same crate wry links.
+[target.'cfg(target_os = "linux")'.dev-dependencies]
+webkit2gtk = "3.1"
+
 # Not `[lints] workspace = true`: the workspace forbids unsafe code, and this crate needs it in
-# four places: `std::env::set_var` for the WebKitGTK workaround before any thread starts
+# five places: `std::env::set_var` for the WebKitGTK workaround before any thread starts
 # (spec 10.4), the Store build's `IInitializeWithWindow` call (src/update/store_probe.rs,
 # Windows + `store` only), and the calls into gtk-layer-shell (src/game_overlay/layer_shell.rs,
 # Linux only; the library is opened at run time and has no safe binding that allows that), and the
-# program in front (src/game_overlay/front.rs, Windows only). Same lints otherwise, with unsafe
-# denied and allowed on those three functions and that one file.
+# program in front and showing a window without focus (src/game_overlay/front.rs and mod.rs,
+# Windows only). Same lints otherwise, with unsafe denied and allowed on those four functions and
+# that one file.
 [lints.rust]
 unsafe_code = "deny"
 

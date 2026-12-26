@@ -5,7 +5,14 @@
 //! answers each with one line on stdout. Not part of the app.
 //!
 //! `game on|off` | `set JSON` | `status` | `preview` | `retry` | `rule on|off` | `monitors` |
-//! `pixel X Y` (what the page drew there, in the window) | `quit`; started as `--overlay toggle` it is a second launch, as from a key.
+//! `pixel X Y` (what the page drew there, in the window) | `quit`; started as `--overlay toggle` it
+//! is a second launch, as from a key.
+//!
+//! With `PROOF_DIST` (app/dist) the pages are the app's own, built ones, and with `PROOF_DESIGN`
+//! (a file) the design is that one. Then also: `main QUERY` (the app's window at
+//! `index.html?QUERY`) | `eval LABEL SCRIPT` (its answer) | `shot LABEL SCALE FILE` (what that
+//! window draws, as raw pixels; answers their size and stride) | `page LABEL FILE` (the same of its
+//! page alone, asked of WebKit: it needs no frame from the compositor).
 
 use serde_json::{Value, json};
 use starorg_codex_app::contract::cockpit::{CockpitBackend, CockpitLayoutsSave};
@@ -58,6 +65,11 @@ struct Page;
 
 impl<R: tauri::Runtime> tauri::Assets<R> for Page {
     fn get(&self, key: &AssetKey) -> Option<Cow<'_, [u8]>> {
+        if let Ok(dist) = std::env::var("PROOF_DIST") {
+            return std::fs::read(format!("{dist}{}", key.as_ref()))
+                .ok()
+                .map(Cow::Owned);
+        }
         match key.as_ref() {
             "/game-overlay.html" => Some(PAGE.as_bytes().into()),
             "/page.js" => Some(SCRIPT.as_bytes().into()),
@@ -79,6 +91,11 @@ fn backend() -> BackendState {
     let part = |id: &str, x: f64| json!({"id": id, "panel": "builtin-speed", "x": x, "y": 0.1, "w": 0.3, "h": 0.3});
     let design = json!({"kind": "overlay", "name": "Proof", "w": 1920, "h": 1080,
         "pages": [{"id": "fly", "parts": [part("a", 0.0), part("b", 0.7)]}]});
+    let design = match std::env::var("PROOF_DESIGN") {
+        Ok(file) => serde_json::from_slice(&std::fs::read(file).expect("the design's file"))
+            .expect("a design"),
+        Err(_) => design,
+    };
     view.doc.overlay_designs.insert("overlay-1".into(), design);
     let base_rev = view.doc.rev;
     b.cockpit_layouts_save(CockpitLayoutsSave {
@@ -121,28 +138,36 @@ fn answer(b: &BackendState, line: &str) -> Result<Value, String> {
     st.map(|s| json!(s)).map_err(|e| e.message)
 }
 
-/// The colour the window itself draws at `x y`: a KWin without a graphics card takes no picture.
+/// What window `label` itself draws from `x y` on, `scale` times as large, as BGRA with its stride:
+/// a KWin without a graphics card takes no picture. No size: the whole window.
 #[cfg(target_os = "linux")]
-fn pixel(app: &tauri::AppHandle, at: &str) -> Result<Value, String> {
+fn drawn(
+    app: &tauri::AppHandle,
+    label: &str,
+    (x, y): (f64, f64),
+    scale: f64,
+    size: Option<(i32, i32)>,
+) -> Result<(Vec<u8>, i32, i32, i32), String> {
     use gtk::{cairo, prelude::*};
     use tauri::Manager;
-    let (x, y) = at
-        .split_once(' ')
-        .and_then(|(x, y)| Some((x.parse::<f64>().ok()?, y.parse::<f64>().ok()?)))
-        .ok_or("pixel X Y")?;
-    let window = app.get_webview_window("game-overlay").ok_or("no window")?;
+    let window = app.get_webview_window(label).ok_or("no window")?;
     let (tx, rx) = std::sync::mpsc::channel();
-    let draw = move || -> Result<Value, String> {
+    let draw = move || -> Result<_, String> {
         let w = window.gtk_window().map_err(|e| e.to_string())?;
-        let mut to =
-            cairo::ImageSurface::create(cairo::Format::ARgb32, 1, 1).map_err(|e| e.to_string())?;
+        let whole = |n: i32| (f64::from(n) * scale).round() as i32;
+        let (width, height) =
+            size.unwrap_or((whole(w.allocated_width()), whole(w.allocated_height())));
+        let mut to = cairo::ImageSurface::create(cairo::Format::ARgb32, width, height)
+            .map_err(|e| e.to_string())?;
         {
             let cr = cairo::Context::new(&to).map_err(|e| e.to_string())?;
+            cr.scale(scale, scale);
             cr.translate(-x, -y);
             w.draw(&cr);
         }
-        let px = to.data().map_err(|e| e.to_string())?;
-        Ok(json!([px[2], px[1], px[0]]))
+        let stride = to.stride();
+        let px = to.data().map_err(|e| e.to_string())?.to_vec();
+        Ok((px, width, height, stride))
     };
     app.run_on_main_thread(move || {
         let _ = tx.send(draw());
@@ -152,8 +177,103 @@ fn pixel(app: &tauri::AppHandle, at: &str) -> Result<Value, String> {
 }
 
 #[cfg(not(target_os = "linux"))]
-fn pixel(_: &tauri::AppHandle, _: &str) -> Result<Value, String> {
+fn drawn(
+    _: &tauri::AppHandle,
+    _: &str,
+    _: (f64, f64),
+    _: f64,
+    _: Option<(i32, i32)>,
+) -> Result<(Vec<u8>, i32, i32, i32), String> {
     Err("Linux only".into())
+}
+
+fn pixel(app: &tauri::AppHandle, at: &str) -> Result<Value, String> {
+    let (x, y) = at
+        .split_once(' ')
+        .and_then(|(x, y)| Some((x.parse::<f64>().ok()?, y.parse::<f64>().ok()?)))
+        .ok_or("pixel X Y")?;
+    let (px, ..) = drawn(app, "game-overlay", (x, y), 1.0, Some((1, 1)))?;
+    Ok(json!([px[2], px[1], px[0]]))
+}
+
+fn shot(app: &tauri::AppHandle, what: &str) -> Result<Value, String> {
+    let mut words = what.splitn(3, ' ');
+    let (Some(label), Some(Ok(scale)), Some(file)) =
+        (words.next(), words.next().map(str::parse), words.next())
+    else {
+        return Err("shot LABEL SCALE FILE".into());
+    };
+    let (px, w, h, stride) = drawn(app, label, (0.0, 0.0), scale, None)?;
+    std::fs::write(file, px).map_err(|e| e.to_string())?;
+    Ok(json!({"w": w, "h": h, "stride": stride}))
+}
+
+/// What the page of window `label` looks like, by WebKit's own picture of it.
+#[cfg(target_os = "linux")]
+fn page(app: &tauri::AppHandle, what: &str) -> Result<Value, String> {
+    use gtk::{cairo, gio};
+    use tauri::Manager;
+    use webkit2gtk::{SnapshotOptions, SnapshotRegion, WebViewExt};
+    let (label, file) = what.split_once(' ').ok_or("page LABEL FILE")?;
+    let window = app.get_webview_window(label).ok_or("no window")?;
+    let (tx, rx) = std::sync::mpsc::channel();
+    let read = |got: Result<cairo::Surface, gtk::glib::Error>| -> Result<_, String> {
+        let surface = got.map_err(|e| e.to_string())?;
+        let mut img = cairo::ImageSurface::try_from(surface).map_err(|_| "not a picture")?;
+        let (w, h, stride) = (img.width(), img.height(), img.stride());
+        let px = img.data().map_err(|e| e.to_string())?.to_vec();
+        Ok((px, w, h, stride))
+    };
+    window
+        .with_webview(move |webview| {
+            webview.inner().snapshot(
+                SnapshotRegion::Visible,
+                SnapshotOptions::TRANSPARENT_BACKGROUND,
+                None::<&gio::Cancellable>,
+                move |got| {
+                    let _ = tx.send(read(got));
+                },
+            );
+        })
+        .map_err(|e| e.to_string())?;
+    let (px, w, h, stride) = rx
+        .recv_timeout(std::time::Duration::from_secs(20))
+        .map_err(|_| "no picture from the page")??;
+    std::fs::write(file, px).map_err(|e| e.to_string())?;
+    Ok(json!({"w": w, "h": h, "stride": stride}))
+}
+
+#[cfg(not(target_os = "linux"))]
+fn page(_: &tauri::AppHandle, _: &str) -> Result<Value, String> {
+    Err("Linux only".into())
+}
+
+/// Opens the app's own window, as the config makes it.
+fn open_main(app: &tauri::AppHandle, query: &str) -> Result<Value, String> {
+    let url = tauri::WebviewUrl::App(format!("index.html?{query}").into());
+    tauri::WebviewWindowBuilder::new(app, "main", url)
+        .title("StarOrg Codex")
+        .inner_size(1200.0, 780.0)
+        .build()
+        .map(|_| json!(true))
+        .map_err(|e| e.to_string())
+}
+
+/// What `script` gives in window `label`; an error when the page does not answer.
+fn eval(app: &tauri::AppHandle, what: &str) -> Result<Value, String> {
+    use tauri::Manager;
+    let (label, script) = what.split_once(' ').ok_or("eval LABEL SCRIPT")?;
+    let window = app.get_webview_window(label).ok_or("no window")?;
+    let (tx, rx) = std::sync::mpsc::channel();
+    window
+        .eval_with_callback(script, move |got| {
+            let _ = tx.send(got);
+        })
+        .map_err(|e| e.to_string())?;
+    let got = rx
+        .recv_timeout(std::time::Duration::from_secs(5))
+        .map_err(|_| "no answer from the page")?;
+    Ok(serde_json::from_str(&got).unwrap_or(json!(got)))
 }
 
 fn main() {
@@ -196,9 +316,13 @@ fn main() {
                 println!("ok {}", json!(monitors_now(&handle).monitors));
                 continue;
             }
-            let got = match line.strip_prefix("pixel ") {
-                Some(at) => pixel(&handle, at),
-                None => answer(&backend, &line),
+            let got = match line.split_once(' ') {
+                Some(("pixel", at)) => pixel(&handle, at),
+                Some(("shot", what)) => shot(&handle, what),
+                Some(("page", what)) => page(&handle, what),
+                Some(("main", query)) => open_main(&handle, query),
+                Some(("eval", what)) => eval(&handle, what),
+                _ => answer(&backend, &line),
             };
             match got {
                 Ok(v) => println!("ok {v}"),
@@ -208,7 +332,7 @@ fn main() {
         handle.exit(0);
     });
     app.run(move |_, event| match event {
-        // No main window here: the overlay's own coming and going does not end the app.
+        // The overlay's own coming and going does not end the app.
         tauri::RunEvent::ExitRequested {
             code: None, api, ..
         } => api.prevent_exit(),

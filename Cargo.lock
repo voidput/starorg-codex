@@ -4764,6 +4764,7 @@ dependencies = [
  "thiserror 2.0.21",
  "toml",
  "tungstenite",
+ "webkit2gtk",
  "windows",
  "windows-registry",
  "zip",

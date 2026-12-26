@@ -18,9 +18,22 @@ stops, hide and show by a second launch, a page that is killed, another monitor,
     cargo build -p starorg-codex-app --example game-overlay-host-proof --features mock-backend
     python3 scripts/game-overlay-proof.py host --lib DIR
 
+`pictures` runs the app's own built pages in it (app/dist) with a design that holds the party
+panel, clicks through a part, kills the overlay's page beside the open app window, and saves
+PREFIX-settings-page.png and PREFIX-SIZE.png:
+
+    (cd app && npm run build)
+    python3 scripts/game-overlay-proof.py pictures --lib DIR --size 4096x1728 --scale 1.25 --shot PREFIX
+
+A picture of the overlay is put together: what the window under it draws, and over it what the
+overlay's window draws, at the place KWin gives it. It is no picture of the screen. It fails when a
+part of the design is not in it, also without --shot. The picture of the settings page is WebKit's own
+of that page: the game covers that window, so KWin asks it for no frame.
+
 Without a graphics card in reach (/dev/dri hidden, the safe way beside a running desktop) KWin
 composes without GL: its own screenshots crash it, and a window is asked for one picture and no
-more. Then `layer-shell` and `kwin-rule` skip what needs a picture of the screen and move the
+more: a page is drawn on only while its window is asked again and again (a first run without that
+said "Showing" over a blank picture). Then `layer-shell` and `kwin-rule` skip what needs a picture of the screen and move the
 window while it is hidden. `host` asks the window what it drew, with or without a card.
 
 DIR holds libgtk-layer-shell.so.0 when the system has none. Needs KWin 6, python-dbus,
@@ -43,7 +56,7 @@ import time
 from pathlib import Path
 
 REPO = Path(__file__).resolve().parent.parent
-SIZE = (1640, 692)  # each nested screen in logical px, 21:9
+SIZE = (1640, 692)  # each nested screen in logical px, 21:9 (--size: its pixels)
 SOCKET = "wayland-overlay-proof"
 TITLE = "StarOrg Codex game overlay"
 GAME = "stand-in for the game"
@@ -57,7 +70,46 @@ def check(what, ok, seen=""):
         failures.append(what)
 
 
+# --- what a picture shows ------------------------------------------------------------------
+
+
+def places(parts, monitor, window, scale=1, canvas=(1920, 1080)):
+    """Where each part with a panel is in the window's picture, in its pixels: the design kept
+    together in the middle of the monitor. Alerts come and go, so they are left out."""
+    k = min(monitor[0] / canvas[0], monitor[1] / canvas[1])
+    left, top = (monitor[0] - canvas[0] * k) / 2 - window[0], (monitor[1] - canvas[1] * k) / 2 - window[1]
+    out = {}
+    for p in parts:
+        if "panel" in p:
+            x, y = left + p["x"] * canvas[0] * k, top + p["y"] * canvas[1] * k
+            box = (x, y, x + p["w"] * canvas[0] * k, y + p["h"] * canvas[1] * k)
+            out[p["id"]] = tuple(round(n * scale) for n in box)
+    return out
+
+
+def not_drawn(picture, boxes):
+    """The parts of which a picture (RGBA) shows nothing one could see: less than a hundredth of
+    their place, or only a breath of it, as in a fade that never went on."""
+    out = []
+    for name, box in boxes.items():
+        alpha = picture.crop(box).getchannel("A").histogram()
+        if sum(alpha[96:]) < 0.01 * max(1, sum(alpha)):
+            out.append(name)
+    return out
+
+
 # --- the window under the overlay ---------------------------------------------------------
+
+
+def paint_game(cr, width, height):
+    for i in range(12):
+        cr.set_source_rgb(0.10 + i * 0.03, 0.22, 0.16)
+        cr.rectangle(i * width / 12, 0, width / 12 + 1, height)
+        cr.fill()
+    cr.set_source_rgb(1, 1, 1)
+    cr.set_font_size(30)
+    cr.move_to(width / 2 - 260, height / 2)
+    cr.show_text("fullscreen window under the overlay")
 
 
 def game():
@@ -72,15 +124,7 @@ def game():
     area = Gtk.DrawingArea()
 
     def draw(_, cr):
-        width, height = area.get_allocated_width(), area.get_allocated_height()
-        for i in range(12):
-            cr.set_source_rgb(0.10 + i * 0.03, 0.22, 0.16)
-            cr.rectangle(i * width / 12, 0, width / 12 + 1, height)
-            cr.fill()
-        cr.set_source_rgb(1, 1, 1)
-        cr.set_font_size(30)
-        cr.move_to(width / 2 - 260, height / 2)
-        cr.show_text("fullscreen window under the overlay")
+        paint_game(cr, area.get_allocated_width(), area.get_allocated_height())
 
     area.connect("draw", draw)
     w.add(area)
@@ -344,7 +388,7 @@ def inner(args):
     runtime = Path(os.environ["XDG_RUNTIME_DIR"])
     kwin_log = open(runtime / "kwin.log", "w")
     kwin_p = subprocess.Popen(
-        ["kwin_wayland", "--virtual", "--socket", SOCKET, "--width", str(round(SIZE[0] * args.scale)), "--height", str(round(SIZE[1] * args.scale)),
+        ["kwin_wayland", "--virtual", "--socket", SOCKET, "--width", str(args.pixels[0]), "--height", str(args.pixels[1]),
          "--output-count", "2", "--no-lockscreen",
          "--no-global-shortcuts"],
         stdout=kwin_log, stderr=kwin_log,
@@ -367,7 +411,7 @@ def inner(args):
                 stdout=kwin_log, stderr=kwin_log,
             )  # fmt: skip
             time.sleep(1)
-        (prove_host if args.route == "host" else prove)(args, runtime, started)
+        {"host": prove_host, "pictures": prove_pictures}.get(args.route, prove)(args, runtime, started)
     finally:
         for p in reversed(started):
             p.stop() if isinstance(p, Process) else p.terminate()
@@ -678,8 +722,17 @@ def prove_host(args, runtime, started):
     ask("set " + json.dumps(choice))
     until("it moves to the other monitor", lambda: (overlay() or {}).get("output") == "Virtual-1")
     doctor = {**os.environ, "KSCREEN_BACKEND_INPROCESS": "1"}
-    subprocess.run(["kscreen-doctor", "output.Virtual-1.disable"], env=doctor, timeout=20,
-                   stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)  # fmt: skip
+
+    def screen_two(*words):
+        subprocess.run(["kscreen-doctor", *(f"output.Virtual-1.{w}" for w in words)], env=doctor, timeout=20,
+                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)  # fmt: skip
+
+    # Off and on before the list of monitors is read again (every 3 s): the surface went with it.
+    screen_two("disable")
+    screen_two("enable", f"position.{SIZE[0]},0")
+    until("that monitor blinks: it is back there", lambda: is_on()()
+          and (overlay() or {}).get("output") == "Virtual-1", 20)  # fmt: skip
+    screen_two("disable")
     until("that monitor goes: the primary one, and the status says so",
           lambda: ask("status").get("monitor_missing")
           and (overlay() or {}).get("output") == "Virtual-0")  # fmt: skip
@@ -719,6 +772,161 @@ def prove_host(args, runtime, started):
     ask('set {"enabled": true}')
     ask("game on")
     until("on again", is_on())
+    app.p.stdin.write("quit\n")
+    app.p.stdin.flush()
+    try:
+        code = app.p.wait(10)
+    except subprocess.TimeoutExpired:
+        code = "hangs"
+    check("it ends by itself", code == 0, code)
+
+
+def proof_design():
+    """The party at the left, the ship below it and along the bottom, alerts at the upper right."""
+    def part(name, panel, x, y, w, h):
+        at = {"x": x / 1920, "y": y / 1080, "w": w / 1920, "h": h / 1080}
+        return {"id": name, **({"panel": panel} if panel else {"alerts": True}), **at, "effect": "fade"}
+
+    parts = [
+        part("party", "builtin-party", 32, 32, 480, 400),
+        part("target", "builtin-called-target", 760, 32, 400, 110),
+        part("alerts", None, 1408, 32, 480, 300),
+        part("shields", "builtin-shields", 32, 728, 270, 320),
+        part("speed", "builtin-speed", 640, 848, 290, 200),
+        part("reserves", "builtin-reserve-bars", 946, 848, 336, 200),
+        part("guns", "builtin-guns", 1388, 848, 500, 200),
+    ]
+    return {"kind": "overlay", "name": "Party and ship", "w": 1920, "h": 1080,
+            "pages": [{"id": "page-1", "name": "Page 1", "parts": parts}]}  # fmt: skip
+
+
+def prove_pictures(args, runtime, started):
+    import cairo
+    from PIL import Image
+
+    kwin, fake = Kwin(), FakeInput(str(runtime / SOCKET))
+    under = Process([sys.executable, __file__, "--game"])
+    started.append(under)
+    time.sleep(2)
+    fake.click(SIZE[0] // 2, SIZE[1] // 2)
+    design = runtime / "design.json"
+    design.write_text(json.dumps(proof_design()))
+    env = {"PROOF_DIST": str(REPO / "app/dist"), "PROOF_DESIGN": str(design)}
+    if args.lib:
+        env["LD_LIBRARY_PATH"] = args.lib  # else the system's own
+    app = Process([args.example], env, open(runtime / "overlay.log", "w"))
+    started.append(app)
+
+    def ask(command):
+        got = app.tell(command, 60)
+        return json.loads(got[3:]) if got.startswith("ok ") else {"refused": got}
+
+    def pages():
+        return {p for p, name in children(app.p.pid) if name.startswith("WebKitWebProces")}
+
+    def windows():
+        return kwin.windows() or []
+
+    def overlay():
+        return next((w for w in windows() if w["pid"] == app.p.pid and w["caption"] != "StarOrg Codex"), None)
+
+    raw = runtime / "shot.raw"
+
+    def picture(command):
+        got = ask(command)
+        if "refused" in got:
+            check(f"a picture: {command.split()[1]}", False, got)
+            return Image.new("RGBA", (1, 1))
+        size = (got["w"], got["h"])
+        # cairo's pixels are premultiplied, which is what `composite` below is told.
+        return Image.frombuffer("RGBa", size, raw.read_bytes(), "raw", "BGRa", got["stride"], 1).convert("RGBA")
+
+    def overlay_drawn(boxes):
+        """What the overlay's window draws: each asking gives its page a frame, until all is there."""
+        end = time.time() + 15
+        while time.time() < end and not_drawn(picture(f"shot game-overlay {args.scale} {raw}"), boxes):
+            time.sleep(0.05)
+        for _ in range(20):  # and what still moves comes to rest
+            ask(f"shot game-overlay 1 {raw}")
+            time.sleep(0.05)
+        return picture(f"shot game-overlay {args.scale} {raw}")
+
+    def wait(test, seconds=20):
+        end = time.time() + seconds
+        while time.time() < end:
+            if test():
+                return True
+            time.sleep(0.2)
+        return False
+
+    ask('set {"enabled": true, "design": "overlay-1"}')
+    ask("game on")
+    check("the overlay shows", wait(lambda: ask("status").get("state") == "shown" and overlay()), ask("status"))
+    before = pages()
+    ask("main screen=game-overlay")
+    check("the app's window opens beside it, with a page process of its own",
+          wait(lambda: len(pages()) == len(before) + 1), pages())  # fmt: skip
+    title = "eval main document.querySelector('h1')?.textContent ?? ''"
+    line = "eval main document.querySelector('[data-game-overlay-status]')?.textContent?.trim() ?? ''"
+    check("it shows the settings page", wait(lambda: ask(title) == "Game overlay"), ask(title))
+    check("which says what shows", wait(lambda: str(ask(line)).startswith("Showing")), ask(line))
+    time.sleep(3)
+
+    def composite(name):
+        """The game's picture and over it the overlay's, at KWin's place for it, in screen pixels."""
+        w = overlay()
+        print("      KWin: " + json.dumps(w))
+        size = tuple(args.pixels)
+        ground = cairo.ImageSurface(cairo.FORMAT_RGB24, *size)
+        cr = cairo.Context(ground)
+        cr.scale(args.scale, args.scale)
+        paint_game(cr, *SIZE)
+        ground.flush()
+        image = Image.frombuffer("RGBX", size, bytes(ground.get_data()), "raw", "BGRX", ground.get_stride(), 1).convert("RGBA")
+        boxes = places(proof_design()["pages"][0]["parts"], SIZE, (w["x"], w["y"]), args.scale)
+        over = overlay_drawn(boxes)
+        empty = not_drawn(over, boxes)
+        check(f"{name}: every part is drawn at its place", not empty, empty)
+        image.alpha_composite(over, (round(w["x"] * args.scale), round(w["y"] * args.scale)))
+        if args.shot:
+            image.convert("RGB").save(f"{args.shot}-{name}.png")
+
+    name = "x".join(map(str, args.pixels)) + (f"-scale-{args.scale:g}" if args.scale != 1 else "")
+    page = picture(f"page main {raw}").convert("RGB")
+    check("the settings page is drawn", len(page.getcolors(1 << 24)) > 50, page.size)
+    if args.shot:
+        page.save(f"{args.shot}-settings-page.png")
+    composite(name)
+
+    # The app's window took the focus as it opened: the game is brought back, as a player does.
+    fake.click(SIZE[0] - 5, SIZE[1] // 2)
+    under.lines.clear()
+    # In the middle of the party panel: 32 to 512 of 1920 and 32 to 432 of 1080, kept together.
+    k = min(SIZE[0] / 1920, SIZE[1] / 1080)
+    at = [round((SIZE[0] - 1920 * k) / 2 + 60 * k), round((SIZE[1] - 1080 * k) / 2 + 200 * k)]
+    w = overlay()
+    check("the point is on the overlay's window", w["x"] <= at[0] < w["x"] + w["w"] and w["y"] <= at[1] < w["y"] + w["h"], at)
+    own = next((x for x in windows() if x["caption"] == "StarOrg Codex"), None)
+    print("      app window: " + json.dumps(own))
+    fake.click(*at)
+    check("a click on the party panel reaches the game", f"click {at[0]} {at[1]}" in under.lines, under.lines)
+    check("the game kept the focus", kwin.active() == GAME and "focus-out" not in under.lines)
+
+    ask("preview")
+    check("a preview shows", wait(lambda: ask("status").get("state") == "preview" and overlay()), ask("status"))
+    time.sleep(2)
+    composite(f"{name}-preview")
+    wait(lambda: ask("status").get("state") == "shown", 30)
+
+    main_page = pages() - before
+    for pid in pages() - main_page:
+        os.kill(pid, signal.SIGKILL)
+    time.sleep(0.7)
+    check("the overlay's page is killed: the app lives and its window's page is the same",
+          app.p.poll() is None and main_page <= pages(), pages())  # fmt: skip
+    check("the app's window answers", ask(title) == "Game overlay", ask(title))
+    check("the overlay comes back by itself", wait(lambda: ask("status").get("state") == "shown" and overlay()), ask("status"))
+    check("and its settings page says so", wait(lambda: str(ask(line)).startswith("Showing"), 5), ask(line))
     app.p.stdin.write("quit\n")
     app.p.stdin.flush()
     try:
@@ -780,16 +988,22 @@ def main():
         return game()
     p = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     p.add_argument("--inner", action="store_true", help=argparse.SUPPRESS)
-    p.add_argument("route", choices=["layer-shell", "kwin-rule", "host"])
+    p.add_argument("route", choices=["layer-shell", "kwin-rule", "host", "pictures"])
     p.add_argument("--lib", help="folder with libgtk-layer-shell.so.0")
     p.add_argument("--shot", help="save a picture of the nested screens here")
     p.add_argument("--cycles", type=int, default=10)
     p.add_argument("--scale", type=float, default=1, help="scale of the nested screens (needs kscreen-doctor)")
+    p.add_argument("--size", help="pixels of each nested screen, as 1920x1080")
     p.add_argument("--keep-logs", help="copy the logs to this folder")
     p.add_argument("--example", help="the built example, when it is not in target/debug/examples")
     args = p.parse_args()
-    name = "game-overlay-host-proof" if args.route == "host" else "game-overlay-proof"
+    name = "game-overlay-host-proof" if args.route in ("host", "pictures") else "game-overlay-proof"
     args.example = args.example or str(REPO / "target/debug/examples" / name)
+    global SIZE
+    args.pixels = [round(n * args.scale) for n in SIZE]
+    if args.size:
+        args.pixels = [int(n) for n in args.size.split("x")]
+        SIZE = tuple(round(n / args.scale) for n in args.pixels)
     (inner if args.inner else outer)(args)
 
 
