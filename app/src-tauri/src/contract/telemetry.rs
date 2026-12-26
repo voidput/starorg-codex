@@ -1495,6 +1495,12 @@ pub trait TelemetryBackend {
             .telemetry_host()
             .control_states(|class| self.telemetry_ship_caps(class)))
     }
+    /// One of the user's own alert sounds for a paired device (LAN view,
+    /// `crate::lan::sounds`): its format and bytes, only while Notifications is not Off and one
+    /// of this PC's sound choices names `id`. Not a command; never a path or a name.
+    fn telemetry_device_sound(&self, _id: &str) -> Option<(TelemetrySoundFormat, Vec<u8>)> {
+        None
+    }
     /// The cockpit layouts document as saved (the stream overlay's panel sources, their panels
     /// and looks; crate::overlay::panels). `None`: this backend keeps none.
     fn telemetry_cockpit_doc(&self) -> Option<crate::contract::cockpit::CockpitDoc> {

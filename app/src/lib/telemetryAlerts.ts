@@ -70,7 +70,7 @@ export const STALE_CAP_MS = 20_000;
 export const MISSILE_STALE_CAP_MS = 5_000;
 
 /** Whether rule `rule` is one of the missile stages (an escalation ladder or a cut-in). */
-function isMissile(rule: string): boolean {
+export function isMissile(rule: string): boolean {
   return CUTS_IN.has(rule) || ESCALATIONS.some((l) => l.includes(rule));
 }
 

@@ -64,6 +64,7 @@ const STATES = [
   { id: 'actions-not-running', q: '&telemetry=missions&actions=not_running&view=actions', actions: 'off' },
   { id: 'actions-device-off', q: '&telemetry=missions&view=actions', actions: 'none' },
   { id: 'device', q: '&telemetry=missions&actions=ready&view=device', device: true },
+  { id: 'device-sound', q: '&telemetry=missions&actions=ready&view=device&sound=1', device: true },
   { id: 'alerts', q: '&telemetry=missions&alerts=1', alerts: true },
   { id: 'alerts-warn', q: '&telemetry=missions&alerts=warn', alerts: 'warn' },
   { id: 'no-fullscreen', q: '&telemetry=missions', noFs: true },
