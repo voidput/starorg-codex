@@ -15111,6 +15111,37 @@
       "total": 0
     }
   },
+  "dev_referenced_by": {
+    "items": [
+      {
+        "guid": "52000000-0000-4000-8000-000000000029",
+        "label": null,
+        "main": true,
+        "name": "SYN_shield_041",
+        "path": "libs/foundry/records/entities/scitem/ships/shield/syn_comp_041.xml",
+        "places": 1,
+        "pointer": "/_RecordValue_/Ship",
+        "type": "SynComponent"
+      },
+      {
+        "guid": "52000000-0000-4000-8000-000000000051",
+        "label": null,
+        "main": true,
+        "name": "SYN_shield_081",
+        "path": "libs/foundry/records/entities/scitem/ships/shield/syn_comp_081.xml",
+        "places": 1,
+        "pointer": "/_RecordValue_/Ship",
+        "type": "SynComponent"
+      }
+    ],
+    "partial": false,
+    "total": 5
+  },
+  "dev_referenced_by_none": {
+    "items": [],
+    "partial": false,
+    "total": 0
+  },
   "dev_row": {
     "json": "{\"name\":\"Test Repeater 1\",\"recordName\":\"SYN_Laser_S2_01\",\"id\":\"51000000-0000-4000-8000-000000000001\",\"size\":2,\"type\":\"Cannon\",\"dps\":112.75,\"modes\":[{\"name\":\"Auto\",\"rpm\":601}]}",
     "labels": {
@@ -24214,6 +24245,208 @@
       "state": "missing"
     }
   },
+  "lab_item": {
+    "kind": "armor",
+    "record": "syn_armour_arms_ash",
+    "slot": "arms"
+  },
+  "lab_items": {
+    "syn_armour_arms_ash": {
+      "kind": "armor",
+      "record": "syn_armour_arms_ash",
+      "slot": "arms"
+    },
+    "syn_armour_arms_crimson": {
+      "kind": "armor",
+      "record": "syn_armour_arms_crimson",
+      "slot": "arms"
+    },
+    "syn_armour_arms_desert": {
+      "kind": "armor",
+      "record": "syn_armour_arms_desert",
+      "slot": "arms"
+    },
+    "syn_armour_arms_forest": {
+      "kind": "armor",
+      "record": "syn_armour_arms_forest",
+      "slot": "arms"
+    },
+    "syn_armour_arms_night": {
+      "kind": "armor",
+      "record": "syn_armour_arms_night",
+      "slot": "arms"
+    },
+    "syn_armour_arms_storm": {
+      "kind": "armor",
+      "record": "syn_armour_arms_storm",
+      "slot": "arms"
+    },
+    "syn_armour_backpack_ash": {
+      "kind": "armor",
+      "record": "syn_armour_backpack_ash",
+      "slot": "backpack"
+    },
+    "syn_armour_backpack_crimson": {
+      "kind": "armor",
+      "record": "syn_armour_backpack_crimson",
+      "slot": "backpack"
+    },
+    "syn_armour_backpack_desert": {
+      "kind": "armor",
+      "record": "syn_armour_backpack_desert",
+      "slot": "backpack"
+    },
+    "syn_armour_backpack_forest": {
+      "kind": "armor",
+      "record": "syn_armour_backpack_forest",
+      "slot": "backpack"
+    },
+    "syn_armour_backpack_night": {
+      "kind": "armor",
+      "record": "syn_armour_backpack_night",
+      "slot": "backpack"
+    },
+    "syn_armour_backpack_storm": {
+      "kind": "armor",
+      "record": "syn_armour_backpack_storm",
+      "slot": "backpack"
+    },
+    "syn_armour_core_ash": {
+      "kind": "armor",
+      "record": "syn_armour_core_ash",
+      "slot": "core"
+    },
+    "syn_armour_core_crimson": {
+      "kind": "armor",
+      "record": "syn_armour_core_crimson",
+      "slot": "core"
+    },
+    "syn_armour_core_desert": {
+      "kind": "armor",
+      "record": "syn_armour_core_desert",
+      "slot": "core"
+    },
+    "syn_armour_core_forest": {
+      "kind": "armor",
+      "record": "syn_armour_core_forest",
+      "slot": "core"
+    },
+    "syn_armour_core_night": {
+      "kind": "armor",
+      "record": "syn_armour_core_night",
+      "slot": "core"
+    },
+    "syn_armour_core_storm": {
+      "kind": "armor",
+      "record": "syn_armour_core_storm",
+      "slot": "core"
+    },
+    "syn_armour_helmet_ash": {
+      "kind": "armor",
+      "record": "syn_armour_helmet_ash",
+      "slot": "helmet"
+    },
+    "syn_armour_helmet_crimson": {
+      "kind": "armor",
+      "record": "syn_armour_helmet_crimson",
+      "slot": "helmet"
+    },
+    "syn_armour_helmet_desert": {
+      "kind": "armor",
+      "record": "syn_armour_helmet_desert",
+      "slot": "helmet"
+    },
+    "syn_armour_helmet_forest": {
+      "kind": "armor",
+      "record": "syn_armour_helmet_forest",
+      "slot": "helmet"
+    },
+    "syn_armour_helmet_night": {
+      "kind": "armor",
+      "record": "syn_armour_helmet_night",
+      "slot": "helmet"
+    },
+    "syn_armour_helmet_storm": {
+      "kind": "armor",
+      "record": "syn_armour_helmet_storm",
+      "slot": "helmet"
+    },
+    "syn_armour_legs_ash": {
+      "kind": "armor",
+      "record": "syn_armour_legs_ash",
+      "slot": "legs"
+    },
+    "syn_armour_legs_crimson": {
+      "kind": "armor",
+      "record": "syn_armour_legs_crimson",
+      "slot": "legs"
+    },
+    "syn_armour_legs_desert": {
+      "kind": "armor",
+      "record": "syn_armour_legs_desert",
+      "slot": "legs"
+    },
+    "syn_armour_legs_forest": {
+      "kind": "armor",
+      "record": "syn_armour_legs_forest",
+      "slot": "legs"
+    },
+    "syn_armour_legs_night": {
+      "kind": "armor",
+      "record": "syn_armour_legs_night",
+      "slot": "legs"
+    },
+    "syn_armour_legs_storm": {
+      "kind": "armor",
+      "record": "syn_armour_legs_storm",
+      "slot": "legs"
+    },
+    "syn_armour_undersuit_ash": {
+      "kind": "armor",
+      "record": "syn_armour_undersuit_ash",
+      "slot": "undersuit"
+    },
+    "syn_armour_undersuit_crimson": {
+      "kind": "armor",
+      "record": "syn_armour_undersuit_crimson",
+      "slot": "undersuit"
+    },
+    "syn_armour_undersuit_desert": {
+      "kind": "armor",
+      "record": "syn_armour_undersuit_desert",
+      "slot": "undersuit"
+    },
+    "syn_armour_undersuit_forest": {
+      "kind": "armor",
+      "record": "syn_armour_undersuit_forest",
+      "slot": "undersuit"
+    },
+    "syn_armour_undersuit_night": {
+      "kind": "armor",
+      "record": "syn_armour_undersuit_night",
+      "slot": "undersuit"
+    },
+    "syn_armour_undersuit_storm": {
+      "kind": "armor",
+      "record": "syn_armour_undersuit_storm",
+      "slot": "undersuit"
+    },
+    "syn_hornet_pistol": {
+      "kind": "fps-weapon",
+      "record": "SYN_Hornet_Pistol",
+      "slot": "primary"
+    },
+    "syn_thumper_launcher": {
+      "kind": "fps-weapon",
+      "record": "SYN_Thumper_Launcher",
+      "slot": "primary"
+    },
+    "syn_viper_rifle": {
+      "kind": "fps-weapon",
+      "record": "SYN_Viper_Rifle",
+      "slot": "primary"
+    }
+  },
   "lan_event": "lan",
   "lan_event_request": {
     "request": {
@@ -32609,6 +32842,101 @@
       "unread": 0
     },
     "packs": []
+  },
+  "palette_search": {
+    "game_data": "ready",
+    "groups": [
+      {
+        "hits": [
+          {
+            "detail": "2 blueprints",
+            "name": "Synthetic Courier Run",
+            "target": {
+              "generator": "SYN_MockGenerator",
+              "record": "SYN_Courier_Long (+1 more)",
+              "title": "Synthetic Courier Run",
+              "to": "blueprint-mission"
+            }
+          },
+          {
+            "detail": "4 blueprints, Guild Synthetic Mercenary",
+            "name": "Eliminate the Sample Warlord",
+            "target": {
+              "generator": "SYN_MockGenerator",
+              "record": "SYN_Bounty_Easy (+1 more)",
+              "title": "Eliminate the Sample Warlord",
+              "to": "blueprint-mission"
+            }
+          },
+          {
+            "detail": "4 blueprints, Test CDS",
+            "name": "Recover the Cargo near [Location]",
+            "target": {
+              "generator": "SYN_MockGenerator",
+              "record": "SYN_Salvage",
+              "title": "Recover the Cargo near [Location]",
+              "to": "blueprint-mission"
+            }
+          }
+        ],
+        "kind": "mission",
+        "total": 3
+      },
+      {
+        "hits": [
+          {
+            "detail": "Laser cannon, S3, Sample Arms Co",
+            "name": "Synthetic Cannon S3",
+            "target": {
+              "key": "00000000-0000-4000-8000-0000000000bb",
+              "to": "blueprint"
+            }
+          },
+          {
+            "detail": "Cooler, S1, Synthetic Aerospace",
+            "name": "Synthetic Cooler S1",
+            "target": {
+              "key": "00000000-0000-4000-8000-0000000000b0",
+              "to": "blueprint"
+            }
+          },
+          {
+            "detail": "Cooler, S2, Synthetic Aerospace",
+            "name": "Synthetic Cooler S2",
+            "target": {
+              "key": "00000000-0000-4000-8000-0000000000b1",
+              "to": "blueprint"
+            }
+          },
+          {
+            "detail": "Cooler, S3, Mock Dynamics",
+            "name": "Synthetic Cooler S3",
+            "target": {
+              "key": "00000000-0000-4000-8000-0000000000b2",
+              "to": "blueprint"
+            }
+          },
+          {
+            "detail": "Rifle, S3, Sample Arms Co",
+            "name": "Synthetic Rifle Mk1",
+            "target": {
+              "key": "00000000-0000-4000-8000-0000000000c0",
+              "to": "blueprint"
+            }
+          }
+        ],
+        "kind": "blueprint",
+        "total": 39
+      }
+    ],
+    "loot": "missing",
+    "shops": "missing"
+  },
+  "palette_search_not_set_up": {
+    "game_data": "not-set-up",
+    "groups": [],
+    "loot": "missing",
+    "shops": "missing"
   },
   "patch_detail": {
     "examples": [

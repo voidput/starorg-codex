@@ -151,6 +151,8 @@ export interface CommandMap extends DevCommandMap, AssetCommandMap, TelemetryCom
   install_update: [Record<string, never>, T.UpdateStatus];
   open_link: [{ link: T.ExternalLink }, null];
   open_lab: [{ req: T.LabRequest }, null];
+  lab_item: [{ req: T.LabItemRequest }, T.LabTarget | null];
+  palette_search: [{ req: T.PaletteSearchRequest }, T.PaletteSearch];
   mcp_status: [Record<string, never>, T.McpStatus];
   set_mcp_enabled: [{ req: T.McpToggle }, T.McpStatus];
   set_mcp_design_drafts: [{ req: T.McpToggle }, T.McpStatus];
@@ -277,6 +279,8 @@ export const COMMANDS = [
   'install_update',
   'open_link',
   'open_lab',
+  'lab_item',
+  'palette_search',
   'dev_status',
   'dev_open',
   'dev_close',
@@ -284,6 +288,7 @@ export const COMMANDS = [
   'dev_tree',
   'dev_list',
   'dev_owner',
+  'dev_referenced_by',
   'dev_compare',
   'dev_search',
   'dev_record',
@@ -765,6 +770,10 @@ export const api = {
   /** Support / Buy me a coffee in the system browser. An allowlist: the URLs live in Rust. */
   openLink: (link: T.ExternalLink) => call('open_link', { link }),
   openLab: (req: T.LabRequest) => call('open_lab', { req }),
+  /** The Lab page of an item; `null` when it has none or the game data was not read. Reads nothing. */
+  labItem: (req: T.LabItemRequest) => call('lab_item', { req }),
+  /** Ctrl+K: ships, missions, blueprints and items by name, from cached data only. */
+  paletteSearch: (req: T.PaletteSearchRequest) => call('palette_search', { req }),
   /** Experimental local MCP server: off at every start, 127.0.0.1 only. */
   mcpStatus: () => call('mcp_status', none),
   setMcpEnabled: (enabled: boolean) => call('set_mcp_enabled', { req: { enabled } }),

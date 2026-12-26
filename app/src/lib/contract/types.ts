@@ -2498,7 +2498,56 @@ export type LabTarget =
   | { kind: 'ore'; ore: string }
   /** A place on the star map: `ContractPlace.system` and `.record`. */
   | { kind: 'place'; system: string; record: string }
-  | { kind: 'system'; system: string };
+  | { kind: 'system'; system: string }
+  /** The last three come from `lab_item`; `record` is the item's class name. */
+  | { kind: 'missile'; record: string }
+  | { kind: 'armor'; slot: LabArmorSlot; record: string }
+  | { kind: 'fps-weapon'; slot: LabGunSlot; record: string };
+
+/** Ctrl+K's search over cached data; it never reads Data.p4k. */
+export interface PaletteSearchRequest {
+  target: ChannelRef | null;
+  query: string;
+  /** Hits per group, at most 20. */
+  limit: number;
+}
+export type PaletteDataState = 'ready' | 'missing' | 'not-set-up';
+export type HitKind = 'ship' | 'mission' | 'blueprint' | 'shop-item' | 'loot-item' | 'record';
+/** Where a hit opens, with what the screen needs to select it. */
+export type HitTarget =
+  | { to: 'ship'; hull: string }
+  | { to: 'blueprint-mission'; title: string; record: string; generator: string }
+  | { to: 'mission-text'; key: string }
+  | { to: 'blueprint'; key: string }
+  | { to: 'shop-item'; key: string }
+  | { to: 'loot-item'; id: string }
+  | { to: 'record'; name: string };
+export interface PaletteHit {
+  name: string;
+  detail: string;
+  target: HitTarget;
+}
+export interface HitGroup {
+  kind: HitKind;
+  /** Everything that matches, over the hits listed. */
+  total: number;
+  hits: PaletteHit[];
+}
+export interface PaletteSearch {
+  /** Ships, missions, blueprints and records. */
+  game_data: PaletteDataState;
+  shops: ShopItemSearch['state'];
+  loot: LootDataState;
+  groups: HitGroup[];
+}
+
+export type LabArmorSlot = 'undersuit' | 'helmet' | 'core' | 'arms' | 'legs' | 'backpack';
+export type LabGunSlot = 'primary' | 'sidearm';
+export interface LabItemRequest {
+  target: ChannelRef;
+  /** The item's class name, or a blueprint's record. */
+  record: string;
+}
 
 // Developer mode (addendum 7): dev.ts ---------------------------------------------------
 export type * from './dev';
