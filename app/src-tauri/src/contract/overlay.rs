@@ -208,7 +208,7 @@ pub struct OverlayObsInfo {
 }
 
 /// `overlay_obs_add`: create (or update) the Browser Source of overlay `id` (or of the panel
-/// overlay source in slot `id`, `panel-1`..`panel-8`) in OBS. `password`:
+/// overlay source in slot `id`, `panel-1`..`panel-8`, or the overlay design `overlay-1`..`overlay-8`) in OBS. `password`:
 /// as typed for this one call (`None` or empty: the remembered one, if any, else none).
 /// `remember`: keep the typed password in the app's secret store after OBS took it (`false`:
 /// forget any kept one). Never logged or echoed (`Debug` is redacted).
@@ -257,6 +257,12 @@ fn invalid(msg: impl Into<String>) -> AppError {
     AppError::new(ErrorCode::Invalid, msg)
 }
 
+/// A source of the Designer's: a panel overlay or an overlay design.
+fn made_in_designer(id: &str) -> bool {
+    crate::designer::panel_overlay::is_panel_slot(id)
+        || crate::designer::overlay_design::is_design_slot(id)
+}
+
 fn unknown_view() -> AppError {
     AppError::new(ErrorCode::NotFound, "No such overlay.")
 }
@@ -282,6 +288,10 @@ pub trait OverlayBackend {
     /// The panel overlay sources saved in the cockpit layouts document (none by default).
     fn overlay_panel_sources(&self) -> Vec<crate::designer::panel_overlay::PanelSource> {
         Vec::new()
+    }
+    /// The overlay design saved in a slot of the cockpit layouts document (none by default).
+    fn overlay_design(&self, _slot: &str) -> Option<crate::designer::overlay_design::Design> {
+        None
     }
     /// Save `[overlay]`.
     fn overlay_save(&self, prefs: &starorg_core::config::OverlayPrefs) -> CmdResult<()>;
@@ -541,6 +551,18 @@ pub trait OverlayBackend {
                     audio: false,
                 };
                 (spec, s.name)
+            } else if crate::designer::overlay_design::is_design_slot(&req.id) {
+                // An overlay made in the Designer: one source the size of its canvas.
+                let d = self.overlay_design(&req.id).ok_or_else(unknown_view)?;
+                let spec = obs::SourceSpec {
+                    id: d.id.clone(),
+                    name: obs::source_name(&d.id, &d.name),
+                    url: format!("http://127.0.0.1:{}/d/{}", prefs.port, d.id),
+                    width: d.w,
+                    height: d.h,
+                    audio: d.plays_sound(),
+                };
+                (spec, d.name)
             } else {
                 let v = views::find(&prefs.views, &req.id).ok_or_else(unknown_view)?;
                 let spec = obs::SourceSpec {
@@ -617,7 +639,7 @@ pub trait OverlayBackend {
             }
         };
         if !prefs.enabled {
-            message.push_str(if crate::designer::panel_overlay::is_panel_slot(&req.id) {
+            message.push_str(if made_in_designer(&req.id) {
                 " Turn on Stream overlay (Cockpit > Stream overlay) so it shows something."
             } else {
                 " Turn on Stream overlay above so it shows something."
@@ -640,6 +662,7 @@ pub trait OverlayBackend {
         }
         if let Some(id) = &req.id
             && !views::all_ids().any(|i| i == id)
+            && !crate::designer::overlay_design::is_design_slot(id)
         {
             return Err(unknown_view());
         }

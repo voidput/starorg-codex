@@ -1,7 +1,7 @@
 ---
 title: Privacy policy
 tags: [docs]
-updated: 2026-12-24
+updated: 2026-12-25
 ---
 
 # Privacy policy
@@ -234,7 +234,7 @@ Settings > Add-ons > Plugins > Local MCP server, and the command `starorg-codex 
 assistant on your computer ask read-only questions about your game data ([details](mcp.md)).
 
 - **Let an assistant draft cockpit designs** (off by default, on the same page) also gives the
-  assistant your cockpit designs, panels and looks: their names and every text you typed into them,
+  assistant your cockpit designs, panels, looks and stream overlays: their names and every text you typed into them,
   and a drawing with made-up values when it asks for one. No live values, no character names,
   no names of your devices or screens. What it hands in waits in the app's data folder
   (`design-drafts/`, 16 at most) until you save or discard it, also while the switch is off. Drafts
@@ -706,6 +706,11 @@ off until you turn it on; the switch, the port and each overlay's settings are s
   there too. A page whose connection or game stream ends drops its values instead of keeping the
   last ones on stream. Your relay's teammates are on a source only with that source's own switch
   on (off by default), and never where they are ([See my team](#see-my-team-its-own-switch-off-by-default)).
+- **Your own overlay designs** (Designer > Overlays, at `/d/overlay-1` to `/d/overlay-8` of the same
+  address) follow the same rules, one CrimeStat switch and one sound switch per overlay, both off by default
+  and left off by an import or an assistant's draft. A page gets only what the parts that show right now
+  read, never the rules that pick them, and never your relay's teammates. **Picture behind** in the editor is read into the
+  window's memory only: it is not saved, not shared and not served.
 - **Alert sounds** (per overlay, off by default): with **Play alert sounds in the overlay** on,
   an alert card the overlay shows also carries which tone or recorded voice line to play (ids
   of the app's own sounds). The words of a spoken alert, the names of your own sound files and

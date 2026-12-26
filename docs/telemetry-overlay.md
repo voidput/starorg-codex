@@ -1,7 +1,7 @@
 ---
 title: "Stream overlay (OBS): Live telemetry as Browser Sources on this PC"
 tags: [docs]
-updated: 2026-12-23
+updated: 2026-12-25
 ---
 
 # Stream overlay (OBS): Live telemetry as Browser Sources on this PC
@@ -344,4 +344,32 @@ breaks and one reconnect fails (the overlay was switched off, the source removed
 draws nothing, as the overlays above do. With **Sample data** on, a panel source gets made-up
 values for its own signals (from the signal list, never from the game), its CrimeStat switch
 applied. One panel is read up to 20,000 entries; the rest of a longer one is left out. Its pages
-count in "N of 8 overlay pages open". Not built yet: page logic, a whole page as one source.
+count in "N of 8 overlay pages open". Several panels in one source, page logic and parts that show
+only at times: an overlay design, next.
+
+## Overlay designs (a whole overlay as one source)
+
+**Cockpits > Designer > Overlays** makes a whole stream overlay on a canvas the size of the stream
+([user guide](user-guide.md#your-own-stream-overlay)). Up to eight, kept with your panels and looks,
+each at a fixed address: `http://127.0.0.1:<port>/d/overlay-<n>`, on the same server, guard and switch
+as the overlays above. **Add to OBS** makes one Browser Source with the canvas's size; pressed again it
+updates that source.
+
+What it serves (`app/src-tauri/src/overlay/designs.rs`, `app/src-tauri/src/designer/overlay_design.rs`):
+
+- `GET /d/<slot>` (the page), `/events` (its stream) and `/probe`. A place with no saved design answers
+  404. There is no route that presses or changes anything;
+- the design rebuilt by allowlist in Rust, its panels and looks as for a panel source: buttons are
+  lamps, unknown parts are empty places. Rules and page logic are never sent: Rust works out which page
+  and which parts show, and sends only that;
+- only the values that the parts showing now read. Never one that says who you are; CrimeStat only with
+  the design's own switch on. Values go out at most four times a second, a sign of life every second;
+- alerts in words only while the page has its **Alerts in words** part showing, with a sound only when the design's
+  switch is on. They pass the filter of a new preset overlay: Warning and up, no location. A part whose
+  rule cannot be read is left out, never shown;
+- while the game is not sending or the connection breaks, no value stays on the page; after one failed
+  reconnect it draws nothing.
+
+The page is `design-overlay.html` (its own entry); parts come and go in 0.2 s, or at once where the PC
+asks for less motion. A change you save reaches an open page within about 2 seconds. Its pages count in "N of 8
+overlay pages open"; **Sample data** and **Test alert** work on it too.

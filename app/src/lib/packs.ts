@@ -7,15 +7,16 @@
 import type { PackDoc, PackExportOptions, PackExportPick, PackExportSound, PackKind, PackPreview, PackRemovePlan, PacksIndex, PackSound, PackView } from './contract/packs';
 
 /** The kinds in the order the list shows them. */
-export const KIND_ORDER: readonly PackKind[] = ['mfd', 'sounds', 'look', 'panel'];
+export const KIND_ORDER: readonly PackKind[] = ['mfd', 'overlay', 'sounds', 'look', 'panel'];
 
 export function kindLabel(k: PackKind): string {
-  return k === 'sounds' ? 'Sounds' : k === 'look' ? 'Looks' : k === 'mfd' ? 'Screens' : 'Panels';
+  return k === 'sounds' ? 'Sounds' : k === 'look' ? 'Looks' : k === 'mfd' ? 'Screens' : k === 'overlay' ? 'Overlays' : 'Panels';
 }
 
 /** What a kind's switch means while it is on. */
 export function kindHint(k: PackKind): string {
   if (k === 'mfd') return 'On; listed in the Designer under Screens';
+  if (k === 'overlay') return 'On; listed in the Designer under Overlays';
   return k === 'sounds' ? 'On; offered in the alert sound menus' : k === 'look' ? 'On; offered in the Designer as a look' : 'On; offered in the Designer as a panel';
 }
 
@@ -28,8 +29,10 @@ export function packSummary(p: Pick<PackView, 'sounds' | 'docs'>): string {
   const looks = p.docs.filter((d) => d.kind === 'look').length;
   const panels = p.docs.filter((d) => d.kind === 'panel').length;
   const screens = p.docs.filter((d) => d.kind === 'mfd').length;
+  const overlays = p.docs.filter((d) => d.kind === 'overlay').length;
   const parts: string[] = [];
   if (screens) parts.push(plural(screens, 'screen'));
+  if (overlays) parts.push(plural(overlays, 'overlay'));
   if (p.sounds.length) parts.push(plural(p.sounds.length, 'sound'));
   if (looks) parts.push(plural(looks, 'look'));
   if (panels) parts.push(plural(panels, 'panel'));
@@ -74,9 +77,10 @@ export function previewRows(p: PackView): PreviewRow[] {
   const sounds = p.sounds.map((s: PackSound) => ({ kind: 'sounds' as const, label: alertWords(s.alert), detail: `${s.format.toUpperCase()}, ${secondsText(s.duration_ms)}`, alert: s.alert, sha256: s.sha256 }));
   const docs = [...p.docs]
     .sort((a, b) => KIND_ORDER.indexOf(a.kind) - KIND_ORDER.indexOf(b.kind) || a.name.localeCompare(b.name))
-    .map((d: PackDoc) => ({ kind: d.kind, label: d.name, detail: `${d.kind === 'look' ? 'Look' : d.kind === 'mfd' ? 'Screen' : 'Panel'}, ${bytesText(d.bytes)}`, sha256: d.sha256 }));
-  // Screens first: what most packs are for.
-  return [...docs.filter((d) => d.kind === 'mfd'), ...sounds, ...docs.filter((d) => d.kind !== 'mfd')];
+    .map((d: PackDoc) => ({ kind: d.kind, label: d.name, detail: `${d.kind === 'look' ? 'Look' : d.kind === 'mfd' ? 'Screen' : d.kind === 'overlay' ? 'Overlay' : 'Panel'}, ${bytesText(d.bytes)}`, sha256: d.sha256 }));
+  // Screens and overlays first: what most packs are for.
+  const whole = (d: { kind: PackKind }) => d.kind === 'mfd' || d.kind === 'overlay';
+  return [...docs.filter(whole), ...sounds, ...docs.filter((d) => !whole(d))];
 }
 
 /** What the preview's main button does. */
@@ -122,7 +126,7 @@ export function indexNote(i: PacksIndex): { text: string; kept: string } | null 
 export function removeText(plan: PackRemovePlan): { description: string; dangling: string[] } {
   const what = packSummary({
     sounds: new Array(plan.sounds).fill(null) as PackSound[],
-    docs: [...(new Array(plan.looks).fill({ kind: 'look' }) as PackDoc[]), ...(new Array(plan.panels).fill({ kind: 'panel' }) as PackDoc[]), ...(new Array(plan.screens).fill({ kind: 'mfd' }) as PackDoc[])],
+    docs: [...(new Array(plan.looks).fill({ kind: 'look' }) as PackDoc[]), ...(new Array(plan.panels).fill({ kind: 'panel' }) as PackDoc[]), ...(new Array(plan.screens).fill({ kind: 'mfd' }) as PackDoc[]), ...(new Array(plan.overlays).fill({ kind: 'overlay' }) as PackDoc[])],
   });
   return {
     description: `Removes ${plan.name} ${plan.version} and its files (${what}). Copies you made from it stay.`,
@@ -191,8 +195,8 @@ export function exportProblem(o: PackExportOptions, ticked: ReadonlySet<string>,
 }
 
 /** "1 sound, 2 looks" of an exported pack. */
-export function exportedText(r: { sounds: number; looks: number; panels: number; screens: number }): string {
-  return ([[r.screens, 'screen'], [r.sounds, 'sound'], [r.looks, 'look'], [r.panels, 'panel']] as const).filter(([n]) => n > 0).map(([n, w]) => plural(n, w)).join(', ');
+export function exportedText(r: { sounds: number; looks: number; panels: number; screens: number; overlays: number }): string {
+  return ([[r.screens, 'screen'], [r.overlays, 'overlay'], [r.sounds, 'sound'], [r.looks, 'look'], [r.panels, 'panel']] as const).filter(([n]) => n > 0).map(([n, w]) => plural(n, w)).join(', ');
 }
 
 /** The picks for `packs_export`; a voice line's bytes (base64) come from `voiceData` (the bundled file). */

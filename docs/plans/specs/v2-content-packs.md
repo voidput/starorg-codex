@@ -2,7 +2,7 @@
 title: "2.x content packs: user-added sounds, looks, panels and layouts"
 tags: [docs, plans, specs]
 status: draft
-updated: 2026-12-23
+updated: 2026-12-25
 ---
 
 # 2.x content packs: user-added sounds, looks, panels and layouts
@@ -62,6 +62,7 @@ my-pack/
   looks/<name>.json
   panels/<name>.json
   mfds/<name>.json
+  overlays/<name>.json               (2.2, kind `overlay`; see overlay-designer)
 ```
 
 ```json

@@ -132,6 +132,7 @@ fn has(doc: &CockpitDoc, kind: Kind, id: &str) -> bool {
         Kind::Design => doc.layouts.iter().any(|l| l["id"] == id),
         Kind::Panel => doc.panels.contains_key(id),
         Kind::Look => doc.looks.contains_key(id),
+        Kind::Overlay => doc.overlay_designs.contains_key(id),
     }
 }
 

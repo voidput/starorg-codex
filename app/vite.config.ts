@@ -24,8 +24,9 @@ export default defineConfig({
     assetsInlineLimit: 0,
     // One local bundle read from disk by the webview (no network): ~150 kB gzip is fine.
     chunkSizeWarningLimit: 800,
-    // Four entries: the app's window, LAN view's paired page (remote.html), the stream
-    // overlay page (overlay.html) and the panel overlay page (panel-overlay.html). The PC serves the
+    // Five entries: the app's window, LAN view's paired page (remote.html), the stream
+    // overlay page (overlay.html), the panel overlay page (panel-overlay.html) and the overlay design
+    // page (design-overlay.html). The PC serves the
     // paired page's and the overlay pages' files by
     // exact route from this manifest (src-tauri/src/lan/assets.rs, src-tauri/src/served_assets.rs),
     // so the window's own chunks are never served to a device or to OBS.
@@ -36,6 +37,8 @@ export default defineConfig({
         overlay: fileURLToPath(new URL('./overlay.html', import.meta.url)),
         // The panel overlay page (panel-overlay.html; src-tauri/src/overlay/panels.rs).
         panelOverlay: fileURLToPath(new URL('./panel-overlay.html', import.meta.url)),
+        // The overlay design page (design-overlay.html; src-tauri/src/overlay/designs.rs).
+        designOverlay: fileURLToPath(new URL('./design-overlay.html', import.meta.url)),
       },
     },
     manifest: 'remote-manifest.json',

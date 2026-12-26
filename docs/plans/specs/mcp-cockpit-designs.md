@@ -114,7 +114,7 @@ watch, `pictures`, `answer_picture`); the app does not open the files itself. Wr
 | Field | Holds |
 |---|---|
 | `format`, `version` | `starorg-codex-design-draft`, 1 |
-| `id`, `kind`, `name` | `kind`: `design`, `panel` or `look` (`overlay` later); `name` is only to show |
+| `id`, `kind`, `name` | `kind`: `design`, `panel`, `look` or `overlay`; `name` is only to show |
 | `created`, `updated` | Unix seconds |
 | `round` | 1, and one more for each iteration |
 | `replaces` | `{id, rev}`, only for a change |

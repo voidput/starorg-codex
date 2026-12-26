@@ -19,6 +19,7 @@ import { cockpitApi, type CockpitLayoutsSave, type CockpitLayoutsView } from '@/
 import { api, toContractError } from '@/lib/contract/client';
 import { designsOf, docForSave, emptyLayouts, loadLayouts, userPanelCount, type LayoutsParts, type LoadedLayouts } from '@/lib/designer/layouts';
 import type { Design } from '@/lib/designer/designs';
+import { overlayList, type OverlayDesign } from '@/lib/designer/overlayDesigns';
 import { itemChange } from '@/lib/designer/saveFlow';
 import type { Look } from '@/lib/designer/look';
 import type { Panel } from '@/lib/designer/panel';
@@ -35,6 +36,7 @@ class DesignerStore {
   error = $state<string | null>(null);
   readonly userPanels = $derived(userPanelCount(this.data));
   readonly designs = $derived<Design[]>(designsOf(this.data).designs);
+  readonly overlays = $derived<OverlayDesign[]>(overlayList(this.data.overlayDesigns));
   packItems = $state.raw<PackItem[]>([]);
   /** What a window can show: your designs, then the packs' screens (read-only). */
   readonly shown = $derived<Design[]>([...this.designs, ...packDesigns(this.packItems)]);
@@ -68,7 +70,7 @@ class DesignerStore {
   async loadPacks(): Promise<void> {
     const n = ++this.#packLoads;
     try {
-      const docs: PackDocument[] = (await Promise.all([packsApi.documents('panel'), packsApi.documents('look'), packsApi.documents('mfd')])).flat();
+      const docs: PackDocument[] = (await Promise.all([packsApi.documents('panel'), packsApi.documents('look'), packsApi.documents('mfd'), packsApi.documents('overlay')])).flat();
       if (n !== this.#packLoads) return;
       this.packError = null;
       const seen = JSON.stringify(docs);
@@ -107,7 +109,7 @@ class DesignerStore {
   async save(next: LayoutsParts, send: (req: CockpitLayoutsSave) => Promise<CockpitLayoutsView> = cockpitApi.saveLayouts): Promise<void> {
     const base = this.data.rev;
     try {
-      const v = await send({ doc: docForSave({ ...next, unread: next.unread ?? this.data.unread, overlays: next.overlays ?? this.data.overlays, before: next.before === undefined ? this.data.before : next.before, rev: base }), base_rev: base });
+      const v = await send({ doc: docForSave({ ...next, unread: next.unread ?? this.data.unread, overlays: next.overlays ?? this.data.overlays, overlayDesigns: next.overlayDesigns ?? this.data.overlayDesigns, before: next.before === undefined ? this.data.before : next.before, rev: base }), base_rev: base });
       this.#loads++;
       this.data = loadLayouts(v);
     } catch (e) {

@@ -1,7 +1,7 @@
 ---
 title: "Designer: your own panels, looks and screens for Live telemetry"
 tags: [docs]
-updated: 2026-12-24
+updated: 2026-12-25
 ---
 
 # Designer: your own panels, looks and screens for Live telemetry
@@ -300,7 +300,8 @@ which keeps the version before it.
 - The designer is for the main window. The display window shows a design; it edits nothing.
   A paired phone or tablet (LAN view) shows the ready-made screens and yours while "Screens on
   this device" is on for it, but none from a pack. Pop-outs show no designs; the stream overlay shows single
-  panels (**Use as overlay**, see the stream overlay guide), not whole designs.
+  panels (**Use as overlay**) and overlay designs (the **Overlays** tab), not cockpit designs
+  ([stream overlay](telemetry-overlay.md#overlay-designs-a-whole-overlay-as-one-source)).
 - "Save as file" hands the file to the window's download; there is no native save dialog yet.
 - Panels draw only the signals the game sends: no radar, no contacts, no targets. The team parts
   are the one exception: they show what your relay's room shares.

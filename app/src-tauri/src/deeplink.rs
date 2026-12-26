@@ -350,7 +350,7 @@ pub fn receive_overlay<B: crate::contract::overlay::OverlayBackend + ?Sized>(
             );
             OverlayOutcome::Done(link)
         }
-        OverlayLink::TestAlert if host.preset_pages() == 0 => {
+        OverlayLink::TestAlert if host.alert_pages() == 0 => {
             ignored("no OBS page is connected to show a test alert")
         }
         OverlayLink::TestAlert => {

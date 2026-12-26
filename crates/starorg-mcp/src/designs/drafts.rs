@@ -53,24 +53,27 @@ const MAX_RESULTS: usize = 64;
 const MAX_PARTS: usize = 100;
 const MAX_TEXT: usize = 200;
 
-/// What a draft is. A later kind (an overlay) joins here and in the Share format.
+/// What a draft is. A later kind joins here and in the Share format.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Kind {
     Design,
     Panel,
     Look,
+    /// A whole stream overlay.
+    Overlay,
 }
 
 impl Kind {
-    pub const ALL: [Self; 3] = [Self::Design, Self::Panel, Self::Look];
-    pub const NAMES: [&str; 3] = ["design", "panel", "look"];
+    pub const ALL: [Self; 4] = [Self::Design, Self::Panel, Self::Look, Self::Overlay];
+    pub const NAMES: [&str; 4] = ["design", "panel", "look", "overlay"];
 
     pub fn name(self) -> &'static str {
         match self {
             Self::Design => "design",
             Self::Panel => "panel",
             Self::Look => "look",
+            Self::Overlay => "overlay",
         }
     }
 
@@ -79,6 +82,7 @@ impl Kind {
             Self::Design => "designs",
             Self::Panel => "panels",
             Self::Look => "looks",
+            Self::Overlay => "overlays",
         }
     }
 
@@ -88,7 +92,13 @@ impl Kind {
             Self::Design => 'd',
             Self::Panel => 'u',
             Self::Look => 'l',
+            Self::Overlay => 'o',
         }
+    }
+
+    /// It has pages that use panels and looks, which its file carries.
+    pub(super) fn whole(self) -> bool {
+        matches!(self, Self::Design | Self::Overlay)
     }
 
     /// `kind` in a Share file.

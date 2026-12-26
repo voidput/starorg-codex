@@ -35,6 +35,8 @@ pub enum PackKind {
     Look,
     Panel,
     Mfd,
+    /// A whole stream overlay (one overlay design with its panels and looks).
+    Overlay,
 }
 
 impl PackKind {
@@ -44,6 +46,7 @@ impl PackKind {
             Self::Look => "look",
             Self::Panel => "panel",
             Self::Mfd => "mfd",
+            Self::Overlay => "overlay",
         }
     }
 
@@ -62,6 +65,7 @@ impl PackKind {
             Self::Look => "looks",
             Self::Panel => "panels",
             Self::Mfd => "mfds",
+            Self::Overlay => "overlays",
         }
     }
 }

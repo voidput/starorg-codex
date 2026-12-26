@@ -698,7 +698,12 @@ fn nothing_overlay_related_in_the_cli_or_mcp_server() {
                 if p.is_dir() {
                     stack.push(p);
                 } else if p.extension().is_some_and(|x| x == "rs") {
-                    let s = std::fs::read_to_string(&p).unwrap();
+                    // The design tools read saved overlay designs by their place; no command,
+                    // setting or server of the overlay is reachable from there.
+                    let s = std::fs::read_to_string(&p)
+                        .unwrap()
+                        .replace("\"overlay_designs\"", "")
+                        .replace("overlay_slot(", "");
                     assert!(!s.contains("overlay_"), "{}", p.display());
                 }
             }
@@ -1035,6 +1040,49 @@ fn add_to_obs_takes_a_panel_overlay_source_at_its_own_address_and_size() {
         unknown_view_code(&b),
         "as an unknown overlay"
     );
+}
+
+#[test]
+fn add_to_obs_takes_an_overlay_design_at_its_own_address_canvas_and_sound() {
+    use crate::contract::cockpit::{CockpitBackend, CockpitDoc, CockpitLayoutsSave};
+    use crate::overlay::obs::tests::{answer, fake, hello, identified, no_sources, scene};
+    let b = MockBackend::default().with_overlay_available(true);
+    let mut doc = CockpitDoc::empty();
+    doc.overlay_designs.insert(
+        "overlay-3".into(),
+        json!({"kind": "overlay", "name": "Whole stream", "w": 2560, "h": 1440, "sound": true,
+            "pages": [{"id": "a", "parts": [{"id": "x", "alerts": true, "x": 0, "y": 0, "w": 0.2, "h": 0.2}]}]}),
+    );
+    b.cockpit_layouts_save(CockpitLayoutsSave { doc, base_rev: 0 })
+        .unwrap();
+    let (addr, h) = fake(|mut ws| {
+        hello(&mut ws, false);
+        identified(&mut ws);
+        scene(&mut ws);
+        no_sources(&mut ws);
+        answer(&mut ws, "CreateInput", true, 100, "", json!({}))
+    });
+    let add = |id: &str| {
+        b.overlay_obs_add(OverlayObsAddRequest {
+            id: id.into(),
+            port: addr.port(),
+            password: None,
+            remember: false,
+        })
+    };
+    let r = add("overlay-3").unwrap();
+    assert_eq!(r.source_name, "StarOrg Codex: Whole stream");
+    assert!(
+        r.message.contains("Cockpit > Stream overlay"),
+        "{}",
+        r.message
+    );
+    let create = h.join().unwrap();
+    let s = &create["inputSettings"];
+    assert_eq!(s["url"], "http://127.0.0.1:8768/d/overlay-3");
+    assert_eq!((&s["width"], &s["height"]), (&json!(2560), &json!(1440)));
+    assert_eq!(s["reroute_audio"], true);
+    assert_eq!(add("overlay-1").unwrap_err().code, unknown_view_code(&b));
 }
 
 fn unknown_view_code(b: &MockBackend) -> ErrorCode {

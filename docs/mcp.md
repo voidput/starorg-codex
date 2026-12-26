@@ -468,13 +468,16 @@ lists the tools once, when it connects, needs a reconnect after the switch is tu
 
 | Tool | Does |
 |---|---|
-| `design_guide` | How a design is built, by topic: shapes, element kinds and their fields, signals, actions, looks, limits, an example |
-| `designs_list` | Your designs, panels and looks, and the ready-made ones |
+| `design_guide` | How a design is built, by topic: shapes, element kinds and their fields, signals, actions, looks, stream overlays, limits, an example |
+| `designs_list` | Your designs, panels, looks and stream overlays, and the ready-made ones |
 | `design_read` | One of them in full, in the Share file format, with its revision and `own` |
 | `design_draft` | Hands in a new or a changed one. Answers with the draft's id, its round, what the first check found, and the `replaces` and `own` in force |
 | `design_picture` | A PNG of a draft or a design with sample values, drawn by the app |
 | `design_draft_status` | What became of a draft: waiting, shown (with what was left out), unreadable, saved, discarded, expired |
 
+- **Stream overlays** are kind `overlay`: one canvas with parts placed freely (`design_guide`, topic
+  `overlays`). Their ids are `overlay-1` to `overlay-8`, the end of their address in OBS. The CrimeStat
+  and sound switches are the player's: never given out, and a draft cannot turn one on.
 - **Nothing is saved by a tool.** A draft waits on the Cockpits page
   ([user guide](user-guide.md#drafts-from-your-assistant)); you save, replace or discard it there.
 - **A change** names what it changes with `replaces` (the id and the revision it was read at), and with

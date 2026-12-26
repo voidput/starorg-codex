@@ -275,6 +275,9 @@ fn lists_and_reads_the_players_items_as_the_app_shares_them() {
     doc["panels"]["panel-7f3a"]["elements"][0]["note"] = "CANARY".into();
     doc["panels"]["panel-7f3a"]["elements"][0]["tones"][0]["note"] = "CANARY".into();
     doc["looks"]["look-9c"]["colour"]["note"] = "CANARY".into();
+    doc["overlay_designs"]["overlay-2"]["source"] = "CANARY".into();
+    doc["overlay_designs"]["overlay-2"]["pages"][0]["parts"][0]["note"] = "CANARY".into();
+    doc["overlay_designs"]["overlay-9"] = json!({"kind": "overlay", "name": "CANARY"});
     p.save(&doc);
     for (what, ask) in both(&p) {
         let l = call(&ask, "designs_list", json!({})).unwrap();
@@ -285,6 +288,12 @@ fn lists_and_reads_the_players_items_as_the_app_shares_them() {
         assert_eq!(l["yours"]["panels"].as_array().unwrap().len(), 2);
         assert_eq!(l["yours"]["looks"][0]["name"], "My orange");
         assert_eq!(l["ready_made"]["designs"].as_array().unwrap().len(), 14);
+        assert_eq!(
+            l["yours"]["overlays"],
+            json!([{"id": "overlay-2", "name": "My stream", "canvas": [1920, 1080],
+                "pages": fixture()["exports"]["overlay"]["document"]["overlays"][0]["pages"].as_array().unwrap().len()}])
+        );
+        assert_eq!(l["ready_made"]["overlays"].as_array().unwrap().len(), 6);
         assert!(
             l["ready_made"]["panels"]
                 .as_str()
@@ -1135,6 +1144,96 @@ fn every_shared_bad_example_is_found() {
     d["layouts"][0]["logic"] = json!({"on": true, "rules": [], "default": null});
     let a = call(&ask, "design_draft", json!({ "document": d })).unwrap();
     assert_eq!(a["found"], json!([]));
+}
+
+#[test]
+fn a_stream_overlay_is_drafted_changed_and_checked() {
+    let p = Player::new(true);
+    let ask = stdio(&p);
+    let read = call(
+        &ask,
+        "design_read",
+        json!({"kind": "overlay", "id": "overlay-2"}),
+    )
+    .unwrap();
+    assert_eq!(read["own"], json!({"l0": "look-9c", "u0": "panel-7f3a"}));
+    assert_eq!(read["not_included"], json!(["panel-gone"]));
+    let mut doc = read["document"].clone();
+    assert!(!doc.to_string().contains("crime_stat") && doc["overlays"][0].get("sound").is_none());
+    let change = json!({"id": "overlay-2", "rev": read["rev"]});
+    let a = call(
+        &ask,
+        "design_draft",
+        json!({"document": doc, "replaces": change, "own": read["own"]}),
+    )
+    .unwrap();
+    assert_eq!((&a["kind"], &a["found"]), (&json!("overlay"), &json!([])));
+    assert_eq!(a["own"], read["own"]);
+    let d = p
+        .drafts()
+        .read(a["draft"].as_str().unwrap())
+        .unwrap()
+        .unwrap();
+    assert_eq!(d.kind, Kind::Overlay);
+
+    let part = |x: Value| {
+        let mut p =
+            json!({"id": "a", "panel": "builtin-speed", "x": 0.1, "y": 0.1, "w": 0.2, "h": 0.2});
+        for (k, v) in x.as_object().unwrap() {
+            p[k] = v.clone();
+        }
+        p
+    };
+    let alerts = json!({"id": "b", "alerts": true, "x": 0.1, "y": 0.1, "w": 0.2, "h": 0.2});
+    let mut twice = alerts.clone();
+    twice["id"] = "c".into();
+    for (what, parts) in [
+        ("bad_place", json!([part(json!({"x": 0.9}))])),
+        ("bad_value", json!([part(json!({})), part(json!({}))])),
+        ("bad_value", json!([part(json!({"alerts": true}))])),
+        ("bad_value", json!([part(json!({"x": 2}))])),
+        ("too_many", json!([alerts, twice])),
+        ("unknown_panel", json!([part(json!({"panel": "u7"}))])),
+        (
+            "bad_rule",
+            json!([part(json!({"show": {"signal": "game.in_ship"}}))]),
+        ),
+        (
+            "identity_signal",
+            json!([part(
+                json!({"show": {"signal": "identity.handle", "is": "x"}})
+            )]),
+        ),
+        ("unknown_field", json!([part(json!({"url": "x"}))])),
+    ] {
+        doc["overlays"][0]["pages"] = json!([{"id": "p", "name": "P", "parts": parts}]);
+        doc["overlays"][0].as_object_mut().unwrap().remove("logic");
+        let a = call(&ask, "design_draft", json!({ "document": doc })).unwrap();
+        let found: Vec<&str> = a["found"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|f| f["what"].as_str().unwrap())
+            .collect();
+        assert!(found.contains(&what), "{what}: {found:?}");
+        p.drafts().remove(a["draft"].as_str().unwrap()).unwrap();
+    }
+    doc["overlays"][0]["pages"] = json!([{"id": "p", "name": "P", "parts": []}]);
+    doc["overlays"][0]["crime_stat"] = true.into();
+    doc["overlays"][0]["logic"] = json!({"on": true, "rules": [], "default": "nope"});
+    doc["layouts"] = json!([{"kind": "design"}]);
+    let a = call(&ask, "design_draft", json!({ "document": doc })).unwrap();
+    let at = |p: &str| {
+        a["found"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|f| f["path"] == p)
+    };
+    assert!(
+        at("overlays.0.crime_stat") && at("overlays.0.logic.default") && at("layouts"),
+        "{a}"
+    );
 }
 
 fn put_file(p: &Player, name: &str, v: &Value) {

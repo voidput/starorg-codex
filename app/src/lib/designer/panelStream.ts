@@ -1,17 +1,13 @@
 /**
- * The panel overlay page's event stream (docs/plans/specs/v2-panel-designer.md 7): a plain
- * `EventSource` on `/p/<slot>/events` (no contract client in the bundle), reconnecting the way
+ * The event stream of the panel overlay page (docs/plans/specs/v2-panel-designer.md 7) and of the
+ * overlay design page (designOverlay.ts): a plain `EventSource` on `/p/<slot>/events` (no contract client in the bundle), reconnecting the way
  * the preset overlay page does (lib/overlay/stream.ts `reconnectDelay`, silence after 35 s). Read
  * only: it sends nothing but GETs.
  */
 import { SILENCE_MS, reconnectDelay, type EventSourceLike, type StreamDeps } from '../overlay/stream.ts';
 
-export interface PanelStreamHandlers {
-  source(raw: unknown): void;
-  state(link: string): void;
-  values(raw: unknown): void;
-  /** The teammates, only for a source with its Teammates switch on. */
-  team(raw: unknown): void;
+/** What every page of the player's own panels and overlay designs hears about its stream. */
+export interface StreamLife {
   connected(on: boolean): void;
   /** Still no stream after a try to reconnect (the app quit, the source was removed). */
   gone(): void;
@@ -19,9 +15,28 @@ export interface PanelStreamHandlers {
   alive(): void;
 }
 
-const CLOSED = 2;
+export interface PanelStreamHandlers extends StreamLife {
+  source(raw: unknown): void;
+  state(link: string): void;
+  values(raw: unknown): void;
+  /** The teammates, only for a source with its Teammates switch on. */
+  team(raw: unknown): void;
+}
 
 export function openPanelStream(url: string, h: PanelStreamHandlers, deps: StreamDeps): { stop(): void } {
+  return openEventStream(url, h, deps, {
+    hello: (v) => h.source((v as { source?: unknown } | null)?.source),
+    config: (v) => h.source(v),
+    state: (v) => h.state(String((v as { link?: unknown } | null)?.link ?? 'idle')),
+    values: (v) => h.values(v),
+    team: (v) => h.team(v),
+  });
+}
+
+const CLOSED = 2;
+
+/** A page's event stream: `events` by name with their parsed data (null for data that is no JSON), and a `beat`. */
+export function openEventStream(url: string, h: StreamLife, deps: StreamDeps, events: Readonly<Record<string, (v: unknown) => void>>): { stop(): void } {
   let src: EventSourceLike | null = null;
   let silence: unknown = null;
   let retry: unknown = null;
@@ -78,11 +93,7 @@ export function openPanelStream(url: string, h: PanelStreamHandlers, deps: Strea
         arm();
         f(parse(e.data));
       });
-    on('hello', (v) => h.source((v as { source?: unknown } | null)?.source));
-    on('config', (v) => h.source(v));
-    on('state', (v) => h.state(String((v as { link?: unknown } | null)?.link ?? 'idle')));
-    on('values', (v) => h.values(v));
-    on('team', (v) => h.team(v));
+    for (const [name, f] of Object.entries(events)) on(name, f);
     on('beat', () => {});
     s.onerror = () => {
       lost();
