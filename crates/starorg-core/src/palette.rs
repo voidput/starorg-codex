@@ -49,7 +49,7 @@ pub enum HitTarget {
     ShopItem { key: String },
     /// `LootSummary::id`.
     LootItem { id: String },
-    /// A record name the Explorer opens.
+    /// The full record name (`EntityClassDefinition.<class>`): the Explorer finds no short ones.
     Record { name: String },
 }
 
@@ -171,7 +171,7 @@ impl PaletteIndex {
                 &i.class,
                 if named { &i.class } else { &i.kind }.to_string(),
                 HitTarget::Record {
-                    name: i.class.clone(),
+                    name: format!("EntityClassDefinition.{}", i.class),
                 },
             );
         }
@@ -453,7 +453,28 @@ mod tests {
         // The placeholder name is not shown: its class is.
         let records = index(true).search("frost", 5).pop().unwrap();
         assert_eq!(records.total, 2);
-        assert!(records.hits.iter().any(|h| h.name == "syn_frost_b"));
+        let b = records.hits.iter().find(|h| h.name == "syn_frost_b");
+        // It opens: the Explorer looks a record up by its full name, whatever its case.
+        let Some(HitTarget::Record { name }) = b.map(|h| &h.target) else {
+            panic!("{records:?}");
+        };
+        let entry = |guid: &str, name: &str, ty: &str| crate::dev::explorer::Entry {
+            guid: guid.into(),
+            name: name.into(),
+            struct_type: ty.into(),
+            path: format!("libs/foundry/records/{guid}.xml"),
+            main: true,
+            tag: None,
+        };
+        let ix = crate::dev::explorer::ExplorerIndex::new(vec![
+            entry("a1", "AmmoParams.SYN_Frost_B", "AmmoParams"),
+            entry(
+                "a2",
+                "EntityClassDefinition.SYN_Frost_B",
+                "EntityClassDefinition",
+            ),
+        ]);
+        assert_eq!(ix.find(name), Some(1), "{name}");
     }
 
     #[test]

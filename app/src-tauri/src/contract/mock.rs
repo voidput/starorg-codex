@@ -3839,6 +3839,12 @@ impl Backend for MockBackend {
             let blueprints = super::mock_finder::catalog(&t.channel).unwrap_or_default();
             groups = PaletteIndex::build(&gd, &stock, &mock_catalog().hulls, &blueprints, records)
                 .search(&req.query, limit);
+            // The mock Explorer's record names have no type in front.
+            for h in groups.iter_mut().flat_map(|g| &mut g.hits) {
+                if let HitTarget::Record { name } = &mut h.target {
+                    *name = starorg_core::model::short_name(name).to_string();
+                }
+            }
         }
         let shops = self.shop_item_search(ShopItemSearchRequest {
             target: req.target.clone(),
