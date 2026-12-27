@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import type { PluginInfo, PluginList } from '../src/lib/contract/plugins.ts';
-import { BRIDGE_PLUGIN, DEVTOOLS_PLUGIN, JOYSTICKS_PLUGIN, NAV_PLUGIN, MCP_PLUGIN, MODEL_EXPORTS, SOUND_EXPORTS, optionOn, RELAY_PLUGIN, TELEMETRY_PLUGIN, VIRPIL_PLUGIN, pluginAnchor, pluginOfAnchor, pluginPhase } from '../src/lib/plugins.ts';
+import { BRIDGE_PLUGIN, DEVTOOLS_PLUGIN, DUMPERS_PLUGIN, JOYSTICKS_PLUGIN, NAV_PLUGIN, MCP_PLUGIN, MODEL_EXPORTS, SOUND_EXPORTS, optionOn, RELAY_PLUGIN, TELEMETRY_PLUGIN, VIRPIL_PLUGIN, pluginAnchor, pluginOfAnchor, pluginPhase } from '../src/lib/plugins.ts';
 import type { RelayStatus } from '../src/lib/contract/relay.ts';
 import { createPluginsMock, pluginsMockFor } from '../src/lib/contract/mock-plugins.ts';
 import { telemetryOffText } from '../src/lib/cockpitOff.ts';
@@ -51,7 +51,7 @@ test('every Cockpit page says what it needs Live telemetry for', () => {
 test('the mock: the app’s own plugins over the other mocks, and a build without devices', () => {
   const sample = JSON.parse(readFileSync(new URL('../src/lib/contract/samples.gen.json', import.meta.url), 'utf8')).plugins_list as PluginList;
   const off = pluginsMockFor('off', sample);
-  assert.deepEqual(off.plugins.map((p) => p.id), [TELEMETRY_PLUGIN, BRIDGE_PLUGIN, MCP_PLUGIN, RELAY_PLUGIN, JOYSTICKS_PLUGIN, NAV_PLUGIN, DEVTOOLS_PLUGIN, VIRPIL_PLUGIN]);
+  assert.deepEqual(off.plugins.map((p) => p.id), [TELEMETRY_PLUGIN, BRIDGE_PLUGIN, MCP_PLUGIN, RELAY_PLUGIN, JOYSTICKS_PLUGIN, NAV_PLUGIN, DEVTOOLS_PLUGIN, DUMPERS_PLUGIN, VIRPIL_PLUGIN]);
   assert.ok(off.plugins.every((p) => pluginPhase(off, p.id) === 'off'));
   assert.equal(pluginPhase(pluginsMockFor('nodevices', sample), VIRPIL_PLUGIN), 'unavailable');
   let bridge = false;

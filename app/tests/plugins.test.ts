@@ -4,7 +4,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { optionsSummary, auditKindText, cardShown, chipOf, grantText, holdsText, MCP_PLUGIN, MCP_ROW, offProvider, pauseConfirm, providerConfirm, refsText, sentence, SESSION_ONLY_TEXT, stateLine } from '../src/lib/plugins.ts';
+import { optionsSummary, auditKindText, DUMPERS_PLUGIN, cardShown, chipOf, grantText, holdsText, MCP_PLUGIN, MCP_ROW, offProvider, pauseConfirm, providerConfirm, refsText, sentence, SESSION_ONLY_TEXT, stateLine } from '../src/lib/plugins.ts';
 import { pluginOfSection } from '../src/lib/settings.ts';
 import { createPluginsMock, pluginsMockFor } from '../src/lib/contract/mock-plugins.ts';
 import type { PluginInfo, PluginList } from '../src/lib/contract/plugins.ts';
@@ -121,4 +121,16 @@ test('options: the closed section says how many are on, and the mock keeps a cha
   const after = m.handlers.plugin_set_option({ req: { id: 'com.example.panel', key: 'compact', on: true } });
   assert.ok(panel(after).options.find((o) => o.key === 'compact')!.on);
   assert.throws(() => m.handlers.plugin_set_option({ req: { id: 'com.example.panel', key: 'nope', on: true } }));
+});
+
+test('Dumper\'s Repo follows network.dumpers in the in-browser mock', () => {
+  let on = false;
+  const m = createPluginsMock(list, undefined, { relay: () => ({}) as never, setRelayPlugin: () => {}, telemetryRuns: false, dumpers: { get: () => on, set: (v) => void (on = v) } });
+  assert.equal(row(m.handlers.plugins_list(), DUMPERS_PLUGIN).enabled, false);
+  m.handlers.plugin_set_enabled({ req: { id: DUMPERS_PLUGIN, enabled: true, confirm: false } });
+  assert.ok(on);
+  assert.equal(row(m.handlers.plugins_list(), DUMPERS_PLUGIN).state.state, 'running');
+  on = false;
+  assert.equal(row(m.handlers.plugins_list(), DUMPERS_PLUGIN).enabled, false);
+  assert.equal(pluginOfSection('dumpers-upload'), DUMPERS_PLUGIN);
 });

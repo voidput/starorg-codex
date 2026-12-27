@@ -1,7 +1,8 @@
 //! Dumper's Repo upload in the real backend (spec dumpers-repo-upload): the sync key, "Sync
 //! now" and the run that sends new unlocks, over [`starorg_net::dumpers`].
 //!
-//! - Nothing is sent while "Upload blueprints to Dumper's Repo" is off (`network-off`).
+//! - Nothing is sent while the Dumper's Repo plugin is off (`network-off`): its switch is
+//!   `network.dumpers` (plugins/dumpers).
 //! - The key lives in [`crate::tokens`] (keyring entry `dumpers-repo`, or
 //!   `dumpers-repo.token`); `app.json` keeps only where it is. It is never returned, logged
 //!   or put in an error.
@@ -194,10 +195,7 @@ impl RealBackend {
     /// names the site could not place.
     fn dumpers_run(&self, manual: bool) -> CmdResult<DumpersSyncReport> {
         if !self.settings().network.dumpers {
-            return Err(err(
-                ErrorCode::NetworkOff,
-                "Turn on \"Upload blueprints to Dumper's Repo\" under Settings > Online and privacy first.",
-            ));
+            return Err(err(ErrorCode::NetworkOff, super::super::DUMPERS_OFF));
         }
         let Ok(_running) = self.dumpers.running.try_lock() else {
             return Err(err(ErrorCode::Busy, "A Dumper's Repo upload is running"));

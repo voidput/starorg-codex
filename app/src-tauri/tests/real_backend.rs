@@ -4673,6 +4673,96 @@ fn dumpers_upload_needs_the_switch_and_key_and_sends_each_blueprint_once() {
     assert_eq!(site.0.lock().unwrap().len(), 3);
 }
 
+/// Counts every request, reads included, then answers as [`FakeDumpers`].
+#[derive(Default)]
+struct CountingDumpers {
+    calls: Mutex<u32>,
+    site: FakeDumpers,
+}
+
+impl starorg_net::dumpers::DumpersTransport for CountingDumpers {
+    fn send(
+        &self,
+        key: &str,
+        body: Option<&str>,
+    ) -> Result<starorg_net::dumpers::Answer, starorg_net::dumpers::DumpersError> {
+        *self.calls.lock().unwrap() += 1;
+        self.site.send(key, body)
+    }
+}
+
+/// 2.2: the upload is the Dumper's Repo plugin, whose switch is 2.1's `network.dumpers`. Whoever
+/// had "Upload blueprints to Dumper's Repo" on has the plugin on, with the key kept; the plugin
+/// off makes no request at all, by itself or on Sync now, and keeps the key.
+#[test]
+fn dumpers_plugin_keeps_the_2_1_switch_and_off_sends_nothing() {
+    use starorg_codex_app::contract::plugins::{PluginBackend, PluginSetOutcome, PluginSetRequest};
+    if elevated() {
+        return;
+    }
+    let m = starorg_server();
+    let Fake { _t, backend, .. } = starorg_fake(&m);
+    let site = Arc::new(CountingDumpers::default());
+    let b = Arc::new(
+        Arc::into_inner(backend)
+            .unwrap()
+            .with_dumpers(DumpersDeps::with(site.clone(), std::time::Duration::ZERO)),
+    );
+    // As 2.1 left it: the switch and its automatic upload on, a key saved.
+    b.set_dumpers_key(DumpersKeyRequest {
+        key: Some(format!("tp_{}", "b".repeat(48))),
+    })
+    .unwrap();
+    let mut s = b.get_settings().unwrap();
+    s.network.dumpers = true;
+    s.network.dumpers_auto = true;
+    b.save_settings(s).unwrap();
+
+    // The update's first start, as `crate::run` does it.
+    let shared: Arc<dyn Backend> = b.clone();
+    b.plugins_attach(Arc::downgrade(&shared));
+    let row = || {
+        b.plugins_list()
+            .unwrap()
+            .plugins
+            .into_iter()
+            .find(|p| p.id == "tools.starorg.dumpers")
+            .unwrap()
+    };
+    assert!(row().enabled, "on, as the 2.1 switch was");
+    assert!(b.dumpers_status().unwrap().key_set, "the key is kept");
+
+    // Off: the one value goes off; no request, automatic or by hand; the key stays.
+    let off = b
+        .plugin_set_enabled(PluginSetRequest {
+            id: "tools.starorg.dumpers".into(),
+            enabled: false,
+            confirm: false,
+        })
+        .unwrap();
+    assert_eq!(off.outcome, PluginSetOutcome::Done);
+    assert!(!row().enabled);
+    assert!(!b.get_settings().unwrap().network.dumpers);
+    b.dumpers_auto_tick();
+    assert!(matches!(
+        b.dumpers_sync().unwrap_err().code,
+        ErrorCode::NetworkOff
+    ));
+    assert_eq!(*site.calls.lock().unwrap(), 0, "no request while off");
+    assert!(b.dumpers_status().unwrap().key_set, "off keeps the key");
+
+    // On again: it uploads.
+    b.plugin_set_enabled(PluginSetRequest {
+        id: "tools.starorg.dumpers".into(),
+        enabled: true,
+        confirm: false,
+    })
+    .unwrap();
+    assert!(b.get_settings().unwrap().network.dumpers);
+    b.dumpers_auto_tick();
+    assert_eq!(site.site.0.lock().unwrap().len(), 2);
+}
+
 // ---- The update from 1.13 (docs/release.md) -----------------------------------------------
 
 #[cfg(not(windows))]

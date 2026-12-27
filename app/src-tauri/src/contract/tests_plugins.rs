@@ -112,6 +112,43 @@ fn the_mock_shows_every_state() {
     );
     assert_eq!(t.used_by[0].name, "Telemetry bridge");
     assert!(row(&l, "tools.starorg.mcp").session_only);
+    // Dumper's Repo: off until the backend is attached and its switch is on.
+    assert!(!row(&l, "tools.starorg.dumpers").enabled);
+}
+
+/// Dumper's Repo's switch is `network.dumpers`: the list's switch saves the setting, a saved
+/// setting moves the switch, and while it is off "Sync now" is refused (`network-off`) with
+/// the key kept.
+#[test]
+fn dumpers_repo_is_the_network_switch() {
+    use super::Backend;
+    use super::types::{DumpersKeyRequest, ErrorCode};
+    let b = builtins();
+    let id = "tools.starorg.dumpers";
+    let on = |b: &MockBackend| row(&b.plugins_list().unwrap(), id).enabled;
+    assert!(!on(&b), "off by default");
+    b.set_dumpers_key(DumpersKeyRequest {
+        key: Some(format!("tp_{}", "c".repeat(48))),
+    })
+    .unwrap();
+    assert_eq!(b.dumpers_sync().unwrap_err().code, ErrorCode::NetworkOff);
+    let r = set(&b, id, true, false);
+    assert_eq!(r.outcome, PluginSetOutcome::Done);
+    assert!(b.get_settings().unwrap().network.dumpers);
+    assert_eq!(row(&r.list, id).state, PluginStateInfo::Running);
+    assert_eq!(b.dumpers_sync().unwrap().added, 3);
+    // Settings, then the list: one value.
+    let mut s = b.get_settings().unwrap();
+    s.network.dumpers = false;
+    b.save_settings(s).unwrap();
+    assert!(!on(&b));
+    assert_eq!(b.dumpers_sync().unwrap_err().code, ErrorCode::NetworkOff);
+    assert!(b.dumpers_status().unwrap().key_set, "off keeps the key");
+    // 2.1's switch on: the plugin reads on.
+    let mut s = b.get_settings().unwrap();
+    s.network.dumpers = true;
+    b.save_settings(s).unwrap();
+    assert!(on(&b));
 }
 
 #[test]
@@ -293,7 +330,8 @@ fn old_and_new_paths_agree() {
             "tools.starorg.relay",
             "tools.starorg.joysticks",
             "tools.starorg.nav",
-            "tools.starorg.devtools"
+            "tools.starorg.devtools",
+            "tools.starorg.dumpers"
         ]
     );
     // The mock starts with the relay plugin on, for the relay's own screens; config.toml's

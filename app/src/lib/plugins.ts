@@ -58,6 +58,9 @@ export const JOYSTICKS_PLUGIN = 'tools.starorg.joysticks';
 /** Navigation's plugin id. */
 export const NAV_PLUGIN = 'tools.starorg.nav';
 
+/** Dumper's Repo's plugin id: its switch is `settings.network.dumpers`. */
+export const DUMPERS_PLUGIN = 'tools.starorg.dumpers';
+
 /**
  * What a page needs to know about a plugin:
  * - `loading`: not known yet; draw nothing for it (never on first and off a moment later).

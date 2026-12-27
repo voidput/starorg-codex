@@ -5,7 +5,7 @@
  * telemetry waiting for a channel, the bridge waiting on it, the MCP server off, an example
  * stopped after an error, one not in this build, and a running pair). `&plugins=none`: no
  * plugin (the card is hidden); `&plugins=error`: the host refused the compiled-in set.
- * `&plugins=off|mix|on|nodevices`: the app's own six plugins over the other mocks' switches: all
+ * `&plugins=off|mix|on|nodevices`: the app's own plugins over the other mocks' switches: all
  * off, some on, all on, and a build without device support. `&plugins=slow`: the list comes late.
  *
  * Switches change the demo's state with the host's rules in small: a provider with switched-on
@@ -56,6 +56,7 @@ const RELAY = 'tools.starorg.relay';
 const JOYSTICKS = 'tools.starorg.joysticks';
 const NAV = 'tools.starorg.nav';
 const DEVTOOLS = 'tools.starorg.devtools';
+const DUMPERS = 'tools.starorg.dumpers';
 
 const NEED: Partial<Record<RelayBlock, string>> = {
   no_address: "the relay's address",
@@ -108,6 +109,8 @@ export interface PluginsMockCtx {
   options?(id: string, key: string, on: boolean): void;
   /** Developer tools' switch: the settings mock's Developer mode, whatever `?plugins=` says. */
   devtools?: { get(): boolean; set(on: boolean): void };
+  /** Dumper's Repo's switch: the settings mock's `network.dumpers`, the same way. */
+  dumpers?: { get(): boolean; set(on: boolean): void };
 }
 
 export function createPluginsMock(start: T.PluginList, audit: T.PluginAudit | undefined, ctx?: PluginsMockCtx) {
@@ -123,9 +126,10 @@ export function createPluginsMock(start: T.PluginList, audit: T.PluginAudit | un
       p.enabled = own.get();
       settle();
     }
-    const d = byId(DEVTOOLS);
-    if (ctx?.devtools && d && d.state.state !== 'unavailable') {
-      d.enabled = ctx.devtools.get();
+    for (const [id, own] of [[DEVTOOLS, ctx?.devtools], [DUMPERS, ctx?.dumpers]] as const) {
+      const d = byId(id);
+      if (!own || !d || d.state.state === 'unavailable') continue;
+      d.enabled = own.get();
       d.state = d.enabled ? { state: 'running' } : { state: 'off' };
     }
     if (!ctx?.switches) return;
@@ -222,6 +226,10 @@ export function createPluginsMock(start: T.PluginList, audit: T.PluginAudit | un
       }
       if (p.id === DEVTOOLS && ctx?.devtools) {
         ctx.devtools.set(req.enabled);
+        return result('done');
+      }
+      if (p.id === DUMPERS && ctx?.dumpers) {
+        ctx.dumpers.set(req.enabled);
         return result('done');
       }
       ctx?.switches?.[p.id]?.set?.(req.enabled);

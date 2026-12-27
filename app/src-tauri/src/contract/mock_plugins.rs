@@ -4,7 +4,8 @@
 //!
 //! - five built-in ids with their real manifests: Live telemetry waiting with "pick a
 //!   channel", the bridge waiting on it, the MCP server off, the telemetry relay off (its
-//!   setup opens first), Joystick slots and Navigation off;
+//!   setup opens first), Joystick slots and Navigation off; Dumper's Repo, the real plugin over
+//!   the mock's `network.dumpers` once the backend is attached (off before: the samples);
 //! - `com.example.overlay`, stopped after an error; `com.example.lights`, not in this build;
 //! - one running pair, `com.example.clock` and `com.example.panel`, which holds it.
 //!
@@ -221,16 +222,19 @@ pub fn scripted() -> Vec<Arc<MockPlugin>> {
     .collect()
 }
 
-/// A host over [`scripted`], with its own bus (the mock's stream does not feed it).
+/// A host over [`scripted`] and Dumper's Repo, with its own bus (the mock's stream does not
+/// feed it).
 pub fn scripted_runtime() -> PluginRuntime {
     let mut r = p::app_registry();
     for plugin in scripted() {
         r.register_builtin(plugin);
     }
+    let link = p::BackendLink::default();
+    r.register_builtin(Arc::new(p::dumpers::DumpersPlugin::new(link.clone())));
     PluginRuntime::with_options(
         r,
         Bus::new(),
-        p::BackendLink::default(),
+        link,
         starorg_plugin_host::HostOptions {
             clock: Some(Arc::new(|| MOCK_CLOCK)),
             options: Some(Arc::new(crate::plugins::options::MemOptions::default())),
