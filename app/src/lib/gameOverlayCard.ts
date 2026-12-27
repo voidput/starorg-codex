@@ -46,7 +46,7 @@ export function gameOverlayLine(s: GameOverlayStatus, names: { design: string | 
     case 'game-not-running':
       return { tone: 'info', label: 'Waiting for the game', text: 'It shows when the game runs. Preview shows it now.' };
     case 'game-not-in-front':
-      return { tone: 'info', label: 'Waiting', text: 'The game is not in front.' };
+      return { tone: 'info', label: 'Waiting', text: 'Another window is in front of the game. It comes back with the game.' };
     case 'opening':
       return { tone: 'info', label: 'Opening', text: 'The window is on its way.' };
     case 'hidden':

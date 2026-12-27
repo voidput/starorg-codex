@@ -50,6 +50,9 @@ const SLOW_MS: i64 = 3_000;
 const DOC_MS: i64 = 2_000;
 const BEAT_MS: i64 = 1_000;
 pub const PREVIEW_MS: i64 = 20_000;
+/// Another window in front this long before the overlay goes: focus passing through a
+/// notification, the Steam overlay or the game's own splash leaves it alone.
+pub const FRONT_HOLD_MS: i64 = 250;
 /// A part's way out ends before the window goes.
 const FADE_MS: i64 = 400;
 /// A page that says nothing this long counts as one that ended.
@@ -113,8 +116,10 @@ pub trait Desk {
     fn support(&mut self) -> Result<Support, String>;
     fn screens(&mut self) -> Vec<Screen>;
     fn can_front(&self) -> bool;
-    /// The process id of the program in front.
-    fn front(&mut self) -> Option<u32>;
+    /// Whether the game (one of the processes `game`) is in front; `None`: not known now.
+    fn game_in_front(&mut self, game: &[u32]) -> Option<bool>;
+    /// Not asked for a while: what watches the front may let go.
+    fn front_idle(&mut self) {}
     /// Build the window at `place`, hidden, as number `n`.
     fn open(&mut self, place: &Place, n: u64) -> Result<(), String>;
     /// `keys`: it is about to be arranged there, and may have the keyboard.
@@ -309,6 +314,11 @@ struct Engine<D, S> {
     screens: Vec<Screen>,
     telemetry: bool,
     game: Vec<u32>,
+    /// The game was seen in front since it started: until then (a desktop where its window is
+    /// not seen at all, a game in gamescope) another window never hides the overlay.
+    game_seen_in_front: bool,
+    /// Since when another window is in front.
+    other_since: Option<i64>,
     hidden: bool,
     preview: Option<Preview>,
     error: Option<String>,
@@ -357,6 +367,8 @@ impl<D: Desk, S: Source> Engine<D, S> {
             screens: Vec::new(),
             telemetry: false,
             game: Vec::new(),
+            game_seen_in_front: false,
+            other_since: None,
             hidden: false,
             preview: None,
             error: None,
@@ -1027,9 +1039,7 @@ impl<D: Desk, S: Source> Engine<D, S> {
             return Some(FAST_MS);
         }
         let watch = self.prefs.front_only && self.desk.can_front() && !self.game.is_empty();
-        let behind = watch
-            && self.preview.is_none()
-            && !self.desk.front().is_some_and(|p| self.game.contains(&p));
+        let behind = self.behind(watch, now);
         // Would it show with a page that listens and has something to show?
         let may = plan(&Inputs {
             ready: true,
@@ -1064,6 +1074,35 @@ impl<D: Desk, S: Source> Engine<D, S> {
             self.win.as_ref().and_then(|w| w.hide_at),
         ];
         Some((next.into_iter().flatten().min()? - now).max(10))
+    }
+
+    /// Whether the game is behind another window: asked only while `watch`, for longer than
+    /// [`FRONT_HOLD_MS`], and only after its own window was once seen in front. Back in front
+    /// shows it at once.
+    fn behind(&mut self, watch: bool, now: i64) -> bool {
+        if !watch || self.preview.is_some() {
+            if !watch {
+                self.desk.front_idle();
+                self.game_seen_in_front &= !self.game.is_empty();
+            }
+            self.other_since = None;
+            return false;
+        }
+        let game = self.game.clone();
+        match self.desk.game_in_front(&game) {
+            Some(true) => {
+                self.game_seen_in_front = true;
+                self.other_since = None;
+                false
+            }
+            Some(false) if self.game_seen_in_front => {
+                now - *self.other_since.get_or_insert(now) >= FRONT_HOLD_MS
+            }
+            _ => {
+                self.other_since = None;
+                false
+            }
+        }
     }
 
     fn inputs(&self, behind: bool, showing: bool) -> Inputs {

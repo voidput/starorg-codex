@@ -30,9 +30,10 @@ struct TauriDesk<R: Runtime> {
     back: Sender<Msg>,
     /// The monitors are watched (from the first window on).
     watched: bool,
-    /// The overlay window's own handle, and the program that was in front before it.
+    /// The overlay window's own handle.
     own: Option<isize>,
-    before: Option<u32>,
+    /// Which window is in front.
+    front: front::Watch,
     /// The window in front before the overlay's own.
     back_to: Option<isize>,
     /// From here on KWin has read the rule [`Desk::shut_rule`] changed.
@@ -76,12 +77,15 @@ impl<R: Runtime> Desk for TauriDesk<R> {
     }
 
     fn can_front(&self) -> bool {
-        front::CAN_TELL
+        self.front.can_tell()
     }
 
-    fn front(&mut self) -> Option<u32> {
-        self.before = front::program(front::window(), self.own, self.before);
-        self.before
+    fn game_in_front(&mut self, game: &[u32]) -> Option<bool> {
+        self.front.game_in_front(game, self.own)
+    }
+
+    fn front_idle(&mut self) {
+        self.front.let_go();
     }
 
     fn open(&mut self, place: &Place, n: u64) -> Result<(), String> {
@@ -241,6 +245,7 @@ impl<R: Runtime> Desk for TauriDesk<R> {
 
     fn status(&mut self, s: &GameOverlayStatus) {
         let _ = self.app.emit(GAME_OVERLAY_EVENT, s);
+        crate::tray::overlay_status(&self.app, s);
     }
 }
 
@@ -358,7 +363,7 @@ impl Host {
             back,
             watched: false,
             own: None,
-            before: None,
+            front: front::Watch::default(),
             back_to: None,
             rule_read: None,
         };

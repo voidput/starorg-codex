@@ -67,8 +67,9 @@ impl Desk for Fake {
     fn can_front(&self) -> bool {
         lock(&self.0).front.is_some()
     }
-    fn front(&mut self) -> Option<u32> {
-        lock(&self.0).front
+    fn game_in_front(&mut self, game: &[u32]) -> Option<bool> {
+        let w = lock(&self.0);
+        w.front.map(|p| game.contains(&p))
     }
     fn open(&mut self, place: &Place, n: u64) -> Result<(), String> {
         let mut w = lock(&self.0);
@@ -512,7 +513,7 @@ fn the_flag_never_turns_it_on_and_waits_for_no_later_game() {
 }
 
 #[test]
-fn behind_another_window_it_hides_at_once() {
+fn behind_another_window_it_hides_after_a_short_hold_and_comes_back_at_once() {
     let mut r = Rig::on();
     r.world().game = vec![7];
     r.world().front = Some(7);
@@ -520,16 +521,63 @@ fn behind_another_window_it_hides_at_once() {
     r.e.page_ready();
     r.go(10);
     assert!(r.visible());
+    // A notification or a splash that has the focus for a moment: no flicker.
     r.world().front = Some(99);
+    r.go(200);
+    assert!(r.visible(), "within the hold");
+    r.world().front = Some(7);
     r.go(250);
+    assert!(r.visible());
+    // Another window that stays: gone within half a second.
+    r.world().front = Some(99);
+    r.go(FRONT_HOLD_MS + 250);
     assert!(!r.visible());
     assert_eq!(r.reason(), Some(NotShown::GameNotInFront));
     r.world().front = Some(7);
     r.go(250);
-    assert!(r.visible());
+    assert!(r.visible(), "back with the game at the next look");
     r.world().front = Some(99);
     r.set(json!({"front_only": false})).unwrap();
     assert!(r.visible());
+}
+
+/// A desktop that never shows the game's window in front (a native Wayland game, gamescope):
+/// the overlay stays, as where nothing can be told.
+#[test]
+fn a_game_never_seen_in_front_is_not_hidden_by_other_windows() {
+    let mut r = Rig::on();
+    r.world().game = vec![7];
+    r.world().front = Some(99);
+    r.go(0);
+    r.e.page_ready();
+    r.go(2_000);
+    assert!(r.visible());
+    // Once seen, the rule holds; a new game run starts over.
+    r.world().front = Some(7);
+    r.go(250);
+    r.world().front = Some(99);
+    r.go(FRONT_HOLD_MS + 250);
+    assert!(!r.visible());
+    r.world().game = vec![];
+    r.go(3_500);
+    r.world().game = vec![8];
+    r.go(3_500);
+    r.e.page_ready();
+    r.go(500);
+    assert!(r.visible(), "not seen in front in this run yet");
+}
+
+/// Where the desktop cannot tell, the switch does nothing and the page says so.
+#[test]
+fn cannot_tell_keeps_it_shown_and_says_so() {
+    let mut r = Rig::on();
+    r.world().game = vec![7];
+    r.world().front = None;
+    r.go(0);
+    r.e.page_ready();
+    r.go(1_000);
+    assert!(r.visible());
+    assert!(!r.e.last.clone().unwrap().can_front);
 }
 
 #[test]
