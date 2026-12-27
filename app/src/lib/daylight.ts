@@ -100,8 +100,8 @@ export const GUIDE = {
   jump: 'You jumped, so the last position no longer counts.',
   respawn: 'You woke up somewhere else, so the last position no longer counts.',
   nowhere: 'The last /showlocation line was not near a planet or moon this app knows.',
-  telemetry: 'With Live telemetry on you also get the turn, the time to arrive, and an estimate between two readings, marked “≈”.',
-  here: 'Stand at the place, type /showlocation, then press I am here. That corrects how far the planet has turned, on this PC only.',
+  telemetry: 'With Live telemetry on you also get the turn, the time to arrive, and an estimate between two readings, marked “≈”. Without it a line guides you for one minute.',
+  here: 'Stand at the place, type /showlocation, then press I am here (without Live telemetry, within a minute). That corrects how far the planet has turned, on this PC only.',
   clipboard: {
     off: 'Paste the line into the search box, or let the app pick it up by itself.',
     waiting: 'The app picks up /showlocation by itself once the game runs.',

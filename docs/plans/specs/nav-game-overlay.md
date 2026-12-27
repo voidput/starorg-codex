@@ -63,7 +63,7 @@ MIT). So: **use none of its code or data.** We do not need either.
 Two, because each is useful alone: navigation also feeds a cockpit, the Edge tiles, a Stream Deck
 key or a phone with nothing over the game; the in-game overlay can show any design, not only
 navigation. Both are off by default. Navigation needs no telemetry (optional dependency): without
-it there is no estimate between fixes, only the fix itself.
+it there is no estimate between fixes, only the fix itself, for 60 seconds (see "As built" below).
 
 The in-game overlay is a **second place to show a #160 design**, not a second editor: a design made
 for OBS can be shown over the game, and the other way round.

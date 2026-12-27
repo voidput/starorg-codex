@@ -3019,12 +3019,14 @@ opens on Nyx I.
 3. Fly. With **Live telemetry** on, the app works out your position from your heading and speed until the
    next line, and marks those figures with **≈**. Sideways flight is not seen, so the estimate gets worse
    with distance: type `/showlocation` again when it asks, and near the end. Without Live telemetry you
-   get the compass bearing and the distance from the last line only.
+   get the compass bearing and the distance from the last line only, and for one minute: the app cannot
+   tell whether you moved since, so after that it asks for `/showlocation` again (with Live telemetry
+   too, when no reading comes for a minute).
 4. A quantum jump, a respawn or another server ends the position: type `/showlocation` again.
 
 **If it leads you to the side of the place:** the app's clock of how far the planet has turned can be some
-km off. Stand at the place, type `/showlocation`, then press **I am here**. That corrects this planet or
-moon on this PC until you remove the correction.
+km off. Stand at the place, type `/showlocation`, then press **I am here** (without Live telemetry, within
+a minute). That corrects this planet or moon on this PC until you remove the correction.
 
 On Linux the pickup needs `wl-clipboard` (Wayland) or `xclip` or `xsel` (X11, and GNOME). The page says so
 when none is there. The turn and the accuracy have **not been checked in the game yet**.

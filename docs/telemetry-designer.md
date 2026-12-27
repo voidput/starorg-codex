@@ -44,8 +44,8 @@ deleted (a toast offers **Undo**).
 The panel editor has three columns:
 
 - **Catalogue** (left). *Signals*: every value the game sends that a panel may show, by family,
-  with its type and the value it reads now. *Elements*: the 35 kinds in five groups, each with a
-  drawn sample: values, instruments, controls, team, and words and logic (see below). Click one to add it at the first free place, or drag it onto the canvas. A signal
+  with its type and the value it reads now. *Elements*: the 38 kinds in six groups, each with a
+  drawn sample: values, instruments, navigation, controls, team, and words and logic (see below). Click one to add it at the first free place, or drag it onto the canvas. A signal
   becomes the element that suits it (a level a bar, a state a lamp, a heading a tape); an
   element is added without a signal and asks for one.
 - **Canvas** (centre): the panel at its real size on the screen you pick, scaled to fit, over
