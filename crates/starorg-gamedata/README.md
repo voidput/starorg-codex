@@ -46,6 +46,9 @@ ported with private copies of the helpers it takes from sc-gamedata's `missions.
 (`faction_of`, `scope_of`, `rep_amount`) until this crate's missions catch up. On LIVE
 5.0.205.51942 its output equals the published dump (r2) apart from the header lines.
 
+`game-paints` (`domains/paints.rs`) is another Rust-only domain of sc-gamedata: ship paints and
+the vehicles each fits. Ported without the paint manufacturers, which nothing here reads.
+
 Ported from sc-gamedata's `dump-enhancements` spec: items 1 (`nameKey`, `descriptionKey`,
 `nameStatus`, absent when real; `localize` tries a `,P` key), 2 (`gamedata-port extract
 --redact-prose` only, datasets here keep their prose), 6 and 7 (commodity quality steps,

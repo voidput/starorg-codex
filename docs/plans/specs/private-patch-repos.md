@@ -85,7 +85,7 @@ one of those it is, without repeating the token.
 
 ### Threat-model delta
 
-New row T19 in [the threat model](v2-threat-model.md) (rule R37): a token leaking through a log,
+New threat T20 in [the threat model](v2-threat-model.md) (rule R38): a token leaking through a log,
 a report, a redirect, the window or a request to the wrong repository; a token with more rights
 than reading one repository; a private repo read without its token.
 
@@ -119,7 +119,7 @@ cd app && npm ci && npm run check && npm test
 | `app/src/components/patches/` | Add dialog's private box and token field; `RepoTokenDialog` (save, test, delete); `RepoTokenHelp`; *Private* badge in `RepoHeader` | kept; Test button added |
 | `app/src/lib/patchrepos.ts`, `lib/contract/*` | `tokenProblem` (same rule as Rust), flow keeps the token only until Fetch | kept |
 | `crates/starorg-cli/src/patch_repo_cmds.rs` | `(private)` in list, remove refused | kept |
-| Docs | [user guide](../../user-guide.md) Patch repositories, [privacy](../../privacy.md), this spec, threat model T19, roadmap, backlog | new |
+| Docs | [user guide](../../user-guide.md) Patch repositories, [privacy](../../privacy.md), this spec, threat model T20, roadmap, backlog | new |
 
 ## Style
 

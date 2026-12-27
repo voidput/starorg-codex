@@ -2,7 +2,7 @@
 title: "2.x plugin host: manifests, dependencies, lifecycle and grants (P2)"
 tags: [docs, plans, specs]
 status: draft
-updated: 2026-12-24
+updated: 2026-12-27
 ---
 
 # 2.x plugin host: manifests, dependencies, lifecycle and grants (P2)
@@ -102,6 +102,8 @@ hid = []                                       # shape owned by v2-devices-and-b
 publish = []                                   # signal families this plugin fills
 frames = []                                    # "raw", "bridge-v1"
 trusted = []                                   # see the table below
+# refused for every plugin in this version (threat model T19)
+screen = false                                 # pictures of the game window; never third party
 
 [settings]                                     # optional, declarative
 # [settings.brightness]
@@ -129,6 +131,7 @@ trusted = []                                   # see the table below
 | | `signal_sources` | subset of `game`, `replay`, `mock` |
 | | `net` | host names, no IP literals, no wildcards |
 | | `kind = ["device"]` | `signals` must be empty (umbrella section 7) |
+| | `screen` | a yes/no. The parser reads it; the registry refuses `true` for a third-party plugin (loaded, or a built-in with `party = "third"`) with "never given to a third-party plugin", and for a first-party built-in with "not available in this version" (threat model T19, R37; [mining auto-read](mining-auto-read.md)) |
 | `[settings]` | field | `type` known, `default` of that type, inside `min`/`max`, one of `options` |
 | `[provides]` | any key | refused in api `"1"` |
 

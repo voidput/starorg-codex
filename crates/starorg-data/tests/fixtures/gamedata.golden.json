@@ -1,5 +1,5 @@
 {
-  "schema": 12,
+  "schema": 13,
   "build": null,
   "datacore": null,
   "components": [
@@ -21,6 +21,50 @@
           "energy": 0.6,
           "physical": 0.75,
           "thermal": 1.0
+        }
+      }
+    },
+    {
+      "recordName": "EntityClassDefinition.TEST_Bomb_Rack_S5",
+      "id": "00000000-0000-0000-0000-0000000000a3",
+      "path": "entities/scitem/ships/missileracks/test_bomb_rack_s5",
+      "loc": {
+        "name": "@item_NameTEST_Rack_S3"
+      },
+      "type": "BombLauncher",
+      "size": 5,
+      "category": "missileRacks",
+      "stats": {
+        "bombCount": 1.0,
+        "bombSize": 5.0,
+        "launchDelay": 0.25,
+        "missileCount": 0.0
+      }
+    },
+    {
+      "recordName": "EntityClassDefinition.TEST_Chaff_Launcher",
+      "id": "00000000-0000-0000-0000-0000000000a2",
+      "path": "entities/scitem/ships/countermeasures/test_chaff_launcher",
+      "loc": {
+        "name": "@item_NameTEST_Rack_S3"
+      },
+      "type": "WeaponDefensive",
+      "size": 1,
+      "category": "countermeasures",
+      "stats": {
+        "maxAmmoCount": 12.0
+      },
+      "detail": {
+        "ammo": "test_chaff",
+        "countermeasure": {
+          "chaff": true,
+          "lifetime": 2.0,
+          "radius": {
+            "min": 100.0,
+            "max": 200.0
+          },
+          "cloudDelay": 0.5,
+          "cloudLifetime": 6.0
         }
       }
     },
@@ -351,7 +395,48 @@
       "health": 25.0
     }
   ],
+  "bombs": [
+    {
+      "recordName": "EntityClassDefinition.TEST_Bomb_S5",
+      "id": "00000000-0000-0000-0000-0000000000a4",
+      "path": "entities/scitem/ships/weapons/bombs/test_bomb_s5",
+      "loc": {
+        "name": "@item_NameTEST_Rack_S3"
+      },
+      "type": "Bomb",
+      "size": 5,
+      "isBomb": true,
+      "damage": {
+        "physical": 9000.0
+      },
+      "damageTotal": 9000.0,
+      "damageType": "physical",
+      "maxLifetime": 120.0,
+      "explosionRadius": 40.0,
+      "armTime": 2.5,
+      "health": 300.0
+    }
+  ],
   "ammo": [
+    {
+      "name": "TEST_Chaff",
+      "recordName": "AmmoParams.TEST_Chaff",
+      "id": "00000000-0000-0000-0000-0000000000a1",
+      "path": "ammoparams/vehicle/test_chaff",
+      "speed": 40.0,
+      "lifetime": 2.0,
+      "range": 80.0,
+      "countermeasure": {
+        "chaff": true,
+        "lifetime": 2.0,
+        "radius": {
+          "min": 100.0,
+          "max": 200.0
+        },
+        "cloudDelay": 0.5,
+        "cloudLifetime": 6.0
+      }
+    },
     {
       "name": "TEST_Repeater_S3_Ammo",
       "recordName": "AmmoParams.TEST_Repeater_S3_Ammo",
@@ -839,6 +924,21 @@
       "class": "test_armor_arms",
       "name": "@item_NameTEST_Armor_Arms",
       "kind": "Char_Armor_Arms"
+    },
+    {
+      "class": "test_bomb_rack_s5",
+      "name": "@item_NameTEST_Rack_S3",
+      "kind": "BombLauncher"
+    },
+    {
+      "class": "test_bomb_s5",
+      "name": "@item_NameTEST_Rack_S3",
+      "kind": "Bomb"
+    },
+    {
+      "class": "test_chaff_launcher",
+      "name": "@item_NameTEST_Rack_S3",
+      "kind": "WeaponDefensive"
     },
     {
       "class": "test_datapad_a",

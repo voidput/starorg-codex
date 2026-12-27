@@ -302,6 +302,8 @@ mod tests {
         ] {
             let m = Manifest::parse(text).unwrap();
             assert_eq!(m.party, Some(want), "{}", m.id);
+            // Screen capture (threat model T19) is granted to no plugin in this version.
+            assert!(!m.capabilities.screen, "{}", m.id);
         }
     }
 

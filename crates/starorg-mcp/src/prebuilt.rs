@@ -233,6 +233,7 @@ pub const DUMP_USE: &[DumpUse] = &[
     DumpUse { dataset: "game-missions", schemas: &[1], verified: V200, not_before: None, needs: &["missions", "byGiver", "summary"], may_strip: &["description"], typed: None },
     // This repository's own domain; sc-gamedata ports it to the same shape.
     DumpUse { dataset: "game-npc-loadouts", schemas: &[1], verified: &[], not_before: None, needs: &["actors", "byLootTable", "summary"], may_strip: &[], typed: Some(typed_npc) },
+    DumpUse { dataset: "game-paints", schemas: &[1], verified: &[], not_before: None, needs: &["paints", "byVehicle", "summary"], may_strip: &[], typed: None },
     DumpUse { dataset: "game-quantum", schemas: &[1], verified: V200, not_before: None, needs: &["rules", "summary"], may_strip: &[], typed: None },
     DumpUse { dataset: "game-refining", schemas: &[1], verified: V200, not_before: None, needs: &["processes", "refinables", "workloadTiers", "settings", "summary"], may_strip: &["description", "rawDescription", "refinedDescription"], typed: None },
     DumpUse { dataset: "game-reputation", schemas: &[1], verified: V200, not_before: None, needs: &["standings", "byOrganisation", "summary"], may_strip: &[], typed: None },

@@ -2,7 +2,7 @@
 title: Party and fleet view on the relay
 tags: [docs, plans, specs]
 status: active
-updated: 2026-12-25
+updated: 2026-12-27
 ---
 
 # Party and fleet view on the relay
@@ -14,6 +14,14 @@ Tracking issue: to be created. Builds on the [telemetry relay](telemetry-relay.m
 Not in this job: the window over the game itself
 ([#179](https://github.com/voidput/starorg-codex/issues/179), a separate trial decides it,
 [navigation spec](nav-game-overlay.md)), squads, and any change to the relay.
+
+**As built (2026-12-27, on `local/2.2`):** steps 1 and 2 of section 13 are merged: receiving the
+room, See my team, life state, Need help, and the party, fleet, target and need help parts
+(squads and a My squad part came on top). Over the game and on a stream the team parts draw
+nothing while the team is empty: while the room is not live, while a part has nothing to show,
+and while a party or fleet lists nobody but the player (`app/src/lib/designer/team.ts`,
+`teamHidden`; a help part with its key stays). Left: only the owner's in-game checks of
+section 6.5 (downed, revived, dead, dead in a ship).
 
 ## 1. What the player gets
 

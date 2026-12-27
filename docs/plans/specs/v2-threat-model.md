@@ -149,7 +149,7 @@ Five places carry the model. Sketches show the shape, not final code. Owners are
 ### Threats
 
 Each threat: the scenario, the rule that stops it, the check that proves the rule, and what
-is left. Rule ids (R1 to R37; not the umbrella's research tasks R1 and R2) are listed per
+is left. Rule ids (R1 to R38; not the umbrella's research tasks R1 and R2) are listed per
 owning spec at the end. "2.0" or "P4"/"P5" says when the rule must hold.
 
 #### T1. Malicious third-party plugin (P5)
@@ -473,14 +473,47 @@ owning spec at the end. "2.0" or "P4"/"P5" says when the rule must hold.
   other tools the player gave it.
   A program with the user's rights could write the layouts file directly; drafts give it nothing more.
 
-#### T19. A private patch repo's access token leaking or reaching too far (2.3)
+#### T19. Screen capture for mining auto-read (2.3)
+
+- What it can see: [mining auto-read](mining-auto-read.md) reads the mining scanner and the
+  refinery screen from pictures of the game window. A picture of the game can hold far more than
+  those numbers: other players' handles, chat, the player's own handle, ship names, the wallet
+  balance (A1). A picture of the desktop could hold anything the user has open.
+- Scenario: a plugin asks for pictures to read something else; a third-party plugin gets them
+  and sends them away; the reader keeps running when the game is not in front and catches
+  another window; pictures end up in a log, a diagnostics report, a crash dump or a file.
+- Rule: R37 `screen` is its own capability (`[capabilities] screen = true`), apart from
+  `trusted`. It is **never granted to a third-party plugin**, loaded or built in with
+  `party = "third"`; in this version it is granted to **no plugin at all**: the registry refuses
+  a first-party built-in that asks with "not available in this version". When the built-in
+  reader comes, these hold before it is granted:
+  - Who may ask: the built-in mining reader only.
+  - Consent: off by default, its own switch, and a visible "reading the screen" mark while
+    it is on.
+  - Scope: it reads only while the game window is in front and stops at once when it is not;
+    only the scanner and refinery regions, never the desktop.
+  - Data: pictures stay in memory in the reader; only the parsed numbers and words leave it.
+    No picture is saved, sent, logged or put in a diagnostics report.
+- Check: `starorg-plugin-host` `registry_tests.rs`
+  (`screen_is_refused_for_a_third_party_and_not_available_to_a_first_party`);
+  `starorg-plugin-api` `tests/manifests.rs` (`screen` parses; every existing manifest leaves it
+  off); the app's `plugins` tests (no built-in asks for it).
+- Open: the capture way on each platform. Windows: what the Store build may do under its
+  capabilities (T15). Linux Wayland: the system's screen-sharing portal asks the user each
+  session, and KDE behaviour is not checked yet; X11 lets any program read the screen, so the
+  focus rule is the app's own. How the "game in front" check works on each desktop
+  ([game overlay](game-overlay.md) already reads it on KDE through KWin).
+- Residual: any program with the user's rights can already take pictures of the screen on X11
+  and Windows; this rule only keeps the app and its plugins from adding one more way.
+
+#### T20. A private patch repo's access token leaking or reaching too far (2.3)
 
 - Scenario: the GitHub access token of a private patch repository ([private patch repos](private-patch-repos.md))
   ends up in `config.toml`, a log or Activity line, a diagnostics report, a contract sample, a view sent to
   the window or an error message; a redirect carries it to another host; the transport made for one repo
   is used for another; a token that can do more than read one repository is pasted; or a repo marked
   private is asked without its token, as a public one.
-- Rule: R37 the token lives only in the app's token store (OS keyring, or the owner-only file when
+- Rule: R38 the token lives only in the app's token store (OS keyring, or the owner-only file when
   there is none) under a slot per repo; `config.toml` records `private = true` only. It is read only
   where a transport is made, and sent only in the `Authorization` header of requests to `api.github.com`
   over HTTPS, through a transport bound to that one repository (another address is refused before a
@@ -593,9 +626,15 @@ and gates". Rule ids match the threats above.
 - R36 the assistant drafts, the player saves: a switch of its own, off by default; drafts read as
   imports; only the round the player saw is saved; the version before a Replace is kept.
 
+[mining-auto-read.md](mining-auto-read.md) (2.3)
+
+- R37 `screen` is never granted to a third-party plugin and, until the built-in reader is
+  agreed, to no plugin; the reader's switch is off by default with a visible mark, reads only
+  the game window while it is in front, and no picture leaves the reader.
+
 [private-patch-repos.md](private-patch-repos.md) (2.3)
 
-- R37 the access token in the token store only, sent to `api.github.com` only by a transport bound
+- R38 the access token in the token store only, sent to `api.github.com` only by a transport bound
   to its repository, no redirect followed, fine-grained tokens only, redacted everywhere, no request
   for a private repo without it, deleted before the repo is removed.
 

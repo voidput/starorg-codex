@@ -588,7 +588,8 @@ mod tests {
                 "{d}: {m}"
             );
             assert!(
-                !m.contains("domains/ships") || *d == "game-ships",
+                // The paints name vehicles exactly as game-ships does, so they use its code.
+                !m.contains("domains/ships") || ["game-ships", "game-paints"].contains(d),
                 "{d}: {m}"
             );
         }

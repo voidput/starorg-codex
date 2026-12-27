@@ -1,7 +1,7 @@
 ---
 title: StarOrg Codex docs
 tags: [docs]
-updated: 2026-12-23
+updated: 2026-12-27
 ---
 
 # StarOrg Codex docs
@@ -44,6 +44,7 @@ updated: 2026-12-23
 - [Dumper's Repo blueprint upload](plans/specs/dumpers-repo-upload.md)
 - [Model export: 3D print processing (experimental)](plans/specs/model-print.md)
 - [Obtain hints: where to get it, in descriptions](plans/specs/obtain-hints.md)
+- [Item text data: ordnance, paints, law, consumables and storage](plans/specs/item-text-data.md)
 - [Missing names: names for item keys stock lacks, and a raw-key guard](plans/specs/missing-names.md)
 - [Live telemetry (experimental): the game's local gRPC service in the app](plans/specs/live-telemetry.md)
 - [Patch repos: patches from git repositories, without an app update](plans/specs/patch-repos.md)
@@ -100,6 +101,8 @@ updated: 2026-12-23
 - [On-foot HUD panel pack (already shipped as the On foot design)](plans/specs/on-foot-hud.md)
 - [Ops calendar on StarOrg (2.3)](plans/specs/ops-calendar.md)
 - [Party and fleet view on the relay (2.2)](plans/specs/relay-party-fleet.md)
+- [Plugin sandbox (2.3): WebAssembly plugins, first for the relay](plans/specs/plugin-sandbox.md)
+- [Relay plugin (2.3): the telemetry relay leaves the app](plans/specs/relay-plugin.md)
 - [Squads from the relay in the team parts (2.2)](plans/specs/relay-squads.md)
 - [Mining auto-read: scanner and refinery screens (2.3 spec)](plans/specs/mining-auto-read.md)
 - [Ship deck map opened from a key (2.2 spike, 2.3)](plans/specs/ship-deck-map.md)

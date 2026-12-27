@@ -324,6 +324,10 @@ fn counts_for(p: &Profile, overrides: u32) -> ApplyCounts {
         missiles: n(p.missiles, 96),
         missions: n(p.missions, 2140),
         obtain_hints: n(p.obtain, 3480),
+        item_facts: n(p.paint_ships, 1040)
+            + n(p.law, 18)
+            + n(p.consumables, 160)
+            + n(p.containers, 210),
         missing_names: n(p.missing_names, 421),
         overrides,
         dropped: 0,
@@ -332,6 +336,7 @@ fn counts_for(p: &Profile, overrides: u32) -> ApplyCounts {
     c.changed = (c.ships + c.components + c.ship_weapons + c.fps_weapons + c.missiles + c.missions)
         * 2
         + c.obtain_hints
+        + c.item_facts
         + c.missing_names
         + overrides
         + 1200;
@@ -1154,6 +1159,7 @@ fn report(ch: &ChannelSummary, result: ApplyResult) -> ApplyReport {
             missiles: 0,
             missions: 0,
             obtain_hints: 0,
+            item_facts: 0,
             missing_names: 0,
             overrides: 0,
             dropped: 0,
@@ -4556,6 +4562,8 @@ pub fn preview(p: &Profile) -> Vec<PreviewItem> {
             ("size", _) => "S2",
             ("grade", TagStyle::Long) => "Grade A",
             ("grade", _) => "A",
+            ("repair", TagStyle::Long) => "Repair 91s",
+            ("repair", _) => "91s",
             _ => "",
         }
     };
@@ -4787,6 +4795,46 @@ pub fn preview(p: &Profile) -> Vec<PreviewItem> {
     }
     if p.obtain {
         out.extend(obtain_preview(p, &block));
+    }
+    // One example per kind of item fact that is on (same in mock.ts).
+    let facts = [
+        (
+            p.paint_ships,
+            "item_DescSYN_Paint",
+            "Paint",
+            "A synthetic livery.",
+            "Fits: Sample Fighter, Sample Fighter Mk II",
+        ),
+        (
+            p.law,
+            "items_commodities_syn_goods_desc",
+            "Commodity (law)",
+            "Synthetic goods.",
+            "Illegal in: Sample Corporation\\nControlled: 0.125 SCU limit in Sample City",
+        ),
+        (
+            p.consumables,
+            "item_DescSYN_Ration",
+            "Food, drink or medicine",
+            "A synthetic ration.",
+            "Restores: Hunger 21\\nEffects: Energizing (20 min)",
+        ),
+        (
+            p.containers,
+            "item_DescSYN_Coat",
+            "Armour or clothing",
+            "A synthetic coat.",
+            "Storage: 1,500 µSCU",
+        ),
+    ];
+    for (_, key, label, prose, line) in facts.into_iter().filter(|f| f.0) {
+        out.push(PreviewItem {
+            key: key.into(),
+            label: label.into(),
+            category: "item-facts".into(),
+            original: prose.into(),
+            result: format!("{prose}\\n\\n{line}"),
+        });
     }
     if p.missing_names {
         out.push(PreviewItem {

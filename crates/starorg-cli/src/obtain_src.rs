@@ -13,7 +13,7 @@ use starorg_core::apply::{OBTAIN_LATER, ObtainFetch, ObtainProvider, ObtainSourc
 use starorg_core::config::Config;
 use starorg_core::discovery::Install;
 use starorg_core::memlimit;
-use starorg_core::model::ObtainHints;
+use starorg_core::model::{FactsWanted, ItemFacts, ObtainHints};
 use starorg_mcp::hints::ToolsObtain;
 use starorg_mcp::worker::ProcessExtractor;
 use std::path::{Path, PathBuf};
@@ -90,6 +90,17 @@ impl ObtainSource for FileObtain {
 
     fn ready(&self, _channel: &str) -> bool {
         self.slow.is_none() || !self.stored_only || self.built().is_file()
+    }
+
+    fn facts(&self, _channel: &str, _want: FactsWanted) -> (ItemFacts, Vec<String>) {
+        match Self::read(&self.file) {
+            Ok(h) => (h.facts, Vec::new()),
+            Err(e) => {
+                let file = self.file.display();
+                let left = format!("item facts left out: {file}: {e}");
+                (ItemFacts::default(), vec![left])
+            }
+        }
     }
 }
 

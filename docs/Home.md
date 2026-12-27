@@ -1,7 +1,7 @@
 ---
 title: StarOrg Codex
 tags: [docs]
-updated: 2026-12-23
+updated: 2026-12-27
 ---
 
 # StarOrg Codex
@@ -41,6 +41,7 @@ updated: 2026-12-23
 - [[plans/specs/dumpers-repo-upload|Dumper's Repo blueprint upload]] ([plain](plans/specs/dumpers-repo-upload.md))
 - [[plans/specs/model-print|Model export: 3D print processing (experimental)]] ([plain](plans/specs/model-print.md))
 - [[plans/specs/obtain-hints|Obtain hints: where to get it, in descriptions]] ([plain](plans/specs/obtain-hints.md))
+- [[plans/specs/item-text-data|Item text data: ordnance, paints, law, consumables and storage]] ([plain](plans/specs/item-text-data.md))
 - [[plans/specs/missing-names|Missing names: names for item keys stock lacks, and a raw-key guard]] ([plain](plans/specs/missing-names.md))
 - [[plans/specs/live-telemetry|Live telemetry (experimental): the game's local gRPC service in the app]] ([plain](plans/specs/live-telemetry.md))
 - [[plans/specs/patch-repos|Patch repos: patches from git repositories, without an app update]] ([plain](plans/specs/patch-repos.md))
@@ -97,6 +98,8 @@ updated: 2026-12-23
 - [[plans/specs/on-foot-hud|On-foot HUD panel pack (already shipped as the On foot design)]] ([plain](plans/specs/on-foot-hud.md))
 - [[plans/specs/ops-calendar|Ops calendar on StarOrg (2.3)]] ([plain](plans/specs/ops-calendar.md))
 - [[plans/specs/relay-party-fleet|Party and fleet view on the relay (2.2)]] ([plain](plans/specs/relay-party-fleet.md))
+- [[plans/specs/plugin-sandbox|Plugin sandbox (2.3): WebAssembly plugins, first for the relay]] ([plain](plans/specs/plugin-sandbox.md))
+- [[plans/specs/relay-plugin|Relay plugin (2.3): the telemetry relay leaves the app]] ([plain](plans/specs/relay-plugin.md))
 - [[plans/specs/relay-squads|Squads from the relay in the team parts (2.2)]] ([plain](plans/specs/relay-squads.md))
 - [[plans/specs/mining-auto-read|Mining auto-read: scanner and refinery screens (2.3 spec)]] ([plain](plans/specs/mining-auto-read.md))
 - [[plans/specs/ship-deck-map|Ship deck map opened from a key (2.2 spike, 2.3)]] ([plain](plans/specs/ship-deck-map.md))
