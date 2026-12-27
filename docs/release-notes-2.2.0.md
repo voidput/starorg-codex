@@ -27,7 +27,7 @@ the `starorg-codex` folders (every install that started version 0.3 to 2.0 once)
 - Drag the sidebar's edge to make it wider or narrower; a cog at its foot opens Settings.
 - Screens know your seat: flight, landing and power panels are the pilot's, guns and mining controls the pilot's or a gunner's. The ready-made screens send a passenger to a **Passenger** page and a gunner to a **Gunner** page by themselves (**Aboard** on the smaller screens); hull, shields, fuel, threats and the jump stay for everybody. In the Designer, tick **Pilot**, **Gunner** or **Crew** on a panel of your own.
 - **Jump view**: a quantum jump drawn as a picture, with its phases and the time left. A ready-made panel, and an element for your own panels.
-- A new look, **StarOrg Instrument** (deeper wells, keycap keys, tick marks), and a ready-made screen that wears it, **Tactical MFD**. Bars and gauges can be set to read from the middle (**Bipolar**).
+- A new look, **StarOrg Instrument** (deeper wells, keycap keys, tick marks), and a ready-made screen that wears it, **Tactical MFD**. Bars and gauges can read from the middle (**Center zero (bipolar)**).
 - Levels, needles, alerts and the jump now move between values instead of jumping. Nothing moves at rest, and nothing at all with reduced motion set on your system.
 - For AI assistants (MCP): a `site` tool finds a surface site of the Lab map by name, with a link to it.
 
