@@ -1,0 +1,8 @@
+HTTP/1.1 200 OK
+Content-Length: <len>
+Connection: close
+X-Content-Type-Options: nosniff
+Cache-Control: no-store
+Content-Type: application/json
+
+{"downed":false,"downed_since":null,"injuries":[{"part":"torso","severity":"severe","tier":1,"since":1767225525.0,"stale":true},{"part":"left_arm","severity":"minor","tier":3,"since":1767225530.0,"stale":true}]}

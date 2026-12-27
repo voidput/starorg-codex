@@ -146,6 +146,8 @@ Apply
 - [ ] 2.1: missions show their place, a click opens the Lab map: on `dev`; owner: Read game data once, track a few contracts and open their places — [[specs/mission-places]] ([plain](../specs/mission-places.md))
 - [ ] 2.1: Developer tools plugin (Developer mode before) and Show internal names: on `dev`; owner: update a 1.x settings folder with Developer mode on and check that Explorer and both exports stay on
 - [ ] 2.1: ace pilot chance in the SPAWNS section: on `dev`; owner: Read game data once, apply, check a contract's text in game
+- [ ] Downed flag and last reported injuries on the bridge (`/api/medical`, snapshot `medical`): built on `fix/telemetry-2.2-port-gaps`; owner: with Read Game.log events on, get hurt in LIVE and read `/api/medical`; `downed` waits for a build that sends `ACTOR_DOWNED` ([#189](https://github.com/voidput/starorg-codex/issues/189))
+
 - [ ] 2.1: refinery orders on the bridge ([#164](https://github.com/voidput/starorg-codex/issues/164)): on `dev`; owner: check it with real orders; next, the Edge mining tile reads `/api/refinery`
 - [ ] 2.1: community packs in the app; Sedona's missing lines
 - [ ] What goes in which release: [2.1, 2.2 and 2.3](../specs/v2-2-v2-3-roadmap.md)
