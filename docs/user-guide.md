@@ -1,7 +1,7 @@
 ---
 title: User guide
 tags: [docs]
-updated: 2026-12-26
+updated: 2026-12-27
 ---
 
 # User guide
@@ -3694,6 +3694,11 @@ Developer mode on before 2.1, both start on.
     the GLB too).
   CLI: the same flags on `dev export-model --preset print`, and `dev print-glb` for a GLB you
   already have.
+  Trial, command line only: `dev deckmap <ship> --out <folder> --svg` cuts a ship's inside
+  into decks by floor height and writes a JSON (decks, their outlines, doors, beds, seats,
+  terminals and other markers, component places) and one picture per deck, with the time
+  taken and the memory used. A big ship needs several GB: close the game first. See the
+  [ship deck map](plans/specs/ship-deck-map.md) spec.
   A **Full** export can wear any paint the ship has (**Paint**, listed with their in-game names;
   default: the one fitted) and can include **Layer materials (experimental)**, the textures of
   each material's layers (bigger files; some surfaces may look wrong).

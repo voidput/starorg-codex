@@ -2,7 +2,7 @@
 title: Ship deck map, opened from a key
 tags: [docs, plans, specs]
 status: draft
-updated: 2026-12-25
+updated: 2026-12-27
 ---
 
 # Ship deck map, opened from a key
@@ -71,3 +71,74 @@ shows any design over the game), and, if the owner wants, as an OBS overlay sour
 2. Developer mode required or not (see 5 above).
 3. Which marker kinds matter most if the files only give some.
 4. Big ships only (a size rule), or any ship with two or more decks?
+
+## As built (trial command)
+
+Built 2026-12-27 on `feat/deck-map-trial` (from `local/2.2`). Developer command only: no app
+page, no Developer mode switch, no new dependency, no dataset cache key changed (the code is in
+`starorg_data::deckmap`, outside the extraction modules `crates/starorg-mcp/build.rs` hashes).
+Tested on synthetic geometry only; **never run on a real ship yet** (the game was running).
+
+**What it does.** `dev deckmap` exports the ship like `dev export-model`, but geometry only:
+the hull, the interior containers and the items the loadout fits (seats, beds, doors), no
+materials, no lights. Then:
+
+1. Floor = triangles facing up (within 10 degrees); steeper up to 40 degrees = ramps, counted,
+   never a deck. By default only the interior containers' triangles are used; when they hold
+   no floor, all triangles (`--geometry auto|interior|all`).
+2. Floor area is binned by height (0.2 m bins); bins with 2 m² or more, less than 1 m apart,
+   form a band (so bed tops and desks join their deck; stair steps do not make decks).
+3. A band with 8 m² or more (`--min-deck-area`) and 3 % of the largest is a deck, "Deck 1"
+   bottom up; its level is its fullest height bin.
+4. Each deck's floor is drawn from above in 0.25 m cells, cracks closed, patches and holes under
+   1 m² dropped, then traced into outline rings (holes kept) and simplified to 0.3 m.
+5. Markers are nodes whose names say what they are (door, elevator, ladder, bed, seat,
+   terminal, cargo, extinguisher, fuse, toilet, medical, locker); item ports are the
+   `hardpoint_*` nodes (power plant, cooler, shield, quantum drive and the like marked
+   `component`). Each goes on the highest deck at or below it whose floor lies under it, else
+   the highest deck below, else the lowest.
+
+**Owner run (game closed; about 4 GB free; a Linux path for the output):**
+
+```sh
+starorg-codex dev deckmap RSI_Constellation_Andromeda --out ~/deckmap-trial --svg --keep-glb
+starorg-codex dev deckmap ANVL_Carrack --out ~/deckmap-trial --svg --keep-glb
+# Idris, if the files have it:
+starorg-codex dev deckmap AEGS_Idris_M --out ~/deckmap-trial --svg
+```
+
+A name that does not match: try the full record name or the GUID (`starorg-codex dev record
+<name>` shows it). Each run prints the decks (level, floor area, markers), the marker counts,
+the time taken and the peak memory, and writes into `~/deckmap-trial`:
+
+- `<ship>-deckmap.json`: `ms` and `peak_rss` (bytes) for "size and speed"; `map.decks` (level,
+  height range, outline rings in metres); `map.markers` (kind, node name, deck, position);
+  `map.ports` (item port, deck, position); `map.other_names` (the interior node names that are
+  no marker kind, most frequent first: what the files call things); `map.stats` (triangles,
+  floor and ramp area, floor in no deck).
+- `<ship>-deck1.svg`, `-deck2.svg`, ...: each deck from above, nose up (+y), markers as dots
+  (hover for the node name), item ports as squares. Open them in a browser.
+- `<ship>-deckmap.glb` (`--keep-glb`): the export, to rerun with other settings without the
+  game files: `starorg-codex dev deckmap <ship> --glb ~/deckmap-trial/<ship>-deckmap.glb --out
+  ~/deckmap-trial --svg --geometry all`.
+
+Write down, for the Carrack and the Constellation: the seconds and GB printed on the last line,
+whether the deck count and outlines look like the ship, which marker kinds show up (and which
+names in `other_names` should have been markers), and whether the component ports sit where
+the components are.
+
+**Not known until that run:** whether StarBreaker names interior placements by their mesh in a
+way the marker words catch (the trial assumes node or mesh names such as `door_*`, `bed_*`);
+whether "fore" is +y in the export; whether interior floors are one-sided and face up; the
+real time and memory (the memory guard assumes about three Print shells, 3.6 to 4.8 GB).
+
+**The owner's four questions, plainly:**
+
+1. Where should the map show: on the display window page (a page key, no new work), over the
+   game in the in-game overlay window, in the OBS stream overlay, or all three?
+2. May the deck map work without Developer mode turned on, or only with it (it reads the game
+   files the same way model export does)?
+3. If the files name only some kinds of things, which matter most: fire extinguishers, fuses,
+   toilets, medical beds and beds, terminals, doors and elevators, cargo grids, components?
+4. Only big ships (a size rule), or any ship with two or more decks?
+
