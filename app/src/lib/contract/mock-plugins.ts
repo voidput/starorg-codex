@@ -37,6 +37,7 @@ function virpilRow(gone: boolean): T.PluginInfo {
     experimental: true,
     session_only: false,
     tier: 'Built-in',
+    party: 'third',
     enabled: false,
     state: gone ? { state: 'unavailable', why: 'not_in_this_build', provider: null } : { state: 'off' },
     activity: null,

@@ -275,6 +275,27 @@ mod tests {
         );
     }
 
+    /// Every built-in says which group of the Plugins list it is in; the app's own are first
+    /// party, the ones that work with someone else's service or hardware third party.
+    #[test]
+    fn every_built_in_states_its_party() {
+        use starorg_plugin_api::Party;
+        for (text, want) in [
+            (TELEMETRY_MANIFEST, Party::First),
+            (BRIDGE_MANIFEST, Party::First),
+            (MCP_MANIFEST, Party::First),
+            (RELAY_MANIFEST, Party::First),
+            (JOYSTICKS_MANIFEST, Party::First),
+            (NAV_MANIFEST, Party::First),
+            (DEVTOOLS_MANIFEST, Party::First),
+            (crate::devices::VIRPIL_MANIFEST, Party::Third),
+            (DUMPERS_MANIFEST, Party::Third),
+        ] {
+            let m = Manifest::parse(text).unwrap();
+            assert_eq!(m.party, Some(want), "{}", m.id);
+        }
+    }
+
     /// B8 and LT5: what each built-in asks for, pinned.
     #[test]
     fn the_built_in_manifests_ask_for_what_their_specs_say() {

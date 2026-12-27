@@ -6,6 +6,7 @@ description = "Lists Virpil devices and keeps the lights you set up. No light ch
 version = "0.1.0"
 api = "1"
 kind = ["device"]
+party = "third"                 # works with Virpil Controls hardware
 experimental = true
 
 [depends]

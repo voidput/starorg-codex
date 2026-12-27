@@ -9,6 +9,7 @@ description = "Marks the blueprints you own on LIVE as acquired on dumpers-repo.
 version = "1.0.0"
 api = "1"
 kind = ["sink"]
+party = "third"                 # dumpers-repo.com is run by its own community, not by StarOrg
 experimental = true
 
 [capabilities]

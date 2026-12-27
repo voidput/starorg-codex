@@ -112,6 +112,10 @@ fn the_mock_shows_every_state() {
     );
     assert_eq!(t.used_by[0].name, "Telemetry bridge");
     assert!(row(&l, "tools.starorg.mcp").session_only);
+    // The two groups: the app's own, and integrations with others (examples: no party stated).
+    assert_eq!(t.party, PluginParty::First);
+    assert_eq!(row(&l, "tools.starorg.dumpers").party, PluginParty::Third);
+    assert_eq!(row(&l, "com.example.clock").party, PluginParty::First);
     // Dumper's Repo: off until the backend is attached and its switch is on.
     assert!(!row(&l, "tools.starorg.dumpers").enabled);
 }
@@ -277,6 +281,10 @@ fn ts_mirror_lists_every_variant_and_command() {
             PluginProviderState::Failed,
             PluginProviderState::Unavailable,
         ])
+    );
+    assert_eq!(
+        ts_union(&ts, "PluginParty"),
+        names(&[PluginParty::First, PluginParty::Third])
     );
     assert_eq!(
         ts_union(&ts, "PluginUnavailable"),

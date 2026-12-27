@@ -34018,6 +34018,7 @@
         "note": "The telemetry line is removed from USER.cfg.",
         "optional": [],
         "options": [],
+        "party": "first",
         "requires": [],
         "session_only": false,
         "setup": "telemetry",
@@ -34086,6 +34087,7 @@
         "note": null,
         "optional": [],
         "options": [],
+        "party": "first",
         "requires": [
           {
             "id": "tools.starorg.telemetry",
@@ -34146,6 +34148,7 @@
         "note": null,
         "optional": [],
         "options": [],
+        "party": "first",
         "requires": [],
         "session_only": true,
         "setup": "mcp-server",
@@ -34171,6 +34174,7 @@
         "note": null,
         "optional": [],
         "options": [],
+        "party": "first",
         "requires": [
           {
             "id": "tools.starorg.telemetry",
@@ -34201,6 +34205,7 @@
         "note": null,
         "optional": [],
         "options": [],
+        "party": "first",
         "requires": [],
         "session_only": false,
         "setup": null,
@@ -34256,6 +34261,7 @@
             "on": false
           }
         ],
+        "party": "first",
         "requires": [],
         "session_only": false,
         "setup": null,
@@ -34294,6 +34300,7 @@
             "on": false
           }
         ],
+        "party": "first",
         "requires": [],
         "session_only": false,
         "setup": null,
@@ -34338,6 +34345,7 @@
         "note": null,
         "optional": [],
         "options": [],
+        "party": "first",
         "requires": [],
         "session_only": false,
         "setup": null,
@@ -34364,6 +34372,7 @@
         "note": null,
         "optional": [],
         "options": [],
+        "party": "first",
         "requires": [],
         "session_only": false,
         "setup": null,
@@ -34393,6 +34402,7 @@
         "note": null,
         "optional": [],
         "options": [],
+        "party": "first",
         "requires": [],
         "session_only": false,
         "setup": null,
@@ -34436,6 +34446,7 @@
             "on": true
           }
         ],
+        "party": "first",
         "requires": [
           {
             "id": "com.example.clock",
@@ -34466,6 +34477,7 @@
         "note": null,
         "optional": [],
         "options": [],
+        "party": "third",
         "requires": [],
         "session_only": false,
         "setup": null,
@@ -34577,6 +34589,7 @@
           "note": "The telemetry line is removed from USER.cfg.",
           "optional": [],
           "options": [],
+          "party": "first",
           "requires": [],
           "session_only": false,
           "setup": "telemetry",
@@ -34645,6 +34658,7 @@
           "note": null,
           "optional": [],
           "options": [],
+          "party": "first",
           "requires": [
             {
               "id": "tools.starorg.telemetry",
@@ -34705,6 +34719,7 @@
           "note": null,
           "optional": [],
           "options": [],
+          "party": "first",
           "requires": [],
           "session_only": true,
           "setup": "mcp-server",
@@ -34730,6 +34745,7 @@
           "note": null,
           "optional": [],
           "options": [],
+          "party": "first",
           "requires": [
             {
               "id": "tools.starorg.telemetry",
@@ -34760,6 +34776,7 @@
           "note": null,
           "optional": [],
           "options": [],
+          "party": "first",
           "requires": [],
           "session_only": false,
           "setup": null,
@@ -34815,6 +34832,7 @@
               "on": false
             }
           ],
+          "party": "first",
           "requires": [],
           "session_only": false,
           "setup": null,
@@ -34853,6 +34871,7 @@
               "on": false
             }
           ],
+          "party": "first",
           "requires": [],
           "session_only": false,
           "setup": null,
@@ -34897,6 +34916,7 @@
           "note": null,
           "optional": [],
           "options": [],
+          "party": "first",
           "requires": [],
           "session_only": false,
           "setup": null,
@@ -34923,6 +34943,7 @@
           "note": null,
           "optional": [],
           "options": [],
+          "party": "first",
           "requires": [],
           "session_only": false,
           "setup": null,
@@ -34952,6 +34973,7 @@
           "note": null,
           "optional": [],
           "options": [],
+          "party": "first",
           "requires": [],
           "session_only": false,
           "setup": null,
@@ -34995,6 +35017,7 @@
               "on": true
             }
           ],
+          "party": "first",
           "requires": [
             {
               "id": "com.example.clock",
@@ -35025,6 +35048,7 @@
           "note": null,
           "optional": [],
           "options": [],
+          "party": "third",
           "requires": [],
           "session_only": false,
           "setup": null,
@@ -35141,6 +35165,7 @@
           "note": "The telemetry line is removed from USER.cfg.",
           "optional": [],
           "options": [],
+          "party": "first",
           "requires": [],
           "session_only": false,
           "setup": "telemetry",
@@ -35209,6 +35234,7 @@
           "note": null,
           "optional": [],
           "options": [],
+          "party": "first",
           "requires": [
             {
               "id": "tools.starorg.telemetry",
@@ -35250,6 +35276,7 @@
           "note": null,
           "optional": [],
           "options": [],
+          "party": "first",
           "requires": [],
           "session_only": true,
           "setup": "mcp-server",
@@ -35275,6 +35302,7 @@
           "note": null,
           "optional": [],
           "options": [],
+          "party": "first",
           "requires": [
             {
               "id": "tools.starorg.telemetry",
@@ -35305,6 +35333,7 @@
           "note": null,
           "optional": [],
           "options": [],
+          "party": "first",
           "requires": [],
           "session_only": false,
           "setup": null,
@@ -35360,6 +35389,7 @@
               "on": false
             }
           ],
+          "party": "first",
           "requires": [],
           "session_only": false,
           "setup": null,
@@ -35398,6 +35428,7 @@
               "on": false
             }
           ],
+          "party": "first",
           "requires": [],
           "session_only": false,
           "setup": null,
@@ -35442,6 +35473,7 @@
           "note": null,
           "optional": [],
           "options": [],
+          "party": "first",
           "requires": [],
           "session_only": false,
           "setup": null,
@@ -35468,6 +35500,7 @@
           "note": null,
           "optional": [],
           "options": [],
+          "party": "first",
           "requires": [],
           "session_only": false,
           "setup": null,
@@ -35497,6 +35530,7 @@
           "note": null,
           "optional": [],
           "options": [],
+          "party": "first",
           "requires": [],
           "session_only": false,
           "setup": null,
@@ -35540,6 +35574,7 @@
               "on": true
             }
           ],
+          "party": "first",
           "requires": [
             {
               "id": "com.example.clock",
@@ -35570,6 +35605,7 @@
           "note": null,
           "optional": [],
           "options": [],
+          "party": "third",
           "requires": [],
           "session_only": false,
           "setup": null,
@@ -35691,6 +35727,7 @@
           "note": "The telemetry line is removed from USER.cfg.",
           "optional": [],
           "options": [],
+          "party": "first",
           "requires": [],
           "session_only": false,
           "setup": "telemetry",
@@ -35759,6 +35796,7 @@
           "note": null,
           "optional": [],
           "options": [],
+          "party": "first",
           "requires": [
             {
               "id": "tools.starorg.telemetry",
@@ -35800,6 +35838,7 @@
           "note": null,
           "optional": [],
           "options": [],
+          "party": "first",
           "requires": [],
           "session_only": true,
           "setup": "mcp-server",
@@ -35825,6 +35864,7 @@
           "note": null,
           "optional": [],
           "options": [],
+          "party": "first",
           "requires": [
             {
               "id": "tools.starorg.telemetry",
@@ -35855,6 +35895,7 @@
           "note": null,
           "optional": [],
           "options": [],
+          "party": "first",
           "requires": [],
           "session_only": false,
           "setup": null,
@@ -35910,6 +35951,7 @@
               "on": false
             }
           ],
+          "party": "first",
           "requires": [],
           "session_only": false,
           "setup": null,
@@ -35948,6 +35990,7 @@
               "on": false
             }
           ],
+          "party": "first",
           "requires": [],
           "session_only": false,
           "setup": null,
@@ -35992,6 +36035,7 @@
           "note": null,
           "optional": [],
           "options": [],
+          "party": "first",
           "requires": [],
           "session_only": false,
           "setup": null,
@@ -36018,6 +36062,7 @@
           "note": null,
           "optional": [],
           "options": [],
+          "party": "first",
           "requires": [],
           "session_only": false,
           "setup": null,
@@ -36047,6 +36092,7 @@
           "note": null,
           "optional": [],
           "options": [],
+          "party": "first",
           "requires": [],
           "session_only": false,
           "setup": null,
@@ -36090,6 +36136,7 @@
               "on": true
             }
           ],
+          "party": "first",
           "requires": [
             {
               "id": "com.example.clock",
@@ -36120,6 +36167,7 @@
           "note": null,
           "optional": [],
           "options": [],
+          "party": "third",
           "requires": [],
           "session_only": false,
           "setup": null,
@@ -36236,6 +36284,7 @@
           "note": "The telemetry line is removed from USER.cfg.",
           "optional": [],
           "options": [],
+          "party": "first",
           "requires": [],
           "session_only": false,
           "setup": "telemetry",
@@ -36304,6 +36353,7 @@
           "note": null,
           "optional": [],
           "options": [],
+          "party": "first",
           "requires": [
             {
               "id": "tools.starorg.telemetry",
@@ -36345,6 +36395,7 @@
           "note": null,
           "optional": [],
           "options": [],
+          "party": "first",
           "requires": [],
           "session_only": true,
           "setup": "mcp-server",
@@ -36370,6 +36421,7 @@
           "note": null,
           "optional": [],
           "options": [],
+          "party": "first",
           "requires": [
             {
               "id": "tools.starorg.telemetry",
@@ -36400,6 +36452,7 @@
           "note": null,
           "optional": [],
           "options": [],
+          "party": "first",
           "requires": [],
           "session_only": false,
           "setup": null,
@@ -36455,6 +36508,7 @@
               "on": false
             }
           ],
+          "party": "first",
           "requires": [],
           "session_only": false,
           "setup": null,
@@ -36493,6 +36547,7 @@
               "on": false
             }
           ],
+          "party": "first",
           "requires": [],
           "session_only": false,
           "setup": null,
@@ -36537,6 +36592,7 @@
           "note": null,
           "optional": [],
           "options": [],
+          "party": "first",
           "requires": [],
           "session_only": false,
           "setup": null,
@@ -36563,6 +36619,7 @@
           "note": null,
           "optional": [],
           "options": [],
+          "party": "first",
           "requires": [],
           "session_only": false,
           "setup": null,
@@ -36592,6 +36649,7 @@
           "note": null,
           "optional": [],
           "options": [],
+          "party": "first",
           "requires": [],
           "session_only": false,
           "setup": null,
@@ -36635,6 +36693,7 @@
               "on": true
             }
           ],
+          "party": "first",
           "requires": [
             {
               "id": "com.example.clock",
@@ -36665,6 +36724,7 @@
           "note": null,
           "optional": [],
           "options": [],
+          "party": "third",
           "requires": [],
           "session_only": false,
           "setup": null,
@@ -36780,6 +36840,7 @@
         "note": "The telemetry line is removed from USER.cfg.",
         "optional": [],
         "options": [],
+        "party": "first",
         "requires": [],
         "session_only": false,
         "setup": "telemetry",
@@ -36848,6 +36909,7 @@
         "note": null,
         "optional": [],
         "options": [],
+        "party": "first",
         "requires": [
           {
             "id": "tools.starorg.telemetry",
@@ -36908,6 +36970,7 @@
         "note": null,
         "optional": [],
         "options": [],
+        "party": "first",
         "requires": [],
         "session_only": true,
         "setup": "mcp-server",
@@ -36933,6 +36996,7 @@
         "note": null,
         "optional": [],
         "options": [],
+        "party": "first",
         "requires": [
           {
             "id": "tools.starorg.telemetry",
@@ -36963,6 +37027,7 @@
         "note": null,
         "optional": [],
         "options": [],
+        "party": "first",
         "requires": [],
         "session_only": false,
         "setup": null,
@@ -37018,6 +37083,7 @@
             "on": false
           }
         ],
+        "party": "first",
         "requires": [],
         "session_only": false,
         "setup": null,
@@ -37056,6 +37122,7 @@
             "on": false
           }
         ],
+        "party": "first",
         "requires": [],
         "session_only": false,
         "setup": null,
@@ -37100,6 +37167,7 @@
         "note": null,
         "optional": [],
         "options": [],
+        "party": "first",
         "requires": [],
         "session_only": false,
         "setup": null,
@@ -37126,6 +37194,7 @@
         "note": null,
         "optional": [],
         "options": [],
+        "party": "first",
         "requires": [],
         "session_only": false,
         "setup": null,
@@ -37155,6 +37224,7 @@
         "note": null,
         "optional": [],
         "options": [],
+        "party": "first",
         "requires": [],
         "session_only": false,
         "setup": null,
@@ -37198,6 +37268,7 @@
             "on": true
           }
         ],
+        "party": "first",
         "requires": [
           {
             "id": "com.example.clock",
@@ -37228,6 +37299,7 @@
         "note": null,
         "optional": [],
         "options": [],
+        "party": "third",
         "requires": [],
         "session_only": false,
         "setup": null,
@@ -37538,6 +37610,7 @@
         "note": "The telemetry line is removed from USER.cfg.",
         "optional": [],
         "options": [],
+        "party": "first",
         "requires": [],
         "session_only": false,
         "setup": "telemetry",
@@ -37606,6 +37679,7 @@
         "note": null,
         "optional": [],
         "options": [],
+        "party": "first",
         "requires": [
           {
             "id": "tools.starorg.telemetry",
@@ -37647,6 +37721,7 @@
         "note": null,
         "optional": [],
         "options": [],
+        "party": "first",
         "requires": [],
         "session_only": true,
         "setup": "mcp-server",
@@ -37672,6 +37747,7 @@
         "note": null,
         "optional": [],
         "options": [],
+        "party": "first",
         "requires": [
           {
             "id": "tools.starorg.telemetry",
@@ -37702,6 +37778,7 @@
         "note": null,
         "optional": [],
         "options": [],
+        "party": "first",
         "requires": [],
         "session_only": false,
         "setup": null,
@@ -37757,6 +37834,7 @@
             "on": false
           }
         ],
+        "party": "first",
         "requires": [],
         "session_only": false,
         "setup": null,
@@ -37795,6 +37873,7 @@
             "on": false
           }
         ],
+        "party": "first",
         "requires": [],
         "session_only": false,
         "setup": null,
@@ -37839,6 +37918,7 @@
         "note": null,
         "optional": [],
         "options": [],
+        "party": "first",
         "requires": [],
         "session_only": false,
         "setup": null,
@@ -37865,6 +37945,7 @@
         "note": null,
         "optional": [],
         "options": [],
+        "party": "first",
         "requires": [],
         "session_only": false,
         "setup": null,
@@ -37894,6 +37975,7 @@
         "note": null,
         "optional": [],
         "options": [],
+        "party": "first",
         "requires": [],
         "session_only": false,
         "setup": null,
@@ -37937,6 +38019,7 @@
             "on": true
           }
         ],
+        "party": "first",
         "requires": [
           {
             "id": "com.example.clock",
@@ -37967,6 +38050,7 @@
         "note": null,
         "optional": [],
         "options": [],
+        "party": "third",
         "requires": [],
         "session_only": false,
         "setup": null,
@@ -38077,6 +38161,7 @@
         "note": "The telemetry line is removed from USER.cfg.",
         "optional": [],
         "options": [],
+        "party": "first",
         "requires": [],
         "session_only": false,
         "setup": "telemetry",
@@ -38145,6 +38230,7 @@
         "note": null,
         "optional": [],
         "options": [],
+        "party": "first",
         "requires": [
           {
             "id": "tools.starorg.telemetry",
@@ -38186,6 +38272,7 @@
         "note": null,
         "optional": [],
         "options": [],
+        "party": "first",
         "requires": [],
         "session_only": true,
         "setup": "mcp-server",
@@ -38211,6 +38298,7 @@
         "note": null,
         "optional": [],
         "options": [],
+        "party": "first",
         "requires": [
           {
             "id": "tools.starorg.telemetry",
@@ -38241,6 +38329,7 @@
         "note": null,
         "optional": [],
         "options": [],
+        "party": "first",
         "requires": [],
         "session_only": false,
         "setup": null,
@@ -38296,6 +38385,7 @@
             "on": false
           }
         ],
+        "party": "first",
         "requires": [],
         "session_only": false,
         "setup": null,
@@ -38334,6 +38424,7 @@
             "on": false
           }
         ],
+        "party": "first",
         "requires": [],
         "session_only": false,
         "setup": null,
@@ -38378,6 +38469,7 @@
         "note": null,
         "optional": [],
         "options": [],
+        "party": "first",
         "requires": [],
         "session_only": false,
         "setup": null,
@@ -38404,6 +38496,7 @@
         "note": null,
         "optional": [],
         "options": [],
+        "party": "first",
         "requires": [],
         "session_only": false,
         "setup": null,
@@ -38433,6 +38526,7 @@
         "note": null,
         "optional": [],
         "options": [],
+        "party": "first",
         "requires": [],
         "session_only": false,
         "setup": null,
@@ -38476,6 +38570,7 @@
             "on": true
           }
         ],
+        "party": "first",
         "requires": [
           {
             "id": "com.example.clock",
@@ -38506,6 +38601,7 @@
         "note": null,
         "optional": [],
         "options": [],
+        "party": "third",
         "requires": [],
         "session_only": false,
         "setup": null,

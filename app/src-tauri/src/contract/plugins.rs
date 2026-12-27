@@ -151,6 +151,26 @@ impl From<&api::PluginState> for PluginStateInfo {
     }
 }
 
+/// Whose plugin it is, for the list's two groups: `first` (StarOrg's own: the game's files,
+/// this PC or StarOrg's services) or `third` (a service or hardware maker StarOrg does not
+/// run; every plugin that is not built in).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum PluginParty {
+    #[default]
+    First,
+    Third,
+}
+
+impl From<api::Party> for PluginParty {
+    fn from(p: api::Party) -> Self {
+        match p {
+            api::Party::First => Self::First,
+            api::Party::Third => Self::Third,
+        }
+    }
+}
+
 /// One capability in force (built-ins: implied by the switch).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PluginGrant {
@@ -213,6 +233,9 @@ pub struct PluginInfo {
     pub session_only: bool,
     /// "Built-in" for every row in 2.0 (threat model R12).
     pub tier: String,
+    /// The list's group. Older samples have none: first party.
+    #[serde(default)]
+    pub party: PluginParty,
     /// The switch, whatever the state.
     pub enabled: bool,
     pub state: PluginStateInfo,
@@ -246,6 +269,7 @@ impl From<&host::PluginStatus> for PluginInfo {
             experimental: p.experimental,
             session_only: p.session_only,
             tier: p.origin.tier().to_owned(),
+            party: p.party.into(),
             enabled: p.enabled,
             state: (&p.state).into(),
             activity: p.activity.clone(),

@@ -31,6 +31,9 @@ export type PluginWaitCause =
   | { kind: 'provider'; id: string; name: string; state: PluginProviderState; reason: PluginReason | null }
   | { kind: 'own'; reason: PluginReason };
 
+/** Whose plugin it is: `first`, StarOrg's own (the game's files, this PC, StarOrg's services); `third`, a service or hardware maker StarOrg does not run, and every plugin that is not built in. */
+export type PluginParty = 'first' | 'third';
+
 export type PluginUnavailable = 'not_in_this_build' | 'store_build' | 'platform' | 'provider';
 
 export type PluginStateInfo =
@@ -61,6 +64,8 @@ export interface PluginInfo {
   session_only: boolean;
   /** "Built-in" for every row in 2.0. */
   tier: string;
+  /** The list's group. Older samples have none: read it through `partyOf` (lib/plugins.ts). */
+  party?: PluginParty;
   /** The switch, whatever the state. */
   enabled: boolean;
   state: PluginStateInfo;
