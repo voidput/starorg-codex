@@ -63,6 +63,8 @@ struct Hooked {
     inner: Arc<MemTransport>,
     hook: std::sync::Mutex<Option<Hook>>,
     delay: std::sync::Mutex<std::time::Duration>,
+    /// What `repo` answers instead (a renamed repository, or another one under its name).
+    answer_as: std::sync::Mutex<Option<RepoInfo>>,
 }
 
 impl Hooked {
@@ -77,7 +79,11 @@ impl Hooked {
 
 impl PatchRepoTransport for Hooked {
     fn repo(&self, a: &RepoAddr) -> Result<RepoInfo, RepoError> {
-        self.after("repo", self.inner.repo(a))
+        let got = match self.answer_as.lock().unwrap().clone() {
+            Some(i) => Ok(i),
+            None => self.inner.repo(a),
+        };
+        self.after("repo", got)
     }
     fn head_commit(&self, a: &RepoAddr) -> Result<CommitInfo, RepoError> {
         self.after("head", self.inner.head_commit(a))
@@ -1498,4 +1504,39 @@ fn a_waiting_token_is_forgotten_on_every_failed_add_and_expires() {
     assert!(e.message.contains("access token"), "{}", e.message);
     assert!(Config::load(&f.dirs).unwrap().patch_repos.repo.is_empty());
     assert_eq!(f.tokens.get(Slot::patch_repo(ADDED)).unwrap(), None);
+}
+
+/// Review fix (9): Test checks it is the repository that was added, as a download does.
+#[test]
+fn test_refuses_another_repository_under_the_address() {
+    let f = Fake::new();
+    f.push_added("Fixed A");
+    let secret = format!("github_pat_{}", "Fn6_".repeat(20));
+    add_private(&f, &secret).unwrap();
+    let test = || {
+        f.b.test_patch_repo_token(RepoTokenRequest {
+            key: ADDED.into(),
+            token: None,
+        })
+    };
+    let id = f
+        .hooked
+        .inner
+        .repo(&RepoAddr::parse(URL).unwrap())
+        .unwrap()
+        .id;
+    for (name, id) in [("someorg/other", id), ("SomeOrg/their-patches", id + 1)] {
+        *f.hooked.answer_as.lock().unwrap() = Some(RepoInfo {
+            id,
+            full_name: name.into(),
+        });
+        let e = test().unwrap_err();
+        assert!(
+            e.message.contains("not the repository"),
+            "{name}: {}",
+            e.message
+        );
+    }
+    *f.hooked.answer_as.lock().unwrap() = None;
+    test().unwrap();
 }

@@ -1031,9 +1031,22 @@ impl RealBackend {
             None if cfg.is_private(&addr) => self.transport(&addr, None)?,
             None => return Err(invalid("Paste the access token to test.")),
         };
-        let asked = transport
-            .repo(&addr)
-            .and_then(|_| transport.head_commit(&addr));
+        // The same identity check as a download: the name, and the id once one was stored.
+        let known_id = self
+            .repo_state()?
+            .repos
+            .get(&req.key)
+            .and_then(|r| r.repo_id);
+        let want = format!("{}/{}", addr.owner, addr.name);
+        let asked = transport.repo(&addr).and_then(|info| {
+            if info.full_name.to_ascii_lowercase() != want || known_id.is_some_and(|i| i != info.id)
+            {
+                return Err(RepoError::Refused(
+                    "this is not the repository you added".into(),
+                ));
+            }
+            transport.head_commit(&addr)
+        });
         match asked {
             Ok(c) => Ok(format!(
                 "GitHub let the token read {}: newest commit {} ({}).",
