@@ -22,6 +22,42 @@
   gap: calc(var(--look-gap) / 2);
   isolation: isolate;
 }
+/*
+ * Motion (docs/plans/specs/ui-ux-redesign.md 3.4): the one place its timings are set, so a look
+ * could tune them. Only what means something moves: a value easing to its new level, a state or a
+ * message changing, a press. Nothing moves when a page opens; one slow breath for a warning message
+ * only. A look without motion, the overlay's performance mode and the system's "reduce motion" turn
+ * every timing to none (`data-motion='none'`, set by lookToCssVars, and the block below): the state is
+ * still shown, at once. Over the game the endless ones stand still too (GameOverlayApp.svelte).
+ */
+.cp {
+  /* Quick out, soft landing: a value arrives, it does not bounce. */
+  --panel-ease: cubic-bezier(0.2, 0, 0, 1);
+  /* A press, a lamp's colour, a key's state. */
+  --panel-fast: 120ms;
+  /* A level, a needle, a scale: shorter than the 200 ms between two readings, so slides never queue. */
+  --panel-base: 180ms;
+  /* A message or a step changing. */
+  --panel-slow: 240ms;
+  /* The one-off mark of a lamp that turned worse. */
+  --panel-flash: 700ms;
+  /* Half a breath of a warning message. */
+  --panel-pulse: 1.4s;
+}
+.cp[data-motion='none'] {
+  --panel-fast: 0ms;
+  --panel-base: 0ms;
+  --panel-slow: 0ms;
+  --panel-flash: 0ms;
+}
+@media (prefers-reduced-motion: reduce) {
+  .cp {
+    --panel-fast: 0ms;
+    --panel-base: 0ms;
+    --panel-slow: 0ms;
+    --panel-flash: 0ms;
+  }
+}
 .cp[data-corner='square'] {
   border-radius: 0;
 }
@@ -529,15 +565,17 @@
 }
 .cp-fill {
   position: absolute;
-  inset: 0 auto 0 0;
-  width: calc(var(--cp-level) * 100%);
+  inset: 0;
   background: var(--look-accent);
+  /* Drawn full and scaled to the level: a layer of its own slides without painting the bar again. */
+  transform-origin: left;
+  transform: scaleX(var(--cp-level));
+  will-change: transform;
 }
-/* Only a change that is seen slides (lib/designer/glide.ts), in even steps: every frame of a slide
- * paints the instrument again. The needle turns as a layer of its own, on every frame (instruments.css). */
-.cp[data-motion='fade'] .cp-fill[data-glide],
-.cp[data-motion='slide'] .cp-fill[data-glide] {
-  transition: width 160ms steps(3, end), height 160ms steps(3, end);
+/* Only a change that is seen slides (lib/designer/glide.ts); a hair's change is simply set. */
+.cp-fill[data-glide] {
+  transition: transform var(--panel-base) var(--panel-ease);
+  will-change: transform;
 }
 .cp-bar[data-dir='up'] {
   grid-template-columns: minmax(6px, calc(22px * var(--cp-k, 1))) minmax(0, 1fr);
@@ -548,9 +586,8 @@
   order: -1;
 }
 .cp-bar[data-dir='up'] .cp-fill {
-  inset: auto 0 0 0;
-  width: auto;
-  height: calc(var(--cp-level) * 100%);
+  transform-origin: bottom;
+  transform: scaleY(var(--cp-level));
 }
 .cp-bar[data-tone='warn'] .cp-fill {
   background: var(--look-warn);
@@ -606,9 +643,12 @@
   stroke: var(--look-accent);
   stroke-width: 8;
 }
-.cp[data-motion='fade'] .cp-gauge-fill[data-glide],
-.cp[data-motion='slide'] .cp-gauge-fill[data-glide] {
-  transition: stroke-dasharray 160ms steps(3, end);
+/* A tone changing: the colour crosses over, it does not snap. */
+.cp-gauge-fill {
+  transition: stroke var(--panel-fast) var(--panel-ease);
+}
+.cp-gauge-fill[data-glide] {
+  transition: stroke var(--panel-fast) var(--panel-ease), stroke-dashoffset var(--panel-base) var(--panel-ease), stroke-dasharray var(--panel-base) var(--panel-ease);
 }
 .cp-gauge[data-tone='warn'] .cp-gauge-fill,
 .cp-gauge-fill[data-tone='warn'] {
@@ -680,7 +720,19 @@
 .cp-mark-fill {
   fill: var(--look-accent);
 }
+/* The ring turns as a layer of its own; its letters turn back with it, so they stay upright. */
+.cp-compass-ring {
+  transform-origin: 50px 50px;
+  will-change: transform;
+}
+.cp-compass-ring[data-glide],
+.cp-compass-ring[data-glide] .cp-compass-card {
+  transition: transform var(--panel-base) var(--panel-ease);
+  will-change: transform;
+}
 .cp-compass-card {
+  transform-box: fill-box;
+  transform-origin: center;
   fill: var(--look-heading);
   font-size: 9px;
   font-family: var(--look-face);
@@ -707,6 +759,21 @@
 .cp-tape-labels {
   grid-area: 1 / 1;
   position: relative;
+  overflow: hidden;
+}
+/* The scale slides under the fixed mark (lib/designer/glide.ts `Scroll`): its ticks and labels as one strip. */
+.cp-tape-strip {
+  position: absolute;
+  inset: 0;
+  will-change: transform;
+}
+.cp-tape-ticks {
+  will-change: transform;
+}
+.cp-tape-strip[data-glide],
+.cp-tape-ticks[data-glide] {
+  transition: transform var(--panel-base) var(--panel-ease);
+  will-change: transform;
 }
 /* Across: the pointer value in a box on the top row, the scale labels on the row under it. */
 .cp-tape-label {
@@ -786,6 +853,34 @@
   background: transparent;
 }
 /* On is a plain filled dot: the accent is for keys that are on, a colour for what is wrong. */
+/* A lamp's state changing: its colours cross over. */
+.cp-lamp,
+.cp-lamp-dot {
+  transition: background-color var(--panel-fast) var(--panel-ease), border-color var(--panel-fast) var(--panel-ease);
+}
+.cp-lamp-word {
+  transition: color var(--panel-fast) var(--panel-ease);
+}
+/* Turned worse (lib/designer/glide.ts `Rise`): one wash of the tone that fades, never a blink. */
+.cp-lamp-flash {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0;
+  background: var(--look-warn);
+  animation: cp-flash var(--panel-flash) var(--panel-ease) both;
+}
+.cp-lamp-flash[data-tone='danger'] {
+  background: var(--look-danger);
+}
+@keyframes cp-flash {
+  from {
+    opacity: 0.45;
+  }
+  to {
+    opacity: 0;
+  }
+}
 .cp-lamp[data-lit] .cp-lamp-dot {
   background: var(--look-text);
   border-color: var(--look-text);

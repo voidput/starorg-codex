@@ -240,10 +240,17 @@
   background: transparent;
   border: 1px dashed var(--look-muted);
 }
-/* As wide as the track and cut at the level: the look's segments then line up from row to row. */
+/* As wide as the track and cut at the level, not scaled: the look's segments then line up from row to row. */
 .cp-tm-track .cp-tm-fill {
   width: 100%;
+  transform: none;
+  will-change: auto;
   clip-path: inset(0 calc(100% - var(--cp-level) * 100%) 0 0);
+}
+/* A seen change slides (lib/designer/glide.ts; timings: customPanel.css `--panel-*`). */
+.cp-tm-track .cp-tm-fill[data-glide] {
+  transition: clip-path var(--panel-base) var(--panel-ease);
+  will-change: auto;
 }
 .cp-tm-value[data-tone='ok'] .cp-tm-fill {
   background: var(--look-ok);
@@ -270,6 +277,12 @@
   display: block;
   height: 100%;
   background: var(--look-accent);
+  transform-origin: left;
+  transform: scaleX(var(--cp-level));
+}
+.cp-tm-seg > span[data-glide] {
+  transition: transform var(--panel-base) var(--panel-ease);
+  will-change: transform;
 }
 .cp-tm-num {
   color: var(--look-text);

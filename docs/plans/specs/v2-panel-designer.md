@@ -642,8 +642,8 @@ Readings taken and differences from the spec and the cockpit spec:
   size, caps; glow (edges, or values too with `glow_on: all`), scan, backdrop grid and dots; frame
   box, cut, bracket, elbow, none; `title_at` bar; rail left/right with up to 6 colours and
   `rail_marks`; `frame_marks` corners; `edge_double`; every variant of bar, gauge, readout, lamp,
-  tape, button. Inert or partial: `motion` fade and slide are the same (150 ms on bar and gauge
-  fills); `on_accent` is used only by the title bar and pill buttons; ActionButton keeps its own
+  tape, button. Inert or partial: `motion` fade and slide are the same (on: the panel's
+  motion, `--panel-*` in customPanel.css, ui-ux-redesign.md 3.4; none: every timing none); `on_accent` is used only by the title bar and pill buttons; ActionButton keeps its own
   tone borders and icons inside the look's colours. Enumerated tokens are read from the
   `lookToCssVars` output into data attributes on the wrapper (CSS cannot branch on a variable).
 - **Shapes.** The inner arrangement follows the panel's own tile size (`shapeOf` of the body).

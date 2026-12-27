@@ -61,7 +61,7 @@
       {:else}
         <path class="cp-ring-track" d={arcPath(D / 2, D / 2, rad, 0, 359.99)} stroke-width={S} />
         <path class="cp-ring-start" d="M{D / 2} 1 V{S + 1}" />
-        {#if p.share}<path class="cp-ring-fill" data-glide={glide} data-tone={t ?? undefined} d={arcPath(D / 2, D / 2, rad, 0, 359.99)} stroke-width={S} pathLength="100" stroke-dasharray="{(p.share * 100).toFixed(1)} 100" />{/if}
+        {#if p.share}<path class="cp-ring-fill" data-glide={glide} data-tone={t ?? undefined} d={arcPath(D / 2, D / 2, rad, 0, 359.99)} stroke-width={S} pathLength="100" stroke-dasharray="100 100" stroke-dashoffset={(100 - p.share * 100).toFixed(1)} />{/if}
       {/if}
     </svg>
     <span class="cp-progress-mid" style:width="{inner}px" data-lines={lines} aria-hidden="true">

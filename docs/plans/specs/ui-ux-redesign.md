@@ -2,7 +2,7 @@
 title: "UI/UX redesign: research and proposal"
 tags: [docs, plans, specs]
 status: draft
-updated: 2026-12-26
+updated: 2026-12-27
 ---
 
 # UI/UX redesign: research and proposal
@@ -191,6 +191,26 @@ Rules:
   spinner while work runs, a meter following a live value. Not allowed: loops, pulsing icons,
   shimmer, parallax, entrance animation on page change.
 - Every remaining `animate-*` use honours reduced motion.
+- **Cockpits, MFD panels and overlays** (owner, 2026-12-27: "make them more refined, add
+  animations"; widens the rule above for these only). Motion must carry meaning:
+  - a meter, bar, needle, ring, compass or tape easing to its new live value; a lamp, key, step or
+    message changing state; press feedback. One slow pulse is allowed, for a danger message only.
+  - No idle loops otherwise, no shimmer, no parallax, no entrance animation when a page opens or a
+    stack turns over.
+  - Cheap: transform, opacity and stroke-dashoffset where possible; nothing that lays the page out
+    again on a frame, no box-shadow, blur or filter on the move. A value that repaints its
+    instrument (an arc's dash, a clip) slides only on a change that is seen (`data-glide`,
+    `lib/designer/glide.ts`). Live values arrive five times a second: slides take 120 to 250 ms,
+    never queue, and numbers use tabular figures and change at once, never digit by digit.
+  - The timings live in one place, `--panel-ease`, `--panel-fast`, `--panel-base`,
+    `--panel-slow`, `--panel-flash` and `--panel-pulse` on `.cp` (`customPanel.css`), so a look
+    could tune them; the system's reduce motion, a look with `motion: none` and the overlay's
+    performance mode set them to none, and every state is still shown. Over the game the endless
+    ones stand still too (`GameOverlayApp.svelte`). `tests/designerrender.test.ts` checks the
+    rules.
+  - Existing endless motion kept, because it says a state that lasts: the striped edge of a key
+    on its way and the blinking edge of a new team call, both stopped over the game and under
+    reduced motion.
 - No game art: no CIG logos, fonts, ship art, UI art, audio or video in the app, its docs, site or
   store listing. Ships and items are shown with text, stats and our own icons.
 - Texture, sound and model previews stay in Developer mode, read from the player's install, never

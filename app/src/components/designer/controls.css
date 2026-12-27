@@ -54,6 +54,8 @@
   border-radius: var(--look-radius);
   box-shadow: inset 0 1px 0 color-mix(in srgb, var(--look-text) 9%, transparent), 0 1px 0 color-mix(in srgb, var(--look-bg) 80%, transparent);
   cursor: pointer;
+  /* A state changing crosses over; a press gives way at once and springs back (customPanel.css `--panel-*`). */
+  transition: transform var(--panel-fast) var(--panel-ease), background-color var(--panel-fast) var(--panel-ease), border-color var(--panel-fast) var(--panel-ease), color var(--panel-fast) var(--panel-ease);
 }
 .cp[data-input='touch'] .cp-key .ab-btn {
   min-height: 44px;
@@ -200,10 +202,11 @@
   --key-name: var(--look-text);
   --key-icon: var(--look-text);
 }
-/* Under the finger. */
+/* Under the finger: it gives way at once (no delay on the way in) and its face lightens. */
 .cp-key:not([data-still], [data-dim]) .ab-btn:active {
-  transform: scale(0.97);
-  filter: brightness(1.12);
+  transform: scale(0.96);
+  transition-duration: 0ms;
+  background-color: color-mix(in srgb, var(--key-fill) 86%, var(--key-ink) 14%);
 }
 .cp-kf {
   position: absolute;
@@ -238,6 +241,12 @@
 .cp-kf-svg {
   width: 1em;
   height: 1em;
+}
+.cp-kf-label,
+.cp-kf-word,
+.cp-kf-sub,
+.cp-kf-icon {
+  transition: color var(--panel-fast) var(--panel-ease);
 }
 .cp-kf-label {
   max-width: 100%;
@@ -287,6 +296,7 @@
   border: 2px solid var(--key-icon);
   border-radius: 999px;
   box-sizing: border-box;
+  transition: background-color var(--panel-fast) var(--panel-ease), border-color var(--panel-fast) var(--panel-ease);
 }
 .cp[data-corner='square'] .cp-knob,
 .cp[data-corner='square'] .cp-knob > span {
@@ -300,14 +310,15 @@
   aspect-ratio: 1;
   border-radius: 999px;
   background: var(--key-icon);
+  transition: transform var(--panel-fast) var(--panel-ease), background-color var(--panel-fast) var(--panel-ease);
 }
 .cp-knob[data-on] {
   background: var(--key-ink);
   border-color: var(--key-ink);
 }
+/* On: the knob slides to the far end (the track less its borders, its insets and the knob: 0.85 of its height). */
 .cp-knob[data-on] > span {
-  left: auto;
-  right: 3px;
+  transform: translateX(calc(var(--kh) * 0.85));
   background: var(--key-fill);
 }
 .cp-kf:not([data-stack]) .cp-knob {
