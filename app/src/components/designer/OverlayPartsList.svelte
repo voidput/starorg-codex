@@ -3,7 +3,8 @@
    * The overlay editor's Parts column (docs/plans/specs/overlay-designer.md, "Parts list"): a search
    * and the parts to add in groups that fold (lib/designer/partList.ts). The heading and the search
    * stay in view while the list scrolls. Folded groups are remembered on this computer; while a
-   * search runs every group with a hit shows open, without changing what is folded.
+   * search runs every group with a hit shows open, without changing what is folded. Parts that
+   * cannot work now are not in `list` (lib/designer/partConditions.ts); `foot` says when they come.
    */
   import Bell from '@lucide/svelte/icons/bell';
   import ChevronRight from '@lucide/svelte/icons/chevron-right';
@@ -16,11 +17,14 @@
   type Row = PartOffer & { from: string };
   let {
     list,
+    foot = [],
     headingId,
     ongrab,
     onpick,
   }: {
     list: readonly Row[];
+    /** One line per kind of part left out for now, and when it comes back. */
+    foot?: readonly string[];
     /** The id of the Parts heading, for the column's label. */
     headingId: string;
     /** A press on a row: it may become a drag onto the canvas. */
@@ -132,6 +136,11 @@
       <Button size="sm" variant="outline" onclick={clear}>Clear search</Button>
     </div>
   {/each}
+  {#if foot.length}
+    <div class="op-foot grid gap-0.5 px-1.5 pt-1.5" data-parts-foot>
+      {#each foot as line (line)}<p class="text-muted-foreground text-[11.5px]">{line}</p>{/each}
+    </div>
+  {/if}
 </div>
 
 <style>
@@ -150,6 +159,10 @@
   .op-group + .op-group {
     border-top: 1px solid var(--border);
     padding-top: 4px;
+  }
+  .op-foot {
+    border-top: 1px solid var(--border);
+    margin-top: 4px;
   }
   .op-search::-webkit-search-cancel-button {
     display: none;

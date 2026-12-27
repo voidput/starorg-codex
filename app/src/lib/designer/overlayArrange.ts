@@ -11,6 +11,7 @@ import { SAMPLE_TEAM, type TeamFeed } from './team.ts';
 import { parseLook, type Look } from './look.ts';
 import { CANVAS_H, CANVAS_W, fitRect, overlayLookRefs, overlayPanelRefs, overlayScale, parseOverlay, type OverlayDesign } from './overlayDesigns.ts';
 import { panelOffers, type PartOffer } from './overlayEdit.ts';
+import { panelNeeds, readFacts, readNeeds, type Need, type NeedFacts } from './partConditions.ts';
 import type { PackItem } from './packItems.ts';
 import { parsePanel, toStored, type Panel } from './panel.ts';
 
@@ -75,8 +76,12 @@ export interface KitItems {
   packs: readonly PackItem[];
 }
 
-/** The design as saved, the panels and looks it can name, and the list Add panel shows. */
-export function arrangeKit(d: OverlayDesign, items: KitItems, in_obs: ArrangeKit['in_obs']): ArrangeKit {
+/**
+ * The design as saved, the panels and looks it can name, and the list Add panel shows: every part,
+ * each with what it needs (partConditions.ts), and `facts`, whether each need is met now. The window
+ * keeps the facts up to date itself; without them (a sample) it offers every part.
+ */
+export function arrangeKit(d: OverlayDesign, items: KitItems, in_obs: ArrangeKit['in_obs'], facts?: NeedFacts): ArrangeKit {
   const looks = Object.fromEntries(overlayLookRefs(d).flatMap((r) => (Object.hasOwn(items.looks, r) ? [[r, items.looks[r]]] : [])));
   const make = (all: boolean): ArrangeKit => {
     const used = overlayPanelRefs(d);
@@ -87,8 +92,15 @@ export function arrangeKit(d: OverlayDesign, items: KitItems, in_obs: ArrangeKit
       design: d,
       panels,
       looks,
-      catalogue: [{ ref: null, name: 'Alerts in words', from: 'cards, only while an alert shows', cells: [1, 1] }, ...offers.map((o) => ({ ref: o.ref, name: o.panel.name, from: o.from, cells: [o.panel.size.default[0], o.panel.size.default[1]] as [number, number] }))],
+      catalogue: [
+        { ref: null, name: 'Alerts in words', from: 'cards, only while an alert shows', cells: [1, 1] },
+        ...offers.map((o) => {
+          const needs = panelNeeds(o.panel);
+          return { ref: o.ref, name: o.panel.name, from: o.from, cells: [o.panel.size.default[0], o.panel.size.default[1]] as [number, number], ...(needs.length ? { needs } : {}) };
+        }),
+      ],
       in_obs,
+      ...(facts ? { facts: { ...facts } } : {}),
     };
   };
   const kit = make(true);
@@ -112,7 +124,9 @@ export interface Arranging {
   draft: OverlayDesign | null;
   panels: Record<string, { panel: Panel }>;
   looks: Record<string, Look>;
-  catalogue: (PartOffer & { from: string })[];
+  catalogue: (PartOffer & { from: string; needs?: Need[] })[];
+  /** Whether each need was met at the start; null: every need is met (a sample, an older kit). */
+  facts: NeedFacts | null;
   /** What Save says about OBS first: it shows there (`on`), it changes its shape there should it be a source (`off`), or nothing. */
   inObs: ArrangeKit['in_obs'];
   /** Type comes out larger than it showed: the canvas has a limit. */
@@ -151,7 +165,8 @@ export function readStart(v: unknown): Arranging | null {
   const catalogue = (Array.isArray(kit.catalogue) ? kit.catalogue : []).flatMap((c) => {
     const { ref, name, from, cells } = obj(c);
     if ((ref !== null && (typeof ref !== 'string' || !REF.test(ref))) || typeof name !== 'string' || !Array.isArray(cells) || cells.length !== 2 || !cells.every((n) => finite(n) && n > 0)) return [];
-    return [{ ref: ref as string | null, name, from: typeof from === 'string' ? from : '', cells: [cells[0], cells[1]] as [number, number] }];
+    const needs = readNeeds(obj(c).needs);
+    return [{ ref: ref as string | null, name, from: typeof from === 'string' ? from : '', cells: [cells[0], cells[1]] as [number, number], ...(needs.length ? { needs } : {}) }];
   });
   return {
     session: o.session as number,
@@ -163,6 +178,7 @@ export function readStart(v: unknown): Arranging | null {
     panels,
     looks,
     catalogue,
+    facts: readFacts(kit.facts),
     inObs: kit.in_obs === 'on' || (kit.in_obs === 'off' && (start.w !== saved.w || start.h !== saved.h)) ? kit.in_obs : null,
     largerType: typeOnScreen(start, monitor) > overlayScale(saved) * o.k * 1.01,
   };

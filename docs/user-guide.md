@@ -2736,7 +2736,12 @@ like, placed anywhere.
    Your panels, then the built-in ones by kind (Dashboard rows, On foot, Flight, ...) and those of
    packs. Click a group's name to fold it; the app remembers that. **Search parts** finds a part by
    its name or its group, without accents and in any case; every word you type must match. Esc or
-   the cross clears it. Drag a part to move it. A **corner** scales
+   the cross clears it. Parts that cannot work right now are not in the list at all: the party parts
+   (Party, My squad, Fleet list, Called target, Need help) appear only while you are in a relay room,
+   and the Navigation parts only while Navigation is on. A line at the foot of the list says so, and
+   the list changes by itself when you join or leave a room or switch Navigation. Parts already on
+   your overlay stay where they are, and you can still move, duplicate or remove them. The ready-made
+   overlays follow the same rule: **Navigation** is listed only while Navigation is on. Drag a part to move it. A **corner** scales
    it: the panel, its text, bars and gaps grow or shrink together and keep their shape. A **side**
    sizes the box only, and the panel lays itself out again in it; Shift on a corner does that too.
    **Size (%)** sets the scale by number, from 40 % to 300 % (text stops shrinking at the smallest
@@ -2828,7 +2833,8 @@ overlay on screen** start it.
   editor**, **Cancel**, **Undo**, **Redo**, **Parts**, and the pages when the overlay has several.
 - **Parts** opens the parts drawer: the editor's parts list, in the same groups (a group you fold
   stays folded, here and in the editor), with **Search parts** on top when the keys reach the
-  overlay. Click a part to add it: it lands in a free place away from the middle of the screen. Or
+  overlay. As in the editor, the party parts appear only while you are in a relay room and the
+  Navigation parts only while Navigation is on; a line at the foot of the drawer says so. Click a part to add it: it lands in a free place away from the middle of the screen. Or
   drag it onto the screen and let go where you want it. The drawer can be moved by its grip and
   folded to its title row; it stays where you put it until you close the app.
 - Click a part for its settings, in a small panel beside it: **Size** - and + (5 % a press, from
@@ -3063,7 +3069,8 @@ need not leave it while you fly.
 3. **Allow it over the game:** Settings > Add-ons > Navigation, **Show my position over the game**. It is
    off until you turn it on, and it is separate from the cockpit's and the phones' switches.
 4. **Add the parts.** In the overlay editor or in **Build on screen**, open the **Navigation** group of
-   the Parts list, or start from the ready-made overlay **Navigation**:
+   the Parts list, or start from the ready-made overlay **Navigation**. Both are listed only while the
+   Navigation plugin is on:
    - **Heading strip**: a compass scale with your destination on it, which way to turn, how far, how long
      and how much higher or lower.
    - **Way to a place**: the same in words only, small enough for a corner.

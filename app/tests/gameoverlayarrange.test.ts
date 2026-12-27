@@ -155,7 +155,11 @@ test('the layer beats, ends with Esc before anything else hears it, and calls th
   const all = src + bar + plates;
   assert.deepEqual([...new Set([...all.matchAll(/gameOverlayApi\.(\w+)/g)].map((m) => m[1]))].sort(), ['arrangeBeat', 'arrangeEnd', 'arrangeSave']);
   assert.match(src, /addEventListener\('keydown', key, true\)/);
-  for (const no of ['team.hold', 'relay', 'alertSound', 'designer.change', '<textarea', 'class="flex', 'contenteditable']) assert.ok(!all.includes(no), no);
+  // Of the relay only whether the player is in a room, for the parts drawer (partConditions.ts): the
+  // event's connection, never the teammates, the relay's commands or its store.
+  assert.equal(all.split('t.onRelay(').length, 2, 'one listener');
+  const rest = all.replaceAll('t.onRelay(', '').replaceAll('factsFromRelay', '');
+  for (const no of ['team.hold', 'relay', 'Relay', 'alertSound', 'designer.change', '<textarea', 'class="flex', 'contenteditable']) assert.ok(!rest.includes(no), no);
   // One text field: the drawer's search, shown only where keys reach the window. The inspector has
   // checkboxes and radios only.
   const inputs = [...all.matchAll(/<input[^>]*>/g)].map((m) => /type="(\w+)"/.exec(m[0])?.[1]);
