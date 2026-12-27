@@ -130,6 +130,9 @@ app adds no firewall rule itself.
   offered: a pack's screens. Nothing here writes; keys press through the section below. Details:
   [the spec](plans/specs/telemetry-lan-view.md#screens-on-devices). The switch takes nothing away
   from what the other routes serve.
+- **Fill this screen** (`offersFill`, `lib/remote/screens.ts`): a window at least 1200 px wide and
+  lying down, screens on, none ever opened on the device: the Cockpit page offers *Full dashboard*.
+  Never opened by itself; "Not now" is kept in the device's storage. Nothing goes to the PC.
 - **The cockpit screen the PC sets for a device** (`lan_device_screen { id, screen }`, `null`: the
   device chooses; the PC's main window only). Saved with the device as `screen`, with a number,
   `screen_rev`, that goes up each time, the same screen again included. `POST /api/me` then carries

@@ -244,6 +244,8 @@ Best first:
   warning.
 - **Flight**: speed, heading, height, G and boost large, with gear, fuel, hull and assists beside them.
 - **Combat**: threats, shields and hull, guns, decoys and the keys of a fight.
+- **Pilot essentials**: only the must-haves, large: missile warning, shields and hull, decoys and
+  noise left, heading. No keys, and no speed, G or landed (the game's advanced HUD shows them).
 - **Controls pad**: large keys by group, a page for landing and doors, and one for on foot.
 - **Pocket**: the dashboard for a phone, with page keys under your thumb.
 - **Quantum travel**: the phases, the arrival and the checks before a jump.
