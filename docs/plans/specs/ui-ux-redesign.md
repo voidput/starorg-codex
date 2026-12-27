@@ -210,6 +210,9 @@ uncommitted and still changing. It reuses the existing nav groups; `nav.ts` is u
   in Cockpits.
 - **Scoped sidebar**: the existing sidebar gains a scoped mode that shows only the open group's
   pages, with no title (the open tab names the section). It is hidden for a group of one page.
+  As built: its right edge is a drag handle (a keyboard separator too), 180 to 400 px, at most 40%
+  of the window and never leaving the page under 560 px, 208 px by default (double-click), kept
+  in `starorg:sidebar` (`lib/sidebarWidth.ts`). A cog in its foot opens Settings, also as icons.
 - **Header**: Apply controls on Home, Game text, My stuff, Settings and during a run; channel
   switch on those and on Game data, Developer and Devices (see 3.2).
 - **Home readings**: four reading tiles above the status card, in the chamfer and the tone colours.

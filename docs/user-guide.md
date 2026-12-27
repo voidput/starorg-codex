@@ -1805,6 +1805,10 @@ headings, a folded group's too; Sharing opens the pages under it as a menu when 
 overlay that is off has a line through its icon. Ctrl+K finds each page with its place in the name
 where that helps, as **Go to Sharing: Team relay** or **Go to Devices: Lights**.
 
+Drag the sidebar's right edge to make it wider or narrower (or focus the edge with Tab and use Left
+and Right, Home and End); double-click the edge for the default width, and the width is kept for the
+next start. The cog at the bottom of the sidebar, beside the app's name, opens **Settings**.
+
 **While Live telemetry is off**, Live and Overlays & screens are not in the sidebar, and neither is
 Lights (Joysticks does not need it). Turn it on under Settings > Add-ons > **Plugins**. Ctrl+K still finds **Live
 telemetry**: its page says so in one line, with a button to where you turn it on, and one to the
