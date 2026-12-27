@@ -2994,6 +2994,28 @@ drawn weapon, so the figure shows none of them. The ready-made screen **On foot*
 **Vitals, large** in every shape; add it to a screen of your own from the Designer's **On foot**
 group, or draw your own with the **Body figure** element (Instruments).
 
+The ready-made **Jump view** panel draws a quantum jump as a picture, with the phases (**Idle**,
+**Spool**, **Align**, **Ready**, **Jump**, **Cool**) over it. While the drive spools, a faint
+outline fills in; while it calibrates, a bright dot draws the portal's outline over it, the line
+just behind the dot hot and cooling to the look's colour, with **Calibrating** and the share under
+it. Fully calibrated, the outline closes and flares once: **Ready to jump**. When you engage, two
+dots race to the middle, a spark throws the portal open and you fall into a tunnel of the same
+shapes; under it the time left (**Arrival in 1:12**) and, where the game sends them, the distance
+left and how much of the jump is done. In the last 12 seconds a marker grows in the middle
+(**Arriving**); in the cooldown the view settles and dims. The portal takes its shape from the look:
+each ship maker look has its own (Drake's heavy brackets, Origin's thin orbits, Mirai's pointed
+rings, Grey's old tube...), every other look a plain ring; the element's **Portal shape** picks one
+yourself. It always shows a plain marker as the destination: the game does not say whether a jump
+ends at a planet, a station or a point in space. It moves only while the drive calibrates or
+travels, at most 30 frames a second, and not while it is off screen or the window is hidden; over
+the game, on a stream, in a look without motion, in performance mode and with reduced motion it is
+a still picture with the same words. With the drive off it says **Drive off**; without data it
+shows the dash the other parts show. Beside it: what the drive waits for, spool and calibration
+before the jump, the distance and progress in it, the quantum fuel in a jump the game sends no
+figures for. The ready-made screen **Quantum travel** has it in the place of **Jump, large**, which
+stays in the Designer's **Quantum** group; draw your own with the **Jump view** element
+(Instruments).
+
 #### Build on screen
 
 <a id="arrange-on-screen"></a>
