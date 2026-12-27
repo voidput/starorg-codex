@@ -314,11 +314,14 @@ fn as_id(q: &str) -> Option<(Option<&str>, String)> {
     hex(q).then(|| (None, q.to_ascii_lowercase()))
 }
 
+/// A site with the body it stands on.
+pub type Hit<'d> = (&'d Body, &'d Site);
+
 /// What a question found: the sites to answer, and how many more hold its words when one
 /// site has exactly the name asked (it is answered alone).
 #[derive(Debug, Default)]
 pub struct Found<'d> {
-    pub hits: Vec<(&'d Body, &'d Site)>,
+    pub hits: Vec<Hit<'d>>,
     pub also_by_words: usize,
 }
 
@@ -369,7 +372,7 @@ pub fn find<'d>(data: &'d Data, query: &str, f: &Filter<'_>) -> Found<'d> {
     }
     let asked = query.trim();
     let w = words(query);
-    let (mut exact, mut rest): (Vec<(&Body, &Site)>, Vec<(&Body, &Site)>) = pool()
+    let (mut exact, mut rest): (Vec<Hit>, Vec<Hit>) = pool()
         .filter(|(_, s)| {
             let n = s.n.to_lowercase();
             s.n.eq_ignore_ascii_case(asked)
