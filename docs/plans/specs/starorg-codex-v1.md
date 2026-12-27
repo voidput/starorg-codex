@@ -1830,7 +1830,7 @@ The same function is used on Windows, where it reduces to the plain path.
 Before `tauri::Builder` and before any thread starts, the GUI's `main()` sets rendering
 workarounds unless the user already set any of these variables:
 
-- NVIDIA GPU with a Wayland session that uses explicit sync (KDE): `__NV_DISABLE_EXPLICIT_SYNC=1`.
+- NVIDIA GPU with a Wayland session that uses explicit sync (KDE): `__NV_DISABLE_EXPLICIT_SYNC=1` and, from 2.2, `WEBKIT_DISABLE_DMABUF_RENDERER=1` (the window still went black at times with the first alone).
 - NVIDIA with X11 or Hyprland: `WEBKIT_DISABLE_DMABUF_RENDERER=1`.
 
 Detection: `/sys/class/drm` vendor `0x10de` and the bound driver; session from `GDK_BACKEND`,
