@@ -56,7 +56,7 @@ hand before 2.2 ships.
 | Hangar and zone timers, then their sounds | [timers](v21-timers-sounds-links.md) | voice lines: owner's OK on credits | Timers page, alerts and `/api/timers` built. Designer element in progress (`feat/timer-daylight-parts`). Voice lines wait for the owner's OK on credits |
 | What changed this patch, for own ships and blueprints | [timers and links](v21-timers-sounds-links.md) | - | Built (Home card). Owner: see it after a real patch |
 | Flight model fix | [flight model blocks](flight-model-blocks.md) | in-game Gladius roll test | Not built (draft) |
-| Patch repo check against LIVE text ([#67](https://github.com/voidput/starorg-codex/issues/67)) | - | - | Not built: CI in the patches repository (open in the todo list). Private patch repos moved to 2.3 |
+| Patch repo check against LIVE text ([#67](https://github.com/voidput/starorg-codex/issues/67)) | [patch repos](patch-repos.md) (Command line) | a public per-build source of the LIVE text | App half built: `patches check <dir> --strings <file>` (branch `feat/patches-check-against-text`). CI wiring blocked on a public per-build source of game text — sc-gamedata publishes name keys only; the CI step to add is in the spec. Private patch repos moved to 2.3 |
 | Drop the `starorg-strings` names (built 2026-12-25) | [decision](../../decisions/rename-to-starorg-codex.md) | - | Built; in the 2.2 release notes draft |
 | Ship deck map, trial only | [ship deck map](ship-deck-map.md) | owner: run `dev deckmap` on a Carrack and a Constellation with the game closed | Trial command built (`dev deckmap`, synthetic tests only). Owner: the two runs, time and memory, and the four questions |
 

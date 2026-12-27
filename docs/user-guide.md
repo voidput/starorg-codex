@@ -501,7 +501,15 @@ accept <url>` prints the review of a waiting update and changes nothing; `--comm
 accepts it (the commit from the review, its first 7 or more hex digits are enough; another
 waiting update is refused).
 `patches check <dir>` checks a repository folder with the same rules and limits as a download
-and exits 1 on any error. The command-line tool never downloads anything itself: it uses what
+and exits 1 on any error. Add `--strings <file>` to also try every patch against the game's
+text: `<file>` is the game's `Data/Localization/english/global.ini` or a
+`game-strings-english.json` (not a published dump: it leaves most text out). Each patch entry
+gets the state the app would show for it: `applies` (the text it expects is there),
+`not-needed` (the game already says it), `missing` (the key is gone), `target-changed` (the
+text it expects changed), `conflict` (two patches write one key), and a few others. It exits 1
+when any entry is `missing`, `target-changed` or `conflict`. It prints keys and states, never
+the game's text. With `--json` the output adds `strings` (`format`, `keys`), `entries`
+(`patch`, `entry`, `key`, `state`, `ok`, `detail`) and `failing`. The command-line tool never downloads anything itself: it uses what
 the app downloaded.
 
 ## Strings
@@ -3823,7 +3831,7 @@ command lists its options; `--json` gives one JSON object for scripts.
 | `remove --all` | Back to stock |
 | `backups --channel LIVE` / `restore --channel LIVE --backup <id>` | List and restore backups |
 | `patches --channel LIVE` | Patches and their outcome |
-| `patches repos [add\|remove\|enable\|disable\|accept]` / `patches check <dir>` | Patch repositories ([Patches](#patch-repositories)); `check` validates a repository folder |
+| `patches repos [add\|remove\|enable\|disable\|accept]` / `patches check <dir> [--strings <file>]` | Patch repositories ([Patches](#patch-repositories)); `check` validates a repository folder, and with `--strings` tries every patch against the game's text |
 | `blueprints scan\|characters\|list\|use\|import\|reimport\|rescan\|reset` | Owned blueprints per character |
 | `fleet import\|list\|match\|clear` | Fleet for ship order and names |
 | `hook install\|uninstall\|status` | LUG Helper launch hooks (Linux) |

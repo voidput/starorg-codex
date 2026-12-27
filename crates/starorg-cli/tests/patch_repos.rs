@@ -545,3 +545,144 @@ fn text_a_repository_chose_is_printed_with_control_characters_escaped() {
     no_escape(&o);
     assert!(String::from_utf8_lossy(&o.stdout).contains("last error: patches/\\u{1b}[2J"));
 }
+
+// ---------------------------------------------------------------------------------------
+// patches check --strings
+// ---------------------------------------------------------------------------------------
+
+const GAME_INI: &str = "\u{feff}item_NameA=Alpha\r\nitem_NameB=Bravo\r\nitem_DescC=Line one\r\n";
+const GAME_JSON: &str = r#"{"_source":"t","_extracted":"t","language":"english","strings":{"item_NameA":"Alpha","item_NameB":"Bravo","item_DescC":"Line one"},"summary":{"strings":3}}"#;
+
+fn guarded(id: &str, key: &str, stock: &str) -> String {
+    format!(
+        "schema = 1\nid = \"{id}\"\ntitle = \"T {id}\"\n[[loc]]\nkey = \"{key}\"\nop = \"set\"\nvalue = \"New\"\nexpect_sha256 = \"{}\"\n",
+        starorg_core::fsutil::sha256_hex(stock.as_bytes())
+    )
+}
+
+/// A repository folder with these patches, the game's text in both formats beside it.
+fn text_repo(f: &Fake, patches: &[(&str, String)]) -> std::path::PathBuf {
+    let d = f.base.join("repo");
+    std::fs::create_dir_all(d.join("patches")).unwrap();
+    std::fs::write(d.join("patch-repo.toml"), manifest(&[])).unwrap();
+    for (id, text) in patches {
+        std::fs::write(d.join(format!("patches/{id}.patch.toml")), text).unwrap();
+    }
+    std::fs::write(f.base.join("global.ini"), GAME_INI).unwrap();
+    std::fs::write(f.base.join("game-strings-english.json"), GAME_JSON).unwrap();
+    d
+}
+
+fn check_text(f: &Fake, dir: &Path, file: &str, json: bool) -> std::process::Output {
+    let mut c = std::process::Command::new(BIN);
+    c.args(["patches", "check"]);
+    if json {
+        c.arg("--json");
+    }
+    c.arg(dir)
+        .arg("--strings")
+        .arg(f.base.join(file))
+        .env("HOME", f.base.join("no-home"))
+        .env("XDG_CONFIG_HOME", f.base.join("no-home/config"))
+        .env("XDG_DATA_HOME", f.base.join("no-home/data"))
+        .env_remove("STARORG_CACHE_DIR")
+        .env("XDG_CACHE_HOME", f.base.join("no-home/cache"))
+        .output()
+        .unwrap()
+}
+
+#[test]
+fn patches_check_strings_passes_when_every_target_is_there() {
+    let f = Fake::new();
+    let d = text_repo(&f, &[("a", guarded("a", "item_NameA", "Alpha"))]);
+    for file in ["global.ini", "game-strings-english.json"] {
+        let o = check_text(&f, &d, file, false);
+        assert_eq!(o.status.code(), Some(0), "{file}: {o:?}");
+        let out = String::from_utf8_lossy(&o.stdout);
+        assert!(
+            out.contains("1 entries checked") && out.contains("0 failing"),
+            "{out}"
+        );
+    }
+    assert!(!f.base.join("no-home").exists(), "no app folder was made");
+}
+
+#[test]
+fn patches_check_strings_fails_on_a_missing_key_and_a_changed_target() {
+    let f = Fake::new();
+    let mixed = format!(
+        "{}[[loc]]\nid = \"gone\"\nkey = \"item_NameZ\"\nop = \"set\"\nvalue = \"Z\"\n",
+        guarded("mixed", "item_DescC", "Line one")
+    );
+    let d = text_repo(
+        &f,
+        &[
+            ("changed", guarded("changed", "item_NameB", "Old bravo")),
+            ("good", guarded("good", "item_NameA", "Alpha")),
+            ("mixed", mixed),
+        ],
+    );
+    for file in ["global.ini", "game-strings-english.json"] {
+        let o = check_text(&f, &d, file, true);
+        assert_eq!(o.status.code(), Some(1), "{file}: {o:?}");
+        let v: Value = serde_json::from_slice(&o.stdout).unwrap();
+        let format = if file == "global.ini" {
+            "global.ini"
+        } else {
+            "game-strings-json"
+        };
+        // The whole shape (JSON schema 1): stable field names, documented in the user guide.
+        assert_eq!(
+            v,
+            serde_json::json!({
+                "schema": 1, "ok": false, "repo_error": null, "errors": [], "patches": 3,
+                "unknown_opt_in": [],
+                "strings": { "format": format, "keys": 3 },
+                "entries": [
+                    { "patch": "changed", "entry": "loc:0", "key": "item_NameB",
+                      "state": "target-changed", "ok": false,
+                      "detail": "stock value no longer matches expect_sha256" },
+                    { "patch": "good", "entry": "loc:0", "key": "item_NameA",
+                      "state": "applies", "ok": true },
+                    { "patch": "mixed", "entry": "loc:0", "key": "item_DescC",
+                      "state": "applies", "ok": true },
+                    { "patch": "mixed", "entry": "loc:gone", "key": "item_NameZ",
+                      "state": "missing", "ok": false,
+                      "detail": "key not in stock: item_NameZ" },
+                ],
+                "failing": 2,
+            }),
+            "{file}"
+        );
+        // The game's text is never printed.
+        for t in ["Alpha", "Bravo", "Line one"] {
+            assert!(!String::from_utf8_lossy(&o.stdout).contains(t), "{t}");
+        }
+    }
+    // The human table names the failing entries.
+    let o = check_text(&f, &d, "global.ini", false);
+    assert_eq!(o.status.code(), Some(1));
+    let out = String::from_utf8_lossy(&o.stdout);
+    assert!(
+        out.contains("target-changed !") && out.contains("missing !"),
+        "{out}"
+    );
+    assert!(
+        out.contains("4 entries checked") && out.contains("2 failing"),
+        "{out}"
+    );
+}
+
+#[test]
+fn patches_check_strings_refuses_a_file_of_neither_format() {
+    let f = Fake::new();
+    let d = text_repo(&f, &[("a", guarded("a", "item_NameA", "Alpha"))]);
+    std::fs::write(f.base.join("other.json"), r#"{"ships": []}"#).unwrap();
+    std::fs::write(f.base.join("notes.txt"), "no pairs here\n").unwrap();
+    for file in ["other.json", "notes.txt"] {
+        let o = check_text(&f, &d, file, false);
+        assert_eq!(o.status.code(), Some(1), "{file}: {o:?}");
+        let err = String::from_utf8_lossy(&o.stderr);
+        assert!(err.contains("is neither a global.ini"), "{file}: {err}");
+    }
+}
