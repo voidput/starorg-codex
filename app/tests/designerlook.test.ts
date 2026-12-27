@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { BUILTIN_LOOKS, COLOUR_TOKENS, LOOK_FORMAT, SURFACE_FLOOR, VARIANTS, checkLook, colourDistance, contrastRatio, lookToCssVars, parseColour, parseLook, type Look } from '../src/lib/designer/look.ts';
+import { BUILTIN_LOOKS, COLOUR_TOKENS, LOOK_FORMAT, SURFACE_FLOOR, VARIANTS, checkLook, colourDistance, contrastRatio, depthOf, lookToCssVars, mixColours, parseColour, parseLook, type Look } from '../src/lib/designer/look.ts';
 
 const RLO = String.fromCharCode(0x202e);
 
@@ -200,4 +200,32 @@ test('review: floor off and a clear surface over a see-through bg: the worst of 
   l.colour.surface = '#06101a00';
   const f = checkLook(l);
   assert.ok(f.some((x) => x.kind === 'contrast' && x.fg === 'text'), 'white text over a white stream frame');
+});
+
+test('depth: every look, saved ones too, gets a well and a lift, and its words keep their contrast in a well', () => {
+  const plate = (l: Look) => {
+    const s = parseColour(l.colour.surface)!;
+    const b = parseColour(l.colour.bg)!;
+    // The surface as seen over its bg made opaque (as depthOf measures it).
+    const bg = `#${b.slice(0, 3).map((v) => Math.round(v).toString(16).padStart(2, '0')).join('')}`;
+    return mixColours(l.colour.surface.slice(0, 7), bg, s[3]);
+  };
+  const saved = { ...structuredClone(BUILTIN_LOOKS.hud), colour: { ...BUILTIN_LOOKS.hud.colour, surface: '#3a3f46', muted: '#a9b0b8' } };
+  for (const l of [...Object.values(BUILTIN_LOOKS), saved]) {
+    const d = depthOf(l);
+    const v = lookToCssVars(l);
+    assert.equal(v['--look-well'], d.well, l.name);
+    assert.ok(v['--look-lift'], l.name);
+    assert.ok(d.wellAlpha >= 0 && d.wellAlpha <= 0.34, `${l.name}: ${d.wellAlpha}`);
+    const p = plate(l);
+    const shade = /rgba\((\d+), (\d+), (\d+)/.exec(d.well)!.slice(1).map(Number);
+    const well = mixColours(`#${shade.map((x) => x.toString(16).padStart(2, '0')).join('')}`, p, d.wellAlpha);
+    for (const ink of ['text', 'heading', 'muted'] as const) {
+      const need = Math.min(4.5, contrastRatio(l.colour[ink], p)) - 0.02;
+      assert.ok(contrastRatio(l.colour[ink], well) >= need, `${l.name}: ${ink} in a well ${contrastRatio(l.colour[ink], well).toFixed(2)} < ${need.toFixed(2)}`);
+    }
+  }
+  // A light plate is shaded toward its ink, a dark one toward black.
+  assert.match(depthOf(BUILTIN_LOOKS.light).well, /^rgba\(16, 22, 29,/);
+  assert.match(depthOf(BUILTIN_LOOKS.starorg).well, /^rgba\(0, 0, 0,/);
 });

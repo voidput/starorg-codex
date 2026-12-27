@@ -20,7 +20,7 @@
   const arcs = $derived(faceArcs(faces.length).map((a, i) => {
     const v = faces[i] ?? 0;
     const t = levelTone(v, LOW.shield);
-    return { ...a, glide: slides.of(i, v), d: arcPath(50, 50, 40, a.start, a.end), dash: faces.length > 1 ? dashMid(v) : dash(v), tone: t === 'danger' ? 'danger' : t === 'warn' ? 'warn' : 'ok' };
+    return { ...a, glide: slides.of(i, v), d: arcPath(50, 50, 40, a.start, a.end), edge: arcPath(50, 50, 43.4, a.start, a.end), dash: faces.length > 1 ? dashMid(v) : dash(v), tone: t === 'danger' ? 'danger' : t === 'warn' ? 'warn' : 'ok' };
   }));
 </script>
 
@@ -32,10 +32,13 @@
     </span>
   {:else}
     <svg viewBox="0 0 100 100" role="img" aria-label="Shield faces: {arcs.map((a, i) => `${a.label} ${Math.round((faces[i] ?? 0) * 100)}%`).join(', ')}">
+      <circle class="cp-gauge-face" cx="50" cy="50" r="46" />
       <path class="cp-ship-shape" d="M50 27 L53.2 35.5 L60.5 45 L60.5 49.5 L54.2 47.6 L53 53.5 L47 53.5 L45.8 47.6 L39.5 49.5 L39.5 45 L46.8 35.5 Z" />
       {#each arcs as a (a.label)}
         <path class="cp-gauge-track" d={a.d} />
-        <path class="cp-gauge-fill" data-glide={a.glide} data-tone={a.tone} d={a.d} pathLength="100" stroke-dasharray={a.dash} />
+        <!-- A double ring: a translucent backing of the face's tone under a bright edge along its outside. -->
+        <path class="cp-gauge-fill cp-shield-back" data-glide={a.glide} data-tone={a.tone} d={a.d} pathLength="100" stroke-dasharray={a.dash} />
+        <path class="cp-shield-edge" data-glide={a.glide} data-tone={a.tone} d={a.edge} pathLength="100" stroke-dasharray={a.dash} stroke-width="1.6" />
       {/each}
     </svg>
     {#if el.total}<span class="cp-value cp-shield-total">{readingText(r, def, { utc })}</span>{/if}

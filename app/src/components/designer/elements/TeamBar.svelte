@@ -19,7 +19,7 @@
   <span class="cp-tm-track">
     {#if v.level !== null && v.id === 'shield'}
       {#each { length: 10 } as _, i (i)}<span class="cp-tm-seg"><span data-glide={glide} style:--cp-level={Math.min(1, Math.max(0, v.level * 10 - i)).toFixed(3)}></span></span>{/each}
-    {:else if v.level !== null}<span class="cp-fill cp-tm-fill" data-glide={glide} style:--cp-level={v.level.toFixed(3)}></span>{/if}
+    {:else if v.level !== null}<span class="cp-fill cp-tm-fill" data-glide={glide} style:--cp-level={v.level.toFixed(3)}></span>{#if v.level > 0}<span class="cp-tm-cap" data-glide={glide} style:--cp-level={v.level.toFixed(3)}></span>{/if}{/if}
   </span>
   <span class="cp-tm-num">{#if v.tone === 'warn' || v.tone === 'danger'}<ToneMark tone={v.tone} />{/if}{v.level === null && label === 'none' ? 'n/a' : v.text}</span>
 </span>

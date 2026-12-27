@@ -36,6 +36,14 @@
     <span class="cp-sr">{spokenRadar(v)}</span>
     {#if d >= 24}
       <svg width={d} height={d} aria-hidden="true" data-approx={v.approx || undefined}>
+        <!-- A recessed scope: its well, faint quadrant hairlines, and the way you face as a soft wedge. -->
+        <circle class="cp-nav-face" cx={d / 2} cy={d / 2} r={R} />
+        <path class="cp-nav-quad" d="M{d / 2} {d / 2 - R} V{d / 2 + R} M{d / 2 - R} {d / 2} H{d / 2 + R}" />
+        {#if v.headingUp}
+          {const wl = $derived(at(-30, 1))}
+          {const wr = $derived(at(30, 1))}
+          <path class="cp-nav-wedge" d="M{d / 2} {d / 2} L{wl[0]} {wl[1]} A{R} {R} 0 0 1 {wr[0]} {wr[1]} Z" />
+        {/if}
         {#each v.rings as g (g.r)}
           <circle class="cp-nav-ring" cx={d / 2} cy={d / 2} r={R * g.r} />
           {#if d >= 110}<text class="cp-nav-range" x={d / 2} y={d / 2 + R * g.r - px * 0.35} font-size={px * 0.92} text-anchor="middle">{g.text}</text>{/if}

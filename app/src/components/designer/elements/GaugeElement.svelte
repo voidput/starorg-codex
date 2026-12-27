@@ -31,6 +31,9 @@
 
 <div class="cp-gauge" data-tone={tone ?? undefined}>
   <svg viewBox="0 0 100 100" aria-hidden="true">
+    <!-- The face: a recessed well inside the arc, and a calibration hair-ring outside it. -->
+    <circle class="cp-gauge-face" cx="50" cy="50" r="35.5" />
+    <path class="cp-gauge-hair" d={arcPath(50, 50, 46.5, start, start + sweep)} />
     {#if segments.length}
       {#each segments as s (s.i)}
         <path class={s.lit ? 'cp-gauge-fill' : 'cp-gauge-track'} d={s.d} />
@@ -40,6 +43,13 @@
       {#if level !== null && level > 0}
         <path class="cp-gauge-fill" data-glide={glide} d={track} pathLength="100" stroke-dasharray="100 100" stroke-dashoffset={(100 - level * 100).toFixed(1)} />
       {/if}
+    {/if}
+    <!-- The tip of the level: a bright pip over a static halo, turned to the level as one layer, stepping with the arc. -->
+    {#if !segments.length && level !== null && level > 0}
+      <g class="cp-gauge-pip" data-glide={glide} style:transform="rotate({(start + sweep * Math.min(1, level)).toFixed(1)}deg)">
+        <circle class="cp-gauge-halo" cx="50" cy="10" r="5.4" />
+        <circle class="cp-gauge-tip" cx="50" cy="10" r="2.6" />
+      </g>
     {/if}
     <!-- Its start while it is empty, and marks along the track: an empty gauge still reads as one. -->
     {#each notches as n (n.a)}{#if n.a !== start || !level}<line class={n.a === start ? 'cp-gauge-start' : 'cp-gauge-notch'} x1={n.p[0]} y1={n.p[1]} x2={n.q[0]} y2={n.q[1]} />{/if}{/each}
