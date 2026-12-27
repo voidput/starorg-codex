@@ -89,7 +89,8 @@ export function plan(job: Job): SheetPlan[] {
         ['desk', 'smallest', p.size.min],
         ['tall', 'default', p.size.default],
         ['column', 'default', p.size.default],
-        ['phone-up', 'full width', [24, Math.min(p.size.max[1], Math.max(2, Math.ceil(p.size.default[1] / 2)))]],
+        // Half its usual height, never under its smallest (a grid holds no panel under that: cockpit/grid.ts clampToRange).
+        ['phone-up', 'full width', [24, Math.min(p.size.max[1], Math.max(2, p.size.min[1], Math.ceil(p.size.default[1] / 2)))]],
         ['wide', 'largest', [Math.min(16, p.size.max[0]), Math.min(8, p.size.max[1])]],
       ];
       for (const look of looks.length ? looks : ['hud']) {
