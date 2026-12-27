@@ -256,9 +256,9 @@ pub fn run() {
         uiscale::apply(app.handle(), scale);
         let st = tray::init(app.handle(), prefs, minimized);
         tray_slot.set(tray::TauriTray::new(app.handle().clone(), st));
-        // The telemetry relay (crate::relay): its status goes to the window. Nothing starts
-        // here unless every condition of a share already holds (it needs a live game stream,
-        // so in practice nothing starts at launch).
+        // The telemetry relay (crate::relay): its status goes to the window. Nothing joins a
+        // room here: what was left on is asked about first (`settle_launch`), and a share
+        // needs a live game stream anyway.
         {
             use tauri::Emitter;
             let b = app.state::<BackendState>().0.clone();
@@ -282,6 +282,14 @@ pub fn run() {
                         b.telemetry_host().team_alert(kind);
                     }
                 }));
+            // The reconnect question and the leave clock: the window reads the status.
+            let handle = app.handle().clone();
+            b.relay_host().set_ask_emitter(std::sync::Arc::new(move || {
+                let _ = handle.emit(contract::relay::RELAY_ASK_EVENT, ());
+            }));
+            // Before anything may start: a room left on when the app closed is switched off
+            // and asked about (or, with "Reconnect by myself", switched on again).
+            b.relay_host().settle_launch();
             b.relay_host().sync_telemetry_on(|| b.relay_telemetry_on());
             // Sharing left on in 1.x: off, and the window asks (reads config.toml only).
             b.relay_host().settle_update();

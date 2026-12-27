@@ -531,6 +531,69 @@ pub struct RelayPrefs {
     pub team: bool,
     /// `[relay.groups]`.
     pub groups: RelayGroupPrefs,
+    /// `on_start`: what the app does at launch with a room that was on when it last closed.
+    pub on_start: RelayOnStart,
+    /// `leave_after_min`: leave the room once the game has been closed this long.
+    pub leave_after: RelayLeaveAfter,
+    /// `resume`: what was on before the app switched it off by itself (at launch, or after the
+    /// game was closed for [`Self::leave_after`]); what "Reconnect" turns on again.
+    pub resume: RelayResume,
+}
+
+/// `[relay] on_start`: `"ask"` (the default, also for a missing or unknown value) or
+/// `"reconnect"`.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum RelayOnStart {
+    /// Sharing and See my team left on are switched off at launch; the app asks.
+    #[default]
+    Ask,
+    /// What was on connects again by itself (the behaviour before 2.2).
+    Reconnect,
+}
+
+/// `[relay] leave_after_min`: minutes, 5 to 15 (a value outside is clamped when read; the file
+/// is not rewritten for it), or 0 for never. Missing: [`Self::DEFAULT_MIN`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct RelayLeaveAfter(Option<u32>);
+
+impl Default for RelayLeaveAfter {
+    fn default() -> Self {
+        Self(Some(Self::DEFAULT_MIN))
+    }
+}
+
+impl RelayLeaveAfter {
+    pub const DEFAULT_MIN: u32 = 10;
+    pub const MIN: u32 = 5;
+    pub const MAX: u32 = 15;
+    /// Never leave by itself.
+    pub const NEVER: Self = Self(None);
+
+    /// `minutes` clamped to 5..=15; 0: never.
+    pub fn minutes(minutes: u32) -> Self {
+        match minutes {
+            0 => Self::NEVER,
+            m => Self(Some(m.clamp(Self::MIN, Self::MAX))),
+        }
+    }
+
+    /// The minutes, `None` for never.
+    pub fn get(self) -> Option<u32> {
+        self.0
+    }
+}
+
+/// `[relay] resume`: `["share", "team"]`, either or both.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct RelayResume {
+    pub share: bool,
+    pub team: bool,
+}
+
+impl RelayResume {
+    pub fn any(self) -> bool {
+        self.share || self.team
+    }
 }
 
 /// What [`RelayPrefs::consent`] must be for sharing to run: 2, the 2.x Start sharing.
@@ -570,7 +633,28 @@ pub fn relay_prefs(cfg: &Config) -> RelayPrefs {
             .unwrap_or(false)
     };
     let member = text("member_name");
+    let resume = get("resume").and_then(toml::Value::as_array);
+    let resumes = |k: &str| resume.is_some_and(|a| a.iter().any(|v| v.as_str() == Some(k)));
     RelayPrefs {
+        on_start: match get("on_start").and_then(toml::Value::as_str) {
+            Some("reconnect") => RelayOnStart::Reconnect,
+            _ => RelayOnStart::Ask,
+        },
+        leave_after: match get("leave_after_min") {
+            None => RelayLeaveAfter::default(),
+            Some(v) => match v.as_integer() {
+                Some(0) => RelayLeaveAfter::NEVER,
+                // Out of range: clamped (below 0 to the shortest, never to "never").
+                Some(n) => RelayLeaveAfter::minutes(u32::try_from(n.max(1)).unwrap_or(u32::MAX)),
+                // `false` is never too; any other type: the default.
+                None if v.as_bool() == Some(false) => RelayLeaveAfter::NEVER,
+                None => RelayLeaveAfter::default(),
+            },
+        },
+        resume: RelayResume {
+            share: resumes("share"),
+            team: resumes("team"),
+        },
         enabled: get("enabled")
             .and_then(toml::Value::as_bool)
             .unwrap_or(false),
@@ -669,6 +753,30 @@ pub fn set_relay_prefs(cfg: &mut Config, p: &RelayPrefs) {
         t.insert("team".into(), toml::Value::Boolean(true));
     } else {
         t.remove("team");
+    }
+    match p.on_start {
+        RelayOnStart::Reconnect => {
+            t.insert("on_start".into(), toml::Value::String("reconnect".into()));
+        }
+        RelayOnStart::Ask => {
+            t.remove("on_start");
+        }
+    }
+    if p.leave_after == RelayLeaveAfter::default() {
+        t.remove("leave_after_min");
+    } else {
+        let m = p.leave_after.get().unwrap_or(0);
+        t.insert("leave_after_min".into(), toml::Value::Integer(i64::from(m)));
+    }
+    let resume: Vec<toml::Value> = [("share", p.resume.share), ("team", p.resume.team)]
+        .into_iter()
+        .filter(|(_, on)| *on)
+        .map(|(k, _)| toml::Value::String(k.into()))
+        .collect();
+    if resume.is_empty() {
+        t.remove("resume");
+    } else {
+        t.insert("resume".into(), toml::Value::Array(resume));
     }
     let g = t
         .entry("groups")
@@ -1427,6 +1535,12 @@ mod tests {
                 location: true,
                 ..RelayGroupPrefs::default()
             },
+            on_start: RelayOnStart::Reconnect,
+            leave_after: RelayLeaveAfter::minutes(15),
+            resume: RelayResume {
+                share: false,
+                team: true,
+            },
         };
         set_relay_prefs(&mut c, &p);
         assert_eq!(relay_prefs(&c), p);
@@ -1465,6 +1579,90 @@ mod tests {
         assert!(
             text.contains("future = 1") && !text.contains("pilot"),
             "{text}"
+        );
+    }
+
+    #[test]
+    fn relay_start_and_leave_choices_default_and_clamp() {
+        let of = |text: &str| relay_prefs(&toml::from_str(text).unwrap());
+        // No key (every file before 2.2): ask, 10 minutes, nothing to resume.
+        let none = of("[relay]\nenabled = true\n");
+        assert_eq!(none.on_start, RelayOnStart::Ask);
+        assert_eq!(none.leave_after.get(), Some(10));
+        assert!(!none.resume.any());
+        for (text, start) in [
+            ("on_start = \"reconnect\"", RelayOnStart::Reconnect),
+            ("on_start = \"ask\"", RelayOnStart::Ask),
+            ("on_start = \"sometimes\"", RelayOnStart::Ask),
+            ("on_start = true", RelayOnStart::Ask),
+        ] {
+            assert_eq!(of(&format!("[relay]\n{text}\n")).on_start, start, "{text}");
+        }
+        for (text, min) in [
+            ("leave_after_min = 5", Some(5)),
+            ("leave_after_min = 7", Some(7)),
+            ("leave_after_min = 15", Some(15)),
+            ("leave_after_min = 0", None),
+            ("leave_after_min = false", None),
+            ("leave_after_min = 1", Some(5)),
+            ("leave_after_min = -3", Some(5)),
+            ("leave_after_min = 60", Some(15)),
+            ("leave_after_min = 99999999999", Some(15)),
+            ("leave_after_min = \"ten\"", Some(10)),
+        ] {
+            assert_eq!(
+                of(&format!("[relay]\n{text}\n")).leave_after.get(),
+                min,
+                "{text}"
+            );
+        }
+        let r = of("[relay]\nresume = [\"team\", \"other\", 3]\n").resume;
+        assert!(r.team && !r.share);
+        // The defaults write no key; the others round-trip.
+        let mut c = Config::default();
+        set_relay_prefs(
+            &mut c,
+            &RelayPrefs {
+                room: "alpha".into(),
+                ..RelayPrefs::default()
+            },
+        );
+        let text = toml::to_string(&c).unwrap();
+        assert!(
+            !text.contains("on_start") && !text.contains("leave_after") && !text.contains("resume"),
+            "{text}"
+        );
+        let never = RelayPrefs {
+            leave_after: RelayLeaveAfter::NEVER,
+            resume: RelayResume {
+                share: true,
+                team: true,
+            },
+            ..RelayPrefs::default()
+        };
+        set_relay_prefs(&mut c, &never);
+        let text = toml::to_string(&c).unwrap();
+        assert!(
+            text.contains("leave_after_min = 0") && text.contains("resume = [\"share\", \"team\"]"),
+            "{text}"
+        );
+        assert_eq!(relay_prefs(&toml::from_str(&text).unwrap()), never);
+    }
+
+    #[test]
+    fn an_out_of_range_leave_time_is_not_written_back_by_itself() {
+        let t = tempfile::tempdir().unwrap();
+        let dirs = AppDirs::under(t.path());
+        std::fs::create_dir_all(&dirs.config).unwrap();
+        let path = dirs.config.join("config.toml");
+        std::fs::write(&path, "[relay]\nroom = \"alpha\"\nleave_after_min = 40\n").unwrap();
+        // Read as 15; a change that changes nothing writes nothing.
+        let read = update_relay_prefs(&dirs, |p| p.leave_after.get()).unwrap();
+        assert_eq!(read, Some(15));
+        assert!(
+            std::fs::read_to_string(&path)
+                .unwrap()
+                .contains("leave_after_min = 40")
         );
     }
 
@@ -1530,6 +1728,7 @@ mod tests {
                 ship: true,
                 ..RelayGroupPrefs::default()
             },
+            ..RelayPrefs::default()
         };
         update_relay_prefs(&dirs, |p| *p = on.clone()).unwrap();
         // A copy loaded while sharing was on (another settings command, mid-way) ...

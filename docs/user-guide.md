@@ -2278,6 +2278,23 @@ the X or a click beside it closes it), so you can change it while you play:
 - **What is sent**: one switch per kind of data, with its exact fields.
 
 - **Your team**: the **See my team** switch ([below](#see-my-team)). It is apart from sharing.
+- **Starting and leaving**: what happens without a click (below).
+
+**When the app starts again**, it joins no room by itself. If you were sharing or seeing your team
+when it closed, the Live telemetry page asks "Room “test125”: reconnect?" (on another page a
+notice in the corner asks). The app checks only that the relay answers; whether the room is still
+open shows once you join. **Reconnect** turns on again what was on, with the same kinds of data.
+**Not now** keeps it all off; the room stays filled in and the app asks again at its next start.
+If the relay cannot be reached, it says so, with **Try again**. If the room is gone (or its
+password changed), Reconnect shows "Room “test125” has closed." and **Dismiss** switches it off.
+Set **When the app starts** to **Reconnect by myself** to skip the question.
+
+**When the game is closed**, the app leaves the room after **Leave the room when the game has been
+closed for** (5, 10 or 15 minutes, or Never; 10 by default), as Stop sharing does: you stay signed
+in. Meanwhile the page says "Game closed. Leaving the room in 7 min." with **Stay connected** (stays
+until the game next starts). Afterwards it says "Left the room: the game was closed for 10
+minutes.", and when the game starts again it asks before it reconnects. Started sharing without the
+game running? The time counts from your click.
 
 The three parts are closed, each with a line that says what is set; the first one that still needs
 something is open.

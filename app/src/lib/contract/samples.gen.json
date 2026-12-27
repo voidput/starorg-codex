@@ -39930,6 +39930,7 @@
   "refinery_orders_save": null,
   "relay_accept_join": {
     "address_error": null,
+    "ask": null,
     "available": true,
     "blocked_by": [
       "telemetry_off",
@@ -40022,6 +40023,7 @@
       }
     ],
     "host": "relay.example.org",
+    "leave": null,
     "live": false,
     "never_sent": [
       "Other players' handles (People, and the names nearby)",
@@ -40048,7 +40050,9 @@
         "pilot": false,
         "ship": false
       },
+      "leave_after_min": 10,
       "member_name": null,
+      "on_start": "ask",
       "room": "alpha",
       "team": false
     },
@@ -40069,8 +40073,153 @@
     "telemetry_on": false,
     "was_on": false
   },
+  "relay_answer": {
+    "address_error": null,
+    "ask": null,
+    "available": true,
+    "blocked_by": [
+      "telemetry_off",
+      "not_live",
+      "relay_off"
+    ],
+    "door": "password",
+    "frames_sent": 0,
+    "groups": [
+      {
+        "fields": [
+          "frame:vehicle.state.class_name",
+          "frame:vehicle.state.health",
+          "frame:vehicle.state.shields.level",
+          "frame:vehicle.state.power.shield_generators",
+          "frame:vehicle.state.power.powerplants",
+          "frame:vehicle.state.flight.instruments.hydrogen_fuel",
+          "frame:vehicle.state.flight.instruments.quantum_fuel",
+          "signals:own_ship.display"
+        ],
+        "group": "ship",
+        "on": true,
+        "requires": null,
+        "sends": true,
+        "sends_data": true
+      },
+      {
+        "fields": [
+          "frame:actor.vitals.health.current",
+          "frame:actor.vitals.health.max",
+          "frame:actor.vitals.oxygen.current",
+          "frame:actor.vitals.oxygen.max",
+          "frame:actor.vitals.heart_rate",
+          "frame:actor.state.crew_role",
+          "frame:actor.state.operator_mode",
+          "frame:actor.environment.breathable_atmosphere",
+          "frame:actor.life.state",
+          "frame:actor.life.age_s"
+        ],
+        "group": "pilot",
+        "on": false,
+        "requires": null,
+        "sends": false,
+        "sends_data": true
+      },
+      {
+        "fields": [
+          "frame:vehicle.state.flight.instruments.speed",
+          "frame:vehicle.state.flight.instruments.boost.reserves",
+          "frame:vehicle.state.flight.instruments.boost.engaged",
+          "frame:vehicle.state.master_mode.mode",
+          "frame:vehicle.state.flight.state.is_landed",
+          "frame:vehicle.state.flight.state.gear"
+        ],
+        "group": "flight",
+        "on": false,
+        "requires": "ship",
+        "sends": false,
+        "sends_data": true
+      },
+      {
+        "fields": [
+          "signals:zone.text",
+          "signals:armistice",
+          "session:system"
+        ],
+        "group": "location",
+        "on": true,
+        "requires": null,
+        "sends": true,
+        "sends_data": true
+      },
+      {
+        "fields": [],
+        "group": "crime",
+        "on": false,
+        "requires": null,
+        "sends": false,
+        "sends_data": false
+      },
+      {
+        "fields": [],
+        "group": "contract",
+        "on": false,
+        "requires": null,
+        "sends": false,
+        "sends_data": false
+      }
+    ],
+    "host": "relay.example.org",
+    "leave": null,
+    "live": false,
+    "never_sent": [
+      "Other players' handles (People, and the names nearby)",
+      "Your wallet balance",
+      "Entity ids",
+      "The server address, shard and session ids",
+      "The raw frame: only the listed fields are copied",
+      "Game actions"
+    ],
+    "origin": "https://relay.example.org",
+    "plugin": true,
+    "preview": null,
+    "publisher": {
+      "state": "off"
+    },
+    "settings": {
+      "address": "https://relay.example.org",
+      "enabled": false,
+      "groups": {
+        "contract": false,
+        "crime": false,
+        "flight": false,
+        "location": true,
+        "pilot": false,
+        "ship": true
+      },
+      "leave_after_min": 10,
+      "member_name": "Test Pilot",
+      "on_start": "ask",
+      "room": "alpha",
+      "team": false
+    },
+    "sign_in": {
+      "checking": false,
+      "error": null,
+      "expires": 4102444800,
+      "in_progress": false,
+      "name": "Test Pilot",
+      "signed_in": true,
+      "token_relay": "https://relay.example.org"
+    },
+    "team": {
+      "link": "off",
+      "mode": "off",
+      "on": false
+    },
+    "telemetry_on": false,
+    "was_on": false
+  },
+  "relay_ask_event": "relay-ask",
   "relay_cancel_sign_in": {
     "address_error": null,
+    "ask": null,
     "available": true,
     "blocked_by": [
       "telemetry_off",
@@ -40160,6 +40309,11 @@
       }
     ],
     "host": "relay.example.org",
+    "leave": {
+      "after_min": 10,
+      "left_s": 600,
+      "state": "counting"
+    },
     "live": false,
     "never_sent": [
       "Other players' handles (People, and the names nearby)",
@@ -40186,7 +40340,9 @@
         "pilot": false,
         "ship": true
       },
+      "leave_after_min": 10,
       "member_name": "Test Pilot",
+      "on_start": "ask",
       "room": "alpha",
       "team": false
     },
@@ -40556,6 +40712,7 @@
   },
   "relay_paste_token": {
     "address_error": null,
+    "ask": null,
     "available": true,
     "blocked_by": [
       "telemetry_off",
@@ -40648,6 +40805,7 @@
       }
     ],
     "host": "relay.example.org",
+    "leave": null,
     "live": false,
     "never_sent": [
       "Other players' handles (People, and the names nearby)",
@@ -40674,7 +40832,9 @@
         "pilot": false,
         "ship": false
       },
+      "leave_after_min": 10,
       "member_name": "Test Pilot",
+      "on_start": "ask",
       "room": "alpha",
       "team": false
     },
@@ -40715,6 +40875,7 @@
   "relay_pending_link_none": null,
   "relay_retry": {
     "address_error": null,
+    "ask": null,
     "available": true,
     "blocked_by": [
       "telemetry_off",
@@ -40804,6 +40965,11 @@
       }
     ],
     "host": "relay.example.org",
+    "leave": {
+      "after_min": 10,
+      "left_s": 600,
+      "state": "counting"
+    },
     "live": false,
     "never_sent": [
       "Other players' handles (People, and the names nearby)",
@@ -40830,7 +40996,9 @@
         "pilot": false,
         "ship": true
       },
+      "leave_after_min": 10,
       "member_name": "Test Pilot",
+      "on_start": "ask",
       "room": "alpha",
       "team": false
     },
@@ -40853,6 +41021,7 @@
   },
   "relay_sign_in": {
     "address_error": null,
+    "ask": null,
     "available": true,
     "blocked_by": [
       "telemetry_off",
@@ -40942,6 +41111,11 @@
       }
     ],
     "host": "relay.example.org",
+    "leave": {
+      "after_min": 10,
+      "left_s": 600,
+      "state": "counting"
+    },
     "live": false,
     "never_sent": [
       "Other players' handles (People, and the names nearby)",
@@ -40968,7 +41142,9 @@
         "pilot": false,
         "ship": true
       },
+      "leave_after_min": 10,
       "member_name": "Test Pilot",
+      "on_start": "ask",
       "room": "alpha",
       "team": false
     },
@@ -40991,6 +41167,7 @@
   },
   "relay_sign_out": {
     "address_error": null,
+    "ask": null,
     "available": true,
     "blocked_by": [
       "telemetry_off",
@@ -41084,6 +41261,7 @@
       }
     ],
     "host": "relay.example.org",
+    "leave": null,
     "live": false,
     "never_sent": [
       "Other players' handles (People, and the names nearby)",
@@ -41110,7 +41288,9 @@
         "pilot": false,
         "ship": false
       },
+      "leave_after_min": 10,
       "member_name": "Test Pilot",
+      "on_start": "ask",
       "room": "alpha",
       "team": false
     },
@@ -41133,6 +41313,7 @@
   },
   "relay_status": {
     "address_error": null,
+    "ask": null,
     "available": true,
     "blocked_by": [
       "telemetry_off",
@@ -41226,6 +41407,7 @@
       }
     ],
     "host": null,
+    "leave": null,
     "live": false,
     "never_sent": [
       "Other players' handles (People, and the names nearby)",
@@ -41252,8 +41434,309 @@
         "pilot": false,
         "ship": false
       },
+      "leave_after_min": 10,
       "member_name": null,
+      "on_start": "ask",
       "room": "",
+      "team": false
+    },
+    "sign_in": {
+      "checking": false,
+      "error": null,
+      "expires": null,
+      "in_progress": false,
+      "name": null,
+      "signed_in": false,
+      "token_relay": null
+    },
+    "team": {
+      "link": "off",
+      "mode": "off",
+      "on": false
+    },
+    "telemetry_on": false,
+    "was_on": false
+  },
+  "relay_status_ask": {
+    "address_error": null,
+    "ask": {
+      "check": "answers",
+      "host": "relay.example.org",
+      "reason": null,
+      "room": "alpha",
+      "share": true,
+      "signed_in": true,
+      "team": true,
+      "why": "launch"
+    },
+    "available": true,
+    "blocked_by": [
+      "telemetry_off",
+      "not_live",
+      "relay_off"
+    ],
+    "door": "password",
+    "frames_sent": 0,
+    "groups": [
+      {
+        "fields": [
+          "frame:vehicle.state.class_name",
+          "frame:vehicle.state.health",
+          "frame:vehicle.state.shields.level",
+          "frame:vehicle.state.power.shield_generators",
+          "frame:vehicle.state.power.powerplants",
+          "frame:vehicle.state.flight.instruments.hydrogen_fuel",
+          "frame:vehicle.state.flight.instruments.quantum_fuel",
+          "signals:own_ship.display"
+        ],
+        "group": "ship",
+        "on": true,
+        "requires": null,
+        "sends": true,
+        "sends_data": true
+      },
+      {
+        "fields": [
+          "frame:actor.vitals.health.current",
+          "frame:actor.vitals.health.max",
+          "frame:actor.vitals.oxygen.current",
+          "frame:actor.vitals.oxygen.max",
+          "frame:actor.vitals.heart_rate",
+          "frame:actor.state.crew_role",
+          "frame:actor.state.operator_mode",
+          "frame:actor.environment.breathable_atmosphere",
+          "frame:actor.life.state",
+          "frame:actor.life.age_s"
+        ],
+        "group": "pilot",
+        "on": false,
+        "requires": null,
+        "sends": false,
+        "sends_data": true
+      },
+      {
+        "fields": [
+          "frame:vehicle.state.flight.instruments.speed",
+          "frame:vehicle.state.flight.instruments.boost.reserves",
+          "frame:vehicle.state.flight.instruments.boost.engaged",
+          "frame:vehicle.state.master_mode.mode",
+          "frame:vehicle.state.flight.state.is_landed",
+          "frame:vehicle.state.flight.state.gear"
+        ],
+        "group": "flight",
+        "on": false,
+        "requires": "ship",
+        "sends": false,
+        "sends_data": true
+      },
+      {
+        "fields": [
+          "signals:zone.text",
+          "signals:armistice",
+          "session:system"
+        ],
+        "group": "location",
+        "on": true,
+        "requires": null,
+        "sends": true,
+        "sends_data": true
+      },
+      {
+        "fields": [],
+        "group": "crime",
+        "on": false,
+        "requires": null,
+        "sends": false,
+        "sends_data": false
+      },
+      {
+        "fields": [],
+        "group": "contract",
+        "on": false,
+        "requires": null,
+        "sends": false,
+        "sends_data": false
+      }
+    ],
+    "host": "relay.example.org",
+    "leave": null,
+    "live": false,
+    "never_sent": [
+      "Other players' handles (People, and the names nearby)",
+      "Your wallet balance",
+      "Entity ids",
+      "The server address, shard and session ids",
+      "The raw frame: only the listed fields are copied",
+      "Game actions"
+    ],
+    "origin": "https://relay.example.org",
+    "plugin": true,
+    "preview": null,
+    "publisher": {
+      "state": "off"
+    },
+    "settings": {
+      "address": "https://relay.example.org",
+      "enabled": false,
+      "groups": {
+        "contract": false,
+        "crime": false,
+        "flight": false,
+        "location": true,
+        "pilot": false,
+        "ship": true
+      },
+      "leave_after_min": 10,
+      "member_name": "Test Pilot",
+      "on_start": "ask",
+      "room": "alpha",
+      "team": false
+    },
+    "sign_in": {
+      "checking": false,
+      "error": null,
+      "expires": 4102444800,
+      "in_progress": false,
+      "name": "Test Pilot",
+      "signed_in": true,
+      "token_relay": "https://relay.example.org"
+    },
+    "team": {
+      "link": "off",
+      "mode": "off",
+      "on": false
+    },
+    "telemetry_on": false,
+    "was_on": false
+  },
+  "relay_status_left": {
+    "address_error": null,
+    "ask": null,
+    "available": true,
+    "blocked_by": [
+      "telemetry_off",
+      "not_live",
+      "relay_off",
+      "signed_out"
+    ],
+    "door": "password",
+    "frames_sent": 0,
+    "groups": [
+      {
+        "fields": [
+          "frame:vehicle.state.class_name",
+          "frame:vehicle.state.health",
+          "frame:vehicle.state.shields.level",
+          "frame:vehicle.state.power.shield_generators",
+          "frame:vehicle.state.power.powerplants",
+          "frame:vehicle.state.flight.instruments.hydrogen_fuel",
+          "frame:vehicle.state.flight.instruments.quantum_fuel",
+          "signals:own_ship.display"
+        ],
+        "group": "ship",
+        "on": true,
+        "requires": null,
+        "sends": true,
+        "sends_data": true
+      },
+      {
+        "fields": [
+          "frame:actor.vitals.health.current",
+          "frame:actor.vitals.health.max",
+          "frame:actor.vitals.oxygen.current",
+          "frame:actor.vitals.oxygen.max",
+          "frame:actor.vitals.heart_rate",
+          "frame:actor.state.crew_role",
+          "frame:actor.state.operator_mode",
+          "frame:actor.environment.breathable_atmosphere",
+          "frame:actor.life.state",
+          "frame:actor.life.age_s"
+        ],
+        "group": "pilot",
+        "on": false,
+        "requires": null,
+        "sends": false,
+        "sends_data": true
+      },
+      {
+        "fields": [
+          "frame:vehicle.state.flight.instruments.speed",
+          "frame:vehicle.state.flight.instruments.boost.reserves",
+          "frame:vehicle.state.flight.instruments.boost.engaged",
+          "frame:vehicle.state.master_mode.mode",
+          "frame:vehicle.state.flight.state.is_landed",
+          "frame:vehicle.state.flight.state.gear"
+        ],
+        "group": "flight",
+        "on": false,
+        "requires": "ship",
+        "sends": false,
+        "sends_data": true
+      },
+      {
+        "fields": [
+          "signals:zone.text",
+          "signals:armistice",
+          "session:system"
+        ],
+        "group": "location",
+        "on": true,
+        "requires": null,
+        "sends": true,
+        "sends_data": true
+      },
+      {
+        "fields": [],
+        "group": "crime",
+        "on": false,
+        "requires": null,
+        "sends": false,
+        "sends_data": false
+      },
+      {
+        "fields": [],
+        "group": "contract",
+        "on": false,
+        "requires": null,
+        "sends": false,
+        "sends_data": false
+      }
+    ],
+    "host": "relay.example.org",
+    "leave": {
+      "after_min": 10,
+      "state": "left"
+    },
+    "live": false,
+    "never_sent": [
+      "Other players' handles (People, and the names nearby)",
+      "Your wallet balance",
+      "Entity ids",
+      "The server address, shard and session ids",
+      "The raw frame: only the listed fields are copied",
+      "Game actions"
+    ],
+    "origin": "https://relay.example.org",
+    "plugin": true,
+    "preview": null,
+    "publisher": {
+      "state": "off"
+    },
+    "settings": {
+      "address": "https://relay.example.org",
+      "enabled": false,
+      "groups": {
+        "contract": false,
+        "crime": false,
+        "flight": false,
+        "location": true,
+        "pilot": false,
+        "ship": true
+      },
+      "leave_after_min": 10,
+      "member_name": "Test Pilot",
+      "on_start": "ask",
+      "room": "alpha",
       "team": false
     },
     "sign_in": {
@@ -41275,12 +41758,14 @@
   },
   "relay_status_plugin_off": {
     "address_error": null,
+    "ask": null,
     "available": true,
     "blocked_by": [],
     "door": null,
     "frames_sent": 0,
     "groups": [],
     "host": null,
+    "leave": null,
     "live": false,
     "never_sent": [],
     "origin": null,
@@ -41300,7 +41785,9 @@
         "pilot": false,
         "ship": false
       },
+      "leave_after_min": 10,
       "member_name": null,
+      "on_start": "ask",
       "room": "",
       "team": false
     },
@@ -41323,6 +41810,7 @@
   },
   "relay_status_sharing": {
     "address_error": null,
+    "ask": null,
     "available": true,
     "blocked_by": [],
     "door": "password",
@@ -41409,6 +41897,7 @@
       }
     ],
     "host": "relay.example.org",
+    "leave": null,
     "live": true,
     "never_sent": [
       "Other players' handles (People, and the names nearby)",
@@ -41476,7 +41965,9 @@
         "pilot": false,
         "ship": true
       },
+      "leave_after_min": 10,
       "member_name": "Test Pilot",
+      "on_start": "ask",
       "room": "alpha",
       "team": false
     },
@@ -41499,12 +41990,14 @@
   },
   "relay_status_unavailable": {
     "address_error": null,
+    "ask": null,
     "available": false,
     "blocked_by": [],
     "door": null,
     "frames_sent": 0,
     "groups": [],
     "host": null,
+    "leave": null,
     "live": false,
     "never_sent": [],
     "origin": null,
@@ -41524,7 +42017,9 @@
         "pilot": false,
         "ship": false
       },
+      "leave_after_min": 10,
       "member_name": null,
+      "on_start": "ask",
       "room": "",
       "team": false
     },
@@ -42631,6 +43126,7 @@
   },
   "set_relay_settings": {
     "address_error": null,
+    "ask": null,
     "available": true,
     "blocked_by": [
       "telemetry_off",
@@ -42721,6 +43217,11 @@
       }
     ],
     "host": "relay.example.org",
+    "leave": {
+      "after_min": 10,
+      "left_s": 600,
+      "state": "counting"
+    },
     "live": false,
     "never_sent": [
       "Other players' handles (People, and the names nearby)",
@@ -42747,7 +43248,9 @@
         "pilot": false,
         "ship": true
       },
+      "leave_after_min": 10,
       "member_name": "Test Pilot",
+      "on_start": "ask",
       "room": "alpha",
       "team": false
     },

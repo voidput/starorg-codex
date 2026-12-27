@@ -84,6 +84,7 @@
   import RecordingsPanel from '@/components/telemetry/RecordingsPanel.svelte';
   import RelayDrawer from '@/components/telemetry/RelayDrawer.svelte';
   import RelayIndicator from '@/components/telemetry/RelayIndicator.svelte';
+  import RelayAskNotice from '@/components/telemetry/RelayAskNotice.svelte';
   import ReplayBar from '@/components/telemetry/ReplayBar.svelte';
   import TelemetryTabs from '@/components/telemetry/TelemetryTabs.svelte';
   import DesignerEntry from '@/components/designer/DesignerEntry.svelte';
@@ -391,6 +392,8 @@
     </p>
     <p class={cn('text-muted-foreground -mt-1 max-w-[90ch] text-[12px]', !statusLine && 'sr-only')} aria-live="polite">{statusLine}</p>
     {#if !replay}<PortNotice />{/if}
+    <!-- "Reconnect to the last room?" and the game-closed clock: a quiet notice, never a dialog. -->
+    <RelayAskNotice />
 
     <!-- The tab list and the glance bar stay at the top while the page scrolls. -->
     <div class="bg-background sticky -top-4 z-10 -mx-3 px-3 sm:-top-5 sm:-mx-6 sm:px-6">

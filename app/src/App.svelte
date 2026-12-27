@@ -168,6 +168,9 @@
   // A starorg-codex://relay/join link the OS handed over (at start or later) opens its confirm
   // dialog; nothing is saved before the user confirms.
   onMount(() => relay.startJoinLinks());
+  // "Reconnect to the last room?" after a start or the game's return: on the Live telemetry page
+  // a notice, elsewhere a toast. Nothing joins a room before the user answers.
+  onMount(() => relay.startAsk(() => app.screen === 'telemetry'));
   // A starorg-codex://open/<screen>?q= link (at start or later): that screen with its search
   // filled in. Only navigates; nothing is applied or saved.
   onMount(() => watchOpenLinks({ pendingLink: () => openApi.pendingLink(), onOpenLink: (cb) => api.onOpenLink(cb) }, (l) => app.openLink(l)));

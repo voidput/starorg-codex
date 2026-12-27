@@ -329,6 +329,10 @@ interface Samples {
   relay_team: T.RelayTeam;
   relay_team_off: T.RelayTeam;
   relay_need_help: T.RelayTeam;
+  relay_ask_event: string;
+  relay_status_ask: T.RelayStatus;
+  relay_answer: T.RelayStatus;
+  relay_status_left: T.RelayStatus;
   open_link_event: string;
   open_pending_link: T.OpenLink | null;
   open_pending_link_none: T.OpenLink | null;

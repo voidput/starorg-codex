@@ -21,6 +21,10 @@ export const RELAY_EVENT = 'relay';
  *  `relayApi.pendingLink()` and open the confirm dialog. */
 export const RELAY_LINK_EVENT = 'relay-link';
 
+/** Event name of "the reconnect question or the leave clock changed" (no payload): read
+ *  `relayApi.status()` again. */
+export const RELAY_ASK_EVENT = 'relay-ask';
+
 /** Event name of "the team changed" (no payload, at most five times a second): ask with
  *  `relayApi.team()`. */
 export const RELAY_TEAM_EVENT = 'relay-team';
@@ -49,7 +53,45 @@ export interface RelaySettings {
   groups: RelayGroups;
   /** See my team: receive the room's teammates (off by default, apart from sharing). */
   team: boolean;
+  /** "When the app starts": ask before reconnecting to the last room (default), or reconnect by itself. */
+  on_start: RelayOnStart;
+  /** Leave the room once the game has been closed this many minutes (5 to 15); null: never. */
+  leave_after_min: number | null;
 }
+
+export type RelayOnStart = 'ask' | 'reconnect';
+
+/** Why the app asks: the app was started again, or the game came back after the app left the room. */
+export type RelayAskWhy = 'launch' | 'game_back';
+
+/**
+ * What was checked without joining: only whether the relay server answers (a room cannot be
+ * asked about without joining it). `closed`: after Reconnect the relay refused the room.
+ */
+export type RelayAskCheck = 'checking' | 'answers' | 'unreachable' | 'closed';
+
+/** "Reconnect?" after a launch, or after the game came back. */
+export interface RelayAsk {
+  why: RelayAskWhy;
+  check: RelayAskCheck;
+  room: string;
+  host: string;
+  /** What Reconnect turns on again. */
+  share: boolean;
+  team: boolean;
+  /** Why the relay could not be reached. */
+  reason: string | null;
+  /** A sign-in for this relay is kept on this PC (nothing sent to find out). */
+  signed_in: boolean;
+}
+
+/** The game is closed and the app leaves the room soon, the user chose to stay, or it has left. */
+export type RelayLeave =
+  | { state: 'counting'; left_s: number; after_min: number }
+  | { state: 'stayed' }
+  | { state: 'left'; after_min: number };
+
+export type RelayAnswer = 'reconnect' | 'not_now' | 'dismiss' | 'try_again' | 'stay_connected';
 
 export interface RelaySettingsRequest {
   settings: RelaySettings;
@@ -144,6 +186,10 @@ export interface RelayStatus {
   never_sent: string[];
   /** See my team; never a count or a name. */
   team: RelayTeamStatus;
+  /** The reconnect question; null: nothing to ask. */
+  ask: RelayAsk | null;
+  /** The game-closed clock; null: none. */
+  leave: RelayLeave | null;
 }
 
 export type RelayTeamLink = 'off' | 'connecting' | 'live' | 'lost' | 'unsupported';
@@ -284,6 +330,7 @@ export interface RelayCommandMap {
   relay_dismiss_link: [Record<string, never>, null];
   relay_team: [Record<string, never>, RelayTeam];
   relay_need_help: [{ req: { on: boolean } }, RelayTeam];
+  relay_answer: [{ req: { answer: RelayAnswer } }, RelayStatus];
 }
 
 /** Same order as `RELAY_COMMAND_NAMES` in contract/relay.rs (a Rust test compares them). */
@@ -301,6 +348,7 @@ export const RELAY_COMMANDS = [
   'relay_dismiss_link',
   'relay_team',
   'relay_need_help',
+  'relay_answer',
 ] as const satisfies readonly (keyof RelayCommandMap)[];
 
 const none = {} as Record<string, never>;
@@ -329,4 +377,6 @@ export const relayApi = {
   team: () => call('relay_team', none),
   /** Only from the user's own press: call for help (your place by name goes to the room), or take it back. */
   needHelp: (on: boolean) => call('relay_need_help', { req: { on } }),
+  /** The answer to the reconnect question (Reconnect, Not now, Dismiss, Try again), or Stay connected. */
+  answer: (answer: RelayAnswer) => call('relay_answer', { req: { answer } }),
 };

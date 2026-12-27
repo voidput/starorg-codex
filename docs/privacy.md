@@ -796,6 +796,26 @@ password, a group turned off, a join link accepted while sharing) also closes it
 while the system keyring is waiting for you to unlock it; it reconnects only with the new
 settings.
 
+**When the app starts again** it joins no room by itself. If sharing or See my team was on when
+it last closed, it switches them off (and notes what was on, `[relay] resume` in `config.toml`)
+and asks on the Live telemetry page: "Room “…”: reconnect?". Before asking it sends one HTTPS
+request, `GET <relay>/healthz`, to the relay address you set: no token, no room, no name, no
+cookie. That only says whether the relay server answers; the relay's protocol has no way to ask
+whether a room is open without joining it, so the app never claims it is. Whether you are signed
+in is read from this PC's keyring only. **Reconnect** turns on again what was on, with the same
+groups; **Not now** keeps everything off until you start it, and the app asks again at the next
+start. If the relay then refuses the room, the app says the room has closed (or its password
+changed) and sends nothing. The same question comes when the game starts again after the app
+left a room because the game was closed. **When the app starts: Reconnect by myself**
+(`[relay] on_start = "reconnect"`; the default is to ask) turns it back on without the question,
+as earlier versions did.
+
+**When the game is closed** for 10 minutes (5, 10, 15 or Never: `[relay] leave_after_min`,
+default 10), the app leaves the room as **Stop sharing** does: sharing and See my team go off,
+the sign-in stays. A game started again before that cancels it; **Stay connected** cancels it
+until the game next starts. A short network loss while the game runs still reconnects by itself
+as before, never past this point.
+
 **Signing in** contacts the relay only when you click **Sign in** (this works with the switch
 off): your browser opens `<relay>/auth/login` with a one-time port, state and challenge, and the
 app sends one HTTPS request to that relay to exchange the code the browser hands back for a

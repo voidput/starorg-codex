@@ -38,12 +38,17 @@ pub const RELAY_EVENT: &str = "relay";
 /// its confirm dialog.
 pub const RELAY_LINK_EVENT: &str = "relay-link";
 
+/// Event name of "the question or the leave clock changed" (no payload): a reconnect question
+/// opened or was answered, the relay check came back, or the app left the room by itself. The
+/// window reads `relay_status`.
+pub const RELAY_ASK_EVENT: &str = "relay-ask";
+
 /// Event name of "the team changed" (no payload, at most five times a second): a window that
 /// draws it asks with `relay_team`.
 pub const RELAY_TEAM_EVENT: &str = "relay-team";
 
 /// `config.toml` `[relay]`, as Settings shows and saves it.
-#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct RelaySettings {
     /// The user's own switch for sharing (off by default).
     pub enabled: bool,
@@ -58,6 +63,62 @@ pub struct RelaySettings {
     /// See my team: receive the room's teammates (off by default, apart from sharing).
     #[serde(default)]
     pub team: bool,
+    /// What the app does at launch with the room that was on when it closed: ask (the
+    /// default) or reconnect by itself.
+    #[serde(default)]
+    pub on_start: RelayOnStart,
+    /// Leave the room once the game has been closed this many minutes (5 to 15); `null`:
+    /// never. Missing in a request: 10.
+    #[serde(default = "default_leave_after")]
+    pub leave_after_min: Option<u32>,
+}
+
+fn default_leave_after() -> Option<u32> {
+    starorg_core::config::RelayLeaveAfter::default().get()
+}
+
+impl Default for RelaySettings {
+    fn default() -> Self {
+        Self {
+            enabled: false,
+            address: String::new(),
+            room: String::new(),
+            member_name: None,
+            groups: RelayGroups::default(),
+            team: false,
+            on_start: RelayOnStart::Ask,
+            leave_after_min: default_leave_after(),
+        }
+    }
+}
+
+/// `[relay] on_start`, "When the app starts".
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum RelayOnStart {
+    /// "Ask before reconnecting to the last room".
+    #[default]
+    Ask,
+    /// "Reconnect by myself".
+    Reconnect,
+}
+
+impl From<starorg_core::config::RelayOnStart> for RelayOnStart {
+    fn from(v: starorg_core::config::RelayOnStart) -> Self {
+        match v {
+            starorg_core::config::RelayOnStart::Ask => Self::Ask,
+            starorg_core::config::RelayOnStart::Reconnect => Self::Reconnect,
+        }
+    }
+}
+
+impl From<RelayOnStart> for starorg_core::config::RelayOnStart {
+    fn from(v: RelayOnStart) -> Self {
+        match v {
+            RelayOnStart::Ask => Self::Ask,
+            RelayOnStart::Reconnect => Self::Reconnect,
+        }
+    }
 }
 
 impl RelaySettings {
@@ -69,6 +130,8 @@ impl RelaySettings {
             room: p.room.clone(),
             member_name: p.member_name.clone(),
             team: p.team,
+            on_start: p.on_start.into(),
+            leave_after_min: p.leave_after.get(),
             groups: RelayGroups {
                 ship: g.ship,
                 pilot: g.pilot,
@@ -96,6 +159,12 @@ impl RelaySettings {
                 contract: g.contract,
             },
             plugin: true,
+            on_start: self.on_start.into(),
+            leave_after: self
+                .leave_after_min
+                .map_or(starorg_core::config::RelayLeaveAfter::NEVER, |m| {
+                    starorg_core::config::RelayLeaveAfter::minutes(m)
+                }),
             ..Default::default()
         }
         .switched(self.enabled)
@@ -268,6 +337,87 @@ pub struct RelayStatus {
     /// See my team: its switch, what the connection is for and how it stands. Never a count or
     /// a name: this status is what a diagnostics report may show.
     pub team: RelayTeamStatus,
+    /// The question after a launch, or after the game came back to a room the app left by
+    /// itself: reconnect or not. `null`: nothing to ask.
+    pub ask: Option<RelayAsk>,
+    /// The game has been closed and the app leaves the room soon, or it has left it.
+    pub leave: Option<RelayLeave>,
+}
+
+/// Why the app asks.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum RelayAskWhy {
+    /// The app was started again while sharing or See my team was on.
+    Launch,
+    /// The game came back after the app left the room because it was closed.
+    GameBack,
+}
+
+/// What the app found out without joining. Only the relay server can be asked: the protocol
+/// has no way to ask whether a room is open short of joining it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum RelayAskCheck {
+    /// The relay server is being asked whether it answers.
+    Checking,
+    /// The relay server answers (`GET /healthz`). Whether the room is open is not known.
+    Answers,
+    /// The relay server cannot be reached (`reason`).
+    Unreachable,
+    /// After Reconnect: the relay refused the room ("wrong room or password"): it has closed,
+    /// or its password changed.
+    Closed,
+}
+
+/// `RelayStatus::ask`. Never a secret: the room and host are what Settings shows anyway.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct RelayAsk {
+    pub why: RelayAskWhy,
+    pub check: RelayAskCheck,
+    pub room: String,
+    pub host: String,
+    /// What Reconnect turns on again.
+    pub share: bool,
+    pub team: bool,
+    /// Why the relay could not be reached (`check: unreachable`).
+    pub reason: Option<String>,
+    /// A sign-in for this relay is kept on this PC (read from the keyring, nothing sent).
+    pub signed_in: bool,
+}
+
+/// `RelayStatus::leave`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(tag = "state", rename_all = "snake_case")]
+pub enum RelayLeave {
+    /// The game is closed; the room is left in `left_s` seconds unless it comes back.
+    Counting { left_s: u64, after_min: u32 },
+    /// "Stay connected" for this time the game is closed.
+    Stayed,
+    /// The app left the room after the game was closed for `after_min` minutes.
+    Left { after_min: u32 },
+}
+
+/// `relay_answer`: the user's answer to [`RelayAsk`], or Stay connected.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum RelayAnswer {
+    /// Turn on again what was on before (sharing and/or See my team, the same data groups).
+    Reconnect,
+    /// Keep everything off for this run; ask again at the next launch.
+    NotNow,
+    /// The room has closed: forget it (sharing and See my team off, the room name kept).
+    Dismiss,
+    /// The relay could not be reached: ask it again.
+    TryAgain,
+    /// Do not leave the room for this time the game is closed.
+    StayConnected,
+}
+
+/// `relay_answer`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RelayAnswerRequest {
+    pub answer: RelayAnswer,
 }
 
 /// What a connection does for See my team.
@@ -350,6 +500,8 @@ impl RelayStatus {
             preview: None,
             never_sent: Vec::new(),
             team: RelayTeamStatus::default(),
+            ask: None,
+            leave: None,
         }
     }
 }
@@ -525,6 +677,11 @@ pub trait RelayBackend {
     fn relay_need_help(&self, req: RelayNeedHelp) -> CmdResult<RelayTeam> {
         self.relay().need_help(req.on)
     }
+    /// The answer to the reconnect question (Reconnect, Not now, Dismiss, Try again), or Stay
+    /// connected while the game is closed.
+    fn relay_answer(&self, req: RelayAnswerRequest) -> CmdResult<RelayStatus> {
+        self.relay().answer(req.answer)
+    }
 }
 
 macro_rules! relay_commands {
@@ -555,6 +712,7 @@ relay_commands! {
     relay_dismiss_link() -> ();
     relay_team() -> RelayTeam;
     relay_need_help(req: RelayNeedHelp) -> RelayTeam;
+    relay_answer(req: RelayAnswerRequest) -> RelayStatus;
 }
 
 /// Command names, in handler order (the TS client's `RELAY_COMMANDS` matches).
@@ -572,4 +730,5 @@ pub const RELAY_COMMAND_NAMES: &[&str] = &[
     "relay_dismiss_link",
     "relay_team",
     "relay_need_help",
+    "relay_answer",
 ];

@@ -2523,6 +2523,9 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
     async onRelayTeam(cb) {
       return relay.onRelayTeam(cb);
     },
+    async onRelayAsk(cb) {
+      return relay.onRelayAsk(cb);
+    },
     // A link cannot reach the browser mock: no event ever (`?screen=` opens a screen instead).
     async onOpenLink() {
       return () => {};

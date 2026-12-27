@@ -3,7 +3,7 @@
  * the join dialog's and the Live telemetry indicator's logic, kept out of the components so node
  * can test it. Plain sentences only; the backend (contract/relay.ts) decides what is sent.
  */
-import type { RelayBlock, RelayGroup, RelayGroupInfo, RelayGroups, RelayLinkCheck, RelayPendingLink, RelayPreview, RelayPublisher, RelayStatus } from './contract/relay';
+import type { RelayBlock, RelayGroup, RelayGroupInfo, RelayGroups, RelayLinkCheck, RelayPendingLink, RelayPreview, RelayAsk, RelayLeave, RelayOnStart, RelayPublisher, RelayStatus } from './contract/relay';
 import type { StatusTone } from './format';
 
 /**
@@ -239,6 +239,92 @@ export function sharingNote(s: Pick<RelayStatus, 'available' | 'settings' | 'gro
   if (!relayAvailable(s) || !s?.settings.enabled) return 'local';
   return Array.isArray(s.groups) && s.groups.some((g) => g.sends) ? 'sharing' : 'nothing_chosen';
 }
+
+/** The answers a reconnect question offers, in order (the first one is the main action). */
+export type AskAction = 'reconnect' | 'not_now' | 'dismiss' | 'try_again';
+
+export const ASK_LABEL: Record<AskAction, string> = {
+  reconnect: 'Reconnect',
+  not_now: 'Not now',
+  dismiss: 'Dismiss',
+  try_again: 'Try again',
+};
+
+/** What Reconnect turns on again, in words. */
+function askWhat(a: Pick<RelayAsk, 'share' | 'team'>): string {
+  if (a.share && a.team) return 'sharing and See my team, with the same kinds of data';
+  if (a.share) return 'sharing, with the same kinds of data';
+  return 'See my team';
+}
+
+/**
+ * The reconnect question as the Live telemetry page and the toast show it. It says only what was
+ * checked: whether the relay server answers. Whether a room is open cannot be known without
+ * joining it, so it never says so; a room refused after Reconnect reads as closed.
+ */
+export function askView(a: RelayAsk | null | undefined): { tone: StatusTone; title: string; detail: string; actions: AskAction[] } | null {
+  if (!a) return null;
+  const room = `Room \u201c${a.room}\u201d`;
+  const signIn = a.signed_in ? '' : ' Sign in again first: no sign-in for this relay is kept on this PC.';
+  const back = a.why === 'game_back' ? 'The game is running again. ' : '';
+  switch (a.check) {
+    case 'checking':
+      return { tone: 'info', title: `${back}${room} was on when the app last closed.`, detail: `Checking whether ${a.host} answers. Nothing joins the room until you choose.`, actions: ['not_now'] };
+    case 'answers':
+      return {
+        tone: 'info',
+        title: `${back}${room}: reconnect?`,
+        detail: `${a.host} answers. Whether the room is still open shows only once you join. Reconnect turns on ${askWhat(a)}.${signIn}`,
+        actions: ['reconnect', 'not_now'],
+      };
+    case 'unreachable':
+      return { tone: 'warning', title: `Cannot reach ${a.host}.`, detail: `${a.reason ? `${sentenceCase(a.reason)}. ` : ''}${room} was not joined.`, actions: ['try_again', 'not_now'] };
+    case 'closed':
+      return { tone: 'warning', title: `${room} has closed.`, detail: 'The relay did not let you back in: the room is gone or its password changed. Nothing is sent.', actions: ['dismiss'] };
+  }
+}
+
+/** What a toast for the question stands for: one per question and check result (not while checking). */
+export function askToastKey(a: RelayAsk | null | undefined): string | null {
+  return a && a.check !== 'checking' ? `${a.why}:${a.room}:${a.check}` : null;
+}
+
+function sentenceCase(t: string): string {
+  return t ? t[0]!.toUpperCase() + t.slice(1) : t;
+}
+
+/** Minutes left, rounded up ("in 1 min" until the very end). */
+export function minutesLeft(seconds: number): number {
+  return Math.max(1, Math.ceil(seconds / 60));
+}
+
+/** The game-closed clock as the status line shows it; `stay`: offer Stay connected. */
+export function leaveView(l: RelayLeave | null | undefined): { tone: StatusTone; label: string; sentence: string; stay: boolean } | null {
+  if (!l) return null;
+  switch (l.state) {
+    case 'counting':
+      return { tone: 'warning', label: 'Game closed', sentence: `Game closed. Leaving the room in ${minutesLeft(l.left_s)} min.`, stay: true };
+    case 'stayed':
+      return { tone: 'info', label: 'Game closed', sentence: 'Game closed. You stay in the room until you stop sharing.', stay: false };
+    case 'left':
+      return { tone: 'muted', label: 'Left the room', sentence: `Left the room: the game was closed for ${l.after_min} minutes.`, stay: false };
+  }
+}
+
+/** "When the app starts". */
+export const ON_START_OPTIONS: { id: RelayOnStart; label: string }[] = [
+  { id: 'ask', label: 'Ask before reconnecting to the last room' },
+  { id: 'reconnect', label: 'Reconnect by myself' },
+];
+export const ON_START_HINT = 'If you were in a room when the app closed. Asking checks only that the relay answers; nothing joins the room until you choose.';
+
+/** "Leave the room when the game has been closed for": 5, 10, 15 minutes or never; a hand-edited value in range shows as its own choice. */
+export function leaveOptions(current: number | null): { id: string; label: string }[] {
+  const base = [5, 10, 15];
+  const mins = current !== null && !base.includes(current) ? [...base, current].sort((a, b) => a - b) : base;
+  return [...mins.map((m) => ({ id: String(m), label: `${m} minutes` })), { id: 'never', label: 'Never' }];
+}
+export const LEAVE_HINT = 'Sharing and See my team stop then, as with Stop sharing; you stay signed in. When the game starts again, the app asks before it reconnects.';
 
 /** Docked beside the page from this width of the screen's area (px), else over it with a dimmed page. */
 export const DRAWER_DOCK_MIN = 1100;
