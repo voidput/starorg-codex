@@ -17,9 +17,9 @@ export const SIGNALS_POLL_MS = 200;
 
 /** One signal's value, on its own: what read it is drawn again when it changes, and only then. */
 class Cell {
-  wire = $state.raw<SignalWire | undefined>(undefined);
+  wire: SignalWire | undefined;
   constructor(wire: SignalWire | undefined) {
-    this.wire = wire;
+    this.wire = $state.raw(wire);
   }
 }
 
