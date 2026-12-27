@@ -542,54 +542,255 @@
   animation: none;
 }
 
-/* The wheel (ControlsElement, lib/designer/wheel.ts): keys placed on a ring round a hub. */
+
+/*
+ * The wheel (ControlsElement, lib/designer/wheel.ts): each key a sector of one ring, an even gap to
+ * its neighbours, set into the look's well round a hub that says what the pointed, focused or
+ * last pressed key is (or how many are lit). Where the ring has no room, the same keys unrolled: a
+ * grid of flat ring segments under a header that says what the hub would.
+ *
+ * A key is the button clipped to its sector (`--wk`, the look's corners: soft, cut or square), so a
+ * press lands on the shape, never on its box: the button's own colour is the key's edge, its
+ * ::before the face `WHEEL_EDGE` px in (`--wf`). The face as on a flat key: lit is the key's fill
+ * with a bright edge on its outer arc, off is recessed in the look's well, a key without a state
+ * raised; not known is hatched behind a dashed edge; on its way the stripes run round the outer arc;
+ * a key that asks first wears its tone round the inner arc. Words, icon, "!" and the cooldown and
+ * hold rings sit upright in the face's room (`--tx`..`--th`). A press sinks the key toward the hub.
+ */
 .cp-wheel {
   position: relative;
   height: 100%;
   min-width: 0;
   min-height: 0;
 }
-.cp-wheel-ring {
+.cp-wheel-back {
   position: absolute;
   inset: 0;
-  fill: none;
-  stroke: var(--look-muted);
-  stroke-opacity: 0.35;
-  stroke-width: 1;
+  overflow: visible;
   pointer-events: none;
 }
+.cp-wheel-well {
+  fill: var(--cp-well);
+  stroke: color-mix(in srgb, var(--look-edge) 55%, transparent);
+  stroke-width: 1;
+}
+.cp-wheel-hubdisc {
+  fill: color-mix(in srgb, var(--look-surface) 72%, var(--cp-well));
+  stroke: var(--look-edge);
+  stroke-width: 1;
+}
 .cp-wheel-hub {
-  fill: var(--look-muted);
-  fill-opacity: 0.06;
+  position: absolute;
+  transform: translate(-50%, -50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  text-align: center;
+  line-height: 1.15;
+  font-family: var(--look-face);
+  pointer-events: none;
+}
+.cp-wheel-hub-name {
+  max-width: 100%;
+  overflow: hidden;
+  color: var(--look-muted);
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: var(--look-caps);
+  white-space: nowrap;
+}
+/* What the hub says now: a new word fades in (none without motion). */
+.cp-wheel-hub-now {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  max-width: 100%;
+  animation: cp-wheel-word var(--panel-slow) var(--panel-ease) both;
+}
+@keyframes cp-wheel-word {
+  from {
+    opacity: 0;
+  }
+}
+.cp-wheel-hub-main {
+  max-width: 100%;
+  overflow: hidden;
+  color: var(--look-text);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.cp-wheel-hub-word {
+  color: var(--look-muted);
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+}
+.cp-wheel-hub-now[data-lit] .cp-wheel-hub-word,
+.cp-wheel-head .cp-wheel-hub-now[data-lit] {
+  color: var(--look-accent);
+}
+/* The unrolled form's header: the wheel's name, then what the hub would say. */
+.cp-wheel-head {
+  position: absolute;
+  inset: 0 0 auto 0;
+  display: flex;
+  align-items: center;
+  gap: 0.7em;
+  min-width: 0;
+  font-family: var(--look-face);
+  font-size: 12px;
+  line-height: 1.15;
+  white-space: nowrap;
+  pointer-events: none;
+}
+.cp-wheel-head .cp-wheel-hub-now {
+  display: block;
+  overflow: hidden;
+  color: var(--look-text);
+  font-weight: 700;
 }
 .cp-wheel-slot {
   position: absolute;
   display: grid;
+  /* The slot is the key's box; only the clipped button takes a press. */
+  pointer-events: none;
+  --wk: var(--wk-round);
+  --wf: var(--wf-round);
 }
-/* Round keys: on a ring they fit closer than squares (wheel.ts sizes them as circles). */
-.cp-wheel-slot .cp-key,
-.cp-wheel-slot .ab-btn {
-  border-radius: 50%;
+.cp[data-corner='cut'] .cp-wheel-slot {
+  --wk: var(--wk-cut);
+  --wf: var(--wf-cut);
 }
-/* Where the ring has no room for the names: the same keys in a grid, in ring order (wheel.ts wheelForm, WHEEL_GRID_GAP). */
-.cp-wheel-grid {
+.cp[data-corner='square'] .cp-wheel-slot {
+  --wk: var(--wk-square);
+  --wf: var(--wf-square);
+}
+.cp .cp-wheel .cp-wheel-slot > .cp-key {
+  /* Without a state: raised, a shade lighter toward the rim. */
+  --wheel-face: radial-gradient(circle at var(--ox) var(--oy), var(--key-fill) var(--ri), color-mix(in srgb, var(--key-fill) 90%, var(--look-text)) var(--ro));
+}
+.cp .cp-wheel .cp-wheel-slot > .cp-key[data-look='off'] {
+  /* Off: recessed in the well, its rim in shadow. */
+  --wheel-face: radial-gradient(circle at var(--ox) var(--oy), transparent calc(var(--ro) - 8px), var(--cp-well) var(--ro)), linear-gradient(var(--cp-well), var(--cp-well)), var(--look-surface);
+}
+.cp .cp-wheel .cp-wheel-slot > .cp-key[data-look='on'] {
+  /* Lit: the key's fill, a bright edge along its outer arc. */
+  --wheel-face: radial-gradient(circle at var(--ox) var(--oy), transparent calc(var(--ro) - 4.5px), var(--cp-hot-core) calc(var(--ro) - 4px)), var(--key-fill);
+}
+.cp .cp-wheel .cp-wheel-slot > .cp-key[data-look='unknown'] {
+  --wheel-face: repeating-linear-gradient(135deg, color-mix(in srgb, var(--look-muted) 13%, transparent) 0 2px, transparent 2px 10px);
+}
+.cp .cp-wheel .cp-wheel-slot > .cp-key .ab-btn {
+  pointer-events: auto;
+  min-height: 0;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  outline: none;
+  background: var(--key-line);
+  clip-path: var(--wk);
+  transform-origin: var(--ox) var(--oy);
+}
+.cp .cp-wheel .cp-wheel-slot > .cp-key .ab-btn::before {
+  content: '';
   position: absolute;
   inset: 0;
-  display: grid;
-  grid-template-columns: repeat(var(--cols), minmax(0, 1fr));
-  grid-template-rows: repeat(var(--rows), minmax(0, 1fr));
-  gap: 6px;
-}
-.cp-wheel-cell {
-  display: grid;
-  min-width: 0;
-  min-height: 0;
-}
-.cp-wheel-label {
-  position: absolute;
-  transform: translate(-50%, -50%);
-  text-align: center;
-  line-height: 1.15;
-  overflow-wrap: anywhere;
+  width: auto;
+  height: auto;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  transform: none;
+  clip-path: var(--wf);
+  background: var(--wheel-face);
   pointer-events: none;
+  /* A face is a gradient: it changes at once (a keycap's cross-fade has nothing to fade here). */
+  transition: none;
+}
+/* Not known, or not possible now: a dashed edge (the mark below), no solid one. */
+.cp .cp-wheel .cp-wheel-slot > .cp-key:is([data-look='unknown'], [data-dim]) .ab-btn {
+  background: transparent;
+}
+@media (hover: hover) {
+  .cp .cp-wheel .cp-wheel-slot > .cp-key:not([data-still], [data-dim]) .ab-btn:hover {
+    background: color-mix(in srgb, var(--key-line) 45%, var(--look-text));
+  }
+}
+/* Under the finger: the key sinks toward the hub at once and springs back. */
+.cp .cp-wheel .cp-wheel-slot > .cp-key:not([data-still], [data-dim]) .ab-btn:active {
+  transform: scale(0.965);
+  transition-duration: 0ms;
+}
+.cp .cp-wheel .cp-wheel-slot > .cp-key:not([data-still], [data-dim]) .ab-btn:active::before {
+  transform: none;
+  box-shadow: none;
+}
+/* On its way: the stripes run round the outer arc. */
+.cp .cp-wheel .cp-wheel-slot > .cp-key[data-look='moving'] .ab-btn::after {
+  inset: 0;
+  height: auto;
+  clip-path: var(--wf);
+  -webkit-mask: radial-gradient(circle at var(--ox) var(--oy), transparent calc(var(--ro) - 8px), #000 calc(var(--ro) - 7.5px));
+  mask: radial-gradient(circle at var(--ox) var(--oy), transparent calc(var(--ro) - 8px), #000 calc(var(--ro) - 7.5px));
+}
+/* Danger, or a key that asks first: its tone round the inner arc (hazard stripes only where `--hazard-gap` is set). */
+.cp .cp-wheel .cp-wheel-slot > .cp-key:is([data-ask], [data-tone='danger']):not([data-look='moving']) .ab-btn::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  clip-path: var(--wf);
+  background: repeating-conic-gradient(from 0deg at var(--ox) var(--oy), var(--key-tone) 0 3deg, var(--hazard-gap, var(--key-tone)) 3deg 6deg);
+  -webkit-mask: radial-gradient(circle at var(--ox) var(--oy), #000 calc(var(--ri) + 5px), transparent calc(var(--ri) + 5.5px));
+  mask: radial-gradient(circle at var(--ox) var(--oy), #000 calc(var(--ri) + 5px), transparent calc(var(--ri) + 5.5px));
+}
+/* The face, upright in its room; a hold's ring and plate there too. */
+.cp .cp-wheel .cp-wheel-slot .cp-kf,
+.cp .cp-wheel .cp-wheel-slot .cb-ring,
+.cp .cp-wheel .cp-wheel-slot .ab-plate {
+  inset: auto;
+  left: var(--tx);
+  top: var(--ty);
+  width: var(--tw);
+  height: var(--th);
+}
+.cp .cp-wheel .cp-wheel-slot .cp-kf-in {
+  inset: 0;
+}
+.cp .cp-wheel .cp-wheel-slot .cp-kf::before {
+  content: none;
+}
+/* A lit key's glow follows the look's (none where it has none). */
+.cp-wheel-slot:has(> .cp-key[data-look='on']:not([data-dim])) {
+  filter: drop-shadow(0 0 calc(var(--look-glow) * 7px) color-mix(in srgb, var(--look-accent) calc(var(--look-glow) * 55%), transparent));
+}
+/* The key's outline: dashed while not known or not possible, the focus ring on the shape. */
+.cp-wheel-mark {
+  position: absolute;
+  inset: 0;
+  overflow: visible;
+  pointer-events: none;
+}
+.cp-wheel-mark path {
+  display: none;
+  fill: none;
+  stroke: none;
+}
+.cp:not([data-corner='cut'], [data-corner='square']) .cp-wheel-mark path[data-corner='round'],
+.cp[data-corner='cut'] .cp-wheel-mark path[data-corner='cut'],
+.cp[data-corner='square'] .cp-wheel-mark path[data-corner='square'] {
+  display: inline;
+}
+.cp-wheel-slot:has(> .cp-key:is([data-look='unknown'], [data-dim])) .cp-wheel-mark path {
+  stroke: var(--look-muted);
+  stroke-width: 1.5;
+  stroke-dasharray: 4 3;
+}
+.cp-wheel-slot:has(.ab-btn:focus-visible) .cp-wheel-mark path {
+  stroke: var(--look-text);
+  stroke-width: 2.5;
+  stroke-dasharray: none;
 }

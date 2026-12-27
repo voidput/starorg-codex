@@ -18,7 +18,7 @@
   import KeyFace from './KeyFace.svelte';
   import { reportKeyOff } from '@/lib/designer/keysOff.svelte';
 
-  let { action, face, reason = null, why: _why = true, hint = '', knob = null, name = null, px = 15, wide = 1 }: { action: string; face: KeyFaceView; reason?: string | null; /** Kept for callers: the reason is never on the key now, its panel says it once. */ why?: boolean; hint?: string; knob?: 'on' | 'off' | null; name?: string | null; px?: number; wide?: number } = $props();
+  let { action, face, reason = null, why: _why = true, hint = '', knob = null, name = null, like = undefined, px = 15, wide = 1 }: { action: string; face: KeyFaceView; reason?: string | null; /** Kept for callers: the reason is never on the key now, its panel says it once. */ why?: boolean; hint?: string; knob?: 'on' | 'off' | null; name?: string | null; /** Sizes the name as if it were this text (KeyFace `like`): keys side by side share one size. */ like?: string; px?: number; wide?: number } = $props();
 
   // Its answers come with the control states: read while a key is drawn.
   $effect(() => controls.hold());
@@ -107,7 +107,7 @@
   <ActionButton cell={{ kind: 'one', action: sends }} size="bar" blocked={reason} guard={settled} name={spoken} tip={off} class="cp-ab">
     {#snippet face(v)}
       {@const s = subOf(v)}
-      <KeyFace face={drawn} sub={s.text} subTone={s.tone} cool={v.word?.ok === true} {knob} {px} {wide} />
+      <KeyFace face={drawn} sub={s.text} subTone={s.tone} cool={v.word?.ok === true} {knob} {like} {px} {wide} />
     {/snippet}
   </ActionButton>
 </span>

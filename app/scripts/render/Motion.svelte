@@ -1,6 +1,7 @@
 <script lang="ts">
   /** The stage scripts/render-motion.cjs films: one panel, or the stream overlay's parts, fed from motionStore. Dev only. */
   import PanelBody from '../../src/components/designer/PanelBody.svelte';
+  import CustomPanel from '../../src/components/designer/CustomPanel.svelte';
   import OverlayMeter from '../../src/components/overlay/OverlayMeter.svelte';
   import OverlayAlerts from '../../src/components/overlay/OverlayAlerts.svelte';
   import OverlayShieldDiagram from '../../src/components/overlay/OverlayShieldDiagram.svelte';
@@ -25,7 +26,12 @@
 </script>
 
 <div data-stage style="width: {spec.w}px; height: {spec.h}px; padding: 8px; box-sizing: content-box; background: #05070a">
-  {#if spec.kind === 'panel' && panel}
+  {#if spec.kind === 'panel' && panel && spec.controls}
+    <!-- With its keys (the app's CustomPanel): pressable under a real pointer, the values pushed in as its sample. -->
+    <div style="width: {spec.w}px; height: {spec.h}px">
+      <CustomPanel {panel} {look} sample={live.values} input={spec.input ?? 'pointer'} scale={spec.scale ?? 1} />
+    </div>
+  {:else if spec.kind === 'panel' && panel}
     <div style="width: {spec.w}px; height: {spec.h}px">
       <PanelBody {panel} {look} values={live.values} {rule} now={Math.floor(now / 1000) * 1000} stale={false} input={spec.input ?? 'pointer'} scale={spec.scale ?? 1} performance={!!spec.performance} game={spec.game ?? null} {team} teamNow={live.team?.at} />
     </div>
