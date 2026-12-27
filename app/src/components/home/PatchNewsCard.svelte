@@ -119,7 +119,7 @@
                 <ChevronRight class="size-3.5 shrink-0 self-center transition-transform group-open:rotate-90 motion-reduce:transition-none" aria-hidden="true" />
                 <span class="font-medium">{r.name}</span>
                 <span class="text-muted-foreground text-[11.5px]">{r.what === 'ship' ? 'Ship' : 'Blueprint'}</span>
-                <span class="text-muted-foreground min-w-0">{rowSummary(r)}</span>
+                {#if rowSummary(r)}<span class="text-muted-foreground min-w-0">{rowSummary(r)}</span>{/if}
                 {#if priceFigure(r)}<span class="text-muted-foreground shrink-0 text-[11.5px] tabular-nums" title="Cheapest shop price, from UEX (player-reported)">{priceFigure(r)}</span>{/if}
               </summary>
               {#if r.changes.length}
