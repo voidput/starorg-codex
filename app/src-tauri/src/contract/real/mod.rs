@@ -844,9 +844,9 @@ impl RealBackend {
                 cfg.ctx.dirs.config.join("starorg-tokens"),
             )),
         );
-        let repo_tokens = patch_repos::RepoTokens::new(Arc::new(crate::tokens::KeyringOrFile::new(
-            cfg.ctx.dirs.config.join("starorg-tokens"),
-        )));
+        let repo_tokens = patch_repos::RepoTokens::new(Arc::new(
+            crate::tokens::KeyringOrFile::new(cfg.ctx.dirs.config.join("starorg-tokens")),
+        ));
         let devices = devices::runtime(&telemetry);
         let config_writes = Arc::new(Mutex::new(()));
         let developer_mode = fsutil::read_json::<AppFile>(&cfg.ctx.dirs.config.join(APP_JSON))

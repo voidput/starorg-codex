@@ -154,13 +154,7 @@ struct RepoRow {
     declared_name: Option<String>,
 }
 
-fn row(
-    dirs: &AppDirs,
-    st: &RepoState,
-    addr: &RepoAddr,
-    enabled: bool,
-    private: bool,
-) -> RepoRow {
+fn row(dirs: &AppDirs, st: &RepoState, addr: &RepoAddr, enabled: bool, private: bool) -> RepoRow {
     let key = addr.key();
     let official = key == OFFICIAL_KEY;
     let rec = st.repos.get(&key).cloned().unwrap_or_default();
@@ -224,7 +218,11 @@ fn list(g: &GlobalOpts, dirs: &AppDirs) -> ExitCode {
     };
     let (added, ignored) = cfg.added();
     let mut rows = vec![row(dirs, &st, &RepoAddr::official(), cfg.official, false)];
-    rows.extend(added.iter().map(|(a, on)| row(dirs, &st, a, *on, cfg.is_private(a))));
+    rows.extend(
+        added
+            .iter()
+            .map(|(a, on)| row(dirs, &st, a, *on, cfg.is_private(a))),
+    );
     let limited = repo::rate_limited_until(&st, fsutil::unix_now()).map(fsutil::rfc3339);
     if g.json {
         println!(

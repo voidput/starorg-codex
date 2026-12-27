@@ -2132,7 +2132,11 @@ mod tests {
             let e = RepoToken::parse(bad).unwrap_err();
             assert!(bad.is_empty() || !e.contains(bad), "{e}");
         }
-        assert!(RepoToken::parse("ssh-ed25519 AAAA").unwrap_err().contains("SSH"));
+        assert!(
+            RepoToken::parse("ssh-ed25519 AAAA")
+                .unwrap_err()
+                .contains("SSH")
+        );
         assert!(RepoToken::parse(&format!("github_pat_{}", "a".repeat(300))).is_err());
     }
 
