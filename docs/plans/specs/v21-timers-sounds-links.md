@@ -1,8 +1,8 @@
 ---
 title: "2.1 / 2.2: hangar timers, sounds, StarOrg Tools and Lab links"
 tags: [docs, plans, specs]
-status: draft
-updated: 2026-12-26
+status: active
+updated: 2026-12-27
 ---
 
 # 2.1 / 2.2: hangar timers, sounds, StarOrg Tools and Lab links
@@ -27,6 +27,21 @@ moved to 2.2 or later (owner, 2026-12-25): 2.1 keeps the rest of its scope.
 | 10 | StarOrg Tools: next event, notifications, work orders, stockpile | 2.2 | SC-ORG-BOT scopes |
 
 Not picked: `/v2` bridge API, Discord presence, WebAssembly plugins.
+
+**As built (2026-12-27, on `local/2.2`):**
+
+- Hangar and zone timers: the **Game data > Timers** page, with the hangar cycle, the countdowns and
+  the vault door (section 1).
+- Timer alerts: the seven alert ids, off until a timer's switch is on, with sound and a Test
+  button (section 2).
+- Bridge: `/api/timers` for other programs on this PC (section 1).
+- What changed this patch: the Home card (section 8 to 10, [patch news](patch-news.md)).
+
+**Left:**
+
+- The timers as a Designer element: being built on `feat/timer-daylight-parts`.
+- The 70 recorded voice lines: they wait for the owner's OK on the voice credits. Until then the
+  computer's voice says them.
 
 ## 1. Timers
 
