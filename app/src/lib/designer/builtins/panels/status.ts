@@ -4,21 +4,10 @@
  * owns this file.
  */
 import type { BannerEl, Element, GaugeEl, LampsEl, ReadoutEl, Rect, StackEl } from '../../panel.ts';
-import { panels } from '../_panels.ts';
+import { panels, warnings } from '../_panels.ts';
 
-// ---- Alerts: one message, and the lights that say which; no counts beside them that could disagree.
-/** The worst one by name; for any other the lights say which. */
-const worst = {
-  kind: 'banner',
-  items: [
-    { when: { signal: 'alert.missile_incoming', is: true }, text: 'Missile inbound', tone: 'danger' },
-    { when: { signal: 'alert.hull_critical', is: true }, text: 'Hull critical', tone: 'danger' },
-    { when: { signal: 'alert.oxygen_low', is: true }, text: 'Oxygen low', tone: 'danger' },
-    { when: { signal: 'alert.active.severity', is: 'critical' }, text: 'Act now', note: 'See the lights', tone: 'danger' },
-    { when: { signal: 'alert.active.severity', is: 'warn' }, text: 'Check', note: 'See the lights', tone: 'warn' },
-  ],
-  calm: 'All clear',
-} satisfies Omit<BannerEl, 'at'>;
+// ---- Alerts: one message that names the worst one and what to do; the lights say what else is on.
+const worst = (at: Rect) => warnings(at);
 
 /** Which one it is, the ship first, then the body, the law and the server. The weaker rule of a pair holds with the stronger. */
 const LIGHTS: LampsEl['items'] = [
@@ -94,17 +83,17 @@ export default panels({
       name: 'Alerts',
       title: 'Alerts',
       size: { default: [6, 4], min: [5, 3], max: [12, 6] },
-      elements: [{ ...worst, at: [0, 0, 24, 24] }],
+      elements: [worst([0, 0, 24, 24])],
     },
     'builtin-alerts-large': {
       name: 'Alerts, large',
       title: 'Alerts',
       size: { default: [14, 7], min: [10, 5], max: [24, 12] },
-      elements: [{ ...worst, at: [0, 0, 24, 8] }, lights([0, 9, 24, 15], 4)],
+      elements: [worst([0, 0, 24, 8]), lights([0, 9, 24, 15], 4)],
       shapes: {
-        strip: { elements: [{ ...worst, at: [0, 0, 8, 24] }, lights([8, 0, 16, 24], 4)] },
-        tall: { elements: [{ ...worst, at: [0, 0, 24, 8] }, lights([0, 9, 24, 15], 2)] },
-        column: { elements: [{ ...worst, at: [0, 0, 24, 5] }, lights([0, 6, 24, 18], 1)] },
+        strip: { elements: [worst([0, 0, 8, 24]), lights([8, 0, 16, 24], 4)] },
+        tall: { elements: [worst([0, 0, 24, 8]), lights([0, 9, 24, 15], 2)] },
+        column: { elements: [worst([0, 0, 24, 5]), lights([0, 6, 24, 18], 1)] },
       },
     },
     'builtin-link': {

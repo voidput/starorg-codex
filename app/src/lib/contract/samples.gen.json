@@ -21055,7 +21055,7 @@
   "export_diagnostics": {
     "file_name": "starorg-codex-diagnostics-20261114-213005.txt",
     "redacted": 5,
-    "text": "StarOrg Codex diagnostics\n\n## Installs\n[ok] Install found by LUG Helper config (~/Games/star-citizen/drive_c/Program Files/Roberts Space Industries/StarCitizen)\n[info] Second install found by Lutris game entry (/mnt/library/sc-test/drive_c/Program Files/Roberts Space Industries/StarCitizen)\n\n## Paths\n[ok] LIVE/Data/Localization/english is writable\n[info] LIVE/USER.cfg is a symlink (-> ~/Games/star-citizen/shared/USER.cfg)\n\n## Other tools\n[warn] Smart Citizen stamp in LIVE global.ini (Frontend_PU_Version)\n[warn] Empty Data/languages.ini (0 bytes) (Use the launcher's Verify files to restore it.)\n\n## Graphics\n[info] NVIDIA on Wayland (KDE): explicit sync disabled for the window\n\n## Plugins\napi 1\ntools.starorg.telemetry: waiting (pick_channel), switch on; audit: granted 13\ntools.starorg.bridge: waiting for tools.starorg.telemetry, switch on; audit: granted 4\ntools.starorg.mcp: off, switch off\ntools.starorg.relay: off, switch off\ntools.starorg.joysticks: off, switch off\ntools.starorg.nav: off, switch off\ntools.starorg.devtools: off, switch off\ncom.example.overlay: failed, switch on; audit: failed 1, granted 3, stopped 1\ncom.example.lights: unavailable, switch off\ncom.example.clock: running, switch on; audit: started 1\ncom.example.panel: running, switch on; audit: started 1\n\n## Devices\nswitch on, available\n\n## Recent log\n2026-11-14T21:30:05Z info Pushed 11 owned blueprints to StarOrg (Synthetic Org)\n2026-11-14T21:30:05Z info Pulled from StarOrg (Synthetic Org): 2 added, 1 already known\n2026-11-14T21:30:05Z info Fleet import: 4 hulls, 0 unmatched, 1 ambiguous\n2026-11-14T21:30:05Z info Fleet import: 4 hulls, 1 unmatched, 1 ambiguous\n2026-11-14T21:30:05Z info Fleet import (dry run): 4 hulls, 1 unmatched, 1 ambiguous\n2026-11-14T21:30:05Z info Added patch Sample label fix\n2026-11-14T21:30:05Z warn Applied: 15155 strings changed, 1 warning(s)\n2026-11-14T21:30:05Z warn Applied: 15155 strings changed, 1 warning(s)\n2026-11-14T21:30:05Z info Set up LIVE, HOTFIX (skipped: PTU)\n2026-11-14T21:30:05Z info Found 2 installs: LUG Helper config, Lutris game entry\n\n## Characters\n<character> (geid <geid>) active on LIVE\nStarOrg user: <starorg-user>\n"
+    "text": "StarOrg Codex diagnostics\n\n## Installs\n[ok] Install found by LUG Helper config (~/Games/star-citizen/drive_c/Program Files/Roberts Space Industries/StarCitizen)\n[info] Second install found by Lutris game entry (/mnt/library/sc-test/drive_c/Program Files/Roberts Space Industries/StarCitizen)\n\n## Paths\n[ok] LIVE/Data/Localization/english is writable\n[info] LIVE/USER.cfg is a symlink (-> ~/Games/star-citizen/shared/USER.cfg)\n\n## Other tools\n[warn] Smart Citizen stamp in LIVE global.ini (Frontend_PU_Version)\n[warn] Empty Data/languages.ini (0 bytes) (Use the launcher's Verify files to restore it.)\n\n## Graphics\n[info] NVIDIA on Wayland (KDE): explicit sync disabled for the window\n\n## Plugins\napi 1\ntools.starorg.telemetry: waiting (pick_channel), switch on; audit: granted 13\ntools.starorg.bridge: waiting for tools.starorg.telemetry, switch on; audit: granted 4\ntools.starorg.mcp: off, switch off\ntools.starorg.relay: off, switch off\ntools.starorg.joysticks: off, switch off\ntools.starorg.nav: off, switch off\ntools.starorg.settingsbackup: off, switch off\ntools.starorg.devtools: off, switch off\ncom.example.overlay: failed, switch on; audit: failed 1, granted 3, stopped 1\ncom.example.lights: unavailable, switch off\ncom.example.clock: running, switch on; audit: started 1\ncom.example.panel: running, switch on; audit: started 1\ntools.starorg.dumpers: off, switch off\n\n## Devices\nswitch on, available\n\n## Recent log\n2026-11-14T21:30:05Z info Pushed 11 owned blueprints to StarOrg (Synthetic Org)\n2026-11-14T21:30:05Z info Pulled from StarOrg (Synthetic Org): 2 added, 1 already known\n2026-11-14T21:30:05Z info Fleet import: 4 hulls, 0 unmatched, 1 ambiguous\n2026-11-14T21:30:05Z info Fleet import: 4 hulls, 1 unmatched, 1 ambiguous\n2026-11-14T21:30:05Z info Fleet import (dry run): 4 hulls, 1 unmatched, 1 ambiguous\n2026-11-14T21:30:05Z info Added patch Sample label fix\n2026-11-14T21:30:05Z warn Applied: 15155 strings changed, 1 warning(s)\n2026-11-14T21:30:05Z warn Applied: 15155 strings changed, 1 warning(s)\n2026-11-14T21:30:05Z info Set up LIVE, HOTFIX (skipped: PTU)\n2026-11-14T21:30:05Z info Found 2 installs: LUG Helper config, Lutris game entry\n\n## Characters\n<character> (geid <geid>) active on LIVE\nStarOrg user: <starorg-user>\n"
   },
   "export_user_patch": {
     "file_name": "user-sample-label-fix.patch.toml",
@@ -29989,6 +29989,7 @@
     "what": "guildhall"
   },
   "nav_live": {
+    "arrived": null,
     "at_ms": 1794687000000,
     "clipboard": "off",
     "corrections": [],
@@ -33866,6 +33867,94 @@
     "range": "4.10.0 - 4.10.x",
     "reason": "Target changed: the stock text is no longer what the patch expects, so it is skipped and reported."
   },
+  "patch_news": {
+    "blueprints": 12,
+    "build": "4.10.200.58746",
+    "from": "4.9.141.51240",
+    "not_compared": [
+      "price"
+    ],
+    "rows": [
+      {
+        "changes": [
+          {
+            "label": "SCM speed",
+            "new": "210 m/s",
+            "old": "200 m/s",
+            "part": "stats",
+            "percent": 5.0
+          },
+          {
+            "label": "Filler Shield",
+            "new": "1x",
+            "old": "2x",
+            "part": "loadout",
+            "percent": null
+          }
+        ],
+        "id": "syn_alpha",
+        "name": "Synthetic Alpha",
+        "state": "changed",
+        "what": "ship"
+      },
+      {
+        "changes": [
+          {
+            "label": "Shield health",
+            "new": "5,500 HP",
+            "old": "5,000 HP",
+            "part": "stats",
+            "percent": 10.0
+          },
+          {
+            "label": "Craft time",
+            "new": "2 min 30 s",
+            "old": "1 min 30 s",
+            "part": "recipe",
+            "percent": 66.7
+          },
+          {
+            "label": "Filler Escort",
+            "new": "Guaranteed",
+            "old": null,
+            "part": "sources",
+            "percent": null
+          }
+        ],
+        "id": "bp-1",
+        "name": "Filler Shield",
+        "state": "changed",
+        "what": "blueprint"
+      },
+      {
+        "changes": [],
+        "id": "bp-9",
+        "name": "Filler Visor",
+        "state": "removed",
+        "what": "blueprint"
+      }
+    ],
+    "ships": 3,
+    "state": "ready"
+  },
+  "patch_news_no_earlier": {
+    "blueprints": 0,
+    "build": "5.0.0.60112",
+    "from": null,
+    "not_compared": [],
+    "rows": [],
+    "ships": 0,
+    "state": "no-earlier"
+  },
+  "patch_news_not_read": {
+    "blueprints": 0,
+    "build": null,
+    "from": null,
+    "not_compared": [],
+    "rows": [],
+    "ships": 0,
+    "state": "not-read"
+  },
   "pick_install_folder": {
     "channels": [
       {
@@ -34054,6 +34143,7 @@
         "note": "The telemetry line is removed from USER.cfg.",
         "optional": [],
         "options": [],
+        "party": "first",
         "requires": [],
         "session_only": false,
         "setup": "telemetry",
@@ -34122,6 +34212,7 @@
         "note": null,
         "optional": [],
         "options": [],
+        "party": "first",
         "requires": [
           {
             "id": "tools.starorg.telemetry",
@@ -34182,6 +34273,7 @@
         "note": null,
         "optional": [],
         "options": [],
+        "party": "first",
         "requires": [],
         "session_only": true,
         "setup": "mcp-server",
@@ -34207,6 +34299,7 @@
         "note": null,
         "optional": [],
         "options": [],
+        "party": "first",
         "requires": [
           {
             "id": "tools.starorg.telemetry",
@@ -34237,6 +34330,7 @@
         "note": null,
         "optional": [],
         "options": [],
+        "party": "first",
         "requires": [],
         "session_only": false,
         "setup": null,
@@ -34268,6 +34362,20 @@
         ],
         "options": [
           {
+            "choices": [
+              "Off",
+              "500 m",
+              "1 km",
+              "2 km",
+              "5 km"
+            ],
+            "help": "Guidance ends by itself this close to the destination, in a straight line, and says you arrived; only on a real position, after you were farther once. Off: it goes on until you end it.",
+            "key": "arrive",
+            "label": "Stop guiding when this close",
+            "on": false,
+            "value": "2 km"
+          },
+          {
             "help": "When you type /showlocation, the game copies your position. With this on, Navigation reads it by itself while the game runs. Any other text is dropped at once: not kept, logged or sent.",
             "key": "clipboard",
             "label": "Read /showlocation from the clipboard",
@@ -34292,6 +34400,7 @@
             "on": false
           }
         ],
+        "party": "first",
         "requires": [],
         "session_only": false,
         "setup": null,
@@ -34301,6 +34410,57 @@
         "tier": "Built-in",
         "used_by": [],
         "version": "1.1.0"
+      },
+      {
+        "activity": null,
+        "description": "Keeps copies of your game settings, keybinds and characters, and puts them back.",
+        "enabled": false,
+        "experimental": true,
+        "grants": [],
+        "held_by": [],
+        "id": "tools.starorg.settingsbackup",
+        "kinds": [
+          "sink"
+        ],
+        "name": "Settings backup",
+        "note": null,
+        "optional": [],
+        "options": [
+          {
+            "help": "Takes a copy if the newest one is more than a day old.",
+            "key": "at_app_start",
+            "label": "When the app starts",
+            "on": true
+          },
+          {
+            "help": "Takes a copy after the game has closed and saved its files. Needs Live telemetry.",
+            "key": "at_game_exit",
+            "label": "When the game closes",
+            "on": true
+          },
+          {
+            "help": "Takes a copy as soon as the app sees the game. Needs Live telemetry.",
+            "key": "at_game_start",
+            "label": "When the game starts",
+            "on": true
+          },
+          {
+            "help": "Copies your settings, keybinds and the names of your controllers into this folder; a synced folder takes them to that service. Pick the folder above.",
+            "key": "copy_to_folder",
+            "label": "Also copy to a folder",
+            "on": false
+          }
+        ],
+        "party": "first",
+        "requires": [],
+        "session_only": false,
+        "setup": null,
+        "state": {
+          "state": "off"
+        },
+        "tier": "Built-in",
+        "used_by": [],
+        "version": "1.0.0"
       },
       {
         "activity": null,
@@ -34330,6 +34490,7 @@
             "on": false
           }
         ],
+        "party": "first",
         "requires": [],
         "session_only": false,
         "setup": null,
@@ -34374,6 +34535,7 @@
         "note": null,
         "optional": [],
         "options": [],
+        "party": "first",
         "requires": [],
         "session_only": false,
         "setup": null,
@@ -34400,6 +34562,7 @@
         "note": null,
         "optional": [],
         "options": [],
+        "party": "first",
         "requires": [],
         "session_only": false,
         "setup": null,
@@ -34429,6 +34592,7 @@
         "note": null,
         "optional": [],
         "options": [],
+        "party": "first",
         "requires": [],
         "session_only": false,
         "setup": null,
@@ -34472,6 +34636,7 @@
             "on": true
           }
         ],
+        "party": "first",
         "requires": [
           {
             "id": "com.example.clock",
@@ -34482,6 +34647,32 @@
         "setup": null,
         "state": {
           "state": "running"
+        },
+        "tier": "Built-in",
+        "used_by": [],
+        "version": "1.0.0"
+      },
+      {
+        "activity": null,
+        "description": "Marks the blueprints you own on LIVE as acquired on dumpers-repo.com. Nothing is sent until you save your key.",
+        "enabled": false,
+        "experimental": true,
+        "grants": [],
+        "held_by": [],
+        "id": "tools.starorg.dumpers",
+        "kinds": [
+          "sink"
+        ],
+        "name": "Dumper's Repo",
+        "note": null,
+        "optional": [],
+        "options": [],
+        "party": "third",
+        "requires": [],
+        "session_only": false,
+        "setup": null,
+        "state": {
+          "state": "off"
         },
         "tier": "Built-in",
         "used_by": [],
@@ -34588,6 +34779,7 @@
           "note": "The telemetry line is removed from USER.cfg.",
           "optional": [],
           "options": [],
+          "party": "first",
           "requires": [],
           "session_only": false,
           "setup": "telemetry",
@@ -34656,6 +34848,7 @@
           "note": null,
           "optional": [],
           "options": [],
+          "party": "first",
           "requires": [
             {
               "id": "tools.starorg.telemetry",
@@ -34716,6 +34909,7 @@
           "note": null,
           "optional": [],
           "options": [],
+          "party": "first",
           "requires": [],
           "session_only": true,
           "setup": "mcp-server",
@@ -34741,6 +34935,7 @@
           "note": null,
           "optional": [],
           "options": [],
+          "party": "first",
           "requires": [
             {
               "id": "tools.starorg.telemetry",
@@ -34771,6 +34966,7 @@
           "note": null,
           "optional": [],
           "options": [],
+          "party": "first",
           "requires": [],
           "session_only": false,
           "setup": null,
@@ -34802,6 +34998,20 @@
           ],
           "options": [
             {
+              "choices": [
+                "Off",
+                "500 m",
+                "1 km",
+                "2 km",
+                "5 km"
+              ],
+              "help": "Guidance ends by itself this close to the destination, in a straight line, and says you arrived; only on a real position, after you were farther once. Off: it goes on until you end it.",
+              "key": "arrive",
+              "label": "Stop guiding when this close",
+              "on": false,
+              "value": "2 km"
+            },
+            {
               "help": "When you type /showlocation, the game copies your position. With this on, Navigation reads it by itself while the game runs. Any other text is dropped at once: not kept, logged or sent.",
               "key": "clipboard",
               "label": "Read /showlocation from the clipboard",
@@ -34826,6 +35036,7 @@
               "on": false
             }
           ],
+          "party": "first",
           "requires": [],
           "session_only": false,
           "setup": null,
@@ -34835,6 +35046,57 @@
           "tier": "Built-in",
           "used_by": [],
           "version": "1.1.0"
+        },
+        {
+          "activity": null,
+          "description": "Keeps copies of your game settings, keybinds and characters, and puts them back.",
+          "enabled": false,
+          "experimental": true,
+          "grants": [],
+          "held_by": [],
+          "id": "tools.starorg.settingsbackup",
+          "kinds": [
+            "sink"
+          ],
+          "name": "Settings backup",
+          "note": null,
+          "optional": [],
+          "options": [
+            {
+              "help": "Takes a copy if the newest one is more than a day old.",
+              "key": "at_app_start",
+              "label": "When the app starts",
+              "on": true
+            },
+            {
+              "help": "Takes a copy after the game has closed and saved its files. Needs Live telemetry.",
+              "key": "at_game_exit",
+              "label": "When the game closes",
+              "on": true
+            },
+            {
+              "help": "Takes a copy as soon as the app sees the game. Needs Live telemetry.",
+              "key": "at_game_start",
+              "label": "When the game starts",
+              "on": true
+            },
+            {
+              "help": "Copies your settings, keybinds and the names of your controllers into this folder; a synced folder takes them to that service. Pick the folder above.",
+              "key": "copy_to_folder",
+              "label": "Also copy to a folder",
+              "on": false
+            }
+          ],
+          "party": "first",
+          "requires": [],
+          "session_only": false,
+          "setup": null,
+          "state": {
+            "state": "off"
+          },
+          "tier": "Built-in",
+          "used_by": [],
+          "version": "1.0.0"
         },
         {
           "activity": null,
@@ -34864,6 +35126,7 @@
               "on": false
             }
           ],
+          "party": "first",
           "requires": [],
           "session_only": false,
           "setup": null,
@@ -34908,6 +35171,7 @@
           "note": null,
           "optional": [],
           "options": [],
+          "party": "first",
           "requires": [],
           "session_only": false,
           "setup": null,
@@ -34934,6 +35198,7 @@
           "note": null,
           "optional": [],
           "options": [],
+          "party": "first",
           "requires": [],
           "session_only": false,
           "setup": null,
@@ -34963,6 +35228,7 @@
           "note": null,
           "optional": [],
           "options": [],
+          "party": "first",
           "requires": [],
           "session_only": false,
           "setup": null,
@@ -35006,6 +35272,7 @@
               "on": true
             }
           ],
+          "party": "first",
           "requires": [
             {
               "id": "com.example.clock",
@@ -35016,6 +35283,32 @@
           "setup": null,
           "state": {
             "state": "running"
+          },
+          "tier": "Built-in",
+          "used_by": [],
+          "version": "1.0.0"
+        },
+        {
+          "activity": null,
+          "description": "Marks the blueprints you own on LIVE as acquired on dumpers-repo.com. Nothing is sent until you save your key.",
+          "enabled": false,
+          "experimental": true,
+          "grants": [],
+          "held_by": [],
+          "id": "tools.starorg.dumpers",
+          "kinds": [
+            "sink"
+          ],
+          "name": "Dumper's Repo",
+          "note": null,
+          "optional": [],
+          "options": [],
+          "party": "third",
+          "requires": [],
+          "session_only": false,
+          "setup": null,
+          "state": {
+            "state": "off"
           },
           "tier": "Built-in",
           "used_by": [],
@@ -35127,6 +35420,7 @@
           "note": "The telemetry line is removed from USER.cfg.",
           "optional": [],
           "options": [],
+          "party": "first",
           "requires": [],
           "session_only": false,
           "setup": "telemetry",
@@ -35195,6 +35489,7 @@
           "note": null,
           "optional": [],
           "options": [],
+          "party": "first",
           "requires": [
             {
               "id": "tools.starorg.telemetry",
@@ -35236,6 +35531,7 @@
           "note": null,
           "optional": [],
           "options": [],
+          "party": "first",
           "requires": [],
           "session_only": true,
           "setup": "mcp-server",
@@ -35261,6 +35557,7 @@
           "note": null,
           "optional": [],
           "options": [],
+          "party": "first",
           "requires": [
             {
               "id": "tools.starorg.telemetry",
@@ -35291,6 +35588,7 @@
           "note": null,
           "optional": [],
           "options": [],
+          "party": "first",
           "requires": [],
           "session_only": false,
           "setup": null,
@@ -35322,6 +35620,20 @@
           ],
           "options": [
             {
+              "choices": [
+                "Off",
+                "500 m",
+                "1 km",
+                "2 km",
+                "5 km"
+              ],
+              "help": "Guidance ends by itself this close to the destination, in a straight line, and says you arrived; only on a real position, after you were farther once. Off: it goes on until you end it.",
+              "key": "arrive",
+              "label": "Stop guiding when this close",
+              "on": false,
+              "value": "2 km"
+            },
+            {
               "help": "When you type /showlocation, the game copies your position. With this on, Navigation reads it by itself while the game runs. Any other text is dropped at once: not kept, logged or sent.",
               "key": "clipboard",
               "label": "Read /showlocation from the clipboard",
@@ -35346,6 +35658,7 @@
               "on": false
             }
           ],
+          "party": "first",
           "requires": [],
           "session_only": false,
           "setup": null,
@@ -35355,6 +35668,57 @@
           "tier": "Built-in",
           "used_by": [],
           "version": "1.1.0"
+        },
+        {
+          "activity": null,
+          "description": "Keeps copies of your game settings, keybinds and characters, and puts them back.",
+          "enabled": false,
+          "experimental": true,
+          "grants": [],
+          "held_by": [],
+          "id": "tools.starorg.settingsbackup",
+          "kinds": [
+            "sink"
+          ],
+          "name": "Settings backup",
+          "note": null,
+          "optional": [],
+          "options": [
+            {
+              "help": "Takes a copy if the newest one is more than a day old.",
+              "key": "at_app_start",
+              "label": "When the app starts",
+              "on": true
+            },
+            {
+              "help": "Takes a copy after the game has closed and saved its files. Needs Live telemetry.",
+              "key": "at_game_exit",
+              "label": "When the game closes",
+              "on": true
+            },
+            {
+              "help": "Takes a copy as soon as the app sees the game. Needs Live telemetry.",
+              "key": "at_game_start",
+              "label": "When the game starts",
+              "on": true
+            },
+            {
+              "help": "Copies your settings, keybinds and the names of your controllers into this folder; a synced folder takes them to that service. Pick the folder above.",
+              "key": "copy_to_folder",
+              "label": "Also copy to a folder",
+              "on": false
+            }
+          ],
+          "party": "first",
+          "requires": [],
+          "session_only": false,
+          "setup": null,
+          "state": {
+            "state": "off"
+          },
+          "tier": "Built-in",
+          "used_by": [],
+          "version": "1.0.0"
         },
         {
           "activity": null,
@@ -35384,6 +35748,7 @@
               "on": false
             }
           ],
+          "party": "first",
           "requires": [],
           "session_only": false,
           "setup": null,
@@ -35428,6 +35793,7 @@
           "note": null,
           "optional": [],
           "options": [],
+          "party": "first",
           "requires": [],
           "session_only": false,
           "setup": null,
@@ -35454,6 +35820,7 @@
           "note": null,
           "optional": [],
           "options": [],
+          "party": "first",
           "requires": [],
           "session_only": false,
           "setup": null,
@@ -35483,6 +35850,7 @@
           "note": null,
           "optional": [],
           "options": [],
+          "party": "first",
           "requires": [],
           "session_only": false,
           "setup": null,
@@ -35526,6 +35894,7 @@
               "on": true
             }
           ],
+          "party": "first",
           "requires": [
             {
               "id": "com.example.clock",
@@ -35536,6 +35905,32 @@
           "setup": null,
           "state": {
             "state": "running"
+          },
+          "tier": "Built-in",
+          "used_by": [],
+          "version": "1.0.0"
+        },
+        {
+          "activity": null,
+          "description": "Marks the blueprints you own on LIVE as acquired on dumpers-repo.com. Nothing is sent until you save your key.",
+          "enabled": false,
+          "experimental": true,
+          "grants": [],
+          "held_by": [],
+          "id": "tools.starorg.dumpers",
+          "kinds": [
+            "sink"
+          ],
+          "name": "Dumper's Repo",
+          "note": null,
+          "optional": [],
+          "options": [],
+          "party": "third",
+          "requires": [],
+          "session_only": false,
+          "setup": null,
+          "state": {
+            "state": "off"
           },
           "tier": "Built-in",
           "used_by": [],
@@ -35652,6 +36047,7 @@
           "note": "The telemetry line is removed from USER.cfg.",
           "optional": [],
           "options": [],
+          "party": "first",
           "requires": [],
           "session_only": false,
           "setup": "telemetry",
@@ -35720,6 +36116,7 @@
           "note": null,
           "optional": [],
           "options": [],
+          "party": "first",
           "requires": [
             {
               "id": "tools.starorg.telemetry",
@@ -35761,6 +36158,7 @@
           "note": null,
           "optional": [],
           "options": [],
+          "party": "first",
           "requires": [],
           "session_only": true,
           "setup": "mcp-server",
@@ -35786,6 +36184,7 @@
           "note": null,
           "optional": [],
           "options": [],
+          "party": "first",
           "requires": [
             {
               "id": "tools.starorg.telemetry",
@@ -35816,6 +36215,7 @@
           "note": null,
           "optional": [],
           "options": [],
+          "party": "first",
           "requires": [],
           "session_only": false,
           "setup": null,
@@ -35847,6 +36247,20 @@
           ],
           "options": [
             {
+              "choices": [
+                "Off",
+                "500 m",
+                "1 km",
+                "2 km",
+                "5 km"
+              ],
+              "help": "Guidance ends by itself this close to the destination, in a straight line, and says you arrived; only on a real position, after you were farther once. Off: it goes on until you end it.",
+              "key": "arrive",
+              "label": "Stop guiding when this close",
+              "on": false,
+              "value": "2 km"
+            },
+            {
               "help": "When you type /showlocation, the game copies your position. With this on, Navigation reads it by itself while the game runs. Any other text is dropped at once: not kept, logged or sent.",
               "key": "clipboard",
               "label": "Read /showlocation from the clipboard",
@@ -35871,6 +36285,7 @@
               "on": false
             }
           ],
+          "party": "first",
           "requires": [],
           "session_only": false,
           "setup": null,
@@ -35880,6 +36295,57 @@
           "tier": "Built-in",
           "used_by": [],
           "version": "1.1.0"
+        },
+        {
+          "activity": null,
+          "description": "Keeps copies of your game settings, keybinds and characters, and puts them back.",
+          "enabled": false,
+          "experimental": true,
+          "grants": [],
+          "held_by": [],
+          "id": "tools.starorg.settingsbackup",
+          "kinds": [
+            "sink"
+          ],
+          "name": "Settings backup",
+          "note": null,
+          "optional": [],
+          "options": [
+            {
+              "help": "Takes a copy if the newest one is more than a day old.",
+              "key": "at_app_start",
+              "label": "When the app starts",
+              "on": true
+            },
+            {
+              "help": "Takes a copy after the game has closed and saved its files. Needs Live telemetry.",
+              "key": "at_game_exit",
+              "label": "When the game closes",
+              "on": true
+            },
+            {
+              "help": "Takes a copy as soon as the app sees the game. Needs Live telemetry.",
+              "key": "at_game_start",
+              "label": "When the game starts",
+              "on": true
+            },
+            {
+              "help": "Copies your settings, keybinds and the names of your controllers into this folder; a synced folder takes them to that service. Pick the folder above.",
+              "key": "copy_to_folder",
+              "label": "Also copy to a folder",
+              "on": false
+            }
+          ],
+          "party": "first",
+          "requires": [],
+          "session_only": false,
+          "setup": null,
+          "state": {
+            "state": "off"
+          },
+          "tier": "Built-in",
+          "used_by": [],
+          "version": "1.0.0"
         },
         {
           "activity": null,
@@ -35909,6 +36375,7 @@
               "on": false
             }
           ],
+          "party": "first",
           "requires": [],
           "session_only": false,
           "setup": null,
@@ -35953,6 +36420,7 @@
           "note": null,
           "optional": [],
           "options": [],
+          "party": "first",
           "requires": [],
           "session_only": false,
           "setup": null,
@@ -35979,6 +36447,7 @@
           "note": null,
           "optional": [],
           "options": [],
+          "party": "first",
           "requires": [],
           "session_only": false,
           "setup": null,
@@ -36008,6 +36477,7 @@
           "note": null,
           "optional": [],
           "options": [],
+          "party": "first",
           "requires": [],
           "session_only": false,
           "setup": null,
@@ -36051,6 +36521,7 @@
               "on": true
             }
           ],
+          "party": "first",
           "requires": [
             {
               "id": "com.example.clock",
@@ -36061,6 +36532,32 @@
           "setup": null,
           "state": {
             "state": "running"
+          },
+          "tier": "Built-in",
+          "used_by": [],
+          "version": "1.0.0"
+        },
+        {
+          "activity": null,
+          "description": "Marks the blueprints you own on LIVE as acquired on dumpers-repo.com. Nothing is sent until you save your key.",
+          "enabled": false,
+          "experimental": true,
+          "grants": [],
+          "held_by": [],
+          "id": "tools.starorg.dumpers",
+          "kinds": [
+            "sink"
+          ],
+          "name": "Dumper's Repo",
+          "note": null,
+          "optional": [],
+          "options": [],
+          "party": "third",
+          "requires": [],
+          "session_only": false,
+          "setup": null,
+          "state": {
+            "state": "off"
           },
           "tier": "Built-in",
           "used_by": [],
@@ -36172,6 +36669,7 @@
           "note": "The telemetry line is removed from USER.cfg.",
           "optional": [],
           "options": [],
+          "party": "first",
           "requires": [],
           "session_only": false,
           "setup": "telemetry",
@@ -36240,6 +36738,7 @@
           "note": null,
           "optional": [],
           "options": [],
+          "party": "first",
           "requires": [
             {
               "id": "tools.starorg.telemetry",
@@ -36281,6 +36780,7 @@
           "note": null,
           "optional": [],
           "options": [],
+          "party": "first",
           "requires": [],
           "session_only": true,
           "setup": "mcp-server",
@@ -36306,6 +36806,7 @@
           "note": null,
           "optional": [],
           "options": [],
+          "party": "first",
           "requires": [
             {
               "id": "tools.starorg.telemetry",
@@ -36336,6 +36837,7 @@
           "note": null,
           "optional": [],
           "options": [],
+          "party": "first",
           "requires": [],
           "session_only": false,
           "setup": null,
@@ -36367,6 +36869,20 @@
           ],
           "options": [
             {
+              "choices": [
+                "Off",
+                "500 m",
+                "1 km",
+                "2 km",
+                "5 km"
+              ],
+              "help": "Guidance ends by itself this close to the destination, in a straight line, and says you arrived; only on a real position, after you were farther once. Off: it goes on until you end it.",
+              "key": "arrive",
+              "label": "Stop guiding when this close",
+              "on": false,
+              "value": "2 km"
+            },
+            {
               "help": "When you type /showlocation, the game copies your position. With this on, Navigation reads it by itself while the game runs. Any other text is dropped at once: not kept, logged or sent.",
               "key": "clipboard",
               "label": "Read /showlocation from the clipboard",
@@ -36391,6 +36907,7 @@
               "on": false
             }
           ],
+          "party": "first",
           "requires": [],
           "session_only": false,
           "setup": null,
@@ -36400,6 +36917,57 @@
           "tier": "Built-in",
           "used_by": [],
           "version": "1.1.0"
+        },
+        {
+          "activity": null,
+          "description": "Keeps copies of your game settings, keybinds and characters, and puts them back.",
+          "enabled": false,
+          "experimental": true,
+          "grants": [],
+          "held_by": [],
+          "id": "tools.starorg.settingsbackup",
+          "kinds": [
+            "sink"
+          ],
+          "name": "Settings backup",
+          "note": null,
+          "optional": [],
+          "options": [
+            {
+              "help": "Takes a copy if the newest one is more than a day old.",
+              "key": "at_app_start",
+              "label": "When the app starts",
+              "on": true
+            },
+            {
+              "help": "Takes a copy after the game has closed and saved its files. Needs Live telemetry.",
+              "key": "at_game_exit",
+              "label": "When the game closes",
+              "on": true
+            },
+            {
+              "help": "Takes a copy as soon as the app sees the game. Needs Live telemetry.",
+              "key": "at_game_start",
+              "label": "When the game starts",
+              "on": true
+            },
+            {
+              "help": "Copies your settings, keybinds and the names of your controllers into this folder; a synced folder takes them to that service. Pick the folder above.",
+              "key": "copy_to_folder",
+              "label": "Also copy to a folder",
+              "on": false
+            }
+          ],
+          "party": "first",
+          "requires": [],
+          "session_only": false,
+          "setup": null,
+          "state": {
+            "state": "off"
+          },
+          "tier": "Built-in",
+          "used_by": [],
+          "version": "1.0.0"
         },
         {
           "activity": null,
@@ -36429,6 +36997,7 @@
               "on": false
             }
           ],
+          "party": "first",
           "requires": [],
           "session_only": false,
           "setup": null,
@@ -36473,6 +37042,7 @@
           "note": null,
           "optional": [],
           "options": [],
+          "party": "first",
           "requires": [],
           "session_only": false,
           "setup": null,
@@ -36499,6 +37069,7 @@
           "note": null,
           "optional": [],
           "options": [],
+          "party": "first",
           "requires": [],
           "session_only": false,
           "setup": null,
@@ -36528,6 +37099,7 @@
           "note": null,
           "optional": [],
           "options": [],
+          "party": "first",
           "requires": [],
           "session_only": false,
           "setup": null,
@@ -36571,6 +37143,7 @@
               "on": true
             }
           ],
+          "party": "first",
           "requires": [
             {
               "id": "com.example.clock",
@@ -36581,6 +37154,32 @@
           "setup": null,
           "state": {
             "state": "running"
+          },
+          "tier": "Built-in",
+          "used_by": [],
+          "version": "1.0.0"
+        },
+        {
+          "activity": null,
+          "description": "Marks the blueprints you own on LIVE as acquired on dumpers-repo.com. Nothing is sent until you save your key.",
+          "enabled": false,
+          "experimental": true,
+          "grants": [],
+          "held_by": [],
+          "id": "tools.starorg.dumpers",
+          "kinds": [
+            "sink"
+          ],
+          "name": "Dumper's Repo",
+          "note": null,
+          "optional": [],
+          "options": [],
+          "party": "third",
+          "requires": [],
+          "session_only": false,
+          "setup": null,
+          "state": {
+            "state": "off"
           },
           "tier": "Built-in",
           "used_by": [],
@@ -36691,6 +37290,7 @@
         "note": "The telemetry line is removed from USER.cfg.",
         "optional": [],
         "options": [],
+        "party": "first",
         "requires": [],
         "session_only": false,
         "setup": "telemetry",
@@ -36759,6 +37359,7 @@
         "note": null,
         "optional": [],
         "options": [],
+        "party": "first",
         "requires": [
           {
             "id": "tools.starorg.telemetry",
@@ -36819,6 +37420,7 @@
         "note": null,
         "optional": [],
         "options": [],
+        "party": "first",
         "requires": [],
         "session_only": true,
         "setup": "mcp-server",
@@ -36844,6 +37446,7 @@
         "note": null,
         "optional": [],
         "options": [],
+        "party": "first",
         "requires": [
           {
             "id": "tools.starorg.telemetry",
@@ -36874,6 +37477,7 @@
         "note": null,
         "optional": [],
         "options": [],
+        "party": "first",
         "requires": [],
         "session_only": false,
         "setup": null,
@@ -36905,6 +37509,20 @@
         ],
         "options": [
           {
+            "choices": [
+              "Off",
+              "500 m",
+              "1 km",
+              "2 km",
+              "5 km"
+            ],
+            "help": "Guidance ends by itself this close to the destination, in a straight line, and says you arrived; only on a real position, after you were farther once. Off: it goes on until you end it.",
+            "key": "arrive",
+            "label": "Stop guiding when this close",
+            "on": false,
+            "value": "2 km"
+          },
+          {
             "help": "When you type /showlocation, the game copies your position. With this on, Navigation reads it by itself while the game runs. Any other text is dropped at once: not kept, logged or sent.",
             "key": "clipboard",
             "label": "Read /showlocation from the clipboard",
@@ -36929,6 +37547,7 @@
             "on": false
           }
         ],
+        "party": "first",
         "requires": [],
         "session_only": false,
         "setup": null,
@@ -36938,6 +37557,57 @@
         "tier": "Built-in",
         "used_by": [],
         "version": "1.1.0"
+      },
+      {
+        "activity": null,
+        "description": "Keeps copies of your game settings, keybinds and characters, and puts them back.",
+        "enabled": false,
+        "experimental": true,
+        "grants": [],
+        "held_by": [],
+        "id": "tools.starorg.settingsbackup",
+        "kinds": [
+          "sink"
+        ],
+        "name": "Settings backup",
+        "note": null,
+        "optional": [],
+        "options": [
+          {
+            "help": "Takes a copy if the newest one is more than a day old.",
+            "key": "at_app_start",
+            "label": "When the app starts",
+            "on": true
+          },
+          {
+            "help": "Takes a copy after the game has closed and saved its files. Needs Live telemetry.",
+            "key": "at_game_exit",
+            "label": "When the game closes",
+            "on": true
+          },
+          {
+            "help": "Takes a copy as soon as the app sees the game. Needs Live telemetry.",
+            "key": "at_game_start",
+            "label": "When the game starts",
+            "on": true
+          },
+          {
+            "help": "Copies your settings, keybinds and the names of your controllers into this folder; a synced folder takes them to that service. Pick the folder above.",
+            "key": "copy_to_folder",
+            "label": "Also copy to a folder",
+            "on": false
+          }
+        ],
+        "party": "first",
+        "requires": [],
+        "session_only": false,
+        "setup": null,
+        "state": {
+          "state": "off"
+        },
+        "tier": "Built-in",
+        "used_by": [],
+        "version": "1.0.0"
       },
       {
         "activity": null,
@@ -36967,6 +37637,7 @@
             "on": false
           }
         ],
+        "party": "first",
         "requires": [],
         "session_only": false,
         "setup": null,
@@ -37011,6 +37682,7 @@
         "note": null,
         "optional": [],
         "options": [],
+        "party": "first",
         "requires": [],
         "session_only": false,
         "setup": null,
@@ -37037,6 +37709,7 @@
         "note": null,
         "optional": [],
         "options": [],
+        "party": "first",
         "requires": [],
         "session_only": false,
         "setup": null,
@@ -37066,6 +37739,7 @@
         "note": null,
         "optional": [],
         "options": [],
+        "party": "first",
         "requires": [],
         "session_only": false,
         "setup": null,
@@ -37109,6 +37783,7 @@
             "on": true
           }
         ],
+        "party": "first",
         "requires": [
           {
             "id": "com.example.clock",
@@ -37119,6 +37794,32 @@
         "setup": null,
         "state": {
           "state": "running"
+        },
+        "tier": "Built-in",
+        "used_by": [],
+        "version": "1.0.0"
+      },
+      {
+        "activity": null,
+        "description": "Marks the blueprints you own on LIVE as acquired on dumpers-repo.com. Nothing is sent until you save your key.",
+        "enabled": false,
+        "experimental": true,
+        "grants": [],
+        "held_by": [],
+        "id": "tools.starorg.dumpers",
+        "kinds": [
+          "sink"
+        ],
+        "name": "Dumper's Repo",
+        "note": null,
+        "optional": [],
+        "options": [],
+        "party": "third",
+        "requires": [],
+        "session_only": false,
+        "setup": null,
+        "state": {
+          "state": "off"
         },
         "tier": "Built-in",
         "used_by": [],
@@ -37424,6 +38125,7 @@
         "note": "The telemetry line is removed from USER.cfg.",
         "optional": [],
         "options": [],
+        "party": "first",
         "requires": [],
         "session_only": false,
         "setup": "telemetry",
@@ -37492,6 +38194,7 @@
         "note": null,
         "optional": [],
         "options": [],
+        "party": "first",
         "requires": [
           {
             "id": "tools.starorg.telemetry",
@@ -37533,6 +38236,7 @@
         "note": null,
         "optional": [],
         "options": [],
+        "party": "first",
         "requires": [],
         "session_only": true,
         "setup": "mcp-server",
@@ -37558,6 +38262,7 @@
         "note": null,
         "optional": [],
         "options": [],
+        "party": "first",
         "requires": [
           {
             "id": "tools.starorg.telemetry",
@@ -37588,6 +38293,7 @@
         "note": null,
         "optional": [],
         "options": [],
+        "party": "first",
         "requires": [],
         "session_only": false,
         "setup": null,
@@ -37619,6 +38325,20 @@
         ],
         "options": [
           {
+            "choices": [
+              "Off",
+              "500 m",
+              "1 km",
+              "2 km",
+              "5 km"
+            ],
+            "help": "Guidance ends by itself this close to the destination, in a straight line, and says you arrived; only on a real position, after you were farther once. Off: it goes on until you end it.",
+            "key": "arrive",
+            "label": "Stop guiding when this close",
+            "on": false,
+            "value": "2 km"
+          },
+          {
             "help": "When you type /showlocation, the game copies your position. With this on, Navigation reads it by itself while the game runs. Any other text is dropped at once: not kept, logged or sent.",
             "key": "clipboard",
             "label": "Read /showlocation from the clipboard",
@@ -37643,6 +38363,7 @@
             "on": false
           }
         ],
+        "party": "first",
         "requires": [],
         "session_only": false,
         "setup": null,
@@ -37652,6 +38373,57 @@
         "tier": "Built-in",
         "used_by": [],
         "version": "1.1.0"
+      },
+      {
+        "activity": null,
+        "description": "Keeps copies of your game settings, keybinds and characters, and puts them back.",
+        "enabled": false,
+        "experimental": true,
+        "grants": [],
+        "held_by": [],
+        "id": "tools.starorg.settingsbackup",
+        "kinds": [
+          "sink"
+        ],
+        "name": "Settings backup",
+        "note": null,
+        "optional": [],
+        "options": [
+          {
+            "help": "Takes a copy if the newest one is more than a day old.",
+            "key": "at_app_start",
+            "label": "When the app starts",
+            "on": true
+          },
+          {
+            "help": "Takes a copy after the game has closed and saved its files. Needs Live telemetry.",
+            "key": "at_game_exit",
+            "label": "When the game closes",
+            "on": true
+          },
+          {
+            "help": "Takes a copy as soon as the app sees the game. Needs Live telemetry.",
+            "key": "at_game_start",
+            "label": "When the game starts",
+            "on": true
+          },
+          {
+            "help": "Copies your settings, keybinds and the names of your controllers into this folder; a synced folder takes them to that service. Pick the folder above.",
+            "key": "copy_to_folder",
+            "label": "Also copy to a folder",
+            "on": false
+          }
+        ],
+        "party": "first",
+        "requires": [],
+        "session_only": false,
+        "setup": null,
+        "state": {
+          "state": "off"
+        },
+        "tier": "Built-in",
+        "used_by": [],
+        "version": "1.0.0"
       },
       {
         "activity": null,
@@ -37681,6 +38453,7 @@
             "on": false
           }
         ],
+        "party": "first",
         "requires": [],
         "session_only": false,
         "setup": null,
@@ -37725,6 +38498,7 @@
         "note": null,
         "optional": [],
         "options": [],
+        "party": "first",
         "requires": [],
         "session_only": false,
         "setup": null,
@@ -37751,6 +38525,7 @@
         "note": null,
         "optional": [],
         "options": [],
+        "party": "first",
         "requires": [],
         "session_only": false,
         "setup": null,
@@ -37780,6 +38555,7 @@
         "note": null,
         "optional": [],
         "options": [],
+        "party": "first",
         "requires": [],
         "session_only": false,
         "setup": null,
@@ -37823,6 +38599,7 @@
             "on": true
           }
         ],
+        "party": "first",
         "requires": [
           {
             "id": "com.example.clock",
@@ -37833,6 +38610,32 @@
         "setup": null,
         "state": {
           "state": "running"
+        },
+        "tier": "Built-in",
+        "used_by": [],
+        "version": "1.0.0"
+      },
+      {
+        "activity": null,
+        "description": "Marks the blueprints you own on LIVE as acquired on dumpers-repo.com. Nothing is sent until you save your key.",
+        "enabled": false,
+        "experimental": true,
+        "grants": [],
+        "held_by": [],
+        "id": "tools.starorg.dumpers",
+        "kinds": [
+          "sink"
+        ],
+        "name": "Dumper's Repo",
+        "note": null,
+        "optional": [],
+        "options": [],
+        "party": "third",
+        "requires": [],
+        "session_only": false,
+        "setup": null,
+        "state": {
+          "state": "off"
         },
         "tier": "Built-in",
         "used_by": [],
@@ -37938,6 +38741,7 @@
         "note": "The telemetry line is removed from USER.cfg.",
         "optional": [],
         "options": [],
+        "party": "first",
         "requires": [],
         "session_only": false,
         "setup": "telemetry",
@@ -38006,6 +38810,7 @@
         "note": null,
         "optional": [],
         "options": [],
+        "party": "first",
         "requires": [
           {
             "id": "tools.starorg.telemetry",
@@ -38047,6 +38852,7 @@
         "note": null,
         "optional": [],
         "options": [],
+        "party": "first",
         "requires": [],
         "session_only": true,
         "setup": "mcp-server",
@@ -38072,6 +38878,7 @@
         "note": null,
         "optional": [],
         "options": [],
+        "party": "first",
         "requires": [
           {
             "id": "tools.starorg.telemetry",
@@ -38102,6 +38909,7 @@
         "note": null,
         "optional": [],
         "options": [],
+        "party": "first",
         "requires": [],
         "session_only": false,
         "setup": null,
@@ -38133,6 +38941,20 @@
         ],
         "options": [
           {
+            "choices": [
+              "Off",
+              "500 m",
+              "1 km",
+              "2 km",
+              "5 km"
+            ],
+            "help": "Guidance ends by itself this close to the destination, in a straight line, and says you arrived; only on a real position, after you were farther once. Off: it goes on until you end it.",
+            "key": "arrive",
+            "label": "Stop guiding when this close",
+            "on": false,
+            "value": "2 km"
+          },
+          {
             "help": "When you type /showlocation, the game copies your position. With this on, Navigation reads it by itself while the game runs. Any other text is dropped at once: not kept, logged or sent.",
             "key": "clipboard",
             "label": "Read /showlocation from the clipboard",
@@ -38157,6 +38979,7 @@
             "on": false
           }
         ],
+        "party": "first",
         "requires": [],
         "session_only": false,
         "setup": null,
@@ -38166,6 +38989,57 @@
         "tier": "Built-in",
         "used_by": [],
         "version": "1.1.0"
+      },
+      {
+        "activity": null,
+        "description": "Keeps copies of your game settings, keybinds and characters, and puts them back.",
+        "enabled": false,
+        "experimental": true,
+        "grants": [],
+        "held_by": [],
+        "id": "tools.starorg.settingsbackup",
+        "kinds": [
+          "sink"
+        ],
+        "name": "Settings backup",
+        "note": null,
+        "optional": [],
+        "options": [
+          {
+            "help": "Takes a copy if the newest one is more than a day old.",
+            "key": "at_app_start",
+            "label": "When the app starts",
+            "on": true
+          },
+          {
+            "help": "Takes a copy after the game has closed and saved its files. Needs Live telemetry.",
+            "key": "at_game_exit",
+            "label": "When the game closes",
+            "on": true
+          },
+          {
+            "help": "Takes a copy as soon as the app sees the game. Needs Live telemetry.",
+            "key": "at_game_start",
+            "label": "When the game starts",
+            "on": true
+          },
+          {
+            "help": "Copies your settings, keybinds and the names of your controllers into this folder; a synced folder takes them to that service. Pick the folder above.",
+            "key": "copy_to_folder",
+            "label": "Also copy to a folder",
+            "on": false
+          }
+        ],
+        "party": "first",
+        "requires": [],
+        "session_only": false,
+        "setup": null,
+        "state": {
+          "state": "off"
+        },
+        "tier": "Built-in",
+        "used_by": [],
+        "version": "1.0.0"
       },
       {
         "activity": null,
@@ -38195,6 +39069,7 @@
             "on": false
           }
         ],
+        "party": "first",
         "requires": [],
         "session_only": false,
         "setup": null,
@@ -38239,6 +39114,7 @@
         "note": null,
         "optional": [],
         "options": [],
+        "party": "first",
         "requires": [],
         "session_only": false,
         "setup": null,
@@ -38265,6 +39141,7 @@
         "note": null,
         "optional": [],
         "options": [],
+        "party": "first",
         "requires": [],
         "session_only": false,
         "setup": null,
@@ -38294,6 +39171,7 @@
         "note": null,
         "optional": [],
         "options": [],
+        "party": "first",
         "requires": [],
         "session_only": false,
         "setup": null,
@@ -38337,6 +39215,7 @@
             "on": true
           }
         ],
+        "party": "first",
         "requires": [
           {
             "id": "com.example.clock",
@@ -38347,6 +39226,32 @@
         "setup": null,
         "state": {
           "state": "running"
+        },
+        "tier": "Built-in",
+        "used_by": [],
+        "version": "1.0.0"
+      },
+      {
+        "activity": null,
+        "description": "Marks the blueprints you own on LIVE as acquired on dumpers-repo.com. Nothing is sent until you save your key.",
+        "enabled": false,
+        "experimental": true,
+        "grants": [],
+        "held_by": [],
+        "id": "tools.starorg.dumpers",
+        "kinds": [
+          "sink"
+        ],
+        "name": "Dumper's Repo",
+        "note": null,
+        "optional": [],
+        "options": [],
+        "party": "third",
+        "requires": [],
+        "session_only": false,
+        "setup": null,
+        "state": {
+          "state": "off"
         },
         "tier": "Built-in",
         "used_by": [],
@@ -43957,6 +44862,452 @@
     "minimize_to_tray": false,
     "start_minimized": true,
     "tray_available": true
+  },
+  "settings_backup_compare": {
+    "also": [],
+    "copy": {
+      "build": {
+        "branch": "sc-alpha-4.10.0",
+        "change": 13165946,
+        "game_version": "4.10.0",
+        "version": "4.10.200.58746"
+      },
+      "bytes": 153810,
+      "changed": [
+        "user/client/0/Profiles/default/attributes.xml",
+        "user/client/0/spawnscreen/lastspawn.json"
+      ],
+      "files": 9,
+      "id": "20261113-201000-exit",
+      "left_out": 1,
+      "reason": "exit",
+      "taken_at": "2026-11-13T20:10:00Z",
+      "time": "2026-11-13T20:10:00Z",
+      "while_writing": false
+    },
+    "extra": 0,
+    "files": [
+      {
+        "bytes": 412,
+        "change": "same",
+        "now_time": "2026-11-07T20:10:00Z",
+        "path": "USER.cfg"
+      },
+      {
+        "bytes": 74120,
+        "change": "replaced",
+        "now_time": "2026-11-14T19:10:00Z",
+        "path": "user/client/0/Profiles/default/actionmaps.xml"
+      },
+      {
+        "bytes": 9806,
+        "change": "same",
+        "now_time": "2026-11-07T20:10:00Z",
+        "path": "user/client/0/Profiles/default/attributes.xml"
+      },
+      {
+        "bytes": 1214,
+        "change": "added",
+        "now_time": null,
+        "path": "user/client/0/PowerPresets/ExampleShip.xml"
+      },
+      {
+        "bytes": 61377,
+        "change": "same",
+        "now_time": "2026-11-07T20:10:00Z",
+        "path": "user/client/0/controls/mappings/layout_example_exported.xml"
+      },
+      {
+        "bytes": 4096,
+        "change": "same",
+        "now_time": "2026-11-07T20:10:00Z",
+        "path": "user/client/0/customcharacters/Example.chf"
+      },
+      {
+        "bytes": 388,
+        "change": "same",
+        "now_time": "2026-11-07T20:10:00Z",
+        "path": "user/client/0/frontend/settings.json"
+      },
+      {
+        "bytes": 2301,
+        "change": "same",
+        "now_time": "2026-11-07T20:10:00Z",
+        "path": "user/client/0/game.cfg"
+      },
+      {
+        "bytes": 96,
+        "change": "replaced",
+        "now_time": "2026-11-07T20:10:00Z",
+        "path": "user/client/0/spawnscreen/lastspawn.json"
+      }
+    ],
+    "from": {
+      "channel": {
+        "channel": "LIVE",
+        "install": "inst-7f3a"
+      },
+      "copy": "20261113-201000-exit",
+      "set": "LIVE"
+    },
+    "game_running": false,
+    "into": "LIVE",
+    "stamp": "0000000011bd99d3"
+  },
+  "settings_backup_joysticks": {
+    "file": "user/client/0/Profiles/default/actionmaps.xml",
+    "from": {
+      "channel": {
+        "channel": "LIVE",
+        "install": "inst-7f3a"
+      },
+      "copy": "20261113-201000-exit",
+      "set": "LIVE"
+    },
+    "taken_at": "2026-11-13T20:10:00Z"
+  },
+  "settings_backup_list": {
+    "channel": {
+      "channel": "LIVE",
+      "install": "inst-7f3a"
+    },
+    "game_running": false,
+    "keep_before_restore_days": 30,
+    "keep_days": 14,
+    "keep_newest": 20,
+    "others": [
+      "HOTFIX",
+      "PTU"
+    ],
+    "sets": [
+      {
+        "channels": [
+          "LIVE"
+        ],
+        "copies": [
+          {
+            "build": {
+              "branch": "sc-alpha-4.10.0",
+              "change": 13165946,
+              "game_version": "4.10.0",
+              "version": "4.10.200.58746"
+            },
+            "bytes": 153810,
+            "changed": [
+              "user/client/0/Profiles/default/actionmaps.xml"
+            ],
+            "files": 9,
+            "id": "20261114-151000-before-restore",
+            "left_out": 0,
+            "reason": "before_restore",
+            "taken_at": "2026-11-14T15:10:00Z",
+            "time": "2026-11-14T15:10:00Z",
+            "while_writing": false
+          },
+          {
+            "build": {
+              "branch": "sc-alpha-4.10.0",
+              "change": 13165946,
+              "game_version": "4.10.0",
+              "version": "4.10.200.58746"
+            },
+            "bytes": 153810,
+            "changed": [
+              "user/client/0/Profiles/default/attributes.xml",
+              "user/client/0/spawnscreen/lastspawn.json"
+            ],
+            "files": 9,
+            "id": "20261113-201000-exit",
+            "left_out": 1,
+            "reason": "exit",
+            "taken_at": "2026-11-13T20:10:00Z",
+            "time": "2026-11-13T20:10:00Z",
+            "while_writing": false
+          },
+          {
+            "build": {
+              "branch": "sc-alpha-4.10.0",
+              "change": 13165946,
+              "game_version": "4.10.0",
+              "version": "4.10.200.58746"
+            },
+            "bytes": 153810,
+            "changed": [
+              "user/client/0/Profiles/default/attributes.xml"
+            ],
+            "files": 9,
+            "id": "20261112-201000-start",
+            "left_out": 0,
+            "reason": "start",
+            "taken_at": "2026-11-12T20:10:00Z",
+            "time": "2026-11-12T20:10:00Z",
+            "while_writing": true
+          },
+          {
+            "build": {
+              "branch": "sc-alpha-4.10.0",
+              "change": 13165946,
+              "game_version": "4.10.0",
+              "version": "4.10.200.58746"
+            },
+            "bytes": 153810,
+            "changed": [
+              "user/client/0/Profiles/default/actionmaps.xml"
+            ],
+            "files": 9,
+            "id": "20261108-201000-manual",
+            "left_out": 0,
+            "reason": "manual",
+            "taken_at": "2026-11-08T20:10:00Z",
+            "time": "2026-11-08T20:10:00Z",
+            "while_writing": false
+          },
+          {
+            "build": {
+              "branch": "sc-alpha-4.10.0",
+              "change": 13165946,
+              "game_version": "4.10.0",
+              "version": "4.10.200.58746"
+            },
+            "bytes": 153810,
+            "changed": [],
+            "files": 9,
+            "id": "20261105-201000-app",
+            "left_out": 0,
+            "reason": "app",
+            "taken_at": "2026-11-05T20:10:00Z",
+            "time": "2026-11-05T20:10:00Z",
+            "while_writing": false
+          }
+        ],
+        "key": "LIVE"
+      }
+    ]
+  },
+  "settings_backup_lists": {
+    "HOTFIX": {
+      "channel": {
+        "channel": "HOTFIX",
+        "install": "inst-7f3a"
+      },
+      "game_running": false,
+      "keep_before_restore_days": 30,
+      "keep_days": 14,
+      "keep_newest": 20,
+      "others": [
+        "LIVE",
+        "PTU"
+      ],
+      "sets": []
+    },
+    "LIVE": {
+      "channel": {
+        "channel": "LIVE",
+        "install": "inst-7f3a"
+      },
+      "game_running": false,
+      "keep_before_restore_days": 30,
+      "keep_days": 14,
+      "keep_newest": 20,
+      "others": [
+        "HOTFIX",
+        "PTU"
+      ],
+      "sets": [
+        {
+          "channels": [
+            "LIVE"
+          ],
+          "copies": [
+            {
+              "build": {
+                "branch": "sc-alpha-4.10.0",
+                "change": 13165946,
+                "game_version": "4.10.0",
+                "version": "4.10.200.58746"
+              },
+              "bytes": 153810,
+              "changed": [
+                "user/client/0/Profiles/default/actionmaps.xml"
+              ],
+              "files": 9,
+              "id": "20261114-151000-before-restore",
+              "left_out": 0,
+              "reason": "before_restore",
+              "taken_at": "2026-11-14T15:10:00Z",
+              "time": "2026-11-14T15:10:00Z",
+              "while_writing": false
+            },
+            {
+              "build": {
+                "branch": "sc-alpha-4.10.0",
+                "change": 13165946,
+                "game_version": "4.10.0",
+                "version": "4.10.200.58746"
+              },
+              "bytes": 153810,
+              "changed": [
+                "user/client/0/Profiles/default/attributes.xml",
+                "user/client/0/spawnscreen/lastspawn.json"
+              ],
+              "files": 9,
+              "id": "20261113-201000-exit",
+              "left_out": 1,
+              "reason": "exit",
+              "taken_at": "2026-11-13T20:10:00Z",
+              "time": "2026-11-13T20:10:00Z",
+              "while_writing": false
+            },
+            {
+              "build": {
+                "branch": "sc-alpha-4.10.0",
+                "change": 13165946,
+                "game_version": "4.10.0",
+                "version": "4.10.200.58746"
+              },
+              "bytes": 153810,
+              "changed": [
+                "user/client/0/Profiles/default/attributes.xml"
+              ],
+              "files": 9,
+              "id": "20261112-201000-start",
+              "left_out": 0,
+              "reason": "start",
+              "taken_at": "2026-11-12T20:10:00Z",
+              "time": "2026-11-12T20:10:00Z",
+              "while_writing": true
+            },
+            {
+              "build": {
+                "branch": "sc-alpha-4.10.0",
+                "change": 13165946,
+                "game_version": "4.10.0",
+                "version": "4.10.200.58746"
+              },
+              "bytes": 153810,
+              "changed": [
+                "user/client/0/Profiles/default/actionmaps.xml"
+              ],
+              "files": 9,
+              "id": "20261108-201000-manual",
+              "left_out": 0,
+              "reason": "manual",
+              "taken_at": "2026-11-08T20:10:00Z",
+              "time": "2026-11-08T20:10:00Z",
+              "while_writing": false
+            },
+            {
+              "build": {
+                "branch": "sc-alpha-4.10.0",
+                "change": 13165946,
+                "game_version": "4.10.0",
+                "version": "4.10.200.58746"
+              },
+              "bytes": 153810,
+              "changed": [],
+              "files": 9,
+              "id": "20261105-201000-app",
+              "left_out": 0,
+              "reason": "app",
+              "taken_at": "2026-11-05T20:10:00Z",
+              "time": "2026-11-05T20:10:00Z",
+              "while_writing": false
+            }
+          ],
+          "key": "LIVE"
+        }
+      ]
+    },
+    "PTU": {
+      "channel": {
+        "channel": "PTU",
+        "install": "inst-7f3a"
+      },
+      "game_running": false,
+      "keep_before_restore_days": 30,
+      "keep_days": 14,
+      "keep_newest": 20,
+      "others": [
+        "LIVE",
+        "HOTFIX"
+      ],
+      "sets": [
+        {
+          "channels": [
+            "PTU"
+          ],
+          "copies": [
+            {
+              "build": {
+                "branch": "sc-alpha-4.10.0",
+                "change": 13165946,
+                "game_version": "4.10.0",
+                "version": "4.10.200.58746"
+              },
+              "bytes": 153810,
+              "changed": [],
+              "files": 9,
+              "id": "20261111-201000-app",
+              "left_out": 0,
+              "reason": "app",
+              "taken_at": "2026-11-11T20:10:00Z",
+              "time": "2026-11-11T20:10:00Z",
+              "while_writing": false
+            }
+          ],
+          "key": "PTU"
+        }
+      ]
+    }
+  },
+  "settings_backup_now": {
+    "failed": 0,
+    "folder_failed": false,
+    "left_out": 0,
+    "made": 1,
+    "same": 0
+  },
+  "settings_backup_overview": {
+    "bytes": 922860,
+    "folder": null,
+    "folder_there": false,
+    "newest": [
+      {
+        "channels": [
+          "LIVE"
+        ],
+        "copies": 5,
+        "install": "inst-7f3a",
+        "root": "/games/StarCitizen",
+        "set": "LIVE",
+        "time": "2026-11-14T15:10:00Z"
+      },
+      {
+        "channels": [
+          "PTU"
+        ],
+        "copies": 1,
+        "install": "inst-7f3a",
+        "root": "/games/StarCitizen",
+        "set": "PTU",
+        "time": "2026-11-11T20:10:00Z"
+      }
+    ]
+  },
+  "settings_backup_restore": {
+    "before": {
+      "channel": {
+        "channel": "LIVE",
+        "install": "inst-7f3a"
+      },
+      "copy": "20261114-201001-before-restore",
+      "set": "LIVE"
+    },
+    "into": "LIVE",
+    "same": 0,
+    "written": [
+      "user/client/0/Profiles/default/actionmaps.xml"
+    ]
   },
   "setup": {
     "install": "inst-7f3a",
@@ -66492,6 +67843,394 @@
         }
       ],
       "since_ms": 1792414600000
+    }
+  },
+  "timers_change": {
+    "alert_kinds": [
+      {
+        "id": "hangar_opening_soon",
+        "label": "Hangars open soon",
+        "severity": "info",
+        "speech": "Executive hangars open soon.",
+        "timer": "hangar"
+      },
+      {
+        "id": "hangar_open",
+        "label": "Hangars open",
+        "severity": "info",
+        "speech": "Executive hangars are open.",
+        "timer": "hangar"
+      },
+      {
+        "id": "hangar_closing",
+        "label": "Leave now",
+        "severity": "critical",
+        "speech": "Leave the hangar now. The doors close soon.",
+        "timer": "hangar"
+      },
+      {
+        "id": "hangar_closed",
+        "label": "Hangars closed",
+        "severity": "info",
+        "speech": "Executive hangars are closed.",
+        "timer": "hangar"
+      },
+      {
+        "id": "zone_timer_soon",
+        "label": "Countdown almost done",
+        "severity": "info",
+        "speech": "A countdown is almost done.",
+        "timer": "zone"
+      },
+      {
+        "id": "zone_timer_done",
+        "label": "Countdown done",
+        "severity": "warn",
+        "speech": "A countdown is done.",
+        "timer": "zone"
+      },
+      {
+        "id": "vault_open",
+        "label": "Vault door open",
+        "severity": "warn",
+        "speech": "The vault door is open.",
+        "timer": "vault"
+      }
+    ],
+    "alerts": {
+      "closing_lead_min": 5,
+      "hangar": false,
+      "opening_lead_min": 5,
+      "vault": false,
+      "zone": false
+    },
+    "countdowns": [
+      {
+        "ends_at_ms": null,
+        "id": "checkmate-blue-1",
+        "implodes": false,
+        "minutes": 30,
+        "name": "Checkmate Blue Keycard Printer 1",
+        "own": false
+      },
+      {
+        "ends_at_ms": null,
+        "id": "checkmate-blue-2",
+        "implodes": false,
+        "minutes": 30,
+        "name": "Checkmate Blue Keycard Printer 2",
+        "own": false
+      },
+      {
+        "ends_at_ms": null,
+        "id": "checkmate-blue-3",
+        "implodes": false,
+        "minutes": 30,
+        "name": "Checkmate Blue Keycard Printer 3",
+        "own": false
+      },
+      {
+        "ends_at_ms": null,
+        "id": "checkmate-blue-4",
+        "implodes": false,
+        "minutes": 30,
+        "name": "Checkmate Blue Keycard Printer 4",
+        "own": false
+      },
+      {
+        "ends_at_ms": null,
+        "id": "orbituary-blue-1",
+        "implodes": false,
+        "minutes": 30,
+        "name": "Orbituary Blue Keycard Printer 1",
+        "own": false
+      },
+      {
+        "ends_at_ms": null,
+        "id": "orbituary-blue-2",
+        "implodes": false,
+        "minutes": 30,
+        "name": "Orbituary Blue Keycard Printer 2",
+        "own": false
+      },
+      {
+        "ends_at_ms": 1789587305639,
+        "id": "ruin-crypt",
+        "implodes": false,
+        "minutes": 30,
+        "name": "Ruin Green Keycard Printer (Crypt)",
+        "own": false
+      },
+      {
+        "ends_at_ms": null,
+        "id": "ruin-wasteland",
+        "implodes": false,
+        "minutes": 30,
+        "name": "Ruin Yellow Keycard Printer (Wasteland)",
+        "own": false
+      },
+      {
+        "ends_at_ms": null,
+        "id": "ruin-lastresort",
+        "implodes": false,
+        "minutes": 30,
+        "name": "Ruin Keycard Printer (Last Resort)",
+        "own": false
+      },
+      {
+        "ends_at_ms": null,
+        "id": "supervisor-l4",
+        "implodes": false,
+        "minutes": 30,
+        "name": "Red Keycard Printer (Pyro 3 L4)",
+        "own": false
+      },
+      {
+        "ends_at_ms": null,
+        "id": "supervisor-l5",
+        "implodes": false,
+        "minutes": 30,
+        "name": "Red Keycard Printer (Pyro 3 L5)",
+        "own": false
+      },
+      {
+        "ends_at_ms": null,
+        "id": "align-mine-carinite-hole",
+        "implodes": true,
+        "minutes": 120,
+        "name": "Carinite Mine Hole",
+        "own": false
+      }
+    ],
+    "hangar": {
+      "changes_at_ms": 1789589405762,
+      "light_changes_at_ms": [
+        1789589105639,
+        1789588385639,
+        1789587665639,
+        1789586945639,
+        1789586225639
+      ],
+      "lights": [
+        "green",
+        "green",
+        "green",
+        "green",
+        "green"
+      ],
+      "open": true,
+      "timing": {
+        "closed_ms": 7200227,
+        "offset_s": 0,
+        "open_ms": 3900123,
+        "patch": "4.10.1",
+        "set_at_ms": 1789585505639,
+        "source": "just_opened",
+        "values_ms": 1790121600000
+      }
+    },
+    "max_own": 20,
+    "now_ms": 1789585535639,
+    "readable": true,
+    "refresh_at_ms": 1789585565639,
+    "vault": {
+      "changes_at_ms": 1789585565639,
+      "open": true,
+      "opened_ms": 1789585505639
+    }
+  },
+  "timers_get": {
+    "alert_kinds": [
+      {
+        "id": "hangar_opening_soon",
+        "label": "Hangars open soon",
+        "severity": "info",
+        "speech": "Executive hangars open soon.",
+        "timer": "hangar"
+      },
+      {
+        "id": "hangar_open",
+        "label": "Hangars open",
+        "severity": "info",
+        "speech": "Executive hangars are open.",
+        "timer": "hangar"
+      },
+      {
+        "id": "hangar_closing",
+        "label": "Leave now",
+        "severity": "critical",
+        "speech": "Leave the hangar now. The doors close soon.",
+        "timer": "hangar"
+      },
+      {
+        "id": "hangar_closed",
+        "label": "Hangars closed",
+        "severity": "info",
+        "speech": "Executive hangars are closed.",
+        "timer": "hangar"
+      },
+      {
+        "id": "zone_timer_soon",
+        "label": "Countdown almost done",
+        "severity": "info",
+        "speech": "A countdown is almost done.",
+        "timer": "zone"
+      },
+      {
+        "id": "zone_timer_done",
+        "label": "Countdown done",
+        "severity": "warn",
+        "speech": "A countdown is done.",
+        "timer": "zone"
+      },
+      {
+        "id": "vault_open",
+        "label": "Vault door open",
+        "severity": "warn",
+        "speech": "The vault door is open.",
+        "timer": "vault"
+      }
+    ],
+    "alerts": {
+      "closing_lead_min": 5,
+      "hangar": false,
+      "opening_lead_min": 5,
+      "vault": false,
+      "zone": false
+    },
+    "countdowns": [
+      {
+        "ends_at_ms": null,
+        "id": "checkmate-blue-1",
+        "implodes": false,
+        "minutes": 30,
+        "name": "Checkmate Blue Keycard Printer 1",
+        "own": false
+      },
+      {
+        "ends_at_ms": null,
+        "id": "checkmate-blue-2",
+        "implodes": false,
+        "minutes": 30,
+        "name": "Checkmate Blue Keycard Printer 2",
+        "own": false
+      },
+      {
+        "ends_at_ms": null,
+        "id": "checkmate-blue-3",
+        "implodes": false,
+        "minutes": 30,
+        "name": "Checkmate Blue Keycard Printer 3",
+        "own": false
+      },
+      {
+        "ends_at_ms": null,
+        "id": "checkmate-blue-4",
+        "implodes": false,
+        "minutes": 30,
+        "name": "Checkmate Blue Keycard Printer 4",
+        "own": false
+      },
+      {
+        "ends_at_ms": null,
+        "id": "orbituary-blue-1",
+        "implodes": false,
+        "minutes": 30,
+        "name": "Orbituary Blue Keycard Printer 1",
+        "own": false
+      },
+      {
+        "ends_at_ms": null,
+        "id": "orbituary-blue-2",
+        "implodes": false,
+        "minutes": 30,
+        "name": "Orbituary Blue Keycard Printer 2",
+        "own": false
+      },
+      {
+        "ends_at_ms": null,
+        "id": "ruin-crypt",
+        "implodes": false,
+        "minutes": 30,
+        "name": "Ruin Green Keycard Printer (Crypt)",
+        "own": false
+      },
+      {
+        "ends_at_ms": null,
+        "id": "ruin-wasteland",
+        "implodes": false,
+        "minutes": 30,
+        "name": "Ruin Yellow Keycard Printer (Wasteland)",
+        "own": false
+      },
+      {
+        "ends_at_ms": null,
+        "id": "ruin-lastresort",
+        "implodes": false,
+        "minutes": 30,
+        "name": "Ruin Keycard Printer (Last Resort)",
+        "own": false
+      },
+      {
+        "ends_at_ms": null,
+        "id": "supervisor-l4",
+        "implodes": false,
+        "minutes": 30,
+        "name": "Red Keycard Printer (Pyro 3 L4)",
+        "own": false
+      },
+      {
+        "ends_at_ms": null,
+        "id": "supervisor-l5",
+        "implodes": false,
+        "minutes": 30,
+        "name": "Red Keycard Printer (Pyro 3 L5)",
+        "own": false
+      },
+      {
+        "ends_at_ms": null,
+        "id": "align-mine-carinite-hole",
+        "implodes": true,
+        "minutes": 120,
+        "name": "Carinite Mine Hole",
+        "own": false
+      }
+    ],
+    "hangar": {
+      "changes_at_ms": 1789589405762,
+      "light_changes_at_ms": [
+        1789589105639,
+        1789588385639,
+        1789587665639,
+        1789586945639,
+        1789586225639
+      ],
+      "lights": [
+        "green",
+        "green",
+        "green",
+        "green",
+        "green"
+      ],
+      "open": true,
+      "timing": {
+        "closed_ms": 7200227,
+        "offset_s": 0,
+        "open_ms": 3900123,
+        "patch": "4.10.1",
+        "set_at_ms": null,
+        "source": "built_in",
+        "values_ms": 1790121600000
+      }
+    },
+    "max_own": 20,
+    "now_ms": 1789585565639,
+    "readable": true,
+    "refresh_at_ms": 1789586225639,
+    "vault": {
+      "changes_at_ms": null,
+      "open": null,
+      "opened_ms": null
     }
   },
   "uex_token_status": {

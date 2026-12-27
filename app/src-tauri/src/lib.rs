@@ -21,11 +21,13 @@ pub mod packs;
 pub mod plugins;
 pub mod relay;
 pub mod served_assets;
+pub mod settings_backup;
 pub mod signal_feed;
 pub mod stream_hold;
 pub mod telemetry;
 pub mod telemetry_dial;
 pub mod telemetry_hub;
+pub mod timers;
 pub mod tokens;
 pub mod tray;
 pub mod uiscale;
@@ -99,14 +101,12 @@ fn backend() -> (
     }
     #[cfg(not(feature = "mock-backend"))]
     {
-        // Before anything reads the app folders: the one-time move of the pre-0.3.0
-        // `starorg-strings` folders (starorg_core::legacy), reported in Activity below.
-        let migration = starorg_core::legacy::migrate_from_env();
         let mut cfg = contract::real::RealConfig::from_env()
             .unwrap_or_else(|e| panic!("StarOrg Codex cannot start: {e}"));
         cfg.dialogs = slot.clone();
         let b = std::sync::Arc::new(contract::real::RealBackend::new(cfg));
-        b.log_folder_migration(&migration);
+        // Pre-0.3.0 `starorg-strings` folders: said once in Activity, never touched.
+        b.say_old_folders(starorg_core::old_folders::find());
         // The plugin host (crate::plugins): its built-ins reach the backend from now on.
         {
             use contract::plugins::PluginBackend;
@@ -183,7 +183,7 @@ fn elevated_message() -> &'static str {
 /// Start the GUI. [`gpu::apply`] must already have run (see `main.rs`).
 ///
 /// As root or elevated it refuses to start: a message box and exit, before the backend
-/// exists (it moves old folders, tidies caches and can sync at start, so "refuse only the
+/// exists (it tidies caches and can sync at start, so "refuse only the
 /// writers" would leave those running elevated). Worker processes never get here: they
 /// follow the app that started them, and started by hand they write only to the `--out`
 /// folder (or dialog path) they are given.
@@ -314,6 +314,18 @@ pub fn run() {
                     );
                 },
             ));
+        }
+        // The hangar and zone timers' alerts (crate::timers): each that comes due goes to every
+        // window, with no stream and no game needed. Off until the player turns a timer's on.
+        {
+            use tauri::Emitter;
+            let handle = app.handle().clone();
+            timers::start(
+                std::sync::Arc::downgrade(&app.state::<BackendState>().0),
+                std::sync::Arc::new(move |a| {
+                    let _ = handle.emit(contract::timers::TIMER_ALERTS_EVENT, a);
+                }),
+            );
         }
         // Device lights (crate::devices): a device came, went or changed state, or a light's
         // shown state changed; the window reads the list again.

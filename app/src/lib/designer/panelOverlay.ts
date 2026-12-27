@@ -15,6 +15,7 @@ import { NO_TEAM, SAMPLE_TEAM, type TeamFeed } from './team.ts';
 import { cleanText } from './text.ts';
 import { validSignalId } from './rules.ts';
 import { isIdentitySignal } from './signals.ts';
+import { isPositionSignal } from './values.ts';
 import type { PanelStreamHandlers } from './panelStream.ts';
 
 export interface PanelSourcePage {
@@ -61,12 +62,17 @@ export function readSource(v: unknown): PanelSourcePage | null {
   };
 }
 
-/** A `values` event as the signals answer the renderer reads: catalogue-shaped ids only, never identity. */
-export function readValues(v: unknown, seq: number, atMs: number): TelemetrySignals {
+/**
+ * A `values` event as the signals answer the renderer reads: catalogue-shaped ids only, never
+ * identity. `position`: the game overlay's window, the player's own screen, keeps `nav.*` (where the
+ * player is); the app sends it there only with Navigation's "Show my position over the game" on
+ * (game_overlay/desk.rs `AppSource::values`). A stream page never passes it.
+ */
+export function readValues(v: unknown, seq: number, atMs: number, position = false): TelemetrySignals {
   const o = obj(obj(v)?.values) ?? {};
   const values: Record<string, SignalWire> = {};
   for (const [k, x] of Object.entries(o).slice(0, 512)) {
-    if (!validSignalId(k) || isIdentitySignal(k)) continue;
+    if (!validSignalId(k) || (isIdentitySignal(k) && !(position && isPositionSignal(k)))) continue;
     values[k] = x as SignalWire;
   }
   return { version: 1, seq, at_ms: atMs, values };

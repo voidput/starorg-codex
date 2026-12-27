@@ -24,12 +24,14 @@
   import PatchesScreen from '@/components/screens/PatchesScreen.svelte';
   import BlueprintsScreen from '@/components/screens/BlueprintsScreen.svelte';
   import ShipsScreen from '@/components/screens/ShipsScreen.svelte';
-  import BackupsScreen from '@/components/screens/BackupsScreen.svelte';
+  import BackupsHub from '@/components/screens/BackupsHub.svelte';
+  import SettingsRestoreDialog from '@/components/backups/SettingsRestoreDialog.svelte';
   import ActivityScreen from '@/components/screens/ActivityScreen.svelte';
   import ShopsScreen from '@/components/screens/ShopsScreen.svelte';
   import CommoditiesScreen from '@/components/screens/CommoditiesScreen.svelte';
   import LootScreen from '@/components/screens/LootScreen.svelte';
   import WikeloScreen from '@/components/screens/WikeloScreen.svelte';
+  import TimersScreen from '@/components/screens/TimersScreen.svelte';
   import SetupWizard from '@/components/wizard/SetupWizard.svelte';
   import UnsavedDialog from '@/components/common/UnsavedDialog.svelte';
   import ReplaceDialog from '@/components/common/ReplaceDialog.svelte';
@@ -108,8 +110,8 @@
   const topGroups = $derived(sidebarGroups(devOn, telemetryOn, parts, navOff, screen));
   const groupPages = $derived(flatItems(topGroups.filter((g) => g.items.some((i) => i.id === (screen === 'tele-view' ? 'tele-screens' : screen) || i.children?.some((c) => c.id === screen)))).length);
   const page = $derived(findNav(screen));
-  /** Screens that work on one channel's files show "Set up <channel>" instead of an error. */
-  const needsSetup = $derived(!!app.channel && !app.channel.set_up && ['enhancements', 'strings', 'patches', 'blueprints', 'ships', 'backups'].includes(app.screen));
+  /** Screens that work on one channel's files (Backups does it itself) show "Set up <channel>" instead of an error. */
+  const needsSetup = $derived(!!app.channel && !app.channel.set_up && ['enhancements', 'strings', 'patches', 'blueprints', 'ships'].includes(app.screen));
 
   function go(s: ScreenId) {
     app.go(s);
@@ -247,6 +249,8 @@
             <LootScreen />
           {:else if screen === 'wikelo'}
             <WikeloScreen />
+          {:else if screen === 'timers'}
+            <TimersScreen />
           {:else if screen === 'nav'}
             {#if navPhase === 'off' || navPhase === 'unavailable'}
               <PluginOff plugin={NAV_PLUGIN} name="Navigation" text={DAYLIGHT.off} />
@@ -283,7 +287,7 @@
           {:else if screen === 'tele-view'}
             {#if telemetry.status}<CockpitViewScreen />{/if}
           {:else if screen === 'backups'}
-            <BackupsScreen />
+            <BackupsHub />
           {:else if screen === 'activity'}
             <ActivityScreen />
           {:else if screen === 'explorer'}
@@ -308,6 +312,7 @@
   {#if !app.wizard}<CommandPalette bind:open={palette} go={(s) => go(s)} />{/if}
   <UnsavedDialog />
   <ReplaceDialog />
+  <SettingsRestoreDialog />
   <!-- Only in a build with the relay (relay.available). -->
   {#if relay.available}
     <RelayJoinDialog />

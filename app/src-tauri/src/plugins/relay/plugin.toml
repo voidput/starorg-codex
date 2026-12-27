@@ -9,6 +9,7 @@ description = "Sends the live data you choose off this PC, to the relay address 
 version = "1.0.0"
 api = "1"
 kind = ["sink"]
+party = "first"
 experimental = true
 
 [depends]

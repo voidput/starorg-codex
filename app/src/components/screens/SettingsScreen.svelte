@@ -175,6 +175,18 @@
       findEl?.focus();
     }
   }
+  /** The list's column: as tall as the page's scroll area at most, so a long list scrolls on its own. */
+  let treeCol = $state<HTMLDivElement | null>(null);
+  $effect(() => {
+    const col = treeCol;
+    const main = document.getElementById('main');
+    if (!col || !main || typeof ResizeObserver === 'undefined') return;
+    const fit = () => col.style.setProperty('--settings-tree-h', `${main.clientHeight}px`);
+    fit();
+    const ro = new ResizeObserver(fit);
+    ro.observe(main);
+    return () => ro.disconnect();
+  });
 </script>
 
 <svelte:window onkeydown={onWindowKey} />
@@ -182,7 +194,11 @@
 {#if app.settings}
   <div class="@container/settings">
     <div class="grid items-start gap-5 @min-[640px]/settings:grid-cols-[12.5rem_minmax(0,1fr)] @min-[1000px]/settings:grid-cols-[14rem_minmax(0,1fr)] @min-[1000px]/settings:gap-7">
-      <div class="bg-background/95 z-10 grid gap-3 @min-[640px]/settings:sticky @min-[640px]/settings:top-0 @min-[640px]/settings:-mt-1 @min-[640px]/settings:pt-1">
+      <!-- The list keeps its place and scrolls by itself: the settings on the right never move it. -->
+      <div
+        bind:this={treeCol}
+        class="bg-background/95 z-10 grid content-start gap-3 @min-[640px]/settings:sticky @min-[640px]/settings:top-0 @min-[640px]/settings:-mt-1 @min-[640px]/settings:max-h-[calc(var(--settings-tree-h,100dvh)-2.5rem)] @min-[640px]/settings:grid-rows-[auto_minmax(0,1fr)] @min-[640px]/settings:pt-1"
+      >
         <label class="bg-card border-input min-w-0 focus-within:border-primary focus-within:ring-primary/20 flex h-9 items-center gap-2 rounded-lg border px-2.5 focus-within:ring-3">
           <Search class="text-muted-foreground size-4 shrink-0" aria-hidden="true" />
           <input
@@ -210,8 +226,10 @@
           {/if}
         </label>
 
-        <SettingsTree {summaries} {searching} onpick={pick} onsection={pickSection} onplugin={pickPlugin} />
-        <p class="text-muted-foreground hidden px-1 text-[11.5px] @min-[640px]/settings:block">Changes save as you make them.</p>
+        <div class="grid min-h-0 content-start gap-3 @min-[640px]/settings:overflow-y-auto @min-[640px]/settings:overscroll-contain @min-[640px]/settings:pr-1">
+          <SettingsTree {summaries} {searching} onpick={pick} onsection={pickSection} onplugin={pickPlugin} />
+          <p class="text-muted-foreground hidden px-1 text-[11.5px] @min-[640px]/settings:block">Changes save as you make them.</p>
+        </div>
       </div>
 
       <div class="@container/content min-w-0">

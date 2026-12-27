@@ -1001,31 +1001,14 @@ pub enum FleetCmd {
     Clear,
 }
 
-/// The deprecation note printed (stderr) when the CLI runs under its pre-0.3.0 name.
-pub const LEGACY_NOTE: &str = "starorg-strings is now starorg-codex: the old name keeps working until the next release; update your scripts (`starorg-codex hook install` updates the LUG Helper hooks)";
-
-/// Started as `starorg-strings` (the alias link or copy the 0.3.0 release still ships).
-fn invoked_as_legacy(args: &[OsString]) -> bool {
-    args.first()
-        .and_then(|a| Path::new(a).file_stem())
-        .is_some_and(|s| s == starorg_core::hooks::LEGACY_CLI)
-}
-
-/// The one-time move of the pre-0.3.0 app folders (starorg_core::legacy), on stderr. The
-/// "old folder left alone" notice only for `status` and `doctor`, not on every hook run.
-fn migrate_app_folders(cmd: &Command) {
-    let mut report = starorg_core::legacy::migrate_from_env();
-    if !matches!(cmd, Command::Status { .. } | Command::Doctor) {
-        report
-            .events
-            .retain(|e| !matches!(e, starorg_core::legacy::Event::BothExist { .. }));
-    }
-    for (level, line) in report.lines() {
-        let tag = match level {
-            starorg_core::legacy::Level::Info => "",
-            starorg_core::legacy::Level::Warn => "warning: ",
-        };
-        eprintln!("starorg-codex: {tag}{line}");
+/// Where pre-0.3.0 app folders still are (starorg_core::old_folders), on stderr: for `status`
+/// and `doctor`, and for every command while old settings wait for a move.
+fn say_app_folders(cmd: &Command) {
+    use starorg_core::old_folders;
+    if (matches!(cmd, Command::Status { .. } | Command::Doctor) || old_folders::never_moved())
+        && let Some(line) = old_folders::notice(&old_folders::find())
+    {
+        eprintln!("starorg-codex: {line}");
     }
     // A cache folder set by STARORG_CACHE_DIR but not used is said, never silently.
     if let Some(w) = starorg_core::appdirs::cache_override().warning() {
@@ -1072,9 +1055,6 @@ where
     if let Some(code) = starorg_mcp::worker::worker_main(&args) {
         return ExitCode::from(code as u8);
     }
-    if invoked_as_legacy(&args) {
-        eprintln!("{LEGACY_NOTE}");
-    }
     let cli = match Cli::try_parse_from(args) {
         Ok(c) => c,
         Err(e) => {
@@ -1088,7 +1068,7 @@ where
     };
     // Root or elevated: refuse before anything reads or writes the app folders. The worker
     // skips the check (on Windows it starts `whoami.exe`, once per worker otherwise);
-    // `version` and `doctor` still ask, so they move no old app folders as root.
+    // `version` and `doctor` still ask, so they look at no app folders as root.
     let elevated = !matches!(cli.command, Command::ExtractWorker { .. })
         && starorg_core::fsutil::elevation_blocks_apply();
     if elevated && !allowed_when_elevated(&cli.command) {
@@ -1120,7 +1100,7 @@ where
             }
     );
     if !reads_no_app_folders && !elevated {
-        migrate_app_folders(&cli.command);
+        say_app_folders(&cli.command);
     }
     match cli.command {
         Command::Channels => commands::channels(&cli.global),

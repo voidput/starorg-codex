@@ -31,6 +31,7 @@
   import { FACE_WIDTH, MIN_WORD_PX, SIZE_FACTOR, labelSize, namesTight, wordPx, textWidth } from '@/lib/designer/fit';
   import type { RuleValues } from '@/lib/designer/rules';
   import { NO_TEAM, type HelpHost, type TeamFeed } from '@/lib/designer/team';
+  import { navGone, ownNavTitle } from '@/lib/designer/nav';
   import { SILENT_SHORT, neverShown, readSignal, toneFor, whySilent, type Reading } from '@/lib/designer/values';
   import { cn } from '@/lib/utils';
   import ReadoutElement from './elements/ReadoutElement.svelte';
@@ -86,6 +87,7 @@
     team = NO_TEAM,
     teamNow = undefined,
     help = null,
+    game = null,
     class: klass = '',
   }: {
     panel: Panel;
@@ -114,6 +116,13 @@
     teamNow?: number;
     /** What the Need help key calls; null: no key. */
     help?: HelpHost | null;
+    /**
+     * Over the game (GameOverlayApp.svelte): `live` the overlay, `made_up` its Preview; null
+     * elsewhere. A Navigation part's hint names the over-the-game switch there, and over the live
+     * game a part with nothing to guide by draws nothing: no title and no plate either, unless the
+     * player gave the panel a title of its own (lib/designer/nav.ts `navGone`, `ownNavTitle`).
+     */
+    game?: 'live' | 'made_up' | null;
     class?: string;
   } = $props();
 
@@ -192,8 +201,10 @@
     const room = w - used - 16 - (stale ? 70 * k : 0);
     return [silent, SILENT_SHORT[silent] ?? silent].find((t) => textWidth(t.length, 11) * wide <= room) ?? '';
   });
-  /** Page keys, and a message line without a title, say what they are: no title and no plate. */
-  const bare = $derived(isBare(panel));
+  /** Over the live game every element is a Navigation part that draws nothing now. */
+  const navAway = $derived(game === 'live' && !preview && shown.length > 0 && shown.every((e) => (e.kind === 'nav_strip' || e.kind === 'nav_radar') && navGone(e.kind, values, true)));
+  /** Page keys, and a message line without a title, say what they are: no title and no plate. So does such a Navigation part. */
+  const bare = $derived(isBare(panel) || (navAway && !ownNavTitle(panel.title)));
   // Keyed by place, kind and signal: another element at the same place (a tile that changed shape, a
   // stack that turned over) is drawn anew. By place alone the old drawing was fed the new element's
   // fields on its way out, and Svelte's list update threw ("reading 'e'").
@@ -272,9 +283,9 @@
           {:else if e.kind === 'guns'}
             <GunsElement el={e} {values} labelPx={typeOf(e).label} />
           {:else if e.kind === 'nav_strip'}
-            <NavStripElement {values} plain={e.plain} labelPx={typeOf(e).label} valuePx={typeOf(e).value} wide={cellWide} />
+            <NavStripElement {values} plain={e.plain} labelPx={typeOf(e).label} valuePx={typeOf(e).value} wide={cellWide} where={game ? 'game' : 'own'} live={game === 'live' && !preview} />
           {:else if e.kind === 'nav_radar'}
-            <NavRadarElement {values} labelPx={typeOf(e).label} wide={cellWide} />
+            <NavRadarElement {values} labelPx={typeOf(e).label} wide={cellWide} where={game ? 'game' : 'own'} live={game === 'live' && !preview} />
           {:else if e.kind === 'party' || e.kind === 'fleet'}
             <PartyElement el={e} feed={team} now={teamNow ?? now} labelPx={typeOf(e).label} wide={cellWide} />
           {:else if e.kind === 'target'}

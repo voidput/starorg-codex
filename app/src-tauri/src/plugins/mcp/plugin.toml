@@ -7,6 +7,7 @@ description = "Lets an AI assistant on this PC ask read-only questions about you
 version = "1.0.0"
 api = "1"
 kind = ["server"]
+party = "first"
 experimental = true
 session_only = true
 

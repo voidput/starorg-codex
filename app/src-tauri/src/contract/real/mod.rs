@@ -34,14 +34,17 @@ mod nav;
 mod overlay;
 mod packs;
 mod palette;
+mod patch_news;
 mod patch_repos;
 mod plugins;
 mod refinery;
 mod relay;
+mod settings_backup;
 mod starorg;
 mod storage;
 mod table;
 mod telemetry;
+mod timers;
 mod uex;
 
 pub use assets::{AssetSpawner, AssetWorkerSpawner};
@@ -630,6 +633,8 @@ pub struct RealBackend {
     nav: Arc<crate::navlive::NavHost>,
     /// "Added in": the index refresh and the local record (real/first_seen.rs).
     first_seen: first_seen::FirstSeenHost,
+    /// "What changed this patch": the builds noted this run (real/patch_news.rs).
+    patch_news: patch_news::PatchNewsHost,
     /// What the screens' dataset stores say (a dataset not used and why, cache folders
     /// removed), on its way to Activity ([`Self::store_notify`]).
     store_notes: Arc<Mutex<Vec<String>>>,
@@ -637,6 +642,8 @@ pub struct RealBackend {
     plugins: crate::plugins::PluginRuntime,
     /// Device lights (real/devices.rs): the registry and the binding engine, on the same bus.
     devices: crate::devices::DevicesRuntime,
+    /// Settings backup (real/settings_backup.rs): its lock.
+    settings_backup: settings_backup::SettingsBackupHost,
 }
 
 /// Longest header line accepted (the core has no limit; the line goes into every block).
@@ -849,9 +856,11 @@ impl RealBackend {
             relay,
             nav: Arc::default(),
             first_seen: first_seen::FirstSeenHost::default(),
+            patch_news: patch_news::PatchNewsHost::default(),
             store_notes: Arc::default(),
             plugins,
             devices,
+            settings_backup: Default::default(),
         };
         // LAN view names the ship's maker in its events while Appearance > Ship maker is Auto.
         let auto = b
@@ -940,14 +949,20 @@ impl RealBackend {
         &self.cfg.ctx.dirs
     }
 
-    /// One Activity line per outcome of the start-up folder move (moved, left alone, failed).
-    pub fn log_folder_migration(&self, r: &starorg_core::legacy::Report) {
-        for (level, line) in r.lines() {
-            let level = match level {
-                starorg_core::legacy::Level::Info => LogLevel::Info,
-                starorg_core::legacy::Level::Warn => LogLevel::Warn,
-            };
-            self.log(level, None, None, &line);
+    /// Pre-0.3.0 app folders (`found`): one Activity line, once per folder.
+    pub fn say_old_folders(&self, found: Vec<starorg_core::appdirs::OldFolder>) {
+        use starorg_core::old_folders;
+        let new = old_folders::untold(self.dirs(), found);
+        if let Some(line) = old_folders::notice(&new) {
+            self.log(LogLevel::Warn, None, None, &line);
+            if let Err(e) = old_folders::mark_told(self.dirs(), &new) {
+                self.log(
+                    LogLevel::Warn,
+                    None,
+                    None,
+                    &format!("Could not remember that notice: {e}"),
+                );
+            }
         }
     }
 
@@ -1441,6 +1456,7 @@ impl RealBackend {
         };
         let d = Arc::new(LoadedData::new(key, l));
         self.note_seen(ch, &d.game_data);
+        self.note_patch_news(&id, ch, &d);
         // One build per channel in memory.
         self.mem().data.insert(slot, d.clone());
         Ok(d)
@@ -2065,6 +2081,7 @@ impl RealBackend {
                 .ok()?;
                 let d = Arc::new(LoadedData::new(key.clone(), l));
                 self.note_seen(ch, &d.game_data);
+                self.note_patch_news(&id, ch, &d);
                 d
             }
             None => return None,
@@ -4811,6 +4828,10 @@ impl Backend for RealBackend {
 
     fn palette_search(&self, req: PaletteSearchRequest) -> CmdResult<PaletteSearch> {
         self.palette_search_of(req)
+    }
+
+    fn patch_news(&self, req: ChannelRef) -> CmdResult<PatchNews> {
+        self.patch_news_of(req)
     }
 
     fn lab_item(&self, req: LabItemRequest) -> CmdResult<Option<LabTarget>> {

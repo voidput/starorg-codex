@@ -88,6 +88,7 @@
     k={view.place?.k ?? 1}
     team={madeUp ? made : team.feed}
     teamNow={madeUp ? 0 : team.now}
+    game={madeUp ? 'made_up' : 'live'}
   />
 </div>
 {#if view.arrange && Layer}

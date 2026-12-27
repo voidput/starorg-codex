@@ -305,6 +305,141 @@ fn without_a_game_the_clipboard_is_not_opened_and_a_missing_reader_is_said() {
     until("missing", || r.nav.clipboard() == Clipboard::Missing);
 }
 
+/// The game's `/showlocation` line, as on the clipboard, read with the app's own parser.
+struct Lines;
+
+impl Reader for Lines {
+    fn next(&mut self, _: Duration) -> Result<Option<Vec3>, clipboard::Gone> {
+        std::thread::sleep(Duration::from_millis(50));
+        let p = here();
+        let line = format!("Coordinates: x:{} y:{} z:{}", p.x(), p.y(), p.z());
+        Ok(starorg_nav::parse::showlocation(&line))
+    }
+}
+
+/// The 2.2 report "Position is hidden" over the game with Navigation fully on: the app side, from
+/// the clipboard to the values the game overlay's window is given, holds a fix. The plugin starts
+/// first, then a game session (a new telemetry stream and Game.log's "joined"); then the overlay's
+/// values as `game_overlay::desk::AppSource::values` builds them, through the design as
+/// `game_overlay::host` serves it, with the three ready-made Navigation parts.
+#[test]
+fn over_the_game_the_parts_get_a_fix_from_the_clipboard_after_a_session_starts() {
+    use crate::contract::signals::{OwnScreens, view};
+    use crate::designer::overlay_design::{self, Follow, serve, view_values};
+    use crate::designer::panel_overlay::PanelPrivacy;
+    use std::collections::BTreeMap;
+
+    let r = rig(|| Pc {
+        game_runs: || true,
+        clipboard: || Some(Box::new(Lines)),
+    });
+    for key in [OPT_CLIPBOARD, OPT_OVERLAY] {
+        r.options.set(NAV_ID, key, true).unwrap();
+    }
+    r.nav.set_dest(Some(dest()));
+    let epoch = r.telemetry.begin(Source::Game, 3);
+    let mut b = Batch::new();
+    b.pulse(SignalId::of("game.log.session_joined").unwrap());
+    r.telemetry.publish(epoch, Source::Game, 4, b);
+    until("a fix from the clipboard", || {
+        r.text("nav.quality") == "fix"
+    });
+
+    let values = || {
+        let now = crate::telemetry::now_ms();
+        let mut v = view(&r.bus, None, now).values;
+        let position = r.host.option(NAV_ID, OPT_OVERLAY) == Some(true);
+        if position {
+            let own = OwnScreens {
+                alerts: &r.bus,
+                replay: false,
+                position,
+            };
+            v.extend(
+                view(&r.bus, Some(own), now)
+                    .values
+                    .into_iter()
+                    .filter(|(k, _)| k.starts_with("nav.")),
+            );
+        }
+        v
+    };
+    let parts = ["builtin-nav-strip", "builtin-nav-way", "builtin-nav-radar"]
+        .iter()
+        .enumerate()
+        .map(|(i, p)| serde_json::json!({"id": format!("p{i}"), "panel": p, "x": 0, "y": 0, "w": 0.3, "h": 0.3}))
+        .collect::<Vec<_>>();
+    let mut d = overlay_design::read(
+        "overlay-1",
+        &serde_json::json!({"kind": "overlay", "name": "Way", "pages": [{"id": "a", "parts": parts}]}),
+    )
+    .unwrap();
+    d.privacy = PanelPrivacy {
+        crime_stat: false,
+        teammates: true,
+        position: true,
+    };
+    let s = serve(d, &BTreeMap::new(), &BTreeMap::new());
+    let page = |v: &BTreeMap<String, serde_json::Value>| {
+        let (_, now) = overlay_design::view(&s, Follow::default(), v, true, 0);
+        assert_eq!(
+            now.parts,
+            ["p0", "p1", "p2"],
+            "every ready-made part is drawn"
+        );
+        view_values(&s, &now, v)
+    };
+    let got = page(&values());
+    assert_eq!(got["nav.quality"]["key"], "fix", "{got:?}");
+    assert_eq!(got["nav.dest"], DEST);
+    assert!(got["nav.distance"].is_number(), "{got:?}");
+    assert!(got.contains_key("nav.near1.name"), "the radar's places");
+
+    r.options.set(NAV_ID, OPT_OVERLAY, false).unwrap();
+    let got = page(&values());
+    assert!(!got.keys().any(|k| k.starts_with("nav.")), "{got:?}");
+}
+
+/// `/showlocation` `metres` north of the destination at its height, now.
+fn north(metres: f64) -> Vec3 {
+    let b = atlas().body("Nyx1").unwrap();
+    let at = now_ms();
+    let p = starorg_nav::guide::step(dest().loc, b.radius, 0.0, metres, 0.0);
+    Clock::default().to_system(b, p, at).unwrap()
+}
+
+/// "Stop guiding when this close": 2 km by default, another value and Off reach the engine at once,
+/// and an arrival ends guidance on the bus as "End guidance" does.
+#[test]
+fn the_stop_distance_is_the_players_choice_and_read_live() {
+    assert_eq!(arrive_m(None), Some(2_000.0), "a config without it");
+    assert_eq!(arrive_m(Some("2 km")), Some(2_000.0));
+    assert_eq!(arrive_m(Some("Off")), None);
+    assert_eq!(arrive_m(Some("nonsense")), Some(2_000.0));
+    let r = rig(no_pc);
+    let trip = |far: f64, near: f64| {
+        r.nav.set_dest(Some(dest()));
+        r.nav.fix(north(far), now_ms(), None).unwrap();
+        until("on the way", || r.text("nav.step") == "fly");
+        r.nav.fix(north(near), now_ms(), None).unwrap();
+    };
+    // The default: within 2 km guidance ends.
+    trip(50_000.0, 1_500.0);
+    until("arrived", || r.text("nav.step") == "pick");
+    assert_eq!(r.get("nav.dest"), Value::NotAvailable);
+    assert_eq!(r.nav.now(now_ms()).view.arrived.as_deref(), Some(DEST));
+    // 5 km, live.
+    r.options.set_choice(NAV_ID, OPT_ARRIVE, "5 km").unwrap();
+    trip(50_000.0, 4_000.0);
+    until("arrived at 5 km", || r.text("nav.step") == "pick");
+    // Off: it says arrived and goes on.
+    r.options.set_choice(NAV_ID, OPT_ARRIVE, "Off").unwrap();
+    trip(50_000.0, 300.0);
+    until("there", || r.text("nav.step") == "arrived");
+    std::thread::sleep(Duration::from_millis(600));
+    assert_eq!(r.text("nav.dest"), DEST, "still guided");
+}
+
 /// Every file under a folder, as text.
 fn files(dir: &std::path::Path) -> String {
     let mut out = String::new();

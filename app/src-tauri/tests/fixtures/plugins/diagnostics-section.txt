@@ -6,9 +6,11 @@ tools.starorg.mcp: off, switch off
 tools.starorg.relay: off, switch off
 tools.starorg.joysticks: off, switch off
 tools.starorg.nav: off, switch off
+tools.starorg.settingsbackup: off, switch off
 tools.starorg.devtools: off, switch off
 com.example.overlay: failed, switch on; audit: failed 1, granted 3, stopped 1
 com.example.lights: unavailable, switch off
 com.example.clock: running, switch on; audit: started 1
 com.example.panel: running, switch on; audit: started 1
+tools.starorg.dumpers: off, switch off
 

@@ -33,6 +33,20 @@ pub const OPT_CLIPBOARD: &str = "clipboard";
 pub const OPT_SCREENS: &str = "screens";
 pub const OPT_DEVICES: &str = "devices";
 pub const OPT_OVERLAY: &str = "overlay";
+/// The choice of how near ends guidance by itself (`plugins/nav/plugin.toml`), "2 km" by default.
+pub const OPT_ARRIVE: &str = "arrive";
+
+/// Metres of a value of [`OPT_ARRIVE`]; `None`: Off. A value this build does not know is the
+/// default, as [`starorg_nav::live::ARRIVED_M`].
+pub fn arrive_m(choice: Option<&str>) -> Option<f64> {
+    match choice {
+        Some("Off") => None,
+        Some("500 m") => Some(500.0),
+        Some("1 km") => Some(1_000.0),
+        Some("5 km") => Some(5_000.0),
+        _ => Some(starorg_nav::live::ARRIVED_M),
+    }
+}
 
 /// Where the player's position may be shown.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -240,10 +254,10 @@ pub fn start(host: Arc<NavHost>, ctx: PluginCtx, pc: Pc) -> Result<Running, Stri
             .spawn(f)
             .map_err(|_| "the app could not start a thread; try again".to_string())
     };
-    let (h, stop) = (host.clone(), run.stop.clone());
+    let (h, stop, c) = (host.clone(), run.stop.clone(), ctx.clone());
     run.threads.push(thread(
         "starorg-nav",
-        Box::new(move || guide(&h, telemetry, &publisher, &stop)),
+        Box::new(move || guide(&h, &c, telemetry, &publisher, &stop)),
     )?);
     let stop = run.stop.clone();
     run.threads.push(thread(
@@ -356,7 +370,13 @@ impl Telemetry {
 }
 
 /// The guidance thread.
-fn guide(host: &NavHost, mut telemetry: Telemetry, publisher: &Publisher, stop: &AtomicBool) {
+fn guide(
+    host: &NavHost,
+    ctx: &PluginCtx,
+    mut telemetry: Telemetry,
+    publisher: &Publisher,
+    stop: &AtomicBool,
+) {
     let epoch = publisher.begin(Source::Game, crate::telemetry::now_ms());
     telemetry.next(Duration::ZERO);
     let mut sent = Vec::new();
@@ -364,8 +384,11 @@ fn guide(host: &NavHost, mut telemetry: Telemetry, publisher: &Publisher, stop: 
         let from = Instant::now();
         let (reading, lost) = telemetry.next(TICK);
         let at = now_ms();
+        // The player's choice, live: read every turn.
+        let arrive = arrive_m(ctx.choice(OPT_ARRIVE).as_deref());
         let view = {
             let mut i = host.inner();
+            i.live.set_stop(arrive);
             if let Some(why) = lost {
                 i.live.lose(why, at);
             }

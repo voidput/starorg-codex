@@ -102,7 +102,13 @@ As built (`crates/starorg-nav/src/live.rs`):
 
 - The estimate runs only on frames of the running game, never a replay. With none for 60 seconds the
   position counts as poor. On foot nothing moves it.
-- Within 500 m of the destination the card says "You are there".
+- **Arrival** (`ARRIVED_M` = 2 km, the plugin's choice `arrive`: Off, 500 m, 1 km, 2 km, 5 km; read every
+  turn of the guidance thread, so a change counts at once): within it, in a straight line with the height
+  (`Way::straight`), guidance ends as "End guidance" does and `View::arrived` (the page's "Arrived at
+  <place>") holds the name until the next destination. Only on a real position (fix or estimate, never
+  poor) and only once the way was seen longer than the distance since the destination was picked
+  (`armed`): a place picked from within it shows "You are there" and stays. Off: "You are there" within
+  2 km, no end. Over the game the way parts then draw nothing (no destination).
 - Joining or leaving a server drops the fix as well. A change of system is seen only through a jump, a
   spawn or the next fix: nothing the app reads names the system.
 - **I am here** needs a fix that has not moved since, within 4 km of the place. It keeps the correction in
@@ -298,7 +304,8 @@ overlay](game-overlay.md) like any other.
   the truth about what the window will show.
 - **States** (`nav.ts` `stripOf`, the same for both strips): no fix: "Type /showlocation", "No fix yet: type
   it in the game's chat"; a fix too old to follow: "Type /showlocation again" with the last distance (≈);
-  on the way: turn, distance, time; within 500 m: "You are there"; not allowed here: "Position is hidden".
+  on the way: turn, distance, time; within the stop distance (picked there, or Off): "You are there"; not
+  allowed here: "Position is hidden".
 - **Ready-made overlay** "Navigation": the strip at the top, the radar at the lower right. Its text says it
   is for the game overlay; a stream leaves both parts out.
 
@@ -321,7 +328,12 @@ per place, never on a stream, never sent to the relay.
 - Over the game a readout or rule bound to `nav.*` reads it too (the cockpit's rule); every other identity
   signal stays "Not shown here".
 - "Hidden until you show your position" stays: without the switch the parts are drawn and say **Position is
-  hidden**, with Settings > Add-ons > Navigation under it.
+  hidden**, with Settings > Add-ons > Plugins > Navigation under it (over the game: ": Show my position over
+  the game" too). Over the live game a hidden part draws nothing; its Preview shows it with that line. Over
+  the live game the strip (and "Way to a place") also draws nothing while no destination is picked, the
+  radar while there is no fix; with a destination and no fix the strip keeps "No fix yet". Such a part
+  has no title and no plate unless its panel has a title of the player's own (`nav.ts` `navGone`,
+  `ownNavTitle`).
 
 **Setting a destination without leaving the game.** What is possible with what exists:
 

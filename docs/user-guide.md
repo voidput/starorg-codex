@@ -13,7 +13,8 @@ How to use StarOrg Codex once it is installed. Installing, paths and platform pr
 StarOrg Codex writes one file per game channel, `Data/Localization/english/global.ini`, plus
 one `g_language = english` line in that channel's `USER.cfg`. The game reads them at start.
 Everything else (settings, backups, caches) stays in the app's own folders, and **Remove** puts
-the game back to stock.
+the game back to stock. Two things you turn on yourself write more there: Live telemetry adds lines
+to `USER.cfg`, and [Settings backup](#settings-backup) writes your own files back when you ask for it.
 
 ## First run
 
@@ -31,7 +32,7 @@ the game back to stock.
 5. **Preferences:** appearance, the update check and StarOrg Tools (both off unless you switch
    them on).
 6. **Plugins:** tick the parts you want on: Live telemetry, the telemetry bridge and relay,
-   the local MCP server, joystick slots, Navigation, and also the **Stream overlay (OBS)** and
+   the local MCP server, joystick slots, Navigation, Settings backup, and also the **Stream overlay (OBS)** and
    **LAN view**. Ticking one also ticks what it needs (most need Live telemetry). Nothing
    changes until Apply. A plugin that needs more than its switch (telemetry's connection, the
    relay's address, the MCP server's memory limit, adding the overlay to OBS, pairing a phone) is
@@ -142,6 +143,26 @@ A patch replaces `global.ini`, so the enhancements are gone until you apply agai
 **Game updated**; press **Apply**. On Linux with LUG Helper, the launch hooks do this for you
 before every start ([linux: launch hooks](linux.md#launch-hooks), Settings > Game > Launch hooks).
 From the command line: `starorg-codex apply --all --if-stale`.
+
+**What changed this patch** on Home lists what the new build changed for the ships in your fleet
+and the blueprints your characters of that channel own (HOTFIX uses LIVE's), one closed line
+each; open a line for the changes:
+
+- ships: cargo, crew, speeds, turn rates, shields, armour, weapon and missile damage, power,
+  fuel, size, and the stock loadout (weapons, missiles and components by name and count);
+- blueprints: the numbers of the item it makes, the craft time, the recipe of one craft (first
+  tier) and the missions that award it with their odds;
+- a ship or blueprint that is new in the game files or left them.
+
+It compares the build on screen with the build of that channel the app read before it; when
+that one is the same for your ships and blueprints (a small hotfix), with the one before. It
+uses only game data the app already read: after a game update, press **Read game data** on the
+card (or apply, or open a screen that reads it). The first build the app reads has nothing to
+compare with, and the card says so. Recipes are compared when both builds' recipes were read
+(**Read game data** reads them); otherwise the card says they were not compared. Shop prices are
+not compared yet. **Hide until the next build** hides it
+for that channel on this PC until the game updates. **Developer tools > Diff** stays the full
+comparison of two builds.
 
 ## Enhancements
 
@@ -669,12 +690,20 @@ window), the sheet also names the file each layer comes from.
 
 ### Upload to Dumper's Repo
 
-Settings > Online and privacy > **Upload blueprints to Dumper's Repo** (off by default) marks
-your LIVE blueprints as acquired on dumpers-repo.com, a community site not run by StarOrg Codex.
-On the site open **Dumper Apps > StarOrg Codex**, click **Create sync key** (it starts with `tp_`; the BP Dumper's `dr_` key does not work here), save it in the app, then **Sync now** sends what your account is missing. **Send
-new blueprints automatically** does the same for each new unlock while the app runs. Names
-several blueprints share are listed for you to mark on the site. A first sync goes as one list
-and brings one notification there. **Revoke sync key** on the site stops the app. What is sent:
+**Dumper's Repo** is a plugin: **Settings > Add-ons > Plugins > Dumper's Repo** (off by default;
+search "Dumper" finds it). It marks your LIVE blueprints as acquired on dumpers-repo.com, a
+community site not run by StarOrg Codex. Turn it on, then on the site open **Dumper Apps >
+StarOrg Codex**, click **Create sync key** (it starts with `tp_`; the BP Dumper's `dr_` key does
+not work here) and save it on the plugin's page. **Sync now** sends what your account is missing.
+**Send new blueprints automatically** does the same for each new unlock while the app runs.
+Names several blueprints share are listed for you to mark on the site. A first sync goes as one
+list and brings one notification there. While the plugin is on, Blueprints shows a **Dumper's
+Repo** card under StarOrg Tools with the same **Sync now** and last result. Turning the plugin
+off stops every upload and keeps your key; **Revoke sync key** on the site stops the app too.
+
+In 2.1 this was the switch **Upload blueprints to Dumper's Repo** under Settings > Online and
+privacy. It is the same switch: if it was on, the plugin is on after the update, with your key.
+Online and privacy still counts it among the connections and links to the plugin. What is sent:
 [privacy](privacy.md#network).
 
 ## Ships
@@ -1069,6 +1098,42 @@ data**. Trades marked unreleased or test in the files are left out. The trades c
 places in the files: older ones from their own template, newer ones (5.0's Tiburon, Ironclad,
 Pitbull) from Wikelo's contract list; both are listed alike.
 
+## Timers
+
+**Timers** (Game data group) counts down the executive hangars, countdowns you start by hand and
+the vault door. Everything is worked out on this computer from its clock: nothing is sent or
+fetched, no game data is read, and Live telemetry can stay off. What you set is kept in
+`timers.json` beside `app.json` in the app's config folder.
+
+- **Executive hangars:** open about 65 minutes, then closed about 120, over and over. The card
+  says whether the doors are open and how long until they open or close, and shows the five
+  lights: while open, one goes dark every 12 minutes; while closed, one turns green every 24.
+  The timing is built into this version and the card says which game patch it was read on. A
+  server restart can shift the cycle: when the doors open or close in the game, press **Just
+  opened** or **Just closed**, or type an **Offset** in seconds (+ when the doors are ahead of
+  the page). The card then says it was corrected by hand and how long ago; **Built-in timing**
+  goes back. A correction made against older built-in values is dropped when a new version
+  brings new ones.
+- **Countdowns:** the keycard printers (30 minutes) and the Carinite mine hole (2 hours), plus up
+  to 20 of your own (1 to 600 minutes; **Add and start**). **Start** begins one, **Again**
+  starts it over, **Stop** clears it. A finished one says **Ready** (or **Imploded** for the mine
+  hole) until you stop or start it again. Only your own can be removed.
+- **Vault door:** open for a minute, closed for twenty. Press **It opened just now** when you see
+  it open; the card then counts each opening and closing. **Clear** stops it.
+- **Alerts:** off until you turn them on, one switch per timer. The hangars warn before the doors
+  open (5 minutes by default, up to 60) and before they close (5, up to 30: "leave now"), and say
+  when they open and close; a countdown warns 3 minutes before it ends (when it is longer than
+  that) and when it ends; the vault door says each time it opens. They play with Live telemetry
+  and Notifications off, as a toast and a sound. **Sounds** picks each one's sound from the same
+  choices as an alert rule (a tone, a spoken callout, your own sound or a pack's), and **Test**
+  plays it. Volume, Mute and "critical only" follow **Settings > Add-ons > Live telemetry >
+  Alerts and sounds**. The voice packs have no recorded lines for these yet, so a spoken callout
+  uses this computer's voice. An alert more than a minute late (the PC slept, the app was closed)
+  is not given.
+
+Programs on this PC can read the timers from the telemetry bridge's `/api/timers`
+([telemetry-bridge.md](telemetry-bridge.md)) while the bridge is on.
+
 ## Live telemetry
 
 **Experimental, off by default.** Star Citizen 5.0 can serve its own live data (your health,
@@ -1461,6 +1526,13 @@ a phone you allowed to show them, still light up while a warning holds. A rule y
 reads *Alert switched off* there, and a warning line then says *Some alerts are off* in place of
 *All clear* when it was one of the most serious.
 
+A warning line (the **Warning line** row and the **Alerts** panels) names the worst alert going on
+and what to do about it: *Pull up*, *Boost low: ease off*, *Too fast for the gear: gear up*,
+*No air here: helmet on*. Critical alerts come before warnings, the ship before the body. An alert
+without words of its own (a Game.log event) reads *Critical alert* or *Warning*. The **Jump**
+panel says the next step the same way: *Spooling*, *Align to your target*, *Too low: climb*, and
+*Jump ready* once spool and calibration are both full, with or without the `qt_available` alert.
+
 **Sounds** (with In app + sound; [spec](plans/specs/alert-sounds.md)). To hear them on a paired
 phone or tablet only, choose them here, then set Notifications to **In app** and turn on
 **Sound on this device** there:
@@ -1826,6 +1898,10 @@ into it, Left closes it or steps back up, Home and End. Collapsed to icons, ever
 headings, a folded group's too; Sharing opens the pages under it as a menu when you click it, and an
 overlay that is off has a line through its icon. Ctrl+K finds each page with its place in the name
 where that helps, as **Go to Sharing: Team relay** or **Go to Devices: Lights**.
+
+Drag the sidebar's right edge to make it wider or narrower (or focus the edge with Tab and use Left
+and Right, Home and End); double-click the edge for the default width, and the width is kept for the
+next start. The cog at the bottom of the sidebar, beside the app's name, opens **Settings**.
 
 **While Live telemetry is off**, Live and Overlays & screens are not in the sidebar, and neither is
 Lights (Joysticks does not need it). Turn it on under Settings > Add-ons > **Plugins**. Ctrl+K still finds **Live
@@ -2447,6 +2523,11 @@ Then open the ready-made screen **Team**, or add one of the ready-made panels to
 - **Called target**: the target the room called, who called it and how long ago.
 - **Need help**: who called for help, where, and how long the call still runs, and your own key.
 
+Over the game and on a stream overlay a team part draws nothing while there is nothing to show: no
+room, the relay not connected, nobody in the room but you, no target or no call. In the app, on a
+cockpit screen and on a device it says why instead, unless its **Draw nothing while there is nothing
+to show** is ticked.
+
 What a row can say instead of numbers:
 
 | It says | It means |
@@ -2562,6 +2643,13 @@ paired before this version. While it is on, the device's page has a **Screens** 
 - It lists the ready-made screens and your own from Overlays & screens > Designer > Screens, the best for
   the way you hold the device first. Tap one: it takes the whole page. The arrow at the top right
   goes back. After a reload the same screen opens again.
+- **On a second monitor or a large tablet** lying down, the Cockpit page offers **Fill this
+  screen**: one press opens *Full dashboard*, which fills the window without scrolling and follows
+  what you do. It is offered until you open any screen or press **Not now**.
+- Ready-made screens arrange themselves for the window's shape, from a long strip to an upright
+  phone: nothing to set up. A phone lying on its side scrolls, so its keys stay large enough.
+- **Full screen**, beside the way back, hides the browser's bars where the browser allows it (on an
+  upright phone it is on the page's own bar, before you open a screen).
 - **Theme** above the list draws the screens on this device in one theme. It is picked and kept on the
   device, not set from the PC, and offers the built-in themes and the ship maker's colours.
 - Swipe between pages, or let the page follow what you do if the screen has page rules. Turning
@@ -2751,7 +2839,12 @@ like, placed anywhere.
    Your panels, then the built-in ones by kind (Dashboard rows, On foot, Flight, ...) and those of
    packs. Click a group's name to fold it; the app remembers that. **Search parts** finds a part by
    its name or its group, without accents and in any case; every word you type must match. Esc or
-   the cross clears it. Drag a part to move it. A **corner** scales
+   the cross clears it. Parts that cannot work right now are not in the list at all: the party parts
+   (Party, My squad, Fleet list, Called target, Need help) appear only while you are in a relay room,
+   and the Navigation parts only while Navigation is on. A line at the foot of the list says so, and
+   the list changes by itself when you join or leave a room or switch Navigation. Parts already on
+   your overlay stay where they are, and you can still move, duplicate or remove them. The ready-made
+   overlays follow the same rule: **Navigation** is listed only while Navigation is on. Drag a part to move it. A **corner** scales
    it: the panel, its text, bars and gaps grow or shrink together and keep their shape. A **side**
    sizes the box only, and the panel lays itself out again in it; Shift on a corner does that too.
    **Size (%)** sets the scale by number, from 40 % to 300 % (text stops shrinking at the smallest
@@ -2843,7 +2936,8 @@ overlay on screen** start it.
   editor**, **Cancel**, **Undo**, **Redo**, **Parts**, and the pages when the overlay has several.
 - **Parts** opens the parts drawer: the editor's parts list, in the same groups (a group you fold
   stays folded, here and in the editor), with **Search parts** on top when the keys reach the
-  overlay. Click a part to add it: it lands in a free place away from the middle of the screen. Or
+  overlay. As in the editor, the party parts appear only while you are in a relay room and the
+  Navigation parts only while Navigation is on; a line at the foot of the drawer says so. Click a part to add it: it lands in a free place away from the middle of the screen. Or
   drag it onto the screen and let go where you want it. The drawer can be moved by its grip and
   folded to its title row; it stays where you put it until you close the app.
 - Click a part for its settings, in a small panel beside it: **Size** - and + (5 % a press, from
@@ -2982,8 +3076,9 @@ has, and whether that is the order you saved as good.
   `[experimental] joystick_slots` in `config.toml`). It does not need Live telemetry.
 - **Save the order:** when your binds feel right in the game, click **Save the current order as
   good**. Each channel has its own. The order stays in the app's data folder, never in the game's.
-- **It only reads.** The app never changes your binds (`actionmaps.xml`), never sends a console
-  command and never presses a key.
+- **It only reads.** Joystick slots never changes your binds (`actionmaps.xml`), never sends a
+  console command and never presses a key. Putting a copy of your binds back is
+  [Settings backup](#settings-backup)'s, a plugin of its own that asks first.
 
 The page reads two files of the game: `Game.log`, which names the sticks at every start, and
 `user/client/0/Profiles/default/actionmaps.xml`, where the game saves the binds. It reads them
@@ -3007,7 +3102,8 @@ cannot see it.
 the binds back on the right sticks, such as `pp_resortdevices joystick 1 2`, with a **Copy** button.
 Open the console in the game (the key above Tab), type each line once from top to bottom, and press
 Enter after each. Each line makes the binds of two slots trade places; the sticks keep their slots.
-**The game saves this change.** Make a copy of `actionmaps.xml` first. Then look at the page
+**The game saves this change.** Make a copy of `actionmaps.xml` first (**Back up now** of
+[Settings backup](#settings-backup) does it). Then look at the page
 again, and save the order only when your binds feel right.
 
 The page shows no lines, and says why, when:
@@ -3020,9 +3116,15 @@ The page shows no lines, and says why, when:
 - the binds changed so much since you saved the order, or were so few, that the app cannot tell
   where they are now.
 
+**With the game closed** and [Settings backup](#settings-backup) on, the page can offer a copy of
+your keybinds instead: only one that has your saved order, with the binds in their slots, and that
+is older than the last start of the game. It names the likely cause too, because the next start can
+mix the slots up again. The whole `actionmaps.xml` goes back, so binds you changed since that copy
+are lost; you see that and confirm it first. When there is no such copy, the page says so.
+
 ## Navigation (experimental)
 
-A plugin, off by default (**Settings > Add-ons > Navigation**). Its page is in the **Game** group and
+A plugin, off by default (**Settings > Add-ons > Plugins > Navigation**). Its page is in the **Game** group and
 opens on Nyx I.
 
 - **Day and night:** regions, guild halls, caves and other places, those in light first, with the time
@@ -3039,7 +3141,7 @@ opens on Nyx I.
 
 1. Press **Go** on a place or a link's card. **End guidance** stops it.
 2. In the game, type `/showlocation`. Paste the line into the search box, or turn on **Read /showlocation
-   from the clipboard** in Settings > Add-ons > Navigation and the app picks it up by itself while the
+   from the clipboard** in Settings > Add-ons > Plugins > Navigation and the app picks it up by itself while the
    game runs. Any other text you copy is dropped at once.
 3. Fly. With **Live telemetry** on, the app works out your position from your heading and speed until the
    next line, and marks those figures with **≈**. Sideways flight is not seen, so the estimate gets worse
@@ -3048,6 +3150,13 @@ opens on Nyx I.
    tell whether you moved since, so after that it asks for `/showlocation` again (with Live telemetry
    too, when no reading comes for a minute).
 4. A quantum jump, a respawn or another server ends the position: type `/showlocation` again.
+5. Near the place guidance stops by itself, as **End guidance** does, and the page says **Arrived at**
+   the place: within 2 km in a straight line (height included) by default. Pick another distance, or
+   **Off**, under **Stop guiding when this close** in Settings > Add-ons > Plugins > Navigation; a change
+   counts at once. It stops only on a real position (a line you read, or the estimate from it while it
+   is good, never one the app asks you to renew), and only after you were farther away once: a place
+   you pick while already that close shows "You are there" and stays until you end it. With **Off** it
+   says "You are there" within 2 km and goes on.
 
 **If it leads you to the side of the place:** the app's clock of how far the planet has turned can be some
 km off. Stand at the place, type `/showlocation`, then press **I am here** (without Live telemetry, within
@@ -3060,7 +3169,7 @@ when none is there. The turn and the accuracy have **not been checked in the gam
 
 The ready-made screen **Navigation** and the Designer parts **Heading strip** and **Planet radar** show the
 same on a cockpit screen or a paired device. They tell where you are, so they read *Position is hidden*
-until you allow it in Settings > Add-ons > Navigation: **Show my position on this PC's cockpit** and
+until you allow it in Settings > Add-ons > Plugins > Navigation: **Show my position on this PC's cockpit** and
 **Show my position on paired devices**, each on its own. A stream overlay never shows them; the game
 overlay does with its own switch ([below](#the-way-over-the-game)).
 
@@ -3075,10 +3184,17 @@ need not leave it while you fly.
 2. **Pick a destination** on the Navigation page (press **Go** on a place), or open a place link from the
    Lab. You do this once in the app: the destination stays while Navigation is on, through jumps and lost
    fixes. It is not kept when you close the app.
-3. **Allow it over the game:** Settings > Add-ons > Navigation, **Show my position over the game**. It is
-   off until you turn it on, and it is separate from the cockpit's and the phones' switches.
+3. **Allow it over the game:** Settings > Add-ons > Plugins > Navigation, **Show my position over the game**. It is
+   off until you turn it on, and it is separate from the cockpit's and the phones' switches. Until then
+   the Navigation parts show nothing over the game; a **Preview** shows them with the place of the switch.
+   Over the game a part also stays away while it has nothing to guide by: **Way to a place** and the
+   **Heading strip** until you pick a destination (with one and no fix yet they show "No fix yet: type it
+   in the game's chat"), the **Planet radar** until you have a fix. Such a part then has no title and no
+   frame, unless you gave its panel a title of your own. The editor, Build on screen, the Preview, the
+   cockpit and paired devices always show the parts.
 4. **Add the parts.** In the overlay editor or in **Build on screen**, open the **Navigation** group of
-   the Parts list, or start from the ready-made overlay **Navigation**:
+   the Parts list, or start from the ready-made overlay **Navigation**. Both are listed only while the
+   Navigation plugin is on:
    - **Heading strip**: a compass scale with your destination on it, which way to turn, how far, how long
      and how much higher or lower.
    - **Way to a place**: the same in words only, small enough for a corner.
@@ -3173,6 +3289,39 @@ builds, and the file from before StarOrg Codex; older ones are deleted after an 
 stored gzip-compressed (`global.ini.gz`, about a fifth of the 11 MB file); backups made by
 older versions (plain `global.ini`) restore the same way.
 
+## Settings backup
+
+The plugin **Settings backup** (Settings > Add-ons > Plugins, experimental, off by default) keeps copies of what
+you set up in the game, per channel, and puts them back: keybinds (`actionmaps.xml`), game settings,
+exported control mappings, characters, ship power presets, `game.cfg` and `USER.cfg`. Everything else
+the game keeps in its `user` folder is copied too. Never copied: your launcher sign-in, combat
+recordings, performance captures and files over 16 MB. Turning it on takes the first copy.
+
+- **When:** as the game starts, after it has closed, when the app starts (if the newest copy is more
+  than a day old), with **Back up now**, and always before a restore. The first three have a switch
+  under **Options**. The copies at game start and exit need Live telemetry to be streaming (its page,
+  the bridge or another plugin that keeps it running): that is how the app sees the game.
+- **Unchanged files make no new copy;** the newest copy's time moves to now.
+- **Where to see them:** **Backups > Game settings**, newest first, each with its time, why it was
+  taken, the game build and what changed since the copy before. Channels that share one `user` folder
+  show one list for it.
+- **Put a copy back:** close the game (it saves its settings when it closes). **Put this copy back**
+  takes every file, **Choose files...** some of them, **Put into another channel...** takes, for
+  example, your LIVE keybinds to PTU. A window shows which files are replaced and what you lose, and
+  asks for a tick. Your files as they are now are copied first, and **Undo** in the message afterwards
+  brings that copy up. Files the copy does not have stay as they are.
+- **Refused, with nothing changed:** while the game runs, when a file of the copy is damaged, when a
+  link leads out of the game's folder, when the first copy could not be made, or when the files changed
+  while you were looking.
+- **Also copy to a folder** (off by default): every new copy goes into a folder you pick as well, under
+  this PC's name. The copies hold the names of your controllers, and a synced folder takes them to that
+  service. A folder that is missing is skipped, with one line in Activity.
+- **Kept:** the newest 20 per channel, the newest of each of the last 14 days, and for 30 days every
+  copy taken before a restore. **Delete** removes one. Turning the plugin off keeps them all.
+
+They are in `~/.local/share/starorg-codex/backups/settings/` (Windows: `%APPDATA%\StarOrg
+Tools\Codex\data\backups\settings\`), plain files with a `copy.json` that lists them.
+
 ## Storage
 
 Settings > Storage and help shows how much the app keeps and where:
@@ -3188,7 +3337,7 @@ Settings > Storage and help shows how much the app keeps and where:
 | Live telemetry recordings (experimental, Record sessions) | `~/.local/share/starorg-codex/telemetry/recordings/` (Windows: `%APPDATA%\StarOrg Tools\Codex\data\telemetry\recordings\`) | 20 files, 256 MB in all; not in the cache folder or its cap |
 | Live telemetry session history (experimental, Shard history) | `~/.local/share/starorg-codex/telemetry/sessions/` (Windows: `%APPDATA%\StarOrg Tools\Codex\data\telemetry\sessions\`) | one file, 2000 rows and 2 MB; not in the cache folder or its cap; **Clear shard history** |
 | Live telemetry mission history (experimental, Missions) | `~/.local/share/starorg-codex/telemetry/missions/` (Windows: `%APPDATA%\StarOrg Tools\Codex\data\telemetry\missions\`) | one file, 2000 rows and 1 MB; not in the cache folder or its cap; **Clear mission history** |
-| Backups | `~/.local/share/starorg-codex/channels/<install>/<CHANNEL>/backups/` | see [Backups](#backups-and-restore) |
+| Backups | `~/.local/share/starorg-codex/channels/<install>/<CHANNEL>/backups/`, and `~/.local/share/starorg-codex/backups/settings/` for [Settings backup](#settings-backup) | see [Backups](#backups-and-restore) |
 
 **The cache folder's cap** (1 GB by default; `[storage] cache_max_mb` in `config.toml`):
 after the app or the CLI writes to it (game data read, a dataset extracted, an asset export)
@@ -3366,7 +3515,8 @@ says how many it hides). Changes save as you make them.
   after a fetch.
 - **Launch hooks** (Linux): install, update or remove the LUG Helper hook blocks. The block
   calls the `starorg-codex` found on `PATH` by its absolute path ([linux: launch
-  hooks](linux.md#launch-hooks)).
+  hooks](linux.md#launch-hooks)). A block from before version 0.3 shows as *Broken*: press
+  **Remove hooks**, then install them again.
 - **Add-ons > Plugins > Developer tools** (off; Developer mode before 2.1): adds the Dev group
   ([below](#developer-tools)). Its page has the **Memory limit**, which caps each Developer tools
   and MCP worker (default 5 GB or half the RAM, minimum 1.5 GB; a worker stops at 90% of it; the
@@ -3398,10 +3548,15 @@ the place. **Close** puts it away for good. A new install never shows it.
 telemetry**, the **Telemetry bridge**, the **Local MCP server**, **Virpil LEDs** (device
 lights, [Devices](#devices-experimental); "Not in this version" in a build without device
 support), the **Telemetry relay** ([set it up](#set-up-the-relay)), **Joystick slots**
-([Joysticks](#joysticks-experimental)), **Navigation** and **Developer tools**
-([below](#developer-tools)). All of them are part of the app ("Built-in"); nothing is downloaded. The switches are saved in the same place as
+([Joysticks](#joysticks-experimental)), **Navigation**, **Settings backup**
+([Settings backup](#settings-backup)), **Developer tools**
+([below](#developer-tools)) and **Dumper's Repo** ([upload](#upload-to-dumpers-repo)). All of them are part of the app ("Built-in"); nothing is downloaded.
+The list has two groups: **StarOrg**, the app's own (they use the game's files, this PC or
+StarOrg's own services), and **Other services and makers**, the ones that work with a service or
+hardware StarOrg does not run (Dumper's Repo, Virpil LEDs). Each group says how many of its
+plugins are on. The switches are saved in the same place as
 before (`config.toml`: `[experimental] telemetry`, `[bridge] enabled`; `app.json`: Developer
-mode; the MCP server's switch is never saved: it is off at every start). Turning on the MCP
+mode and Dumper's Repo's `network.dumpers`; the MCP server's switch is never saved: it is off at every start). Turning on the MCP
 server or Developer tools first notes the memory their workers use.
 
 **Options.** A plugin can have a few switches of its own under its main one, shown as

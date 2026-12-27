@@ -131,7 +131,7 @@ Missions, has it beside the steps done and the time left.
 way to turn to your destination, how far, how long and the height, and the places around you with your
 heading up (north up while it is not known). Figures worked out since your last `/showlocation` have a
 **≈**. They tell where you are, so they and every other `nav.*` value read *Position is hidden* until you
-allow this PC's cockpit, or paired devices, in Settings > Add-ons > Navigation. A stream overlay leaves
+allow this PC's cockpit, or paired devices, in Settings > Add-ons > Plugins > Navigation. A stream overlay leaves
 the parts out and never gets the values.
 
 **Less and more** is a minus and a plus round a value. **Can be pressed when** on any of them takes a
@@ -244,6 +244,8 @@ Best first:
   warning.
 - **Flight**: speed, heading, height, G and boost large, with gear, fuel, hull and assists beside them.
 - **Combat**: threats, shields and hull, guns, decoys and the keys of a fight.
+- **Pilot essentials**: only the must-haves, large: missile warning, shields and hull, decoys and
+  noise left, heading. No keys, and no speed, G or landed (the game's advanced HUD shows them).
 - **Controls pad**: large keys by group, a page for landing and doors, and one for on foot.
 - **Pocket**: the dashboard for a phone, with page keys under your thumb.
 - **Quantum travel**: the phases, the arrival and the checks before a jump.

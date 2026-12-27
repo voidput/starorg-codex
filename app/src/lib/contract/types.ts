@@ -2553,6 +2553,44 @@ export interface PaletteSearch {
   groups: HitGroup[];
 }
 
+// What changed this patch (docs/plans/specs/patch-news.md) -------------------------------
+
+export type PatchNewsState = 'not-read' | 'no-earlier' | 'ready';
+export type PatchWhat = 'ship' | 'blueprint';
+export type PatchRowState = 'changed' | 'added' | 'removed';
+export type PatchPart = 'name' | 'stats' | 'loadout' | 'recipe' | 'sources' | 'price';
+/** One changed value, readable. No `old`: it is new; no `new`: it is gone. */
+export interface PatchChange {
+  part: PatchPart;
+  label: string;
+  old: string | null;
+  new: string | null;
+  /** Of the old value, for numbers. */
+  percent: number | null;
+}
+export interface PatchRow {
+  what: PatchWhat;
+  /** Hull id or blueprint key. */
+  id: string;
+  name: string;
+  state: PatchRowState;
+  changes: PatchChange[];
+}
+export interface PatchNews {
+  state: PatchNewsState;
+  /** The channel's current build; null while it is not read. */
+  build: string | null;
+  /** The build it is compared with (`ready` only). */
+  from: string | null;
+  /** Ships, then blueprints: only those that changed, came or went. */
+  rows: PatchRow[];
+  /** How many of the player's ships and blueprints were looked at. */
+  ships: number;
+  blueprints: number;
+  /** Parts one of the two builds did not have read. */
+  not_compared: PatchPart[];
+}
+
 export type LabArmorSlot = 'undersuit' | 'helmet' | 'core' | 'arms' | 'legs' | 'backpack';
 export type LabGunSlot = 'primary' | 'sidearm';
 export interface LabItemRequest {
@@ -2575,6 +2613,7 @@ export type * from './plugins';
 export type * from './devices';
 export type * from './gameOverlay';
 export type * from './joysticks';
+export type * from './settingsbackup';
 export type * from './nav';
 export type * from './packs';
 // Experimental: local MCP server (docs/mcp.md) --------------------------------------------

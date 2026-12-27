@@ -1,7 +1,9 @@
 <script lang="ts">
   /**
    * Settings > Add-ons > Plugins (docs/plans/specs/v2-plugin-host.md, section 10): every plugin
-   * with its switch and one line, each under the one it needs (from the host's own `requires`).
+   * with its switch and one line, in two groups (the app's own, then the ones that work with
+   * someone else's service or hardware: the host's `party`), each under the one it needs in its
+   * group (from the host's own `requires`).
    * Its settings are on its own page (plugins/PluginPage.svelte), a branch in the rail. Hidden
    * when there is no plugin and no error. "Show activity" opens the audit list (ids and counts only).
    */
@@ -10,7 +12,7 @@
   import DetailsPanel from '@/components/settings/DetailsPanel.svelte';
   import PluginHead from '@/components/settings/plugins/PluginHead.svelte';
   import { pluginsApi, type PluginAudit } from '@/lib/contract/plugins';
-  import { auditKindText, cardShown, pluginTree, type PluginNode } from '@/lib/plugins';
+  import { auditKindText, cardShown, pluginGroups, pluginsSummary, type PluginNode } from '@/lib/plugins';
   import { plugins } from '@/lib/stores/plugins.svelte';
   import { pluginSwitch } from '@/lib/stores/pluginSwitch.svelte';
 
@@ -32,7 +34,7 @@
   });
 
   const titleCls = 'focus-visible:ring-ring/60 rounded-sm outline-none focus-visible:ring-2';
-  const tree = $derived(pluginTree(plugins.rows));
+  const groups = $derived(pluginGroups(plugins.rows));
   const error = $derived(pluginSwitch.error ?? (plugins.list ? null : plugins.error));
 </script>
 
@@ -57,7 +59,15 @@
       {#if plugins.list?.error}
         <p class="text-destructive text-[12px]" role="alert">Plugins are off: {plugins.list.error}</p>
       {:else}
-        {@render rows(tree, 'Plugins')}
+        {#each groups as g (g.party)}
+          <section class="grid gap-2" aria-labelledby="plugins-group-{g.party}" data-plugin-group={g.party}>
+            <h3 id="plugins-group-{g.party}" class="flex flex-wrap items-baseline gap-x-2 text-[13px] font-medium">
+              {g.title}
+              <span class="text-muted-foreground text-[12px] font-normal">{pluginsSummary(g.rows)}</span>
+            </h3>
+            {@render rows(g.tree, g.title)}
+          </section>
+        {/each}
       {/if}
       {#if error}<p class="text-destructive text-[12px]" role="alert">{error}</p>{/if}
       <DetailsToggle controls="plugins-activity" label="Show activity" class="min-h-11" bind:open={activityOpen} />

@@ -6,6 +6,7 @@ import { gzipSync } from 'node:zlib';
 import { test } from 'node:test';
 import type { GameOverlayMessage, GameOverlayPlace, GameOverlayPrefs, GameOverlayStatus } from '../src/lib/contract/gameOverlay.ts';
 import { EMPTY_GAME_OVERLAY, gameOverlayPage, holdsTeam, nextLook, placedParts, readPlace, readsTeam, showsLive, type GameOverlayView } from '../src/lib/designer/gameOverlayPage.ts';
+import { EMPTY_DESIGN, designPage } from '../src/lib/designer/designOverlay.ts';
 import { chosenMonitor, desktopLine, gameOverlayLine, monitorOptions, pickMonitor, sameShape, screenPicture } from '../src/lib/gameOverlayCard.ts';
 import type { Card } from '../src/lib/overlay/cards.ts';
 
@@ -92,6 +93,26 @@ test('a part without a place, and a page at another page’s place, draw nothing
   assert.deepEqual(o.ids(), ['team'], 'junk changes nothing');
   assert.equal(readPlace({ ...place, opacity: 7 })?.opacity, 1);
   assert.deepEqual(readPlace({ ...place, parts: { a: [1, 'x'], b: [3, 4] } })?.parts, { b: [3, 4] });
+});
+
+// The bug of 2.2: the app sent `nav.*` (Show my position over the game on), but the page read its
+// values as a stream page does and dropped them, so every Navigation part said "Position is hidden".
+test('over the game the page keeps the position the app sends; a stream page never does', () => {
+  const view = of('view').data as { values: Record<string, unknown> };
+  const nav = { 'nav.step': { key: 'fly' }, 'nav.quality': { key: 'fix' }, 'nav.distance': 3_900, 'nav.dest': 'Synthetic Outpost' };
+  const msg = (kind: string) => ({ kind, data: { ...view, values: { ...view.values, ...nav, 'identity.handle': 'CANARY' } } });
+  const o = open();
+  for (const k of ['hello', 'place']) o.take(of(k));
+  for (const kind of ['view', 'values']) {
+    o.take(msg(kind));
+    const got = o.view().values?.values ?? {};
+    assert.deepEqual([got['nav.distance'], got['nav.quality'], got['nav.dest']], [3_900, { key: 'fix' }, 'Synthetic Outpost'], kind);
+    assert.ok(!('identity.handle' in got), `${kind}: no other identity value`);
+  }
+  let stream = EMPTY_DESIGN;
+  const page = designPage((x) => (stream = x), () => 5);
+  page.view(msg('view').data);
+  assert.ok(!Object.keys(stream.values?.values ?? {}).some((k) => k.startsWith('nav.') || k.startsWith('identity.')), 'the OBS design page drops them');
 });
 
 test('the page looks again only when a card runs out or the app goes quiet', () => {

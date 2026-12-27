@@ -5,7 +5,7 @@
    * look's colour for it. No key here.
    */
   import type { SquadEl } from '@/lib/designer/panel';
-  import { TEAM_LABEL, emptyText, mySquadView, type TeamFeed } from '@/lib/designer/team';
+  import { TEAM_LABEL, emptyText, mySquadView, teamHidden, type TeamFeed } from '@/lib/designer/team';
   import TeamHead from './TeamHead.svelte';
   import '../team.css';
 
@@ -16,7 +16,7 @@
   const sub = $derived(v ? [v.squad.parent ? `reports to ${v.squad.parent}` : 'top level', v.lead ? `lead ${v.lead}` : ''].filter(Boolean).join(' · ') : '');
 </script>
 
-{#if !(empty && el.hide_empty)}
+{#if !teamHidden('squad', feed, empty, { hide_empty: el.hide_empty })}
   <div class="cp-team" style:--tm="{px}px">
     <TeamHead label={el.label ?? TEAM_LABEL.squad} {feed} />
     <div class="cp-tm-list">

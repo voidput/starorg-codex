@@ -22,6 +22,8 @@ Release 2.2
 
 - [ ] Injuries from Game.log ([[specs/telemetry-injuries]], [plain](../specs/telemetry-injuries.md)): built on `feat/injury-from-gamelog`; owner: with Read Game.log events on, get hurt in LIVE, check the Vitals panel and the cockpit line, the severe/moderate toast and voice, and that a respawn clears it. The `nav.*` signals of `feat/nav-live` are catalogue version 6
 
+- [ ] Settings backup ([[specs/v2-settings-backup-plugin]], [plain](../specs/v2-settings-backup-plugin.md)): built, off by default; owner checks a copy at game start and exit, a restore of `actionmaps.xml` with the game closed and its Undo, on a real install (tracking issue to be created)
+
 Release and Windows
 
 - [ ] Windows tester (Q19) ([#9](https://github.com/voidput/starorg-codex/issues/9)); the release location (Q1) is settled: the repo is public and the update check's default works ([updates](../../updates.md#release-location-spec-q1))
@@ -152,4 +154,4 @@ Apply
 - [ ] 2.1: community packs in the app; Sedona's missing lines
 - [ ] What goes in which release: [2.1, 2.2 and 2.3](../specs/v2-2-v2-3-roadmap.md)
 - [ ] 2.1: Ctrl+K finds ships, missions, blueprints, items and settings: built; owner: try it on LIVE
-- [ ] 2.2+: hangar and contested-zone timers, then their sounds (moved from 2.1, owner 2026-12-25)
+- [ ] 2.2: hangar and contested-zone timers and their alerts: built on `feat/hangar-timers-22` (Game data > Timers, `/api/timers`); owner: line them up with the doors in game, start a printer countdown, try each alert with Live telemetry off. Left: the Designer element and the 70 recorded voice lines (voice credits)

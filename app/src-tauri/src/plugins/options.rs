@@ -23,6 +23,8 @@ pub struct ConfigOptions {
     seen: Mutex<BTreeMap<String, Option<BTreeMap<String, bool>>>>,
     /// Per plugin: its option keys and the value they take until its table exists.
     legacy: Mutex<BTreeMap<String, (Vec<String>, bool)>>,
+    /// Per plugin, its saved choices (text values), read at its first call.
+    choices: Mutex<BTreeMap<String, BTreeMap<String, String>>>,
 }
 
 impl ConfigOptions {
@@ -32,6 +34,7 @@ impl ConfigOptions {
             writes,
             seen: Mutex::default(),
             legacy: Mutex::default(),
+            choices: Mutex::default(),
         }
     }
 
@@ -114,11 +117,42 @@ impl OptionStore for ConfigOptions {
     fn set(&self, plugin: &str, key: &str, on: bool) -> Result<(), String> {
         self.save(plugin, &[(key, on)])
     }
+
+    /// Read once per plugin and kept, as the switches are: a plugin may read it every moment.
+    fn get_choice(&self, plugin: &str, key: &str) -> Option<String> {
+        let mut c = self.choices.lock().unwrap_or_else(|e| e.into_inner());
+        if !c.contains_key(plugin) {
+            // An unreadable file is not remembered: the next call reads again.
+            let cfg = Config::load(&self.dirs).ok()?;
+            c.insert(plugin.to_string(), config::plugin_choices(&cfg, plugin));
+        }
+        c.get(plugin)?.get(key).cloned()
+    }
+
+    fn set_choice(&self, plugin: &str, key: &str, value: &str) -> Result<(), String> {
+        let _w = self.writes.lock().unwrap_or_else(|e| e.into_inner());
+        let mut cfg = Config::load(&self.dirs).map_err(|e| e.to_string())?;
+        config::set_plugin_choice(&mut cfg, plugin, key, value);
+        cfg.save(&self.dirs).map_err(|e| e.to_string())?;
+        self.choices
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .insert(plugin.to_string(), config::plugin_choices(&cfg, plugin));
+        // The table may be new: the switches read it again.
+        self.seen
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .insert(plugin.to_string(), config::plugin_options(&cfg, plugin));
+        Ok(())
+    }
 }
 
 /// The mock's options: memory only.
 #[derive(Default)]
-pub struct MemOptions(Mutex<BTreeMap<(String, String), bool>>);
+pub struct MemOptions(
+    Mutex<BTreeMap<(String, String), bool>>,
+    Mutex<BTreeMap<(String, String), String>>,
+);
 
 impl OptionStore for MemOptions {
     fn get(&self, plugin: &str, key: &str) -> Option<bool> {
@@ -134,6 +168,22 @@ impl OptionStore for MemOptions {
             .lock()
             .unwrap_or_else(|e| e.into_inner())
             .insert((plugin.to_string(), key.to_string()), on);
+        Ok(())
+    }
+
+    fn get_choice(&self, plugin: &str, key: &str) -> Option<String> {
+        self.1
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .get(&(plugin.to_string(), key.to_string()))
+            .cloned()
+    }
+
+    fn set_choice(&self, plugin: &str, key: &str, value: &str) -> Result<(), String> {
+        self.1
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .insert((plugin.to_string(), key.to_string()), value.to_string());
         Ok(())
     }
 }
@@ -162,6 +212,20 @@ mod tests {
         assert!(
             text.contains("[plugins.\"tools.starorg.devtools\"]"),
             "{text}"
+        );
+        // A choice beside the switches, read back by the next start; the switches stay.
+        assert_eq!(again.get_choice("tools.starorg.nav", "arrive"), None);
+        again
+            .set_choice("tools.starorg.nav", "arrive", "5 km")
+            .unwrap();
+        let third = ConfigOptions::new(dirs.clone(), Arc::default());
+        assert_eq!(
+            third.get_choice("tools.starorg.nav", "arrive").as_deref(),
+            Some("5 km")
+        );
+        assert_eq!(
+            third.get("tools.starorg.devtools", "model_exports"),
+            Some(true)
         );
     }
 

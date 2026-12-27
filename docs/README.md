@@ -29,6 +29,7 @@ updated: 2026-12-25
 ## Maintainers
 
 - [Release process](release.md)
+- [Release notes 2.2.0 (draft)](release-notes-2.2.0.md)
 - [Release notes 2.1.0](release-notes-2.1.0.md)
 - [Release notes 2.0.0 (draft)](release-notes-2.0.0.md)
 - [CI and security checks](ci.md)
@@ -71,12 +72,14 @@ updated: 2026-12-25
 - [Cockpit: the current ship in 3D](plans/specs/cockpit-ship-model.md)
 - [Alert sounds: per-alert choice, volumes, own files and Game.log event sounds](plans/specs/alert-sounds.md)
 - [Refinery orders: your work orders with a countdown, marked READY from Game.log](plans/specs/refinery-orders.md)
+- [What changed this patch, for your ships and blueprints](plans/specs/patch-news.md)
 - [Blueprints Plan: summed materials](plans/specs/blueprint-plan-materials.md)
 - [Ship maker theme: the accent and cockpit frames follow your ship's maker](plans/specs/maker-theme.md)
 - [Apply when the game closes, and always apply automatically when needed](plans/specs/apply-on-game-close.md)
 - [2.x: plugin framework and device integrations (draft)](plans/specs/v2-plugin-framework.md)
 - [2.x plugin framework threat model](plans/specs/v2-threat-model.md)
 - [2.x signals: the catalogue and the bus (P1)](plans/specs/v2-signals.md)
+- [2.x Settings backup: the game's user folder, kept and restorable](plans/specs/v2-settings-backup-plugin.md)
 - [2.x plugin host: manifests, dependencies, lifecycle and grants (P2)](plans/specs/v2-plugin-host.md)
 - [2.x Live telemetry as a built-in plugin (P2)](plans/specs/v2-telemetry-plugin.md)
 - [2.x the telemetry bridge and the MCP server as built-in plugins (P2)](plans/specs/v2-bridge-and-mcp-plugins.md)

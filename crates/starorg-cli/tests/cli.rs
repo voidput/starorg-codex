@@ -416,41 +416,6 @@ fn version_prints_build_details_without_network() {
     assert!(run(&["version", "--quiet"]).stdout.is_empty());
 }
 
-/// `starorg-codex` under its pre-0.3.0 name: the release ships a `starorg-strings` link
-/// (Linux) or copy (Windows) that must keep working, with one deprecation line on stderr.
-#[test]
-fn old_name_alias_works_and_says_it_is_deprecated() {
-    let t = tempfile::tempdir().unwrap();
-    let alias = t
-        .path()
-        .join(format!("starorg-strings{}", std::env::consts::EXE_SUFFIX));
-    #[cfg(unix)]
-    std::os::unix::fs::symlink(BIN, &alias).unwrap();
-    #[cfg(not(unix))]
-    std::fs::copy(BIN, &alias).unwrap();
-    let old = isolated(&mut Command::new(&alias))
-        .args(["version", "--json"])
-        .output()
-        .unwrap();
-    let new = run(&["version", "--json"]);
-    assert_eq!(old.status.code(), Some(0), "{old:?}");
-    assert_eq!(old.stdout, new.stdout, "same program, same output");
-    let err = String::from_utf8_lossy(&old.stderr);
-    assert_eq!(
-        err.matches(starorg_cli::LEGACY_NOTE).count(),
-        1,
-        "one deprecation line: {err}"
-    );
-    assert!(err.contains("starorg-codex hook install"), "{err}");
-    assert!(!String::from_utf8_lossy(&new.stderr).contains("is now starorg-codex"));
-    // Usage errors still exit 2 under the old name.
-    let bad = isolated(&mut Command::new(&alias))
-        .arg("no-such-command")
-        .output()
-        .unwrap();
-    assert_eq!(bad.status.code(), Some(2));
-}
-
 #[cfg(unix)]
 fn xdg(home: &Path) -> impl Fn(&mut Command) -> &mut Command + '_ {
     move |c: &mut Command| {
@@ -476,57 +441,43 @@ fn old_folders(home: &Path) {
     }
 }
 
+/// Pre-0.3.0 folders are named, with the version that moves them, and never used, moved or
+/// deleted: on every command while they wait for a move, then by status and doctor only.
 #[cfg(unix)]
 #[test]
-fn first_start_moves_the_old_app_folders_once() {
+fn old_app_folders_are_named_and_left_alone() {
     let t = tempfile::tempdir().unwrap();
     let home = t.path();
     old_folders(home);
     let env = xdg(home);
-    let o = env(&mut Command::new(BIN)).arg("version").output().unwrap();
-    assert_eq!(o.status.code(), Some(0), "{o:?}");
-    let err = String::from_utf8_lossy(&o.stderr);
-    assert_eq!(err.matches("App folders moved").count(), 1, "{err}");
-    for (d, f) in [
-        ("config", "config.toml"),
-        ("data", "outputs.json"),
-        ("cache", "assets/x.bin"),
-    ] {
-        assert!(
-            home.join(d).join("starorg-codex").join(f).is_file(),
-            "{d}/{f}"
-        );
-        assert!(!home.join(d).join("starorg-strings").exists(), "{d} moved");
+    let err = |cmd: &str| {
+        let o = env(&mut Command::new(BIN)).arg(cmd).output().unwrap();
+        String::from_utf8_lossy(&o.stderr).into_owned()
+    };
+    let first = err("version");
+    assert_eq!(first.matches("StarOrg Codex 2.0").count(), 1, "{first}");
+    assert!(first.contains("config/starorg-strings"), "{first}");
+    for d in ["config", "data"] {
+        std::fs::create_dir_all(home.join(d).join("starorg-codex")).unwrap();
     }
-    assert!(!home.join("data/.starorg-codex-migration.lock").exists());
-    // Second start: silent.
-    let o = env(&mut Command::new(BIN)).arg("version").output().unwrap();
-    assert!(o.stderr.is_empty(), "{o:?}");
-    // An old folder next to the new one is left alone; only status/doctor mention it.
-    std::fs::create_dir_all(home.join("config/starorg-strings")).unwrap();
-    std::fs::write(home.join("config/starorg-strings/config.toml"), "old\n").unwrap();
-    let o = env(&mut Command::new(BIN)).arg("version").output().unwrap();
-    assert!(o.stderr.is_empty(), "{o:?}");
-    let o = env(&mut Command::new(BIN)).arg("doctor").output().unwrap();
-    assert!(
-        String::from_utf8_lossy(&o.stderr).contains("left alone"),
-        "{o:?}"
-    );
-    assert_eq!(
-        std::fs::read_to_string(home.join("config/starorg-strings/config.toml")).unwrap(),
-        "old\n"
-    );
-    assert_eq!(
-        std::fs::read_to_string(home.join("config/starorg-codex/config.toml")).unwrap(),
-        "schema = 1\n"
-    );
+    assert_eq!(err("version"), "");
+    assert!(err("doctor").contains("config/starorg-strings"));
+    for (d, f, body) in [
+        ("config", "config.toml", "schema = 1\n"),
+        ("data", "outputs.json", "{}\n"),
+        ("cache", "assets/x.bin", "cached"),
+    ] {
+        let old = home.join(d).join("starorg-strings").join(f);
+        assert_eq!(std::fs::read_to_string(old).unwrap(), body, "{d}/{f}");
+        assert!(!home.join(d).join("starorg-codex").join(f).exists());
+    }
 }
 
 /// As root (forced through the `test-hooks` switch): every command but `version` and `doctor`
-/// is refused at start with kind "elevated", and no app folder is created or moved.
+/// is refused at start with kind "elevated", and no app folder is created or touched.
 #[cfg(unix)]
 #[test]
-fn elevated_start_refuses_writers_and_moves_nothing() {
+fn elevated_start_refuses_writers_and_creates_nothing() {
     let t = tempfile::tempdir().unwrap();
     let home = t.path();
     old_folders(home);
@@ -572,38 +523,6 @@ fn elevated_start_refuses_writers_and_moves_nothing() {
     assert_eq!(o.status.code(), Some(0), "{o:?}");
     for d in ["config", "data", "cache"] {
         assert!(!home.join(d).join("starorg-codex").exists(), "{d} created");
-        assert!(home.join(d).join("starorg-strings").exists(), "{d} moved");
+        assert!(home.join(d).join("starorg-strings").exists(), "{d} kept");
     }
-}
-
-/// The app and a launch hook starting at once: each folder is moved by exactly one of them.
-#[cfg(unix)]
-#[test]
-fn concurrent_first_starts_move_once() {
-    let t = tempfile::tempdir().unwrap();
-    let home = t.path();
-    old_folders(home);
-    let env = xdg(home);
-    let kids: Vec<_> = (0..6)
-        .map(|_| {
-            env(&mut Command::new(BIN))
-                .arg("version")
-                .stdout(std::process::Stdio::null())
-                .stderr(std::process::Stdio::piped())
-                .spawn()
-                .unwrap()
-        })
-        .collect();
-    let errs: Vec<String> = kids
-        .into_iter()
-        .map(|k| String::from_utf8_lossy(&k.wait_with_output().unwrap().stderr).into_owned())
-        .collect();
-    let moved: usize = errs.iter().map(|e| e.matches(" -> ").count()).sum();
-    assert_eq!(moved, 3, "config, data and cache moved once each: {errs:?}");
-    assert!(errs.iter().all(|e| !e.contains("warning")), "{errs:?}");
-    assert_eq!(
-        std::fs::read_to_string(home.join("config/starorg-codex/config.toml")).unwrap(),
-        "schema = 1\n"
-    );
-    assert!(home.join("cache/starorg-codex/assets/x.bin").is_file());
 }

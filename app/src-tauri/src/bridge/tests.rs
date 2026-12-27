@@ -313,6 +313,31 @@ fn refinery_serves_the_saved_orders_without_their_note() {
     assert!((3_500..=3_600).contains(&left), "{left}");
 }
 
+/// The timers need no stream: a bare bridge serves the hangar cycle and what was started.
+#[test]
+fn timers_are_served_without_a_stream() {
+    use crate::contract::timers::TimersBackend as _;
+    use starorg_core::timers::Change;
+    let s = Served::new();
+    let v = get(s.port, "/api/timers").json();
+    assert_eq!(v["available"], json!(true));
+    assert_eq!(v["hangar"]["lights"].as_array().unwrap().len(), 5);
+    assert_eq!((&v["countdowns"], &v["vault"]), (&json!([]), &Value::Null));
+    for c in [
+        Change::VaultOpened,
+        Change::Start {
+            id: "ruin-crypt".into(),
+        },
+    ] {
+        s.b.timers_change(c).unwrap();
+    }
+    let v = get(s.port, "/api/timers").json();
+    assert_eq!(v["vault"]["open"], json!(true));
+    assert_eq!(v["countdowns"][0]["status"], json!("running"));
+    let left = v["countdowns"][0]["left_s"].as_i64().unwrap();
+    assert!((1_700..=1_800).contains(&left), "{left}");
+}
+
 #[test]
 fn missions_serves_only_the_server_health_and_only_with_missions_on() {
     let b = Arc::new(MockBackend::default());

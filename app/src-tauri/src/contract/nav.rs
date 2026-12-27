@@ -221,6 +221,10 @@ pub struct NavLive {
     pub step: Step,
     pub dest: Option<NavDest>,
     pub dest_body_name: Option<String>,
+    /// The place guidance ended at by itself (within the stop distance), until the next
+    /// destination or "End guidance". Older samples have none.
+    #[serde(default)]
+    pub arrived: Option<String>,
     pub you: Option<NavYou>,
     /// Why the position was dropped.
     pub lost: Option<Lost>,
@@ -375,6 +379,7 @@ fn live(n: Now, at_ms: i64) -> NavLive {
         },
         step: v.step,
         dest_body_name: v.dest.as_ref().and_then(|d| name_of(&d.body)),
+        arrived: v.arrived,
         dest: v.dest.map(|d| NavDest {
             body: d.body,
             name: d.name,
@@ -816,9 +821,11 @@ pub(super) mod tests {
             body: HOME_BODY.into(),
         })
         .unwrap();
-        let v = b.nav_here(far).unwrap();
+        let v = b.nav_here(far.clone()).unwrap();
         assert_eq!(v.corrections[0].degrees, 0.1);
-        assert_eq!((v.step, v.way.unwrap().distance), (Step::Arrived, 0.0));
+        // Seen far off before, now at the place: guidance ended by itself (the stop distance).
+        assert_eq!((v.step, v.dest, v.way), (Step::Pick, None, None));
+        assert_eq!(v.arrived.as_deref(), Some(far.name.as_str()));
         // The page's own readings use it too.
         let clock = b.nav_host().clock();
         assert_eq!(clock.corrections().len(), 1);

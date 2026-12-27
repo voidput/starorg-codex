@@ -6,22 +6,10 @@
  */
 import type { BannerEl, BarEl, ButtonEl, Element, ReadoutEl, Rect, StackEl, TimerEl } from '../../panel.ts';
 import type { Rule } from '../../rules.ts';
-import { inShip, panels } from '../_panels.ts';
+import { inShip, panels, warnings } from '../_panels.ts';
 
-/** One thin row over a page: small quiet words while all is well. */
-const line: BannerEl = {
-  kind: 'banner',
-  at: [0, 0, 24, 24],
-  items: [
-    { when: { signal: 'alert.missile_incoming', is: true }, text: 'Missile inbound', tone: 'danger' },
-    { when: { signal: 'alert.missile_locked', is: true }, text: 'Missile locked', tone: 'danger' },
-    { when: { signal: 'alert.hull_critical', is: true }, text: 'Hull critical', tone: 'danger' },
-    { when: { signal: 'alert.oxygen_low', is: true }, text: 'Oxygen low', tone: 'danger' },
-    { when: { signal: 'alert.active.severity', is: 'critical' }, text: 'Act now', tone: 'danger' },
-    { when: { signal: 'alert.active.severity', is: 'warn' }, text: 'Check the lights', tone: 'warn' },
-  ],
-  calm: 'All clear',
-};
+/** One thin row over a page: small quiet words while all is well; an alert by name, with what to do. */
+const line = warnings([0, 0, 24, 24]);
 
 const LOW: BarEl['tones'] = [{ below: 0.25, tone: 'danger' }, { below: 0.5, tone: 'warn' }];
 const health = { kind: 'bar', signal: 'actor.health', label: 'Health', tones: LOW } satisfies Omit<BarEl, 'at'>;

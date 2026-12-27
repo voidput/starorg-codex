@@ -165,7 +165,9 @@ fn the_host_is_built_with_the_backend_and_shuts_down_once() {
             "tools.starorg.relay",
             "tools.starorg.joysticks",
             "tools.starorg.nav",
-            "tools.starorg.devtools"
+            "tools.starorg.settingsbackup",
+            "tools.starorg.devtools",
+            "tools.starorg.dumpers"
         ]
     );
     // Nothing on in a new config: no grant, nothing started.
@@ -405,6 +407,7 @@ fn a_new_user_turns_developer_tools_on_with_both_exports_off() {
             id: DEVTOOLS.into(),
             key: "model_exports".into(),
             on: true,
+            value: None,
         })
         .unwrap();
     assert_eq!(exports(&l)[0], ("model_exports".to_string(), true));

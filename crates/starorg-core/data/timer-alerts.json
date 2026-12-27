@@ -1,0 +1,11 @@
+{
+  "alerts": [
+    { "id": "hangar_opening_soon", "timer": "hangar", "severity": "info", "label": "Hangars open soon", "speech": "Executive hangars open soon." },
+    { "id": "hangar_open", "timer": "hangar", "severity": "info", "label": "Hangars open", "speech": "Executive hangars are open." },
+    { "id": "hangar_closing", "timer": "hangar", "severity": "critical", "label": "Leave now", "speech": "Leave the hangar now. The doors close soon." },
+    { "id": "hangar_closed", "timer": "hangar", "severity": "info", "label": "Hangars closed", "speech": "Executive hangars are closed." },
+    { "id": "zone_timer_soon", "timer": "zone", "severity": "info", "label": "Countdown almost done", "speech": "A countdown is almost done." },
+    { "id": "zone_timer_done", "timer": "zone", "severity": "warn", "label": "Countdown done", "speech": "A countdown is done." },
+    { "id": "vault_open", "timer": "vault", "severity": "warn", "label": "Vault door open", "speech": "The vault door is open." }
+  ]
+}

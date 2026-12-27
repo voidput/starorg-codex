@@ -40,7 +40,8 @@
       missing: { tone: 'muted', label: 'No script', hint: 'The LUG Helper script does not exist yet; installing creates it.' },
     })[s.state] as { tone: StatusTone; label: string; hint: string };
 
-  const installed = $derived(hs?.scripts.some((s) => s.status.state === 'current' || s.status.state === 'outdated') ?? false);
+  // A broken block counts: one from before version 0.3 can only be removed.
+  const installed = $derived(hs?.scripts.some((s) => ['current', 'outdated', 'broken'].includes(s.status.state)) ?? false);
   const needsUpdate = $derived(hs?.scripts.some((s) => s.status.state !== 'current') ?? true);
 
   async function run(f: () => Promise<HooksStatus>, ok: string) {

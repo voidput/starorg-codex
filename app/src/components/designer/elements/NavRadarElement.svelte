@@ -7,9 +7,10 @@
    */
   import type { TelemetrySignals } from '@/lib/contract/telemetry';
   import { polar } from '@/lib/overlay/graphic';
-  import { missingWords, radarAt, radarLabels, radarOf, radarRadius, spokenRadar } from '@/lib/designer/nav';
+  import { missingWords, navGone, radarAt, radarLabels, radarOf, radarRadius, spokenRadar, type NavWhere } from '@/lib/designer/nav';
 
-  let { values, labelPx = 14, wide = 1 }: { values: TelemetrySignals | null; labelPx?: number; wide?: number } = $props();
+  /** `where`, `live`: as NavStripElement.svelte's. */
+  let { values, labelPx = 14, wide = 1, where = 'own', live = false }: { values: TelemetrySignals | null; labelPx?: number; wide?: number; where?: NavWhere; live?: boolean } = $props();
   let w = $state(0);
   let h = $state(0);
   /** Too low for its note: the note in words instead. */
@@ -24,9 +25,10 @@
   const labels = $derived(v.t === 'radar' && d >= 150 ? radarLabels(v.spots, d, px * wide) : []);
 </script>
 
+{#if !navGone('nav_radar', values, live)}
 <div class="cp-nav-radar" data-state={v.t} bind:clientWidth={w} bind:clientHeight={h} style:font-size="{Math.max(11, Math.min(labelPx, h / 6))}px">
   {#if v.t === 'missing'}
-    {const m = $derived(missingWords(v.r))}
+    {const m = $derived(missingWords(v.r, where))}
     <span class="cp-nav-words"><b class="cp-nav-head" data-tone="none">{m.head}</b><span class="cp-nav-note">{m.note}</span></span>
   {:else if v.t === 'words'}
     <span class="cp-nav-words"><b class="cp-nav-head">{v.head}</b><span class="cp-nav-note">{v.note}</span></span>
@@ -62,3 +64,4 @@
     {#if noteH}<span class="cp-nav-note">{v.note}</span>{/if}
   {/if}
 </div>
+{/if}

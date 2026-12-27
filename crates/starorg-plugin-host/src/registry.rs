@@ -9,7 +9,7 @@ use std::fmt;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::Arc;
 
-use starorg_plugin_api::{Manifest, Plugin, PluginId, Rule, Version};
+use starorg_plugin_api::{Manifest, Party, Plugin, PluginId, Rule, Version};
 use starorg_signals::Family;
 
 /// Ids starting with this are the compiled-in set (threat model R10).
@@ -35,6 +35,16 @@ impl PluginOrigin {
         match self {
             PluginOrigin::BuiltIn => "Built-in",
             PluginOrigin::Loaded => "Loaded",
+        }
+    }
+
+    /// Whose plugin it is, as the list groups it: a built-in's manifest says (first party when
+    /// it does not); anything loaded is third party whatever its manifest claims, since only a
+    /// compiled-in, reviewed plugin can be the app's own.
+    pub fn party(self, stated: Option<Party>) -> Party {
+        match self {
+            PluginOrigin::BuiltIn => stated.unwrap_or(Party::First),
+            PluginOrigin::Loaded => Party::Third,
         }
     }
 }

@@ -22,6 +22,32 @@ The voice packs in app/src/assets/voice/ (live telemetry callouts) hold voice li
 
 gtk-layer-shell (https://github.com/wmww/gtk-layer-shell), unmodified from Ubuntu's package libgtk-layer-shell0, under the GNU Lesser General Public License 3.0 or later, most of its files under the MIT License. It is a separate file, usr/lib/libgtk-layer-shell.so.0, that you can replace; its notices and licence texts are in usr/share/doc/libgtk-layer-shell0/. Source: https://packages.ubuntu.com/source/jammy/gtk-layer-shell
 
+## Hangar timer data
+
+The hangar cycle values, light steps and countdown presets of the Timers page (crates/starorg-core/src/timers.rs) come from exec.xyxyll.com (https://exec.xyxyll.com/), under the MIT License:
+
+```
+Copyright (c) Xyxyll
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
 ## Bundled fonts
 
 Barlow Condensed (one weight, unmodified) in app/src/assets/fonts/, under the SIL Open Font License 1.1:

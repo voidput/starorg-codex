@@ -7,7 +7,7 @@
  */
 import type { BannerEl, BarEl, ButtonEl, Element, GaugeEl, ProgressEl, ReadoutEl, Rect, StackEl, StepsEl, TextSize, TimerEl } from '../../panel.ts';
 import type { Rule } from '../../rules.ts';
-import { JUMP_STEPS, panels } from '../_panels.ts';
+import { BEFORE_JUMP, CALIBRATED, JUMP_STEPS, SPOOLED, SPOOLING, panels } from '../_panels.ts';
 
 /** Quantum drives are in ships: hidden on foot and in a ground vehicle. */
 const flying = { context: ['ship', 'quantum', 'mining', 'salvage'], empty: 'No ship' } satisfies { context: ('ship' | 'quantum' | 'mining' | 'salvage')[]; empty: string };
@@ -18,23 +18,25 @@ const travelling: Rule = { signal: STATE, is: 'traveling' };
 const measured: Rule = {
   all: [travelling, { any: [{ signal: 'ship.quantum.eta', above: -1 }, { signal: 'ship.quantum.distance', above: -1 }, { signal: 'ship.quantum.progress', above: -1 }] }],
 };
-const spooled: Rule = { signal: 'ship.quantum.spool', above: 0.985 };
-const calibrated: Rule = { signal: 'ship.quantum.calibration', above: 0.985 };
 const idle: Rule = { signal: STATE, is: 'idle' };
 
 const WORDS = { off: 'Off', idle: 'Idle', aligning: 'Aligning', traveling: 'In travel', cooldown: 'Cooling down' };
-/** The drive's phase in words; an idle drive says how far along it is. */
+const OK: ReadoutEl['tones'] = [{ is: 'idle', tone: 'ok' }, { is: 'aligning', tone: 'ok' }];
+/**
+ * The drive's phase in words; before a jump it says how far along it is, from the spool and the
+ * calibration themselves: the game keeps the drive `idle` through both on some builds.
+ */
 function phase(at: Rect, size: TextSize): StackEl {
-  const say = (word: string, tones?: ReadoutEl['tones']): ReadoutEl => ({ kind: 'readout', at, size, signal: STATE, label: 'Drive', map: { ...WORDS, idle: word }, tones: tones ?? [{ is: 'off', tone: 'dim' }] });
+  const say = (word: string, aligning = word, tones?: ReadoutEl['tones']): ReadoutEl => ({ kind: 'readout', at, size, signal: STATE, label: 'Drive', map: { ...WORDS, idle: word, aligning }, tones: tones ?? [{ is: 'off', tone: 'dim' }] });
   return {
     kind: 'stack',
     at,
     cases: [
-      { when: { all: [idle, spooled, calibrated] }, elements: [say('Ready', [{ is: 'idle', tone: 'ok' }])] },
-      { when: { all: [idle, spooled] }, elements: [say('Spooled')] },
-      { when: { all: [idle, { signal: 'ship.quantum.spool', above: 0 }] }, elements: [say('Spooling')] },
+      { when: { all: [BEFORE_JUMP, SPOOLED, CALIBRATED] }, elements: [say('Ready', 'Ready', OK)] },
+      { when: { all: [BEFORE_JUMP, SPOOLING, { signal: 'ship.quantum.spool', below: 0.985 }] }, elements: [say('Spooling')] },
+      { when: { all: [idle, SPOOLED] }, elements: [say('Spooled', 'Aligning')] },
     ],
-    else: [say('Idle')],
+    else: [say('Idle', 'Aligning')],
   };
 }
 
@@ -53,16 +55,23 @@ const fuel = { signal: 'ship.fuel.quantum', label: 'Quantum fuel', tones: LOW_FU
 const bar = (s: Omit<BarEl, 'kind' | 'at'>, at: Rect, size: TextSize = 'm'): BarEl => ({ kind: 'bar', ...s, size, at });
 const dial = (s: Omit<GaugeEl, 'kind' | 'at'>, at: Rect): GaugeEl => ({ kind: 'gauge', ...s, sweep: 270, size: 'l', at });
 
-/** A route is plotted and the drive can go; and, for half a minute after it, that you are there. */
-const READY: Rule = { signal: 'alert.qt_available', is: true };
+/**
+ * What the drive waits for, as the next thing to do; and, for half a minute after a jump, that you
+ * are there. Ready is read from the spool and the calibration, both full: not from an alert, which
+ * a player may switch off and which only says the ship is high enough.
+ */
 const news = (at: Rect): BannerEl => ({
   kind: 'banner',
   at,
   items: [
     { when: { all: [{ signal: 'game.log.quantum_arrived.since', below: 30 }, { signal: STATE, not: 'traveling' }] }, text: 'Arrived', tone: 'ok' },
-    { when: READY, text: 'Jump ready', tone: 'ok' },
+    { when: { all: [BEFORE_JUMP, SPOOLED, CALIBRATED] }, text: 'Jump ready', tone: 'ok' },
+    { when: { signal: 'ship.quantum.floor', is: 'low' }, text: 'Too low: climb', tone: 'warn' },
+    { when: { all: [BEFORE_JUMP, SPOOLED] }, text: 'Align to your target', tone: 'dim' },
+    { when: { all: [BEFORE_JUMP, SPOOLING] }, text: 'Spooling', tone: 'dim' },
+    { when: { signal: STATE, is: 'cooldown' }, text: 'Drive cooling down', tone: 'dim' },
   ],
-  calm: 'Not ready to jump',
+  calm: 'Drive idle',
 });
 
 /** What shows before the jump, in it, and in a jump the game sends no figures of; one place on the panel. */

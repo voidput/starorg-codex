@@ -780,3 +780,18 @@ fn the_stamp_follows_the_order_and_the_binds() {
     assert_ne!(a, stamp(&facts(&[1, 0], &[0, 1])));
     assert_ne!(a, stamp(&facts(&[0, 1], &[1, 0])));
 }
+
+#[test]
+fn a_copy_is_good_only_with_the_saved_order_and_the_binds_at_home() {
+    let s = saved(&[0, 1, 2]);
+    let copy = |sticks: &[usize], held: &[usize]| {
+        good_copy(&s, &facts(sticks, held).table.unwrap().unwrap())
+    };
+    assert!(copy(&[0, 1, 2], &[0, 1, 2]));
+    assert!(!copy(&[1, 0, 2], &[0, 1, 2]), "another order");
+    assert!(
+        !copy(&[0, 1, 2], &[1, 0, 2]),
+        "the binds of the wrong order"
+    );
+    assert!(!copy(&[0, 1], &[0, 1]), "a stick is missing");
+}

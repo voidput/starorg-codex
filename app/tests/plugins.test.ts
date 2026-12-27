@@ -4,7 +4,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { optionsSummary, auditKindText, cardShown, chipOf, grantText, holdsText, MCP_PLUGIN, MCP_ROW, offProvider, pauseConfirm, providerConfirm, refsText, sentence, SESSION_ONLY_TEXT, stateLine } from '../src/lib/plugins.ts';
+import { optionsSummary, auditKindText, DUMPERS_PLUGIN, groupedTree, partyOf, pluginGroups, pluginParents, pluginsSummary, cardShown, chipOf, grantText, holdsText, MCP_PLUGIN, MCP_ROW, offProvider, pauseConfirm, providerConfirm, refsText, sentence, SESSION_ONLY_TEXT, stateLine } from '../src/lib/plugins.ts';
 import { pluginOfSection } from '../src/lib/settings.ts';
 import { createPluginsMock, pluginsMockFor } from '../src/lib/contract/mock-plugins.ts';
 import type { PluginInfo, PluginList } from '../src/lib/contract/plugins.ts';
@@ -115,10 +115,62 @@ test('options: the closed section says how many are on, and the mock keeps a cha
   assert.equal(optionsSummary([{ on: true }, { on: false }]), '1 of 2 on');
   assert.equal(optionsSummary([{ on: true }, { on: true }]), 'All on');
   assert.equal(optionsSummary([{ on: true }]), 'On');
+  assert.equal(optionsSummary([{ on: true }, { on: false, choices: ['Off', '2 km'] }]), 'On', 'a choice is not counted');
   const m = createPluginsMock(structuredClone(list), undefined);
   const panel = (l: PluginList) => l.plugins.find((p) => p.id === 'com.example.panel')!;
   assert.deepEqual(panel(m.handlers.plugins_list()).options.map((o) => [o.key, o.on]), [['compact', false], ['seconds', true]]);
   const after = m.handlers.plugin_set_option({ req: { id: 'com.example.panel', key: 'compact', on: true } });
   assert.ok(panel(after).options.find((o) => o.key === 'compact')!.on);
   assert.throws(() => m.handlers.plugin_set_option({ req: { id: 'com.example.panel', key: 'nope', on: true } }));
+  // A choice: Navigation's stop distance, 2 km until picked, only its own values.
+  const nav = (l: PluginList) => l.plugins.find((p) => p.id === 'tools.starorg.nav')?.options.find((o) => o.key === 'arrive');
+  const arrive = nav(m.handlers.plugins_list());
+  assert.deepEqual([arrive?.choices, arrive?.value, arrive?.on], [['Off', '500 m', '1 km', '2 km', '5 km'], '2 km', false]);
+  assert.equal(nav(m.handlers.plugin_set_option({ req: { id: 'tools.starorg.nav', key: 'arrive', on: false, value: 'Off' } }))?.value, 'Off');
+  assert.throws(() => m.handlers.plugin_set_option({ req: { id: 'tools.starorg.nav', key: 'arrive', on: true } }), 'a switch value is no choice');
+  const page = readFileSync(new URL('../src/components/settings/plugins/PluginOptions.svelte', import.meta.url), 'utf8');
+  assert.match(page, /pluginSwitch\.setChoice\(p, o\.key, v\)/);
+});
+
+test("two groups: the app's own first, then other services and makers; an empty one is left out", () => {
+  const gs = pluginGroups(list.plugins);
+  assert.deepEqual(gs.map((g) => [g.party, g.title]), [['first', 'StarOrg'], ['third', 'Other services and makers']]);
+  assert.ok(gs[1]!.rows.some((p) => p.id === DUMPERS_PLUGIN));
+  assert.ok(gs[0]!.rows.every((p) => p.party === 'first'));
+  // Every row once, in the host's order within its group; the rail walks them in this order.
+  assert.equal(gs.flatMap((g) => g.rows).length, list.plugins.length);
+  const ids: string[] = [];
+  const walk = (ns: ReturnType<typeof groupedTree>) => ns.forEach((n) => (ids.push(n.plugin.id), walk(n.kids)));
+  walk(groupedTree(list.plugins));
+  assert.deepEqual(ids, gs.flatMap((g) => { const o: string[] = []; const w = (ns: typeof g.tree) => ns.forEach((n) => (o.push(n.plugin.id), w(n.kids))); w(g.tree); return o; }));
+  assert.equal(ids.length, list.plugins.length);
+  // Each group counts its own; the whole list's count is unchanged.
+  assert.match(pluginsSummary(gs[1]!.rows), /^\d+ of \d+ plugins on$/);
+  // Only the app's own: one group, no empty heading.
+  assert.deepEqual(pluginGroups(list.plugins.filter((p) => partyOf(p) === 'first')).map((g) => g.party), ['first']);
+  assert.deepEqual(pluginGroups([]), []);
+});
+
+test("a row without a party (an older sample) is the app's own; a third-party plugin sits at the top of its group", () => {
+  const old = { ...row(list, 'tools.starorg.mcp') };
+  delete old.party;
+  assert.equal(partyOf(old), 'first');
+  // Needs a first-party plugin: in its own group it has no parent, and nothing to open above it.
+  const dep: PluginInfo = { ...row(list, 'tools.starorg.bridge'), id: 'com.example.maker', name: 'Maker lights', party: 'third' };
+  const rows = [...list.plugins, dep];
+  assert.ok(groupedTree(rows).some((n) => n.plugin.id === 'com.example.maker'));
+  assert.deepEqual(pluginParents(groupedTree(rows), 'com.example.maker'), []);
+  assert.deepEqual(pluginParents(groupedTree(rows), 'tools.starorg.bridge'), ['tools.starorg.telemetry']);
+});
+
+test('Dumper\'s Repo follows network.dumpers in the in-browser mock', () => {
+  let on = false;
+  const m = createPluginsMock(list, undefined, { relay: () => ({}) as never, setRelayPlugin: () => {}, telemetryRuns: false, dumpers: { get: () => on, set: (v) => void (on = v) } });
+  assert.equal(row(m.handlers.plugins_list(), DUMPERS_PLUGIN).enabled, false);
+  m.handlers.plugin_set_enabled({ req: { id: DUMPERS_PLUGIN, enabled: true, confirm: false } });
+  assert.ok(on);
+  assert.equal(row(m.handlers.plugins_list(), DUMPERS_PLUGIN).state.state, 'running');
+  on = false;
+  assert.equal(row(m.handlers.plugins_list(), DUMPERS_PLUGIN).enabled, false);
+  assert.equal(pluginOfSection('dumpers-upload'), DUMPERS_PLUGIN);
 });

@@ -32,6 +32,14 @@ no crash upload and no account of its own.**
   blueprint and contract id (the builds of its first run count only as "that build or
   earlier"). It holds game record ids, build numbers and channel names, nothing about you or
   your characters, and is never sent anywhere. Delete it to start over.
+- "What changed this patch" on Home: each time the app reads a game build's data it keeps a
+  summary of every ship and blueprint of that build (names, stats, stock loadout by item, craft
+  time, recipe and the titles of the missions that award each blueprint, with their odds) in
+  `patch-news/<install>-<CHANNEL>.json.gz` in its data folder: at most three builds per
+  channel and 4 MB. It holds game data only. Which ships and blueprints are yours is matched
+  when Home asks (from your fleet and blueprint files) and is not written to it. It is never
+  sent anywhere. Delete the folder to start over. "Hide until the next build" is kept in the
+  app window's own storage.
 - Cockpit layouts: the panels, looks and layouts you make are kept in `cockpit-layouts.json`
   beside `app.json` in the app's config folder. They hold panel positions, the live values each
   panel shows (by name), game action names and colours; nothing about you, and never your wallet
@@ -40,6 +48,16 @@ no crash upload and no account of its own.**
   which Game.log notices were counted for them are kept in `refinery-orders.json` in the same
   folder. The app never sends them anywhere. With the telemetry bridge on, programs on this PC can read each
   order's station, due time and status, never its ores or note ([below](#telemetry-bridge-off-by-default)).
+- Folders from before version 0.3 (named `starorg-strings`, `StarOrg Tools\Strings` or
+  `tools.starorg.strings`): the app and the command-line tool only check whether they are there,
+  and never read, move or delete them. The app says once in Activity where they are and notes
+  their paths in `old-folders-told.txt` in its data folder, so it does not say it again. It is
+  never sent anywhere.
+- Timers: the hangar correction, the countdowns you started (with the names of your own), when
+  you saw the vault door open and the timers' alert switches are kept in `timers.json` in the
+  same folder. The timers are worked out from this computer's clock: they make no network
+  request and are never sent anywhere. With the telemetry bridge on, programs on this PC can read
+  them ([below](#telemetry-bridge-off-by-default)).
 - Diagnostics exports are files you save and share yourself. They replace your user name and home
   folder with placeholders.
 - The app link (`starorg-codex://`): `starorg-codex://open/<screen>?q=<search>` opens a screen
@@ -90,7 +108,7 @@ network, port 8766; the overlay on this PC only, port 8768), as the table says:
 | Check for updates (Microsoft Store version) | Never contacts GitHub. The app asks Windows whether the Microsoft Store has an update waiting for it (Windows' Store API for packaged apps), at most once a day, once more right after the app was updated, and when you press Check now. What Windows and the Store send for that question is up to them, under Microsoft's privacy statement; the app adds nothing of its own (no account, token, install id or game data). The answer is only "an update is waiting", "none" or "could not tell"; the app downloads and installs nothing, and **Open Microsoft Store** opens the Store app's Downloads and updates page. Off: nothing is asked. |
 | Connect StarOrg Tools | Nothing until you sign in, and then only to the environment chosen in Settings > Online and privacy > StarOrg Tools: `starorg.tools` (Production, the default) or `dev.starorg.tools` (Dev, the test server). Details below. |
 | Download UEX market prices | Nothing until you press **Fetch now** (Settings > Online and privacy, or Enhancements > Where to get > Shops and sell prices). Then three requests to `api.uexcorp.space` (`terminals`, `items_prices_all`, `commodities_prices_all`: where items are sold and what commodity kiosks pay, player-reported), written to the UEX folder in the app's cache. They send the app name and version as the user agent and, only if you saved one, your UEX token (`Authorization: Bearer`); nothing else: no install id, no game data, no character. The token is kept in the system keyring (or, when there is none, a file only your user can read in the app's config folder), never in settings, logs or diagnostics, never shown again, and sent only to `api.uexcorp.space` (no redirect is followed). **Remove** deletes it. If the keyring refuses the delete (for example, it is locked and you dismiss the unlock prompt), the app forgets the token all the same and never sends it again, and says plainly where it is still kept (the keyring, the token file, or both); the card then shows it as no longer saved. |
-| Upload blueprints to Dumper's Repo | Nothing until you save your own Dumper's Repo sync key (made on the site under Dumper Apps > StarOrg Codex, and revoked there) and press **Sync now** or turn on **Send new blueprints automatically**. Then requests to `dcyugmcvlmhlfmillzma.supabase.co`, the server of dumpers-repo.com (a community site not run by StarOrg Codex): your sync key, the app name and version, one request for the blueprints your account already has, and the missing blueprints by record key or display name: one request each, or one list when there are more than three. Never a character id, account id or handle. The site keeps what you upload under your account there. |
+| Dumper's Repo plugin (Settings > Add-ons > Plugins, off by default; "Upload blueprints to Dumper's Repo" in 2.1) | Nothing while the plugin is off, and nothing until you save your own Dumper's Repo sync key (made on the site under Dumper Apps > StarOrg Codex, and revoked there) and press **Sync now** or turn on **Send new blueprints automatically**. Then requests to `dcyugmcvlmhlfmillzma.supabase.co`, the server of dumpers-repo.com (a community site not run by StarOrg Codex): your sync key, the app name and version, one request for the blueprints your account already has, and the missing blueprints by record key or display name: one request each, or one list when there are more than three. Never a character id, account id or handle. The site keeps what you upload under your account there. |
 | Share live telemetry with a relay (Live telemetry > Relay settings, off by default) | Nothing until you start sharing: you type a relay address (empty by default, no suggested host), set a room and its password or accept an invite link, sign in to that relay and switch on at least one data group (every one is off), and only while Live telemetry streams your game. Then one WebSocket connection to the address you typed (`wss://` only; `ws://` only to this computer) carrying the fields of the groups you switched on, at most about once a second. Signing in is separate: **Sign in** opens that relay's login page in your browser and the app then makes one HTTPS request to it to fetch the token; while sharing, one more request about 5 minutes before the token expires renews it (it carries the token, to that relay only). **See my team** (its own switch, off by default) opens the same connection to receive what your teammates share, also while you share nothing: no game data is sent then, but the room sees that you are there. Details [below](#telemetry-relay-off-by-default). |
 | Telemetry bridge (Settings > Add-ons > Telemetry bridge, off by default) | Nothing is sent anywhere. It opens a listening socket on `127.0.0.1` only (port 8765 unless you change it), and only while it and Live telemetry are both on. Programs on this PC can then read your live telemetry from it, and press game keys through it only with its own key-press switch on as well (off by default); other computers cannot reach it. Details [below](#telemetry-bridge-off-by-default). |
 | LAN view (Settings > LAN view, or COCKPIT > Sharing; off by default) | Nothing is sent to the internet. Only while it and Live telemetry are both on, it opens a listening socket on this PC's private network address (10.x, 172.16-31.x or 192.168.x: found by itself or typed by you; never `0.0.0.0`, loopback or a public address), port 8766 unless you change it, and answers only peers with private addresses. Every device on that network can reach it, but an unpaired one gets only the pairing page; a phone or tablet you paired and accepted on this PC gets your live telemetry, over plain HTTP (not encrypted). Details [below](#lan-view-off-by-default). |
@@ -168,7 +186,7 @@ nothing in your browser.
 ## Plugins
 
 Settings > Add-ons > **Plugins** lists Live telemetry, the telemetry bridge, the local
-MCP server, Virpil LEDs, the telemetry relay and Joystick slots as plugins ([details](user-guide.md#plugins)). In this version every plugin is
+MCP server, Virpil LEDs, the telemetry relay, Joystick slots and Settings backup as plugins ([details](user-guide.md#plugins)). In this version every plugin is
 built into the app: none is downloaded, and nothing in the list can add one.
 
 - **The switch is the permission.** While a built-in plugin's switch is on, it may do what its
@@ -176,7 +194,9 @@ built into the app: none is downloaded, and nothing in the list can add one.
   stored, and the switches are the ones in `config.toml` they always were. For code that is
   part of the app these words are a description of what it touches, not a sandbox.
 - What the Details words mean: *reads the game install folder* (channel folders and build
-  ids; for Joystick slots the game's saved controls); *adds and removes its own lines in a channel's USER.cfg*; *reads Game.log and the
+  ids; for Joystick slots the game's saved controls; for Settings backup the game's `user` folder); *adds and removes its own lines in a channel's USER.cfg*; *writes the
+  game's user folder and USER.cfg of a channel, only when you put a copy back*; *writes into the one
+  folder you pick*; *reads Game.log and the
   logbackups folder*; *reads the game's data layout from StarCitizen.exe*; *connects to the
   game's own service on this PC*; *reads and writes the app's own data folders*; *asks the
   app's game data*; *opens a server on this PC only (127.0.0.1)*; *asks for key presses through
@@ -223,6 +243,24 @@ folder. When you save an order, the app keeps each slot's stick name, product id
 per bind (not the bind itself) in `<data>/channels/<install>/<CHANNEL>/joystick-slots.json`. None of
 it goes into the diagnostics report, Activity, the bridge, LAN view, the overlay, the relay or the
 MCP server.
+
+## Settings backup (off by default)
+
+**Nothing leaves this PC, unless you pick a synced folder.** While the plugin is on, the app reads the
+game's `user` folder and `USER.cfg` of every channel and keeps copies in `<data>/backups/settings/`
+([user guide](user-guide.md#settings-backup)).
+
+- The copies hold your keybinds file, which names your controllers, and your saved characters. The
+  launcher's sign-in (`accounts`, the launcher's own files) is never copied, and neither are
+  recordings or captures.
+- It writes into the game folder only when you put a copy back and confirm it, never while the game
+  runs, and copies the files in place first.
+- **Also copy to a folder** is off until you turn it on and pick a folder. Then the same copies,
+  with the names of your controllers, go there, under this PC's name; if a service syncs that folder,
+  it gets them.
+- Activity and the diagnostics report say when a copy was taken or put back, how many files, and
+  the game's own fixed file names (such as `actionmaps.xml`): never a character's or a controller's
+  name. The copies are not served by the bridge, LAN view, the overlay, the relay or the MCP server.
 
 ## Device lights (experimental, off by default)
 
@@ -572,7 +610,8 @@ its row under [Plugins](#plugins).
   shard and region, star system, queue, hub link, disconnect causes), the zone, nearby
   ship classes, the station named by a refinery-ready notice and the injuries the HUD reports
   (body part, severity, tier). Also the station, due time and
-  status of the refinery orders you typed in (not their ores or note). A program that reads it may store it or send it on; that is up to that
+  status of the refinery orders you typed in (not their ores or note), and the Timers page: the
+  hangar state and its timing, the countdowns you started with their names, and the vault door. A program that reads it may store it or send it on; that is up to that
   program, not the app.
 - **The frames are served as the game sends them, apart from two fields** (below). So they
   carry your vitals, ship, position, location, fuel, shields and CrimeStat, and also: the

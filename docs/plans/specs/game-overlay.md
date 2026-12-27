@@ -36,6 +36,11 @@ against the mock in a headless Chromium. Not tried: a real desktop or game, Wind
 **[Build on screen](#build-on-screen)** (2026-12-26): Arrange on screen renamed, with a parts drawer,
 an inspector and Open in editor.
 
+**Parts that need something** (2026-12-26): the parts drawer, the editor's Parts list and the
+ready-made overlays leave out what cannot work now: party parts outside a relay room, Navigation
+parts and the ready-made Navigation with Navigation off. One foot line says when they come; parts
+already placed stay. Details: [overlay-designer.md, "Parts that need something"](overlay-designer.md#parts-that-need-something).
+
 ## Decisions
 
 1. **Its own transport**: Tauri commands and events. It works with the Stream overlay switch off,
@@ -766,7 +771,7 @@ orders parts, and sets what a part does, over the real game.
 | | |
 |---|---|
 | Name | Every button and text says **Build on screen**, **Build on screen (continue)**, **Stop building**; status "Building (name) on (monitor)". Code, commands, events, the `arrange` state, the fixture and this spec's `#arrange-on-screen` anchor keep the old name: nothing stored or scripted changes |
-| Parts drawer | **Parts** on the bar opens a drawer: the editor's list (`partList.ts`: the same groups, the same folded groups in `starorg:overlay-parts-folded`, the same search), team parts as the editor offers them. A click adds the part; a drag (6 px) carries it and a drop on the screen puts its middle there. A new part gets its default size (`partSize`) and the first free place from the upper left inside the safe margin that lies over no part **and not over the middle 30 % x 40 % of the screen, the bar or the drawer** (`addPart(.., keepCentre, avoid)`); with no such place, the first free of parts and chrome, then of parts; then the middle. It is selected at once |
+| Parts drawer | **Parts** on the bar opens a drawer: the editor's list (`partList.ts`: the same groups, the same folded groups in `starorg:overlay-parts-folded`, the same search), the parts that cannot work now left out as in the editor (party parts outside a relay room, Navigation parts with Navigation off; one foot line each; overlay-designer.md, "Parts that need something"), followed live by the window from the `plugins` and `relay` events. A click adds the part; a drag (6 px) carries it and a drop on the screen puts its middle there. A new part gets its default size (`partSize`) and the first free place from the upper left inside the safe margin that lies over no part **and not over the middle 30 % x 40 % of the screen, the bar or the drawer** (`addPart(.., keepCentre, avoid)`); with no such place, the first free of parts and chrome, then of parts; then the middle. It is selected at once |
 | Inspector | A selected part opens a small plate: **Size** (- and +, 5 % a step), **Comes and goes with** (No effect, Fade, Slide), **Shows** (Always, or one of the page logic's contexts: In a ship, On foot, Ground vehicle, Quantum travel, Mining, Salvage; a rule made in the editor reads "Your own rule (from the editor)" with its words and stays until another choice), for a panel with a party list **Party list** (Own settings for this part; Leave me out, Group by squad, My squad first, My squad only, worded as in the panel editor), **Duplicate**, **Bring forward**, **Send back**, **Remove** |
 | Keys | Delete or Backspace removes the selected part, Ctrl+D duplicates it, Ctrl+Z / Ctrl+Shift+Z / Ctrl+Y undo and redo, arrows as before. **Esc**, in this order: clears the drawer's search, closes the inspector (unselects), closes the drawer, then ends as before (keeps what was changed). No text field but the search: the inspector is checkboxes, radios, one select |
 | History | One history of 50 steps for everything in the mode: moves, sizes, adds, removes, duplicates, order, inspector changes. Undo and Redo on the bar |

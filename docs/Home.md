@@ -27,6 +27,7 @@ updated: 2026-12-25
 
 ## Maintainers
 - [[release|Release process]] ([plain](release.md))
+- [[release-notes-2.2.0|Release notes 2.2.0 (draft)]] ([plain](release-notes-2.2.0.md))
 - [[release-notes-2.1.0|Release notes 2.1.0]] ([plain](release-notes-2.1.0.md))
 - [[release-notes-2.0.0|Release notes 2.0.0 (draft)]] ([plain](release-notes-2.0.0.md))
 - [[ci|CI and security checks]] ([plain](ci.md))
@@ -68,12 +69,14 @@ updated: 2026-12-25
 - [[plans/specs/cockpit-ship-model|Cockpit: the current ship in 3D]] ([plain](plans/specs/cockpit-ship-model.md))
 - [[plans/specs/alert-sounds|Alert sounds: per-alert choice, volumes, own files and Game.log event sounds]] ([plain](plans/specs/alert-sounds.md))
 - [[plans/specs/refinery-orders|Refinery orders: your work orders with a countdown, marked READY from Game.log]] ([plain](plans/specs/refinery-orders.md))
+- [[plans/specs/patch-news|What changed this patch, for your ships and blueprints]] ([plain](plans/specs/patch-news.md))
 - [[plans/specs/blueprint-plan-materials|Blueprints Plan: summed materials]] ([plain](plans/specs/blueprint-plan-materials.md))
 - [[plans/specs/maker-theme|Ship maker theme: the accent and cockpit frames follow your ship's maker]] ([plain](plans/specs/maker-theme.md))
 - [[plans/specs/apply-on-game-close|Apply when the game closes, and always apply automatically when needed]] ([plain](plans/specs/apply-on-game-close.md))
 - [[plans/specs/v2-plugin-framework|2.x: plugin framework and device integrations (draft)]] ([plain](plans/specs/v2-plugin-framework.md))
 - [[plans/specs/v2-threat-model|2.x plugin framework threat model]] ([plain](plans/specs/v2-threat-model.md))
 - [[plans/specs/v2-signals|2.x signals: the catalogue and the bus (P1)]] ([plain](plans/specs/v2-signals.md))
+- [[plans/specs/v2-settings-backup-plugin|2.x Settings backup: the game's user folder, kept and restorable]] ([plain](plans/specs/v2-settings-backup-plugin.md))
 - [[plans/specs/v2-plugin-host|2.x plugin host: manifests, dependencies, lifecycle and grants (P2)]] ([plain](plans/specs/v2-plugin-host.md))
 - [[plans/specs/v2-telemetry-plugin|2.x Live telemetry as a built-in plugin (P2)]] ([plain](plans/specs/v2-telemetry-plugin.md))
 - [[plans/specs/v2-bridge-and-mcp-plugins|2.x the telemetry bridge and the MCP server as built-in plugins (P2)]] ([plain](plans/specs/v2-bridge-and-mcp-plugins.md))

@@ -8,6 +8,7 @@ description = "Guides you to a place on a planet or moon from the position you r
 version = "1.1.0"
 api = "1"
 kind = ["provider"]
+party = "first"
 experimental = true
 
 [depends]
@@ -53,3 +54,10 @@ type = "bool"
 label = "Show my position over the game"
 help = "Lets the Navigation parts of the game overlay show the way. A screen capture of that monitor shows it too; a game capture does not. Stream overlays never get it."
 default = false
+
+[settings.arrive]
+type = "enum"
+label = "Stop guiding when this close"
+help = "Guidance ends by itself this close to the destination, in a straight line, and says you arrived; only on a real position, after you were farther once. Off: it goes on until you end it."
+options = ["Off", "500 m", "1 km", "2 km", "5 km"]
+default = "2 km"

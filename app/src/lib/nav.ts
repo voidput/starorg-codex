@@ -2,7 +2,7 @@
  * Sidebar layout, by what the player is there to do (owner, 2026-12-26;
  * docs/plans/specs/cockpit-group.md, "Sidebar groups by task"): Home · Game text (Enhancements,
  * Strings, Patches, Backups) · My stuff (Ships, Blueprints) · Game data (Shops, Commodities, Mining,
- * Loot, Wikelo, Navigation while it is on) · Live (Live telemetry, Missions & stats, Sharing ›
+ * Loot, Wikelo, Timers, Navigation while it is on) · Live (Live telemetry, Missions & stats, Sharing ›
  * Programs on this PC, Team relay, Phone or tablet) · Overlays & screens (Designer, Game overlay,
  * Stream overlay, Cockpits) · Devices (Lights, Joysticks, each while its plugin is on) · Dev
  * (Explorer, Datasets, Diff, Files; only in Developer mode) · App (Activity, Settings). With
@@ -11,7 +11,7 @@
  */
 import type { TreeItem } from './navTree.ts';
 
-export type ScreenId = 'home' | 'enhancements' | 'strings' | 'patches' | 'blueprints' | 'ships' | 'shops' | 'commodities' | 'mining' | 'loot' | 'wikelo' | 'nav' | CockpitScreenId | DevicesScreenId | 'backups' | 'activity' | 'settings' | DevScreenId;
+export type ScreenId = 'home' | 'enhancements' | 'strings' | 'patches' | 'blueprints' | 'ships' | 'shops' | 'commodities' | 'mining' | 'loot' | 'wikelo' | 'timers' | 'nav' | CockpitScreenId | DevicesScreenId | 'backups' | 'activity' | 'settings' | DevScreenId;
 /** Device lights (docs/plans/specs/v2-devices-and-bindings.md, section 12): listed in the Devices group. */
 export type DevicesScreenId = 'devices' | 'joysticks';
 /** The pages that show or send live data: the groups Live and Overlays & screens. Live telemetry keeps the id `telemetry`. */
@@ -61,7 +61,7 @@ const FIRST: NavGroup[] = [
       { id: 'enhancements', label: 'Enhancements', description: 'Stats and tags added to item names and descriptions', key: '2' },
       { id: 'strings', label: 'Strings', description: 'Every text in the game, what it says now and what it said before', key: '3' },
       { id: 'patches', label: 'Patches', description: 'Fixes for known text bugs', key: '4' },
-      { id: 'backups', label: 'Backups', description: 'What changed the game text on this channel, with a backup to go back to', key: '7' },
+      { id: 'backups', label: 'Backups', description: 'Earlier game text and game settings of this channel, to go back to', key: '7' },
     ],
   },
   {
@@ -81,6 +81,7 @@ const FIRST: NavGroup[] = [
       { id: 'mining', label: 'Mining', description: 'Where each resource spawns, its quality there and how hard it is to mine', key: '' },
       { id: 'loot', label: 'Loot', description: 'What drops in each loot area or on each NPC, and where each item drops, with rough odds', key: '' },
       { id: 'wikelo', label: 'Wikelo', description: "Wikelo's trades: what each gives and everything to bring, down to raw materials", key: '' },
+      { id: 'timers', label: 'Timers', description: 'Executive hangar doors, keycard printers, the mine hole and the vault door, counted down on this PC', key: '' },
     ],
   },
 ];

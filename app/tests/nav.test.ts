@@ -15,7 +15,7 @@ const layout = (dev: boolean, telemetry: boolean | null = null, parts?: NavParts
 
 const TEXT = ['Game text', ['enhancements:2', 'strings:3', 'patches:4', 'backups:7']];
 const MINE = ['My stuff', ['ships:6', 'blueprints:5']];
-const DATA = ['Game data', ['shops:', 'commodities:', 'mining:', 'loot:', 'wikelo:']];
+const DATA = ['Game data', ['shops:', 'commodities:', 'mining:', 'loot:', 'wikelo:', 'timers:']];
 const LIVE = ['Live', ['telemetry:', 'tele-missions:', 'tele-sharing:(share-bridge share-relay share-lan)']];
 const SCREENS = ['Overlays & screens', ['tele-designer:', 'game-overlay:', 'share-overlay:', 'tele-screens:']];
 const APP = ['App', ['activity:8', 'settings:9']];
@@ -29,7 +29,7 @@ test('with everything on: the groups in the owner’s order, no Alt key used twi
     [null, ['home:1']],
     TEXT,
     MINE,
-    ['Game data', ['shops:', 'commodities:', 'mining:', 'loot:', 'wikelo:', 'nav:']],
+    ['Game data', ['shops:', 'commodities:', 'mining:', 'loot:', 'wikelo:', 'timers:', 'nav:']],
     LIVE,
     SCREENS,
     ['Devices', ['devices:', 'joysticks:']],

@@ -16,11 +16,13 @@ use crate::contract::Backend;
 
 pub mod bridge;
 pub mod devtools;
+pub mod dumpers;
 pub mod joysticks;
 pub mod mcp;
 pub mod nav;
 pub mod options;
 pub mod relay;
+pub mod settingsbackup;
 pub mod telemetry;
 pub mod virpil;
 
@@ -36,8 +38,12 @@ pub const RELAY_ID: &str = "tools.starorg.relay";
 pub const JOYSTICKS_ID: &str = "tools.starorg.joysticks";
 /// Navigation's plugin id.
 pub const NAV_ID: &str = "tools.starorg.nav";
+/// Settings backup's plugin id.
+pub const SETTINGS_BACKUP_ID: &str = "tools.starorg.settingsbackup";
 /// Developer tools' plugin id (Developer mode's switch).
 pub const DEVTOOLS_ID: &str = "tools.starorg.devtools";
+/// Dumper's Repo's plugin id (`network.dumpers`'s switch).
+pub const DUMPERS_ID: &str = "tools.starorg.dumpers";
 
 /// The built-ins' manifests, embedded; the graph test reads the same texts.
 pub const TELEMETRY_MANIFEST: &str = include_str!("telemetry/plugin.toml");
@@ -46,7 +52,9 @@ pub const MCP_MANIFEST: &str = include_str!("mcp/plugin.toml");
 pub const RELAY_MANIFEST: &str = include_str!("relay/plugin.toml");
 pub const JOYSTICKS_MANIFEST: &str = include_str!("joysticks/plugin.toml");
 pub const NAV_MANIFEST: &str = include_str!("nav/plugin.toml");
+pub const SETTINGS_BACKUP_MANIFEST: &str = include_str!("settingsbackup/plugin.toml");
 pub const DEVTOOLS_MANIFEST: &str = include_str!("devtools/plugin.toml");
+pub const DUMPERS_MANIFEST: &str = include_str!("dumpers/plugin.toml");
 
 /// Settings anchors of the built-ins' own sections (`app/src/lib/settings.ts`): Live
 /// telemetry's Connection card, the bridge's section, the MCP server's own row in Settings >
@@ -79,8 +87,8 @@ pub fn app_registry() -> Registry {
 
 /// The compiled-in plugins, registered exactly as the app does: Live telemetry, the bridge,
 /// the MCP server, Virpil LEDs (a stand-in without the `virpil` feature), the telemetry
-/// relay (unavailable without the `relay` feature), Joystick slots, Navigation and Developer
-/// tools, each over `link`;
+/// relay (unavailable without the `relay` feature), Joystick slots, Navigation, Settings
+/// backup, Developer tools and Dumper's Repo, each over `link`;
 /// Virpil's driver goes into `devices`' registry.
 pub fn builtin_registry(link: &BackendLink, devices: &crate::devices::DevicesRuntime) -> Registry {
     let mut r = app_registry();
@@ -94,7 +102,11 @@ pub fn builtin_registry(link: &BackendLink, devices: &crate::devices::DevicesRun
     )));
     r.register_builtin(Arc::new(joysticks::JoysticksPlugin::new(link.clone())));
     r.register_builtin(Arc::new(nav::NavPlugin::new(link.clone())));
+    r.register_builtin(Arc::new(settingsbackup::SettingsBackupPlugin::new(
+        link.clone(),
+    )));
     r.register_builtin(Arc::new(devtools::DevtoolsPlugin::new(link.clone())));
+    r.register_builtin(Arc::new(dumpers::DumpersPlugin::new(link.clone())));
     r
 }
 
@@ -251,7 +263,7 @@ mod tests {
             Bus::new(),
         );
         let r = builtin_registry(&link, &devices);
-        assert_eq!(r.len(), 8);
+        assert_eq!(r.len(), 10);
         let sealed = r.seal().unwrap_or_else(|e| panic!("{e}"));
         let order: Vec<&str> = sealed.order().iter().map(|i| i.as_str()).collect();
         assert_eq!(
@@ -264,9 +276,33 @@ mod tests {
                 RELAY_ID,
                 JOYSTICKS_ID,
                 NAV_ID,
-                DEVTOOLS_ID
+                SETTINGS_BACKUP_ID,
+                DEVTOOLS_ID,
+                DUMPERS_ID
             ]
         );
+    }
+
+    /// Every built-in says which group of the Plugins list it is in; the app's own are first
+    /// party, the ones that work with someone else's service or hardware third party.
+    #[test]
+    fn every_built_in_states_its_party() {
+        use starorg_plugin_api::Party;
+        for (text, want) in [
+            (TELEMETRY_MANIFEST, Party::First),
+            (BRIDGE_MANIFEST, Party::First),
+            (MCP_MANIFEST, Party::First),
+            (RELAY_MANIFEST, Party::First),
+            (JOYSTICKS_MANIFEST, Party::First),
+            (NAV_MANIFEST, Party::First),
+            (SETTINGS_BACKUP_MANIFEST, Party::First),
+            (DEVTOOLS_MANIFEST, Party::First),
+            (crate::devices::VIRPIL_MANIFEST, Party::Third),
+            (DUMPERS_MANIFEST, Party::Third),
+        ] {
+            let m = Manifest::parse(text).unwrap();
+            assert_eq!(m.party, Some(want), "{}", m.id);
+        }
     }
 
     /// B8 and LT5: what each built-in asks for, pinned.
@@ -325,6 +361,41 @@ mod tests {
         assert_eq!(n.capabilities.publish, [starorg_signals::Family::Nav]);
         assert_eq!(n.capabilities.signals.len(), 9);
         assert!(!n.capabilities.actions && !n.session_only);
+        // Settings backup writes on a restore only; it needs no plugin, goes nowhere, and stays
+        // off until the player turns it on.
+        let s = Manifest::parse(SETTINGS_BACKUP_MANIFEST).unwrap();
+        assert_eq!(s.id.as_str(), SETTINGS_BACKUP_ID);
+        assert!(s.depends.requires.is_empty() && s.depends.optional.is_empty());
+        assert_eq!(
+            s.capabilities.trusted,
+            [
+                Trusted::Install,
+                Trusted::UserFolder,
+                Trusted::AppData,
+                Trusted::PickFolder
+            ]
+        );
+        assert_eq!(s.capabilities.signals, ["game.running", "game.channel"]);
+        assert!(s.capabilities.publish.is_empty() && s.capabilities.net.is_empty());
+        assert!(!s.capabilities.actions && !s.session_only);
+        let defaults: Vec<(&str, bool)> = s
+            .settings
+            .iter()
+            .map(|f| {
+                (
+                    f.key.as_str(),
+                    f.default == starorg_plugin_api::SettingValue::Bool(true),
+                )
+            })
+            .collect();
+        for (key, on) in [
+            (settingsbackup::AT_GAME_START, true),
+            (settingsbackup::AT_GAME_EXIT, true),
+            (settingsbackup::AT_APP_START, true),
+            (settingsbackup::COPY_TO_FOLDER, false),
+        ] {
+            assert!(defaults.contains(&(key, on)), "{key}");
+        }
         let d = Manifest::parse(DEVTOOLS_MANIFEST).unwrap();
         assert_eq!(d.id.as_str(), DEVTOOLS_ID);
         assert!(d.depends.requires.is_empty() && d.depends.optional.is_empty());
@@ -334,7 +405,18 @@ mod tests {
         assert!(!d.session_only);
         let keys: Vec<&str> = d.settings.iter().map(|f| f.key.as_str()).collect();
         assert_eq!(keys, devtools::OPTIONS);
-        for x in [&t, &b, &m, &j, &n, &d] {
+        // Dumper's Repo: its one host and what it reads; no signal, key press or USER.cfg.
+        let u = Manifest::parse(DUMPERS_MANIFEST).unwrap();
+        assert_eq!(u.id.as_str(), DUMPERS_ID);
+        assert_eq!(u.capabilities.net, [starorg_net::dumpers::HOST]);
+        assert_eq!(
+            u.capabilities.trusted,
+            [Trusted::GameLog, Trusted::AppData, Trusted::GameData]
+        );
+        assert!(u.capabilities.signals.is_empty() && u.capabilities.publish.is_empty());
+        assert!(u.depends.requires.is_empty() && !u.capabilities.actions);
+        assert!(u.settings.is_empty() && !u.session_only);
+        for x in [&t, &b, &m, &j, &n, &s, &d, &u] {
             assert!(x.min_app.is_none(), "a 1.x-numbered app must load it");
             assert!(x.experimental);
         }

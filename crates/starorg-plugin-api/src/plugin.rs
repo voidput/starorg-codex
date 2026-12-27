@@ -74,6 +74,12 @@ pub trait CtxBackend: Send + Sync {
     fn option(&self, _key: &str) -> Option<bool> {
         None
     }
+    /// One of the plugin's choices (an `enum` field of its `[settings]`): the saved value while it
+    /// is one of the field's `options`, else the manifest's default. `None` for a key that is not
+    /// one of its choices.
+    fn choice(&self, _key: &str) -> Option<String> {
+        None
+    }
     /// The plugin's own key-value space. A host without plugin storage refuses.
     fn storage(&self) -> Result<Storage, Denied> {
         Err(Denied::new("storage", "this host keeps no plugin storage"))
@@ -115,6 +121,12 @@ impl PluginCtx {
     /// value the user chose, or the manifest's default. False for a key it does not declare.
     pub fn option(&self, key: &str) -> bool {
         self.backend.option(key).unwrap_or(false)
+    }
+
+    /// One of its choices (the `enum` fields of `[settings]`): the value the user picked, or the
+    /// manifest's default. `None` for a key it does not declare.
+    pub fn choice(&self, key: &str) -> Option<String> {
+        self.backend.choice(key)
     }
 
     /// Read signals: the broker checks the pattern and the sources against the manifest.

@@ -4,7 +4,8 @@
 //!
 //! - five built-in ids with their real manifests: Live telemetry waiting with "pick a
 //!   channel", the bridge waiting on it, the MCP server off, the telemetry relay off (its
-//!   setup opens first), Joystick slots and Navigation off;
+//!   setup opens first), Joystick slots, Navigation and Settings backup off; Dumper's Repo, the real
+//!   plugin over the mock's `network.dumpers` once the backend is attached (off before: the samples);
 //! - `com.example.overlay`, stopped after an error; `com.example.lights`, not in this build;
 //! - one running pair, `com.example.clock` and `com.example.panel`, which holds it.
 //!
@@ -196,6 +197,7 @@ pub fn scripted() -> Vec<Arc<MockPlugin>> {
     };
     let joysticks = MockPlugin::new(p::JOYSTICKS_MANIFEST, false);
     let nav = MockPlugin::new(p::NAV_MANIFEST, false);
+    let settings = MockPlugin::new(p::SETTINGS_BACKUP_MANIFEST, false);
     let devtools = MockPlugin::new(p::DEVTOOLS_MANIFEST, false);
     let overlay = MockPlugin {
         start_error: Some("the example page could not open its window"),
@@ -214,23 +216,27 @@ pub fn scripted() -> Vec<Arc<MockPlugin>> {
         ..MockPlugin::new(PANEL, true)
     };
     [
-        telemetry, bridge, mcp, relay, joysticks, nav, devtools, overlay, lights, clock, panel,
+        telemetry, bridge, mcp, relay, joysticks, nav, settings, devtools, overlay, lights, clock,
+        panel,
     ]
     .into_iter()
     .map(Arc::new)
     .collect()
 }
 
-/// A host over [`scripted`], with its own bus (the mock's stream does not feed it).
+/// A host over [`scripted`] and Dumper's Repo, with its own bus (the mock's stream does not
+/// feed it).
 pub fn scripted_runtime() -> PluginRuntime {
     let mut r = p::app_registry();
     for plugin in scripted() {
         r.register_builtin(plugin);
     }
+    let link = p::BackendLink::default();
+    r.register_builtin(Arc::new(p::dumpers::DumpersPlugin::new(link.clone())));
     PluginRuntime::with_options(
         r,
         Bus::new(),
-        p::BackendLink::default(),
+        link,
         starorg_plugin_host::HostOptions {
             clock: Some(Arc::new(|| MOCK_CLOCK)),
             options: Some(Arc::new(crate::plugins::options::MemOptions::default())),

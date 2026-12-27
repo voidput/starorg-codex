@@ -177,6 +177,8 @@ pub struct MockBackend {
     pub(crate) devices: super::mock_devices::MockDevices,
     /// Joystick slots over made-up files (mock_joysticks.rs).
     pub(crate) joysticks: super::mock_joysticks::MockJoysticks,
+    /// Settings backup's made-up copies (mock_settings_backup.rs).
+    pub(crate) settings_backup: super::mock_settings_backup::MockSettingsBackup,
     /// Navigation's switch (contract/nav.rs).
     pub(crate) nav_on: std::sync::atomic::AtomicBool,
     pub(crate) nav: std::sync::Arc<crate::navlive::NavHost>,
@@ -186,6 +188,8 @@ pub struct MockBackend {
     cockpit: Mutex<Option<Vec<u8>>>,
     /// The refinery orders, in memory (contract/refinery.rs).
     refinery: Mutex<Option<Vec<u8>>>,
+    /// The timers, in memory (contract/timers.rs).
+    timers: Mutex<Option<Vec<u8>>>,
     /// How often the stream overlay's panel sources read that document (a test counts it).
     pub(crate) cockpit_doc_reads: std::sync::atomic::AtomicUsize,
 }
@@ -569,11 +573,13 @@ impl MockBackend {
             plugins: super::mock_plugins::scripted_runtime(),
             devices: Default::default(),
             joysticks: Default::default(),
+            settings_backup: Default::default(),
             nav_on: Default::default(),
             nav: Default::default(),
             packs: super::mock_packs::PacksMock::new(),
             cockpit: Mutex::new(None),
             refinery: Mutex::new(None),
+            timers: Mutex::new(None),
             cockpit_doc_reads: Default::default(),
         };
         me.log(
@@ -1588,6 +1594,91 @@ fn mock_fleet_view(c: &MockChannel, s: &MockState) -> FleetView {
     })
 }
 
+/// "What changed this patch" on mock LIVE: one ship, two blueprints (made-up names).
+fn mock_patch_report(build: &str) -> starorg_core::patch_news::Report {
+    let change = |part, label: &str, old: Option<&str>, new: Option<&str>, percent| PatchChange {
+        part,
+        label: label.into(),
+        old: old.map(str::to_string),
+        new: new.map(str::to_string),
+        percent,
+    };
+    let row = |what, id: &str, name: &str, state, changes| PatchRow {
+        what,
+        id: id.into(),
+        name: name.into(),
+        state,
+        changes,
+    };
+    starorg_core::patch_news::Report {
+        from: old_live_build().version.unwrap_or_default(),
+        to: build.to_string(),
+        rows: vec![
+            row(
+                PatchWhat::Ship,
+                "syn_alpha",
+                "Synthetic Alpha",
+                PatchRowState::Changed,
+                vec![
+                    change(
+                        PatchPart::Stats,
+                        "SCM speed",
+                        Some("200 m/s"),
+                        Some("210 m/s"),
+                        Some(5.0),
+                    ),
+                    change(
+                        PatchPart::Loadout,
+                        "Filler Shield",
+                        Some("2x"),
+                        Some("1x"),
+                        None,
+                    ),
+                ],
+            ),
+            row(
+                PatchWhat::Blueprint,
+                "bp-1",
+                "Filler Shield",
+                PatchRowState::Changed,
+                vec![
+                    change(
+                        PatchPart::Stats,
+                        "Shield health",
+                        Some("5,000 HP"),
+                        Some("5,500 HP"),
+                        Some(10.0),
+                    ),
+                    change(
+                        PatchPart::Recipe,
+                        "Craft time",
+                        Some("1 min 30 s"),
+                        Some("2 min 30 s"),
+                        Some(66.7),
+                    ),
+                    change(
+                        PatchPart::Sources,
+                        "Filler Escort",
+                        None,
+                        Some("Guaranteed"),
+                        None,
+                    ),
+                ],
+            ),
+            row(
+                PatchWhat::Blueprint,
+                "bp-9",
+                "Filler Visor",
+                PatchRowState::Removed,
+                Vec::new(),
+            ),
+        ],
+        ships: 3,
+        blueprints: 12,
+        not_compared: vec![PatchPart::Price],
+    }
+}
+
 impl Backend for MockBackend {
     fn overview(&self) -> CmdResult<Overview> {
         let s = self.lock();
@@ -2279,7 +2370,7 @@ impl Backend for MockBackend {
         if !self.lock().settings.network.dumpers {
             return Err(AppError::new(
                 ErrorCode::NetworkOff,
-                "Turn on \"Upload blueprints to Dumper's Repo\" under Settings -> Online and privacy first.".to_string(),
+                super::DUMPERS_OFF.to_string(),
             ));
         }
         if self.lock().dumpers.0.is_none() {
@@ -3813,6 +3904,26 @@ impl Backend for MockBackend {
         Ok(())
     }
 
+    /// Once the channel's game data was read: LIVE compares with the older LIVE build, every
+    /// other channel has no earlier build. Made-up ships and blueprints.
+    fn patch_news(&self, req: ChannelRef) -> CmdResult<PatchNews> {
+        let (_, read) = self.shop_state(Some(&req));
+        let build = {
+            let s = self.lock();
+            s.channels
+                .get(&(req.install.clone(), req.channel.clone()))
+                .filter(|c| c.summary.set_up)
+                .and_then(|c| c.summary.build.version.clone())
+        };
+        let Some(build) = build.filter(|_| read) else {
+            return Ok(PatchNews::not_read());
+        };
+        if req.channel != "LIVE" {
+            return Ok(PatchNews::of(&build, None));
+        }
+        Ok(PatchNews::of(&build, Some(mock_patch_report(&build))))
+    }
+
     /// The mock screens' own synthetic ships, missions, blueprints and items.
     fn palette_search(&self, req: PaletteSearchRequest) -> CmdResult<PaletteSearch> {
         use starorg_core::model::{GameData, ItemName};
@@ -4898,5 +5009,22 @@ impl super::cockpit::CockpitBackend for MockBackend {
 impl super::refinery::RefineryBackend for MockBackend {
     fn refinery_store(&self) -> super::refinery::RefineryStore<'_> {
         super::refinery::RefineryStore::Memory(&self.refinery)
+    }
+}
+
+impl super::timers::TimersBackend for MockBackend {
+    fn timers_store(&self) -> super::timers::TimersStore<'_> {
+        super::timers::TimersStore::Memory(&self.timers)
+    }
+}
+
+#[cfg(test)]
+impl MockBackend {
+    /// Timers as if they were set earlier; the alert thread is told.
+    pub(crate) fn timers_set_for_test(&self, t: starorg_core::timers::Timers) {
+        let mut doc = serde_json::to_value(t).expect("timers serialize");
+        doc["v"] = super::timers::TIMERS_VERSION.into();
+        *self.timers.lock().unwrap() = Some(doc.to_string().into_bytes());
+        crate::timers::changed();
     }
 }

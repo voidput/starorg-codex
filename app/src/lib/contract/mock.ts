@@ -41,11 +41,14 @@
  * Overlays & screens > Stream overlay card), `&overlay=unavailable` (a build without it).
  * Plugins (Settings > Add-ons): `&plugins=none` (no plugin: the card is hidden), `&plugins=error`
  * (the host refused the compiled-in plugins: the card shows why and no rows).
+ * Dumper's Repo (its plugin off, no key, by default): `&dumpers=on` (on with a key saved, as
+ * after a Sync now), `&dumpers=nokey` (on, no key yet).
  * Device lights (the Devices screen; on, with the Rust samples' made-up devices, by default):
  * `&devices=off|unavailable|store|waiting|telemetryoff|empty|live|readonly|busy|error` (mock-devices.ts).
  * Navigation (off by default): `&nav=on` (mock-nav.ts).
  * Game overlay (off by default): `&gameoverlay=<state>` starts it in that state (mock-game-overlay.ts).
  * Joystick slots (off by default): `&joysticks=<state>` turns it on in that state (mock-joysticks.ts).
+ * Settings backup (off by default): `&settingsbackup=on|empty|running|folder` (mock-settingsbackup.ts).
  * Content packs (none by default): `&packs=demo` (an installed pack, a local folder and one
  * that does not read: the Settings > Add-ons > Packs list).
  * Patch repos: `&repos=off` (master switch off), `&repos=limited`, `&repos=unpublished` (mock-repos.ts).
@@ -86,8 +89,11 @@ import { createDevicesMock, devicesMockFor } from './mock-devices';
 import { createGameOverlayMock } from './mock-game-overlay';
 import { mockArrangePage } from './mock-arrange';
 import { createJoysticksMock } from './mock-joysticks';
+import { createSettingsBackupMock } from './mock-settingsbackup';
 import { createNavMock } from './mock-nav';
 import type { RefineryList } from './refinery';
+import type { TimersView } from './timers';
+import { createTimersMock } from './mock-timers';
 import { createPacksMock } from './mock-packs';
 import { createCockpitMock, demoCockpitDoc } from './mock-cockpit';
 import { createDraftsMock } from './mock-drafts';
@@ -156,6 +162,9 @@ const SAMPLES = samples as unknown as {
   shop_items_all_linked: T.ShopItems[];
   shop_item_search: T.ShopItemSearch;
   lab_items: Record<string, T.LabTarget>;
+  patch_news: T.PatchNews;
+  patch_news_not_read: T.PatchNews;
+  patch_news_no_earlier: T.PatchNews;
   shop_item_search_missing: T.ShopItemSearch;
   shop_item_catalogue: ShopItemCatalogue;
   shop_item_catalogue_linked: ShopItemCatalogue;
@@ -224,6 +233,10 @@ const SAMPLES = samples as unknown as {
   nav_read_here?: T.NavSpot;
   nav_way?: T.NavWay;
   nav_live?: T.NavLive;
+  settings_backup_overview?: T.SettingsBackupOverview;
+  settings_backup_lists?: Record<string, T.SettingsBackupList>;
+  settings_backup_compare?: T.SettingsComparison;
+  settings_backup_joysticks?: T.SettingsJoystickCopy | null;
   signals_catalogue?: T.SignalsCatalogue;
   /** Absent from samples written before content packs. */
   packs_list_empty?: T.PacksStatus;
@@ -234,6 +247,7 @@ const SAMPLES = samples as unknown as {
   packs_documents_panel?: T.PackDocument[];
   packs_documents_screen?: T.PackDocument[];
   packs_export_options?: T.PackExportOptions;
+  timers_get: TimersView;
 };
 
 const NOW = '2026-11-14T21:30:05Z';
@@ -790,7 +804,8 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
   // `?uex=fetched` (and `?state=ready` unless `&uex=missing`): every UEX file there (as after "Fetch now").
   let uex: T.ObtainStatus = clone(params.get('uex') === 'fetched' || (startReady && params.get('uex') !== 'missing') ? SAMPLES.fetch_uex : SAMPLES.obtain_status);
   let uexToken: T.UexTokenStatus = clone(SAMPLES.uex_token_status);
-  let dumpers: T.DumpersStatus = clone(SAMPLES.dumpers_status);
+  let dumpers: T.DumpersStatus = clone(params.get('dumpers') === 'on' ? SAMPLES.dumpers_sync.status : SAMPLES.dumpers_status);
+  if (params.get('dumpers') === 'on' || params.get('dumpers') === 'nokey') settings.network.dumpers = true;
   const log: T.LogEntry[] = [];
   let nextLog = 1;
   let nextJob = 1;
@@ -1226,8 +1241,10 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
   }
   // Joystick slots (mock-joysticks.ts): off; `&joysticks=<state>` turns it on in that state.
   let refineryList: RefineryList | null = null;
+  const timersMock = createTimersMock(SAMPLES.timers_get, (c, m) => fail(c, m));
   const joysticksMock = createJoysticksMock(SAMPLES.joystick_slots_scenes, params.get('joysticks'), (c, m) => fail(c, m));
   const navMock = createNavMock(SAMPLES, params.get('nav'), (c, m) => fail(c, m));
+  const settingsBackupMock = createSettingsBackupMock(SAMPLES, params.get('settingsbackup'), (c, m) => fail(c, m));
   const pluginsMock = createPluginsMock(pluginsMockFor(params.get('plugins'), SAMPLES.plugins_list), SAMPLES.plugins_audit, {
     relay: () => relay.handlers.relay_status({}) as R.RelayStatus,
     setRelayPlugin: (on) => relay.setPlugin(on),
@@ -1236,9 +1253,15 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
       get: () => settings.advanced.developer_mode,
       set: (on: boolean) => void (settings = { ...settings, advanced: { ...settings.advanced, developer_mode: on } }),
     },
+    // Dumper's Repo is `network.dumpers`, as in the app: off refuses Sync now.
+    dumpers: {
+      get: () => settings.network.dumpers,
+      set: (on: boolean) => void (settings = { ...settings, network: { ...settings.network, dumpers: on } }),
+    },
     telemetryRuns: !!params.get('relay') || params.get('telemetry') === 'on',
     joysticks: joysticksMock,
     nav: navMock,
+    settingsbackup: settingsBackupMock,
     ...(ownPlugins !== null && OWN_SETS.has(ownPlugins)
       ? {
           switches: {
@@ -1329,6 +1352,7 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
     ...devicesMock.handlers,
     ...joysticksMock.handlers,
     ...navMock.handlers,
+    ...settingsBackupMock.handlers,
     ...packsMock.handlers,
     open_pending_link: () => null,
     overview: () => {
@@ -1570,7 +1594,7 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
       return clone(dumpers);
     },
     dumpers_sync: () => {
-      if (!settings.network.dumpers) fail('network-off', 'Turn on "Upload blueprints to Dumper\'s Repo" under Settings -> Online and privacy first.');
+      if (!settings.network.dumpers) fail('network-off', "Turn on the Dumper's Repo plugin under Settings > Add-ons > Plugins first.");
       if (!dumpers.key_set) fail('invalid', "Save your Dumper's Repo sync key first.");
       dumpers = clone(SAMPLES.dumpers_sync.status);
       return { ...clone(SAMPLES.dumpers_sync), status: clone(dumpers) };
@@ -2302,6 +2326,7 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
       refineryList = clone(req);
       return null;
     },
+    ...timersMock.handlers,
     // Ctrl+K: the mock screens' own rows, matched as in Rust (mock-palette.ts).
     palette_search: async ({ req }) => {
       const t = req.target;
@@ -2312,6 +2337,14 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
       const [shops, loot] = [await h.shop_item_search({ req: { target: t, query: req.query, key: null } }), await h.loot_list({ req: { target: t, view: 'items' } })];
       const ships = catalog.map((s) => ({ name: s.name.trim(), detail: `${s.ground ? 'Ground vehicle' : 'Ship'}${s.maker ? `, ${s.maker.toUpperCase()}` : ''}`, target: { to: 'ship' as const, hull: s.hull } }));
       return clone(mockPalette(state, { ships, finder, shops, loot, records }, req.query, req.limit));
+    },
+    // As the Rust mock: nothing until the game data is read, then LIVE compares with an older
+    // build and every other channel has none.
+    patch_news: ({ req }) => {
+      const on = installs.find((i) => i.id === req.install)?.channels.find((c) => c.channel === req.channel);
+      if (!on?.set_up || !dataRead.has(id(req))) return clone(SAMPLES.patch_news_not_read);
+      if (req.channel === 'LIVE') return { ...clone(SAMPLES.patch_news), build: on.build.version };
+      return { ...clone(SAMPLES.patch_news_no_earlier), build: on.build.version };
     },
     // The synthetic loot items' pages once the channel's game data was read, as in the Rust mock.
     lab_item: ({ req }) => (dataRead.has(id(req.target)) && ['LIVE', 'PTU'].includes(req.target.channel) ? clone(SAMPLES.lab_items[req.record.toLowerCase()] ?? null) : null),
@@ -2574,6 +2607,13 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
     },
     async onGameOverlayPage(cb) {
       return gameOverlayMock.onPage(cb);
+    },
+    async onTimers(cb) {
+      return timersMock.onChange(cb);
+    },
+    // The mock gives no timer alerts.
+    async onTimerAlerts() {
+      return () => {};
     },
   };
 }

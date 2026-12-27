@@ -8,7 +8,7 @@ import { fmtDateTime, type StatusTone } from './format.ts';
 
 export const TEXT = {
   about: 'The game keeps your binds per joystick slot (js1, js2, and so on), not per stick. After a replug, a driver change or another start order, a stick can land in another slot, and its binds are then on the wrong stick.',
-  reads: "The app only reads the game's files. It never changes your binds, and it never types or presses anything in the game.",
+  reads: "Joystick slots only reads the game's files. It never changes your binds, and it never types or presses anything in the game.",
   save: 'Save the current order as good',
   saveAgain: 'Save the order again',
   replace: 'Replace the saved order?',

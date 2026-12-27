@@ -7,15 +7,10 @@
    * narrow phone). One row where it fits, 48 px in all as the display's bar (44 px targets, 2 px
    * above and below, a hairline drawn inside); on a narrow upright phone the tabs get their own
    * row and scroll sideways. No window controls: the browser owns those, except "Full screen"
-   * (lib/remote/view.ts `fullscreenButton`): only where the browser offers the Fullscreen API
-   * (not iPhone Safari), its words and `aria-pressed` following `fullscreenchange`; a refused
-   * request leaves a short note for 4 s under the bar (out of the flow), never an error.
+   * (RemoteFullscreen.svelte).
    */
-  import { onMount } from 'svelte';
-  import Maximize from '@lucide/svelte/icons/maximize';
-  import Minimize from '@lucide/svelte/icons/minimize';
   import Smartphone from '@lucide/svelte/icons/smartphone';
-  import { fullscreenButton, fullscreenFailText } from '@/lib/remote/view';
+  import RemoteFullscreen from '@/components/remote/RemoteFullscreen.svelte';
   import type { ShellBar } from '@/components/telemetry/display/DisplayShell.svelte';
   import { DISPLAY_PAGES, DISPLAY_PAGE_LABELS } from '@/lib/display';
   import { cn } from '@/lib/utils';
@@ -37,39 +32,6 @@
   /** The link as a dot and a word (as the display's bar). */
   const DOT: Record<string, string> = { success: 'bg-success', warning: 'bg-warning', info: 'bg-info', muted: 'bg-muted-foreground', destructive: 'bg-destructive' };
   const DOT_TEXT: Record<string, string> = { success: 'text-success', warning: 'text-warning', info: 'text-info', muted: 'text-muted-foreground', destructive: 'text-destructive' };
-
-  // ---- Full screen: only where the browser has it -------------------------------------------
-  let fsEnabled = $state<unknown>(false);
-  let fsActive = $state(false);
-  let fsNote = $state<string | null>(null);
-  const fs = $derived(fullscreenButton(fsEnabled, fsActive));
-  onMount(() => {
-    fsEnabled = document.fullscreenEnabled;
-    const sync = () => (fsActive = !!document.fullscreenElement);
-    sync();
-    document.addEventListener('fullscreenchange', sync);
-    return () => document.removeEventListener('fullscreenchange', sync);
-  });
-  $effect(() => {
-    if (!fsNote) return;
-    const t = setTimeout(() => (fsNote = null), 4000);
-    return () => clearTimeout(t);
-  });
-  function toggleFullscreen() {
-    fsNote = null;
-    // Leaving or entering: a failure says which (it did not close, or did not open).
-    const exiting = !!document.fullscreenElement;
-    const failed = fullscreenFailText(exiting);
-    let p: Promise<void> | void;
-    try {
-      p = exiting ? document.exitFullscreen() : document.documentElement.requestFullscreen();
-    } catch {
-      fsNote = failed;
-      return;
-    }
-    // Older engines return nothing; a refusal rejects: swallowed with the note.
-    void Promise.resolve(p).catch(() => (fsNote = failed));
-  }
 
   let list = $state<HTMLDivElement | null>(null);
   function go(p: Tab) {
@@ -126,18 +88,7 @@
       >
     {/each}
   </div>
-  {#if fs.show}
-    <button
-      type="button"
-      class={cn('focus-visible:ring-ring/60 order-2 inline-flex h-11 min-w-11 shrink-0 items-center justify-center gap-2 rounded-lg px-2 text-[13px] outline-none focus-visible:ring-2 @[40rem]/rbar:order-none', fs.pressed ? 'text-foreground bg-primary/15' : 'text-muted-foreground')}
-      aria-pressed={fs.pressed}
-      aria-label={fs.label}
-      data-fullscreen
-      onclick={toggleFullscreen}
-    >
-      {#if fs.pressed}<Minimize class="size-5" aria-hidden="true" />{:else}<Maximize class="size-5" aria-hidden="true" />{/if}<span class="hidden @[56rem]/rbar:inline" aria-hidden="true">{fs.label}</span>
-    </button>
-  {/if}
+  <RemoteFullscreen class="focus-visible:ring-ring/60 order-2 rounded-lg @[40rem]/rbar:order-none" on="text-foreground bg-primary/15" off="text-muted-foreground" word="hidden @[56rem]/rbar:inline" />
   <button
     type="button"
     class={cn('focus-visible:ring-ring/60 order-2 inline-flex h-11 min-w-11 shrink-0 items-center justify-center gap-2 rounded-lg px-2 text-[13px] outline-none focus-visible:ring-2 @[40rem]/rbar:order-none', page === 'device' ? 'text-foreground bg-primary/15' : 'text-muted-foreground')}
@@ -147,7 +98,6 @@
   >
     <Smartphone class="size-5" aria-hidden="true" /><span class="hidden @[30rem]/rbar:inline" aria-hidden="true">This device</span>
   </button>
-  {#if fsNote}<p class="bg-card text-foreground absolute top-full right-2 z-30 mt-1 rounded-md border px-2.5 py-1.5 text-[13px] shadow-sm" role="status">{fsNote}</p>{/if}
 </header>
 
 <style>

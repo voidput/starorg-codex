@@ -587,10 +587,6 @@ fn status(g: &GlobalOpts, s: &HookScripts, bin: Option<&Path>) -> ExitCode {
             "link": script.is_link, "result": result });
         if let BlockState::Broken { why } = st {
             res["reason"] = json!(why);
-        } else if st == BlockState::Outdated && hooks::has_legacy_markers(&text) {
-            res["reason"] = json!(
-                "written by starorg-strings (before 0.3.0); `starorg-codex hook install` replaces it in place"
-            );
         }
         let manual = hooks::manual_calls(&text);
         if !manual.is_empty() {

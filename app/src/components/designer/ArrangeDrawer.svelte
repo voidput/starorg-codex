@@ -5,6 +5,8 @@
    * groups, the same folded groups kept on this computer, the same search. A click adds a part; a
    * press that moves carries it, and the layer puts it where it is let go. The search is the one
    * text field over the game, and only where keys reach the window. It folds to its title row.
+   * Parts that cannot work now are not in `catalogue` (lib/designer/partConditions.ts); `foot` says
+   * when they come.
    */
   import { untrack } from 'svelte';
   import Bell from '@lucide/svelte/icons/bell';
@@ -23,6 +25,7 @@
   type Row = PartOffer & { from: string };
   let {
     catalogue,
+    foot = [],
     count,
     keys,
     start,
@@ -32,6 +35,8 @@
     onclose,
   }: {
     catalogue: readonly Row[];
+    /** One line per kind of part left out for now, and when it comes back. */
+    foot?: readonly string[];
     /** Parts on the page shown. */
     count: number;
     /** Keys reach this window: the search is there. */
@@ -135,6 +140,11 @@
           <button type="button" class="arr-btn" onclick={clear}>Clear search</button>
         </div>
       {/each}
+      {#if foot.length}
+        <div class="foot" data-parts-foot>
+          {#each foot as line (line)}<p class="arr-p">{line}</p>{/each}
+        </div>
+      {/if}
     </div>
   {/if}
 </ArrangePlate>
@@ -237,6 +247,16 @@
     color: var(--arr-text-2);
     font-size: 11.5px;
     text-overflow: ellipsis;
+  }
+  .foot {
+    display: grid;
+    gap: 2px;
+    margin-top: 4px;
+    padding-top: 6px;
+    border-top: 1px solid var(--arr-line-panel);
+  }
+  .foot .arr-p {
+    margin: 0;
   }
   .none {
     display: grid;
