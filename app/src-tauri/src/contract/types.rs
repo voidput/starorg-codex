@@ -381,6 +381,10 @@ pub struct ApplyCounts {
     /// Descriptions that got a WHERE TO GET block (spec obtain-hints).
     #[serde(default)]
     pub obtain_hints: u32,
+    /// Descriptions that got an item fact: `Fits:`, `Illegal in:`, `Restores:`, `Storage:`
+    /// (spec item-text-data).
+    #[serde(default)]
+    pub item_facts: u32,
     /// Name keys stock lacks that got a name, and description keys stock lacks (or holds as a
     /// placeholder) that got a sibling's description (spec missing-names).
     #[serde(default)]
@@ -847,6 +851,17 @@ pub struct Profile {
     /// `Self-repair: 91s` in component stat blocks: the seconds one self-repair takes. On
     /// in Recommended and Everything, off in Minimal.
     pub repair_time: bool,
+    /// Bombs, bomb slots and launch delay of racks, and countermeasure launchers in the stat
+    /// blocks. This and the four below (spec item-text-data): on in Everything only.
+    pub ordnance: bool,
+    /// `Fits: <ships>` on paints.
+    pub paint_ships: bool,
+    /// `Illegal in:` and `Controlled:` on commodities.
+    pub law: bool,
+    /// `Restores:` and `Effects:` on food, drink and medical items.
+    pub consumables: bool,
+    /// `Storage:` on armour and clothing whose stock text gives none, or another amount.
+    pub containers: bool,
     /// Stat lines switched off, as `<category>.<line>` (keys from [`ProfileSchema`]).
     pub lines_off: Vec<String>,
     pub stats_above: bool,

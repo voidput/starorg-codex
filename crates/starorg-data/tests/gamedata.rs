@@ -126,6 +126,36 @@ fn components_missile_and_rack() {
 }
 
 #[test]
+fn ordnance_bombs_racks_and_countermeasures() {
+    let (gd, _) = fixture_gamedata();
+    // A bomb is no missile record: its own list, so no preset without `ordnance` sees it.
+    assert!(gd.missile("TEST_Bomb_S5").is_none());
+    let b = &gd.bombs[0];
+    assert!(b.is_bomb);
+    assert_eq!(
+        (b.damage_total, b.explosion_radius, b.arm_time, b.health),
+        (Some(9000.0), Some(40.0), Some(2.5), Some(300.0))
+    );
+    let rack = gd.component("TEST_Bomb_Rack_S5").unwrap();
+    assert_eq!(rack.stats["missileCount"], 0.0);
+    assert_eq!(
+        (rack.stats["bombCount"], rack.stats["bombSize"]),
+        (1.0, 5.0)
+    );
+    assert_eq!(rack.stats["launchDelay"], 0.25);
+    let missiles = gd.component("TEST_Rack_S3").unwrap();
+    assert!(!missiles.stats.contains_key("bombCount"));
+    let cm = gd.component("TEST_Chaff_Launcher").unwrap();
+    let chaff = cm.detail.countermeasure.as_ref().unwrap();
+    assert!(chaff.chaff);
+    assert_eq!(chaff.radius.map(|r| (r.min, r.max)), Some((100.0, 200.0)));
+    assert_eq!(
+        (chaff.cloud_delay, chaff.cloud_lifetime),
+        (Some(0.5), Some(6.0))
+    );
+}
+
+#[test]
 fn ship_loadout_flight_and_armor() {
     let (gd, _) = fixture_gamedata();
     let ship = gd.ship("TEST_Ship").unwrap();

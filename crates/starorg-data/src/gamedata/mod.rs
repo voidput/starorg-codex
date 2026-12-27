@@ -500,6 +500,7 @@ pub fn extract(
             Component(Box<starorg_core::model::Component>),
             Weapon(Box<starorg_core::model::Weapon>),
             Missile(Box<starorg_core::model::Missile>),
+            Bomb(Box<starorg_core::model::Missile>),
         }
         struct ItemOut {
             brief: ships::ItemBrief,
@@ -553,10 +554,16 @@ pub fn extract(
                 if m.path.contains("entities/scitem/ships/weapons/") {
                     if let Some(ms) = items::parse_missile(ident.clone(), v) {
                         parsed.push(Parsed::Missile(Box::new(ms)));
-                    } else if let Some(w) =
-                        items::parse_weapon(ident, v, WeaponClass::Ship, &ammo_of, &magazine_link)
-                    {
+                    } else if let Some(w) = items::parse_weapon(
+                        ident.clone(),
+                        v,
+                        WeaponClass::Ship,
+                        &ammo_of,
+                        &magazine_link,
+                    ) {
                         parsed.push(Parsed::Weapon(Box::new(w)));
+                    } else if let Some(b) = items::parse_bomb(ident, v) {
+                        parsed.push(Parsed::Bomb(Box::new(b)));
                     }
                 }
                 Some(ItemOut {
@@ -579,11 +586,18 @@ pub fn extract(
                     Parsed::Component(c) => gd.components.push(*c),
                     Parsed::Weapon(w) => gd.weapons.push(*w),
                     Parsed::Missile(m) => gd.missiles.push(*m),
+                    Parsed::Bomb(b) => gd.bombs.push(*b),
                 }
             }
             // Loadouts resolve ship items only, as the dumps do.
             if o.ship_item {
                 briefs.insert(key, o.brief);
+            }
+        }
+        for c in &mut gd.components {
+            if c.category == "countermeasures" {
+                let ammo = c.detail.ammo.as_deref().and_then(ammo_of);
+                c.detail.countermeasure = ammo.and_then(|a| a.countermeasure);
             }
         }
 

@@ -1512,7 +1512,7 @@ impl RealBackend {
         }
         let hints_tag = format!(
             "{}:{}",
-            hints.as_ref().map_or(0, |h| h.items.len()),
+            hints.as_ref().map_or(0, |h| h.items.len() + h.facts.len()),
             hint_warnings.len()
         );
         let key = fsutil::sha256_parts(&[
@@ -3178,6 +3178,10 @@ impl Backend for RealBackend {
             let mut sources = self.dataset_sources(&f, &ch.name);
             let prof = starorg_core::enhance::profile::Profile {
                 obtain: true,
+                paint_ships: true,
+                law: true,
+                consumables: true,
+                containers: true,
                 ..Default::default()
             };
             let provider = self.obtain_provider(&f, true);

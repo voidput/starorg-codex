@@ -204,6 +204,8 @@ export interface ApplyCounts {
   missions: number;
   /** Descriptions that got a WHERE TO GET block. */
   obtain_hints: number;
+  /** Descriptions that got an item fact: `Fits:`, `Illegal in:`, `Restores:`, `Storage:`. */
+  item_facts: number;
   /** Item name keys stock lacks that got a name, and description keys that got a sibling's description. */
   missing_names: number;
   overrides: number;
@@ -449,6 +451,16 @@ export interface Profile {
   missing_names: boolean;
   /** `Self-repair: 91s` in component stat blocks: the seconds one self-repair takes. On in Recommended and Everything, off in Minimal. */
   repair_time: boolean;
+  /** Bombs, bomb slots and launch delay of racks, and countermeasure launchers in the stat blocks. This and the four below: on in Everything only. */
+  ordnance: boolean;
+  /** `Fits: <ships>` on paints. */
+  paint_ships: boolean;
+  /** `Illegal in:` and `Controlled:` on commodities. */
+  law: boolean;
+  /** `Restores:` and `Effects:` on food, drink and medical items. */
+  consumables: boolean;
+  /** `Storage:` on armour and clothing whose stock text gives none, or another amount. */
+  containers: boolean;
   /** `<category>.<line>` keys from ProfileSchema. */
   lines_off: string[];
   stats_above: boolean;

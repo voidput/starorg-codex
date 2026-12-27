@@ -301,6 +301,9 @@ export function warningText(w: Warning): string {
       if (d.includes('left for the next run')) return '"Where to get" lines are not ready yet; the next apply adds them.';
       if (d.includes('no description keys')) return '"Where to get" lines were left out: the game data is too old. Read the game data again.';
       return withSubject('Some "Where to get" lines were left out.', d);
+    case 'item-facts':
+      if (d.includes('left for the next run')) return 'Item facts are not ready yet; the next apply adds them.';
+      return withSubject('Some item facts were left out.', d);
     case 'long-value': {
       const m = /^(\S+): (\d+) bytes/.exec(d);
       return m ? `${m[1]} is ${m[2]} bytes long. The game's length limit is not known; check that it shows in full.` : withSubject('A text is long; the game may not show all of it.', d);

@@ -1,7 +1,7 @@
 ---
 title: StarOrg Codex docs
 tags: [docs]
-updated: 2026-12-23
+updated: 2026-12-25
 ---
 
 # StarOrg Codex docs
@@ -44,6 +44,7 @@ updated: 2026-12-23
 - [Dumper's Repo blueprint upload](plans/specs/dumpers-repo-upload.md)
 - [Model export: 3D print processing (experimental)](plans/specs/model-print.md)
 - [Obtain hints: where to get it, in descriptions](plans/specs/obtain-hints.md)
+- [Item text data: ordnance, paints, law, consumables and storage](plans/specs/item-text-data.md)
 - [Missing names: names for item keys stock lacks, and a raw-key guard](plans/specs/missing-names.md)
 - [Live telemetry (experimental): the game's local gRPC service in the app](plans/specs/live-telemetry.md)
 - [Patch repos: patches from git repositories, without an app update](plans/specs/patch-repos.md)

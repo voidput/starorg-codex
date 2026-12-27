@@ -21,6 +21,8 @@ test('other core warnings follow the core text', () => {
   assert.equal(warningText({ kind: 'key-collision', detail: 'item_a folds to the same key on lines [3, 9]; left out' }), 'The game text has item_a on more than one line ([3, 9]), so StarOrg does not change it.');
   assert.match(warningText({ kind: 'obtain-hints', detail: 'WHERE TO GET lines not ready yet; left for the next run' }), /not ready yet; the next apply adds them/);
   assert.match(warningText({ kind: 'obtain-hints', detail: 'the game data has no description keys (an older extraction); WHERE TO GET left out' }), /Read the game data again/);
+  assert.equal(warningText({ kind: 'item-facts', detail: 'game-paints not built yet; left for the next run' }), 'Item facts are not ready yet; the next apply adds them.');
+  assert.match(warningText({ kind: 'item-facts', detail: 'game-law: no such file' }), /^Some item facts were left out\./);
   assert.equal(warningText({ kind: 'launcher-running', detail: 'the RSI Launcher is running' }), 'The RSI Launcher is running.');
   assert.match(warningText({ kind: 'long-value', detail: 'item_DescX: 4100 bytes (game limit unknown, Q9)' }), /^item_DescX is 4100 bytes long\. The game's length limit is not known/);
   assert.match(warningText({ kind: 'override-ignored', detail: 'overrides.ini line 4: no such key' }), /\(overrides\.ini line 4: no such key\)$/);

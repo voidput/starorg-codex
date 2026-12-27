@@ -72,6 +72,8 @@ registry! {
 
     npc_loadouts, // (this repository's own: no sc-gamedata counterpart) -> game-npc-loadouts
 
+    paints, // Rust only in sc-gamedata (domains/paints.rs) -> game-paints
+
     quantum, // quantum.ts
 
     refining, // refining.ts

@@ -386,6 +386,11 @@ function presetProfile(p: T.Preset): T.Profile {
     obtain_prices: all,
     missing_names: true,
     repair_time: cats,
+    ordnance: all,
+    paint_ships: all,
+    law: all,
+    consumables: all,
+    containers: all,
     lines_off: [],
     stats_above: false,
     header: '--- STATS ---',
@@ -438,12 +443,13 @@ function counts(p: T.Profile, overrides: number): T.ApplyCounts {
     missiles: n(p.missiles, 96),
     missions: n(p.missions, 2140),
     obtain_hints: n(p.obtain, 3480),
+    item_facts: n(p.paint_ships, 1040) + n(p.law, 18) + n(p.consumables, 160) + n(p.containers, 210),
     missing_names: n(p.missing_names, 421),
     overrides,
     dropped: 0,
     changed: 0,
   };
-  c.changed = (c.ships + c.components + c.ship_weapons + c.fps_weapons + c.missiles + c.missions) * 2 + c.obtain_hints + c.missing_names + overrides + 1200;
+  c.changed = (c.ships + c.components + c.ship_weapons + c.fps_weapons + c.missiles + c.missions) * 2 + c.obtain_hints + c.item_facts + c.missing_names + overrides + 1200;
   return c;
 }
 
@@ -527,7 +533,7 @@ function emptyReport(s: T.ChannelSummary, result: T.ApplyResult): T.ApplyReport 
     result,
     reason: null,
     build: clone(s.build),
-    counts: { changed: 0, ships: 0, components: 0, ship_weapons: 0, fps_weapons: 0, missiles: 0, missions: 0, obtain_hints: 0, missing_names: 0, overrides: 0, dropped: 0 },
+    counts: { changed: 0, ships: 0, components: 0, ship_weapons: 0, fps_weapons: 0, missiles: 0, missions: 0, obtain_hints: 0, item_facts: 0, missing_names: 0, overrides: 0, dropped: 0 },
     patches: [],
     warnings: [],
     user_cfg: { changed: false, path: null, link_target: null, shared_with: [], line: null },
@@ -569,6 +575,7 @@ export function preview(p: T.Profile): T.PreviewItem[] {
       class: { short: 'IND', medium: 'Industrial', long: 'Industrial' },
       size: { short: 'S2', medium: 'S2', long: 'Size 2' },
       grade: { short: 'A', medium: 'A', long: 'Grade A' },
+      repair: { short: '91s', medium: '91s', long: 'Repair 91s' },
     };
     const parts = t.elements.map((e) => word[e]?.[t.styles[e] ?? 'medium'] ?? '').filter(Boolean);
     const sep = { dash: '-', none: '', space: ' ', underscore: '_', dot: '.', slash: '/', pipe: '|' }[t.separator];
@@ -628,6 +635,16 @@ export function preview(p: T.Profile): T.PreviewItem[] {
     out.push({ key: 'item_DescSYN_Chip', label: 'Quest item', category: 'quest-hints', original: chip, result: `${chip}\\n\\n${em(m.label_em, 'Used in:')} Synthetic Recovery · Stanton` });
   }
   out.push(...obtainPreview(p, block));
+  // One example per kind of item fact that is on (same in mock.rs).
+  const facts: [boolean, string, string, string, string][] = [
+    [p.paint_ships, 'item_DescSYN_Paint', 'Paint', 'A synthetic livery.', 'Fits: Sample Fighter, Sample Fighter Mk II'],
+    [p.law, 'items_commodities_syn_goods_desc', 'Commodity (law)', 'Synthetic goods.', 'Illegal in: Sample Corporation\\nControlled: 0.125 SCU limit in Sample City'],
+    [p.consumables, 'item_DescSYN_Ration', 'Food, drink or medicine', 'A synthetic ration.', 'Restores: Hunger 21\\nEffects: Energizing (20 min)'],
+    [p.containers, 'item_DescSYN_Coat', 'Armour or clothing', 'A synthetic coat.', 'Storage: 1,500 µSCU'],
+  ];
+  for (const [on, key, label, original, line] of facts) {
+    if (on) out.push({ key, label, category: 'item-facts', original, result: `${original}\\n\\n${line}` });
+  }
   if (p.missing_names) {
     const key = 'item_Name_syn_flightsuit_01_01_02';
     out.push({ key, label: 'Item name (missing in stock)', category: 'missing-names', original: `@${key}`, result: 'Synthetic Flightsuit' });

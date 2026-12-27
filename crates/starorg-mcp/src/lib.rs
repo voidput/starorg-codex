@@ -30,6 +30,7 @@ pub mod carried;
 pub mod commodities;
 pub mod designs;
 pub mod extract;
+pub mod facts;
 pub mod hints;
 pub mod identity;
 pub mod loot;

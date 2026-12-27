@@ -48,6 +48,11 @@ pub fn preset_profile(p: Preset) -> Profile {
         obtain_prices: all,
         missing_names: true,
         repair_time: cats,
+        ordnance: all,
+        paint_ships: all,
+        law: all,
+        consumables: all,
+        containers: all,
         lines_off: Vec::new(),
         stats_above: false,
         header: "--- STATS ---".into(),
@@ -153,7 +158,10 @@ pub fn profile_schema() -> ProfileSchema {
                     ("accel", "Quantum spool and acceleration"),
                     ("calibration", "Calibration"),
                     ("ping", "Radar range"),
-                    ("slots", "Missile rack slots"),
+                    ("slots", "Missile and bomb rack slots"),
+                    ("launch_delay", "Launch delay of racks"),
+                    ("countermeasures", "Countermeasures"),
+                    ("repair", "Self-repair time"),
                 ],
             ),
             cat(
@@ -166,6 +174,7 @@ pub fn profile_schema() -> ProfileSchema {
                     ("rate", "Fire rate"),
                     ("velocity", "Projectile speed and range"),
                     ("ammo", "Ammo"),
+                    ("repair", "Self-repair time"),
                 ],
             ),
             cat(
@@ -224,7 +233,12 @@ pub fn profile_schema() -> ProfileSchema {
             TagKindSchema {
                 kind: TagKind::Components,
                 label: "Ship components".into(),
-                elements: el(&[("class", "Class"), ("size", "Size"), ("grade", "Grade")]),
+                elements: el(&[
+                    ("class", "Class"),
+                    ("size", "Size"),
+                    ("grade", "Grade"),
+                    ("repair", "Self-repair time"),
+                ]),
             },
             TagKindSchema {
                 kind: TagKind::ShipWeapons,

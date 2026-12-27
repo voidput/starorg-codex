@@ -25,6 +25,10 @@ pub struct ObtainHints {
     /// When the commodity prices behind [`ItemObtain::sells`] were fetched (the UEX file's
     /// `_fetched`, RFC 3339); the sell line is stamped with its day.
     pub prices_fetched: Option<String>,
+    /// Item facts of the same build, which share the description keys (spec item-text-data);
+    /// read apart from the sources, and written whatever the `obtain` setting says.
+    #[serde(skip_serializing_if = "super::ItemFacts::is_empty")]
+    pub facts: super::ItemFacts,
 }
 
 impl ObtainHints {
@@ -244,6 +248,7 @@ mod tests {
             )]),
             desc: BTreeMap::from([("agri".to_string(), "@items_commodities_agri_desc".into())]),
             prices_fetched: Some("2026-11-21T09:00:00.000Z".into()),
+            ..Default::default()
         };
         let s = serde_json::to_string(&h).unwrap();
         let back: ObtainHints = serde_json::from_str(&s).unwrap();

@@ -257,8 +257,26 @@ pub fn component_lines(c: &Component, p: &Profile) -> Option<Vec<String>> {
                 n.and_then(|n| by_size([(stat(c, "missileSize"), n)]))
                     .map(|s| format!("Slots: {s}")),
             );
+            if p.ordnance {
+                let n = stat(c, "bombCount");
+                l.push(
+                    "slots",
+                    n.and_then(|n| by_size([(stat(c, "bombSize"), n)]))
+                        .map(|s| format!("Bomb slots: {s}")),
+                );
+                l.push(
+                    "launch_delay",
+                    pos(stat(c, "launchDelay")).map(|v| format!("Launch delay: {}s", d2(v))),
+                );
+            }
             if !l.out.is_empty() {
                 l.push("repair", self_repair(c, p));
+            }
+            return (!l.out.is_empty()).then_some(l.out);
+        }
+        "countermeasures" => {
+            if p.ordnance {
+                countermeasure_lines(&mut l, c);
             }
             return (!l.out.is_empty()).then_some(l.out);
         }
@@ -275,6 +293,38 @@ pub fn component_lines(c: &Component, p: &Profile) -> Option<Vec<String>> {
     common(&mut l, c.power, c.em, c.ir, c.health, c.distortion_max);
     l.push("repair", self_repair(c, p));
     (!l.out.is_empty()).then_some(l.out)
+}
+
+/// `Flares: 48  |  Lifetime: 8s`; chaff also gets its cloud.
+fn countermeasure_lines(l: &mut Lines, c: &Component) {
+    let Some(cm) = &c.detail.countermeasure else {
+        return;
+    };
+    let kind = if cm.chaff { "Chaff" } else { "Flares" };
+    let rounds = pos(stat(c, "maxAmmoCount")).map(|n| format!("{kind}: {}", int(n)));
+    let life = pos(cm.lifetime).filter(|_| !cm.chaff);
+    l.push(
+        "countermeasures",
+        line([rounds, life.map(|v| format!("Lifetime: {}s", d1(v)))]),
+    );
+    if !cm.chaff {
+        return;
+    }
+    let radius = cm.radius.filter(|r| r.max > 0.0).map(|r| {
+        if r.min > 0.0 && r.min != r.max {
+            format!("Cloud radius: {}", distance_range(r.min, r.max))
+        } else {
+            format!("Cloud radius: {}", distance(r.max))
+        }
+    });
+    l.push(
+        "countermeasures",
+        line([
+            radius,
+            pos(cm.cloud_delay).map(|v| format!("Forms after: {}s", d1(v))),
+            pos(cm.cloud_lifetime).map(|v| format!("Lasts: {}s", d1(v))),
+        ]),
+    );
 }
 
 /// Tag elements of a component; `class` is read by the caller from the description.
@@ -578,6 +628,8 @@ pub fn missile_lines(m: &Missile, p: &Profile) -> Option<Vec<String>> {
         line([
             pos(m.speed).map(|v| format!("Speed: {} m/s", int(v))),
             pos(m.max_lifetime).map(|v| format!("Lifetime: {}s", d1(v))),
+            // Bombs only, which are read with the `ordnance` setting.
+            pos(m.arm_time).map(|v| format!("Arms after: {}s", d1(v))),
         ]),
     );
     l.push(
@@ -627,6 +679,76 @@ mod tests {
         assert!(!all.contains("-1"), "{all}");
         assert!(!all.contains("Lock range"), "{all}");
         assert!(!all.contains("Speed"), "{all}");
+    }
+
+    #[test]
+    fn ordnance_lines_only_with_the_setting() {
+        use crate::model::{Countermeasure, Damage, MinMax};
+        let off = Profile::default();
+        let on = Profile::everything();
+        assert!(!off.ordnance && !Profile::minimal().ordnance && on.ordnance);
+        let comp = |cat: &str, stats: &[(&str, f64)]| Component {
+            category: cat.into(),
+            ..plant(stats)
+        };
+        let rack = comp(
+            "missileRacks",
+            &[
+                ("missileCount", 0.0),
+                ("bombCount", 2.0),
+                ("bombSize", 3.0),
+                ("launchDelay", 0.125),
+            ],
+        );
+        assert_eq!(component_lines(&rack, &off), None);
+        assert_eq!(
+            component_lines(&rack, &on).unwrap(),
+            ["Bomb slots: 2× S3", "Launch delay: 0.13s"]
+        );
+        let mut cm = comp("countermeasures", &[("maxAmmoCount", 40.0)]);
+        cm.detail.countermeasure = Some(Countermeasure {
+            lifetime: Some(8.0),
+            ..Default::default()
+        });
+        assert_eq!(component_lines(&cm, &off), None);
+        assert_eq!(
+            component_lines(&cm, &on).unwrap(),
+            ["Flares: 40  |  Lifetime: 8s"]
+        );
+        cm.detail.countermeasure = Some(Countermeasure {
+            chaff: true,
+            radius: Some(MinMax {
+                min: 400.0,
+                max: 400.0,
+            }),
+            cloud_delay: Some(1.0),
+            cloud_lifetime: Some(8.0),
+            ..Default::default()
+        });
+        assert_eq!(
+            component_lines(&cm, &on).unwrap(),
+            [
+                "Chaff: 40",
+                "Cloud radius: 400 m  |  Forms after: 1s  |  Lasts: 8s"
+            ]
+        );
+        let bomb = Missile {
+            is_bomb: true,
+            damage: Some(Damage {
+                physical: Some(5000.0),
+                ..Default::default()
+            }),
+            explosion_radius: Some(60.0),
+            arm_time: Some(3.0),
+            ..Default::default()
+        };
+        assert_eq!(
+            missile_lines(&bomb, &on).unwrap(),
+            [
+                "Damage: 5,000 Phys  |  Blast radius: 60 m",
+                "Arms after: 3s"
+            ]
+        );
     }
 
     fn plant(stats: &[(&str, f64)]) -> Component {
