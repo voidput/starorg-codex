@@ -253,7 +253,13 @@ body {
   background: rgba(var(--ov-plate-rgb), max(var(--ov-bg), 0.72));
   text-shadow: none;
 }
-.ov-card[data-sev='critical'] { --ov-tone: var(--ov-danger); }
+.ov-card[data-sev='critical'] {
+  --ov-tone: var(--ov-danger);
+  /* A still hazard edge inside the left padding, beside the tone's bar: seen before it is read. */
+  background:
+    repeating-linear-gradient(135deg, var(--ov-danger) 0 calc(3px * var(--ov-k)), transparent calc(3px * var(--ov-k)) calc(6px * var(--ov-k))) left / calc(6px * var(--ov-k)) 100% no-repeat,
+    rgba(var(--ov-plate-rgb), max(var(--ov-bg), 0.72));
+}
 .ov-card[data-sev='warn'] { --ov-tone: var(--ov-warn); }
 .ov-card[data-sev='info'] { --ov-tone: var(--ov-accent); }
 .ov-icon { width: calc(20px * var(--ov-k)); height: calc(20px * var(--ov-k)); color: var(--ov-tone); }
@@ -503,6 +509,28 @@ body {
   background: var(--t);
   transform-origin: left center;
   transition: transform var(--ov-move) var(--ov-follow);
+}
+/* The leading cap: a full-width layer slid to the level, its bright edge (and a still halo
+   behind it) at its end, clipped to the bar; transform only, like the fill it follows. */
+.ovg-mclip {
+  position: absolute;
+  inset: calc(1px * var(--ov-k)) 0 calc(2px * var(--ov-k));
+  overflow: hidden;
+  pointer-events: none;
+}
+.ovg-mcap {
+  position: absolute;
+  inset: 0;
+  transition: transform var(--ov-move) var(--ov-follow);
+}
+.ovg-mcap::before {
+  content: '';
+  position: absolute;
+  inset: 0 0 0 auto;
+  width: calc(12px * var(--ov-k));
+  background:
+    linear-gradient(var(--ov-text), var(--ov-text)) right / calc(3px * var(--ov-k)) 100% no-repeat,
+    linear-gradient(90deg, transparent, color-mix(in srgb, var(--ov-text) 22%, transparent));
 }
 .ovg-tick { position: absolute; bottom: 0; width: 1px; height: calc(2px * var(--ov-k)); background: var(--ov-dim); }
 /* The low mark (only near it): a notch through the bar's lower edge, under the fill. It stays
