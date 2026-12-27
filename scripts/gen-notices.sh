@@ -40,6 +40,14 @@ HEAD
   # app/src-tauri/tauri.appimage.conf.json
   echo "gtk-layer-shell (https://github.com/wmww/gtk-layer-shell), unmodified from Ubuntu's package libgtk-layer-shell0, under the GNU Lesser General Public License 3.0 or later, most of its files under the MIT License. It is a separate file, usr/lib/libgtk-layer-shell.so.0, that you can replace; its notices and licence texts are in usr/share/doc/libgtk-layer-shell0/. Source: https://packages.ubuntu.com/source/jammy/gtk-layer-shell"
   echo
+  echo "## Hangar timer data"
+  echo
+  echo "The hangar cycle values, light steps and countdown presets of the Timers page (crates/starorg-core/src/timers.rs) come from exec.xyxyll.com (https://exec.xyxyll.com/), under the MIT License:"
+  echo
+  echo '```'
+  cat scripts/notices/xyxyll-MIT.txt
+  echo '```'
+  echo
   echo "## Bundled fonts"
   echo
   echo "Barlow Condensed (one weight, unmodified) in app/src/assets/fonts/, under the SIL Open Font License 1.1:"

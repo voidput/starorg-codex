@@ -40,6 +40,11 @@ no crash upload and no account of its own.**
   which Game.log notices were counted for them are kept in `refinery-orders.json` in the same
   folder. The app never sends them anywhere. With the telemetry bridge on, programs on this PC can read each
   order's station, due time and status, never its ores or note ([below](#telemetry-bridge-off-by-default)).
+- Timers: the hangar correction, the countdowns you started (with the names of your own), when
+  you saw the vault door open and the timers' alert switches are kept in `timers.json` in the
+  same folder. The timers are worked out from this computer's clock: they make no network
+  request and are never sent anywhere. With the telemetry bridge on, programs on this PC can read
+  them ([below](#telemetry-bridge-off-by-default)).
 - Diagnostics exports are files you save and share yourself. They replace your user name and home
   folder with placeholders.
 - The app link (`starorg-codex://`): `starorg-codex://open/<screen>?q=<search>` opens a screen
@@ -572,7 +577,8 @@ its row under [Plugins](#plugins).
   shard and region, star system, queue, hub link, disconnect causes), the zone, nearby
   ship classes, the station named by a refinery-ready notice and the injuries the HUD reports
   (body part, severity, tier). Also the station, due time and
-  status of the refinery orders you typed in (not their ores or note). A program that reads it may store it or send it on; that is up to that
+  status of the refinery orders you typed in (not their ores or note), and the Timers page: the
+  hangar state and its timing, the countdowns you started with their names, and the vault door. A program that reads it may store it or send it on; that is up to that
   program, not the app.
 - **The frames are served as the game sends them, apart from two fields** (below). So they
   carry your vitals, ship, position, location, fuel, shields and CrimeStat, and also: the

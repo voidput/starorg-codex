@@ -1047,6 +1047,42 @@ data**. Trades marked unreleased or test in the files are left out. The trades c
 places in the files: older ones from their own template, newer ones (5.0's Tiburon, Ironclad,
 Pitbull) from Wikelo's contract list; both are listed alike.
 
+## Timers
+
+**Timers** (Game data group) counts down the executive hangars, countdowns you start by hand and
+the vault door. Everything is worked out on this computer from its clock: nothing is sent or
+fetched, no game data is read, and Live telemetry can stay off. What you set is kept in
+`timers.json` beside `app.json` in the app's config folder.
+
+- **Executive hangars:** open about 65 minutes, then closed about 120, over and over. The card
+  says whether the doors are open and how long until they open or close, and shows the five
+  lights: while open, one goes dark every 12 minutes; while closed, one turns green every 24.
+  The timing is built into this version and the card says which game patch it was read on. A
+  server restart can shift the cycle: when the doors open or close in the game, press **Just
+  opened** or **Just closed**, or type an **Offset** in seconds (+ when the doors are ahead of
+  the page). The card then says it was corrected by hand and how long ago; **Built-in timing**
+  goes back. A correction made against older built-in values is dropped when a new version
+  brings new ones.
+- **Countdowns:** the keycard printers (30 minutes) and the Carinite mine hole (2 hours), plus up
+  to 20 of your own (1 to 600 minutes; **Add and start**). **Start** begins one, **Again**
+  starts it over, **Stop** clears it. A finished one says **Ready** (or **Imploded** for the mine
+  hole) until you stop or start it again. Only your own can be removed.
+- **Vault door:** open for a minute, closed for twenty. Press **It opened just now** when you see
+  it open; the card then counts each opening and closing. **Clear** stops it.
+- **Alerts:** off until you turn them on, one switch per timer. The hangars warn before the doors
+  open (5 minutes by default, up to 60) and before they close (5, up to 30: "leave now"), and say
+  when they open and close; a countdown warns 3 minutes before it ends (when it is longer than
+  that) and when it ends; the vault door says each time it opens. They play with Live telemetry
+  and Notifications off, as a toast and a sound. **Sounds** picks each one's sound from the same
+  choices as an alert rule (a tone, a spoken callout, your own sound or a pack's), and **Test**
+  plays it. Volume, Mute and "critical only" follow **Settings > Add-ons > Live telemetry >
+  Alerts and sounds**. The voice packs have no recorded lines for these yet, so a spoken callout
+  uses this computer's voice. An alert more than a minute late (the PC slept, the app was closed)
+  is not given.
+
+Programs on this PC can read the timers from the telemetry bridge's `/api/timers`
+([telemetry-bridge.md](telemetry-bridge.md)) while the bridge is on.
+
 ## Live telemetry
 
 **Experimental, off by default.** Star Citizen 5.0 can serve its own live data (your health,
