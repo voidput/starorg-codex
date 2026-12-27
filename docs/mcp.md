@@ -1,7 +1,7 @@
 ---
 title: Local MCP server (experimental)
 tags: [docs, mcp, experimental]
-updated: 2026-12-25
+updated: 2026-12-27
 ---
 
 # Local MCP server (experimental)
@@ -251,7 +251,8 @@ that names the argument, and so is a text of more than 500 characters.
 link to the StarOrg Labs map (`https://lab.starorg.tools/map.html`) opened on the place (a
 planet or moon on its surface, mining tab) or the ore's mining layer. The map is baked from its
 own build of the game, which can be older than the one the answer read; a place it does not
-know opens the system instead. Only LIVE and PTU get links (the map has no other channels).
+know opens the system instead. Only LIVE and PTU get links (the map has no other channels). `site`
+links to the site itself, the way the map's own "Copy link" gives it (below).
 
 **App links.** Answers about an item, an ore or a body add `app`, a
 `starorg-codex://open/<screen>?q=<text>` link that opens the StarOrg Codex app on that screen
@@ -279,6 +280,7 @@ previous page as `cursor`. Answers are compact JSON.
 | `cargo` | a ship's cargo SCU and grids (`ship`, looked up among ships only: `C2` is the Hercules; other ships of the same words under `alsoMatches`), or ships with at least `min_scu`, largest first (variants of one name and capacity merged), with the game's loading rules | ships, cargo |
 | `rules` | global settings by `topic`: salvage, quantum, cargo, refining | salvage, quantum, cargo, refining |
 | `planet` | a planet, moon, belt or Lagrange point: atmosphere (pressure, temperature at altitude 0, gases), gravity, day length, weather, and what spawns there. A body with a planet file (Nyx I) lists its ground layers (terrain and ecosystem layers, the nearest thing to biomes in the data) with the mining rocks (deposit, tier, scan signature, density) and hand pickups on each; others list their spawn-table groups with shares. No creature spawns are extracted | bodies, mining-spawns |
+| `site` | a surface site of the Lab map (settlement, compound, outlaw stash, cave, bunker, derelict...) by words of its name or its map id, narrowed by `body`, `system` or `kind`: kind, size, body, system, region and biome, cluster, latitude and longitude (signed and as the map prints them), altitude over the mean radius, who holds it (hostile by default or not), the site plan as tile counts, and on Nyx I its loot (ship component pools with per-slot and at-least-one chances, other containers) and the board contracts that can send you there; `map` opens the Lab map on it. Several matches are rows to pick from (below) | none: StarOrg Lab's data, baked into the crate |
 | `voice_guide` | every player-facing name, for a voice assistant's speech recognition and name matching: ores (the game's commodity name, with mining kinds), harvestables, systems, bodies (with map key), stations, ships, weapons, components, commodities, factions (contractors). Skins folded into the base name (`Vendetta "Snow Camo" HMG` -> `Vendetta HMG`); string keys, class names and test records left out; alphabetical (the data gives no use counts). `spoken` has say-forms for Roman numerals (`Nyx I` -> `Nyx One`). `kinds` picks lists, `limit` caps each. Meant for a program at start-up | mining-spawns, commodities, item-tags, starmap, ships, weapons, contracts |
 | `reward_pools` | the pools missions award crafting blueprints from (`owned_by`: `owned` count and the `missing` names): per pool matching `query` (pool name, a blueprint in it, or a contract, mission or generator awarding from it) its blueprints with weight and share, and `awardedBy` (contract, mission, generator, chance). Share = weight / pool total, one blueprint per award (inferred). Pools nothing awards from say so | blueprints |
 | `how_to_obtain` | every source, easiest first: buy, contract/Wikelo reward, craft, loot; `wikelo`: the trades that give the item or ship, with their first hand-ins; `owned_by` marks blueprints a character owns; `carriedBy` and `harvested` as `where_found` | item-tags, loot, item-sources, blueprints, wikelo-trades, UEX; the owned-blueprint store; npc-loadouts, strings-english for `carriedBy`; mining-spawns, bodies for `harvested` |
@@ -354,6 +356,50 @@ No record links the item to a preset or a library entry: the join is by name (lo
 When a name fits the plant's commodity boxes first, the plant is answered as a fourth result.
 `where_mined` asked for a harvestable answers the same rows under `harvested`; a hand-mined
 mineral (`Harvestable_Mineral_...`) is pointed at `where_mined` (`seeAlso`).
+
+### Surface sites
+
+`site` answers from StarOrg Lab's map data, not from the game install: `scripts/build_mcp_sites.py`
+bakes the Lab's committed `public/map-sites.json`, `public/map-site-loot.json` and `public/map.json`
+(read with `git show` at a ref) into `crates/starorg-mcp/data/lab-sites.json`, and records the ref,
+its commit and each file's build. Every answer carries `source` (channel, `sitesBuild`,
+`lootBuild` when loot is shown, `labCommit`, `labDate`) and, when the computer has the channel,
+`game` (its build, and whether it is the data's): the Lab's build can be older or newer than the
+one installed. No game install is needed for this tool and nothing is extracted. Bake again when
+the Lab does:
+
+```sh
+python3 scripts/build_mcp_sites.py --lab <starorg-lab checkout> --ref origin/main
+```
+
+The fields are decoded the way the map's details panel shows them (`src/map/sites.ts`,
+`loot.ts`, `geo.ts` in the Lab):
+
+- `kind` the category's name for one site (`Compound`), `size` the template size in words;
+  `region` the sector with its biome word, `cluster` the settlement group (only on Nyx I).
+- `position`: `latitude` and `longitude` in signed degrees (north and east positive), `latLong`
+  as the map prints them (`32.037° N 3.855° W`), `altitudeM` and `altitude` over the body's mean
+  radius.
+- `heldBy`: the holding faction, its default reaction to players and `hostile`; `shown` is the
+  map's wording (`First Legion (hostile by default)`). An outlaw stash off Nyx I names only who
+  holds it.
+- `plan`: tiles counted by kind and nominal size, guild halls and pads first, clutter last.
+- `loot` (Nyx I only: the Lab's loot file covers no other body; `lootNote` says so for a site
+  elsewhere): spawn slots in the site's files. `componentSlots` has the ship component pools
+  (`size`, `rarity`, `slots`) with each component's `perSlot` chance and `atLeastOne` (each slot
+  drawn on its own: 1 - (1 - perSlot)^slots); `other` the remaining slots by what they are, with
+  `filled` (chance a slot is filled), fixed `items` with a chance per filled slot, or the `kinds`
+  a container rolls from (no odds: rarity and faction filters apply on top). Chances are 0 to 1,
+  four decimals. Long lists stop at eight with `more`.
+- `missions`: board contracts whose location rules fit the site, `byGiver` with counts, the first
+  twelve `rows` (`title`, `giver`, `scope`: how far from the board, `variants`).
+- `id` is the map's place id (`s:Nyx1:4b6f7792ed`), which `query` also takes. Ids belong to one
+  bake: most change with a game update. `map` is
+  `https://lab.starorg.tools/map.html?channel=live&sys=<system>&sel=<id>&surf=<body>`.
+
+A name that several sites share (`Rock cave`, `Liberated Stronghold ...`) answers `matches`
+(`name`, `kind`, `body`, `system`, `region`, `cluster`, `id`), paged; an exact name or id, or a
+single match, answers `site`. No match is an error that names the filters used.
 
 ### Crafted stats
 

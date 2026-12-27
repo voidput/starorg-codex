@@ -1098,6 +1098,111 @@ pub(super) fn planet(ctx: &Ctx<'_>, a: &Args<'_>) -> ToolResult<Value> {
     Ok(with_header(ctx, Value::Object(out)))
 }
 
+// --- surface sites ------------------------------------------------------------------------
+
+/// What `site` says about its full answer.
+const SITE_NOTE: &str = "From StarOrg Lab's map data (`source`), baked into this server, not read from this computer's Data.p4k: names, positions and loot are of that LIVE build and can differ in another build or channel (`game`: the build of the channel asked on this computer, and whether it is the data's). kind and size: the site's category and template size. region: the sector of the planet, with the biome word of its template; cluster: the settlement group it belongs to. position: latitude and longitude in signed degrees (north and east positive) and as the map prints them (latLong), altitude over the body's mean radius. heldBy: the faction that holds it and its default reaction to players (`hostile`: that reaction, which the mission filters test; whether a given guard shoots is up to the game). plan: the site's tiles counted by kind and nominal size (the files give no outlines). loot: spawn slots in the site's files, not a promise that a slot is filled (the server decides that). componentSlots: each slot holds one ship component of its pool; perSlot is the chance one slot holds that component, atLeastOne the chance that at least one of the pool's slots does (each slot drawn on its own). other: the remaining slots by what they are; `filled` is the chance a slot is filled, an item's `chance` is per filled slot, and `kinds` are what a container rolls from, without odds (rarity and faction filters apply on top). Chances are 0 to 1. missions: board contracts whose location rules fit this site (`byGiver` counts them all, `rows` lists the first), `scope` how far from the board they look, `variants` how many contracts share the title; a board picks one of all the sites that fit, so a contract does not promise this one. id: the map's site id of this bake only (most change with a game update); map opens the Lab map on the site";
+
+/// `site`: one surface site in full, or the sites that match to pick from.
+pub(super) fn site(store: &crate::store::Store, a: &Args<'_>) -> ToolResult<Value> {
+    use crate::sites::{self, DATA, Filter};
+    let d = &*DATA;
+    let q = a.need("query")?;
+    let kind = match a.str("kind") {
+        None => None,
+        Some(k) => Some(sites::category(k).ok_or_else(|| {
+            crate::store::ToolError(format!(
+                "kind {k:?} is no site kind; one of {}",
+                sites::CATEGORIES
+                    .iter()
+                    .map(|c| c.2.to_lowercase())
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            ))
+        })?),
+    };
+    if let Some(b) = a.str("body")
+        && sites::bodies_named(d, b).is_empty()
+    {
+        let names: Vec<&str> = d.bodies.iter().map(|b| b.name.as_str()).collect();
+        return tool_err(format!(
+            "no body {b:?} has sites in the Lab's data; bodies: {}",
+            names.join(", ")
+        ));
+    }
+    let mut systems: Vec<&str> = d.bodies.iter().map(|b| b.system.as_str()).collect();
+    systems.sort_unstable();
+    systems.dedup();
+    if let Some(s) = a.str("system")
+        && !systems.iter().any(|x| x.eq_ignore_ascii_case(s))
+    {
+        return tool_err(format!(
+            "no system {s:?} has sites in the Lab's data; systems: {}",
+            systems.join(", ")
+        ));
+    }
+    let filter = Filter {
+        body: a.str("body"),
+        system: a.str("system"),
+        kind,
+    };
+    let hits = sites::find(d, q, &filter);
+    // The channel asked (or the default one), to say how its build compares; none without an
+    // install, and an unknown channel is an error as everywhere.
+    let game = match a.str("channel") {
+        Some(c) => Some(store.channel(Some(c))?),
+        None => store.default_channel(),
+    };
+    let mut out = Map::new();
+    match hits.as_slice() {
+        [] => {
+            let narrowed = [
+                ("body", filter.body),
+                ("system", filter.system),
+                ("kind", a.str("kind")),
+            ]
+            .iter()
+            .filter_map(|(k, v)| v.map(|v| format!("{k} {v:?}")))
+            .collect::<Vec<_>>();
+            return tool_err(format!(
+                "no site matches {q:?}{}; sites go by the names the Lab map gives them (\"Liberated Stronghold Sigma\", \"Rock cave\"), or by their map id",
+                if narrowed.is_empty() {
+                    String::new()
+                } else {
+                    format!(" with {}", narrowed.join(", "))
+                }
+            ));
+        }
+        [(b, s)] => {
+            let rec = sites::record(d, b, s);
+            let with_loot = rec.get("loot").is_some() || rec.get("missions").is_some();
+            out.insert("site".into(), rec);
+            out.insert("source".into(), sites::source(d, with_loot));
+            if let Some(gap) = sites::loot_gap(d, b, s) {
+                out.insert("lootNote".into(), json!(gap));
+            }
+            out.insert("note".into(), json!(SITE_NOTE));
+        }
+        many => {
+            let rows: Vec<Value> = many.iter().map(|(b, s)| sites::row(b, s)).collect();
+            out.insert("matches".into(), page(&rows, a)?);
+            out.insert("source".into(), sites::source(d, false));
+            out.insert("note".into(), json!("several sites match: ask again with one's `id` (or narrow with body, system or kind) for the site in full. Names without one of their own (\"Rock cave\", \"Bunker\") repeat across a body; region and cluster tell them apart where the data has them. From StarOrg Lab's baked map data, not this computer's Data.p4k"));
+        }
+    }
+    if let Some(ch) = game {
+        let mut g = json!({"channel": ch.name, "build": ch.build});
+        if let Some(b) = &ch.build {
+            g["sameAsSitesBuild"] = json!(*b == d.sites_build);
+            if out.get("source").and_then(|s| s.get("lootBuild")).is_some() {
+                g["sameAsLootBuild"] = json!(*b == d.loot_build);
+            }
+        }
+        out.insert("game".into(), g);
+    }
+    Ok(Value::Object(out))
+}
+
 // --- voice guide --------------------------------------------------------------------------
 
 /// The lists `voice_guide` answers, in order.

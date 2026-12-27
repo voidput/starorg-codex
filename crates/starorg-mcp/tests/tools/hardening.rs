@@ -91,6 +91,11 @@ fn good() -> Vec<(&'static str, Value, &'static str)> {
             "/rules/minimumAltitudeForQuantum",
         ),
         ("planet", json!({"body": "Zeta III"}), "/spawnLocation"),
+        (
+            "site",
+            json!({"query": "Liberated Stronghold Sigma"}),
+            "/site/loot/componentSlots/pools/0/rows/0/atLeastOne",
+        ),
         ("voice_guide", json!({"kinds": ["ships"]}), "/names/ships/0"),
         (
             "reward_pools",
@@ -675,7 +680,8 @@ fn without_an_install_every_tool_says_what_to_do() {
     let s = starorg_mcp::server(cfg, None);
     for d in tool_defs(&s) {
         let name = d["name"].as_str().unwrap();
-        if matches!(name, "status" | "builds") {
+        // `site` answers from the data baked into the crate (tests/tools/sites.rs).
+        if matches!(name, "status" | "builds" | "site") {
             continue;
         }
         let args = good().into_iter().find(|g| g.0 == name).unwrap().1;
