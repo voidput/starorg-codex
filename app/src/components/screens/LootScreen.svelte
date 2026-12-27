@@ -30,6 +30,7 @@
   import FilterChip from '@/components/common/FilterChip.svelte';
   import Segmented from '@/components/common/Segmented.svelte';
   import VirtualList from '@/components/common/VirtualList.svelte';
+  import LabItemButton from '@/components/common/LabItemButton.svelte';
   import ErrorState from '@/components/common/ErrorState.svelte';
   import FullEmpty from '@/components/common/FullEmpty.svelte';
   import { api, toContractError, type ContractError } from '@/lib/contract/client';
@@ -54,6 +55,7 @@
     oddsText,
     placesText,
     rowHasSource,
+    sourcesFor,
     rowPer,
     saveSources,
     sourcesParam,
@@ -207,6 +209,8 @@
       pendingReveal = null;
       const row = lists[v]?.list.rows.find((r) => r.id === id);
       if (!row) return;
+      // Sources switched off would hide the row asked for (the switches as saved stay).
+      sources = sourcesFor(row, sources);
       const up = ancestorsOf(row);
       if (up.some((a) => !open[v].has(a))) setOpen(v, new Set([...open[v], ...up]));
       // Keyboard focus follows the jump to the revealed row.
@@ -339,6 +343,15 @@
       if (view !== 'items') setView('items');
       query = q;
       group = '';
+    });
+  });
+  // An item picked in Ctrl+K: that row in the Items view, its branches opened.
+  $effect(() => {
+    const p = app.takePick('loot');
+    if (p?.to !== 'loot-item') return;
+    untrack(() => {
+      if (view !== 'items') setView('items');
+      goTo(p.id);
     });
   });
   function pick(id: string) {
@@ -663,6 +676,7 @@
                 {/if}
               {/if}
             </div>
+            {#if view === 'items' && shownDetail?.record}<LabItemButton record={shownDetail.record.class_name} />{/if}
             {#if view === 'items' && shownDetail?.record && devOn}
               {@const rec = shownDetail.record}
               <Button variant="outline" size="sm" onclick={() => openRecord(rec.guid)} title="Open {rec.class_name} in the Explorer">

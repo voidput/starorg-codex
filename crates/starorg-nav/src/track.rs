@@ -6,7 +6,7 @@
 
 use crate::Vec3;
 use crate::guide::step;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 /// Flown farther than this since the fix, the estimate is poor: ask for a new one. A choice, not a
 /// measurement.
@@ -20,7 +20,7 @@ pub const FIX_WITHIN_M: f64 = 100.0;
 pub const MAX_GAP_MS: i64 = 5_000;
 
 /// How far to trust the point.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Quality {
     /// The pilot's own reading, and not moved since.

@@ -10,8 +10,8 @@
  */
 import { call } from './client';
 
-/** `mfd`: the word pack files use for a screen; the window never shows it. */
-export type PackKind = 'sounds' | 'look' | 'panel' | 'mfd';
+/** `mfd`: the word pack files use for a screen; the window never shows it. `overlay`: a whole stream overlay. */
+export type PackKind = 'sounds' | 'look' | 'panel' | 'mfd' | 'overlay';
 export type PackOrigin = 'file' | 'folder';
 export type PackExportSource = 'own' | 'voice';
 
@@ -124,6 +124,7 @@ export interface PackRemovePlan {
   looks: number;
   panels: number;
   screens: number;
+  overlays: number;
   /** Plain sentences; empty: nothing dangles. */
   dangling: string[];
 }
@@ -200,7 +201,7 @@ export interface PackExportRequest {
 }
 
 export interface PackExportDoc {
-  kind: 'look' | 'panel' | 'mfd';
+  kind: 'look' | 'panel' | 'mfd' | 'overlay';
   text: string;
 }
 
@@ -211,6 +212,7 @@ export interface PackExported {
   looks: number;
   panels: number;
   screens: number;
+  overlays: number;
 }
 
 /** Event: a window added, removed or switched a pack (no payload; read `packs_documents` again). */

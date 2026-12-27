@@ -10,13 +10,15 @@
  * | na | a ship or a build that sends none of it: N/A everywhere |
  * | low | every level nearly empty, every caution on: the widest tone words |
  * | high | full levels and the longest figures and state words |
+ * | nofix, stale, arrived | in a ship, Navigation with no fix yet, a fix too old to follow, there |
+ * | hidden | in a ship, the position not allowed on this screen: no `nav.*` at all |
  */
 import type { SignalWire, TelemetrySignals } from '../../src/lib/contract/telemetry.ts';
 import type { FollowPage } from '../../src/lib/followPage.ts';
 import { SIGNALS, type SignalDef } from '../../src/lib/designer/signals.ts';
 import { PREVIEW_T, sampleValues } from '../../src/lib/designer/viewer.ts';
 
-export const SAMPLES = ['foot', 'ship', 'quantum', 'ground', 'mining', 'salvage', 'combat', 'none', 'na', 'low', 'high'] as const;
+export const SAMPLES = ['foot', 'ship', 'quantum', 'ground', 'mining', 'salvage', 'combat', 'none', 'na', 'low', 'high', 'nofix', 'stale', 'arrived', 'hidden'] as const;
 export type SampleName = (typeof SAMPLES)[number];
 export interface Sample {
   values: TelemetrySignals | null;
@@ -57,8 +59,24 @@ function extreme(d: SignalDef, high: boolean): SignalWire {
   }
 }
 
+/** Navigation's states other than the way itself (lib/designer/nav.ts), over the ship sample. */
+function navState(name: 'nofix' | 'stale' | 'arrived' | 'hidden', now: number): Sample {
+  const base = sampleValues('ship', PREVIEW_T, now);
+  const values: Record<string, SignalWire> = { ...base.values };
+  const na = { special: 'na' } as SignalWire;
+  if (name === 'hidden') for (const k of Object.keys(values)) if (k.startsWith('nav.')) delete values[k];
+  if (name === 'nofix') {
+    for (const k of Object.keys(values)) if (k.startsWith('nav.') && k !== 'nav.dest' && k !== 'nav.dest.body') values[k] = na;
+    Object.assign(values, { 'nav.step': state('locate'), 'nav.quality': state('none') });
+  }
+  if (name === 'stale') Object.assign(values, { 'nav.step': state('again'), 'nav.quality': state('poor') });
+  if (name === 'arrived') Object.assign(values, { 'nav.step': state('arrived'), 'nav.quality': state('fix'), 'nav.distance': 120 });
+  return { values: { ...base, values }, context: 'ship' };
+}
+
 export function sampleOf(name: SampleName, now = NOW): Sample {
   if (name === 'none') return { values: null, context: null };
+  if (name === 'nofix' || name === 'stale' || name === 'arrived' || name === 'hidden') return navState(name, now);
   if (name === 'na' || name === 'low' || name === 'high') {
     const base = sampleValues('ship', PREVIEW_T, now);
     const values: Record<string, SignalWire> = { ...base.values };

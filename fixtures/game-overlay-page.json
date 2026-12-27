@@ -1,0 +1,498 @@
+[
+  {
+    "kind": "hello",
+    "data": {
+      "v": 1,
+      "design": {
+        "id": "overlay-1",
+        "name": "Mine",
+        "w": 1920,
+        "h": 1080,
+        "look": {
+          "builtin": "hud"
+        },
+        "follow_maker": false,
+        "sound": false,
+        "panels": [
+          {
+            "format": "starorg-codex-panel",
+            "version": 1,
+            "name": "Speed",
+            "title": "Speed",
+            "size": {
+              "default": [
+                6,
+                4
+              ],
+              "min": [
+                6,
+                4
+              ],
+              "max": [
+                6,
+                4
+              ]
+            },
+            "needs": {
+              "context": [
+                "ship",
+                "ground",
+                "quantum",
+                "mining",
+                "salvage"
+              ],
+              "empty": "No ship"
+            },
+            "elements": [
+              {
+                "at": [
+                  0,
+                  0,
+                  24,
+                  15
+                ],
+                "size": "xl",
+                "kind": "readout",
+                "signal": "ship.speed",
+                "format": "int",
+                "unit": "m/s",
+                "label": "Now"
+              },
+              {
+                "at": [
+                  0,
+                  15,
+                  24,
+                  9
+                ],
+                "kind": "bar",
+                "signal": "ship.boost",
+                "label": "Boost",
+                "tones": [
+                  {
+                    "below": 0.015,
+                    "tone": "danger"
+                  },
+                  {
+                    "below": 0.255,
+                    "tone": "warn"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "format": "starorg-codex-panel",
+            "version": 1,
+            "name": "Team",
+            "size": {
+              "default": [
+                8,
+                6
+              ],
+              "min": [
+                8,
+                6
+              ],
+              "max": [
+                8,
+                6
+              ]
+            },
+            "elements": [
+              {
+                "at": [
+                  0,
+                  0,
+                  4,
+                  6
+                ],
+                "kind": "party",
+                "label": "Team"
+              },
+              {
+                "at": [
+                  4,
+                  0,
+                  4,
+                  6
+                ],
+                "kind": "squad",
+                "label": "Team"
+              },
+              {
+                "at": [
+                  8,
+                  0,
+                  4,
+                  6
+                ],
+                "kind": "fleet",
+                "label": "Team"
+              },
+              {
+                "at": [
+                  12,
+                  0,
+                  4,
+                  6
+                ],
+                "kind": "target",
+                "label": "Team"
+              },
+              {
+                "at": [
+                  16,
+                  0,
+                  4,
+                  6
+                ],
+                "kind": "help",
+                "label": "Team"
+              },
+              {
+                "at": [
+                  0,
+                  12,
+                  6,
+                  6
+                ],
+                "kind": "lamp",
+                "signal": "control.lights"
+              }
+            ]
+          }
+        ],
+        "pages": [
+          {
+            "id": "fly",
+            "parts": [
+              {
+                "id": "speed",
+                "x": 0.0,
+                "y": 0.0,
+                "w": 0.2,
+                "h": 0.2,
+                "effect": "fade",
+                "panel": 0
+              },
+              {
+                "id": "team",
+                "x": 0.8,
+                "y": 0.0,
+                "w": 0.2,
+                "h": 0.2,
+                "effect": "fade",
+                "panel": 1
+              },
+              {
+                "id": "gear",
+                "x": 0.4,
+                "y": 0.8,
+                "w": 0.2,
+                "h": 0.2,
+                "effect": "fade",
+                "panel": 0
+              }
+            ]
+          },
+          {
+            "id": "calm",
+            "parts": [
+              {
+                "id": "cards",
+                "x": 0.4,
+                "y": 0.0,
+                "w": 0.2,
+                "h": 0.2,
+                "effect": "fade",
+                "alerts": true
+              }
+            ]
+          }
+        ]
+      }
+    }
+  },
+  {
+    "kind": "config",
+    "data": {
+      "id": "overlay-1",
+      "name": "Mine too",
+      "w": 1920,
+      "h": 1080,
+      "look": {
+        "builtin": "hud"
+      },
+      "follow_maker": false,
+      "sound": false,
+      "panels": [
+        {
+          "format": "starorg-codex-panel",
+          "version": 1,
+          "name": "Speed",
+          "title": "Speed",
+          "size": {
+            "default": [
+              6,
+              4
+            ],
+            "min": [
+              6,
+              4
+            ],
+            "max": [
+              6,
+              4
+            ]
+          },
+          "needs": {
+            "context": [
+              "ship",
+              "ground",
+              "quantum",
+              "mining",
+              "salvage"
+            ],
+            "empty": "No ship"
+          },
+          "elements": [
+            {
+              "at": [
+                0,
+                0,
+                24,
+                15
+              ],
+              "size": "xl",
+              "kind": "readout",
+              "signal": "ship.speed",
+              "format": "int",
+              "unit": "m/s",
+              "label": "Now"
+            },
+            {
+              "at": [
+                0,
+                15,
+                24,
+                9
+              ],
+              "kind": "bar",
+              "signal": "ship.boost",
+              "label": "Boost",
+              "tones": [
+                {
+                  "below": 0.015,
+                  "tone": "danger"
+                },
+                {
+                  "below": 0.255,
+                  "tone": "warn"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "format": "starorg-codex-panel",
+          "version": 1,
+          "name": "Team",
+          "size": {
+            "default": [
+              8,
+              6
+            ],
+            "min": [
+              8,
+              6
+            ],
+            "max": [
+              8,
+              6
+            ]
+          },
+          "elements": [
+            {
+              "at": [
+                0,
+                0,
+                4,
+                6
+              ],
+              "kind": "party",
+              "label": "Team"
+            },
+            {
+              "at": [
+                4,
+                0,
+                4,
+                6
+              ],
+              "kind": "squad",
+              "label": "Team"
+            },
+            {
+              "at": [
+                8,
+                0,
+                4,
+                6
+              ],
+              "kind": "fleet",
+              "label": "Team"
+            },
+            {
+              "at": [
+                12,
+                0,
+                4,
+                6
+              ],
+              "kind": "target",
+              "label": "Team"
+            },
+            {
+              "at": [
+                16,
+                0,
+                4,
+                6
+              ],
+              "kind": "help",
+              "label": "Team"
+            },
+            {
+              "at": [
+                0,
+                12,
+                6,
+                6
+              ],
+              "kind": "lamp",
+              "signal": "control.lights"
+            }
+          ]
+        }
+      ],
+      "pages": [
+        {
+          "id": "fly",
+          "parts": [
+            {
+              "id": "speed",
+              "x": 0.0,
+              "y": 0.0,
+              "w": 0.2,
+              "h": 0.2,
+              "effect": "fade",
+              "panel": 0
+            },
+            {
+              "id": "team",
+              "x": 0.8,
+              "y": 0.0,
+              "w": 0.2,
+              "h": 0.2,
+              "effect": "fade",
+              "panel": 1
+            },
+            {
+              "id": "gear",
+              "x": 0.4,
+              "y": 0.8,
+              "w": 0.2,
+              "h": 0.2,
+              "effect": "fade",
+              "panel": 0
+            }
+          ]
+        },
+        {
+          "id": "calm",
+          "parts": [
+            {
+              "id": "cards",
+              "x": 0.4,
+              "y": 0.0,
+              "w": 0.2,
+              "h": 0.2,
+              "effect": "fade",
+              "alerts": true
+            }
+          ]
+        }
+      ]
+    }
+  },
+  {
+    "kind": "place",
+    "data": {
+      "page": "fly",
+      "w": 2473,
+      "h": 1382,
+      "k": 1.27963,
+      "opacity": 1.0,
+      "parts": {
+        "speed": [
+          8.06,
+          0.0
+        ],
+        "team": [
+          1973.57,
+          0.0
+        ],
+        "gear": [
+          990.81,
+          1105.6
+        ]
+      }
+    }
+  },
+  {
+    "kind": "view",
+    "data": {
+      "page": "fly",
+      "parts": [
+        "speed",
+        "team"
+      ],
+      "link": "streaming",
+      "values": {
+        "control.lights": true,
+        "game.link": "live",
+        "ship.speed": 120.0
+      }
+    }
+  },
+  {
+    "kind": "values",
+    "data": {
+      "values": {
+        "control.lights": true,
+        "game.link": "live",
+        "ship.speed": 130.0
+      }
+    }
+  },
+  {
+    "kind": "alert",
+    "data": {
+      "seq": 5,
+      "rule": "hull_critical",
+      "severity": "critical",
+      "title": "Hull critical",
+      "text": "Hull 23%",
+      "ttl_ms": 10000
+    }
+  },
+  {
+    "kind": "beat",
+    "data": {}
+  },
+  {
+    "kind": "gone",
+    "data": {}
+  }
+]

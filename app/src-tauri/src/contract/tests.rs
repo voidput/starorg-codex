@@ -298,6 +298,30 @@ fn samples() -> Value {
     }
     v["open_link"] = json!(b.open_link(ExternalLink::Support).unwrap());
     v["open_lab"] = json!(b.open_lab(lab_ship("LIVE", "AEGS_Gladius")).unwrap());
+    // Every synthetic loot item with a Lab page, by lower-case class: the TS mock answers these.
+    let lab_items: std::collections::BTreeMap<String, LabTarget> =
+        super::mock_loot::mock_loot_items()
+            .into_iter()
+            .filter_map(|i| {
+                let t = super::mock_loot::mock_lab_item(&i.class_name)?;
+                Some((i.class_name.to_lowercase(), t))
+            })
+            .collect();
+    let palette = |channel: &str, query: &str| {
+        b.palette_search(PaletteSearchRequest {
+            target: Some(ChannelRef {
+                channel: channel.into(),
+                ..live()
+            }),
+            query: query.into(),
+            limit: 5,
+        })
+        .unwrap()
+    };
+    v["palette_search"] = json!(palette("LIVE", "syn"));
+    v["palette_search_not_set_up"] = json!(palette("NONE", "syn"));
+    v["lab_item"] = json!(lab_items.values().next());
+    v["lab_items"] = json!(lab_items);
     // Open links (contract/open.rs): the event's payload is the link `open_pending_link` returns.
     v["open_link_event"] = json!(super::open::OPEN_LINK_EVENT);
     v["open_pending_link"] = json!(Some(super::open::OpenLink {
@@ -344,6 +368,7 @@ fn samples() -> Value {
         .chain(super::tests_relay::relay_samples())
         .chain(super::tests_lan::lan_samples())
         .chain(super::tests_overlay::overlay_samples())
+        .chain(super::tests_game_overlay::game_overlay_samples())
         .chain(super::tests_plugins::plugin_samples())
         .chain(super::tests_devices::device_samples())
         .chain(super::tests_joysticks::joystick_samples())
@@ -936,6 +961,33 @@ pub(super) fn sorted(v: Value) -> Value {
     }
 }
 
+/// The same line, or the same key with a fraction that differs by less than a billionth: `sin`
+/// and `cos` give other last digits on Windows (the navigation samples).
+fn same_sample_line(a: &str, b: &str) -> bool {
+    fn split(line: &str) -> Option<(&str, f64)> {
+        let at = line.rfind(' ').map_or(0, |i| i + 1);
+        let number = line[at..].trim_end_matches(',');
+        let n = number.parse().ok().filter(|_| number.contains('.'))?;
+        Some((&line[..at], n))
+    }
+    a == b
+        || a.ends_with(',') == b.ends_with(',')
+            && matches!((split(a), split(b)), (Some((ka, x)), Some((kb, y)))
+                if ka == kb && (x - y).abs() <= 1e-9 * x.abs().max(y.abs()))
+}
+
+#[test]
+fn sample_lines_forgive_only_the_last_digits() {
+    let line = "    \"alt\": 1998.7225642419653,";
+    assert!(same_sample_line(line, line));
+    assert!(same_sample_line(line, "    \"alt\": 1998.7225642418489,"));
+    assert!(!same_sample_line(line, "    \"alt\": 1998.7226,"));
+    assert!(!same_sample_line(line, "    \"alt\": 1998.7225642418489"));
+    assert!(!same_sample_line(line, "    \"lat\": 1998.7225642419653,"));
+    assert!(!same_sample_line("  \"n\": 3,", "  \"n\": 4,"));
+    assert!(!same_sample_line("  \"v\": \"2.0\"", "  \"v\": \"2.1\""));
+}
+
 #[test]
 fn samples_match_the_committed_file() {
     let path = app_src().join("samples.gen.json");
@@ -951,10 +1003,10 @@ fn samples_match_the_committed_file() {
         .lines()
         .zip(text.lines())
         .enumerate()
-        .find(|(_, (a, b))| a != b)
+        .find(|(_, (a, b))| !same_sample_line(a, b))
         .map(|(i, (a, b))| format!("line {}: file {a:?}, now {b:?}", i + 1));
     assert!(
-        committed == text,
+        differs.is_none() && committed.lines().count() == text.lines().count(),
         "{} is out of date ({}): run UPDATE_CONTRACT_SAMPLES=1 cargo test -p starorg-codex-app, then npm run check",
         path.display(),
         differs.as_deref().unwrap_or("one is longer")
@@ -1850,6 +1902,7 @@ fn ts_client_lists_every_command() {
                 || src.contains(&format!("$crate::contract::open::{name},"))
                 || src.contains(&format!("$crate::contract::lan::{name},"))
                 || src.contains(&format!("$crate::contract::overlay::{name},"))
+                || src.contains(&format!("$crate::contract::game_overlay::{name},"))
                 || src.contains(&format!("$crate::contract::plugins::{name},"))
                 || src.contains(&format!("$crate::contract::devices::{name},"))
                 || src.contains(&format!("$crate::contract::joysticks::{name},"))
@@ -2423,7 +2476,7 @@ fn dumpers_samples() -> (DumpersStatus, DumpersStatus, DumpersSyncReport) {
     let off = b.dumpers_status().unwrap();
     let on = b
         .set_dumpers_key(DumpersKeyRequest {
-            key: Some(format!("dr_{}", "0".repeat(48))),
+            key: Some(format!("tp_{}", "0".repeat(48))),
         })
         .unwrap();
     let mut s = b.get_settings().unwrap();
@@ -3748,6 +3801,9 @@ fn open_lab_builds_the_address_in_rust() {
         json!({ "channel": "LIVE", "target": { "kind": "ore", "ore": "gold_ore" } }),
         json!({ "channel": "LIVE", "target": { "kind": "place", "system": "Stanton", "record": "Mock1_Harbor" } }),
         json!({ "channel": "PTU", "target": { "kind": "system", "system": "Pyro" } }),
+        json!({ "channel": "LIVE", "target": { "kind": "missile", "record": "MISL_S02_IR_TEST" } }),
+        json!({ "channel": "PTU", "target": { "kind": "armor", "slot": "core", "record": "syn_core_01" } }),
+        json!({ "channel": "LIVE", "target": { "kind": "fps-weapon", "slot": "sidearm", "record": "syn_pistol_01" } }),
     ] {
         assert_eq!(open(ok.clone()).unwrap(), Value::Null, "{ok}");
     }
@@ -3759,10 +3815,58 @@ fn open_lab_builds_the_address_in_rust() {
         json!({ "channel": "LIVE", "target": { "kind": "url", "url": "https://example.com" } }),
         json!({ "channel": "EPTU", "target": { "kind": "system", "system": "Pyro" } }),
         json!({ "channel": "LIVE", "target": { "kind": "place", "system": "Stanton", "record": "a&b=c" } }),
+        // The Lab lists guided missiles only, and an item needs its slot.
+        json!({ "channel": "LIVE", "target": { "kind": "missile", "record": "RCKT_S02_TEST" } }),
+        json!({ "channel": "LIVE", "target": { "kind": "armor", "record": "syn_core_01" } }),
+        json!({ "channel": "LIVE", "target": { "kind": "armor", "slot": "core", "record": "a\"b" } }),
+        json!({ "channel": "EPTU", "target": { "kind": "fps-weapon", "slot": "primary", "record": "syn_rifle_01" } }),
         // Nothing else fits in: the title, the step or the player's name.
         json!({ "channel": "LIVE", "target": { "kind": "place", "system": "Stanton", "record": "Mock1_Harbor", "title": "x" } }),
     ] {
         assert!(open(bad.clone()).is_err(), "{bad}");
+    }
+}
+
+#[test]
+fn palette_search_finds_each_kind_from_cached_data_only() {
+    let b = MockBackend::default();
+    let ask = |query: &str, target: Option<ChannelRef>| {
+        b.palette_search(PaletteSearchRequest {
+            target,
+            query: query.into(),
+            limit: 3,
+        })
+        .unwrap()
+    };
+    // Nothing set up: said, not an error, and no build data in the answer.
+    let none = ask("a", None);
+    assert_eq!(none.game_data, PaletteDataState::NotSetUp);
+    assert!(none.groups.is_empty());
+    set_up(&b);
+    let hull = &b
+        .fleet_view(FleetViewRequest {
+            target: live(),
+            read_game_data: true,
+        })
+        .unwrap()
+        .catalog[0];
+    let r = ask(hull.name.trim(), Some(live()));
+    assert_eq!(r.game_data, PaletteDataState::Ready);
+    let ships = &r.groups[0];
+    assert_eq!(ships.kind, HitKind::Ship);
+    assert_eq!(
+        ships.hits[0].target,
+        HitTarget::Ship {
+            hull: hull.hull.clone()
+        }
+    );
+    for q in ["mission", "laser", "a", "e r"] {
+        let r = ask(q, Some(live()));
+        assert!(r.groups.iter().all(|g| g.hits.len() <= 3), "{q}");
+        assert!(
+            r.groups.iter().all(|g| g.kind != HitKind::Record),
+            "game records need Developer mode"
+        );
     }
 }
 

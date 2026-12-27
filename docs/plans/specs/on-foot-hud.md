@@ -10,7 +10,9 @@ updated: 2026-12-25
 **Already shipped (checked 2026-12-25): no work.** The comparison missed it. The built-in design
 **On foot** (`app/src/lib/designer/builtins/designs/on-foot.ts`, all five shapes) already lays out
 the `foot` panel group (`builtins/panels/foot.ts`): `builtin-vitals` / `-vitals-large` (health,
-oxygen, pulse, body temperature), `builtin-air` (breathable, outside temperature, radiation,
+oxygen, pulse, body temperature; since 2026-12-26 `builtin-vitals` also food and water, small,
+"FOOD 82%" and "WATER 64%", in each of its shapes, coloured at the alert rules' 25 % and 10 %),
+`builtin-air` (breathable, outside temperature, radiation,
 gravity), `builtin-food-drink`, `builtin-body-warnings`, `builtin-zone` (law), `builtin-foot-actions`
 and `builtin-emotes`; intoxication shows on the dashboard (`dash.ts`). Injuries, suit, weapon and
 ammunition still have no signal. Kept below as written, for the record.

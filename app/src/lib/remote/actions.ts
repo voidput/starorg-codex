@@ -28,6 +28,8 @@ export interface RemoteMe {
   screens?: true;
   /** With `screens`: the cockpit screen set for this device on the PC. */
   screen?: PcScreen;
+  /** The PC's clock minus this device's, ms; left out when this answer could not tell. */
+  ahead_ms?: number;
 }
 
 /** `POST /api/c/telemetry_actions`: names and categories only, of the actions a device may

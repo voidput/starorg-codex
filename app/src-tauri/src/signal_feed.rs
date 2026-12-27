@@ -24,6 +24,17 @@ use starorg_telemetry::gamelog::missions::cooldowns::MissionCooldowns;
 use starorg_telemetry::live::LinkStatus;
 use starorg_telemetry::publish::{self, FRAME_FAMILIES, Link};
 
+/// Every family but `nav.*`, which is the Navigation plugin's ([`crate::navlive`]).
+const FAMILIES: [Family; 7] = [
+    Family::Control,
+    Family::Ship,
+    Family::Alert,
+    Family::Mission,
+    Family::Game,
+    Family::Identity,
+    Family::Actor,
+];
+
 pub struct SignalFeed {
     bus: Bus,
     publisher: Publisher,
@@ -56,7 +67,7 @@ impl Default for SignalFeed {
     fn default() -> Self {
         let bus = Bus::new();
         let publisher = bus
-            .publisher("telemetry", &Family::ALL)
+            .publisher("telemetry", &FAMILIES)
             .expect("a new bus has no publisher");
         let screens = Bus::new();
         let screens_pub = screens
@@ -307,7 +318,7 @@ impl SignalFeed {
         let Some(epoch) = c.epoch.take() else {
             return;
         };
-        self.publisher.stale(epoch, &Family::ALL, at_ms);
+        self.publisher.stale(epoch, &FAMILIES, at_ms);
         if let Some(e) = c.screens_epoch.take() {
             self.screens_pub.stale(e, &[Family::Alert], at_ms);
         }

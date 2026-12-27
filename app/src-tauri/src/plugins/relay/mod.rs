@@ -10,7 +10,7 @@
 //!   address, the room, the password, the sign-in and the groups; nothing of the relay runs or
 //!   opens the keyring until it is on again.
 //! - The row's state is the relay's own ([`RelayFacts`]): `running` while connected or while
-//!   sharing is not started, every other state a reason with a fixed text. The relay's words,
+//!   neither sharing nor See my team is started, every other state a reason with a fixed text. The relay's words,
 //!   the room, the names and every secret stay out; the address's host and the kinds of data
 //!   are named.
 //! - Without the `relay` feature the plugin is unavailable and reads nothing.
@@ -26,6 +26,7 @@ use starorg_plugin_api::{
 use super::{BackendLink, RELAY_MANIFEST, RELAY_SETUP, backend};
 use crate::contract::relay::RelayBlock;
 use crate::relay::RelayFacts;
+use starorg_relay::Mode;
 
 /// The longest the switch waits for a save. A stop has ended the connection by then; only the
 /// write may still wait behind a keyring prompt, and the plugin host must not wait with it.
@@ -74,6 +75,8 @@ fn missing(f: &RelayFacts) -> Vec<(&'static str, &'static str)> {
     ]
     .into_iter()
     .filter(|b| f.blocked_by.contains(b))
+    // Seeing the team alone sends nothing: it needs no kind of data.
+    .filter(|b| f.settings.enabled || !b.only_sharing())
     .filter_map(need)
     .collect()
 }
@@ -127,8 +130,8 @@ pub fn readiness_of(f: &RelayFacts) -> Readiness {
         }
         S::Off => {}
     }
-    // On, and the user has not started sharing: nothing to wait for.
-    if !f.settings.enabled {
+    // On, and the user has started neither sharing nor See my team: nothing to wait for.
+    if !f.settings.enabled && !f.settings.team {
         return Readiness::Ready;
     }
     let missing = missing(f);
@@ -198,14 +201,15 @@ impl Plugin for RelayPlugin {
 
     fn activity(&self) -> Option<String> {
         let f = self.facts()?;
-        if !f.settings.enabled {
-            return Some("Not sharing. Nothing is sent".into());
-        }
-        Some(format!(
-            "Sharing with {}: {}",
-            f.host.as_deref().unwrap_or("the relay"),
-            f.sends
-        ))
+        let host = f.host.as_deref().unwrap_or("the relay");
+        Some(match f.mode {
+            Some(Mode::View) => format!("Seeing your team at {host}. Nothing is sent"),
+            _ if !f.settings.enabled => "Not sharing. Nothing is sent".into(),
+            Some(Mode::PublishReceive) => {
+                format!("Sharing with {host}: {}. Seeing your team", f.sends)
+            }
+            _ => format!("Sharing with {host}: {}", f.sends),
+        })
     }
 
     fn setup(&self) -> Option<SetupTarget> {

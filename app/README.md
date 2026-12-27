@@ -113,6 +113,7 @@ node scripts/render-screens.cjs   # every screen, dark + light, 1280x800 + 1024x
 node scripts/render-wizard.cjs    # wizard steps -> ../.tmp/renders/m3-wizard
 node scripts/keyboard-check.cjs   # grid, sheet, tag builder, dialogs by keyboard
 node scripts/keyboard-wizard.cjs  # the wizard end to end by keyboard
+node scripts/keyboard-palette.cjs # Ctrl+K finds and opens each kind; Referenced by
 ```
 
 `RENDER_DIR` and `BASE_URL` override the output folder and server. Render scripts also report

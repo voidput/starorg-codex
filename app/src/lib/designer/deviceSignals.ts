@@ -17,6 +17,6 @@ export function signalsForDesign(d: Design, user: Readonly<Record<string, { pane
     const p = panelFor(ref, user);
     if (p) signalsOf(p).forEach((s) => out.add(s));
   }
-  // Only ids of this build: a design may name any number of others, the PC takes 320 at most.
+  // Only ids of this build: a design may name any number of others, the PC takes 400 at most.
   return [...out].filter((id) => signalDef(id));
 }

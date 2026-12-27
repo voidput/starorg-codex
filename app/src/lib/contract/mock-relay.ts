@@ -31,6 +31,8 @@ export interface RelayMockData {
   demo?: string | null;
   /** The plugin is off at start, as in a new install (default: on). */
   pluginOff?: boolean;
+  /** The Rust mock's made-up teammates (`relay_team`), answered while See my team is on. */
+  team?: R.RelayTeam;
   /** A join link waiting as if it had opened the app (`?relaylink=1`: [`DEMO_JOIN_LINK`]). */
   pendingLink?: string | null;
   /** The status of a build without the relay; used with `demo: 'unavailable'`. */
@@ -44,7 +46,56 @@ export const RELAY_NOT_AVAILABLE = 'Sharing with a relay is not available in thi
 export const DEMO_JOIN_LINK = 'starorg-codex://relay/join?v=1&relay=https%3A%2F%2Frelay.example.org&room=alpha&invite=0123456789abcdef0123456789abcdef';
 
 /** The `?relay=` values the browser mock shows (with `?telemetry=on` for the Settings card). */
-export const RELAY_DEMO_STATES = ['sharing', 'connecting', 'waiting', 'needs_sign_in', 'replaced', 'refused', 'unreachable', 'signing_in', 'blocked', 'other_relay', 'ready', 'signed_out', 'sign_in_refused', 'waiting_game', 'was_on'] as const;
+export const RELAY_DEMO_STATES = [
+  'sharing',
+  'connecting',
+  'waiting',
+  'needs_sign_in',
+  'replaced',
+  'refused',
+  'unreachable',
+  'signing_in',
+  'blocked',
+  'other_relay',
+  'ready',
+  'signed_out',
+  'sign_in_refused',
+  'waiting_game',
+  'was_on',
+  'ask',
+  'ask_checking',
+  'ask_unreachable',
+  'ask_closed',
+  'ask_game_back',
+  'room_open',
+  'room_other',
+  'room_gone',
+  'room_old',
+  'room_refused',
+  'counting',
+  'stayed',
+  'left',
+] as const;
+
+/** The room the reconnect demos name. */
+const ASK_ROOM = 'test125';
+
+/** The question of the `ask*` demos. */
+function demoAsk(s: R.RelayStatus, check: R.RelayAskCheck, why: R.RelayAskWhy = 'launch'): R.RelayAsk {
+  return {
+    why,
+    check,
+    room: ASK_ROOM,
+    host: s.host ?? 'relay.example.org',
+    share: true,
+    team: true,
+    reason: check === 'unreachable' ? 'cannot reach the relay (connection failed)' : null,
+    signed_in: true,
+    online: check === 'open' ? 3 : null,
+    retry_in_s: null,
+    refused: false,
+  };
+}
 
 /** The sharing sample turned into one demo state; null for an unknown name. */
 export function demoStatus(sharing: R.RelayStatus, state: string): R.RelayStatus | null {
@@ -80,6 +131,37 @@ export function demoStatus(sharing: R.RelayStatus, state: string): R.RelayStatus
       return { ...off(['signed_out']), sign_in: { ...s.sign_in, signed_in: false, name: null, expires: null, token_relay: null, error: 'the sign-in was not allowed in the browser: try again, or ask who runs the relay' } };
     case 'waiting_game':
       return off(['not_live']);
+    // After a relaunch: both switches off, the room filled in, the question asked.
+    case 'ask':
+    case 'ask_checking':
+    case 'ask_unreachable':
+    case 'ask_game_back': {
+      const check: R.RelayAskCheck = state === 'ask_checking' ? 'checking' : state === 'ask_unreachable' ? 'unreachable' : 'answers';
+      const base = off(['relay_off']);
+      return { ...base, settings: { ...s.settings, room: ASK_ROOM, enabled: false, team: false }, ask: demoAsk(s, check, state === 'ask_game_back' ? 'game_back' : 'launch') };
+    }
+    // Reconnected, and the relay refused the room.
+    // A relay with room ids answered `GET /rooms` (room_old: an older relay, as `ask`).
+    case 'room_open':
+    case 'room_other':
+    case 'room_gone':
+    case 'room_old': {
+      const check: R.RelayAskCheck = state === 'room_open' ? 'open' : state === 'room_other' ? 'other_room' : state === 'room_gone' ? 'not_listed' : 'answers';
+      const base = off(['relay_off']);
+      return { ...base, settings: { ...s.settings, room: ASK_ROOM, enabled: false, team: false }, ask: demoAsk(s, check) };
+    }
+    // After Reconnect the relay refused the room from last time (close 4409).
+    case 'room_refused':
+      return { ...s, settings: { ...s.settings, room: ASK_ROOM, team: true }, publisher: { state: 'refused', reason: 'another room has this name now' }, ask: { ...demoAsk(s, 'other_room'), share: false, team: false, refused: true } };
+    case 'ask_closed':
+      return { ...s, settings: { ...s.settings, room: ASK_ROOM, team: true }, publisher: { state: 'refused', reason: 'wrong room or password' }, ask: { ...demoAsk(s, 'closed'), share: false, team: false } };
+    // The game is closed: the clock counts down.
+    case 'counting':
+      return { ...off(['not_live']), settings: { ...s.settings, room: ASK_ROOM, team: true }, leave: { state: 'counting', left_s: 7 * 60 - 20, after_min: 10 } };
+    case 'stayed':
+      return { ...off(['not_live']), settings: { ...s.settings, room: ASK_ROOM, team: true }, leave: { state: 'stayed' } };
+    case 'left':
+      return { ...off(['relay_off', 'not_live']), settings: { ...s.settings, room: ASK_ROOM, enabled: false, team: false }, leave: { state: 'left', after_min: 10 } };
     default:
       return null;
   }
@@ -107,6 +189,9 @@ export interface RelayHandlers {
   relay_accept_join: H<{ req: R.RelayLinkRequest }, R.RelayStatus>;
   relay_pending_link: H<Record<string, never>, R.RelayPendingLink | null>;
   relay_dismiss_link: H<Record<string, never>, null>;
+  relay_team: H<Record<string, never>, R.RelayTeam>;
+  relay_need_help: H<{ req: { on: boolean } }, R.RelayTeam>;
+  relay_answer: H<{ req: { answer: R.RelayAnswer } }, R.RelayStatus>;
 }
 
 const GROUPS: R.RelayGroup[] = ['ship', 'pilot', 'flight', 'location', 'crime', 'contract'];
@@ -188,6 +273,11 @@ function sends(groups: R.RelayGroups, info: R.RelayGroupInfo): boolean {
   return groups[info.group] && info.sends_data && (info.requires === null || groups[info.requires]);
 }
 
+/** `relay_team` with nobody to show. */
+function emptyTeam(): R.RelayTeam {
+  return { link: 'off', me: null, count: 0, members: [], fleet: [], target: null, squads: [], my_squad: null, help: { ready: false, left_s: null, place: null, system: null } };
+}
+
 export function createRelayMock(data: RelayMockData, ctx: RelayMockCtx) {
   if (data.demo === 'unavailable' && data.unavailable) return createUnavailableRelayMock(data.unavailable, ctx);
   let demo = data.sharing ? (data.demo ? demoStatus(data.sharing, data.demo) : data.demoSharing ? data.sharing : null) : null;
@@ -200,6 +290,17 @@ export function createRelayMock(data: RelayMockData, ctx: RelayMockCtx) {
   let signInError: string | null = null;
   const listeners = new Set<(e: R.RelayEvent) => void>();
   const linkListeners = new Set<() => void>();
+  const teamListeners = new Set<() => void>();
+  const askListeners = new Set<() => void>();
+  /**
+   * The game-closed clock, as the Rust host: the mock's stream is never the game, so it runs from
+   * the click that turned sharing or See my team on (ms), until the time is up or Stay connected.
+   */
+  let leaveSince: number | null = null;
+  let stayed = false;
+  let leftAfter: number | null = null;
+  /** The user's own call for help ends at (ms). */
+  let helpUntil = 0;
   /** The join link "that opened the app": held only, like the Rust side (no expiry here). */
   let pending: string | null = data.pendingLink ?? null;
   const groupInfo = data.status.groups;
@@ -212,7 +313,7 @@ export function createRelayMock(data: RelayMockData, ctx: RelayMockCtx) {
   /** With the plugin off: what the settings say, no relay part. */
   function hidden(): R.RelayStatus {
     const a = addr();
-    return { ...structuredClone(data.status), plugin: false, was_on: false, settings: { ...structuredClone(settings), enabled: false }, origin: a?.origin ?? null, host: a?.host ?? null, door: null, blocked_by: [], groups: [], preview: null, never_sent: [] };
+    return { ...structuredClone(data.status), plugin: false, was_on: false, settings: { ...structuredClone(settings), enabled: false }, origin: a?.origin ?? null, host: a?.host ?? null, door: null, blocked_by: [], groups: [], preview: null, never_sent: [], ask: null, leave: null };
   }
 
   /** As the app: every command but an accepted link is refused while the plugin is off. */
@@ -271,7 +372,39 @@ export function createRelayMock(data: RelayMockData, ctx: RelayMockCtx) {
       groups,
       preview: null,
       never_sent: [...data.status.never_sent],
+      team: { on: settings.team, mode: 'off', link: 'off' },
+      ask: null,
+      leave: leaveState(),
     };
+  }
+
+  /** The clock's state; once the time is up the room is left as with Stop sharing. */
+  function leaveState(): R.RelayLeave | null {
+    const after = settings.leave_after_min;
+    if (!(settings.enabled || settings.team)) return leftAfter !== null ? { state: 'left', after_min: leftAfter } : null;
+    if (after === null || leaveSince === null) return null;
+    if (stayed) return { state: 'stayed' };
+    const left = Math.ceil((leaveSince + after * 60_000 - Date.now()) / 1000);
+    if (left > 0) return { state: 'counting', left_s: left, after_min: after };
+    settings = { ...settings, enabled: false, team: false };
+    leaveSince = null;
+    leftAfter = after;
+    ctx.log(`Telemetry relay: left the room (the game was closed for ${after} minutes); the relay sign-in is kept`);
+    return { state: 'left', after_min: after };
+  }
+
+  /** A switch turned on (or both off): the clock starts again from now (or stops). */
+  function followSwitches(before: R.RelaySettings): void {
+    const was = before.enabled || before.team;
+    const now = settings.enabled || settings.team;
+    if (now && !was) {
+      leaveSince = Date.now();
+      stayed = false;
+      leftAfter = null;
+    } else if (!now) {
+      leaveSince = null;
+      stayed = false;
+    }
   }
 
   /** As the Rust host: sharing is on and the link names another relay or room. */
@@ -280,7 +413,17 @@ export function createRelayMock(data: RelayMockData, ctx: RelayMockCtx) {
     return settings.enabled && !(a && a.origin === j.relay.origin && label(settings.room) === label(j.room));
   }
 
+  /** See my team on: the made-up teammates; off: nobody. */
+  function team(): R.RelayTeam {
+    const on = plugin && (demo ? demo.settings.team : settings.team);
+    if (!on || !data.team) return emptyTeam();
+    const left = Math.ceil((helpUntil - Date.now()) / 1000);
+    const t = structuredClone(data.team);
+    return { ...t, help: { ...t.help, left_s: left > 0 ? left : null } };
+  }
+
   function emit(): void {
+    for (const cb of teamListeners) cb();
     for (const cb of listeners) cb({ publisher: { state: 'off' }, frames_sent: 0 });
     ctx.changed?.();
   }
@@ -333,7 +476,17 @@ export function createRelayMock(data: RelayMockData, ctx: RelayMockCtx) {
       }
       // As the app: another relay never starts by itself.
       const moved = before.enabled && !!before.address && before.address !== origin;
-      settings = { enabled: s.enabled && !moved, address: origin, room, member_name: member, groups };
+      settings = {
+        enabled: s.enabled && !moved,
+        address: origin,
+        room,
+        member_name: member,
+        groups,
+        team: !!s.team && !(before.team && before.address !== origin),
+        on_start: s.on_start === 'reconnect' ? 'reconnect' : 'ask',
+        leave_after_min: s.leave_after_min === null || s.leave_after_min === 0 ? null : Math.min(15, Math.max(5, Math.round(s.leave_after_min ?? 10))),
+      };
+      followSwitches(before);
       if (before.enabled && !settings.enabled) {
         ctx.log('Telemetry relay: sharing off; the relay sign-in is kept');
       } else if (!before.enabled && settings.enabled) {
@@ -411,11 +564,13 @@ export function createRelayMock(data: RelayMockData, ctx: RelayMockCtx) {
       if ('refused' in j) ctx.fail('invalid', (j as R.RelayLinkCheck).refused!.message);
       const ok = j as { relay: Addr; room: string };
       const paused = turnsSharingOff(ok);
+      const a = addr();
+      const blind = !(a && a.origin === ok.relay.origin && label(settings.room) === label(ok.room));
       plugin = true;
       door = { origin: ok.relay.origin, room: ok.room, kind: 'invite' };
       // Only the address and the room: the groups and the sign-in stay as they are. The switch
       // is never turned on; it is turned off when the link moves sharing to another room.
-      settings = { ...settings, address: ok.relay.origin, room: ok.room, enabled: paused ? false : settings.enabled };
+      settings = { ...settings, address: ok.relay.origin, room: ok.room, enabled: paused ? false : settings.enabled, team: settings.team && !blind };
       ctx.log(
         paused
           ? `Telemetry relay: join link accepted for ${ok.relay.host}; sharing was turned off until you turn it on for the new room`
@@ -433,6 +588,52 @@ export function createRelayMock(data: RelayMockData, ctx: RelayMockCtx) {
       pending = null;
       return null;
     },
+    relay_team: team,
+    relay_need_help: ({ req }) => {
+      needPlugin();
+      const t = team();
+      if (req.on && !t.help.ready) ctx.fail('invalid', 'Start sharing to call for help.');
+      helpUntil = req.on ? Date.now() + 120_000 : 0;
+      for (const cb of teamListeners) cb();
+      return team();
+    },
+    // As the Rust host on a demo's question or clock (the plain mock never asks: its stream is
+    // not the game, so nothing was ever on to ask about).
+    relay_answer: ({ req }) => {
+      needPlugin();
+      if (!demo) {
+        if (req.answer === 'reconnect') ctx.fail('invalid', 'There is nothing to reconnect to.');
+        if (req.answer === 'stay_connected' && leaveSince !== null) stayed = true;
+        if (req.answer === 'dismiss') leftAfter = null;
+        for (const cb of askListeners) cb();
+        return status();
+      }
+      const d = demo;
+      const ask = d.ask;
+      switch (req.answer) {
+        case 'reconnect':
+          if (!ask || ask.check === 'closed' || ask.check === 'not_listed') ctx.fail('invalid', 'There is nothing to reconnect to.');
+          demo = { ...d, ask: null, leave: null, settings: { ...d.settings, enabled: d.settings.enabled || ask!.share, team: d.settings.team || ask!.team }, blocked_by: ['not_live'] };
+          ctx.log(`Telemetry relay: reconnecting (${ask!.share && ask!.team ? 'sharing and See my team' : ask!.share ? 'sharing' : 'See my team'})`);
+          break;
+        case 'not_now':
+          demo = { ...d, ask: null };
+          ctx.log('Telemetry relay: not reconnected; asked again at the next start');
+          break;
+        case 'try_again':
+          if (ask && ask.check !== 'closed' && !ask.refused) demo = { ...d, ask: { ...ask, check: 'answers', reason: null, retry_in_s: null } };
+          break;
+        case 'dismiss':
+          demo = ask?.check === 'closed' || ask?.check === 'not_listed' || ask?.refused ? { ...d, ask: null, leave: null, publisher: { state: 'off' }, settings: { ...d.settings, enabled: false, team: false }, blocked_by: ['relay_off', 'not_live'] } : { ...d, ask: null, leave: null };
+          break;
+        case 'stay_connected':
+          if (d.leave?.state === 'counting') demo = { ...d, leave: { state: 'stayed' } };
+          ctx.log('Telemetry relay: staying in the room while the game is closed');
+          break;
+      }
+      for (const cb of askListeners) cb();
+      return structuredClone(demo!);
+    },
   };
 
   return {
@@ -447,6 +648,14 @@ export function createRelayMock(data: RelayMockData, ctx: RelayMockCtx) {
     onRelayLink(cb: () => void): () => void {
       linkListeners.add(cb);
       return () => linkListeners.delete(cb);
+    },
+    onRelayTeam(cb: () => void): () => void {
+      teamListeners.add(cb);
+      return () => teamListeners.delete(cb);
+    },
+    onRelayAsk(cb: () => void): () => void {
+      askListeners.add(cb);
+      return () => askListeners.delete(cb);
     },
     /** For tests: a link "opens the app" while it runs (held, then the event; `null`: the
      *  event only, as for a link fetched already). */
@@ -473,6 +682,9 @@ function createUnavailableRelayMock(unavailable: R.RelayStatus, ctx: RelayMockCt
     relay_accept_join: refuse,
     relay_pending_link: () => null,
     relay_dismiss_link: () => null,
+    relay_team: refuse,
+    relay_need_help: refuse,
+    relay_answer: refuse,
   };
   return {
     setPlugin(_on: boolean): void {},
@@ -481,6 +693,12 @@ function createUnavailableRelayMock(unavailable: R.RelayStatus, ctx: RelayMockCt
       return () => {};
     },
     onRelayLink(_cb: () => void): () => void {
+      return () => {};
+    },
+    onRelayTeam(_cb: () => void): () => void {
+      return () => {};
+    },
+    onRelayAsk(_cb: () => void): () => void {
       return () => {};
     },
     deliverLink(_link: string | null): void {},

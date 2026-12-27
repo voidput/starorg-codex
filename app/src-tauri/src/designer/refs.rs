@@ -4,6 +4,7 @@
 //! something else counts for nothing. Used to say what removing a content pack leaves
 //! pointing at nothing (`crate::contract::packs`).
 
+use super::overlay_design;
 use super::panel_overlay::{self, clean_text};
 use crate::contract::cockpit::CockpitDoc;
 use serde_json::Value as Json;
@@ -23,13 +24,16 @@ pub enum Place {
     Page { design: String, page: String },
     /// A panel overlay source.
     Overlay { name: String },
+    /// An overlay design: its look, a page's, or a panel on it (once a design).
+    OverlayDesign { name: String },
 }
 
 fn name(v: Option<&Json>, fallback: String) -> String {
     v.and_then(|v| clean_text(v, 40)).unwrap_or(fallback)
 }
 
-/// Every place `doc` uses `item` `id`, designs in order, then the overlay sources by slot.
+/// Every place `doc` uses `item` `id`, designs in order, then the overlay sources and
+/// overlay designs by slot.
 pub fn uses(doc: &CockpitDoc, item: Item, id: &str) -> Vec<Place> {
     let is = |v: Option<&Json>| v.and_then(Json::as_str) == Some(id);
     let mut out = Vec::new();
@@ -69,6 +73,19 @@ pub fn uses(doc: &CockpitDoc, item: Item, id: &str) -> Vec<Place> {
             out.push(Place::Overlay { name: s.name });
         }
     }
+    for d in overlay_design::designs(&doc.overlay_designs) {
+        let used = match item {
+            Item::Look => d.look == id || d.pages.iter().any(|p| p.look.as_deref() == Some(id)),
+            Item::Panel => d
+                .pages
+                .iter()
+                .flat_map(|p| &p.parts)
+                .any(|x| x.panel.as_deref() == Some(id)),
+        };
+        if used {
+            out.push(Place::OverlayDesign { name: d.name });
+        }
+    }
     out
 }
 
@@ -98,6 +115,11 @@ mod tests {
                 "panel-1": { "name": "Stream", "panel": ID, "look": "hud" },
                 "panel-2": { "name": ID, "panel": "panel-1a", "look": ID },
                 "elsewhere": { "panel": ID }
+            },
+            "overlay_designs": {
+                "overlay-1": { "kind": "overlay", "name": "Whole stream", "look": "hud",
+                  "pages": [{ "id": "a", "parts": [{ "id": "x", "panel": ID, "x": 0, "y": 0, "w": 0.2, "h": 0.2 }] },
+                            { "id": "b", "look": ID, "parts": [] }] }
             }
         }))
         .unwrap()
@@ -115,6 +137,9 @@ mod tests {
                 },
                 Place::Overlay {
                     name: "Stream".into()
+                },
+                Place::OverlayDesign {
+                    name: "Whole stream".into()
                 }
             ]
         );
@@ -128,7 +153,10 @@ mod tests {
                     design: "Flight deck".into(),
                     page: "Page 2".into()
                 },
-                Place::Overlay { name: ID.into() }
+                Place::Overlay { name: ID.into() },
+                Place::OverlayDesign {
+                    name: "Whole stream".into()
+                }
             ]
         );
         assert!(uses(&d, Item::Panel, "00000000000000ab").is_empty());

@@ -4,15 +4,15 @@
    * Browser Source on the stream overlay, in a look, at a size. A built-in panel or one of a
    * content pack is copied into your panels first, a pack's look into your looks (only your own
    * are served). Then "Add to OBS" (PanelOverlayObs.svelte), as for the preset overlays. The source is saved in the layouts file;
-   * the overlay serves it while its switch is on (Cockpit > Stream overlay): the panel's own signals
-   * only, never who you are, CrimeStat only with its switch, buttons as state lamps.
+   * the overlay serves it while its switch is on (Overlays & screens > Stream overlay): the panel's own signals
+   * only, never who you are, CrimeStat and teammates only with their switches, buttons as state lamps.
    */
   import * as Dialog from '@/components/ui/dialog';
   import { Button } from '@/components/ui/button';
   import { Input } from '@/components/ui/input';
   import LookOptions from './LookOptions.svelte';
   import PanelOverlayObs from './PanelOverlayObs.svelte';
-  import type { Panel } from '@/lib/designer/panel';
+  import { hasTeamPart, type Panel } from '@/lib/designer/panel';
   import { MAX_NAME } from '@/lib/designer/panel';
   import { OVERLAY_H, OVERLAY_W, defaultOverlaySize, freeSlot, type PanelSlot } from '@/lib/designer/overlaySources';
   import { lookIdsInUse, panelIdsInUse, putLook, putOverlay, putPanel } from '@/lib/designer/layouts';
@@ -31,11 +31,13 @@
   let w = $state(480);
   let h = $state(360);
   let crime = $state(false);
+  let mates = $state(false);
   let busy = $state(false);
   let made = $state<PanelSlot | null>(null);
   let status = $state.raw<OverlayStatus | null>(null);
 
   const own = $derived(!!panelId && Object.hasOwn(designer.data.panels, panelId));
+  const hasTeam = $derived(hasTeamPart(panel));
   const slot = $derived(freeSlot(designer.data.overlays));
   const packLook = $derived(Object.hasOwn(designer.data.looks, look) ? null : (designer.packItems.find((it) => it.ref === look)?.look?.look ?? null));
   const source = $derived(made ? designer.data.overlays[made] : undefined);
@@ -46,6 +48,7 @@
     name = panel.name.slice(0, MAX_NAME);
     ({ w, h } = defaultOverlaySize(panel.size.default));
     crime = false;
+    mates = false;
     let live = true;
     overlayApi
       .status()
@@ -76,7 +79,7 @@
           lid = freshId('look', lookIdsInUse(designer.data));
           next = putLook(next, lid, { ...structuredClone(packLook), name: copyName(packLook.name, Object.values(l.looks).map((x) => x.name)) });
         }
-        return putOverlay(next, target, { name: name.trim().slice(0, MAX_NAME) || panel.name, panel: pid, look: lid, w: clamp(w, OVERLAY_W), h: clamp(h, OVERLAY_H), crime_stat: crime });
+        return putOverlay(next, target, { name: name.trim().slice(0, MAX_NAME) || panel.name, panel: pid, look: lid, w: clamp(w, OVERLAY_W), h: clamp(h, OVERLAY_H), crime_stat: crime, ...(hasTeam && mates ? { teammates: true } : {}) });
       });
       made = target;
       toast('success', `${name || panel.name} is an overlay source`, own && !packLook ? null : `A copy of ${own ? 'the look' : packLook ? 'the panel and of the look' : 'the panel'} was added to yours.`);
@@ -120,6 +123,9 @@
         </div>
         <p class="text-muted-foreground text-[11.5px]">The size of the source in OBS.</p>
         <label class="flex items-start gap-2 text-[12.5px]"><input type="checkbox" class="mt-0.5 size-4" bind:checked={crime} /> <span>Show CrimeStat on stream (off by default, as on the other overlays).</span></label>
+        {#if hasTeam}
+          <label class="flex items-start gap-2 text-[12.5px]"><input type="checkbox" class="mt-0.5 size-4" bind:checked={mates} /> <span>Show teammates on stream (off by default). Viewers see your teammates' names, ships, hull, shields, health and whether they are down, and the called target. Never where they are. Ask your team first.</span></label>
+        {/if}
         {#if !own || packLook}<p class="text-muted-foreground text-[12px]">{own ? 'The look is a pack’s: a copy goes' : packLook ? `The panel is ${from ?? 'built-in'} and the look is a pack’s: a copy of each goes` : `The panel is ${from ?? 'built-in'}: a copy goes`} into yours, and the overlay shows that.</p>{/if}
       {/if}
     {:else if source}

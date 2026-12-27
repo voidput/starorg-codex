@@ -1,4 +1,4 @@
-// The Cockpit group (docs/plans/specs/cockpit-group.md): the tabs split over Live telemetry and
+// The live data's pages (docs/plans/specs/cockpit-group.md): the tabs split over Live telemetry and
 // Missions & stats with each page's remembered tab (and the one-time move of an old Live value),
 // the display window's monitor choice, and source checks that the pages embed the same
 // components as Settings. Synthetic values only. Run: npm test.
@@ -64,6 +64,8 @@ test('monitor labels name the monitor, its size and the main one', () => {
   assert.equal(monitorLabel(desk[0]!, 0), 'MOCK-MAIN, 2560 x 1440 (main)');
   assert.equal(monitorLabel(desk[1]!, 1), 'MOCK-EDGE, 2560 x 720');
   assert.equal(monitorLabel(desk[2]!, 2), 'Monitor 3, 3840 x 2160');
+  // Wayland at 1.25: GTK counts by 2, the monitor has fewer.
+  assert.equal(monitorLabel({ ...desk[2]!, width: 8192, height: 3456, pixel_width: 5120, pixel_height: 2160 }, 2), 'Monitor 3, 5120 x 2160');
 });
 
 test('the saved place points at the monitor holding it, else the only one of its name', () => {
@@ -105,7 +107,8 @@ test('each way of sharing has the same section as Settings, on a page of its own
   assert.ok(sharing.includes('<LanSection drawer />') && settings.includes('<LanSection />'));
   assert.ok(sharing.includes('<BridgeSection />') && src('components/settings/plugins/BridgePluginPage.svelte').includes('<BridgeSection />'), 'the bridge’s own page has the same sections');
   assert.ok(sharing.includes('<RelayPanel />') && src('components/settings/plugins/RelayPluginPage.svelte').includes('<RelayPanel />'));
-  assert.ok(src('components/telemetry/RelayDrawer.svelte').includes('<RelayPanel />'), 'the drawer keeps it too');
+  // The drawer leaves the reconnect question to the Live page itself (shown once, not twice).
+  assert.ok(src('components/telemetry/RelayDrawer.svelte').includes('<RelayPanel notice={false} />'), 'the drawer keeps it too');
   assert.ok(sharing.includes('<OverlaySection page />'));
   const overlayCard = src('components/settings/OverlaySection.svelte');
   assert.ok(overlayCard.includes('Not part of this build.'), 'a build without the overlay says so');

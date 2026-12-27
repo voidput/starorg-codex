@@ -1,8 +1,10 @@
-//! Catalogue version 4: 286 signals. Version 1 has 151 (control 35, ship 30, alert 54,
+//! Catalogue version 6: 322 signals. Version 1 has 151 (control 35, ship 30, alert 54,
 //! mission 10, game 15, identity 7); version 2 adds 36 (actor 11, ship 16, mission 9), all
 //! plain, from data the frames and the Game.log fold already carry; version 3 adds 81
 //! (`game.log.*`), all plain; version 4 adds 18, all plain: two alerts (pull up,
-//! heart rate) and the name and state of the seat's first eight guns. Append only: a new signal goes
+//! heart rate) and the name and state of the seat's first eight guns; version 5 adds 6, all
+//! plain: the three injury alerts and the injuries Game.log reported; version 6 adds 30 (`nav.*`),
+//! all identity class: they tell where the player is. Append only: a new signal goes
 //! at the end with `since` set to the bumped [`CATALOGUE_VERSION`](crate::CATALOGUE_VERSION).
 //!
 //! The control rows follow the groups of `crates/starorg-telemetry/data/action_state_map.json`
@@ -115,6 +117,25 @@ const fn log(id: &'static str, kind: Kind) -> SignalDef {
 const fn v4(d: SignalDef) -> SignalDef {
     SignalDef { since: 4, ..d }
 }
+
+/// Added in catalogue version 5.
+const fn v5(d: SignalDef) -> SignalDef {
+    SignalDef { since: 5, ..d }
+}
+
+/// Added in catalogue version 6, from the Navigation plugin. Never plain: a way to a known place
+/// tells where the player is.
+const fn nav(id: &'static str, kind: Kind) -> SignalDef {
+    SignalDef {
+        since: 6,
+        ..unverified(identity(def(id, Family::Nav, kind)))
+    }
+}
+
+/// A compass direction.
+const COMPASS: Kind = number(Unit::Degrees, Some(0.0), Some(360.0), 1.0);
+/// Along the ground.
+const GROUND: Kind = number(Unit::Meters, Some(0.0), None, 1.0);
 
 /// What the frame says about one gun: no heat, no ammunition.
 const GUN: Kind = Kind::State {
@@ -594,4 +615,69 @@ pub(crate) static TABLE: &[SignalDef] = &[
     v4(ship("ship.gun7.state", GUN)),
     v4(ship("ship.gun8.name", text(48))),
     v4(ship("ship.gun8.state", GUN)),
+    // ---- version 5 ----
+    // Injuries (6): the HUD's injury notices from Game.log, your own body like the vitals. Body
+    // parts, severities and tiers only; a part is no longer shown 30 minutes after its notice.
+    v5(pulse("alert.injury_severe", CRIT)),
+    v5(pulse("alert.injury_moderate", WARN)),
+    v5(pulse("alert.injury_minor", INFO)),
+    // "TORSO T1 · L ARM T3", worst first; empty without any.
+    v5(game("game.log.injuries", text(64))),
+    v5(game("game.log.injuries.count", Kind::Count)),
+    v5(game(
+        "game.log.injuries.worst",
+        Kind::State {
+            keys: &["none", "minor", "other", "moderate", "severe"],
+        },
+    )),
+    // ---- version 6 ----
+    // nav (30): the way to one destination. `estimate`: moved on from the last fix by telemetry.
+    nav(
+        "nav.quality",
+        Kind::State {
+            keys: &["none", "fix", "estimate", "poor"],
+        },
+    ),
+    nav(
+        "nav.step",
+        Kind::State {
+            keys: &["pick", "locate", "travel", "fly", "again", "arrived"],
+        },
+    ),
+    nav("nav.dest", text(80)),
+    nav("nav.dest.body", text(40)),
+    nav("nav.distance", GROUND),
+    nav("nav.bearing", COMPASS),
+    // Right is positive.
+    nav(
+        "nav.turn",
+        number(Unit::Degrees, Some(-180.0), Some(180.0), 1.0),
+    ),
+    nav("nav.eta", SECONDS),
+    nav("nav.altitude_diff", number(Unit::Meters, None, None, 1.0)),
+    nav("nav.fix_age", SECONDS),
+    nav("nav.heading", COMPASS),
+    nav(
+        "nav.speed",
+        number(Unit::MetersPerSecond, Some(0.0), None, 1.0),
+    ),
+    // The nearest places of the body, nearest first.
+    nav("nav.near1.name", text(64)),
+    nav("nav.near1.distance", GROUND),
+    nav("nav.near1.bearing", COMPASS),
+    nav("nav.near2.name", text(64)),
+    nav("nav.near2.distance", GROUND),
+    nav("nav.near2.bearing", COMPASS),
+    nav("nav.near3.name", text(64)),
+    nav("nav.near3.distance", GROUND),
+    nav("nav.near3.bearing", COMPASS),
+    nav("nav.near4.name", text(64)),
+    nav("nav.near4.distance", GROUND),
+    nav("nav.near4.bearing", COMPASS),
+    nav("nav.near5.name", text(64)),
+    nav("nav.near5.distance", GROUND),
+    nav("nav.near5.bearing", COMPASS),
+    nav("nav.near6.name", text(64)),
+    nav("nav.near6.distance", GROUND),
+    nav("nav.near6.bearing", COMPASS),
 ];

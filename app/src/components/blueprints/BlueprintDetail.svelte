@@ -11,6 +11,7 @@
    */
   import ExternalLink from '@lucide/svelte/icons/external-link';
   import ChannelBadge from '@/components/common/ChannelBadge.svelte';
+  import LabItemButton from '@/components/common/LabItemButton.svelte';
   import { Button } from '@/components/ui/button';
   import AwardBadge, { TONE_VAR } from './AwardBadge.svelte';
   import Hl from './Hl.svelte';
@@ -160,6 +161,8 @@
       </ul>
     </section>
   {/if}
+
+  {#if r.record}<LabItemButton record={r.record} class="justify-self-start" />{/if}
 
   {#if ctx.mode === 'owned'}{@render owned()}{/if}
 

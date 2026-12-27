@@ -16,8 +16,10 @@
   import RecentActivity from '@/components/home/RecentActivity.svelte';
   import { app } from '@/lib/stores/app.svelte';
   import { LOADING_BOX, NO_INSTALL_BOX, type ActivityLine, type BoxAction } from '@/lib/home';
+  import { fmtDate, fmtMs, int, statusView } from '@/lib/format';
 
   const ch = $derived(app.channel);
+  const view = $derived(ch ? statusView(ch.status, ch.set_up) : { label: '', tone: 'muted', hint: '' });
   const others = $derived(app.channels.filter((c) => c.channel !== ch?.channel));
   // Settings > Look > "Show internal names" (ids, class names, paths, raw codes).
   const internal = $derived(app.internalNames);
@@ -70,6 +72,29 @@
       </article>
     </div>
   {:else if ch}
+    <!-- UI redesign mock: the channel at a glance, as four readings. -->
+    <div class="mx-auto mb-4 grid max-w-[1240px] grid-cols-2 gap-3 @min-[860px]:grid-cols-4" aria-label="{ch.channel} at a glance" role="group">
+      <div class="tile bg-card chamfer-md chamfer-edge relative border" data-tone={view.tone}>
+        <div class="eyebrow text-muted-foreground">Channel</div>
+        <div class="tile-value">{ch.channel}</div>
+        <div class="tile-note">{view.label}</div>
+      </div>
+      <div class="tile bg-card chamfer-md chamfer-edge relative border">
+        <div class="eyebrow text-muted-foreground">Strings changed</div>
+        <div class="tile-value">{ch.last_apply ? int(ch.last_apply.changed) : '—'}</div>
+        <div class="tile-note">{ch.last_apply ? `in ${fmtMs(ch.last_apply.duration_ms)}` : 'Nothing applied yet'}</div>
+      </div>
+      <div class="tile bg-card chamfer-md chamfer-edge relative border" data-tone={ch.last_apply?.warnings ? 'warning' : undefined}>
+        <div class="eyebrow text-muted-foreground">Warnings</div>
+        <div class="tile-value">{ch.last_apply ? ch.last_apply.warnings : '—'}</div>
+        <div class="tile-note">{ch.last_apply?.warnings ? 'See Activity' : 'None in the last apply'}</div>
+      </div>
+      <div class="tile bg-card chamfer-md chamfer-edge relative border">
+        <div class="eyebrow text-muted-foreground">Game build</div>
+        <div class="tile-value">{ch.build.version ?? '—'}</div>
+        <div class="tile-note">Game files {fmtDate(ch.p4k_time)}</div>
+      </div>
+    </div>
     <div class="mx-auto grid max-w-[1240px] items-start gap-4 @min-[1060px]:grid-cols-[minmax(0,1.55fr)_minmax(320px,1fr)] @min-[1060px]:gap-5">
       <StatusCard
         {ch}

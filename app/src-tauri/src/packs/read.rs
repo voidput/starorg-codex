@@ -162,6 +162,7 @@ pub fn read_for(
                     "look" => listed.push(PackKind::Look),
                     "panel" => listed.push(PackKind::Panel),
                     "mfd" => listed.push(PackKind::Mfd),
+                    "overlay" => listed.push(PackKind::Overlay),
                     "bars" => skip(
                         &mut skipped,
                         k,
@@ -275,6 +276,7 @@ pub fn read_for(
                 let kind = match folder {
                     "looks" => PackKind::Look,
                     "panels" => PackKind::Panel,
+                    "overlays" => PackKind::Overlay,
                     // `archive::FOLDERS`: the one left.
                     _ => PackKind::Mfd,
                 };

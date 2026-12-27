@@ -31,11 +31,11 @@ export interface RemoteScreensApi {
   want(ids: readonly string[] | null): void;
 }
 
-/** The screen that is open, kept on this device so a reload shows it again. */
+/** The screen that is open, kept for this window so a reload shows it again (windowStore.ts). */
 export const REMOTE_SCREEN_KEY = 'starorg.remote.screen';
 /** The screen that was open last, for the mark in the list. */
 export const REMOTE_SCREEN_LAST_KEY = 'starorg.remote.screen.last';
-/** Which of the PC's settings this device has followed already: `<device id> <rev>`. */
+/** Which of the PC's settings this window has followed already: `<device id> <rev>`. */
 export const REMOTE_SCREEN_SEEN_KEY = 'starorg.remote.screen.seen';
 
 /** The theme picked on this device for the screens it shows; absent: each screen's own look. */
@@ -59,7 +59,7 @@ export function parsePcScreen(v: unknown): PcScreen | null {
 }
 
 /**
- * Which screen is open on this device, kept in its storage. A choice made on the PC is followed
+ * Which screen is open in this window, kept in its storage. A choice made on the PC is followed
  * once; after that Back or another pick here stands until the PC sets one again. A pairing of its
  * own counts from the start (`device`). Without storage it holds while the page is open.
  */

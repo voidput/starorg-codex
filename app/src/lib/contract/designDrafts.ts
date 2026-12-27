@@ -14,7 +14,7 @@ export const PICTURE_MAX_SIDE = 1280;
 /** Longest PNG, as base64. */
 export const PICTURE_MAX_CHARS = 4194304;
 
-export type DesignDraftKind = 'design' | 'panel' | 'look';
+export type DesignDraftKind = 'design' | 'panel' | 'look' | 'overlay';
 export type DesignDraftState = 'shown' | 'unreadable' | 'saved' | 'discarded';
 
 export interface DesignDraft {

@@ -87,7 +87,7 @@ fn stdio_server_lists_tools_and_answers_from_the_cache() {
     );
     assert_eq!(answers[0]["result"]["serverInfo"]["name"], "starorg-codex");
     let tools = answers[1]["result"]["tools"].as_array().unwrap();
-    assert_eq!(tools.len(), 27);
+    assert_eq!(tools.len(), 29);
     let names: Vec<&str> = tools.iter().map(|t| t["name"].as_str().unwrap()).collect();
     for t in ["builds", "datasets", "dataset_search", "dataset_read"] {
         assert!(names.contains(&t), "{t} listed");
@@ -377,7 +377,7 @@ fn design_tools_follow_the_players_switch() {
     let list = json!({"jsonrpc": "2.0", "id": 1, "method": "tools/list"});
     let draft = |doc: &Value| call(2, "design_draft", json!({ "document": doc }));
     let off = session(&f, &[], &[list.clone(), draft(&json!({}))]);
-    assert_eq!(off[0]["result"]["tools"].as_array().unwrap().len(), 27);
+    assert_eq!(off[0]["result"]["tools"].as_array().unwrap().len(), 29);
     assert_eq!(off[1]["error"]["code"], -32602);
 
     let dir = |k: &str| f.base.join("home").join(k).join("starorg-codex");
@@ -391,7 +391,7 @@ fn design_tools_follow_the_players_switch() {
         &[],
         &[list, draft(doc), call(3, "designs_list", json!({}))],
     );
-    assert_eq!(on[0]["result"]["tools"].as_array().unwrap().len(), 33);
+    assert_eq!(on[0]["result"]["tools"].as_array().unwrap().len(), 35);
     let id = text(&on[1])["draft"].as_str().unwrap().to_string();
     assert!(
         dir("data")

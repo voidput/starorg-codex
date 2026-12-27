@@ -40,6 +40,8 @@ fn settings(enabled: bool, address: &str, room: &str, groups: Selection) -> Rela
         room: room.into(),
         member_name: None,
         groups,
+        team: false,
+        ..RelaySettings::default()
     }
 }
 
@@ -3297,3 +3299,5 @@ fn a_flapping_relay_gives_a_summary_not_a_flood() {
     assert_eq!(n("connected 3 and lost 3 more times"), 1, "{log:?}");
     assert_eq!(n("CANARY"), 0, "{log:?}");
 }
+
+mod team;

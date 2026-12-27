@@ -2,19 +2,18 @@
   /**
    * Alert banners on the paired page (LAN view; docs/plans/specs/telemetry-lan-view.md): the
    * alerts the PC's rules fired, as they come with the live data (`banners`, lib/remote/view.ts
-   * `takeBanners`), each shown for the PC's toast time, a tap closes one. Visual only: no sound
-   * unless the player taps "Sound on this device" (browsers start audio only after a tap), and
-   * then each new alert's tone and words play here with full volume; the PC's own sounds and
-   * settings are unchanged. The sound toggle shows with the banners, and at any time under
-   * "This device"; it is off on every new page load.
+   * `takeBanners`), each shown for the PC's toast time, a tap closes one. Visual only until
+   * the player turns on "Sound on this device" (kept on this device, lib/remote/sound.ts); then
+   * the button here is a quick Mute. Volumes and the rest are under "This device".
    */
   import Volume2 from '@lucide/svelte/icons/volume-2';
   import VolumeX from '@lucide/svelte/icons/volume-x';
   import X from '@lucide/svelte/icons/x';
+  import type { SoundPrefs } from '@/lib/remote/sound';
   import type { AlertBanner } from '@/lib/remote/view';
   import { cn } from '@/lib/utils';
 
-  let { banners, sound, ondismiss, onsound }: { banners: AlertBanner[]; sound: boolean; ondismiss: (rule: string) => void; onsound: (on: boolean) => void } = $props();
+  let { banners, sound, ondismiss, onsound }: { banners: AlertBanner[]; sound: SoundPrefs; ondismiss: (rule: string) => void; onsound: (p: SoundPrefs) => void } = $props();
 
   const tone: Record<AlertBanner['severity'], string> = {
     info: 'border-info/50 bg-info/10',
@@ -34,8 +33,8 @@
         </button>
       </div>
     {/each}
-    <button type="button" class="text-muted-foreground focus-visible:ring-ring/60 inline-flex h-11 w-fit items-center gap-2 rounded-lg px-2 text-[14px] outline-none focus-visible:ring-2" aria-pressed={sound} onclick={() => onsound(!sound)}>
-      {#if sound}<Volume2 class="size-5" aria-hidden="true" /> Sound on this device: on{:else}<VolumeX class="size-5" aria-hidden="true" /> Sound on this device: off{/if}
+    <button type="button" class="text-muted-foreground focus-visible:ring-ring/60 inline-flex h-11 w-fit items-center gap-2 rounded-lg px-2 text-[14px] outline-none focus-visible:ring-2" onclick={() => onsound(sound.on ? { ...sound, muted: !sound.muted } : { ...sound, on: true, muted: false })}>
+      {#if !sound.on}<VolumeX class="size-5" aria-hidden="true" /> Turn on sound on this device{:else if sound.muted}<VolumeX class="size-5" aria-hidden="true" /> Unmute this device{:else}<Volume2 class="size-5" aria-hidden="true" /> Mute this device{/if}
     </button>
   </div>
 {/if}

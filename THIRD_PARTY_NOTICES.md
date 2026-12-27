@@ -18,6 +18,10 @@ The voice packs in app/src/assets/voice/ (live telemetry callouts) hold voice li
 - Sedona: ElevenLabs voice "Sedona"
 - Surfer Dude: ElevenLabs voice "Jerry B - California Surfer Dude"
 
+## Bundled in the AppImage
+
+gtk-layer-shell (https://github.com/wmww/gtk-layer-shell), unmodified from Ubuntu's package libgtk-layer-shell0, under the GNU Lesser General Public License 3.0 or later, most of its files under the MIT License. It is a separate file, usr/lib/libgtk-layer-shell.so.0, that you can replace; its notices and licence texts are in usr/share/doc/libgtk-layer-shell0/. Source: https://packages.ubuntu.com/source/jammy/gtk-layer-shell
+
 ## Bundled fonts
 
 Barlow Condensed (one weight, unmodified) in app/src/assets/fonts/, under the SIL Open Font License 1.1:

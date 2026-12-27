@@ -21,6 +21,17 @@ test('narrower: the tone word goes first, and the figure keeps its name', () => 
   assert.ok(long.labelPx >= 11 && long.labelPx < 20);
 });
 
+test('a low row has the label beside the value, as large as the line allows ("FOOD 82%")', () => {
+  const food = { ...base, label: 'Food', value: '82%', unit: '', toneWord: '', labelPx: 14, valuePx: 18, w: 130, h: 26 };
+  const above = readoutFit(food);
+  const beside = readoutFit({ ...food, row: true, beside: true });
+  assert.ok(above.labelPx < 11, `above it the label is small: ${above.labelPx}`);
+  assert.deepEqual([beside.label, beside.labelPx >= 14 * 0.99 || beside.labelPx >= 26 * 0.7 - 0.1], [true, true]);
+  assert.ok(beside.valuePx >= above.valuePx);
+  // A look's row variant keeps its own 30 % label.
+  assert.ok(readoutFit({ ...food, row: true }).labelPx < beside.labelPx);
+});
+
 test('wide letters count for more: "90%" and "SCM" are not cut where "900" just fits', () => {
   const px = (value: string) => readoutFit({ ...base, unit: '', toneWord: '', value, valuePx: 40, w: 60, h: 60 }).valuePx;
   assert.ok(px('90%') < px('900'));
