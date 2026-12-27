@@ -514,6 +514,8 @@ fn questions(m: &mut Mcp) {
         ("where_mined", json!({"ore": "quantanium"})),
         ("planet", json!({"body": "Daymar"})),
         ("planet", json!({"body": "Nyx I"})),
+        ("site", json!({"query": "Liberated Stronghold Sigma"})),
+        ("site", json!({"query": "rock cave", "body": "Daymar"})),
         ("search", json!({"query": "shield"})),
         ("item", json!({"key": "Gallant"})),
         ("compare", json!({"keys": ["FR-66", "AllStop"]})),

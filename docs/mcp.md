@@ -363,7 +363,7 @@ mineral (`Harvestable_Mineral_...`) is pointed at `where_mined` (`seeAlso`).
 bakes the Lab's committed `public/map-sites.json`, `public/map-site-loot.json` and `public/map.json`
 (read with `git show` at a ref) into `crates/starorg-mcp/data/lab-sites.json`, and records the ref,
 its commit and each file's build. Every answer carries `source` (channel, `sitesBuild`,
-`lootBuild` when loot is shown, `labCommit`, `labDate`) and, when the computer has the channel,
+`lootBuild` when loot or missions are shown, `labCommit`, `labDate`) and, when the computer has the channel,
 `game` (its build, and whether it is the data's): the Lab's build can be older or newer than the
 one installed. No game install is needed for this tool and nothing is extracted. Bake again when
 the Lab does:
@@ -398,8 +398,11 @@ The fields are decoded the way the map's details panel shows them (`src/map/site
   `https://lab.starorg.tools/map.html?channel=live&sys=<system>&sel=<id>&surf=<body>`.
 
 A name that several sites share (`Rock cave`, `Liberated Stronghold ...`) answers `matches`
-(`name`, `kind`, `body`, `system`, `region`, `cluster`, `id`), paged; an exact name or id, or a
-single match, answers `site`. No match is an error that names the filters used.
+(`name`, `kind`, `body`, `system`, `region`, `cluster`, `id`, `latLong`), paged: the sites named
+exactly as asked first, then every other name that holds the words (`cave`: 27 `Cave`, then the
+rest of 790). An id (any case), a name only one site has, or a single match answers `site`; when
+that name is a word others hold too (`Terraformer`), `alsoByWords` counts them. A `channel` this
+computer lacks only leaves `game` out. No match is an error that names the filters used.
 
 ### Crafted stats
 

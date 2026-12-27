@@ -359,7 +359,7 @@ pub fn definitions(channels: &[String]) -> Vec<ToolDef> {
         d(
             "site",
             "Surface sites of the Lab map",
-            "A surface site of StarOrg Lab's map (settlement, outpost, compound, outlaw stash, cave, bunker, derelict...) by words of its name or its map id: type, size, body and system, region with its biome, cluster, latitude and longitude, altitude, who holds it and whether hostile by default, the site plan as tile counts, and where the data has it (Nyx I) the loot: ship component slots with each component's chance per slot and of at least one in the site, other containers, and the board contracts that can send a player there; `map` opens the Lab map on it. Several matches answer rows (name, kind, body, region, cluster, id) to pick from. The data is the Lab's, of one LIVE build (`source`), baked into this server: not read from this install's Data.p4k.",
+            "A surface site of StarOrg Lab's map (settlement, outpost, compound, outlaw stash, cave, bunker, derelict...) by words of its name or its map id: type, size, body and system, region with its biome, cluster, latitude and longitude, altitude, who holds it and whether hostile by default, the site plan as tile counts, and where the data has it (Nyx I) the loot: ship component pools with each component's chance per slot and of at least one in the pool's slots, other containers, and the board contracts that can send a player there; `map` opens the Lab map on it. Several matches answer rows (name, kind, body, region, cluster, id) to pick from. The data is the Lab's, of one LIVE build (`source`), baked into this server: not read from this install's Data.p4k.",
             schema(
                 channels,
                 merge(
