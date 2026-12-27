@@ -368,7 +368,7 @@ fn placeholder(at: [i64; 4], wanted: &str) -> Json {
 }
 
 /// The kinds with a text size, and the sizes (panel.ts `SIZED_KINDS`, `SIZES`).
-const SIZED: [&str; 24] = [
+const SIZED: [&str; 25] = [
     "readout",
     "text",
     "bar",
@@ -393,11 +393,14 @@ const SIZED: [&str; 24] = [
     "nav_radar",
     "timers",
     "daylight",
+    "body",
 ];
 
 /// The instruments' and controls' caps (panel.ts `MAX_*`).
 /// Guns with signals of their own (guns.ts `GUN_SLOTS`).
 const GUN_SLOTS: usize = 8;
+/// What the body figure reads (body.ts `BODY_SIGNALS`): the injuries Game.log reported.
+const BODY_SIGNALS: [&str; 2] = ["game.log.injuries", "game.log.injuries.count"];
 const MAX_LEVELS: usize = 6;
 const MAX_MARKS: usize = 4;
 const MAX_STEPS: usize = 8;
@@ -501,6 +504,7 @@ fn element(o: &Map<String, Json>, at: [i64; 4], depth: usize, cx: &mut Ctx) -> O
         "nav_radar",
         "timers",
         "daylight",
+        "body",
     ];
     if !known.contains(&kind) {
         // The wanted name as the TS side reads it (a short lower-case word), else "?".
@@ -780,6 +784,15 @@ fn element(o: &Map<String, Json>, at: [i64; 4], depth: usize, cx: &mut Ctx) -> O
                 .flat_map(|n| [format!("ship.gun{n}.name"), format!("ship.gun{n}.state")]);
             for id in slots.chain(["ship.guns.total".to_owned()]) {
                 if let Some(id) = SignalId::of(&id) {
+                    cx.reads(id.as_str());
+                }
+            }
+        }
+        // The body figure: its source is fixed (body.ts `BODY_SIGNALS`), the file says nothing more.
+        "body" => {
+            out.insert("kind".into(), json!("body"));
+            for id in BODY_SIGNALS {
+                if let Some(id) = SignalId::of(id) {
                     cx.reads(id.as_str());
                 }
             }
@@ -1423,6 +1436,9 @@ pub fn sample_values(t: f64, now_ms: i64) -> BTreeMap<String, Json> {
             ("game.link", _) => state("streaming", None),
             // The faces' mean, so the two never contradict each other.
             ("ship.shield", _) => json!(r2(faces.iter().sum::<f64>() / 4.0)),
+            // Words the body figure reads (injuries.rs `Summary`), and as many as they name.
+            ("game.log.injuries", _) => json!("TORSO T1 · L ARM T3"),
+            ("game.log.injuries.count", _) => json!(2),
             (_, Kind::Bool) => json!(true),
             (_, Kind::State { keys }) => {
                 let i = (step + n) % keys.len();
@@ -2082,6 +2098,27 @@ mod tests {
             assert_eq!(id.def().class, Class::Identity, "{k}");
         }
         assert_eq!(v["nav.step"]["key"], "fly");
+    }
+
+    #[test]
+    fn the_body_figure_is_served_with_the_injuries_it_reads() {
+        let p = project_panel(&panel(json!([
+            {"kind": "body", "at": [0, 0, 12, 24], "size": "l", "evil": 1},
+        ])))
+        .unwrap();
+        assert_eq!(
+            p.panel["elements"][0],
+            json!({"kind": "body", "at": [0, 0, 12, 24], "size": "l"})
+        );
+        let want: BTreeSet<String> = ["game.log.injuries", "game.log.injuries.count", "game.link"]
+            .into_iter()
+            .map(String::from)
+            .collect();
+        assert_eq!(served_ids(&p, PanelPrivacy::default()), want);
+        // Sample data names parts the figure knows, as many as it counts.
+        let v = sample_values(0.0, 0);
+        assert_eq!(v["game.log.injuries"], json!("TORSO T1 · L ARM T3"));
+        assert_eq!(v["game.log.injuries.count"], json!(2));
     }
 
     #[test]

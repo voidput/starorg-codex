@@ -1,5 +1,5 @@
 /*
- * The instruments of a panel (elements/Levels, Dial, Steps, Progress, Chart, Banner, Clock, Ship):
+ * The instruments of a panel (elements/Levels, Dial, Steps, Progress, Chart, Banner, Clock, Ship, Body):
  * every colour from the look's variables, as customPanel.css. Sizes come from the elements, which
  * measure their own cell.
  */
@@ -10,7 +10,8 @@
 .cp-chart,
 .cp-banner,
 .cp-clock,
-.cp-ship {
+.cp-ship,
+.cp-doll {
   position: relative;
   height: 100%;
   min-width: 0;
@@ -808,4 +809,71 @@
 }
 .cp-ship[data-side] > .cp-missing {
   grid-column: 1 / -1;
+}
+
+/* ---- body: a quiet outline; a part Game.log reported injured filled in its tone ---- */
+.cp-doll {
+  display: grid;
+  place-items: center;
+  align-content: center;
+  gap: 4px;
+}
+.cp-doll-part {
+  fill: color-mix(in srgb, var(--look-muted) 18%, transparent);
+  stroke: var(--look-muted);
+  stroke-width: 1.4;
+  vector-effect: non-scaling-stroke;
+}
+.cp-doll-part[data-gone] {
+  fill: none;
+  stroke-dasharray: 3 3;
+}
+.cp-doll-part[data-tone='minor'] {
+  fill: color-mix(in srgb, var(--look-accent) 45%, transparent);
+  stroke: var(--look-accent);
+}
+.cp-doll-part[data-tone='warn'] {
+  fill: var(--look-warn);
+  stroke: var(--look-warn);
+}
+.cp-doll-part[data-tone='danger'] {
+  fill: var(--look-danger);
+  stroke: var(--look-danger);
+}
+.cp-doll-tier,
+.cp-doll-side {
+  font-family: var(--look-value-face, var(--look-face));
+  font-weight: 700;
+  paint-order: stroke;
+  stroke: var(--look-surface);
+  stroke-width: 3px;
+  vector-effect: non-scaling-stroke;
+}
+.cp-doll-tier {
+  fill: var(--look-text);
+}
+.cp-doll-side {
+  fill: var(--look-muted);
+  font-weight: 600;
+}
+.cp-doll-words {
+  display: grid;
+  justify-items: center;
+  gap: 0.2em;
+  line-height: 1.15;
+  text-align: center;
+}
+.cp-doll-word {
+  color: var(--look-muted);
+}
+.cp-doll-word[data-tone='warn'] {
+  color: var(--look-warn);
+  font-weight: 700;
+}
+.cp-doll-word[data-tone='danger'] {
+  color: var(--look-danger);
+  font-weight: 700;
+}
+.cp-doll-word[data-tone='minor'] {
+  color: var(--look-text);
 }

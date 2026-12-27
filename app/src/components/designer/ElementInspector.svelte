@@ -263,6 +263,8 @@
         <p class="text-muted-foreground text-[11.5px]">The executive hangars and the timers you start on Game data > Timers, the first to change first. They run from this PC's clock, also with Live telemetry off. A timer you added yourself shows as "Own countdown" with its length, never by the name you gave it. Over the game a part with nothing to show draws nothing.</p>
       {:else if el.kind === 'daylight'}
         <p class="text-muted-foreground text-[11.5px]">Light or night at the destination you picked on the Navigation page, how long it lasts and the next hours as a bar. It needs no /showlocation, but where you go is your own choice: it reads "Position is hidden" until you allow this screen in Settings > Add-ons > Plugins > Navigation, like the heading strip. A stream overlay never gets it. Worked out for a level horizon, so take the times as "about".</p>
+      {:else if el.kind === 'body'}
+        <p class="text-muted-foreground text-[11.5px]">Shows the injuries Game.log last reported, part by part, with their tier (T1 severe, T2 moderate, T3 minor). Last reported, not live: the game writes no line when you heal, so a part stays marked until 30 minutes after its notice. It needs "Read Game.log events" in Settings > Add-ons > Live telemetry.</p>
       {:else if el.kind === 'nav_strip' || el.kind === 'nav_radar'}
         {#if el.kind === 'nav_strip'}
           <label class="flex items-center gap-2 text-[12.5px]"><input type="checkbox" disabled={readonly} checked={el.plain === true} onchange={(e) => onpatch({ plain: e.currentTarget.checked || undefined })} /> Words only, no heading scale</label>

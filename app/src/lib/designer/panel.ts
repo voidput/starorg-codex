@@ -34,6 +34,7 @@ import { SHAPES, isShape, type Shape } from './shapes.ts';
 import { isEstimated, isPositionSignal } from './values.ts';
 import { isIdentitySignal, signalDef, type SignalDef } from './signals.ts';
 import { GUN_SIGNALS } from './guns.ts';
+import { BODY_SIGNALS } from './body.ts';
 import { RADAR_SIGNALS, STRIP_SIGNALS } from './nav.ts';
 import { MAX_TIMER_ROWS, TIMERS_SIGNALS } from './timersPart.ts';
 import { DAYLIGHT_SIGNALS } from './daylightPart.ts';
@@ -64,7 +65,7 @@ export const MAX_REPORT = 200;
 /** Longest JSON text of one panel document (the file cap of cockpit 8.2). */
 export const PANEL_MAX_TEXT = 256 * 1024;
 
-export const ELEMENT_KINDS = ['readout', 'text', 'bar', 'gauge', 'tape', 'compass', 'lamp', 'lamps', 'shield', 'spark', 'timer', 'list', 'button', 'stack', 'frame', 'levels', 'dial', 'steps', 'progress', 'chart', 'banner', 'clock', 'ship', 'toggle', 'selector', 'stepper', 'page', 'guns', 'sounds', 'map', 'wheel', 'party', 'fleet', 'target', 'help', 'squad', 'nav_strip', 'nav_radar', 'timers', 'daylight'] as const;
+export const ELEMENT_KINDS = ['readout', 'text', 'bar', 'gauge', 'tape', 'compass', 'lamp', 'lamps', 'shield', 'spark', 'timer', 'list', 'button', 'stack', 'frame', 'levels', 'dial', 'steps', 'progress', 'chart', 'banner', 'clock', 'ship', 'toggle', 'selector', 'stepper', 'page', 'guns', 'sounds', 'map', 'wheel', 'party', 'fleet', 'target', 'help', 'squad', 'nav_strip', 'nav_radar', 'timers', 'daylight', 'body'] as const;
 export type ElementKind = (typeof ELEMENT_KINDS)[number];
 
 export const FORMATS = ['int', '1dp', 'percent', 'distance', 'speed', 'heading', 'duration', 'clock', 'credits_delta', 'text'] as const;
@@ -85,7 +86,7 @@ export type TeamSize = (typeof TEAM_SIZES)[number];
 /** Members one part shows at most: what the relay client hands on. */
 export const MAX_TEAM_ROWS = 12;
 /** The kinds with a text size (`size`): those that draw words or figures. */
-export const SIZED_KINDS: readonly ElementKind[] = ['readout', 'text', 'bar', 'gauge', 'tape', 'compass', 'lamp', 'lamps', 'shield', 'timer', 'list', 'levels', 'dial', 'steps', 'progress', 'chart', 'banner', 'clock', 'ship', 'guns', 'nav_strip', 'nav_radar', 'timers', 'daylight'];
+export const SIZED_KINDS: readonly ElementKind[] = ['readout', 'text', 'bar', 'gauge', 'tape', 'compass', 'lamp', 'lamps', 'shield', 'timer', 'list', 'levels', 'dial', 'steps', 'progress', 'chart', 'banner', 'clock', 'ship', 'guns', 'nav_strip', 'nav_radar', 'timers', 'daylight', 'body'];
 /** Text sizes: the look's own (`m`), or larger for the value a panel is about (fit.ts `SIZE_FACTOR`). */
 export const SIZES = ['m', 'l', 'xl'] as const;
 export type TextSize = (typeof SIZES)[number];
@@ -255,6 +256,10 @@ export interface ListEl extends Base {
 export interface GunsEl extends Base {
   kind: 'guns';
   rows?: number;
+}
+/** The body figure (body.ts): the parts Game.log last reported injured, a fixed source with no fields of its own. */
+export interface BodyEl extends Base {
+  kind: 'body';
 }
 /** The way to the destination (nav.ts), a fixed source: turn, distance, time and height under a heading scale. */
 export interface NavStripEl extends Base {
@@ -530,7 +535,7 @@ export interface PlaceholderEl {
   raw?: Record<string, unknown>;
 }
 
-export type Element = ReadoutEl | TextEl | BarEl | GaugeEl | TapeEl | CompassEl | LampEl | LampsEl | ShieldEl | SparkEl | TimerEl | ListEl | GunsEl | ButtonEl | StackEl | FrameEl | LevelsEl | DialEl | StepsEl | ProgressEl | ChartEl | BannerEl | ClockEl | ShipEl | ToggleEl | SelectorEl | StepperEl | PageEl | SoundsEl | MapEl | WheelEl | PartyEl | FleetEl | TargetEl | HelpEl | SquadEl | NavStripEl | NavRadarEl | TimersEl | DaylightEl | PlaceholderEl;
+export type Element = ReadoutEl | TextEl | BarEl | GaugeEl | TapeEl | CompassEl | LampEl | LampsEl | ShieldEl | SparkEl | TimerEl | ListEl | GunsEl | ButtonEl | StackEl | FrameEl | LevelsEl | DialEl | StepsEl | ProgressEl | ChartEl | BannerEl | ClockEl | ShipEl | ToggleEl | SelectorEl | StepperEl | PageEl | SoundsEl | MapEl | WheelEl | PartyEl | FleetEl | TargetEl | HelpEl | SquadEl | NavStripEl | NavRadarEl | TimersEl | DaylightEl | PlaceholderEl | BodyEl;
 
 export interface PanelSize {
   default: [number, number];
@@ -1103,6 +1108,8 @@ function element(v: unknown, path: string, within: Rect, depth: number, ctx: Ctx
       return set({ kind, ...base } as TimersEl, { rows: bounded(o, 'rows', 1, MAX_TIMER_ROWS, true, path, ctx), started: flag(o, 'started', path, ctx) });
     case 'daylight':
       return set({ kind, ...base } as DaylightEl, {});
+    case 'body':
+      return set({ kind, ...base } as BodyEl, {});
     case 'button': {
       const action = own(o, 'action');
       if (!validActionName(action)) {
@@ -1612,6 +1619,9 @@ export function signalsOf(panel: Panel): string[] {
         break;
       case 'daylight':
         DAYLIGHT_SIGNALS.forEach(add);
+        break;
+      case 'body':
+        BODY_SIGNALS.forEach(add);
         break;
       case 'banner':
         e.items.forEach((x) => ruleSignals(x.when).forEach(add));

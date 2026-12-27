@@ -154,6 +154,7 @@ export const ELEMENTS: Record<ElementKind, { about: string; fields: Fields }> = 
   nav_radar: { about: 'The destination and the places around the player on a radar. Hidden and shown like nav_strip; never on a stream.', fields: {} },
   daylight: { about: 'Light or night at the destination picked on the Navigation page ("Light, 36 min left", "Night, 1 h 12 min until sunrise") and the next hours as a bar. Needs no /showlocation, but where the player goes is their choice of place: hidden and shown like nav_strip; never on a stream.', fields: {} },
   timers: { about: 'The executive hangars and the timers the player started on the Timers page, the first to change first, each with its state and the time left. Runs with Live telemetry off. An own countdown reads "Own countdown, 45 min", never the name the player gave it. Over the game a part with nothing to show draws nothing.', fields: { rows: int(1, 7, 'Rows at most, the hangars counted; as many as fit without it.'), started: bool('Only the timers the player started: the hangars are left out.') } },
+  body: { about: 'A plain body figure: each part Game.log last reported injured filled in its tone with its tier (T1 severe, T2 moderate, T3 minor), from `game.log.injuries`. Last reported, not live: no line says an injury was treated, so a part stays marked until 30 minutes after its notice. Says "Turn on Read Game.log events" while that is off. Binds no signal; put health, oxygen and alerts beside it.', fields: {} },
 };
 
 /** The fields every element has. */
