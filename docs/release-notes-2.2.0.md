@@ -15,6 +15,24 @@ How to put it in place: [release](release.md#release-notes-by-hand).
 
 Your settings, blueprints, ships and backups stay as they are.
 
+### New
+
+- Timers page under Game data: executive hangars, contested-zone countdowns and the vault door, with alerts that sound even with Live telemetry off.
+- What changed this patch: a card on Home lists what a new game build changed for your ships and your blueprints.
+- Settings backup plugin: copies of your keybinds and game settings, put back with the game closed, with Undo.
+- Navigation over the game: the heading strip, Way to a place and the planet radar in the game overlay, with Show my position over the game on. They draw nothing without a destination or a fix.
+- Navigation stops guiding by itself near the place: pick the distance, or Off, under Stop guiding when this close.
+- Dumper's Repo is a plugin of its own, off by default. The Plugins list has two groups: StarOrg, and Other services and makers.
+- Drag the sidebar's edge to make it wider or narrower; a cog at its foot opens Settings.
+
+### Fixed
+
+- Over the game the Navigation parts said "Position is hidden" even with the position switch on.
+- Team parts draw nothing over the game and on a stream while you are alone in the room.
+- The settings list scrolls on its own, apart from the settings beside it.
+- The page header's status wraps instead of running off the left edge.
+- KDE Wayland with NVIDIA: the window no longer goes black now and then.
+
 ### Good to know
 
 - Coming from version 0.2 (StarOrg Strings)? Start version 2.0 once before you update: 2.2 no

@@ -16,6 +16,9 @@ pub enum Capability {
     Publish,
     Frames,
     Trusted,
+    /// Pictures of the game window (threat model T19). Never granted to a third-party plugin;
+    /// granted to no plugin in this version (the registry refuses a manifest that asks).
+    Screen,
 }
 
 impl Capability {
@@ -30,6 +33,7 @@ impl Capability {
             Capability::Publish => "publish",
             Capability::Frames => "frames",
             Capability::Trusted => "trusted",
+            Capability::Screen => "screen",
         }
     }
 }

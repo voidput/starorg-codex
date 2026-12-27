@@ -77,6 +77,18 @@ pub enum SealError {
         id: PluginId,
         key: &'static str,
     },
+    /// A capability a third-party plugin never gets (`screen`, threat model T19), whether it
+    /// is loaded or a built-in whose manifest says `party = "third"`.
+    NeverThirdParty {
+        id: PluginId,
+        key: &'static str,
+    },
+    /// A capability this version grants to no plugin yet (`screen`), asked by a first-party
+    /// built-in.
+    NotInThisVersion {
+        id: PluginId,
+        key: &'static str,
+    },
     /// A `device` kind with `signals`; `holds` without `requires`.
     KindRule {
         id: String,
@@ -101,6 +113,18 @@ impl fmt::Display for SealError {
             }
             SealError::BuiltInOnly { id, key } => {
                 write!(f, "{id}: capabilities.{key} is for built-in plugins only")
+            }
+            SealError::NeverThirdParty { id, key } => {
+                write!(
+                    f,
+                    "{id}: capabilities.{key} is never given to a third-party plugin"
+                )
+            }
+            SealError::NotInThisVersion { id, key } => {
+                write!(
+                    f,
+                    "{id}: capabilities.{key} is not available in this version"
+                )
             }
             SealError::KindRule { id, why } => write!(f, "{id}: {why}"),
         }
@@ -250,6 +274,20 @@ impl Registry {
                         });
                     }
                 }
+            }
+            // Screen capture (T19): never for a third party; for nobody yet.
+            if manifest.capabilities.screen {
+                let key = "screen";
+                errors.push(match p.origin.party(manifest.party) {
+                    Party::Third => SealError::NeverThirdParty {
+                        id: id.clone(),
+                        key,
+                    },
+                    Party::First => SealError::NotInThisVersion {
+                        id: id.clone(),
+                        key,
+                    },
+                });
             }
             if index.contains_key(&id) {
                 errors.push(SealError::DuplicateId(id));

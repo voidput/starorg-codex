@@ -329,6 +329,10 @@ pub struct Capabilities {
     pub frames: Vec<FrameName>,
     /// Built-in only.
     pub trusted: Vec<Trusted>,
+    /// Reads pictures of the game window (`screen = true`), for the mining scanner and refinery
+    /// screens (threat model T19). Parsed so a manifest that asks is refused by name: the host
+    /// never grants it to a third-party plugin, and grants it to no plugin in this version.
+    pub screen: bool,
     selector: Selector,
 }
 
@@ -344,6 +348,7 @@ impl Default for Capabilities {
             publish: Vec::new(),
             frames: Vec::new(),
             trusted: Vec::new(),
+            screen: false,
             selector: Selector::of(Vec::new()),
         }
     }
@@ -789,6 +794,7 @@ fn parse_capabilities(t: Option<&Table>) -> Result<Capabilities, ManifestError> 
             "publish",
             "frames",
             "trusted",
+            "screen",
         ],
     )?;
 
@@ -895,6 +901,8 @@ fn parse_capabilities(t: Option<&Table>) -> Result<Capabilities, ManifestError> 
         })?);
     }
 
+    let screen = opt_bool(t, AT, "screen")?.unwrap_or(false);
+
     Ok(Capabilities {
         signals: signals.into_iter().map(str::to_string).collect(),
         signal_sources,
@@ -905,6 +913,7 @@ fn parse_capabilities(t: Option<&Table>) -> Result<Capabilities, ManifestError> 
         publish,
         frames,
         trusted,
+        screen,
         selector,
     })
 }

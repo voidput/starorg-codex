@@ -259,3 +259,55 @@ fn party_follows_the_origin() {
     assert_eq!(l.party(None), Party::Third);
     assert_eq!(l.party(Some(Party::First)), Party::Third);
 }
+
+/// `screen` (threat model T19): a third-party plugin never gets it, loaded or built in; a
+/// first-party built-in is told it is not in this version. Nothing seals with it.
+#[test]
+fn screen_is_refused_for_a_third_party_and_not_available_to_a_first_party() {
+    let log = Log::default();
+    let with_screen = |short: &str, party: &str| {
+        let text = Scripted::plain(short, &[], false, &log).manifest().replace(
+            "kind = [\"provider\"]",
+            &format!("kind = [\"provider\"]\nparty = \"{party}\""),
+        ) + "[capabilities]\nscreen = true\n";
+        Scripted::new(text, &log)
+    };
+    let loaded = with_screen("loaded", "first");
+    let third = with_screen("third", "third");
+    let first = with_screen("first", "first");
+    let mut r = Registry::new();
+    r.register(loaded, PluginOrigin::Loaded);
+    r.register_builtin(third);
+    r.register_builtin(first.clone());
+    let e = errors(r);
+    assert_eq!(
+        e,
+        [
+            SealError::NeverThirdParty {
+                id: id("com.example.loaded"),
+                key: "screen"
+            },
+            SealError::NeverThirdParty {
+                id: id("com.example.third"),
+                key: "screen"
+            },
+            SealError::NotInThisVersion {
+                id: id("com.example.first"),
+                key: "screen"
+            },
+        ]
+    );
+    assert_eq!(
+        e[0].to_string(),
+        "com.example.loaded: capabilities.screen is never given to a third-party plugin"
+    );
+    assert_eq!(
+        e[2].to_string(),
+        "com.example.first: capabilities.screen is not available in this version"
+    );
+    // `screen = false` is the same as leaving it out.
+    let text = first.manifest().replace("screen = true", "screen = false");
+    let mut r = Registry::new();
+    r.register_builtin(Scripted::new(text, &log));
+    assert!(r.seal().is_ok());
+}

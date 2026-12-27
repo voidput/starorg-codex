@@ -2,7 +2,7 @@
 title: "Navigation and in-game overlays, with StarOrg Lab and Snares links"
 tags: [docs, plans, specs]
 status: active
-updated: 2026-12-26
+updated: 2026-12-27
 ---
 
 # Navigation and in-game overlays, with StarOrg Lab and Snares links
@@ -285,8 +285,23 @@ in a browser before release. Another tool doing it is not permission.
 ## Over the game (2.2)
 
 Owner ask (2026-12-26): "do we have an overlay or anything for finding a location like mapping yet?",
-wanted in 2.2. **Built** on `feat/nav-live-22`: the Navigation parts are parts of the [game
+wanted in 2.2. **Built** on `local/2.2`: the Navigation parts are parts of the [game
 overlay](game-overlay.md) like any other.
+
+**As built (2026-12-27, on `local/2.2`):**
+
+- **Parts over the game:** heading strip, Way to a place and planet radar, behind **Show my position
+  over the game**. The game overlay page keeps the `nav.*` values the app sends; the OBS design page
+  still drops them (`panelOverlay.ts`, fix of 2026-12-27: before it, every part said "Position is
+  hidden" with the switch on).
+- **Hide rules over the live game:** a part whose position is hidden draws nothing; the strip and
+  Way to a place draw nothing while no destination is picked; the radar draws nothing without a fix
+  (details below, `navGone`).
+- **Arrival:** guidance ends by itself near the place. The distance is the plugin's option **Stop
+  guiding when this close** (Off, 500 m, 1 km, 2 km, 5 km; default 2 km) under Settings > Add-ons >
+  Plugins > Navigation; see "How the guidance works". After it ends the way parts draw nothing,
+  because there is no destination.
+- **Not checked yet:** the parts over the real game, and the arrival stop in a real flight.
 
 **What 2.2 ships**
 
