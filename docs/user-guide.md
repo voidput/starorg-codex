@@ -3756,6 +3756,11 @@ Developer mode on before 2.1, both start on.
   GitHub is kept for 15 minutes, so opening Datasets or Diff again or switching channel asks
   GitHub nothing; the refresh button next to **Published LIVE builds** asks again now. Applying never uses them: it always reads
   `Data.p4k` on this computer.
+  When the two sides read a dataset in two different ways (a newer data format that fixes how
+  some values are read), records that differ only by that fix count as unchanged, and a line
+  under **Compare** says how many there are and why ("N records differ only by a data
+  correction ..."). Records with a real change besides are still listed, with the real change
+  only. None of today's builds need this; it is ready for the ship boost fix.
 - **Files:** browse `Data.p4k`, preview textures and text, extract files. Long folders and
   searches scroll smoothly (only the rows in view are drawn); so does the Diff tree.
 

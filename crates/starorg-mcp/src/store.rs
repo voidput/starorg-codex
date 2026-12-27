@@ -1429,6 +1429,19 @@ impl Store {
             .insert(file, (s.bytes, mtime, s.sha256.clone()));
     }
 
+    /// Give a local extraction its `_schema` (`starorg_gamedata::schemas::stamp`), as published
+    /// dumps carry it, before it is stamped and put in place. Done here and not by the worker
+    /// so the stamp is not part of any dataset's code key (`build.rs`): adding it extracts
+    /// nothing again. A file laid out otherwise is left as it is (it reads as version 1).
+    fn stamp_schema(dataset: &str, staged: &Path) -> Result<(), String> {
+        let text =
+            std::fs::read_to_string(staged).map_err(|e| format!("{}: {e}", staged.display()))?;
+        if let Some(stamped) = starorg_gamedata::schemas::stamp(dataset, &text) {
+            std::fs::write(staged, stamped).map_err(|e| format!("{}: {e}", staged.display()))?;
+        }
+        Ok(())
+    }
+
     /// Put `staged` (a finished file in the keyed folder) in place as this code's file of
     /// `dataset` with its stamp from `source`, as one pair ([`stamps::swap`]); `expect`: the
     /// SHA-256 the writer reported (anything else is refused and removed).
@@ -1447,6 +1460,9 @@ impl Store {
                 let _ = std::fs::remove_file(staged);
                 return Err("the file written is not the one the worker reported".into());
             }
+        }
+        if source == stamps::LOCAL {
+            Self::stamp_schema(dataset, staged)?;
         }
         let s = stamps::swap(dir, dataset, staged, source, None)
             .map_err(|e| format!("putting it in place: {e}"))?;
@@ -2246,6 +2262,62 @@ mod tests {
             wiki_api: None,
             designs: None,
         })
+    }
+
+    /// A worker writing a dataset as the real one does (`to_js_json`, header first), with the
+    /// SHA-256 it reports.
+    struct Pretty;
+    impl Extractor for Pretty {
+        fn extract(&self, _p4k: &Path, dataset: &str, out: &Path) -> Result<Measurement, String> {
+            let text = starorg_gamedata::output::to_js_json(&serde_json::json!({
+                "_source": "Star Citizen game files via StarBreaker",
+                "_extracted": "2026-12-27T00:00:00.000Z",
+                "_build": "4.10.200.58746",
+                "vehicles": [{"name": "Gladius", "flight": {"scmSpeed": 220}}],
+                "summary": {"vehicles": 1}
+            }));
+            std::fs::write(out.join(format!("{dataset}.json")), &text).unwrap();
+            Ok(Measurement {
+                dataset: dataset.into(),
+                seconds: 0.1,
+                peak_rss_bytes: None,
+                bytes: text.len() as u64,
+                warnings: 0,
+                sha256: Some(stamps::sha256(text.as_bytes())),
+            })
+        }
+    }
+
+    #[test]
+    fn a_local_extraction_carries_its_schema_without_changing_its_code_key() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut s = store(dir.path(), Arc::new(Fake(AtomicUsize::new(0))));
+        s.cfg.extractor = Arc::new(Pretty);
+        let live = s.channel(Some("LIVE")).unwrap().clone();
+        let v = s.json(&live, "game-ships").unwrap();
+        assert_eq!(v["_schema"], "game-ships@1");
+        let d = s.build_dir(&live);
+        let text = std::fs::read_to_string(stamps::file(&d, "game-ships")).unwrap();
+        // Where sc-gamedata writes it; the rest of the file is the worker's, byte for byte.
+        assert!(text.contains(
+            "\"_build\": \"4.10.200.58746\",\n  \"_schema\": \"game-ships@1\",\n  \"vehicles\""
+        ));
+        let tmp = tempfile::tempdir().unwrap();
+        Pretty
+            .extract(Path::new("-"), "game-ships", tmp.path())
+            .unwrap();
+        let worker = std::fs::read_to_string(tmp.path().join("game-ships.json")).unwrap();
+        assert_eq!(
+            text.replace("  \"_schema\": \"game-ships@1\",\n", ""),
+            worker
+        );
+        // The stamp vouches for the stamped file, under the same key as before.
+        let st = stamps::current(&d, "game-ships").unwrap();
+        assert_eq!(st.sha256, stamps::sha256(text.as_bytes()));
+        assert_eq!(
+            st.code,
+            stamps::expected_code(&d, "game-ships", stamps::LOCAL)
+        );
     }
 
     #[test]

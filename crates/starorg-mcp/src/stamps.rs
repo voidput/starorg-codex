@@ -595,6 +595,30 @@ mod tests {
         }
     }
 
+    /// The `_schema` stamp and the diffs' schema corrections live outside the extraction code
+    /// (`starorg_gamedata::schemas`, `starorg_core::schema_corrections`): changing either must
+    /// not extract any dataset again.
+    #[test]
+    fn schema_stamps_and_corrections_are_not_in_any_code_key() {
+        for (d, m) in DATASET_MODULES {
+            assert!(!m.split(' ').any(|x| x == "schemas"), "{d}: {m}");
+        }
+        assert!(
+            !CORE_MODULES.split(' ').any(|x| x == "schema_corrections"),
+            "{CORE_MODULES}"
+        );
+        let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+        for f in [
+            "starorg-gamedata/src/domain.rs",
+            "starorg-gamedata/src/pipeline.rs",
+            "starorg-gamedata/src/output.rs",
+            "starorg-mcp/src/extract.rs",
+        ] {
+            let text = std::fs::read_to_string(dir.join(f)).unwrap();
+            assert!(!text.contains("schemas::"), "{f}");
+        }
+    }
+
     /// `build.rs` leaves the query layer out of the keys, so a domain that used it would keep
     /// a stale dataset after a change there. What both need lives in a helper module.
     #[test]
