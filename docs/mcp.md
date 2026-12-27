@@ -734,6 +734,19 @@ without `_schema` is taken only after someone checks it the same way and adds it
 checked tags. The published LIVE build lags the installed one, so nothing is downloaded until a
 matching, accepted tag exists.
 
+Locally extracted files carry the same stamp: the store adds `"_schema": "<dataset>@<n>"`
+after the header when it puts an extraction in place, at the versions in
+`starorg_gamedata::schemas::SCHEMAS` (all 1 today, each one its dump row reads). It is added
+outside the extraction code, so it changes no dataset's cache key and nothing is extracted again;
+files cached before it have none and read as version 1. Answers leave `_`-keys out, so no answer
+changes. When two sides of a `diff` carry different versions of a dataset and
+`starorg_core::schema_corrections::SCHEMA_CORRECTIONS` has a row for that pair, changes under the
+row's paths are a data correction, not a game change: such records count as unchanged, `notes`
+starts with "N records differ only by a data correction (...)" and `corrected` lists their keys
+(the first 50). The only row is `game-ships` 1 to 2 (boost read from the flight model block in
+effect, [flight model blocks](plans/specs/flight-model-blocks.md)); it does nothing until a `@2`
+file exists.
+
 LIVE 4.10.201.48085 as republished (commit `18cda1f3`, `build.json` with `files` and `_schema`
 on every file, no `revision`; and again as revision 3, commit `9a387f3b`, with
 `4.10.201.48085-r3` at that commit) was checked on 2026-11-25: every dataset in the table reads
