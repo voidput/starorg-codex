@@ -135,7 +135,30 @@ struct Fake {
     /// Private transports made: repo key and token.
     asked: Asked,
     tokens: Arc<MemoryStore>,
+    /// The store the backend uses: `tokens`, with saves that fail while `fail_set` is on.
+    flaky: Arc<Flaky>,
     b: RealBackend,
+}
+
+/// A token store whose saves can be made to fail (a keyring that refuses), over `inner`.
+struct Flaky {
+    inner: Arc<MemoryStore>,
+    fail_set: std::sync::atomic::AtomicBool,
+}
+
+impl TokenStore for Flaky {
+    fn get(&self, slot: Slot) -> Result<Option<(String, TokenStoreKind)>, String> {
+        self.inner.get(slot)
+    }
+    fn set(&self, slot: Slot, token: &str) -> Result<TokenStoreKind, String> {
+        if self.fail_set.load(std::sync::atomic::Ordering::SeqCst) {
+            return Err("keyring: refused (test)".into());
+        }
+        self.inner.set(slot, token)
+    }
+    fn delete(&self, slot: Slot) -> Result<(), starorg_codex_app::tokens::DeleteError> {
+        self.inner.delete(slot)
+    }
 }
 
 fn manifest(branch: &str, change: u64, version: &str) -> String {
@@ -198,6 +221,10 @@ impl Fake {
         });
         let asked = Asked::default();
         let tokens = Arc::new(MemoryStore::default());
+        let flaky = Arc::new(Flaky {
+            inner: tokens.clone(),
+            fail_set: Default::default(),
+        });
         let mut b = RealBackend::new(RealConfig {
             ctx,
             discovery: DiscoveryRequest {
@@ -218,7 +245,7 @@ impl Fake {
         ));
         b = b
             .with_official_repo_id(official)
-            .with_patch_repo_tokens(tokens.clone());
+            .with_patch_repo_tokens(flaky.clone());
         if let Some(budget) = budget {
             b = b.with_repo_check_budget(budget);
         }
@@ -229,6 +256,7 @@ impl Fake {
             hooked,
             asked,
             tokens,
+            flaky,
             b,
         };
         let install = f.b.overview().unwrap().installs[0].id.clone();
@@ -1328,4 +1356,81 @@ fn a_private_repo_keeps_its_token_in_the_token_store_only() {
     assert_eq!(f.tokens.get(slot).unwrap(), None);
     assert_eq!(set(Some(&secret)).unwrap_err().code, ErrorCode::NotFound);
     assert_eq!(f.tokens.get(slot).unwrap(), None);
+}
+
+/// Fetch `URL` with `secret` and Add it.
+fn add_private(f: &Fake, secret: &str) -> CmdResult<PatchReposView> {
+    let r = f.b.preview_patch_repo(RepoUrlRequest {
+        url: URL.into(),
+        token: Some(secret.into()),
+    })?;
+    f.b.add_patch_repo(RepoCommitRequest {
+        key: r.key,
+        commit: r.commit,
+    })
+}
+
+/// Review fix (1): no access token is left behind that no entry names.
+#[test]
+fn remove_deletes_the_token_even_when_the_private_flag_was_lost() {
+    let f = Fake::new();
+    f.push_added("Fixed A");
+    let secret = format!("github_pat_{}", "Lf3_".repeat(20));
+    add_private(&f, &secret).unwrap();
+    // `private = true` lost: a hand edit, or an older config.toml put back.
+    repo::update_config(&f.dirs, |p| {
+        for e in &mut p.repo {
+            e.private = false;
+        }
+        Ok(())
+    })
+    .unwrap();
+    f.b.remove_patch_repo(RepoKeyRequest { key: ADDED.into() })
+        .unwrap();
+    assert_eq!(f.tokens.get(Slot::patch_repo(ADDED)).unwrap(), None);
+}
+
+#[test]
+fn a_token_that_cannot_be_saved_adds_nothing() {
+    let f = Fake::new();
+    f.push_added("Fixed A");
+    let secret = format!("github_pat_{}", "Nv5_".repeat(20));
+    f.flaky
+        .fail_set
+        .store(true, std::sync::atomic::Ordering::SeqCst);
+    let e = add_private(&f, &secret).unwrap_err();
+    assert!(!e.message.contains("Nv5_"), "{}", e.message);
+    assert!(Config::load(&f.dirs).unwrap().patch_repos.repo.is_empty());
+    assert_eq!(f.tokens.get(Slot::patch_repo(ADDED)).unwrap(), None);
+}
+
+/// The entry appeared meanwhile (another window, the command line): the waiting token is
+/// forgotten, never stored under a public entry.
+#[test]
+fn add_over_an_entry_that_appeared_meanwhile_stores_no_token() {
+    let f = Fake::new();
+    f.push_added("Fixed A");
+    let secret = format!("github_pat_{}", "Ew8_".repeat(20));
+    let r =
+        f.b.preview_patch_repo(RepoUrlRequest {
+            url: URL.into(),
+            token: Some(secret.clone()),
+        })
+        .unwrap();
+    repo::update_config(&f.dirs, |p| {
+        p.repo.push(starorg_core::config::RepoEntry {
+            url: "https://github.com/someorg/their-patches".into(),
+            enabled: false,
+            private: false,
+            extra: Default::default(),
+        });
+        Ok(())
+    })
+    .unwrap();
+    let _ = f.b.add_patch_repo(RepoCommitRequest {
+        key: r.key,
+        commit: r.commit,
+    });
+    assert_eq!(f.tokens.get(Slot::patch_repo(ADDED)).unwrap(), None);
+    assert!(!Config::load(&f.dirs).unwrap().patch_repos.repo[0].private);
 }

@@ -369,17 +369,6 @@ fn remove(g: &GlobalOpts, dirs: &AppDirs, url: &str) -> ExitCode {
     }
     let key = addr.key();
     let known = match (load_config(g, dirs), load_state(g, dirs)) {
-        // The access token is in the system keyring, which only the app opens.
-        (Ok(c), _) if c.patch_repos.is_private(&addr) => {
-            return fail(
-                g,
-                exit::ERROR,
-                "invalid",
-                &format!(
-                    "{key} is private; remove it in the app (Patches), which also deletes its access token"
-                ),
-            );
-        }
         (Ok(c), Ok(s)) => {
             s.repos.contains_key(&key)
                 || c.patch_repos
@@ -397,8 +386,21 @@ fn remove(g: &GlobalOpts, dirs: &AppDirs, url: &str) -> ExitCode {
             &format!("{key} is not in the list of patch repositories"),
         );
     }
-    if let Err(e) = repo::remove(dirs, &key) {
-        return fail(g, exit::ERROR, "io", &plain(&e));
+    // The access token is in the system keyring, which only the app opens: a private repo is
+    // refused, decided under the lock the removal holds.
+    match repo::remove_public(dirs, &key) {
+        Ok(()) => {}
+        Err(e) if e == repo::PRIVATE_REMOVE_IN_APP => {
+            return fail(
+                g,
+                exit::ERROR,
+                "invalid",
+                &format!(
+                    "{key} is private; remove it in the app (Patches), which also deletes its access token"
+                ),
+            );
+        }
+        Err(e) => return fail(g, exit::ERROR, "io", &plain(&e)),
     }
     if g.json {
         println!(

@@ -1545,11 +1545,32 @@ pub fn preview_cancel(dirs: &AppDirs, key: &str) -> Result<(), String> {
 /// Remove an added repo: its `[[patch_repos.repo]]` entry, its record, its store folder and
 /// its qids (`<key>/...`) from every channel profile. The official repo cannot be removed.
 pub fn remove(dirs: &AppDirs, key: &str) -> Result<(), String> {
+    remove_locked(dirs, key, false)
+}
+
+/// [`remove_public`]'s refusal of a private repo.
+pub const PRIVATE_REMOVE_IN_APP: &str = "private-remove-in-app";
+
+/// [`remove`] for a tool that cannot open the app's keyring (the command line): a private
+/// repo is refused with [`PRIVATE_REMOVE_IN_APP`], decided under the same lock as the removal,
+/// so its access token is never left behind with nothing naming it.
+pub fn remove_public(dirs: &AppDirs, key: &str) -> Result<(), String> {
+    remove_locked(dirs, key, true)
+}
+
+fn remove_locked(dirs: &AppDirs, key: &str, refuse_private: bool) -> Result<(), String> {
     if key == OFFICIAL_KEY {
         return Err("the official repository cannot be removed; switch it off instead".into());
     }
     with_lock(dirs, || {
         let mut cfg = crate::config::Config::load(dirs).map_err(|e| e.to_string())?;
+        if refuse_private
+            && cfg.patch_repos.repo.iter().any(|e| {
+                e.private && RepoAddr::parse(&e.url).map(|a| a.key()).as_deref() == Ok(key)
+            })
+        {
+            return Err(PRIVATE_REMOVE_IN_APP.into());
+        }
         let before = cfg.patch_repos.repo.len();
         cfg.patch_repos
             .repo
@@ -3326,6 +3347,36 @@ mod tests {
                 .join(store_folder("other/pack"))
                 .exists()
         );
+    }
+
+    /// The command line's remove: a private repo is refused, decided under the lock that
+    /// the removal itself holds (review fix 1).
+    #[test]
+    fn remove_public_refuses_a_private_repo() {
+        let (_t, dirs, m) = setup();
+        basic(&m);
+        pinned(&dirs, &m);
+        update_config(&dirs, |p| {
+            for e in &mut p.repo {
+                e.private = true;
+            }
+            Ok(())
+        })
+        .unwrap();
+        assert_eq!(
+            remove_public(&dirs, ADDED).unwrap_err(),
+            PRIVATE_REMOVE_IN_APP
+        );
+        assert_eq!(Config::load(&dirs).unwrap().patch_repos.repo.len(), 1);
+        update_config(&dirs, |p| {
+            for e in &mut p.repo {
+                e.private = false;
+            }
+            Ok(())
+        })
+        .unwrap();
+        remove_public(&dirs, ADDED).unwrap();
+        assert!(Config::load(&dirs).unwrap().patch_repos.repo.is_empty());
     }
 
     #[test]

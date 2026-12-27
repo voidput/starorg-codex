@@ -715,18 +715,11 @@ impl RealBackend {
                 "The repository changed since you looked at it.",
             ));
         }
-        // Its token goes to the keyring before the entry says there is one.
         let token = self.repo_tokens.waiting().get(&req.key).cloned();
-        if let Some(t) = &token {
-            self.repo_tokens.save(&req.key, t)?;
-        }
-        let private = token.is_some();
-        let forget = || {
-            if private {
-                let _ = self.repo_tokens.delete(&req.key);
-            }
-        };
-        // The entry first: a record with an entry is never pruned as an unfinished preview.
+        // The entry first, saying `private` when there is a token, then the token: a stop
+        // between the two leaves an entry whose token is missing (its row says so), never a
+        // stored token that no entry names. A record with an entry is never pruned as an
+        // unfinished preview.
         let url = addr.url();
         let added = repo::update_config(self.dirs(), |p| {
             let (list, _) = p.added();
@@ -742,23 +735,34 @@ impl RealBackend {
             p.repo.push(config::RepoEntry {
                 url: url.clone(),
                 enabled: false,
-                private,
+                private: token.is_some(),
                 extra: Default::default(),
             });
             Ok(true)
         })
-        .map_err(|e| {
-            forget();
-            invalid(e)
-        })?;
+        .map_err(invalid)?;
+        let drop_entry = || {
+            let _ = repo::update_config(self.dirs(), |p| {
+                p.repo
+                    .retain(|e| RepoAddr::parse(&e.url).map_or(true, |a| a != addr));
+                Ok(())
+            });
+        };
+        // Listed meanwhile (another window, the command line): that entry is not ours, and a
+        // token stored under it could be one nothing names; it is forgotten, never stored.
+        let token = token.filter(|_| added);
+        if let Some(t) = &token
+            && let Err(e) = self.repo_tokens.save(&req.key, t)
+        {
+            drop_entry();
+            return Err(e);
+        }
         if let Err(e) = repo::accept(self.dirs(), &req.key, &req.commit) {
             if added {
-                let _ = repo::update_config(self.dirs(), |p| {
-                    p.repo
-                        .retain(|e| RepoAddr::parse(&e.url).map_or(true, |a| a != addr));
-                    Ok(())
-                });
-                forget();
+                drop_entry();
+                if token.is_some() {
+                    let _ = self.repo_tokens.delete(&req.key);
+                }
             }
             return Err(accept_err(e));
         }
@@ -827,11 +831,10 @@ impl RealBackend {
     }
 
     pub(super) fn remove_repo(&self, req: RepoKeyRequest) -> CmdResult<PatchReposView> {
-        let addr = added_addr(&req.key)?;
-        // The token first: a failed delete must not leave one behind that nothing names.
-        if self.repo_config()?.is_private(&addr) {
-            self.repo_tokens.delete(&req.key)?;
-        }
+        added_addr(&req.key)?;
+        // The token first, on every remove (the `private` flag may have been lost from
+        // config.toml): a failed delete must not leave one behind that nothing names.
+        self.repo_tokens.delete(&req.key)?;
         repo::remove(self.dirs(), &req.key).map_err(invalid)?;
         self.log(
             LogLevel::Info,
