@@ -28,6 +28,23 @@ test('the jump phases light in their order, spooling while idle or while alignin
   assert.equal(lit(drive('aligning', 0, 0)), 'Spool');
   assert.equal(lit(drive('traveling', 1, 1)), 'Jump');
   assert.equal(lit(drive('cooldown', 0, 0)), 'Cool');
+  // A drive that is off is in no phase of a jump: its own step, never Idle.
+  assert.equal(lit(drive('off', 0, 0)), 'Off');
+});
+
+test('the Jump panel: a drive that is off says so; under the floor no Jump ready, and no warning at rest', () => {
+  const jump = (v: RuleValues) => banner('builtin-jump-large', v);
+  assert.equal(jump(drive('off', 0, 0)), 'Drive off');
+  const low = { 'ship.quantum.floor': 'low' };
+  for (const state of ['idle', 'aligning']) {
+    // Spooled and calibrated under the floor: the jump is refused, so not green.
+    assert.equal(jump(drive(state, 1, 1, low)), 'Too low: climb', state);
+    assert.equal(jump(drive(state, 1, 1, { 'ship.quantum.floor': 'clear' })), 'Jump ready', state);
+  }
+  // Low over a moon with the drive at rest: nothing to climb for, until the quantum mode is on.
+  assert.equal(jump(drive('idle', 0, 0, low)), 'Drive idle');
+  assert.equal(jump(drive('idle', 0, 0, { ...low, 'control.operator_mode': 'QUANTUM' })), 'Too low: climb');
+  assert.equal(jump(drive('cooldown', 0, 0, low)), 'Drive cooling down');
 });
 
 test('a spooled and aligned drive reads Jump ready, with no alert needed; before it, the next thing to do', () => {
@@ -71,5 +88,29 @@ test('every alert of the catalogue that warns has words on the warning line', as
   const silent = SIGNALS.filter((s) => s.kind.t === 'alert_level' && s.kind.severity !== 'info' && !s.retired && !said.includes(`"${s.id}"`)).map((s) => s.id);
   // Game.log events and one-off notices: no state to act on from a panel.
   const EVENTS = /^alert\.(you_died|you_down|injury_\w+|session_\w+|leaving_armistice)$/;
-  assert.deepEqual(silent.filter((id) => !EVENTS.test(id)), []);
+  // The lock stages are read from the missile lamp, which holds as long as the lock does.
+  const BY_LAMP = /^alert\.missile_lock(ed)?$/;
+  assert.deepEqual(silent.filter((id) => !EVENTS.test(id) && !BY_LAMP.test(id)), []);
+  assert.ok(said.includes('"ship.lamp.misl"'));
+});
+
+test('a missile lock is said as long as the lamp shows it, also after an evaded missile', () => {
+  // The transition alerts are false here: the lamp came back from MAJOR_FLASHING (not in their `from`).
+  const after = (key: string): RuleValues => ({ 'alert.active.severity': 'none', 'alert.missile_lock': false, 'alert.missile_locked': false, 'alert.missile_incoming': false, 'ship.lamp.misl': key });
+  for (const key of ['major', 'minor']) {
+    assert.equal(banner('builtin-alert-line', after(key)), 'Missile lock: evade', key);
+    assert.equal(banner('builtin-alerts', after(key)), 'Missile lock: evade', key);
+    assert.equal(banner('builtin-warning-banner', after(key)), 'Missile lock', key);
+  }
+  assert.equal(banner('builtin-threats', after('major')), 'Missile locked');
+  assert.equal(banner('builtin-threats', after('minor')), 'Lock warning');
+  // Inbound (flashing): the stage 3 alert holds and outranks the lamp.
+  assert.equal(banner('builtin-threats', { ...after('major'), 'alert.missile_incoming': true }), 'Missile inbound');
+  for (const key of ['off', 'nominal']) {
+    assert.equal(banner('builtin-threats', after(key)), 'No threats', key);
+    assert.equal(banner('builtin-alert-line', after(key)), 'All clear', key);
+  }
+  // The lights of Alerts, large: the lock lamp reads the lamp, not the alert that is false now.
+  const lamps = BUILTIN_PANELS['builtin-alerts-large']!.elements.find((e) => e.kind === 'lamps');
+  assert.ok(lamps && lamps.kind === 'lamps' && lamps.items.some((i) => i.signal === 'ship.lamp.misl' && i.map?.major === 'Locked'));
 });

@@ -6,11 +6,12 @@
  */
 import type { BannerEl, ButtonEl, Element, ReadoutEl, Rect, ShieldEl, ShipEl, StackEl, TextSize, ToneRule } from '../../panel.ts';
 import type { Rule } from '../../rules.ts';
-import { inShip, panels } from '../_panels.ts';
+import { MISSILE_LAMP, inShip, panels } from '../_panels.ts';
 
-// The limits of the alert rules (alerts.default.json); under 10 % the shield diagram's own red.
-const SHIELD: ToneRule[] = [{ below: 0.1, tone: 'danger' }, { below: 0.25, tone: 'warn' }];
-const HULL: ToneRule[] = [{ below: 0.25, tone: 'danger' }, { below: 0.5, tone: 'warn' }];
+// The limits of the alert rules (alerts.default.json); under 10 % the shield diagram's own red. The
+// rules say "at or below" and a tone says "below"; levels move in steps of 0.01, so one step above.
+const SHIELD: ToneRule[] = [{ below: 0.1, tone: 'danger' }, { below: 0.26, tone: 'warn' }];
+const HULL: ToneRule[] = [{ below: 0.26, tone: 'danger' }, { below: 0.51, tone: 'warn' }];
 
 const faces = { kind: 'shield', signal: 'ship.shield.faces' } satisfies Omit<ShieldEl, 'at'>;
 /** The ship from above: its shield faces round it, its hull as the fill. */
@@ -32,14 +33,18 @@ function total(at: Rect, size: TextSize, align: ReadoutEl['align'] = 'start', la
   };
 }
 
-/** The worst thing going on in one message; quiet words while there is none. Said once: no lamp repeats it. */
+/**
+ * The worst thing going on in one message; quiet words while there is none. Said once: no lamp repeats it.
+ * A lock is read from the missile lamp itself, which holds as long as the lock: the lock alerts fire
+ * on the way in only, and after an evaded missile the lamp is back on MAJOR or MINOR without them.
+ */
 const threat: BannerEl = {
   kind: 'banner',
   at: [0, 0, 24, 24],
   items: [
     { when: { signal: 'alert.missile_incoming', is: true }, text: 'Missile inbound', note: 'Decoys', tone: 'danger' },
-    { when: { signal: 'alert.missile_locked', is: true }, text: 'Missile locked', tone: 'danger' },
-    { when: { signal: 'alert.missile_lock', is: true }, text: 'Lock warning', tone: 'warn' },
+    { when: MISSILE_LAMP.locked, text: 'Missile locked', tone: 'danger' },
+    { when: MISSILE_LAMP.warning, text: 'Lock warning', tone: 'warn' },
     { when: { signal: 'alert.hit_warning', is: true }, text: 'Taking hits', tone: 'warn' },
     { when: { signal: 'alert.proximity_warning', is: true }, text: 'Too close', tone: 'warn' },
   ],

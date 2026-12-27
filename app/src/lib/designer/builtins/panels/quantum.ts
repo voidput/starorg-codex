@@ -48,35 +48,47 @@ const ringDone = { kind: 'progress', ...done, done_text: 'Arrived', style: 'ring
 const phases = { kind: 'steps', steps: JUMP_STEPS, trail: true } satisfies Omit<StepsEl, 'at'>;
 const spool = { signal: 'ship.quantum.spool', label: 'Spool' };
 const calibration = { signal: 'ship.quantum.calibration', label: 'Calibration' };
-/** The limit of the alert rule `quantum_low`. */
-const LOW_FUEL: ReadoutEl['tones'] = [{ below: 0.2, tone: 'warn' }];
+/**
+ * The limit of the alert rule `quantum_low` (at or below 20 %; levels move in steps of 0.01, so a
+ * tone's "below" is one step above). Exactly nothing: a ship without a quantum drive reads so for
+ * good, and the alert keeps quiet there, so it is muted, as on Reserves, large.
+ */
+const LOW_FUEL: ReadoutEl['tones'] = [{ is: 0, tone: 'dim' }, { below: 0.21, tone: 'warn' }];
 const fuel = { signal: 'ship.fuel.quantum', label: 'Quantum fuel', tones: LOW_FUEL };
 
 const bar = (s: Omit<BarEl, 'kind' | 'at'>, at: Rect, size: TextSize = 'm'): BarEl => ({ kind: 'bar', ...s, size, at });
 const dial = (s: Omit<GaugeEl, 'kind' | 'at'>, at: Rect): GaugeEl => ({ kind: 'gauge', ...s, sweep: 270, size: 'l', at });
 
+/** Getting a jump ready: the spool has begun, or the quantum mode is on. */
+const PREPARING: Rule = { any: [SPOOLING, { signal: 'control.operator_mode', is: 'QUANTUM' }] };
+
 /**
  * What the drive waits for, as the next thing to do; and, for half a minute after a jump, that you
  * are there. Ready is read from the spool and the calibration, both full: not from an alert, which
- * a player may switch off and which only says the ship is high enough.
+ * a player may switch off and which only says the ship is high enough. Under the quantum floor no
+ * jump goes, so that comes first, but only while a jump is being got ready: flying low over a moon
+ * with the drive at rest is no warning. A drive that is off says so; it spools nothing.
  */
 const news = (at: Rect): BannerEl => ({
   kind: 'banner',
   at,
   items: [
     { when: { all: [{ signal: 'game.log.quantum_arrived.since', below: 30 }, { signal: STATE, not: 'traveling' }] }, text: 'Arrived', tone: 'ok' },
+    { when: { all: [{ signal: 'ship.quantum.floor', is: 'low' }, BEFORE_JUMP, PREPARING] }, text: 'Too low: climb', tone: 'warn' },
     { when: { all: [BEFORE_JUMP, SPOOLED, CALIBRATED] }, text: 'Jump ready', tone: 'ok' },
-    { when: { signal: 'ship.quantum.floor', is: 'low' }, text: 'Too low: climb', tone: 'warn' },
     { when: { all: [BEFORE_JUMP, SPOOLED] }, text: 'Align to your target', tone: 'dim' },
     { when: { all: [BEFORE_JUMP, SPOOLING] }, text: 'Spooling', tone: 'dim' },
     { when: { signal: STATE, is: 'cooldown' }, text: 'Drive cooling down', tone: 'dim' },
   ],
   calm: 'Drive idle',
 });
+const OFF: Rule = { signal: STATE, is: 'off' };
+/** In place of `news` while the drive is off (a banner holds six messages). */
+const newsOff = (at: Rect): BannerEl => ({ kind: 'banner', at, items: [{ when: OFF, text: 'Drive off', tone: 'dim' }], calm: 'Drive idle' });
 
 /** What shows before the jump, in it, and in a jump the game sends no figures of; one place on the panel. */
-function halves(at: Rect, before: Element[], during: Element[], blind: Element[]): StackEl {
-  return { kind: 'stack', at, cases: [{ when: measured, elements: during }, { when: travelling, elements: blind }], else: before };
+function halves(at: Rect, before: Element[], during: Element[], blind: Element[], off?: Element[]): StackEl {
+  return { kind: 'stack', at, cases: [{ when: measured, elements: during }, { when: travelling, elements: blind }, ...(off ? [{ when: OFF, elements: off }] : [])], else: before };
 }
 const noFigures = (at: Rect): Element => ({ kind: 'text', at, size: 'l', role: 'note', text: 'No arrival time from the game' });
 
@@ -89,7 +101,7 @@ const quantumMode = { kind: 'button', action: 'v_set_quantum_mode' } satisfies O
 const starmap = { kind: 'button', action: 'v_starmap', label: 'Starmap', icon: 'map' } satisfies Omit<ButtonEl, 'at'>;
 
 const FAULT: Rule = { any: [{ signal: 'ship.lamp.qdrv', is: 'minor' }, { signal: 'ship.lamp.qdrv', is: 'major' }] };
-const SHORT: Rule = { signal: 'ship.fuel.quantum', below: 0.2 };
+const SHORT: Rule = { signal: 'ship.fuel.quantum', between: [0.005, 0.205] };
 const FLOOR: Rule = { any: [{ signal: 'ship.quantum.floor', is: 'clear' }, { signal: 'ship.quantum.floor', is: 'low' }] };
 
 /**
@@ -183,6 +195,7 @@ export default panels({
           [news([0, 6, 24, 5]), dial(spool, [0, 11, 12, 13]), dial(calibration, [12, 11, 12, 13])],
           [{ ...eta, size: 'xl', at: [0, 6, 14, 10] }, { ...distance, size: 'xl', at: [0, 16, 14, 8] }, { ...ringDone, at: [15, 6, 9, 18] }],
           [noFigures([0, 11, 12, 8]), dial(fuel, [12, 6, 12, 18])],
+          [newsOff([0, 6, 24, 5]), dial(spool, [0, 11, 12, 13]), dial(calibration, [12, 11, 12, 13])],
         ),
       ],
       shapes: {
@@ -194,6 +207,7 @@ export default panels({
               [news([0, 7, 8, 17]), dial(spool, [8, 7, 8, 17]), dial(calibration, [16, 7, 8, 17])],
               [{ ...eta, size: 'xl', at: [0, 7, 8, 17] }, { ...distance, size: 'xl', at: [8, 7, 9, 17] }, { ...ringDone, at: [17, 7, 7, 17] }],
               [noFigures([0, 11, 12, 8]), dial(fuel, [12, 7, 12, 17])],
+          [newsOff([0, 7, 8, 17]), dial(spool, [8, 7, 8, 17]), dial(calibration, [16, 7, 8, 17])],
             ),
           ],
         },
@@ -205,6 +219,7 @@ export default panels({
               [news([0, 4, 24, 4]), dial(spool, [0, 8, 24, 8]), dial(calibration, [0, 16, 24, 8])],
               [{ ...eta, size: 'xl', at: [0, 4, 13, 6] }, { ...distance, size: 'l', at: [13, 4, 11, 6] }, { ...ringDone, at: [0, 10, 24, 14] }],
               [noFigures([0, 5, 24, 3]), dial(fuel, [0, 9, 24, 14])],
+          [newsOff([0, 4, 24, 4]), dial(spool, [0, 8, 24, 8]), dial(calibration, [0, 16, 24, 8])],
             ),
           ],
         },
@@ -216,6 +231,7 @@ export default panels({
               [news([0, 9, 24, 3]), dial(spool, [0, 12, 24, 6]), dial(calibration, [0, 18, 24, 6])],
               [{ ...eta, size: 'xl', at: [0, 9, 24, 4] }, { ...distance, size: 'l', at: [0, 13, 24, 3] }, { ...ringDone, at: [0, 16, 24, 8] }],
               [noFigures([0, 9, 24, 3]), dial(fuel, [0, 13, 24, 11])],
+          [newsOff([0, 9, 24, 3]), dial(spool, [0, 12, 24, 6]), dial(calibration, [0, 18, 24, 6])],
             ),
           ],
         },

@@ -71,11 +71,18 @@ const MINE_TWO = pairs([mine, laser], [scan, use(1)], [ping, use(2)], [fly, use(
 const SALVAGE_TWO = pairs([salvage, gimbal], [left, right], [axis, both], [words(fracture), words(dust)]);
 
 const orders = { kind: 'readout', signal: 'alert.refinery_done', label: 'Refinery done', icon: 'package', format: 'int', tones: [{ is: 0, tone: 'dim' }] } satisfies Omit<ReadoutEl, 'at'>;
+/**
+ * The game logs no collection, and the count only grows until the app restarts: "Collect" is said
+ * for ten minutes after the last notice, then how long ago it was, so a collected order does not
+ * keep asking.
+ */
+const RECENT_S = 600;
 const collect = (at: Rect): StackEl => ({
   kind: 'stack',
   at,
   cases: [
-    { when: { signal: 'alert.refinery_done', above: 0 }, elements: [{ kind: 'text', size: 'l', text: 'Collect at the refinery. Counted since the app started', at }] },
+    { when: { signal: 'game.log.refinery_done.since', below: RECENT_S }, elements: [{ kind: 'text', size: 'l', text: 'Collect at the refinery', at }] },
+    { when: { signal: 'alert.refinery_done', above: 0 }, elements: [{ kind: 'readout', signal: 'game.log.refinery_done.since', label: 'Last notice, ago', format: 'duration', at }] },
     { when: { signal: 'alert.refinery_done', is: 0 }, elements: [{ kind: 'text', size: 'l', text: 'No notice from a refinery yet', at }] },
   ],
 });

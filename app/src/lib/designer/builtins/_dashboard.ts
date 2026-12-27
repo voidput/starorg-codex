@@ -2,10 +2,12 @@
 import type { FollowPage } from '../../followPage.ts';
 import type { PageRule } from '../pageLogic.ts';
 import type { Rule } from '../rules.ts';
+import { MISSILE_LAMP } from './_panels.ts';
 
 /** A ship that flies: not a ground vehicle, whose own page keeps its warnings. */
 const FLYING: Rule = { signal: 'ship.vehicle_type', is: 'ship' };
-const ATTACKED: Rule = { any: [{ signal: 'alert.missile_incoming', is: true }, { signal: 'alert.missile_locked', is: true }, { signal: 'alert.hit_warning', is: true }] };
+// The lock from the missile lamp, which holds as long as it (the lock alerts fire on the way in only).
+const ATTACKED: Rule = { any: [{ signal: 'alert.missile_incoming', is: true }, MISSILE_LAMP.locked, { signal: 'alert.hit_warning', is: true }] };
 
 export const DASHBOARD_RULES: readonly PageRule[] = [
   // A gunner's seat has its own page, whatever the pilot does.

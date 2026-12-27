@@ -8,14 +8,21 @@ import type { BannerEl, BannerItem, BarEl, BodyEl, ButtonEl, Element, GaugeEl, I
 import type { Rule } from '../../rules.ts';
 import { onFoot, panels } from '../_panels.ts';
 
-// The limits of the alert rules for the body (alerts.default.json), so a colour and an alert agree.
-const LOW: GaugeEl['tones'] = [{ below: 0.25, tone: 'danger' }, { below: 0.5, tone: 'warn' }];
-const HUNGRY: BarEl['tones'] = [{ below: 0.1, tone: 'danger' }, { below: 0.25, tone: 'warn' }];
+/**
+ * The limits of the alert rules for the body (alerts.default.json), so a colour and an alert agree:
+ * health_low at or below 30 %, health_half 50 %, oxygen_low 25 %, hunger/thirst 25 % and 10 %, body
+ * 35/34 and 39/40 degrees, heart_rate_high (a warning) from 160. The rules say "at or below" and a
+ * tone says "below"; levels move in steps of 0.01 (temperature 0.1), so a limit sits one step (half
+ * a step for the temperature) beyond the rule's.
+ */
+const HEALTH: GaugeEl['tones'] = [{ below: 0.31, tone: 'danger' }, { below: 0.51, tone: 'warn' }];
+const AIR: GaugeEl['tones'] = [{ below: 0.26, tone: 'danger' }];
+const HUNGRY: BarEl['tones'] = [{ below: 0.11, tone: 'danger' }, { below: 0.26, tone: 'warn' }];
 
-const pulse = { kind: 'readout', signal: 'actor.heart_rate', label: 'Pulse', icon: 'heart', format: 'int', tones: [{ below: 40, tone: 'danger' }, { above: 159, tone: 'danger' }] } satisfies Omit<ReadoutEl, 'at'>;
-const body = { kind: 'readout', signal: 'actor.body_temperature', label: 'Body', format: '1dp', tones: [{ below: 35, tone: 'warn' }, { above: 39, tone: 'warn' }] } satisfies Omit<ReadoutEl, 'at'>;
-const health = { kind: 'gauge', signal: 'actor.health', label: 'Health', sweep: 270, tones: LOW } satisfies Omit<GaugeEl, 'at'>;
-const oxygen = { kind: 'gauge', signal: 'actor.oxygen', label: 'Oxygen', sweep: 270, tones: LOW } satisfies Omit<GaugeEl, 'at'>;
+const pulse = { kind: 'readout', signal: 'actor.heart_rate', label: 'Pulse', icon: 'heart', format: 'int', tones: [{ below: 40, tone: 'danger' }, { above: 159, tone: 'warn' }] } satisfies Omit<ReadoutEl, 'at'>;
+const body = { kind: 'readout', signal: 'actor.body_temperature', label: 'Body', format: '1dp', tones: [{ below: 34.05, tone: 'danger' }, { below: 35.05, tone: 'warn' }, { above: 39.95, tone: 'danger' }, { above: 38.95, tone: 'warn' }] } satisfies Omit<ReadoutEl, 'at'>;
+const health = { kind: 'gauge', signal: 'actor.health', label: 'Health', sweep: 270, tones: HEALTH } satisfies Omit<GaugeEl, 'at'>;
+const oxygen = { kind: 'gauge', signal: 'actor.oxygen', label: 'Oxygen', sweep: 270, tones: AIR } satisfies Omit<GaugeEl, 'at'>;
 const food = { kind: 'bar', signal: 'actor.food', label: 'Food', tones: HUNGRY } satisfies Omit<BarEl, 'at'>;
 const drink = { kind: 'bar', signal: 'actor.drink', label: 'Drink', tones: HUNGRY } satisfies Omit<BarEl, 'at'>;
 /**
@@ -238,6 +245,16 @@ export default panels({
             { ...drink, at: [19, 13, 5, 9] },
           ],
         },
+        // Near square (a phone's upright page beside the body): the rings side by side over the rest, as tall.
+        desk: {
+          elements: [
+            { ...health, size: 'l', at: [0, 0, 12, 13] },
+            { ...oxygen, size: 'l', at: [12, 0, 12, 13] },
+            { ...pulse, size: 'xl', at: [1, 13, 13, 5] },
+            { ...body, size: 'l', at: [15, 13, 9, 5] },
+            ...foodAndWater([0, 18, 12, 6], [12, 18, 12, 6]),
+          ],
+        },
         tall: {
           elements: [
             { ...health, size: 'l', at: [0, 0, 12, 12] },
@@ -271,8 +288,8 @@ export default panels({
         column: {
           elements: [
             figure([0, 0, 24, 13]),
-            { kind: 'bar', signal: 'actor.health', label: 'Health', tones: LOW, at: [0, 13, 24, 3] },
-            { kind: 'bar', signal: 'actor.oxygen', label: 'Oxygen', tones: LOW, at: [0, 16, 24, 3] },
+            { kind: 'bar', signal: 'actor.health', label: 'Health', tones: HEALTH, at: [0, 13, 24, 3] },
+            { kind: 'bar', signal: 'actor.oxygen', label: 'Oxygen', tones: AIR, at: [0, 16, 24, 3] },
             worstBodyAlert([0, 19, 24, 5]),
           ],
         },

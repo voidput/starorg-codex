@@ -11,10 +11,16 @@ import { inShip, panels, warnings } from '../_panels.ts';
 /** One thin row over a page: small quiet words while all is well; an alert by name, with what to do. */
 const line = warnings([0, 0, 24, 24]);
 
-const LOW: BarEl['tones'] = [{ below: 0.25, tone: 'danger' }, { below: 0.5, tone: 'warn' }];
-const health = { kind: 'bar', signal: 'actor.health', label: 'Health', tones: LOW } satisfies Omit<BarEl, 'at'>;
-const oxygen = { kind: 'bar', signal: 'actor.oxygen', label: 'Oxygen', tones: LOW } satisfies Omit<BarEl, 'at'>;
-const pulse = { kind: 'readout', signal: 'actor.heart_rate', label: 'Pulse', format: 'int', tones: [{ below: 40, tone: 'danger' }, { above: 159, tone: 'danger' }] } satisfies Omit<ReadoutEl, 'at'>;
+/**
+ * The limits of the alert rules (alerts.default.json): health_low at or below 30 %, health_half at or
+ * below 50 %, oxygen_low at or below 25 %, heart_rate_high (a warning) from 160. The rules say "at or
+ * below" and a tone says "below"; the levels move in steps of 0.01, so a tone's limit is one step above.
+ */
+const HEALTH: BarEl['tones'] = [{ below: 0.31, tone: 'danger' }, { below: 0.51, tone: 'warn' }];
+const AIR: BarEl['tones'] = [{ below: 0.26, tone: 'danger' }];
+const health = { kind: 'bar', signal: 'actor.health', label: 'Health', tones: HEALTH } satisfies Omit<BarEl, 'at'>;
+const oxygen = { kind: 'bar', signal: 'actor.oxygen', label: 'Oxygen', tones: AIR } satisfies Omit<BarEl, 'at'>;
+const pulse = { kind: 'readout', signal: 'actor.heart_rate', label: 'Pulse', format: 'int', tones: [{ below: 40, tone: 'danger' }, { above: 159, tone: 'warn' }] } satisfies Omit<ReadoutEl, 'at'>;
 
 // ---- The contract followed, and the next one to come back.
 const TRACKED: Rule = { signal: 'mission.tracked.present', is: true };
@@ -68,6 +74,19 @@ const keys = (columns: 1 | 2 | 4, [x, y, w, h]: Rect): ButtonEl[] => {
 // ---- On foot: how the game runs, who is near, and a drink too many.
 const fps = { kind: 'readout', signal: 'game.perf.fps', label: 'Frame rate', format: 'int', tones: [{ below: 30, tone: 'warn' }] } satisfies Omit<ReadoutEl, 'at'>;
 const ping = { kind: 'readout', signal: 'game.net.ping', label: 'Ping', format: 'int', tones: [{ above: 199, tone: 'warn' }] } satisfies Omit<ReadoutEl, 'at'>;
+/**
+ * Ping comes only while the game's own debug display is on (as on Performance): then the figure,
+ * with the game running and none, one short line says why in place of an empty figure.
+ */
+const pingOr = (at: Rect): StackEl => ({
+  kind: 'stack',
+  at,
+  cases: [
+    { when: { signal: 'game.net.ping', above: -1 }, elements: [{ ...ping, at }] },
+    { when: { signal: 'game.running', is: true }, elements: [{ kind: 'text', at, role: 'note', text: 'Ping: debug display off' }] },
+  ],
+  else: [{ ...ping, at }],
+});
 const DRUNK: Rule = { signal: 'actor.intoxication', above: 0 };
 const nearby = (at: Rect): StackEl => ({
   kind: 'stack',
@@ -83,7 +102,7 @@ const thirds = (a: (at: Rect) => Element, b: (at: Rect) => Element, c: (at: Rect
 const at = <T extends object>(e: T) => (r: Rect) => ({ ...e, at: r }) as unknown as Element;
 const you = thirds(at(health), at(oxygen), at(pulse));
 const contract = thirds(steps, time, cooldown);
-const more = thirds(at(fps), at(ping), nearby);
+const more = thirds(at(fps), pingOr, nearby);
 
 export default panels({
   id: 'dash',
