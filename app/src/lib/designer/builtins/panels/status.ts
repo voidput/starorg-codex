@@ -9,10 +9,14 @@ import { panels, warnings } from '../_panels.ts';
 // ---- Alerts: one message that names the worst one and what to do; the lights say what else is on.
 const worst = (at: Rect) => warnings(at);
 
-/** Which one it is, the ship first, then the body, the law and the server. The weaker rule of a pair holds with the stronger. */
+/**
+ * Which one it is, the ship first, then the body, the law and the server. The weaker rule of a pair
+ * holds with the stronger. A lock is the missile lamp's own state: the lock alerts fire on the way in
+ * only, and their states do not overlap (MINOR, MAJOR_ON, MAJOR_FLASHING).
+ */
 const LIGHTS: LampsEl['items'] = [
   { signal: 'alert.missile_incoming', label: 'Missile' },
-  { signal: 'alert.missile_lock', label: 'Lock' },
+  { signal: 'ship.lamp.misl', label: 'Lock', map: { off: 'Clear', nominal: 'Clear', minor: 'Warning', major: 'Locked', unknown: 'Unknown' } },
   { signal: 'alert.hit_warning', label: 'Hit' },
   { signal: 'alert.proximity_warning', label: 'Collision' },
   { signal: 'alert.shields_low', label: 'Shields' },
@@ -24,7 +28,7 @@ const LIGHTS: LampsEl['items'] = [
   { signal: 'alert.radiation', label: 'Radiation' },
   { signal: 'alert.crimestat_raised', label: 'Crime' },
 ];
-const lights = (at: Rect, columns: number): LampsEl => ({ kind: 'lamps', at, size: 'l', columns, items: LIGHTS.map((l) => ({ ...l, map: { active: 'Active', clear: 'Clear' } })) });
+const lights = (at: Rect, columns: number): LampsEl => ({ kind: 'lamps', at, size: 'l', columns, items: LIGHTS.map((l) => ({ map: { active: 'Active', clear: 'Clear' }, ...l })) });
 
 // ---- The server, with the limits of its own score (ok from 80, bad under 50), and the link to the game.
 const word = { kind: 'readout', signal: 'mission.server.health', label: 'Server', map: { ok: 'Good', degraded: 'Poor', bad: 'Bad', unknown: 'Not on one' }, tones: [{ is: 'degraded', tone: 'warn' }, { is: 'bad', tone: 'danger' }, { is: 'unknown', tone: 'dim' }] } satisfies Omit<ReadoutEl, 'at'>;

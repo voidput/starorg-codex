@@ -35,6 +35,17 @@ export const JUMP_STEPS = [
   { label: 'Cool', when: { signal: DRIVE, is: 'cooldown' } },
 ] satisfies StepsEl['steps'];
 
+/**
+ * A missile lock as the lamp shows it, for as long as it shows it. The alerts `missile_lock` and
+ * `missile_locked` are transitions that fire on the way in only (from NOMINAL/OFF, from below
+ * MAJOR): after a missile is evaded the lamp goes back from MAJOR_FLASHING to MAJOR_ON or MINOR_ON
+ * with the lock still on, and neither holds then. `missile_incoming` (no `from`) holds while it flashes.
+ */
+export const MISSILE_LAMP = {
+  locked: { signal: 'ship.lamp.misl', is: 'major' },
+  warning: { signal: 'ship.lamp.misl', is: 'minor' },
+} as const satisfies Record<string, Rule>;
+
 // ---- The warning line: every alert by name, as what to do about it.
 const on = (id: string): Rule => ({ signal: `alert.${id}`, is: true });
 const say = (ids: string[], text: string, tone: 'warn' | 'danger'): BannerItem => ({ when: ids.length === 1 ? on(ids[0]!) : { any: ids.map(on) }, text, tone });
@@ -64,7 +75,8 @@ const GROUPS: BannerItem[][] = [
     say(['crimestat_high'], 'CrimeStat high: expect hunters', 'danger'),
   ],
   [
-    say(['missile_locked', 'missile_lock'], 'Missile lock: evade', 'danger'),
+    // From the missile lamp, which holds as long as the lock (missile_lock and missile_locked fire on the way in only).
+    { when: { any: [MISSILE_LAMP.locked, MISSILE_LAMP.warning] }, text: 'Missile lock: evade', tone: 'danger' },
     say(['proximity_warning'], 'Collision: steer clear', 'warn'),
     say(['hit_warning'], 'Taking hits', 'warn'),
     say(['shield_face_down'], 'Shield face down: turn away', 'warn'),
