@@ -1,5 +1,5 @@
 /*
- * The instruments of a panel (elements/Levels, Dial, Steps, Progress, Chart, Banner, Clock, Ship):
+ * The instruments of a panel (elements/Levels, Dial, Steps, Progress, Chart, Banner, Clock, Ship, Body):
  * every colour from the look's variables, as customPanel.css. Sizes come from the elements, which
  * measure their own cell.
  */
@@ -10,7 +10,8 @@
 .cp-chart,
 .cp-banner,
 .cp-clock,
-.cp-ship {
+.cp-ship,
+.cp-body {
   position: relative;
   height: 100%;
   min-width: 0;
@@ -701,4 +702,71 @@
 }
 .cp-ship[data-side] > .cp-missing {
   grid-column: 1 / -1;
+}
+
+/* ---- body: a quiet outline; a part Game.log reported injured filled in its tone ---- */
+.cp-body {
+  display: grid;
+  place-items: center;
+  align-content: center;
+  gap: 4px;
+}
+.cp-body-part {
+  fill: color-mix(in srgb, var(--look-muted) 18%, transparent);
+  stroke: var(--look-muted);
+  stroke-width: 1.4;
+  vector-effect: non-scaling-stroke;
+}
+.cp-body-part[data-gone] {
+  fill: none;
+  stroke-dasharray: 3 3;
+}
+.cp-body-part[data-tone='minor'] {
+  fill: color-mix(in srgb, var(--look-accent) 45%, transparent);
+  stroke: var(--look-accent);
+}
+.cp-body-part[data-tone='warn'] {
+  fill: var(--look-warn);
+  stroke: var(--look-warn);
+}
+.cp-body-part[data-tone='danger'] {
+  fill: var(--look-danger);
+  stroke: var(--look-danger);
+}
+.cp-body-tier,
+.cp-body-side {
+  font-family: var(--look-value-face, var(--look-face));
+  font-weight: 700;
+  paint-order: stroke;
+  stroke: var(--look-surface);
+  stroke-width: 3px;
+  vector-effect: non-scaling-stroke;
+}
+.cp-body-tier {
+  fill: var(--look-text);
+}
+.cp-body-side {
+  fill: var(--look-muted);
+  font-weight: 600;
+}
+.cp-body-words {
+  display: grid;
+  justify-items: center;
+  gap: 0.2em;
+  line-height: 1.15;
+  text-align: center;
+}
+.cp-body-word {
+  color: var(--look-muted);
+}
+.cp-body-word[data-tone='warn'] {
+  color: var(--look-warn);
+  font-weight: 700;
+}
+.cp-body-word[data-tone='danger'] {
+  color: var(--look-danger);
+  font-weight: 700;
+}
+.cp-body-word[data-tone='minor'] {
+  color: var(--look-text);
 }

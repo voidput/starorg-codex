@@ -23,6 +23,7 @@
   import type { FollowPage } from '@/lib/followPage';
   import type { TelemetrySignals } from '@/lib/contract/telemetry';
   import { accepts, elementsFor, type ControlEl, type DrawElement, type Panel, type SparkEl, type TextSize, SESSION_SIGNAL, signalsOf, isBare } from '@/lib/designer/panel';
+  import { BODY_SIGNALS } from '@/lib/designer/body';
   import { FACE_STACK, lookToCssVars, type Look } from '@/lib/designer/look';
   import { elementTurn, elementVars, rowVars, turnLook } from '@/lib/designer/palette';
   import { pressable as canPress, shapeOf, type InputKind } from '@/lib/designer/shapes';
@@ -63,6 +64,7 @@
   import BannerElement from './elements/BannerElement.svelte';
   import ClockElement from './elements/ClockElement.svelte';
   import ShipElement from './elements/ShipElement.svelte';
+  import BodyElement from './elements/BodyElement.svelte';
   import './customPanel.css';
   import './instruments.css';
   import './palette.css';
@@ -190,7 +192,7 @@
     if (outside) return null;
     const ids = signalsOf({ ...panel, elements: shown as Panel['elements'], shapes: undefined });
     // What the panel draws, without what only its rules look at.
-    const drawn = shown.flatMap((e) => (e.kind === 'clock' && e.zone === 'session' ? [SESSION_SIGNAL] : 'signal' in e && e.signal ? [e.signal] : 'items' in e ? (e.items as readonly object[]).flatMap((x) => ('signal' in x ? [x.signal as string] : [])) : []));
+    const drawn = shown.flatMap((e) => (e.kind === 'clock' && e.zone === 'session' ? [SESSION_SIGNAL] : e.kind === 'body' ? [...BODY_SIGNALS] : 'signal' in e && e.signal ? [e.signal] : 'items' in e ? (e.items as readonly object[]).flatMap((x) => ('signal' in x ? [x.signal as string] : [])) : []));
     return whySilent(ids, drawn, values);
   });
   /** That line as far as it fits beside the title: whole, short, or for screen readers only. */
@@ -314,6 +316,8 @@
             <ClockElement el={e} {values} {now} labelPx={typeOf(e).label} wide={cellWide} />
           {:else if e.kind === 'ship'}
             <ShipElement el={e} r={b.r} wrong={b.wrong} {values} labelPx={typeOf(e).label} wide={cellWide} />
+          {:else if e.kind === 'body'}
+            <BodyElement el={e} {values} labelPx={typeOf(e).label} />
           {:else if e.kind === 'frame'}
             <FrameElement el={e} />
           {:else}

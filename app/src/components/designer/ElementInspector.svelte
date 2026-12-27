@@ -257,6 +257,8 @@
         <div class="grid gap-1">{@render field(`${uid}-rows`, 'Rows', '1 to 12')}<Input id="{uid}-rows" type="number" min="1" max="12" disabled={readonly} value={el.rows ?? ''} onchange={(e) => onpatch({ rows: e.currentTarget.value === '' ? undefined : int(e.currentTarget.value, 1, 12, 4) })} /></div>
       {:else if el.kind === 'guns'}
         <div class="grid gap-1">{@render field(`${uid}-rows`, 'Rows', '1 to 8, empty: as many as fit')}<Input id="{uid}-rows" type="number" min="1" max="8" disabled={readonly} value={el.rows ?? ''} onchange={(e) => onpatch({ rows: e.currentTarget.value === '' ? undefined : int(e.currentTarget.value, 1, 8, 4) })} /></div>
+      {:else if el.kind === 'body'}
+        <p class="text-muted-foreground text-[11.5px]">Shows the injuries Game.log last reported, part by part, with their tier (T1 severe, T2 moderate, T3 minor). Last reported, not live: the game writes no line when you heal, so a part stays marked until 30 minutes after its notice. It needs "Read Game.log events" in Settings > Add-ons > Live telemetry.</p>
       {:else if el.kind === 'nav_strip' || el.kind === 'nav_radar'}
         {#if el.kind === 'nav_strip'}
           <label class="flex items-center gap-2 text-[12.5px]"><input type="checkbox" disabled={readonly} checked={el.plain === true} onchange={(e) => onpatch({ plain: e.currentTarget.checked || undefined })} /> Words only, no heading scale</label>

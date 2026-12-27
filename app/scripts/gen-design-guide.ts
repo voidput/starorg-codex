@@ -152,6 +152,7 @@ export const ELEMENTS: Record<ElementKind, { about: string; fields: Fields }> = 
   guns: { about: 'The seat\'s guns by name with their state.', fields: { rows: int(1, 8) } },
   nav_strip: { about: 'Which way to turn to the destination of the Navigation page, with distance, time and height; "Type /showlocation" while there is no fix. Where the player is: "Position is hidden" on each screen until the player shows it there with its own switch of the plugin Navigation (this PC\'s cockpit, paired devices, over the game). Shows on the game overlay; never on a stream or OBS page.', fields: { plain: bool('Words only, no heading scale: the compact "way to a place".') } },
   nav_radar: { about: 'The destination and the places around the player on a radar. Hidden and shown like nav_strip; never on a stream.', fields: {} },
+  body: { about: 'A plain body figure: each part Game.log last reported injured filled in its tone with its tier (T1 severe, T2 moderate, T3 minor), from `game.log.injuries`. Last reported, not live: no line says an injury was treated, so a part stays marked until 30 minutes after its notice. Says "Turn on Read Game.log events" while that is off. Binds no signal; put health, oxygen and alerts beside it.', fields: {} },
 };
 
 /** The fields every element has. */

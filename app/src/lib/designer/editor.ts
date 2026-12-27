@@ -58,7 +58,7 @@ export const FULL: Rect = [0, 0, PANEL_GRID, PANEL_GRID];
 /** Kinds the palette offers, by group, in its order (every kind). */
 export const PALETTE_GROUPS: readonly { label: string; kinds: readonly ElementKind[] }[] = [
   { label: 'Values', kinds: ['readout', 'bar', 'gauge', 'tape', 'compass', 'lamp', 'lamps', 'timer', 'list', 'guns'] },
-  { label: 'Instruments', kinds: ['levels', 'dial', 'steps', 'progress', 'chart', 'spark', 'banner', 'ship', 'shield', 'clock'] },
+  { label: 'Instruments', kinds: ['levels', 'dial', 'steps', 'progress', 'chart', 'spark', 'banner', 'ship', 'body', 'shield', 'clock'] },
   { label: 'Navigation', kinds: ['nav_strip', 'nav_radar'] },
   { label: 'Controls', kinds: ['button', 'toggle', 'selector', 'stepper', 'wheel', 'page', 'sounds', 'map'] },
   { label: 'Team', kinds: ['party', 'squad', 'fleet', 'target', 'help'] },
@@ -91,6 +91,7 @@ export const KIND_LABEL: Readonly<Record<ElementKind | 'placeholder', string>> =
   banner: 'Banner',
   clock: 'Clock',
   ship: 'Ship diagram',
+  body: 'Body figure',
   toggle: 'Switch',
   selector: 'Mode selector',
   stepper: 'Less and more',
@@ -133,6 +134,7 @@ export const KIND_HINT: Readonly<Record<ElementKind, string>> = {
   banner: 'One large message while its rule holds',
   clock: 'Local time, UTC or the session',
   ship: 'Shield faces, hull and warnings round the ship',
+  body: 'The parts Game.log last reported injured, with their tier',
   toggle: 'On and off, drawn as a switch',
   selector: 'Up to eight choices, the one in force lit',
   stepper: 'Minus and plus round a value',
@@ -175,6 +177,7 @@ export const DEFAULT_SIZE: Readonly<Record<ElementKind, [number, number]>> = {
   banner: [24, 8],
   clock: [12, 6],
   ship: [16, 16],
+  body: [10, 20],
   toggle: [8, 8],
   selector: [24, 10],
   stepper: [16, 7],
@@ -285,6 +288,7 @@ export function newElement(kind: ElementKind, at: Rect, signal?: string): Elemen
     case 'guns':
     case 'nav_strip':
     case 'nav_radar':
+    case 'body':
       return { kind, at };
     case 'button':
       return { kind, at, action: '' };

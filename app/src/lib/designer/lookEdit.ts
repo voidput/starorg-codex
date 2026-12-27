@@ -160,9 +160,10 @@ export const LOOK_SAMPLE_PANELS: readonly { panel: Panel; at: [number, number, n
   {
     at: [0, 6, 12, 4],
     panel: panel('Instruments', [12, 4], [
-      { kind: 'dial', at: [0, 0, 8, 24], signal: 'ship.speed', label: 'Speed', format: 'int', min: 0, max: 1200, tones: [{ above: 1000, tone: 'warn' }] },
-      { kind: 'levels', at: [8, 0, 8, 24], style: 'nested', items: [{ signal: 'ship.hull', label: 'Hull' }, { signal: 'ship.boost', label: 'Boost' }] },
-      { kind: 'ship', at: [16, 0, 8, 24], signal: 'ship.shield.faces', hull: 'ship.hull', marks: [{ signal: 'ship.lamp.prox', label: 'Proximity', icon: 'circle-dot' }] },
+      { kind: 'dial', at: [0, 0, 7, 24], signal: 'ship.speed', label: 'Speed', format: 'int', min: 0, max: 1200, tones: [{ above: 1000, tone: 'warn' }] },
+      { kind: 'levels', at: [7, 0, 6, 24], style: 'nested', items: [{ signal: 'ship.hull', label: 'Hull' }, { signal: 'ship.boost', label: 'Boost' }] },
+      { kind: 'ship', at: [13, 0, 7, 24], signal: 'ship.shield.faces', hull: 'ship.hull', marks: [{ signal: 'ship.lamp.prox', label: 'Proximity', icon: 'circle-dot' }] },
+      { kind: 'body', at: [20, 0, 4, 24] },
     ]),
   },
   {

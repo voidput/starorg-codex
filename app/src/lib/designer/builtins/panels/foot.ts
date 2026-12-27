@@ -4,7 +4,7 @@
  * say, a large version; `size` marks the value the panel is about; `shapes` rearranges it where
  * the default would squeeze. Read-only data; one author at a time owns this file.
  */
-import type { BarEl, ButtonEl, Element, GaugeEl, IconName, LampItem, LampsEl, ReadoutEl, Rect, StackEl } from '../../panel.ts';
+import type { BannerEl, BannerItem, BarEl, BodyEl, ButtonEl, Element, GaugeEl, IconName, LampItem, LampsEl, ReadoutEl, Rect, StackEl } from '../../panel.ts';
 import type { Rule } from '../../rules.ts';
 import { onFoot, panels } from '../_panels.ts';
 
@@ -51,6 +51,41 @@ const withInjuries = (at: Rect, whole: Element[], short: Element[], worst: Rect,
   cases: [{ when: INJURED, elements: [...short, { ...injuryWorst, at: worst }, { ...injuryParts, at: parts }] }],
   else: whole,
 });
+
+/**
+ * The body as a figure (`body` element, lib/designer/body.ts): each part Game.log last reported
+ * injured, filled in its tone with its tier. Beside it health and oxygen, and the worst alert about
+ * the body by name with what to do, in the words of the warning line (_panels.ts): the critical
+ * ones first, then the warnings. Nothing about armour, the suit or a weapon: no signal says any.
+ */
+const bodyAlert = (ids: string[], text: string, tone: 'warn' | 'danger'): BannerItem => ({ when: ids.length === 1 ? { signal: `alert.${ids[0]}`, is: true } : { any: ids.map((id) => ({ signal: `alert.${id}`, is: true })) }, text, tone });
+const BODY_CRITICAL: BannerItem[] = [
+  bodyAlert(['oxygen_low'], 'Oxygen low: get to air', 'danger'),
+  bodyAlert(['health_low'], 'Health low: heal now', 'danger'),
+  bodyAlert(['radiation_critical'], 'Radiation critical: leave now', 'danger'),
+  bodyAlert(['body_cold_critical', 'body_hot_critical'], 'Body temperature: get to shelter', 'danger'),
+  bodyAlert(['thirst_critical'], 'Dehydrated: drink now', 'danger'),
+  bodyAlert(['hunger_critical'], 'Starving: eat now', 'danger'),
+];
+const BODY_WARNING: BannerItem[] = [
+  bodyAlert(['unbreathable'], 'No air here: helmet on', 'warn'),
+  bodyAlert(['health_half'], 'Health at half: heal up', 'warn'),
+  bodyAlert(['radiation'], 'Radiation: move away', 'warn'),
+  bodyAlert(['body_cold', 'body_hot'], 'Suit temperature: find shelter', 'warn'),
+  bodyAlert(['thirst_low'], 'Thirsty: drink soon', 'warn'),
+  bodyAlert(['hunger_low'], 'Hungry: eat soon', 'warn'),
+];
+const BODY_CALM = 'No body alert';
+const worstBodyAlert = (at: Rect, size?: BannerEl['size']): StackEl => {
+  const banner = (items: BannerItem[]): BannerEl => ({ kind: 'banner', at, ...(size ? { size } : {}), items, calm: BODY_CALM });
+  return {
+    kind: 'stack',
+    at,
+    cases: [{ when: { any: BODY_CRITICAL.map((i) => i.when) }, elements: [banner(BODY_CRITICAL)] }],
+    else: [banner(BODY_WARNING)],
+  };
+};
+const figure = (at: Rect): BodyEl => ({ kind: 'body', at });
 
 const air = { kind: 'readout', signal: 'actor.environment.breathable', label: 'Air', map: { true: 'Good', false: 'None' }, tones: [{ is: false, tone: 'warn' }] } satisfies Omit<ReadoutEl, 'at'>;
 const outside = { kind: 'readout', signal: 'actor.environment.temperature', label: 'Outside', format: 'int' } satisfies Omit<ReadoutEl, 'at'>;
@@ -217,6 +252,24 @@ export default panels({
             { ...body, size: 'l', at: [2, 18, 20, 2] },
             { ...food, at: [2, 20, 20, 2] },
             { ...drink, at: [2, 22, 20, 2] },
+          ],
+        },
+      },
+    },
+    'builtin-body': {
+      name: 'Body',
+      title: 'Body',
+      size: { default: [6, 5], min: [5, 4], max: [16, 10] },
+      elements: [figure([0, 0, 9, 24]), { ...health, at: [9, 0, 8, 16] }, { ...oxygen, at: [17, 0, 7, 16] }, worstBodyAlert([9, 17, 15, 7])],
+      shapes: {
+        strip: { elements: [figure([0, 0, 4, 24]), { ...health, at: [4, 0, 6, 24] }, { ...oxygen, at: [10, 0, 6, 24] }, worstBodyAlert([16, 0, 8, 24])] },
+        tall: { elements: [figure([0, 0, 12, 24]), { ...health, at: [12, 0, 12, 8] }, { ...oxygen, at: [12, 8, 12, 8] }, worstBodyAlert([12, 16, 12, 8])] },
+        column: {
+          elements: [
+            figure([0, 0, 24, 13]),
+            { kind: 'bar', signal: 'actor.health', label: 'Health', tones: LOW, at: [0, 13, 24, 3] },
+            { kind: 'bar', signal: 'actor.oxygen', label: 'Oxygen', tones: LOW, at: [0, 16, 24, 3] },
+            worstBodyAlert([0, 19, 24, 5]),
           ],
         },
       },
