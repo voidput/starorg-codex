@@ -321,7 +321,8 @@ per place, never on a stream, never sent to the relay.
 - Over the game a readout or rule bound to `nav.*` reads it too (the cockpit's rule); every other identity
   signal stays "Not shown here".
 - "Hidden until you show your position" stays: without the switch the parts are drawn and say **Position is
-  hidden**, with Settings > Add-ons > Navigation under it.
+  hidden**, with Settings > Add-ons > Plugins > Navigation under it (over the game: ": Show my position over
+  the game" too). Over the live game a hidden part draws nothing; its Preview shows it with that line.
 
 **Setting a destination without leaving the game.** What is possible with what exists:
 
