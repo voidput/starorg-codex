@@ -60,10 +60,12 @@ pub enum Rule {
     Trusted,
     Settings,
     Provides,
+    /// `party` is neither `"first"` nor `"third"`.
+    Party,
 }
 
 impl Rule {
-    pub const ALL: [Rule; 25] = [
+    pub const ALL: [Rule; 26] = [
         Rule::Syntax,
         Rule::UnknownKey,
         Rule::Missing,
@@ -89,6 +91,7 @@ impl Rule {
         Rule::Trusted,
         Rule::Settings,
         Rule::Provides,
+        Rule::Party,
     ];
 }
 
@@ -150,6 +153,38 @@ impl PluginKind {
             "sink" => PluginKind::Sink,
             "device" => PluginKind::Device,
             "server" => PluginKind::Server,
+            _ => return None,
+        })
+    }
+}
+
+/// Whose service or hardware a plugin works with (`party`), so the Plugins list can show the
+/// app's own apart from integrations with others.
+///
+/// - `First`: StarOrg's own: it uses only the game's files, this PC, or StarOrg's own services.
+/// - `Third`: it works with a service or a hardware maker StarOrg does not run.
+///
+/// A manifest only states it; the host decides what is shown
+/// (`starorg_plugin_host::PluginStatus::party`): a plugin that is not built in is always
+/// `Third`, whatever its manifest says.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub enum Party {
+    First,
+    Third,
+}
+
+impl Party {
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Party::First => "first",
+            Party::Third => "third",
+        }
+    }
+
+    fn parse(text: &str) -> Option<Party> {
+        Some(match text {
+            "first" => Party::First,
+            "third" => Party::Third,
             _ => return None,
         })
     }
@@ -381,6 +416,8 @@ pub struct Manifest {
     /// The switch is never saved: the plugin starts off at every app start.
     pub session_only: bool,
     pub min_app: Option<Version>,
+    /// `[plugin] party`, when the manifest states it.
+    pub party: Option<Party>,
     pub depends: Depends,
     pub capabilities: Capabilities,
     /// In key order.
@@ -415,6 +452,7 @@ impl Manifest {
                 "experimental",
                 "session_only",
                 "min_app",
+                "party",
             ],
         )?;
 
@@ -453,6 +491,16 @@ impl Manifest {
             }
             None => None,
         };
+        let party = match opt_str(plugin, "plugin", "party")? {
+            Some(text) => Some(Party::parse(text).ok_or_else(|| {
+                err(
+                    "plugin.party",
+                    Rule::Party,
+                    format!("{text:?}: give \"first\" or \"third\""),
+                )
+            })?),
+            None => None,
+        };
 
         let depends = parse_depends(table(&doc, "", "depends")?, &id)?;
         let capabilities = parse_capabilities(table(&doc, "", "capabilities")?)?;
@@ -485,6 +533,7 @@ impl Manifest {
             experimental,
             session_only,
             min_app,
+            party,
             depends,
             capabilities,
             settings,

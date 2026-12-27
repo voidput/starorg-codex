@@ -7,7 +7,7 @@ use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
 use starorg_plugin_api::{
-    FrameName, Manifest, PluginKind, Rule, SettingType, SettingValue, Trusted, Version,
+    FrameName, Manifest, Party, PluginKind, Rule, SettingType, SettingValue, Trusted, Version,
 };
 use starorg_signals::{Family, SignalId, Source};
 
@@ -93,6 +93,7 @@ fn the_sink_fixture_reads_as_written() {
     assert_eq!(m.min_app, Some(Version::new(2, 0, 0)));
     assert!(!m.fits_app(Version::new(1, 12, 0)));
     assert!(m.fits_app(Version::new(2, 0, 0)));
+    assert_eq!(m.party, Some(Party::Third));
     assert_eq!(
         m.depends
             .requires
@@ -232,4 +233,10 @@ fn the_sibling_specs_built_in_shapes_parse() {
         Manifest::parse(&text).unwrap_or_else(|e| panic!("{e}\n{text}"));
     }
     assert!(Manifest::parse(&mcp).unwrap().session_only);
+}
+
+/// `party` may be left out: the host then treats a built-in as first party.
+#[test]
+fn party_is_optional() {
+    assert_eq!(good("provider.toml").party, None);
 }

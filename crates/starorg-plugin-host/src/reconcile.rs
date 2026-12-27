@@ -461,6 +461,7 @@ impl Core {
                     experimental: m.experimental,
                     session_only: m.session_only,
                     origin: st.origin,
+                    party: st.origin.party(m.party),
                     enabled: rt.enabled,
                     state: rt.state.clone(),
                     activity: rt.activity.clone(),
