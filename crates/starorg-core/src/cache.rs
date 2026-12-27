@@ -163,8 +163,9 @@ pub enum Earlier {
 /// The entry of the newest build older than `change` in `channel_cache` (one channel of one
 /// install), other than `current_key`. Ranked by the change number each entry's `meta.json`
 /// was keyed with (`Data.RequestedP4ChangeNum`, one counter across branches), never by file
-/// time. Entries of the same or a newer build are passed over; a folder that is no readable
-/// entry is not looked at. Changes nothing on disk.
+/// time. Entries of the same or a newer build are passed over, and so is one written with
+/// another `GameData` schema; a folder that is no readable entry is not looked at. Changes
+/// nothing on disk.
 pub fn earlier_entry(channel_cache: &Path, current_key: &str, change: u64) -> Earlier {
     let Ok(rd) = std::fs::read_dir(channel_cache) else {
         return Earlier::None;
@@ -179,6 +180,11 @@ pub fn earlier_entry(channel_cache: &Path, current_key: &str, change: u64) -> Ea
             continue;
         };
         if meta.inputs.key() != name {
+            continue;
+        }
+        // Game data another app version extracted in another form: its figures are not
+        // comparable with the current build's, so it is no "build before".
+        if meta.inputs.schema != GAMEDATA_SCHEMA {
             continue;
         }
         match meta.inputs.change {
@@ -449,6 +455,14 @@ mod tests {
         std::fs::create_dir_all(live.join(format!("{}.tmp-1", of_change(Some(95), "c").key())))
             .unwrap();
         std::fs::create_dir_all(live.join("notes")).unwrap();
+        assert_eq!(pick(&live), Earlier::Entry(older.clone()));
+        // A newer older build in another schema is passed over, not picked and not a tie.
+        let mut other_form = of_change(Some(95), "c");
+        other_form.schema += 1;
+        put(&live, &other_form);
+        let mut same_build = older.clone();
+        same_build.schema += 1;
+        put(&live, &same_build);
         assert_eq!(pick(&live), Earlier::Entry(older.clone()));
         // Two entries of that build: which one is meant cannot be told.
         put(&live, &of_change(Some(90), "other commit"));
