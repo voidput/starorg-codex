@@ -2052,6 +2052,9 @@ upright); it works on any screen. **Close cockpit** on the same page, or **Close
 the window, closes it. It is never opened on its own at app start, unless **Open the display
 when the game starts** is on and the game is already running.
 
+On Windows a tap or click on the display does not make it the active window, so the game keeps the
+mouse and keyboard. To use the display's own keys (Tab, F11, Esc), pick it in the taskbar first.
+
 The first time, **Open cockpit** opens **Full dashboard**. After that it opens what you opened last.
 If you used the display in 1.x, it opens Full dashboard once instead of the pages it had, and the
 app says so. Those pages are **Classic pages**, last in the menu beside the button and on Cockpits.
