@@ -104,6 +104,9 @@ pub struct TimersView {
     pub max_own: u32,
     /// False: a newer version of the app made the file; it is not read and never written over.
     pub readable: bool,
+    /// The file could not be read (damaged, or a value out of range): these are the defaults,
+    /// and the next change keeps the file aside.
+    pub damaged: bool,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -142,7 +145,9 @@ pub trait TimersBackend: super::packs::PacksBackend {
     fn timers_get(&self) -> CmdResult<TimersView> {
         let _g = FILE.lock().unwrap_or_else(PoisonError::into_inner);
         let (t, s) = read(&self.timers_store())?;
-        Ok(view(&t, s != FileState::Newer, crate::timers::now_ms()))
+        let mut v = view(&t, s != FileState::Newer, crate::timers::now_ms());
+        v.damaged = s == FileState::Damaged;
+        Ok(v)
     }
 
     fn timers_change(&self, req: TimersChange) -> CmdResult<TimersView> {
@@ -294,6 +299,7 @@ pub(crate) fn view(t: &Timers, readable: bool, now: i64) -> TimersView {
         alert_kinds: core::alert_defs().to_vec(),
         max_own: core::MAX_CUSTOM as u32,
         readable,
+        damaged: false,
     }
 }
 
@@ -444,7 +450,13 @@ pub(crate) mod tests {
         assert_eq!(std::fs::read(&path).unwrap(), newer);
 
         // A damaged one reads as nothing set and is kept aside by the next save.
-        for bad in ["", "nope", r#"{"v": 1, "running": {"gone": 5}}"#] {
+        for bad in [
+            "",
+            "nope",
+            r#"{"v": 1, "running": {"gone": 5}}"#,
+            // An offset at i64::MIN: no panic, and the defaults with the damaged notice.
+            r#"{"v": 1, "correction": {"by": "offset", "offset_s": -9223372036854775808, "set_at_ms": 1, "against_ms": 1}}"#,
+        ] {
             std::fs::write(&path, bad).unwrap();
             let (got, st) = read(&s).unwrap();
             assert_eq!((got, st), (Timers::default(), FileState::Damaged), "{bad}");

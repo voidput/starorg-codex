@@ -109,6 +109,8 @@ export interface SettingsRestored {
   same: number;
   /** The copy of the files from before, for "Undo". */
   before: SettingsCopyRef | null;
+  /** What to know after it (a restored USER.cfg without the app's language line), or null. */
+  note: string | null;
 }
 
 export interface SettingsJoystickCopy {

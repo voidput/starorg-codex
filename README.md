@@ -133,11 +133,14 @@ Linux the LUG Helper launch hooks do it for you.
 
 0.3.0 renamed everything from `starorg-strings` to `starorg-codex` (CLI, app binary, release
 files, app folders). Versions 0.3 to 2.0 moved the old folders; later ones neither use nor move
-them, and say where they are. Coming from 0.2, start version 2.0 once first, then update.
+them. Coming from 0.2, start version 2.0 once first, then update. A later version that finds old
+settings never moved stops at start, creates nothing, and says how to keep them (start 2.0
+once, or move the folders by hand) or start fresh.
 
-- **Launch hooks written by 0.2** (Linux) show as *Broken*: remove them, then install them again
-  (Settings -> Launch hooks, or `starorg-codex hook uninstall` and `hook install`).
-- The `starorg-strings` command is no longer installed; call `starorg-codex`.
+- **Launch hooks written by 0.2** (Linux) show as *Old block*: remove them, then install them
+  again (Settings -> Launch hooks, or `starorg-codex hook uninstall` and `hook install`).
+- The installer no longer makes the `starorg-strings` command (an old link still runs
+  `starorg-codex`); call `starorg-codex`.
 
 Details: [Linux](docs/linux.md#upgrading-from-02-the-rename-to-starorg-codex) ·
 [Windows](docs/windows.md#upgrading-from-02-the-rename).

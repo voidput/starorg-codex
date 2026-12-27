@@ -143,7 +143,10 @@ pub struct Hangar {
 /// The hangars at `now`; a positive offset means they are further along than the cycle says.
 pub fn hangar_at(c: &Cycle, offset_s: i64, now: i64) -> Hangar {
     let len = c.length_ms();
-    let shifted = now + offset_s * 1000 - c.opened_ms;
+    // Saturating: a correction out of range ([`Timers::check`] refuses one) never overflows.
+    let shifted = now
+        .saturating_add(offset_s.saturating_mul(1000))
+        .saturating_sub(c.opened_ms);
     let into = shifted.rem_euclid(len);
     let open = into < c.open_ms;
     let lights = lights_at(into);
@@ -377,7 +380,7 @@ impl Timers {
         if self
             .correction
             .as_ref()
-            .is_some_and(|c| c.offset_s.abs() > MAX_OFFSET_S)
+            .is_some_and(|c| c.offset_s.unsigned_abs() > MAX_OFFSET_S.unsigned_abs())
         {
             return Err(format!("The offset is {MAX_OFFSET_S} seconds at most."));
         }
@@ -569,7 +572,9 @@ fn moments(t: &Timers, c: &Cycle) -> Vec<Moments> {
     let mut out = Vec::new();
     if t.alerts.hangar {
         let fix = t.correction_for(c);
-        let opened = c.opened_ms - t.offset_s(c) * 1000;
+        let opened = c
+            .opened_ms
+            .saturating_sub(t.offset_s(c).saturating_mul(1000));
         // The change the player just reported is no news; the offset is whole seconds.
         let after = fix.map_or(i64::MIN / 4, |x| x.set_at_ms + 1000);
         let (open_lead, close_lead) = (t.alerts.opening_lead_min, t.alerts.closing_lead_min);
@@ -593,7 +598,7 @@ fn moments(t: &Timers, c: &Cycle) -> Vec<Moments> {
         ] {
             out.push(Moments {
                 id,
-                base: opened + into,
+                base: opened.saturating_add(into),
                 period: c.length_ms(),
                 after,
                 text,
@@ -745,6 +750,39 @@ mod tests {
         assert!(Cycle::new(T0, o + o / 20, c).is_none());
         assert!(Cycle::new(T0, o, c - c / 20).is_none());
         assert!(Cycle::new(0, o, c).is_none());
+    }
+
+    /// An offset at the ends of i64 (a crafted change or a hand-edited file) is refused, never
+    /// a panic or a wrapped value that passes; the clock math saturates.
+    #[test]
+    fn an_offset_at_the_ends_of_i64_is_refused_without_a_panic() {
+        let now = T0 + 5 * LEN;
+        for seconds in [i64::MIN, i64::MIN + 1, i64::MAX, -MAX_OFFSET_S - 1] {
+            let change = Change::Offset { seconds };
+            assert!(
+                Timers::default().changed(&BUILT_IN, &change, now).is_err(),
+                "{seconds}"
+            );
+            let t = Timers {
+                correction: Some(Correction {
+                    by: CorrectedBy::Offset,
+                    offset_s: seconds,
+                    set_at_ms: now,
+                    against_ms: BUILT_IN.opened_ms,
+                }),
+                ..Timers::default()
+            };
+            assert!(t.check().is_err(), "{seconds}");
+            // Even unchecked, nothing panics.
+            let _ = hangar_at(&BUILT_IN, seconds, now);
+            let mut on = t.clone();
+            on.alerts.hangar = true;
+            let _ = moments(&on, &BUILT_IN);
+        }
+        for seconds in [-MAX_OFFSET_S, MAX_OFFSET_S] {
+            let change = Change::Offset { seconds };
+            assert!(Timers::default().changed(&BUILT_IN, &change, now).is_ok());
+        }
     }
 
     #[test]

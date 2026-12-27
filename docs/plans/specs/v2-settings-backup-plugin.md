@@ -89,6 +89,9 @@ Per channel folder (LIVE, PTU, HOTFIX, EPTU, TECH-PREVIEW, whatever the install 
   newest copy's time is moved forward instead. So an exit right after a start with nothing
   changed adds nothing.
 - At most one copy runs at a time; a second request while one runs is merged into it.
+- A copy run gives an install its id in `config.toml` only when one of the channels it was
+  asked for has a file to copy: a background copy never registers a game the player did not
+  set up.
 
 ## 5. Where, and how long
 
@@ -112,10 +115,15 @@ Per channel folder (LIVE, PTU, HOTFIX, EPTU, TECH-PREVIEW, whatever the install 
   the game rewrites `user/` at exit and would undo the restore.
 - Before writing, a "before-restore" copy of the current files is taken. If it fails, nothing
   is written.
+- A restored `USER.cfg` is never edited afterwards, also not to put the app's
+  `g_language = english` line back: that line belongs to apply (its ledger and lock). When the
+  channel is set up and the restored file lacks the line, the result's `note` and an Activity
+  warning say the enhanced text loads only after the next apply.
 - Each file is written to a temporary name beside the target, then renamed over it. A file
   that is a link (a shared `user/`) is written to the link's target, after checking that the
-  target is inside the install or the player's shared folder: a link pointing elsewhere is
-  refused.
+  target is inside the install or the channel's own `user/` folder (followed when it is a link,
+  shared or not, for example to another drive): a link pointing elsewhere, also one inside that
+  `user/` folder, is refused.
 - Files in the channel that the copy does not have are left alone (a restore does not delete).
 - Across channels: "Put into another channel" copies a LIVE copy into PTU, for example. Same
   steps, same before-restore copy of the target channel.
@@ -212,8 +220,10 @@ its own confirm.
   code on both. Under Wine, the channel folder is inside the prefix's `drive_c`.
 - Links: Windows junctions and symlinks, Linux symlinks; both resolved for reading and checked
   on restore (section 6).
-- File locking: on Windows, a file the game holds open fails to read. That file is retried
-  once after 2 s, then skipped with an Activity line; the copy is kept and marked incomplete.
+- File locking: on Windows, a file the game holds open fails to read. Such files are retried
+  once after one shared wait of 2 s per copy run (not 2 s each: the one lock for all copies and
+  restores is held meanwhile), then skipped with an Activity line; the copy is kept and marked
+  incomplete.
 - The process check without telemetry is the one `apply` already uses:
   `starorg_core::running::game_running(prefix, channel, channel_dir)`, on both systems.
 
@@ -225,7 +235,8 @@ its own confirm.
 - An unchanged copy only moves the newest copy's time.
 - Keep rules over 60 synthetic days of copies; before-restore copies survive 30 days.
 - Restore: refused while a fake game runs; writes a before-restore copy first and nothing when
-  that fails; writes through a link inside the install and refuses one that points outside;
+  that fails; writes through a link inside the install and into a channel's `user/` linked to
+  another drive, and refuses a link that points anywhere else;
   never deletes extra files; Undo puts the previous files back byte for byte.
 - Across channels: a LIVE copy into PTU leaves LIVE untouched.
 - Folder target: missing folder (one Activity line, no error), a folder with foreign files (kept).
@@ -277,7 +288,9 @@ Where the build is more exact than the sections above, or differs:
   brings all of it back, and it is kept even when it equals the newest copy.
 - **The exit copy waits for the process.** `game.running` follows the telemetry stream, which can
   end while the game runs. After a start the plugin looks for the process every 10 seconds and copies
-  when it is gone. For the same reason start and exit copies happen only while something keeps Live
+  when it is gone, but only once the scan has seen the game running since that start: a scan that
+  never matches it is "unknown", not "closed", so no exit copy then (otherwise one would come
+  10 seconds after the start, labelled as the exit copy, and none at the real exit). For the same reason start and exit copies happen only while something keeps Live
   telemetry streaming; the plugin does not hold the stream open itself.
 - **`experimental = true`** until the owner's checks are done, as for the other new built-ins.
 - **`signals`** is in the manifest (section 7 left it out): the host gives a plugin no signal
@@ -285,7 +298,8 @@ Where the build is more exact than the sections above, or differs:
 - **The restore** also needs the stamp of the comparison the player saw: files that changed since are
   not overwritten unseen. A write that fails half way puts the files written before it back.
 - **The folder path** is in `backups/settings/folder.json`, not in the host's plugin storage, which
-  built-ins do not use. The game's folders and the app's own data are refused as the picked folder.
+  built-ins do not use. The game's folders and every folder of the app (data, config, cache, which is pruned
+  without asking, and the asset cache) are refused as the picked folder, also any folder inside them.
 - **Deleting** a copy, by hand or by the keep rules, removes only the files its `copy.json` lists.
 - **A second request** while a copy runs waits for it, and then finds nothing new to keep.
 - **Names in Activity**: counts, and only the game's fixed file names, because a report holds these

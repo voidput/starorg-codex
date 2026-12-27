@@ -1103,7 +1103,9 @@ Pitbull) from Wikelo's contract list; both are listed alike.
 **Timers** (Game data group) counts down the executive hangars, countdowns you start by hand and
 the vault door. Everything is worked out on this computer from its clock: nothing is sent or
 fetched, no game data is read, and Live telemetry can stay off. What you set is kept in
-`timers.json` beside `app.json` in the app's config folder.
+`timers.json` beside `app.json` in the app's config folder. A file that cannot be read (damaged,
+or a value out of range such as an offset past half a cycle) starts from the built-in timing with
+nothing running, and the page says so; your next change keeps the old file aside.
 
 - **Executive hangars:** open about 65 minutes, then closed about 120, over and over. The card
   says whether the doors are open and how long until they open or close, and shows the five
@@ -3320,13 +3322,19 @@ recordings, performance captures and files over 16 MB. Turning it on takes the f
   takes every file, **Choose files...** some of them, **Put into another channel...** takes, for
   example, your LIVE keybinds to PTU. A window shows which files are replaced and what you lose, and
   asks for a tick. Your files as they are now are copied first, and **Undo** in the message afterwards
-  brings that copy up. Files the copy does not have stay as they are.
+  brings that copy up. Files the copy does not have stay as they are. A `USER.cfg` put back on a
+  channel you set up stays exactly as it was in the copy; when it has no `g_language = english`
+  line, the message (and Activity) says the enhanced text loads only after the next apply, which
+  writes the line again.
 - **Refused, with nothing changed:** while the game runs, when a file of the copy is damaged, when a
-  link leads out of the game's folder, when the first copy could not be made, or when the files changed
+  link leads out of the game's folder (a `user/` folder that is itself a link, for example to
+  another drive, is fine), when the first copy could not be made, or when the files changed
   while you were looking.
 - **Also copy to a folder** (off by default): every new copy goes into a folder you pick as well, under
   this PC's name. The copies hold the names of your controllers, and a synced folder takes them to that
-  service. A folder that is missing is skipped, with one line in Activity.
+  service. A folder that is missing is skipped, with one line in Activity. A folder in the game or in
+  one of the app's own folders (its data, settings or caches, which the app tidies by itself) is
+  refused.
 - **Kept:** the newest 20 per channel, the newest of each of the last 14 days, and for 30 days every
   copy taken before a restore. **Delete** removes one. Turning the plugin off keeps them all.
 
@@ -3526,7 +3534,7 @@ says how many it hides). Changes save as you make them.
   after a fetch.
 - **Launch hooks** (Linux): install, update or remove the LUG Helper hook blocks. The block
   calls the `starorg-codex` found on `PATH` by its absolute path ([linux: launch
-  hooks](linux.md#launch-hooks)). A block from before version 0.3 shows as *Broken*: press
+  hooks](linux.md#launch-hooks)). A block from before version 0.3 shows as *Old block*: press
   **Remove hooks**, then install them again.
 - **Add-ons > Plugins > Developer tools** (off; Developer mode before 2.1): adds the Dev group
   ([below](#developer-tools)). Its page has the **Memory limit**, which caps each Developer tools

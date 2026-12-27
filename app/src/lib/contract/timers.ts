@@ -86,6 +86,8 @@ export interface TimersView {
   max_own: number;
   /** False: a newer version of the app made the file; it is not read and never written over. */
   readable: boolean;
+  /** The file could not be read (damaged, or a value out of range): these are the defaults, and the next change keeps the file aside. */
+  damaged: boolean;
 }
 
 /** One change the player makes (Rust `starorg_core::timers::Change`). */

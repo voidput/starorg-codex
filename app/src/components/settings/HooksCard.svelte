@@ -36,7 +36,8 @@
       absent: { tone: 'muted', label: 'Not installed', hint: 'The script exists; our block is not in it.' },
       current: { tone: 'success', label: 'Installed', hint: 'Our block is in the script and up to date.' },
       outdated: { tone: 'warning', label: 'Outdated', hint: 'Our block is from an older version. Update it.' },
-      broken: { tone: 'destructive', label: 'Broken', hint: s.state === 'broken' ? s.why : '' },
+      // A block from before 0.3 (starorg_core::hooks::OLD_BLOCK) may still run: not Broken.
+      broken: s.state === 'broken' && s.why.startsWith('written before version 0.3') ? { tone: 'warning', label: 'Old block', hint: s.why } : { tone: 'destructive', label: 'Broken', hint: s.state === 'broken' ? s.why : '' },
       missing: { tone: 'muted', label: 'No script', hint: 'The LUG Helper script does not exist yet; installing creates it.' },
     })[s.state] as { tone: StatusTone; label: string; hint: string };
 

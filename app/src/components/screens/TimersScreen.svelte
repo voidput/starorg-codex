@@ -175,6 +175,9 @@
     {#if !view.readable}
       <p class="text-warning text-[12.5px]" role="status">A newer version of the app saved these timers. This version shows the built-in timing and does not change the file.</p>
     {/if}
+    {#if view.damaged}
+      <p class="text-warning text-[12.5px]" role="status">Your saved timers could not be read, so they start from the built-in timing with nothing running. The old file is kept aside when you change something.</p>
+    {/if}
 
     <Card.Root size="sm" data-timer="hangar">
       <Card.Header>

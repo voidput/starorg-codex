@@ -407,6 +407,7 @@ impl SettingsBackupBackend for MockBackend {
             written: write.iter().map(|f| f.path.to_string()).collect(),
             before,
             into: c.into,
+            note: None,
         })
     }
 

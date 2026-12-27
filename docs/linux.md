@@ -99,17 +99,25 @@ Until 0.3.0 everything was called `starorg-strings`: the CLI, the app binary
 
 - **Folders:** versions 0.3 to 2.0 renamed each `starorg-strings` folder (and
   `tools.starorg.strings`) on their first start. Later versions do not: they never read, move or
-  delete an old folder. The app says once in Activity where it is, `starorg-codex status` and
-  `doctor` always do. Coming from 0.2, start version 2.0 once before you update. If you already
-  started a later version, quit it, move the new `starorg-codex` folders aside, start 2.0 once,
-  then update again (2.0 moves an old folder only while the new one is not there). On another
-  drive 2.0 copies the folder and keeps the old one, which you can then delete.
+  delete an old folder. Coming from 0.2, start version 2.0 once before you update. If an old
+  config or data folder is there and its new `starorg-codex` folder is not, 2.2 and later stop
+  at start before creating anything and say what they found and how to keep it: start 2.0 once,
+  or move each folder by hand (for example `mv ~/.config/starorg-strings
+  ~/.config/starorg-codex` and the same for `~/.local/share` and `~/.cache`), then start again.
+  The app's **Start fresh anyway** (asked twice) and the CLI's `--start-fresh` go on with empty
+  settings instead and leave the old folders as they are. When old and new folders are both
+  there, the app says once in Activity where the old ones are; `starorg-codex status` and
+  `doctor` always do. If you started fresh and want the old settings after all, quit, move the
+  new `starorg-codex` folders aside, then do one of the two steps above. On another drive 2.0
+  copies the folder and keeps the old one, which you can then delete.
 - **The CLI's old name is gone** from the tarball and the installer script. An old
   `starorg-strings` link the script made stays and works (it points at `starorg-codex`) until you
   delete it; `--uninstall` removes it.
-- **Launch hooks:** blocks written by 0.2 (`# >>> starorg-strings hook >>>`) show as
-  *Broken* in Settings > Game > Launch hooks and in `starorg-codex hook status`. They are not
-  updated: remove them (the button, or `starorg-codex hook uninstall`), then install them again.
+- **Launch hooks:** blocks written by 0.2 (`# >>> starorg-strings hook >>>`) may still run
+  (through the old link) but are not updated. Settings > Game > Launch hooks shows them as
+  *Old block*; `starorg-codex hook status` reports `broken` with the reason "written before
+  version 0.3: remove it and install the hook again". Remove them (the button, or
+  `starorg-codex hook uninstall`), then install them again.
 - **Packages:** the .deb/.rpm replace `/usr/bin/starorg-strings-app` with
   `/usr/bin/starorg-codex-app` (same package, `star-org-codex`). The installer script with
   `--app` replaces the old `starorg-strings-app.desktop` menu alias and icon.
@@ -290,7 +298,7 @@ lookup) shows as *Outdated*; install again to pin the path. If you move the CLI 
 block shows as *Outdated* again.
 
 `hook uninstall` removes the block again. A block written by 0.2 (old `starorg-strings`
-markers) is reported as broken: `hook install` refuses it, `hook uninstall` removes it. Use `--prefix` (or `--prelaunch-script` /
+markers) is reported as `broken`, "written before version 0.3" (*Old block* in the app): `hook install` refuses it, `hook uninstall` removes it. Use `--prefix` (or `--prelaunch-script` /
 `--postexit-script`) when the prefix is not found automatically.
 
 A hook never holds up the launcher: `--timeout` (60 s before launch, 120 s after exit by

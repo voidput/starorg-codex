@@ -30,7 +30,7 @@
 import { api, toContractError } from '@/lib/contract/client';
 import { DISPLAY_SLOTS, displaySlot, isDisplayWindow, lowestSlot, readDisplayAudio, windowLabel, writeDisplayAudio, type DisplaySlot } from '@/lib/display';
 import { telemetryApi, type TelemetryAlert, type TelemetryAlerts, type TelemetryAlertSettings, type TelemetrySoundLibrary, type TelemetrySoundSettings } from '@/lib/contract/telemetry';
-import { AlertAudioQueue, mergeRecent } from '@/lib/telemetryAlerts';
+import { AlertAudioQueue, mergeRecent, silencedBy } from '@/lib/telemetryAlerts';
 import { topFired, type NowFire } from '@/lib/alertFrame';
 import { offerSounds, soundModeOf, type SoundMode } from '@/lib/designer/soundMode';
 import { DEFAULT_PREFS, playbackSteps, planOfAlert, playsHere, prefsOf, type Silence } from '@/lib/soundPlan';
@@ -134,10 +134,13 @@ class TelemetryAlertsState {
     this.recent = v.recent;
     // Sound is chosen while a stream runs: start the audio now, not when the first alert comes.
     if (v.settings.notifications === 'in_app_sound' && this.streamActive && !this.inDisplay) void ensureRunning();
-    if (v.settings.notifications !== 'in_app_sound' || v.settings.sounds.muted) {
+    // Mute stops everything; Notifications away from sound stops the rules' alerts only: a
+    // timer alert has its own switch and ignores that choice (`followTimers`).
+    const silenced = silencedBy(v.settings);
+    if (silenced === 'all') {
       this.queue.clear();
       stopAll();
-    }
+    } else if (silenced === 'rules' && this.queue.dropRules(Date.now())) stopAll();
     return v;
   }
 
@@ -376,7 +379,7 @@ class TelemetryAlertsState {
         this.toastOf.set(a.rule, toast(a.severity === 'info' ? 'info' : 'warning', a.text, a.severity === 'critical' ? 'Critical alert' : null, undefined, TOAST_MS[a.severity]));
       }
       // `pc_sound` false: the plan is for a paired device with its own sound on.
-      if (play && a.pc_sound !== false) this.queue.submit(a, Date.now());
+      if (play && a.pc_sound !== false) this.queue.submit(a, Date.now(), timer);
     }
     this.pump();
   }

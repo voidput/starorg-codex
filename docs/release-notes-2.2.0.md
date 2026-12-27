@@ -13,7 +13,8 @@ How to put it in place: [release](release.md#release-notes-by-hand).
 
 ## StarOrg Codex 2.2
 
-Your settings, blueprints, ships and backups stay as they are.
+Your settings, blueprints, ships and backups stay as they are, as long as they are already in
+the `starorg-codex` folders (every install that started version 0.3 to 2.0 once).
 
 ### New
 
@@ -35,11 +36,16 @@ Your settings, blueprints, ships and backups stay as they are.
 
 ### Good to know
 
-- Coming from version 0.2 (StarOrg Strings)? Start version 2.0 once before you update: 2.2 no
-  longer moves the old `starorg-strings` folders. It says once in Activity where they are and
-  never reads, moves or deletes them.
-- The `starorg-strings` command is no longer installed; call `starorg-codex`.
-- Launch hooks written by 0.2 show as Broken: press Remove hooks, then install them again.
+- Coming from version 0.2 (StarOrg Strings), or did an earlier move of the old
+  `starorg-strings` folders fail? 2.2 no longer moves them. When it finds old settings and no
+  new ones, it stops at start before creating anything and shows the two ways to keep them:
+  start version 2.0 once (it moves them), or move the folders by hand. **Start fresh anyway**
+  (after a second question) starts with empty settings instead. The old folders are never read,
+  moved or deleted.
+- The installer no longer makes the `starorg-strings` command (an old link it made still runs
+  `starorg-codex` until you delete it); call `starorg-codex`.
+- Launch hooks written before 0.3 show as *Old block*: press Remove hooks, then install them
+  again.
 - Five new item text switches, on in Everything only: the ships a paint fits, where goods are
   illegal, what food, drink and medicine do, storage of armour and clothing, and bombs, bomb
   racks and countermeasures. In `profile.toml` they are `paint_ships`, `law`, `consumables`,

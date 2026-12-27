@@ -191,6 +191,10 @@ pub struct SettingsRestored {
     pub same: u32,
     /// The copy of the files from before, for "Undo"; `null` when there was none to take.
     pub before: Option<SettingsCopyRef>,
+    /// What to know after it, in plain words: a restored `USER.cfg` of a set-up channel
+    /// without the app's `g_language = english` line (enhanced text loads only after the next
+    /// apply). `null` when there is nothing to say.
+    pub note: Option<String>,
 }
 
 /// `settings_backup_joysticks`: the copy Joystick slots may offer.
@@ -296,7 +300,7 @@ pub fn refused(r: &Refusal, channel: &str) -> AppError {
         Refusal::Link => (
             ErrorCode::Invalid,
             format!(
-                "A link in {channel}'s settings folder leads out of the game's folder. {NOTHING}"
+                "A link in {channel}'s settings folder leads out of the game's folder and its user folder. {NOTHING}"
             ),
         ),
         Refusal::Unreadable => (

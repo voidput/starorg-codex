@@ -243,6 +243,35 @@ fn off_by_default_and_the_first_copy_comes_when_it_is_turned_on() {
     assert!(f.dirs.data.join("backups/settings").exists(), "copies stay");
 }
 
+/// An install with nothing to copy is never registered by a copy run: no id in config.toml
+/// for a game the player did not set up.
+#[test]
+fn a_copy_run_registers_no_install_with_nothing_to_copy() {
+    let f = fake();
+    for ch in ["PTU", "EPTU"] {
+        std::fs::remove_file(f.game.join(ch).join("USER.cfg")).unwrap();
+        std::fs::remove_dir_all(f.game.join(ch).join("user")).unwrap();
+    }
+    f.switch(ID, true);
+    let made = f
+        .backend
+        .settings_backup_now(SettingsBackupNowRequest { channel: None })
+        .unwrap();
+    assert_eq!((made.made, made.same, made.failed), (0, 0, 0));
+    let cfg = std::fs::read_to_string(f.dirs.config_toml()).unwrap_or_default();
+    assert!(!cfg.contains("[[installs]]"), "{cfg}");
+    assert!(!cfg.contains(&f.game.display().to_string()), "{cfg}");
+    // Once there is something, the install gets its id with the copy.
+    put(&f.game.join("PTU/USER.cfg"), "r_Example = 1\r\n");
+    let made = f
+        .backend
+        .settings_backup_now(SettingsBackupNowRequest { channel: None })
+        .unwrap();
+    assert_eq!(made.made, 1);
+    let cfg = std::fs::read_to_string(f.dirs.config_toml()).unwrap();
+    assert!(cfg.contains(&f.game.display().to_string()), "{cfg}");
+}
+
 #[test]
 fn restore_undo_another_channel_and_delete() {
     let f = fake();
@@ -292,16 +321,69 @@ fn restore_undo_another_channel_and_delete() {
     }
 }
 
+/// A restored USER.cfg without our `g_language = english` line on a set-up channel: kept as
+/// restored, and the result and Activity say enhanced text waits for the next apply. A channel
+/// that is not set up, or a USER.cfg with the line, has nothing to say.
+#[test]
+fn a_restored_user_cfg_without_the_language_line_is_said() {
+    let f = fake();
+    f.on();
+    let first = f.newest("PTU");
+    let cfg = f.game.join("PTU/USER.cfg");
+    put(&cfg, "r_Example = 2\r\ng_language = english\r\n");
+    let r = f.restore(&first, None);
+    assert_eq!(r.written, ["USER.cfg"]);
+    assert_eq!(r.note, None, "not set up: not ours to speak of");
+
+    let id = f.channel("PTU").install;
+    let state = starorg_core::state::ChannelState {
+        consent: true,
+        ..Default::default()
+    };
+    state.save(&f.dirs.channel_dir(&id, "PTU")).unwrap();
+    put(&cfg, "r_Example = 2\r\ng_language = english\r\n");
+    let r = f.restore(&first, None);
+    assert_eq!(
+        std::fs::read_to_string(&cfg).unwrap(),
+        "r_Example = 1\r\n",
+        "never rewritten"
+    );
+    let note = r.note.expect("a note");
+    assert!(
+        note.contains("g_language = english") && note.contains("next apply"),
+        "{note}"
+    );
+    let d = f.backend.export_diagnostics().unwrap().text;
+    assert!(d.contains("does not load until the next apply"), "{d}");
+
+    // The copy has the line: nothing to say.
+    put(&cfg, "g_language = english\r\n");
+    f.now("PTU");
+    let with = f.newest("PTU");
+    put(&cfg, "r_Example = 3\r\n");
+    assert_eq!(f.restore(&with, None).note, None);
+}
+
 #[test]
 fn also_copies_to_the_picked_folder() {
     let f = fake();
     f.on();
     let sync = f.base.join("Sync");
     std::fs::create_dir_all(&sync).unwrap();
-    // Not into the game or the app's own data.
-    for bad in [f.game.join("PTU"), f.dirs.data.clone()] {
-        *f.pick.0.lock().unwrap() = Some(bad);
-        assert!(f.backend.settings_backup_pick_folder().is_err());
+    // Not into the game or any of the app's own folders (the cache is pruned without asking).
+    for d in [&f.dirs.config, &f.dirs.cache] {
+        std::fs::create_dir_all(d.join("inner")).unwrap();
+    }
+    for bad in [
+        f.game.join("PTU"),
+        f.dirs.data.clone(),
+        f.dirs.config.join("inner"),
+        f.dirs.cache.join("inner"),
+        f.dirs.cache.clone(),
+    ] {
+        *f.pick.0.lock().unwrap() = Some(bad.clone());
+        let e = f.backend.settings_backup_pick_folder().unwrap_err();
+        assert!(e.message.contains("app's own folders"), "{bad:?}: {e:?}");
     }
     *f.pick.0.lock().unwrap() = Some(sync.clone());
     let o = f.backend.settings_backup_pick_folder().unwrap();

@@ -77,7 +77,7 @@
       const before = r.before;
       settingsBackup.changed();
       void app.refresh();
-      toast('success', 'Your settings are put back', restoredText(r), before ? { label: 'Undo', run: () => settingsBackup.restore(before) } : undefined, null);
+      toast(r.note ? 'warning' : 'success', 'Your settings are put back', restoredText(r), before ? { label: 'Undo', run: () => settingsBackup.restore(before) } : undefined, null);
     } catch (e) {
       // The files moved on, or the game started: show them as they are now, with the reason.
       void read(true);
