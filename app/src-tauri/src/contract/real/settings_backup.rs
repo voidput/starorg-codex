@@ -621,15 +621,23 @@ impl SettingsBackupBackend for RealBackend {
             });
         if let Some(p) = picked {
             let real = fsutil::canonicalize(&p).map_err(io)?;
-            let ours = fsutil::canonical_lenient(&self.dirs().data);
+            // Every folder of the app: data, config, cache (pruned without asking) and the
+            // asset cache wherever it was put.
+            let d = self.dirs();
+            let ours: Vec<PathBuf> = [&d.data, &d.config, &d.cache]
+                .into_iter()
+                .cloned()
+                .chain(self.asset_cache().ok().map(|c| c.root().to_path_buf()))
+                .map(|p| fsutil::canonical_lenient(&p))
+                .collect();
             let in_game = self
                 .installs()
                 .iter()
                 .any(|f| fsutil::canonicalize(&f.install.root).is_ok_and(|r| real.starts_with(r)));
-            if in_game || real.starts_with(ours) {
+            if in_game || ours.iter().any(|o| real.starts_with(o)) {
                 return Err(err(
                     ErrorCode::Invalid,
-                    "Pick a folder outside of the game and of the app's own data.",
+                    "Pick a folder outside of the game and of the app's own folders (its data, settings and caches).",
                 ));
             }
             self.sb_set_folder(Some(real))?;

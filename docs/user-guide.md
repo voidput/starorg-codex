@@ -3299,7 +3299,9 @@ recordings, performance captures and files over 16 MB. Turning it on takes the f
   while you were looking.
 - **Also copy to a folder** (off by default): every new copy goes into a folder you pick as well, under
   this PC's name. The copies hold the names of your controllers, and a synced folder takes them to that
-  service. A folder that is missing is skipped, with one line in Activity.
+  service. A folder that is missing is skipped, with one line in Activity. A folder in the game or in
+  one of the app's own folders (its data, settings or caches, which the app tidies by itself) is
+  refused.
 - **Kept:** the newest 20 per channel, the newest of each of the last 14 days, and for 30 days every
   copy taken before a restore. **Delete** removes one. Turning the plugin off keeps them all.
 

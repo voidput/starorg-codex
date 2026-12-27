@@ -298,7 +298,8 @@ Where the build is more exact than the sections above, or differs:
 - **The restore** also needs the stamp of the comparison the player saw: files that changed since are
   not overwritten unseen. A write that fails half way puts the files written before it back.
 - **The folder path** is in `backups/settings/folder.json`, not in the host's plugin storage, which
-  built-ins do not use. The game's folders and the app's own data are refused as the picked folder.
+  built-ins do not use. The game's folders and every folder of the app (data, config, cache, which is pruned
+  without asking, and the asset cache) are refused as the picked folder, also any folder inside them.
 - **Deleting** a copy, by hand or by the keep rules, removes only the files its `copy.json` lists.
 - **A second request** while a copy runs waits for it, and then finds nothing new to keep.
 - **Names in Activity**: counts, and only the game's fixed file names, because a report holds these

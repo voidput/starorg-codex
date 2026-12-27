@@ -370,10 +370,20 @@ fn also_copies_to_the_picked_folder() {
     f.on();
     let sync = f.base.join("Sync");
     std::fs::create_dir_all(&sync).unwrap();
-    // Not into the game or the app's own data.
-    for bad in [f.game.join("PTU"), f.dirs.data.clone()] {
-        *f.pick.0.lock().unwrap() = Some(bad);
-        assert!(f.backend.settings_backup_pick_folder().is_err());
+    // Not into the game or any of the app's own folders (the cache is pruned without asking).
+    for d in [&f.dirs.config, &f.dirs.cache] {
+        std::fs::create_dir_all(d.join("inner")).unwrap();
+    }
+    for bad in [
+        f.game.join("PTU"),
+        f.dirs.data.clone(),
+        f.dirs.config.join("inner"),
+        f.dirs.cache.join("inner"),
+        f.dirs.cache.clone(),
+    ] {
+        *f.pick.0.lock().unwrap() = Some(bad.clone());
+        let e = f.backend.settings_backup_pick_folder().unwrap_err();
+        assert!(e.message.contains("app's own folders"), "{bad:?}: {e:?}");
     }
     *f.pick.0.lock().unwrap() = Some(sync.clone());
     let o = f.backend.settings_backup_pick_folder().unwrap();
