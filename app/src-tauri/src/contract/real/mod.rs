@@ -1430,6 +1430,8 @@ impl RealBackend {
         let l = match from_disk() {
             Some(l) => l,
             None if extract => {
+                // Storing the new build removes the older entries: summarise the one before.
+                self.note_earlier_from_cache(&id, ch);
                 let t = Target::new(&f.install, Some(id.clone()), ch);
                 let src = self.cfg.source.source(self.dirs()).map_err(internal)?;
                 let mut w = Vec::new();

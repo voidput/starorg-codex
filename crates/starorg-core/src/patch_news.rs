@@ -235,6 +235,76 @@ fn blueprint_key(id: &str, short: &str) -> String {
     if id.is_empty() { short } else { id }.to_ascii_lowercase()
 }
 
+/// Ship components, weapons and missiles by lower-case class name.
+fn known_items(gd: &GameData) -> HashMap<String, &ItemIdentity> {
+    gd.components
+        .iter()
+        .map(|c| &c.item)
+        .chain(gd.weapons.iter().map(|w| &w.item))
+        .chain(gd.missiles.iter().map(|m| &m.item))
+        .map(|i| (i.short_name().to_ascii_lowercase(), i))
+        .collect()
+}
+
+/// One shop row of the UEX item prices (player-reported): the game record id it names, else
+/// the item's name, and what the shop asks.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ShopRow<'a> {
+    pub record: Option<&'a str>,
+    pub name: Option<&'a str>,
+    pub price: f64,
+}
+
+/// The cheapest shop price of the item each blueprint makes, by finder key: for [`Costs`].
+/// A row is matched by its record id; a row without one by the item's readable name, when only
+/// one blueprint makes an item of that name. A price of 0 or less is no offer.
+pub fn cheapest_prices<'a>(
+    gd: &GameData,
+    stock: &StockIni,
+    rows: impl IntoIterator<Item = ShopRow<'a>>,
+) -> HashMap<String, f64> {
+    let known = known_items(gd);
+    let mut by_id: HashMap<String, Vec<String>> = HashMap::new();
+    let mut by_name: HashMap<String, Vec<String>> = HashMap::new();
+    for b in &gd.blueprints {
+        let Some(item) = b
+            .produces
+            .as_deref()
+            .and_then(|p| known.get(&p.to_ascii_lowercase()))
+        else {
+            continue;
+        };
+        let key = blueprint_key(&b.id, b.short_name());
+        if !item.id.is_empty() {
+            by_id
+                .entry(item.id.to_ascii_lowercase())
+                .or_default()
+                .push(key.clone());
+        }
+        if let Some(n) = stock_name(stock, item.loc.name.as_deref()) {
+            by_name.entry(normalize(&n)).or_default().push(key);
+        }
+    }
+    let mut out: HashMap<String, f64> = HashMap::new();
+    for r in rows {
+        if !(r.price.is_finite() && r.price > 0.0) {
+            continue;
+        }
+        let keys = match r.record.map(str::trim).filter(|s| !s.is_empty()) {
+            Some(id) => by_id.get(&id.to_ascii_lowercase()),
+            None => r
+                .name
+                .and_then(|n| by_name.get(&normalize(n)))
+                .filter(|k| k.len() == 1),
+        };
+        for k in keys.into_iter().flatten() {
+            let p = out.entry(k.clone()).or_insert(r.price);
+            *p = p.min(r.price);
+        }
+    }
+    out
+}
+
 impl Summary {
     /// The summary of a build's game data; recipes and prices come later ([`Self::add_costs`]).
     pub fn of(build: &str, key: &str, gd: &GameData, stock: &StockIni) -> Self {
@@ -244,14 +314,7 @@ impl Summary {
             missions: !gd.contracts.is_empty(),
             ..Self::default()
         };
-        let known: HashMap<String, &ItemIdentity> = gd
-            .components
-            .iter()
-            .map(|c| &c.item)
-            .chain(gd.weapons.iter().map(|w| &w.item))
-            .chain(gd.missiles.iter().map(|m| &m.item))
-            .map(|i| (i.short_name().to_ascii_lowercase(), i))
-            .collect();
+        let known = known_items(gd);
         for h in Catalog::build(gd, stock).hulls {
             if !h.flyable {
                 continue;
@@ -467,11 +530,39 @@ impl File {
             }
         }
         self.builds.push(s);
+        self.trim();
+    }
+
+    /// Past [`MAX_BUILDS`], a build equal to the one after it goes first, else the oldest.
+    fn trim(&mut self) {
         while self.builds.len() > MAX_BUILDS {
             let twin = (0..self.builds.len() - 1)
                 .find(|&i| self.builds[i].same_facts(&self.builds[i + 1]));
             self.builds.remove(twin.unwrap_or(0));
         }
+    }
+
+    /// Whether a build other than `build` is kept: something to compare it with.
+    pub fn has_other(&self, build: &str) -> bool {
+        self.builds.iter().any(|s| s.build != build)
+    }
+
+    /// Take in a build that came before `than` (an older entry still in the game data cache):
+    /// placed just before it, or last while `than` is not noted yet. `false` when it is `than`
+    /// or already kept, which then stays as it is.
+    pub fn note_earlier(&mut self, s: Summary, than: &str) -> bool {
+        if s.build == than || self.get(&s.build).is_some() {
+            return false;
+        }
+        self.facts = (FACTS, GAMEDATA_SCHEMA);
+        let at = self
+            .builds
+            .iter()
+            .position(|b| b.build == than)
+            .unwrap_or(self.builds.len());
+        self.builds.insert(at, s);
+        self.trim();
+        true
     }
 
     /// Add recipes and prices to a noted build. `true` when that changed something.

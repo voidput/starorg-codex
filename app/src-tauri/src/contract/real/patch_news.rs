@@ -8,10 +8,19 @@
 //!   fleet's ships and every character's blueprints of the channel's store. The recipes come
 //!   from the Plan materials index when it is cached for the build; nothing is extracted,
 //!   downloaded or sent.
+//! - No build before the current one is kept (the first run after an app update, or a game
+//!   update not read yet): the newest entry of an older build still in the game data cache
+//!   (`cache/<install>/<CHANNEL>/`, by its change number) is summarised as the build before,
+//!   once per run. None, or not clear which: "first build" stays.
+//! - Shop prices: the cheapest UEX price (player-reported, `uex-item-prices.json` in the UEX
+//!   folder) of the item each blueprint makes, kept for the current build each time that file
+//!   changes. A build keeps the prices it last had while it was current; a price change shows
+//!   only when both builds have prices.
 
 use super::first_seen::local_build;
 use super::*;
-use starorg_core::patch_news::{self as news, Costs, File, Owned, Recipe, Slot};
+use serde_json::Value;
+use starorg_core::patch_news::{self as news, Costs, File, Owned, Recipe, ShopRow, Slot};
 use starorg_mcp::wikelo::{Amount, Need, WikeloState};
 
 /// The builds noted this run, and the lock held while the file is read and written.
@@ -19,8 +28,36 @@ use starorg_mcp::wikelo::{Amount, Need, WikeloState};
 pub(super) struct PatchNewsHost {
     /// (install, channel, game data key).
     noted: Mutex<HashSet<(String, String, String)>>,
+    /// (install, channel, current game data key): the cache was looked through for an older
+    /// build.
+    earlier: Mutex<HashSet<(String, String, String)>>,
+    /// (install, channel, build, prices file stamp) whose prices are kept.
+    priced: Mutex<HashSet<(String, String, String, String)>>,
     /// Held while a channel's file is read and written again.
     writing: Mutex<()>,
+}
+
+/// (install, channel, build, prices file size and time).
+type Priced = (String, String, String, String);
+
+/// The UEX item prices file is not read past this.
+const MAX_PRICES_FILE: u64 = 64 * 1024 * 1024;
+
+/// The rows of `uex-item-prices.json` (`{ prices: [{ item_uuid, item_name, price_buy }] }`).
+fn shop_rows(prices: &Value) -> Vec<ShopRow<'_>> {
+    prices
+        .get("prices")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(|r| {
+            Some(ShopRow {
+                record: r.get("item_uuid").and_then(Value::as_str),
+                name: r.get("item_name").and_then(Value::as_str),
+                price: r.get("price_buy")?.as_f64()?,
+            })
+        })
+        .collect()
 }
 
 /// `1`, `0.5`, `12.25`: no trailing zeros.
@@ -183,9 +220,112 @@ impl RealBackend {
         })
     }
 
+    /// The cheapest shop price per blueprint of the build in `d`, when the UEX item prices
+    /// changed since they were last kept for it this run. `None`: no file, no change, or it
+    /// cannot be read; the summary keeps the prices it had.
+    fn patch_news_prices(
+        &self,
+        install: &str,
+        ch: &Channel,
+        build: &str,
+        d: &LoadedData,
+    ) -> Option<(Priced, HashMap<String, f64>)> {
+        let path = self.uex_dir().join(starorg_net::uex::PRICES_FILE);
+        let meta = std::fs::metadata(&path).ok().filter(|m| m.is_file())?;
+        let at = meta
+            .modified()
+            .ok()?
+            .duration_since(std::time::UNIX_EPOCH)
+            .ok()?;
+        let key = (
+            install.to_string(),
+            ch.name.to_ascii_uppercase(),
+            build.to_string(),
+            format!("{}:{}", meta.len(), at.as_nanos()),
+        );
+        let done = self
+            .patch_news
+            .priced
+            .lock()
+            .unwrap_or_else(|p| p.into_inner());
+        if done.contains(&key) {
+            return None;
+        }
+        drop(done);
+        let bytes = fsutil::read_limited(&path, MAX_PRICES_FILE).ok()??;
+        let v: Value = serde_json::from_slice(&bytes).ok()?;
+        let prices = news::cheapest_prices(&d.game_data, &d.stock, shop_rows(&v));
+        Some((key, prices))
+    }
+
+    /// When no build other than the current one is kept (the first run after an app update,
+    /// or a game update not read yet): the newest entry of an older build still in the
+    /// channel's game data cache is summarised as the build before. Once per run and current
+    /// build. The cache is only read: nothing is extracted, downloaded, removed or marked as
+    /// used. None, or not clear which entry: nothing is noted.
+    pub(super) fn note_earlier_from_cache(&self, install: &str, ch: &Channel) {
+        let Some(now) = ch.build.as_ref() else {
+            return;
+        };
+        let (Some(change), true) = (now.change, self.ctx().use_cache) else {
+            return;
+        };
+        let Ok(fp) = ch.fingerprint() else {
+            return;
+        };
+        let key = KeyInputs::local(&fp, &self.ctx().starbreaker_commit).key();
+        let once = (
+            install.to_string(),
+            ch.name.to_ascii_uppercase(),
+            key.clone(),
+        );
+        let first = self
+            .patch_news
+            .earlier
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .insert(once);
+        let path = self.patch_news_path(install, &ch.name);
+        if !first || File::load(&path).has_other(&now.version) {
+            return;
+        }
+        let dir = self.dirs().channel_cache(install, &ch.name);
+        let cache::Earlier::Entry(inputs) = cache::earlier_entry(&dir, &key, change) else {
+            return;
+        };
+        let Some(l) = cache::peek(&dir, &inputs, self.ctx().min_stock_keys) else {
+            return;
+        };
+        // The build the entry was keyed with, by another version than the current one.
+        let Some(version) = l
+            .game_data
+            .build
+            .as_ref()
+            .filter(|b| b.change.is_none() || b.change == inputs.change)
+            .map(|b| b.version.clone())
+            .filter(|v| !v.is_empty() && *v != now.version)
+        else {
+            return;
+        };
+        let s = news::Summary::of(
+            &version,
+            &inputs.key(),
+            &l.game_data,
+            &StockIni::parse(l.base_ini),
+        );
+        let _held = self.patch_news_writing();
+        let mut file = File::load(&path);
+        if file.note_earlier(s, &now.version) {
+            let _ = file.save(&path);
+        }
+    }
+
     pub(super) fn patch_news_of(&self, req: ChannelRef) -> CmdResult<PatchNews> {
         let f = self.resolve(&req)?;
         let ch = f.channel(&req.channel)?.clone();
+        if let Some(id) = &f.id {
+            self.note_earlier_from_cache(id, &ch);
+        }
         let d = match self.loaded(&f, &ch, false) {
             Ok(d) => d,
             Err(e) if matches!(e.code, ErrorCode::NotFound | ErrorCode::NeedsDecision) => {
@@ -208,15 +348,21 @@ impl RealBackend {
             .get(&build.build)
             .filter(|s| !s.has_recipes())
             .map(news::Summary::blueprint_keys);
-        if let Some(recipes) = keys.and_then(|k| self.patch_news_recipes(&req, &k)) {
+        let recipes = keys.and_then(|k| self.patch_news_recipes(&req, &k));
+        let prices = self.patch_news_prices(&install, &ch, &build.build, &d);
+        if recipes.is_some() || prices.is_some() {
             let _held = self.patch_news_writing();
             file = File::load(&path);
-            let costs = Costs {
-                recipes: Some(recipes),
-                prices: None,
-            };
-            if file.add_costs(&build.build, costs) {
-                let _ = file.save(&path);
+            let (priced, prices) = prices.unzip();
+            let kept = file.get(&build.build).is_some()
+                && (!file.add_costs(&build.build, Costs { recipes, prices })
+                    || file.save(&path).is_ok());
+            if let (true, Some(k)) = (kept, priced) {
+                self.patch_news
+                    .priced
+                    .lock()
+                    .unwrap_or_else(|p| p.into_inner())
+                    .insert(k);
             }
         }
         if file.get(&build.build).is_none() {
