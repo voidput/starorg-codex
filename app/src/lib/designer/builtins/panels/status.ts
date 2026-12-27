@@ -92,7 +92,7 @@ export default panels({
     'builtin-alerts-large': {
       name: 'Alerts, large',
       title: 'Alerts',
-      size: { default: [14, 7], min: [10, 5], max: [24, 12] },
+      size: { default: [14, 7], min: [11, 5], max: [24, 12] },
       elements: [worst([0, 0, 24, 8]), lights([0, 9, 24, 15], 4)],
       shapes: {
         strip: { elements: [worst([0, 0, 8, 24]), lights([8, 0, 16, 24], 4)] },
@@ -103,7 +103,7 @@ export default panels({
     'builtin-link': {
       name: 'Link and server',
       title: 'Connection',
-      size: { default: [9, 4], min: [8, 3], max: [14, 7] },
+      size: { default: [9, 4], min: [9, 4], max: [14, 7] },
       elements: [
         { ...score, size: 'l', at: [0, 0, 10, 15] },
         server([11, 1, 13, 13]),

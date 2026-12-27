@@ -269,7 +269,7 @@ export default panels({
     'builtin-landing': {
       name: 'Landing',
       title: 'Landing',
-      size: { default: [14, 6], min: [9, 5], max: [24, 12] },
+      size: { default: [14, 6], min: [10, 5], max: [24, 12] },
       needs: pilotSeat,
       elements: LANDING.main,
       shapes: shapesOf(LANDING),

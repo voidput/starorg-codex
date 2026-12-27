@@ -147,6 +147,8 @@ const agree = sign('emote_agree', 'Agree', 'circle-check');
 const disagree = sign('emote_disagree', 'Disagree', 'circle-x');
 /** Point across the top, Come and Wait under it, Agree and Disagree at the bottom. */
 const SIGNALS_STACKED: ButtonEl[] = [point([0, 0, 24, 8]), come([0, 8, 12, 8]), hold([12, 8, 12, 8]), agree([0, 16, 12, 8]), disagree([12, 16, 12, 8])];
+/** A low wide tile: two rows, Point first, Wait in the middle of the top; three rows would leave each under 44 px high. */
+const SIGNALS_WIDE: ButtonEl[] = [point([0, 0, 8, 12]), hold([8, 0, 8, 12]), come([16, 0, 8, 12]), agree([0, 12, 12, 12]), disagree([12, 12, 12, 12])];
 /** One row, Wait in the middle; the longest name the widest key, so a phone keeps it whole at 11 px. */
 const SIGNALS_ROW: ButtonEl[] = [come([0, 0, 5, 24]), point([5, 0, 4, 24]), hold([9, 0, 4, 24]), agree([13, 0, 5, 24]), disagree([18, 0, 6, 24])];
 /** One above the other, Point first, Wait in the middle. */
@@ -172,8 +174,9 @@ export default panels({
             { ...health, at: [0, 0, 8, 19] },
             { ...oxygen, at: [8, 0, 8, 19] },
           ],
-          [0, 20, 5, 4],
-          [5, 20, 11, 4],
+          // Parts, the longer of the two, the wider: at eight columns its names keep 11 px.
+          [0, 20, 4, 4],
+          [4, 20, 12, 4],
         ),
         { ...pulse, size: 'l', at: [17, 0, 7, 9] },
         { ...body, at: [17, 9, 7, 7] },
@@ -208,12 +211,13 @@ export default panels({
                 { ...health, at: [0, 0, 24, 8] },
                 { ...oxygen, at: [0, 8, 24, 8] },
               ],
+              // The injury line in two rows: the parts' names side by side with Injury fell to 8 px.
               [
-                { ...health, at: [0, 0, 24, 7] },
-                { ...oxygen, at: [0, 7, 24, 7] },
+                { ...health, at: [0, 0, 24, 6] },
+                { ...oxygen, at: [0, 6, 24, 6] },
               ],
-              [2, 14, 7, 2],
-              [9, 14, 13, 2],
+              [2, 12, 20, 2],
+              [2, 14, 20, 2],
             ),
             { ...pulse, size: 'l', at: [2, 16, 20, 3] },
             { ...body, at: [2, 19, 20, 3] },
@@ -281,11 +285,12 @@ export default panels({
     'builtin-body': {
       name: 'Body',
       title: 'Body',
-      size: { default: [6, 5], min: [5, 4], max: [16, 10] },
+      size: { default: [6, 5], min: [6, 5], max: [16, 10] },
       elements: [figure([0, 0, 9, 24]), { ...health, at: [9, 0, 8, 16] }, { ...oxygen, at: [17, 0, 7, 16] }, worstBodyAlert([9, 16, 15, 8])],
       shapes: {
         strip: { elements: [figure([0, 0, 4, 24]), { ...health, at: [4, 0, 6, 24] }, { ...oxygen, at: [10, 0, 6, 24] }, worstBodyAlert([16, 0, 8, 24])] },
-        tall: { elements: [figure([0, 0, 12, 24]), { ...health, at: [12, 0, 12, 8] }, { ...oxygen, at: [12, 8, 12, 8] }, worstBodyAlert([12, 16, 12, 8])] },
+        // The dials as wide as the figure leaves: a ring's name is 12 % of its box, 11 px from a 92 px box.
+        tall: { elements: [figure([0, 0, 10, 24]), { ...health, at: [10, 0, 14, 9] }, { ...oxygen, at: [10, 9, 14, 9] }, worstBodyAlert([10, 18, 14, 6])] },
         column: {
           elements: [
             figure([0, 0, 24, 13]),
@@ -322,7 +327,7 @@ export default panels({
     'builtin-food-drink': {
       name: 'Food and drink',
       title: 'Food and drink',
-      size: { default: [6, 3], min: [5, 2], max: [14, 6] },
+      size: { default: [6, 3], min: [6, 2], max: [14, 6] },
       elements: [
         { ...food, at: [0, 1, 24, 11] },
         { ...drink, at: [0, 13, 24, 11] },
@@ -394,9 +399,10 @@ export default panels({
       name: 'Signals',
       title: 'Signals',
       needs: onFoot,
-      size: { default: [8, 4], min: [6, 2], max: [24, 8] },
+      // Eight by three at least: narrower, the row of five has keys under 44 px and Disagree under 11 px.
+      size: { default: [8, 4], min: [8, 3], max: [24, 8] },
       elements: SIGNALS_STACKED,
-      shapes: { strip: { elements: SIGNALS_ROW }, column: { elements: SIGNALS_COLUMN } },
+      shapes: { strip: { elements: SIGNALS_ROW }, wide: { elements: SIGNALS_WIDE }, column: { elements: SIGNALS_COLUMN } },
     },
     'builtin-emotes': {
       name: 'Emotes',

@@ -7,7 +7,7 @@
    */
   import { getContext } from 'svelte';
   import type { PageEl, SelectorEl, StepperEl, ToggleEl, WheelEl } from '@/lib/designer/panel';
-  import { wheelLayout, wheelStep } from '@/lib/designer/wheel';
+  import { wheelForm, wheelStep } from '@/lib/designer/wheel';
   import { aboutAction, blockedBy, gridFor, keyName, pageTarget, unreadable, type KeyFaceView, type PageNav } from '@/lib/designer/keys';
   import { evalRule, type RuleValues } from '@/lib/designer/rules';
   import { signalDef } from '@/lib/designer/signals';
@@ -51,13 +51,16 @@
   const last = $derived(el.kind === 'selector' ? el.items.length - grid.cols * (grid.rows - 1) : 1);
   const spanOf = (i: number) => (i < grid.cols * (grid.rows - 1) ? last : grid.cols);
 
-  // wheel: keys on a ring round the hub, the first at the top (lib/designer/wheel.ts)
-  const ring = $derived(el.kind === 'wheel' ? wheelLayout(el.items.length, w, h) : null);
+  // wheel: keys on a ring round the hub, the first at the top; in a grid, in the same order, where
+  // the ring has no room for the names (lib/designer/wheel.ts wheelForm)
+  const form = $derived(el.kind === 'wheel' ? wheelForm(el.items, w, h, wide) : null);
+  const ring = $derived(form?.form === 'ring' ? form.ring : null);
+  const cells = $derived(form?.form === 'grid' ? form : null);
   let wheelBox = $state<HTMLDivElement | null>(null);
   /** Arrow keys go round the wheel; Tab still leaves it. */
   function wheelKey(e: KeyboardEvent) {
     if (el.kind !== 'wheel' || !wheelBox) return;
-    const keys = [...wheelBox.querySelectorAll<HTMLElement>('.cp-wheel-slot button')];
+    const keys = [...wheelBox.querySelectorAll<HTMLElement>('[data-wheel-key] button')];
     const at = keys.findIndex((k) => k === document.activeElement || k.contains(document.activeElement));
     const next = wheelStep(Math.max(0, at), keys.length, e.key);
     if (next === null || at < 0) return;
@@ -120,8 +123,15 @@
       {#each el.items as c, i (i)}
         {@const lit = !lost && !!c.when && evalRule(c.when, rule)}
         {@const k = ring.keys[i]}
-        <span class="cp-wheel-slot" style:left="{k.x - ring.key / 2}px" style:top="{k.y - ring.key / 2}px" style:width="{ring.key}px" style:height="{ring.key}px">{@render key(c.action, { look: lost ? (gone ? 'unknown' : 'plain') : lit ? 'on' : c.when ? 'off' : 'plain', tone: null, label: c.label, word: lit ? 'ACTIVE' : '', icon: c.icon ?? aboutAction(c.action).icon }, null, null, gone ? lostWords : null, false)}</span>
+        <span class="cp-wheel-slot" data-wheel-key style:left="{k.x - ring.key / 2}px" style:top="{k.y - ring.key / 2}px" style:width="{ring.key}px" style:height="{ring.key}px">{@render key(c.action, { look: lost ? (gone ? 'unknown' : 'plain') : lit ? 'on' : c.when ? 'off' : 'plain', tone: null, label: c.label, word: lit ? 'ACTIVE' : '', icon: c.icon ?? aboutAction(c.action).icon }, null, null, gone ? lostWords : null, false)}</span>
       {/each}
+    {:else if cells}
+      <div class="cp-wheel-grid" style:--cols={cells.cols} style:--rows={cells.rows}>
+        {#each el.items as c, i (i)}
+          {@const lit = !lost && !!c.when && evalRule(c.when, rule)}
+          <span class="cp-wheel-cell" data-wheel-key>{@render key(c.action, { look: lost ? (gone ? 'unknown' : 'plain') : lit ? 'on' : c.when ? 'off' : 'plain', tone: null, label: c.label, word: lit ? 'ACTIVE' : '', icon: c.icon ?? aboutAction(c.action).icon }, null, null, gone ? lostWords : null, false)}</span>
+        {/each}
+      </div>
     {/if}
   </div>
 {:else if el.kind === 'stepper'}
