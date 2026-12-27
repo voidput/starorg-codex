@@ -7,7 +7,7 @@
    * clicks through, and leaving a room stays in the app.
    */
   import type { FleetEl, PartyEl } from '@/lib/designer/panel';
-  import { TEAM_LABEL, countText, emptyText, fitGroups, fleetRows, groupLine, listedRows, partyGroups, partyRows, squadCount, squadsOf, stripRows, teamFit, teamHidden, type TeamFeed } from '@/lib/designer/team';
+  import { TEAM_LABEL, countText, emptyText, fitGroups, fleetRows, groupLine, listedRows, partyGroups, partyRows, squadCount, squadsOf, squadsWithheld, stripRows, teamFit, teamHidden, type TeamFeed } from '@/lib/designer/team';
   import TeamHead from './TeamHead.svelte';
   import TeamMember from './TeamMember.svelte';
   import '../team.css';
@@ -26,7 +26,8 @@
   const rows = $derived(groups ? groups.flatMap((g) => g.rows) : party && size === 'strip' ? stripRows(all, feed.team, party) : listedRows(el, all));
   /** Squad ticks where there are no headings. */
   const ticks = $derived(!groups && squadsOf(feed.team).length > 0);
-  const empty = $derived(party?.my_squad_only && groups && !groups.length && all.length ? 'You are in no squad' : emptyText(el.kind, feed, rows.length));
+  /** "My squad only" on a stream (no squads there): nobody, never the whole room. */
+  const empty = $derived(party?.my_squad_only && groups && !groups.length && all.length && !squadsWithheld(feed.team) ? 'You are in no squad' : emptyText(el.kind, feed, rows.length, party ?? {}));
 
   const px = $derived(Math.max(11, labelPx));
   const em = $derived(w / (px * wide));

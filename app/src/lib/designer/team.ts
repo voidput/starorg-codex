@@ -123,6 +123,13 @@ export function squadsOf(t: RelayTeam | null): SquadView[] {
   });
 }
 
+/**
+ * The squads are kept back: a stream gets teammates without them (overlay/panels.rs `stream_team`),
+ * the key is not there at all. "My squad only" then lists nobody rather than the whole room.
+ */
+export const squadsWithheld = (t: RelayTeam | null): boolean => !!t && !Array.isArray(t.squads);
+export const SQUADS_WITHHELD_TEXT = 'Not shown on a stream';
+
 /** The own squad, when the room has it. */
 export function mySquadOf(t: RelayTeam | null): SquadView | null {
   const id = t?.my_squad;
@@ -200,8 +207,7 @@ export function teamRow(m: RelayTeamMember, i: number, aged = 0, squads: readonl
   return { ...row({ lamp: m.row === 'not_shared' ? 'dashed' : 'live', sub, values, life: null, note: null }, [sub, ...said].join(', ')), fuel };
 }
 
-const members = (t: RelayTeam | null): RelayTeamMember[] => (t && Array.isArray(t.members) ? t.members.filter((m) => !!m && typeof m === 'object') : []);
-const capOf = (max: number | undefined) => Math.min(MAX_TEAM_ROWS, Math.max(1, max ?? MAX_TEAM_ROWS));
+const members = (t: RelayTeam | null): RelayTeamMember[] => (t && Array.isArray(t.members) ? t.members.filter((m) => !!m && typeof m === 'object') : []);const capOf = (max: number | undefined) => Math.min(MAX_TEAM_ROWS, Math.max(1, max ?? MAX_TEAM_ROWS));
 
 /** Everyone, in the order given. */
 export function partyRows(t: RelayTeam | null, aged = 0): TeamRow[] {
@@ -239,9 +245,11 @@ const urgent = (r: TeamRow) => !!r.life;
 
 /**
  * A party's rows under their squads; null where it draws flat: the option off, or a room without
- * squads. "My squad only" keeps one group (none when you are in no squad).
+ * squads. "My squad only" keeps one group (none when you are in no squad, and none on a stream,
+ * which gets no squads: never the whole room in its place).
  */
 export function partyGroups(all: TeamRow[], t: RelayTeam | null, o: SquadOpts): PartyGroup[] | null {
+  if (o.my_squad_only && squadsWithheld(t)) return [];
   const squads = squadsOf(t);
   if (!squads.length || o.squads === false) return null;
   const mine = mySquadOf(t)?.id ?? null;
@@ -312,7 +320,7 @@ export function fitGroups(groups: PartyGroup[], i: { h: number; headH: number; r
   return { groups: fit, more: total - shown() };
 }
 
-/** A strip's chips: by squad (yours first with the option), only yours with the other; no headings. */
+/** A strip's chips: by squad (yours first with the option), only yours with the other (none on a stream); no headings. */
 export function stripRows(all: TeamRow[], t: RelayTeam | null, o: SquadOpts): TeamRow[] {
   return partyGroups(all, t, o)?.flatMap((g) => g.rows) ?? listedRows({ kind: 'party', hide_me: o.hide_me }, all);
 }
@@ -401,8 +409,11 @@ export function linkView(f: TeamFeed): LinkView | null {
 }
 
 export type TeamPart = keyof typeof TEAM_LABEL;
-/** Why there is nothing to draw, in words; null while there is something. */
-export function emptyText(part: TeamPart, f: TeamFeed, n: number): string | null {
+/**
+ * Why there is nothing to draw, in words; null while there is something. `o`: a party's squad
+ * options ("My squad only" on a stream lists nobody).
+ */
+export function emptyText(part: TeamPart, f: TeamFeed, n: number, o: SquadOpts = {}): string | null {
   if (f.state === 'absent') return 'Not in this version';
   if (f.state === 'device') return 'Not shown on this device';
   if (n > 0) return null;
@@ -411,8 +422,7 @@ export function emptyText(part: TeamPart, f: TeamFeed, n: number): string | null
   if (l === 'connecting') return 'Connecting to your room';
   if (l === 'lost') return 'Waiting for your room';
   if (l === 'off' && part !== 'help') return 'Not connected to your team';
-  // A stream gets teammates without squads (overlay/panels.rs `stream_team`): the key is not there at all.
-  if (part === 'squad' && f.team && !Array.isArray(f.team.squads)) return 'Not shown on a stream';
+  if ((part === 'squad' || (part === 'party' && o.my_squad_only)) && squadsWithheld(f.team)) return SQUADS_WITHHELD_TEXT;
   if (part === 'squad') return !squadsOf(f.team).length ? 'This room has no squads' : 'You are in no squad';
   return { party: 'No teammates yet', fleet: 'No ships yet', target: 'No target called', help: 'No calls for help' }[part];
 }

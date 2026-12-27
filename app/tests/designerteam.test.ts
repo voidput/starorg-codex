@@ -306,6 +306,30 @@ test('the party by squad: yours first, "No squad" last, counts with you in them'
   assert.deepEqual(stripRows(all, SAMPLE_TEAM, { my_squad_only: true, hide_me: true }).map((r) => r.name), ['Juno', 'Pax', 'Quill']);
 });
 
+/** The team as a stream gets it (overlay/panels.rs `stream_team`): no squads key, no place, no system. */
+function streamShaped(t: RelayTeam): RelayTeam {
+  const { squads: _q, my_squad: _m, ...rest } = t;
+  const members = t.members.map(({ squad: _s, lead: _l, place: _p, system: _y, armistice: _a, ship_class: _c, help, ...m }) => ({ ...m, help: help ? { age_s: help.age_s, left_s: help.left_s } : null }));
+  return { ...rest, members } as unknown as RelayTeam;
+}
+
+test('"My squad only" on a stream lists nobody, never the whole room', () => {
+  const t = streamShaped(SAMPLE_TEAM);
+  assert.ok(!('squads' in t));
+  const all = partyRows(t);
+  assert.equal(all.length, 9, 'the rows are there to leak');
+  assert.deepEqual(partyGroups(all, t, { my_squad_only: true }), []);
+  assert.deepEqual(stripRows(all, t, { my_squad_only: true }), []);
+  assert.deepEqual(stripRows(all, t, { my_squad_only: true, squads: false }), [], 'not with the squads switch off either');
+  const live = { state: 'ok', team: t, at: 0 } as TeamFeed;
+  assert.equal(emptyText('party', live, 0, { my_squad_only: true }), 'Not shown on a stream');
+  assert.equal(teamHidden('party', { ...live, quiet: true }, emptyText('party', live, 0, { my_squad_only: true }), { rows: [] }), true, 'on the stream it draws nothing');
+  // Without the option a stream still lists the room, flat; in the app nothing changes.
+  assert.equal(partyGroups(all, t, {}), null);
+  assert.equal(stripRows(all, t, {}).length, 9);
+  assert.equal(emptyText('party', { ...live, team: SAMPLE_TEAM }, 0, { my_squad_only: true }), 'No teammates yet');
+});
+
 test('what fits with headings: the others fold to a line; who is down stays longest', () => {
   const g = partyGroups(partyRows(SAMPLE_TEAM), SAMPLE_TEAM, {})!;
   const m = { headH: 20, rowH: 30, lineH: 20, gap: 0 };
