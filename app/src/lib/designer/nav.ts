@@ -20,10 +20,28 @@ export interface StepWords {
   note: string;
 }
 
-/** What a part says while it can read nothing. */
-export function missingWords(r: MissingReading): StepWords {
-  return { head: whyMissing(r), note: r.t === 'hidden' ? 'Settings > Add-ons > Navigation' : '' };
+/**
+ * Where a part is drawn, for the switch that hides the position there: `game` over the game (the
+ * overlay or its Preview: one switch of its own), `own` the cockpit, the display window, a paired
+ * device or the designer (a switch each; the part cannot tell which).
+ */
+export type NavWhere = 'game' | 'own';
+/** Where Navigation's switches are. */
+export const NAV_SETTINGS = 'Settings > Add-ons > Plugins > Navigation';
+export const NAV_GAME_SWITCH = 'Show my position over the game';
+
+/** What a part says while it can read nothing; the place of the switch only when that is the reason. */
+export function missingWords(r: MissingReading, where: NavWhere = 'own'): StepWords {
+  if (r.t !== 'hidden') return { head: whyMissing(r), note: '' };
+  return { head: whyMissing(r), note: where === 'game' ? `${NAV_SETTINGS}: ${NAV_GAME_SWITCH}` : NAV_SETTINGS };
 }
+
+/**
+ * Over the live game (not its Preview) a part whose position is hidden draws nothing, as an empty
+ * team part does there (team.ts `teamHidden`): no words over the game for a switch left off. With
+ * the switch on it always draws, "No fix yet" too: that says what to do.
+ */
+export const navGone = (v: StripView | RadarView, live: boolean): boolean => live && v.t === 'missing' && v.r.t === 'hidden';
 
 /** What to do now, in words; null while there is a way to follow. */
 export function stepWords(step: string, dest: string | null, body: string | null): StepWords | null {

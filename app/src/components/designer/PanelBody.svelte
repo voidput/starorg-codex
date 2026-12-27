@@ -86,6 +86,7 @@
     team = NO_TEAM,
     teamNow = undefined,
     help = null,
+    game = null,
     class: klass = '',
   }: {
     panel: Panel;
@@ -114,6 +115,12 @@
     teamNow?: number;
     /** What the Need help key calls; null: no key. */
     help?: HelpHost | null;
+    /**
+     * Over the game (GameOverlayApp.svelte): `live` the overlay, `made_up` its Preview; null
+     * elsewhere. A Navigation part's hint names the over-the-game switch there, and over the live
+     * game a hidden position draws nothing (lib/designer/nav.ts `navGone`).
+     */
+    game?: 'live' | 'made_up' | null;
     class?: string;
   } = $props();
 
@@ -272,9 +279,9 @@
           {:else if e.kind === 'guns'}
             <GunsElement el={e} {values} labelPx={typeOf(e).label} />
           {:else if e.kind === 'nav_strip'}
-            <NavStripElement {values} plain={e.plain} labelPx={typeOf(e).label} valuePx={typeOf(e).value} wide={cellWide} />
+            <NavStripElement {values} plain={e.plain} labelPx={typeOf(e).label} valuePx={typeOf(e).value} wide={cellWide} where={game ? 'game' : 'own'} live={game === 'live' && !preview} />
           {:else if e.kind === 'nav_radar'}
-            <NavRadarElement {values} labelPx={typeOf(e).label} wide={cellWide} />
+            <NavRadarElement {values} labelPx={typeOf(e).label} wide={cellWide} where={game ? 'game' : 'own'} live={game === 'live' && !preview} />
           {:else if e.kind === 'party' || e.kind === 'fleet'}
             <PartyElement el={e} feed={team} now={teamNow ?? now} labelPx={typeOf(e).label} wide={cellWide} />
           {:else if e.kind === 'target'}
