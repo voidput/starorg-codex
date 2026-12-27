@@ -903,6 +903,12 @@ impl RealBackend {
         self
     }
 
+    /// How long a token given at Fetch waits for Add (tests: none).
+    pub fn with_waiting_token_ttl(mut self, ttl: std::time::Duration) -> Self {
+        self.repo_tokens.ttl = ttl;
+        self
+    }
+
     /// Where private patch repos' access tokens are kept (tests: in memory).
     pub fn with_patch_repo_tokens(mut self, store: Arc<dyn crate::tokens::TokenStore>) -> Self {
         self.repo_tokens = patch_repos::RepoTokens::new(store);

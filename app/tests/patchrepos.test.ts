@@ -364,7 +364,30 @@ test('add flow: Add of a commit fetched again meanwhile shows the new review in 
   assert.equal(f.fetched, 'someorg/pack', 'Cancel still deletes it');
   // Nothing left to review: back to the notice, where Fetch asks again.
   const gone = { ...changed, reviewPatchRepo: async () => Promise.reject(new Error('someorg/pack is not in the list.')) };
+  const before = calls.length;
   await addConfirm(f, gone);
   assert.equal(f.step, 'notice');
   assert.match(f.problem!, /not in the list/);
+  assert.deepEqual(calls.slice(before), ['cancel someorg/pack'], 'what was fetched is deleted before it is forgotten');
+  assert.equal(f.fetched, null);
+});
+
+test('add flow: a private repository that changed meanwhile goes back to the token, and what was fetched is deleted', async () => {
+  const { api, calls } = fakeAddApi();
+  const stale = Object.assign(new Error('The repository changed since you looked at it.'), { code: 'stale' });
+  const f = addFlow(false);
+  f.url = 'https://github.com/someorg/pack';
+  f.private = true;
+  f.token = `github_pat_${'a'.repeat(40)}`;
+  addNext(f);
+  await addFetch(f, api, null);
+  const changed = { ...api, addPatchRepo: async () => Promise.reject(stale) };
+  const before = calls.length;
+  assert.equal(await addConfirm(f, changed), null);
+  // The backend forgot the token at that failed Add: no review is asked for, the token is typed again.
+  assert.deepEqual(calls.slice(before), ['cancel someorg/pack']);
+  assert.equal(f.step, 'address');
+  assert.equal(f.review, null);
+  assert.equal(f.fetched, null);
+  assert.match(f.problem!, /access token/);
 });

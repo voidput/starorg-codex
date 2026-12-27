@@ -44,11 +44,26 @@ pub const DOWNLOAD_OFF: &str = "Turn on \"Download text fixes from patch reposit
 /// The error of a private repo whose token is not on this PC.
 const TOKEN_MISSING: &str = "its access token is not on this PC; paste it again with Change token";
 
+/// The error of an Add whose Fetch had a token that is no longer held.
+const TOKEN_FORGOTTEN: &str = "The access token is no longer held (it is kept for a few minutes \
+     after Fetch, and forgotten when Add fails). Paste it and press Fetch again.";
+
+/// How long a token given at Fetch waits for its Add.
+pub const WAITING_TOKEN_TTL: std::time::Duration = std::time::Duration::from_secs(10 * 60);
+
+/// A token given at Fetch, waiting for its Add. `token: None` is a preview that had one,
+/// now forgotten (expired, or an Add failed): its Add is refused, never done as public.
+struct Waiting {
+    token: Option<RepoToken>,
+    at: std::time::Instant,
+}
+
 /// The access tokens of private repos.
 pub(super) struct RepoTokens {
     store: Arc<dyn TokenStore>,
-    /// Given in the Add dialog, by repo key: not stored until Add.
-    waiting: Mutex<HashMap<String, RepoToken>>,
+    /// Given in the Add dialog, by repo key: not stored until Add, used by nothing else.
+    waiting: Mutex<HashMap<String, Waiting>>,
+    pub(super) ttl: std::time::Duration,
 }
 
 impl RepoTokens {
@@ -56,11 +71,53 @@ impl RepoTokens {
         Self {
             store,
             waiting: Mutex::default(),
+            ttl: WAITING_TOKEN_TTL,
         }
     }
 
-    fn waiting(&self) -> MutexGuard<'_, HashMap<String, RepoToken>> {
+    fn waiting(&self) -> MutexGuard<'_, HashMap<String, Waiting>> {
         self.waiting.lock().unwrap_or_else(|p| p.into_inner())
+    }
+
+    /// Fetch of `key` with `token`, or without one (what waited before is dropped).
+    fn wait(&self, key: &str, token: Option<RepoToken>) {
+        let mut w = self.waiting();
+        match token {
+            Some(t) => {
+                w.insert(
+                    key.to_string(),
+                    Waiting {
+                        token: Some(t),
+                        at: std::time::Instant::now(),
+                    },
+                );
+            }
+            None => {
+                w.remove(key);
+            }
+        }
+    }
+
+    fn forget(&self, key: &str) {
+        self.waiting().remove(key);
+    }
+
+    /// Add's look: taken out (so it is forgotten whatever Add does). `None`: Fetch had no
+    /// token; `Some(None)`: it had one that is no longer held.
+    fn take(&self, key: &str) -> Option<Option<RepoToken>> {
+        let w = self.waiting().remove(key)?;
+        Some(w.token.filter(|_| w.at.elapsed() < self.ttl))
+    }
+
+    /// A failed Add of a preview that had a token: a later Add of it is refused.
+    fn forgotten(&self, key: &str) {
+        self.waiting().insert(
+            key.to_string(),
+            Waiting {
+                token: None,
+                at: std::time::Instant::now(),
+            },
+        );
     }
 
     fn save(&self, key: &str, token: &RepoToken) -> CmdResult<()> {
@@ -266,13 +323,16 @@ impl RealBackend {
         std::time::Instant::now() + self.repo_check_budget
     }
 
-    /// How `addr` is reached: with its token when it is private or the Add dialog gave one,
-    /// else without. A private repo whose token is missing is an error, never a request
-    /// without it.
-    fn transport(&self, addr: &RepoAddr) -> CmdResult<Arc<dyn PatchRepoTransport + Send + Sync>> {
+    /// How `addr` is reached: with `given` (the Add dialog's Fetch), else with its saved
+    /// token when it is private, else without. A private repo whose token is missing is an
+    /// error, never a request without it. A token waiting for Add is never used here.
+    fn transport(
+        &self,
+        addr: &RepoAddr,
+        given: Option<RepoToken>,
+    ) -> CmdResult<Arc<dyn PatchRepoTransport + Send + Sync>> {
         let key = addr.key();
-        let waiting = self.repo_tokens.waiting().get(&key).cloned();
-        let token = match waiting {
+        let token = match given {
             Some(t) => Some(t),
             None if self.repo_config()?.is_private(addr) => Some(
                 self.repo_tokens
@@ -407,7 +467,7 @@ impl RealBackend {
             } else {
                 t.key.clone()
             };
-            let transport = match self.transport(&t.addr) {
+            let transport = match self.transport(&t.addr, None) {
                 Ok(x) => x,
                 Err(e) if e.code == ErrorCode::NetworkOff => return Err(e),
                 // A private repo without its token: said on its row, the others go on.
@@ -637,11 +697,11 @@ impl RealBackend {
 
     /// Download `addr` into a candidate (master switch only: the repo may be off or not in
     /// the list yet) and return its record.
-    fn fetch_candidate(&self, addr: &RepoAddr) -> CmdResult<RepoRecord> {
+    fn fetch_candidate(&self, addr: &RepoAddr, given: Option<RepoToken>) -> CmdResult<RepoRecord> {
         if !self.repo_config()?.download {
             return Err(err(ErrorCode::NetworkOff, DOWNLOAD_OFF));
         }
-        let transport = self.transport(addr)?;
+        let transport = self.transport(addr, given)?;
         let target = RepoTarget::added(addr.clone());
         let go = self.keep_going(None, self.check_deadline());
         repo::check_one(
@@ -679,31 +739,44 @@ impl RealBackend {
         }
         let key = addr.key();
         let token = token_arg(req.token.as_deref())?;
-        {
-            // This Fetch's token, or none: never one from an earlier try.
-            let mut w = self.repo_tokens.waiting();
-            w.remove(&key);
-            if let Some(t) = token {
-                w.insert(key.clone(), t);
-            }
-        }
+        // This Fetch's token, or none: never one from an earlier try. It waits for Add only;
+        // the Fetch itself is given it directly.
+        self.repo_tokens.wait(&key, token.clone());
         let got = self
-            .fetch_candidate(&addr)
+            .fetch_candidate(&addr, token)
             .and_then(|rec| self.review_of(&key, &addr, &rec));
         if got.is_err() {
-            self.repo_tokens.waiting().remove(&key);
+            self.repo_tokens.forget(&key);
         }
         got
     }
 
     pub(super) fn cancel_preview(&self, req: RepoKeyRequest) -> CmdResult<()> {
         added_addr(&req.key)?;
-        self.repo_tokens.waiting().remove(&req.key);
+        self.repo_tokens.forget(&req.key);
         repo::preview_cancel(self.dirs(), &req.key).map_err(io)
     }
 
+    /// Add: the waiting token is taken out first, so it is forgotten on every way out; when
+    /// Add fails, a later Add of the same preview is refused (it asks for the token again).
     pub(super) fn add_repo(&self, req: RepoCommitRequest) -> CmdResult<PatchReposView> {
         let addr = added_addr(&req.key)?;
+        let waiting = self.repo_tokens.take(&req.key);
+        let had_token = waiting.is_some();
+        let got = self.add_repo_with(&req, &addr, waiting);
+        if got.is_err() && had_token {
+            self.repo_tokens.forgotten(&req.key);
+        }
+        got
+    }
+
+    fn add_repo_with(
+        &self,
+        req: &RepoCommitRequest,
+        addr: &RepoAddr,
+        held: Option<Option<RepoToken>>,
+    ) -> CmdResult<PatchReposView> {
+        let addr = addr.clone();
         let waiting = self
             .repo_state()?
             .repos
@@ -715,7 +788,10 @@ impl RealBackend {
                 "The repository changed since you looked at it.",
             ));
         }
-        let token = self.repo_tokens.waiting().get(&req.key).cloned();
+        let token = match held {
+            None => None,
+            Some(t) => Some(t.ok_or_else(|| invalid(TOKEN_FORGOTTEN))?),
+        };
         // The entry first, saying `private` when there is a token, then the token: a stop
         // between the two leaves an entry whose token is missing (its row says so), never a
         // stored token that no entry names. A record with an entry is never pruned as an
@@ -766,7 +842,6 @@ impl RealBackend {
             }
             return Err(accept_err(e));
         }
-        self.repo_tokens.waiting().remove(&req.key);
         self.log(
             LogLevel::Info,
             None,
@@ -810,7 +885,7 @@ impl RealBackend {
                 format!("{} is not in the list.", req.key),
             ));
         }
-        let rec = self.fetch_candidate(&addr)?;
+        let rec = self.fetch_candidate(&addr, None)?;
         self.review_of(&req.key, &addr, &rec)
     }
 
@@ -918,7 +993,7 @@ impl RealBackend {
                         "No network transport for patch repos.",
                     )
                 })?,
-            None if cfg.is_private(&addr) => self.transport(&addr)?,
+            None if cfg.is_private(&addr) => self.transport(&addr, None)?,
             None => return Err(invalid("Paste the access token to test.")),
         };
         let asked = transport

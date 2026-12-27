@@ -254,7 +254,14 @@ export async function addConfirm(f: AddFlow, api: AddApi): Promise<PatchReposVie
     f.fetched = null;
     return v;
   } catch (e) {
-    if (isStale(e)) {
+    if (isStale(e) && f.private) {
+      // The backend forgot the access token at this failed Add: what was fetched is
+      // deleted, and the token is typed again at the address.
+      await forgetFetched(f, api);
+      f.review = null;
+      f.step = 'address';
+      f.problem = 'The repository changed since you looked at it. Paste the access token and press Fetch again.';
+    } else if (isStale(e)) {
       // Fetched again meanwhile: nothing was added; show what the repository holds now.
       const key = f.review.key;
       f.review = null;
@@ -263,9 +270,8 @@ export async function addConfirm(f: AddFlow, api: AddApi): Promise<PatchReposVie
         f.note = 'The repository changed since you looked at it. This is what it holds now; nothing was added.';
       } catch (e2) {
         // Nothing to review any more: back to the notice, where Fetch asks again.
-        f.fetched = null;
-        // A private one needs its token again, which is typed at the address.
-        f.step = f.private ? 'address' : 'notice';
+        await forgetFetched(f, api);
+        f.step = 'notice';
         f.problem = message(e2);
       }
     } else {
@@ -275,6 +281,14 @@ export async function addConfirm(f: AddFlow, api: AddApi): Promise<PatchReposVie
   } finally {
     f.busy = false;
   }
+}
+
+/** What was fetched and not added is deleted before the flow forgets it (no preview, and no
+ * waiting access token, is left behind in the backend). */
+async function forgetFetched(f: AddFlow, api: AddApi): Promise<void> {
+  const key = f.fetched;
+  f.fetched = null;
+  if (key) await api.cancelPatchRepoPreview({ key }).catch(() => undefined);
 }
 
 /** Cancel, or the dialog closed: what was fetched and not added is deleted (also when Fetch is still running). */

@@ -190,6 +190,15 @@ impl Fake {
     /// `official`: the id this app has for the official repo. Most tests run an app that
     /// has none, so only the added repo is ever requested.
     fn build(budget: Option<std::time::Duration>, official: Option<u64>) -> Self {
+        Self::build_with(budget, official, |b| b)
+    }
+
+    /// [`Fake::build`], with `tweak` applied to the backend before setup.
+    fn build_with(
+        budget: Option<std::time::Duration>,
+        official: Option<u64>,
+        tweak: impl FnOnce(RealBackend) -> RealBackend,
+    ) -> Self {
         let t = tempfile::tempdir().unwrap();
         let base = std::fs::canonicalize(t.path()).unwrap();
         let prefix = base.join("prefix");
@@ -249,6 +258,7 @@ impl Fake {
         if let Some(budget) = budget {
             b = b.with_repo_check_budget(budget);
         }
+        let b = tweak(b);
         let f = Self {
             _t: t,
             dirs,
@@ -1433,4 +1443,59 @@ fn add_over_an_entry_that_appeared_meanwhile_stores_no_token() {
     });
     assert_eq!(f.tokens.get(Slot::patch_repo(ADDED)).unwrap(), None);
     assert!(!Config::load(&f.dirs).unwrap().patch_repos.repo[0].private);
+}
+
+/// Review fix (2): the token Fetch gave waits in memory for its Add only. Every failed Add
+/// forgets it (a later Add of that preview is refused, never done as public), and it expires.
+#[test]
+fn a_waiting_token_is_forgotten_on_every_failed_add_and_expires() {
+    let f = Fake::new();
+    f.push_added("Fixed A");
+    let secret = format!("github_pat_{}", "Wt2_".repeat(20));
+    let r =
+        f.b.preview_patch_repo(RepoUrlRequest {
+            url: URL.into(),
+            token: Some(secret.clone()),
+        })
+        .unwrap();
+    let e =
+        f.b.add_patch_repo(RepoCommitRequest {
+            key: r.key.clone(),
+            commit: "f".repeat(40),
+        })
+        .unwrap_err();
+    assert_eq!(e.code, ErrorCode::Stale);
+    let e =
+        f.b.add_patch_repo(RepoCommitRequest {
+            key: r.key.clone(),
+            commit: r.commit.clone(),
+        })
+        .unwrap_err();
+    assert!(e.message.contains("access token"), "{}", e.message);
+    assert!(Config::load(&f.dirs).unwrap().patch_repos.repo.is_empty());
+    assert_eq!(f.tokens.get(Slot::patch_repo(ADDED)).unwrap(), None);
+    f.b.cancel_patch_repo_preview(RepoKeyRequest { key: ADDED.into() })
+        .unwrap();
+
+    // Kept for a few minutes only: here none, so Add finds it gone.
+    let f = Fake::build_with(None, None, |b| {
+        b.with_waiting_token_ttl(std::time::Duration::ZERO)
+    });
+    f.push_added("Fixed A");
+    let r =
+        f.b.preview_patch_repo(RepoUrlRequest {
+            url: URL.into(),
+            token: Some(secret.clone()),
+        })
+        .unwrap();
+    assert_eq!(f.asked.lock().unwrap().len(), 1, "Fetch itself used it");
+    let e =
+        f.b.add_patch_repo(RepoCommitRequest {
+            key: r.key,
+            commit: r.commit,
+        })
+        .unwrap_err();
+    assert!(e.message.contains("access token"), "{}", e.message);
+    assert!(Config::load(&f.dirs).unwrap().patch_repos.repo.is_empty());
+    assert_eq!(f.tokens.get(Slot::patch_repo(ADDED)).unwrap(), None);
 }
