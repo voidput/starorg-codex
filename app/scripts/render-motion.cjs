@@ -71,7 +71,8 @@ async function connect(browserWs, url) {
   ws.onmessage = (e) => {
     const m = JSON.parse(e.data);
     if (m.method === 'Runtime.exceptionThrown') errors.push(m.params.exceptionDetails.exception?.description ?? m.params.exceptionDetails.text);
-    if (m.method) handlers.get(m.method)?.(m.params);
+    const handler = typeof m.method === 'string' ? handlers.get(m.method) : undefined;
+    if (typeof handler === 'function') handler(m.params);
     const w = wait.get(m.id);
     if (!w) return;
     wait.delete(m.id);
@@ -236,7 +237,7 @@ function analyse(name, mode, r) {
   for (const f of frames) for (const a of f.anims) seen.set(a, (seen.get(a) ?? 0) + 1);
   lines.push(`     animations seen (frames running): ${[...seen].map(([a, n]) => `${a} ${n}`).join(', ') || 'none'}`);
   // Over the game (`still`) only what moves on its own stands still (the app shell stops the rest, GameOverlayApp.svelte); without motion nothing of the panel's own moves (the harness's stage excepted).
-  if (mode === 'reduced' || mode === 'look') bad([...seen.keys()].some((a) => !/^js@|@DIV$/.test(a)), `motion off: no CSS animation or transition runs`);
+  if (mode === 'reduced' || mode === 'look') bad([...seen.keys()].some((a) => !(a.startsWith('js@') || a.endsWith('@DIV'))), `motion off: no CSS animation or transition runs`);
 
   if (frames.some((f) => f.jump)) {
     const ph = (p) => frames.filter((f) => f.jump?.phase === p);

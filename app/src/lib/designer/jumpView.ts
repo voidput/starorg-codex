@@ -253,7 +253,6 @@ const circle = (r: number): Pt[] => arc(r, -90, 270);
 const at = (r: number, deg: number): Pt => [r2(r * Math.cos(deg * D2R)), r2(r * Math.sin(deg * D2R))];
 /** A short line out from the centre at `deg`, from radius `r0` to `r1`. */
 const tick = (deg: number, r0: number, r1: number): Pt[] => [at(r0, deg), at(r1, deg)];
-const mirrorX = (run: readonly Pt[]): Pt[] => run.map(([x, y]) => [r2(-x), y] as const);
 /** A closed polygon from the top centre. */
 const closed = (pts: Pt[]): Pt[] => [...pts, pts[0]!];
 
