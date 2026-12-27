@@ -647,12 +647,20 @@ window), the sheet also names the file each layer comes from.
 
 ### Upload to Dumper's Repo
 
-Settings > Online and privacy > **Upload blueprints to Dumper's Repo** (off by default) marks
-your LIVE blueprints as acquired on dumpers-repo.com, a community site not run by StarOrg Codex.
-On the site open **Dumper Apps > StarOrg Codex**, click **Create sync key** (it starts with `tp_`; the BP Dumper's `dr_` key does not work here), save it in the app, then **Sync now** sends what your account is missing. **Send
-new blueprints automatically** does the same for each new unlock while the app runs. Names
-several blueprints share are listed for you to mark on the site. A first sync goes as one list
-and brings one notification there. **Revoke sync key** on the site stops the app. What is sent:
+**Dumper's Repo** is a plugin: **Settings > Add-ons > Plugins > Dumper's Repo** (off by default;
+search "Dumper" finds it). It marks your LIVE blueprints as acquired on dumpers-repo.com, a
+community site not run by StarOrg Codex. Turn it on, then on the site open **Dumper Apps >
+StarOrg Codex**, click **Create sync key** (it starts with `tp_`; the BP Dumper's `dr_` key does
+not work here) and save it on the plugin's page. **Sync now** sends what your account is missing.
+**Send new blueprints automatically** does the same for each new unlock while the app runs.
+Names several blueprints share are listed for you to mark on the site. A first sync goes as one
+list and brings one notification there. While the plugin is on, Blueprints shows a **Dumper's
+Repo** card under StarOrg Tools with the same **Sync now** and last result. Turning the plugin
+off stops every upload and keeps your key; **Revoke sync key** on the site stops the app too.
+
+In 2.1 this was the switch **Upload blueprints to Dumper's Repo** under Settings > Online and
+privacy. It is the same switch: if it was on, the plugin is on after the update, with your key.
+Online and privacy still counts it among the connections and links to the plugin. What is sent:
 [privacy](privacy.md#network).
 
 ## Ships
@@ -3394,10 +3402,14 @@ the place. **Close** puts it away for good. A new install never shows it.
 telemetry**, the **Telemetry bridge**, the **Local MCP server**, **Virpil LEDs** (device
 lights, [Devices](#devices-experimental); "Not in this version" in a build without device
 support), the **Telemetry relay** ([set it up](#set-up-the-relay)), **Joystick slots**
-([Joysticks](#joysticks-experimental)), **Navigation** and **Developer tools**
-([below](#developer-tools)). All of them are part of the app ("Built-in"); nothing is downloaded. The switches are saved in the same place as
+([Joysticks](#joysticks-experimental)), **Navigation**, **Developer tools**
+([below](#developer-tools)) and **Dumper's Repo** ([upload](#upload-to-dumpers-repo)). All of them are part of the app ("Built-in"); nothing is downloaded.
+The list has two groups: **StarOrg**, the app's own (they use the game's files, this PC or
+StarOrg's own services), and **Other services and makers**, the ones that work with a service or
+hardware StarOrg does not run (Dumper's Repo, Virpil LEDs). Each group says how many of its
+plugins are on. The switches are saved in the same place as
 before (`config.toml`: `[experimental] telemetry`, `[bridge] enabled`; `app.json`: Developer
-mode; the MCP server's switch is never saved: it is off at every start). Turning on the MCP
+mode and Dumper's Repo's `network.dumpers`; the MCP server's switch is never saved: it is off at every start). Turning on the MCP
 server or Developer tools first notes the memory their workers use.
 
 **Options.** A plugin can have a few switches of its own under its main one, shown as

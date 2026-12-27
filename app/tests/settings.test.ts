@@ -454,3 +454,14 @@ test('search: Show internal names is a Look setting for everyone, not a develope
   // Developer mode's old words find Developer tools, under Add-ons.
   assert.ok(searchSettings('developer mode', false, false, false).hits.some((x) => x.id === 'devtools' && x.plugin === 'tools.starorg.devtools'));
 });
+
+test("Find a setting finds Dumper's Repo, its key and Sync now, on its plugin page", () => {
+  for (const q of ['Dumper', 'dumpers', "Dumper's Repo", 'dumpers repo']) {
+    const hits = searchSettings(q, false, false).hits;
+    assert.ok(hits.some((e) => e.id === 'dumpers' && e.cat === 'addons' && e.plugin === 'tools.starorg.dumpers'), q);
+  }
+  assert.ok(searchSettings('dumper sync', false, false).hits.some((e) => e.id === 'dumpers-sync'));
+  assert.ok(searchSettings('dumpers key', false, false).hits.some((e) => e.id === 'dumpers-key'));
+  // Its old place says where it went.
+  assert.ok(searchSettings('upload blueprints dumper', false, false).hits.some((e) => e.id === 'dumpers-moved' && e.anchor === 'net-dumpers'));
+});

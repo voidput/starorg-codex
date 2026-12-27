@@ -245,3 +245,17 @@ fn an_empty_registry_seals() {
     let sealed = Registry::new().seal().unwrap();
     assert!(sealed.order().is_empty());
 }
+
+/// A built-in is what its manifest says (first party when silent); a loaded plugin is third
+/// party even when its manifest claims to be first.
+#[test]
+fn party_follows_the_origin() {
+    use starorg_plugin_api::Party;
+    let b = PluginOrigin::BuiltIn;
+    assert_eq!(b.party(None), Party::First);
+    assert_eq!(b.party(Some(Party::First)), Party::First);
+    assert_eq!(b.party(Some(Party::Third)), Party::Third);
+    let l = PluginOrigin::Loaded;
+    assert_eq!(l.party(None), Party::Third);
+    assert_eq!(l.party(Some(Party::First)), Party::Third);
+}

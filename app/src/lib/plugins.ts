@@ -4,7 +4,7 @@
  * string of the card sits here, so a rename (the spec's Open 1) is one file. Pure: no store,
  * no DOM, so node tests read it.
  */
-import type { PluginGrant, PluginInfo, PluginList, PluginRef } from './contract/plugins';
+import type { PluginGrant, PluginInfo, PluginList, PluginParty, PluginRef } from './contract/plugins';
 import type { StatusTone } from './format';
 
 /** The telemetry relay's plugin id: its row has its own controls (RelayPluginRow.svelte). */
@@ -58,6 +58,9 @@ export const JOYSTICKS_PLUGIN = 'tools.starorg.joysticks';
 /** Navigation's plugin id. */
 export const NAV_PLUGIN = 'tools.starorg.nav';
 
+/** Dumper's Repo's plugin id: its switch is `settings.network.dumpers`. */
+export const DUMPERS_PLUGIN = 'tools.starorg.dumpers';
+
 /**
  * What a page needs to know about a plugin:
  * - `loading`: not known yet; draw nothing for it (never on first and off a moment later).
@@ -101,6 +104,40 @@ export function pluginTree(rows: readonly PluginInfo[]): PluginNode[] {
       .filter((p) => (circles(p) ? parent === null : parentOf(p) === parent))
       .map((plugin) => ({ plugin, parent, kids: circles(plugin) ? [] : under(plugin) }));
   return under(null);
+}
+
+/** A row's group; a row from before the field (an older sample) is the app's own. */
+export function partyOf(p: PluginInfo): PluginParty {
+  return p.party === 'third' ? 'third' : 'first';
+}
+
+/** The Plugins list's groups, in this order; the headings are the list's and the rail's. */
+export const PARTY_TITLES: Record<PluginParty, string> = {
+  first: 'StarOrg',
+  third: 'Other services and makers',
+};
+
+export interface PluginGroup {
+  party: PluginParty;
+  title: string;
+  rows: PluginInfo[];
+  /** Each group's own tree: a plugin under one it needs only when both are in the group. */
+  tree: PluginNode[];
+}
+
+/** The rows in their groups, the host's order kept inside each; an empty group is left out. */
+export function pluginGroups(rows: readonly PluginInfo[]): PluginGroup[] {
+  return (['first', 'third'] as const)
+    .map((party) => {
+      const mine = rows.filter((p) => partyOf(p) === party);
+      return { party, title: PARTY_TITLES[party], rows: mine, tree: pluginTree(mine) };
+    })
+    .filter((g) => g.rows.length > 0);
+}
+
+/** Every group's tree, one after the other: the rail's order and its keyboard's. */
+export function groupedTree(rows: readonly PluginInfo[]): PluginNode[] {
+  return pluginGroups(rows).flatMap((g) => g.tree);
 }
 
 /** The ids above `id`, outermost first. */

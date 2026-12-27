@@ -41,6 +41,8 @@
  * Overlays & screens > Stream overlay card), `&overlay=unavailable` (a build without it).
  * Plugins (Settings > Add-ons): `&plugins=none` (no plugin: the card is hidden), `&plugins=error`
  * (the host refused the compiled-in plugins: the card shows why and no rows).
+ * Dumper's Repo (its plugin off, no key, by default): `&dumpers=on` (on with a key saved, as
+ * after a Sync now), `&dumpers=nokey` (on, no key yet).
  * Device lights (the Devices screen; on, with the Rust samples' made-up devices, by default):
  * `&devices=off|unavailable|store|waiting|telemetryoff|empty|live|readonly|busy|error` (mock-devices.ts).
  * Navigation (off by default): `&nav=on` (mock-nav.ts).
@@ -773,7 +775,8 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
   // `?uex=fetched` (and `?state=ready` unless `&uex=missing`): every UEX file there (as after "Fetch now").
   let uex: T.ObtainStatus = clone(params.get('uex') === 'fetched' || (startReady && params.get('uex') !== 'missing') ? SAMPLES.fetch_uex : SAMPLES.obtain_status);
   let uexToken: T.UexTokenStatus = clone(SAMPLES.uex_token_status);
-  let dumpers: T.DumpersStatus = clone(SAMPLES.dumpers_status);
+  let dumpers: T.DumpersStatus = clone(params.get('dumpers') === 'on' ? SAMPLES.dumpers_sync.status : SAMPLES.dumpers_status);
+  if (params.get('dumpers') === 'on' || params.get('dumpers') === 'nokey') settings.network.dumpers = true;
   const log: T.LogEntry[] = [];
   let nextLog = 1;
   let nextJob = 1;
@@ -1219,6 +1222,11 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
       get: () => settings.advanced.developer_mode,
       set: (on: boolean) => void (settings = { ...settings, advanced: { ...settings.advanced, developer_mode: on } }),
     },
+    // Dumper's Repo is `network.dumpers`, as in the app: off refuses Sync now.
+    dumpers: {
+      get: () => settings.network.dumpers,
+      set: (on: boolean) => void (settings = { ...settings, network: { ...settings.network, dumpers: on } }),
+    },
     telemetryRuns: !!params.get('relay') || params.get('telemetry') === 'on',
     joysticks: joysticksMock,
     nav: navMock,
@@ -1553,7 +1561,7 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
       return clone(dumpers);
     },
     dumpers_sync: () => {
-      if (!settings.network.dumpers) fail('network-off', 'Turn on "Upload blueprints to Dumper\'s Repo" under Settings -> Online and privacy first.');
+      if (!settings.network.dumpers) fail('network-off', "Turn on the Dumper's Repo plugin under Settings > Add-ons > Plugins first.");
       if (!dumpers.key_set) fail('invalid', "Save your Dumper's Repo sync key first.");
       dumpers = clone(SAMPLES.dumpers_sync.status);
       return { ...clone(SAMPLES.dumpers_sync), status: clone(dumpers) };

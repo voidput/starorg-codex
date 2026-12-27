@@ -7,6 +7,7 @@ description = "Serves Live telemetry to programs on this PC over a local port."
 version = "1.0.0"
 api = "1"
 kind = ["sink", "server"]
+party = "first"
 experimental = true
 
 [depends]

@@ -1,6 +1,6 @@
 //! What the host shows about its plugins: one row each, in start order.
 
-use starorg_plugin_api::{PluginKind, PluginRef, PluginState, SetupTarget};
+use starorg_plugin_api::{Party, PluginKind, PluginRef, PluginState, SetupTarget};
 
 use crate::registry::PluginOrigin;
 
@@ -63,6 +63,8 @@ pub struct PluginStatus {
     pub experimental: bool,
     pub session_only: bool,
     pub origin: PluginOrigin,
+    /// First or third party ([`PluginOrigin::party`]).
+    pub party: Party,
     /// The switch, whatever the state.
     pub enabled: bool,
     pub state: PluginState,

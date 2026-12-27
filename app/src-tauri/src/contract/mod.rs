@@ -83,6 +83,10 @@ pub fn shared_with(channel: &str) -> Option<String> {
 /// Called with each progress update of a long job.
 pub type Progress<'a> = &'a (dyn Fn(JobProgress) + Send + Sync);
 
+/// `dumpers_sync` while the Dumper's Repo plugin is off (`network-off`).
+pub const DUMPERS_OFF: &str =
+    "Turn on the Dumper's Repo plugin under Settings > Add-ons > Plugins first.";
+
 /// Everything the UI can ask of the core. Implementations must be cheap to call from many
 /// threads; long jobs report through `progress`.
 /// Developer mode (addendum 7) is the [`dev::DevBackend`] half; its assets (7.16) the
@@ -281,6 +285,23 @@ pub trait Backend:
         let mut s = self.get_settings()?;
         if s.advanced.developer_mode != on {
             s.advanced.developer_mode = on;
+            self.save_settings(s)?;
+        }
+        Ok(())
+    }
+
+    /// The Dumper's Repo plugin's switch: `settings.network.dumpers`, the 2.1 Settings switch
+    /// "Upload blueprints to Dumper's Repo" (one value, so an update keeps it as it was).
+    fn dumpers_switch(&self) -> bool {
+        self.get_settings().is_ok_and(|s| s.network.dumpers)
+    }
+
+    /// Switch Dumper's Repo through `save_settings`. Off: `dumpers_sync` and the automatic run
+    /// refuse, so nothing more is sent; the saved key stays.
+    fn set_dumpers_switch(&self, on: bool) -> CmdResult<()> {
+        let mut s = self.get_settings()?;
+        if s.network.dumpers != on {
+            s.network.dumpers = on;
             self.save_settings(s)?;
         }
         Ok(())

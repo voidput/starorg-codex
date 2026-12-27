@@ -5,7 +5,8 @@
    * and the ownership sources, one section below the finder, closed unless this viewer opened it
    * (remembered): which character's set drives the [Owned] tags (auto / one character / any of
    * them), re-scan and re-import, StarOrg pull/push (disabled with the reason when StarOrg is off
-   * or not signed in) and the in-game markers. The finder and the markers load on their own:
+   * or not signed in), Dumper's Repo's Sync now (only while its plugin is on) and the in-game
+   * markers. The finder and the markers load on their own:
    * they need neither the characters nor the StarOrg status, so they do not wait for the log
    * scan. The finder reloads after an import, pull, rescan or a mark by hand (`tick`).
    */
@@ -22,6 +23,9 @@
   import ImportDialog from '@/components/blueprints/ImportDialog.svelte';
   import BlueprintFinder from '@/components/blueprints/BlueprintFinder.svelte';
   import ReimportCard from '@/components/blueprints/ReimportCard.svelte';
+  import DumpersCard from '@/components/blueprints/DumpersCard.svelte';
+  import { DUMPERS_PLUGIN } from '@/lib/plugins';
+  import { plugins } from '@/lib/stores/plugins.svelte';
   import { characterLabel, fallbackHint, largerHint, newestId } from '@/lib/characters';
   import * as Alert from '@/components/ui/alert';
   import Info from '@lucide/svelte/icons/info';
@@ -147,6 +151,7 @@
       syncing = false;
     }
   }
+  void plugins.ensure();
 </script>
 
 {#if !app.target}
@@ -280,6 +285,10 @@
           {/if}
         </Card.Content>
       </CollapsibleCard>
+      <!-- Only while its plugin is on: nothing of it shows otherwise (not even while the list loads). -->
+      {#if plugins.phase(DUMPERS_PLUGIN) === 'on'}
+        <CollapsibleCard key="blueprints.dumpers"><DumpersCard /></CollapsibleCard>
+      {/if}
     {/if}
 
     <MarkersCard target={app.target} />

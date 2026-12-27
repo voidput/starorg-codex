@@ -2273,7 +2273,7 @@ impl Backend for MockBackend {
         if !self.lock().settings.network.dumpers {
             return Err(AppError::new(
                 ErrorCode::NetworkOff,
-                "Turn on \"Upload blueprints to Dumper's Repo\" under Settings -> Online and privacy first.".to_string(),
+                super::DUMPERS_OFF.to_string(),
             ));
         }
         if self.lock().dumpers.0.is_none() {
