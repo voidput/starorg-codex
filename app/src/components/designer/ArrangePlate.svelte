@@ -8,6 +8,7 @@
    */
   import { untrack, type Snippet } from 'svelte';
   import GripVertical from '@lucide/svelte/icons/grip-vertical';
+  import { MOTION, rise, slide } from '@/lib/motion';
   import { clampAt, keepPlace, placeOf, type At } from '@/lib/designer/arrangeFloat';
 
   let {
@@ -60,7 +61,8 @@
 
 <svelte:window bind:innerWidth={vw} bind:innerHeight={vh} />
 
-<section bind:this={plate} bind:offsetHeight={h} {id} class="plate" aria-label={label} style:left="{at.x}px" style:top="{at.y}px" style:width="{w}px" style:max-height="{Math.round(vh * 0.7)}px">
+<!-- Comes in rising 8 px and fading, goes by fading (lib/motion.ts; none under reduce motion). -->
+<section bind:this={plate} bind:offsetHeight={h} {id} class="plate" in:slide={{ y: 8 }} out:rise={{ y: 0, duration: MOTION.fast }} aria-label={label} style:left="{at.x}px" style:top="{at.y}px" style:width="{w}px" style:max-height="{Math.round(vh * 0.7)}px">
   <div class="head">
     <button type="button" class="grip" aria-label="Move {label}" title="Drag it out of the way" onpointerdown={down} onpointermove={move} onpointerup={() => (grab = null)} onpointercancel={() => (grab = null)} onkeydown={arrows}><GripVertical size={18} aria-hidden="true" /></button>
     {@render head()}
