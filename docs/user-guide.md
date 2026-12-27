@@ -1112,6 +1112,12 @@ fetched, no game data is read, and Live telemetry can stay off. What you set is 
 Programs on this PC can read the timers from the telemetry bridge's `/api/timers`
 ([telemetry-bridge.md](telemetry-bridge.md)) while the bridge is on.
 
+**On a screen of your own:** the Designer parts **Hangars and timers** and **Timers you started**
+(group **Timers**) list them, the first to change first, in the words of this page with the time left
+counting down. They work with Live telemetry off, on the cockpit, paired devices, over the game and in
+a stream overlay. Pick how many rows at most; over the game a part with nothing to show draws nothing.
+Your own countdowns show there as "Own countdown, 45 min", never with the name you typed.
+
 ## Live telemetry
 
 **Experimental, off by default.** Star Citizen 5.0 can serve its own live data (your health,
@@ -3177,6 +3183,9 @@ need not leave it while you fly.
      and how much higher or lower.
    - **Way to a place**: the same in words only, small enough for a corner.
    - **Planet radar**: your destination and the places around you, with range rings, your heading up.
+   - **Light at a place**: whether it is light or night at your destination and for how long ("Light,
+     36 min left", "Night, 1 h 12 min until sunrise"), with a bar of the next hours. It needs no
+     `/showlocation`, only a destination, and stays away over the game until you pick one.
 
 What they say: *Type /showlocation* while there is no fix yet; *Type /showlocation again* when the last one
 is too old to follow; the way while you fly (figures marked **≈** are worked out from your speed and

@@ -63,8 +63,23 @@ Code or data taken from someone else's work keeps the notice its licence asks fo
   warning leads and each alert's sound with Test.
 - Bridge: `/api/timers` (docs/telemetry-bridge.md).
 - Notice: exec.xyxyll.com (MIT) in `THIRD_PARTY_NOTICES.md` through `scripts/gen-notices.sh`.
-- **Not built:** the Designer element. It needs timer values in the signal catalogue (a new
-  version) and a panel kind; left for a later step.
+- **Designer element, as built (2026-12-27, branch `feat/timer-daylight-parts`):** signal catalogue
+  version 7 adds the family `timers.*` (23 signals, all plain): `timers.hangar` (closed / open) and
+  `timers.hangar.at` (when it changes), `timers.vault` and `.at`, `timers.count`, and
+  `timers.next1` to `next6` (`name`, `state` closed / open / running / ready / imploded, `at`), the
+  vault and the started countdowns, the first to change first. `app/src-tauri/src/timers/signals.rs`
+  publishes them on the signal bus from the timers themselves, on each change and at each due moment,
+  so they work **with Live telemetry off** and reach the cockpit, paired devices, the game overlay,
+  streams, rules and the bridge like any signal. Privacy (R19): a name is a built-in one (a preset,
+  "Executive hangars", "Vault door"); an own countdown is published as "Own countdown, 45 min", never
+  with the name the player typed. Element kind `timers` (`TimersElement.svelte`, words in
+  `lib/designer/timersPart.ts`): name, state in this page's words ("Open, closes in 41:07", "Closed,
+  opens in …", "12:05 left", "Ready", "Imploded"), the time counted down by the screen's clock between
+  answers; `rows` 1 to 7, `started` leaves the hangars out. Built-in panels **Hangars and timers** and
+  **Timers you started** (group Timers, "Runs with Live telemetry off"). No part condition: the timers
+  have no on/off switch. Over the live game a part with nothing to show draws nothing. The PC's
+  projection (`designer/panel_overlay.rs`) keeps `rows` and `started`. Not checked: over the real game
+  and on a real device. A finished countdown stays listed as "Ready" until it is reset on the page.
 
 ## 2. Timer sounds
 
