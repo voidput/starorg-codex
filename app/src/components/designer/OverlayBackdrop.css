@@ -1,0 +1,4 @@
+/* What lies behind an overlay design in the app: a checkerboard, for "see-through" (never served). */
+.dz-see-through {
+  background: repeating-conic-gradient(#39424e 0% 25%, #2b323c 0% 50%) 0 0 / 24px 24px;
+}

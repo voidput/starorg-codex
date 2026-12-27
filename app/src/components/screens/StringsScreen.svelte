@@ -99,6 +99,16 @@
     return () => clearTimeout(t);
   });
 
+  // A mission picked in Ctrl+K: its title key as the search, its texts open beside it.
+  $effect(() => {
+    const p = app.takePick('strings');
+    if (p?.to !== 'mission-text') return;
+    untrack(() => {
+      search = debounced = p.key;
+      openRow(p.key);
+    });
+  });
+
   const target = $derived(app.target);
   const tkey = $derived(target ? `${target.install}/${target.channel}` : '');
 

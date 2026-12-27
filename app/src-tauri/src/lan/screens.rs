@@ -24,7 +24,7 @@
 use super::{Core, body_json, lock, unauthorized};
 use crate::contract::cockpit::{CockpitDoc, MAX_LAYOUTS};
 use crate::designer::panel_overlay::{
-    CRIME_STAT_SIGNALS, PanelPrivacy, clean_text, project_look, served_values,
+    CRIME_STAT_SIGNALS, PanelPrivacy, TEAM_KINDS, clean_text, project_look, served_values,
 };
 use crate::designer::rules::removed_char;
 use serde_json::{Map, Value, json};
@@ -39,11 +39,12 @@ pub const SCREENS_ROUTE: &str = "/api/c/cockpit_screens";
 pub const SIGNALS_ROUTE: &str = "/api/c/cockpit_signals";
 /// Signal ids one request may name: more than the catalogue has, and that many of its longest
 /// fit [`super::BODY_MAX`] (a test checks both).
-pub const MAX_IDS: usize = 320;
+pub const MAX_IDS: usize = 400;
 /// Requests one device may send in [`RATE_WINDOW`]: values (the page asks 5 times a second) and
-/// screens (each one reads the layouts file).
-pub const SIGNALS_PER_SECOND: usize = 10;
-pub const SCREENS_PER_SECOND: usize = 2;
+/// screens (each one reads the layouts file). Counted per device, so with room for each window it
+/// may have open.
+pub const SIGNALS_PER_SECOND: usize = 10 * super::STREAMS_PER_DEVICE;
+pub const SCREENS_PER_SECOND: usize = 2 * super::STREAMS_PER_DEVICE;
 pub const RATE_WINDOW: Duration = Duration::from_secs(1);
 
 /// The answered requests of the last [`RATE_WINDOW`] per device and route. Memory only.
@@ -121,12 +122,21 @@ const GAME: &[&str] = &[
     "game.log.queue_position",
     "game.log.ships_nearby",
     "game.log.disconnects",
+    // The player's own injuries, like the vitals: body parts and tiers from a fixed list.
+    "game.log.injuries",
+    "game.log.injuries.count",
+    "game.log.injuries.worst",
     // Not game.log.last_event: "Jurisdiction changed (2)" is one of its texts.
 ];
 
 /// Whether a device may have this signal's value.
 pub fn may_see(id: SignalId) -> bool {
     let (def, name) = (id.def(), id.as_str());
+    // The way to a destination: in the values only while Navigation's own switch for devices is
+    // on (`telemetry_signals_device`).
+    if def.family == Family::Nav {
+        return true;
+    }
     if def.class != Class::Plain || CRIME_STAT_SIGNALS.contains(&name) {
         return false;
     }
@@ -158,8 +168,7 @@ pub fn signals(
     args: &Value,
 ) -> Result<Value, &'static str> {
     let ids = wanted(args).ok_or("bad_body")?;
-    let values: BTreeMap<String, Value> =
-        served_values(&all.values, &ids, PanelPrivacy { crime_stat: false });
+    let values: BTreeMap<String, Value> = served_values(&all.values, &ids, PanelPrivacy::default());
     Ok(json!({ "version": all.version, "at_ms": all.at_ms, "values": values }))
 }
 
@@ -263,6 +272,8 @@ const FIELDS: &[&str] = &[
     "zone",
     "seconds",
     "hull",
+    // nav_strip: words only
+    "plain",
 ];
 const TEXT_MAX: usize = 200;
 const DEPTH_MAX: usize = 48;
@@ -329,7 +340,7 @@ fn names_watch(o: &Map<String, Value>) -> bool {
 /// `v` made again from the names in [`FIELDS`]: cleaned short texts, finite numbers, true and
 /// false. `hush`: it is part of something that reads a log watch, so [`TEXTS`] are left out. The
 /// page's own parsers then check it as they check a file.
-fn rebuild(v: &Value, depth: usize, left: &mut usize, hush: bool) -> Option<Value> {
+pub(super) fn rebuild(v: &Value, depth: usize, left: &mut usize, hush: bool) -> Option<Value> {
     if depth > DEPTH_MAX || *left == 0 {
         return None;
     }
@@ -344,11 +355,18 @@ fn rebuild(v: &Value, depth: usize, left: &mut usize, hush: bool) -> Option<Valu
                 .collect(),
         ),
         Value::Object(o) => {
+            // A part that shows a relay's teammates: its place alone, for the device to say it is
+            // not shown there.
+            let team = o
+                .get("kind")
+                .and_then(Value::as_str)
+                .is_some_and(|k| TEAM_KINDS.contains(&k));
             let hush = hush || names_watch(o);
             let mut m = Map::new();
             for (k, x) in o {
                 let k = k.as_str();
                 if !FIELDS.contains(&k)
+                    || (team && !["kind", "at"].contains(&k))
                     || (hush && TEXTS.contains(&k))
                     || (WORDS.contains(&k) && x.as_str().is_some_and(|s| !is_word(s)))
                 {
@@ -498,7 +516,7 @@ pub(super) fn values(core: &Core, req: &Request) -> Reply {
     let Some(b) = core.backend() else {
         return Reply::error(503, "unavailable");
     };
-    let Ok(all) = b.telemetry_signals() else {
+    let Ok(all) = b.telemetry_signals_device() else {
         return Reply::error(409, "failed");
     };
     match signals(&all, &args) {
@@ -531,7 +549,17 @@ pub(super) fn screens(core: &Core, req: &Request) -> Reply {
     }
 }
 
+/// Whether the rebuild knows the field: one of [`FIELDS`], or an option only a team part has. A
+/// team part reaches a device as its place alone (`kind`, `at`), so those options are never sent
+/// and are not in [`FIELDS`] on purpose.
 #[cfg(test)]
 pub(super) fn known_field(k: &str) -> bool {
-    FIELDS.contains(&k)
+    const TEAM_ONLY: &[&str] = &[
+        "hide_empty",
+        "hide_me",
+        "squads",
+        "my_squad_first",
+        "my_squad_only",
+    ];
+    FIELDS.contains(&k) || TEAM_ONLY.contains(&k)
 }

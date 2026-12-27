@@ -646,7 +646,7 @@ impl RealBackend {
         self.dev.set_dump_transport(t);
     }
 
-    fn dev_on(&self) -> CmdResult<()> {
+    pub(super) fn dev_on(&self) -> CmdResult<()> {
         if self.app_file().dev.developer_mode {
             Ok(())
         } else {
@@ -1710,6 +1710,15 @@ impl DevBackend for RealBackend {
     fn dev_owner(&self, req: DevOwnerRequest) -> CmdResult<Vec<SearchHit>> {
         self.worker(&req.target, None)?
             .call(&Request::Owner { path: req.path })
+    }
+
+    fn dev_referenced_by(&self, req: DevReferencedByRequest) -> CmdResult<ReferrerPage> {
+        self.worker(&req.target, None)?
+            .call(&Request::ReferencedBy {
+                what: req.what,
+                offset: req.offset,
+                limit: req.limit,
+            })
     }
 
     fn dev_compare(&self, req: DevCompareRequest) -> CmdResult<Option<DevCompare>> {

@@ -179,6 +179,7 @@ pub struct MockBackend {
     pub(crate) joysticks: super::mock_joysticks::MockJoysticks,
     /// Navigation's switch (contract/nav.rs).
     pub(crate) nav_on: std::sync::atomic::AtomicBool,
+    pub(crate) nav: std::sync::Arc<crate::navlive::NavHost>,
     /// Content packs: the real store in a temporary folder of its own (mock_packs.rs).
     pub(crate) packs: super::mock_packs::PacksMock,
     /// The cockpit layouts document, in memory (contract/cockpit.rs).
@@ -564,6 +565,7 @@ impl MockBackend {
             devices: Default::default(),
             joysticks: Default::default(),
             nav_on: Default::default(),
+            nav: Default::default(),
             packs: super::mock_packs::PacksMock::new(),
             cockpit: Mutex::new(None),
             refinery: Mutex::new(None),
@@ -2277,7 +2279,7 @@ impl Backend for MockBackend {
         if self.lock().dumpers.0.is_none() {
             return Err(AppError::new(
                 ErrorCode::Invalid,
-                "Save your Dumper's Repo API key first.".to_string(),
+                "Save your Dumper's Repo sync key first.".to_string(),
             ));
         }
         self.lock().dumpers.1 = Some("2026-12-24T12:00:00Z".into());
@@ -3803,6 +3805,71 @@ impl Backend for MockBackend {
             &format!("Opened the {} link ({})", link.label(), link.url()),
         );
         Ok(())
+    }
+
+    /// The mock screens' own synthetic ships, missions, blueprints and items.
+    fn palette_search(&self, req: PaletteSearchRequest) -> CmdResult<PaletteSearch> {
+        use starorg_core::model::{GameData, ItemName};
+        use starorg_core::palette::PaletteIndex;
+        let (game_data, records) = {
+            let s = self.lock();
+            let c = req
+                .target
+                .as_ref()
+                .and_then(|t| s.channels.get(&(t.install.clone(), t.channel.clone())));
+            let state = match c {
+                Some(c) if c.summary.set_up => PaletteDataState::Ready,
+                _ => PaletteDataState::NotSetUp,
+            };
+            (state, s.settings.advanced.developer_mode)
+        };
+        let limit = req.limit as usize;
+        let mut groups = Vec::new();
+        if let (PaletteDataState::Ready, Some(t)) = (game_data, &req.target) {
+            let gd = GameData {
+                item_names: (0..super::mock_dev::CATALOGUE.len())
+                    .map(|n| ItemName {
+                        class: super::mock_dev::catalogue_name(n),
+                        name: String::new(),
+                        desc: None,
+                        kind: super::mock_dev::CATALOGUE[n].1.into(),
+                    })
+                    .collect(),
+                ..GameData::default()
+            };
+            let stock = starorg_core::ini::StockIni::parse(Vec::new());
+            let blueprints = super::mock_finder::catalog(&t.channel).unwrap_or_default();
+            groups = PaletteIndex::build(&gd, &stock, &mock_catalog().hulls, &blueprints, records)
+                .search(&req.query, limit);
+            // The mock Explorer's record names have no type in front.
+            for h in groups.iter_mut().flat_map(|g| &mut g.hits) {
+                if let HitTarget::Record { name } = &mut h.target {
+                    *name = starorg_core::model::short_name(name).to_string();
+                }
+            }
+        }
+        let shops = self.shop_item_search(ShopItemSearchRequest {
+            target: req.target.clone(),
+            query: req.query.clone(),
+            key: None,
+        })?;
+        let loot = self.loot_list(LootListRequest {
+            target: req.target,
+            view: LootView::Items,
+        })?;
+        Ok(palette_result(
+            game_data, groups, shops, &loot, &req.query, limit,
+        ))
+    }
+
+    /// The synthetic loot items' pages, once the channel's game data was read.
+    fn lab_item(&self, req: LabItemRequest) -> CmdResult<Option<LabTarget>> {
+        let (_, read) = self.shop_state(Some(&req.target));
+        Ok(
+            (read && starorg_core::lab::channel(&req.target.channel).is_some())
+                .then(|| super::mock_loot::mock_lab_item(&req.record))
+                .flatten(),
+        )
     }
 
     fn open_lab(&self, req: LabRequest) -> CmdResult<()> {

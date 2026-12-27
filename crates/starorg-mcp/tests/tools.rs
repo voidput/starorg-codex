@@ -580,6 +580,8 @@ fn lifecycle_and_schemas() {
             "planet",
             "reward_pools",
             "how_to_obtain",
+            "blueprint",
+            "wikelo",
             "mission",
             "compare",
             "string",
@@ -3040,3 +3042,5 @@ fn reputation_law_refine_travel_cargo_and_rules() {
 /// The table over every tool, and the answers that were once wrong.
 #[path = "tools/hardening.rs"]
 mod hardening;
+#[path = "tools/recipes.rs"]
+mod recipes;

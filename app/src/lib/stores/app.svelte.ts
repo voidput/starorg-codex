@@ -9,10 +9,11 @@
 import { api, ContractError, toContractError } from '@/lib/contract/client';
 import { foreignOf, type ForeignChannel } from '@/lib/foreign';
 import type * as T from '@/lib/contract/types';
+import { screenOf } from '@/lib/palette';
 import { applyAppearance } from '@/lib/theme';
 import { normalizeUiScale, uiScaleLabel, type UiScale } from '@/lib/uiscale';
 import { toast } from './toast.svelte';
-import { findNav, landingOf, type OldScreenId, type ScreenId } from '@/lib/nav';
+import { findNav, landingOf, titleOf, type OldScreenId, type ScreenId } from '@/lib/nav';
 import { openRequestOf, searchFor, type OpenRequest } from '@/lib/openlink';
 import { describeOutcome, type Action, type Outcome } from '@/lib/outcome';
 import { blockedReason, warningText } from '@/lib/messages';
@@ -79,6 +80,8 @@ class AppState {
   /** A search from a `starorg-codex://open/...` link, for one screen to take once
    * (`takeOpenSearch`). Dropped when the user navigates to another screen first. */
   openRequest = $state.raw<OpenRequest | null>(null);
+  /** What Ctrl+K picked, for its screen to select once (`takePick`); dropped like `openRequest`. */
+  pick = $state.raw<T.HitTarget | null>(null);
   pending = $state.raw<Pending | null>(null);
   /** The last Interface size change, for the shell's polite live region. */
   scaleNote = $state('');
@@ -366,11 +369,12 @@ class AppState {
     const { screen: s, settings } = landingOf(to)!;
     if (settings) this.displaySettings = true;
     if (this.openRequest && this.openRequest.screen !== s) this.openRequest = null;
+    if (this.pick && screenOf(this.pick) !== s) this.pick = null;
     if (s === this.screen) {
       this.navSeq++;
       return;
     }
-    this.guarded('leave', `open ${findNav(s).label}`, () => {
+    this.guarded('leave', `open ${titleOf(findNav(s))}`, () => {
       this.screen = s;
       this.navSeq++;
     });
@@ -379,7 +383,7 @@ class AppState {
   /**
    * An open link (lib/openlink.ts): the screen, and its search for that screen to take. Only
    * navigates (with the unsaved-changes guard, as the sidebar): nothing is applied or saved.
-   * A screen that needs setup, or a Cockpit page while Live telemetry is off, shows what the
+   * A screen that needs setup, or a page of the live data while Live telemetry is off, shows what the
    * shell shows for it then (App.svelte).
    */
   openLink(l: unknown): void {
@@ -396,6 +400,21 @@ class AppState {
     const q = searchFor(this.openRequest, screen);
     if (q !== null) this.openRequest = null;
     return q;
+  }
+
+  /** Ctrl+K: the hit's screen, with the hit selected there. */
+  openPick(t: T.HitTarget): void {
+    this.pick = t;
+    this.go(screenOf(t));
+  }
+
+  /** The pick waiting for `screen`, cleared; null when there is none. Called in an effect, so a
+   * pick for the screen already open arrives too. */
+  takePick(screen: ScreenId): T.HitTarget | null {
+    const p = this.pick;
+    if (!p || screenOf(p) !== screen) return null;
+    this.pick = null;
+    return p;
   }
 
   /** A tab of the open screen that has its own sidebar entry (Commodities | Mining): the

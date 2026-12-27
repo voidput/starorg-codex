@@ -507,7 +507,8 @@ pub fn merge_into(channel_data: &Path, store: &mut Store) -> Result<Option<Hotfi
             // Read under an older rule or parser: the next scan reads it once more, as its own
             // store would have.
             f.older_rule |= st.rule < SCAN_RULE;
-            f.older_parser |= st.parser < SCAN_PARSER;
+            f.older_parser |= st.parser < 1;
+            f.older_open |= st.parser < SCAN_PARSER;
             store.scan.files.insert(key, f);
             rep.scan_records += 1;
         }
@@ -1347,7 +1348,7 @@ mod tests {
             .unwrap();
         let f = &s.files["HOTFIX/Game.log"];
         assert!(
-            f.older_parser && !f.older_rule,
+            f.older_parser && f.older_open && !f.older_rule,
             "read once more by the newer parser"
         );
     }

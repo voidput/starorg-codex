@@ -5,6 +5,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { REMOTE_SCREEN_KEY, ScreenChoice, fitsShape, isScreenId, parsePcScreen, parseScreens, sortScreens, type ScreenItem } from '../src/lib/remote/screens.ts';
+import { windowStore } from '../src/lib/remote/windowStore.ts';
 import { signalsForDesign } from '../src/lib/designer/deviceSignals.ts';
 import { BUILTIN_DESIGNS } from '../src/lib/designer/builtins/designs.ts';
 import { parseDesign } from '../src/lib/designer/designs.ts';
@@ -47,9 +48,10 @@ test('an open design asks for the signals it reads, its page logic included', ()
   assert.deepEqual(signalsForDesign(d, { mine: odd }).sort(), ['game.link', 'game.on_foot', 'ship.class']);
   for (const b of BUILTIN_DESIGNS) {
     const ids = signalsForDesign(b.design, {});
-    assert.ok(ids.length <= 320, `${b.design.id}: the PC takes 320 ids at most`);
+    assert.ok(ids.length <= 400, `${b.design.id}: the PC takes 400 ids at most`);
     // A ready-made screen made for a phone would show holes where a device gets no value.
-    for (const id of ids) assert.ok(!signalDef(id)?.identity, `${b.design.id} reads ${id}`);
+    // Navigation is about where the player is: hidden, and it says so, until they allow it.
+    for (const id of ids) assert.ok(id.startsWith('nav.') || !signalDef(id)?.identity, `${b.design.id} reads ${id}`);
     if (b.design.made_for === 'touch' && ids.some(heldFromDevices)) console.log(`${b.design.id}: NO DATA on a device for ${ids.filter(heldFromDevices).join(', ')}`);
   }
 });
@@ -156,6 +158,52 @@ test('a refresh keeps the open screen, and a closed one closed', () => {
   assert.equal(b.heard({ id: 'flight', rev: 1 }, PHONE), true);
   b.pick(null);
   assert.equal(b.heard({ id: 'flight', rev: 1 }, PHONE), false);
+});
+
+test('two windows of one device each keep their own screen over a refresh', () => {
+  const device = store();
+  const [left, right] = [store(), store()];
+  const open = (tab: ReturnType<typeof store>) => new ScreenChoice(windowStore(tab, device));
+  open(left).pick('flight');
+  const r = open(right);
+  assert.equal(r.open, 'flight', 'a new window starts with the last pick');
+  r.pick('mine');
+  assert.deepEqual([open(left).open, open(right).open], ['flight', 'mine']);
+  // Closed in one: still closed there, still open in the other.
+  open(left).pick(null);
+  assert.deepEqual([open(left).open, open(right).open], [null, 'mine']);
+  // The first window never picked: what the other does later is not its own after a refresh.
+  const quiet = store();
+  open(right).pick('mine');
+  assert.equal(open(quiet).open, 'mine');
+  open(right).pick('flight');
+  assert.equal(open(quiet).open, 'mine');
+});
+
+test('a screen set on the PC opens in both windows, one that was refreshed meanwhile too', () => {
+  const device = store();
+  const [left, right] = [store(), store()];
+  const open = (tab: ReturnType<typeof store>) => new ScreenChoice(windowStore(tab, device));
+  const l = open(left);
+  open(right);
+  assert.equal(l.heard({ id: 'flight', rev: 1 }, PHONE), true);
+  assert.equal(open(right).heard({ id: 'flight', rev: 1 }, PHONE), true, 'followed by the other window only');
+  assert.equal(open(right).heard({ id: 'flight', rev: 1 }, PHONE), false);
+  assert.equal(open(store()).heard({ id: 'flight', rev: 1 }, PHONE), false, 'no news to a window opened later');
+});
+
+test('a window without storage of its own, or none at all, still works', () => {
+  const device = store();
+  windowStore(null, device).setItem('k', 'v');
+  assert.equal(windowStore(null, device).getItem('k'), 'v');
+  assert.equal(windowStore(null, null).getItem('k'), null);
+  const blocked = () => {
+    throw new Error('blocked');
+  };
+  const no = { getItem: blocked, setItem: blocked, removeItem: blocked };
+  assert.equal(windowStore(no, device).getItem('k'), 'v');
+  windowStore(no, no).setItem('k', 'v');
+  windowStore(no, no).removeItem('k');
 });
 
 test('the PC names the screen in its answer about this device, only with screens on, and calls for it on the stream', async () => {

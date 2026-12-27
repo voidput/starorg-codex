@@ -31,6 +31,7 @@
 //! loopback bind keep everything else out (the spec's "Do we need a token? No").
 
 pub mod alert_text;
+pub mod designs;
 pub mod obs;
 pub mod panels;
 pub mod project;
@@ -159,7 +160,7 @@ fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
     m.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
-fn now_ms() -> i64 {
+pub(crate) fn now_ms() -> i64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map_or(0, |d| d.as_millis() as i64)
@@ -221,10 +222,12 @@ struct Core {
     /// The ship class display name last looked up: (class, name).
     class_name: Mutex<Option<(String, Option<String>)>>,
     build: Mutex<String>,
-    /// Pages with an open event stream: preset overlays', panel sources'.
-    pages: Mutex<(usize, usize)>,
+    /// Pages with an open event stream: preset overlays', panel sources', overlay designs'.
+    pages: Mutex<[usize; 3]>,
     /// Panel overlay sources' pages (overlay/panels.rs).
     panel_pages: panels::PanelPages,
+    /// Overlay designs' pages (overlay/designs.rs).
+    design_pages: designs::DesignPages,
     /// Tests: run before the next server's pump ([`OverlayHost::hold_next_pump`]).
     #[cfg(test)]
     pump_hold: Mutex<Option<Box<dyn FnOnce() + Send>>>,
@@ -238,25 +241,29 @@ impl Core {
     /// `n` pages have their event stream open now (`clients` just changed; called under its lock,
     /// so two changes never set their counts the wrong way round).
     fn pages_now(&self, n: usize) {
-        self.count_pages(|p| p.0 = n);
+        self.count_pages(|p| p[0] = n);
     }
 
     /// The same for panel sources' pages (called under their own lock).
     fn panel_pages_now(&self, n: usize) {
-        self.count_pages(|p| p.1 = n);
+        self.count_pages(|p| p[1] = n);
+    }
+
+    /// The same for overlay designs' pages (called under their own lock).
+    fn design_pages_now(&self, n: usize) {
+        self.count_pages(|p| p[2] = n);
     }
 
     /// The hold is set under the count's lock: the sum it gets is never an older one.
-    fn count_pages(&self, set: impl FnOnce(&mut (usize, usize))) {
+    fn count_pages(&self, set: impl FnOnce(&mut [usize; 3])) {
         let mut p = lock(&self.pages);
         set(&mut p);
-        self.hold.set(p.0 + p.1);
+        self.hold.set(p.iter().sum());
     }
 
-    /// Open pages in all: preset overlays' and panel sources'.
+    /// Open pages in all: preset overlays', panel sources' and overlay designs'.
     fn pages(&self) -> usize {
-        let p = lock(&self.pages);
-        p.0 + p.1
+        lock(&self.pages).iter().sum()
     }
 
     fn emit(&self) {
@@ -328,7 +335,7 @@ fn config_json(v: &View) -> Value {
 }
 
 /// The link state a page draws by: `idle` draws nothing.
-fn link_of(hub: &BridgeHub, sample: bool) -> &'static str {
+pub(crate) fn link_of(hub: &BridgeHub, sample: bool) -> &'static str {
     if sample {
         return "sample";
     }
@@ -379,6 +386,26 @@ fn empty(status: u16) -> Reply {
         .body(starorg_bridge::EMPTY_HTML)
 }
 
+/// A file read once, on the first request (a voice line the overlay plays), then kept.
+fn lazy_route(r: Router, a: Arc<dyn RemoteAssets>, f: crate::served_assets::Lazy) -> Router {
+    let cell: Arc<std::sync::OnceLock<Option<Arc<Vec<u8>>>>> = Arc::default();
+    let cache = if f.immutable {
+        "public, max-age=31536000, immutable"
+    } else {
+        "no-store"
+    };
+    let route = f.route.clone();
+    r.get(&route, move |_| {
+        match cell.get_or_init(|| a.get(&f.path).map(|(b, _)| Arc::new(b))) {
+            Some(b) => Reply::new(200)
+                .header("Content-Type", &f.content_type)
+                .header("Cache-Control", cache)
+                .body(b.as_ref().clone()),
+            None => empty(404),
+        }
+    })
+}
+
 fn routes(core: &Arc<Core>) -> Router {
     let mut r = Router::new();
     let page = lock(&core.assets)
@@ -408,22 +435,7 @@ fn routes(core: &Arc<Core>) -> Router {
     let assets = lock(&core.assets).clone();
     for f in page.as_ref().map(|p| p.lazy.clone()).unwrap_or_default() {
         let Some(a) = assets.clone() else { break };
-        // Read once, on the first request (a voice line the overlay plays), then kept.
-        let cell: Arc<std::sync::OnceLock<Option<Arc<Vec<u8>>>>> = Arc::default();
-        let cache = if f.immutable {
-            "public, max-age=31536000, immutable"
-        } else {
-            "no-store"
-        };
-        r = r.get(&f.route, move |_| {
-            match cell.get_or_init(|| a.get(&f.path).map(|(b, _)| Arc::new(b))) {
-                Some(b) => Reply::new(200)
-                    .header("Content-Type", &f.content_type)
-                    .header("Cache-Control", cache)
-                    .body(b.as_ref().clone()),
-                None => empty(404),
-            }
-        });
+        r = lazy_route(r, a, f);
     }
     for f in page.map(|p| p.files).unwrap_or_default() {
         let cache = if f.immutable {
@@ -442,7 +454,8 @@ fn routes(core: &Arc<Core>) -> Router {
     // Panel overlay sources (overlay/panels.rs), after the preset page's files: a chunk both
     // pages share is routed once.
     let assets = lock(&core.assets).clone();
-    panels::routes(core, r, assets.as_deref())
+    let r = panels::routes(core, r, assets.as_deref());
+    designs::routes(core, r, assets)
 }
 
 /// Reads the slow inputs: missions, session, the Notifications choice, game data's place list.
@@ -663,6 +676,8 @@ struct Live {
     pump: Option<JoinHandle<()>>,
     /// The panel sources' pump (overlay/panels.rs).
     panel_pump: Option<JoinHandle<()>>,
+    /// The overlay designs' pump (overlay/designs.rs).
+    design_pump: Option<JoinHandle<()>>,
     core: Arc<Core>,
 }
 
@@ -677,10 +692,14 @@ impl Drop for Live {
         self.core.pages_now(0);
         drop(clients);
         self.core.panel_pages.clear(&self.core);
+        self.core.design_pages.clear(&self.core);
         if let Some(p) = self.pump.take() {
             let _ = p.join();
         }
         if let Some(p) = self.panel_pump.take() {
+            let _ = p.join();
+        }
+        if let Some(p) = self.design_pump.take() {
             let _ = p.join();
         }
     }
@@ -709,12 +728,18 @@ fn start(core: &Arc<Core>, port: u16) -> Result<Live, BridgeError> {
                 .name("overlay-panel-pump".into())
                 .spawn(move || panels::pump(c, s))
                 .ok();
+            let (c, s) = (core.clone(), stop.clone());
+            let design_pump = std::thread::Builder::new()
+                .name("overlay-design-pump".into())
+                .spawn(move || designs::pump(c, s, seen_alert))
+                .ok();
             Ok(Live {
                 port,
                 server,
                 stop,
                 pump: Some(h),
                 panel_pump,
+                design_pump,
                 core: core.clone(),
             })
         }
@@ -789,6 +814,7 @@ impl OverlayHost {
                 build: Mutex::new(env!("CARGO_PKG_VERSION").to_owned()),
                 pages: Mutex::default(),
                 panel_pages: panels::PanelPages::default(),
+                design_pages: designs::DesignPages::default(),
                 #[cfg(test)]
                 pump_hold: Mutex::default(),
             }),
@@ -950,14 +976,19 @@ impl OverlayHost {
         lock(&self.inner).live.as_ref().map(|l| l.server.port())
     }
 
-    /// Pages with an open event stream, panel sources' included.
+    /// Pages with an open event stream, panel sources' and overlay designs' included.
     pub fn open_streams(&self) -> usize {
-        self.preset_pages() + self.core.panel_pages.count()
+        self.alert_pages() + self.core.panel_pages.count()
     }
 
-    /// Pages of the ready-made overlays with an open event stream: the ones that can show an
-    /// alert card.
-    pub fn preset_pages(&self) -> usize {
+    /// Pages with an open event stream that can show an alert card: the ready-made overlays' and
+    /// the overlay designs'.
+    pub fn alert_pages(&self) -> usize {
+        self.preset_pages() + self.core.design_pages.count()
+    }
+
+    /// Pages of the ready-made overlays with an open event stream.
+    fn preset_pages(&self) -> usize {
         lock(&self.core.clients)
             .iter()
             .filter(|c| !c.tx.is_closed())
@@ -988,28 +1019,14 @@ impl OverlayHost {
     /// ([`test_plan`]), so the streamer can check that OBS mixes the page's audio.
     /// Nothing happens while no page is connected (no queue for a later page).
     pub fn test_alert(&self, id: Option<&str>, rule: Option<&str>) {
-        if self.preset_pages() == 0 {
+        if self.alert_pages() == 0 {
             return;
         }
         let rule = rule.unwrap_or(TEST_RULE);
         let (severity, plan) = test_plan(self.core.backend().as_deref(), rule);
         let n = self.core.test_seq.fetch_add(1, Ordering::SeqCst) + 1;
-        let a = HubAlert {
-            // Above any real id this process can reach in practice, so a page never collapses
-            // a test card into a real one; below 2^53, so JavaScript reads every one exactly.
-            id: TEST_ALERT_BASE + n,
-            rule: rule.into(),
-            severity,
-            text: String::new(),
-            speech: None,
-            sound: None,
-            t: now_ms() as f64 / 1000.0,
-            value: (rule == TEST_RULE).then_some(0.23),
-            test: true,
-            boot: String::new(),
-            supersedes: Vec::new(),
-            plan,
-        };
+        let a = test_card(n, rule, severity, plan);
+        self.core.design_pages.test(id, &a);
         let mut q = lock(&self.core.tests);
         if q.len() < TEST_ALERTS_QUEUED {
             q.push((id.map(str::to_owned), a));
@@ -1053,7 +1070,8 @@ impl OverlayHost {
             error: err.map(|(t, _)| t),
             telemetry_on,
             no_channel: false,
-            streams: connected.values().sum::<u32>() + self.core.panel_pages.count() as u32,
+            streams: connected.values().sum::<u32>()
+                + (self.core.panel_pages.count() + self.core.design_pages.count()) as u32,
             max_streams: MAX_STREAMS as u32,
             streams_per_id: STREAMS_PER_ID as u32,
             sample: self.sample(),
@@ -1065,6 +1083,36 @@ impl OverlayHost {
 
 /// The alert a test card shows unless one is named.
 const TEST_RULE: &str = "hull_critical";
+
+/// The card "Test alert" shows for `rule`, number `n` of this process's.
+pub(crate) fn test_card(
+    n: u64,
+    rule: &str,
+    severity: Severity,
+    plan: Option<starorg_telemetry::alerts::SoundPlan>,
+) -> HubAlert {
+    HubAlert {
+        // Above any real id this process can reach in practice, so a page never collapses a test
+        // card into a real one; below 2^53, so JavaScript reads every one exactly.
+        id: TEST_ALERT_BASE + n,
+        rule: rule.into(),
+        severity,
+        text: String::new(),
+        speech: None,
+        sound: None,
+        t: now_ms() as f64 / 1000.0,
+        value: (rule == TEST_RULE).then_some(0.23),
+        test: true,
+        boot: String::new(),
+        supersedes: Vec::new(),
+        plan,
+    }
+}
+
+/// A made-up card without a sound, for a preview.
+pub(crate) fn preview_card(n: u64) -> HubAlert {
+    test_card(n, TEST_RULE, Severity::Critical, None)
+}
 
 /// The severity of a test card of `rule` and what it plays on an overlay with alert sounds: the
 /// alert's sound as the stream's choices give it (a test plays even with Notifications off, as

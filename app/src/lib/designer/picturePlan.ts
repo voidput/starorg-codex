@@ -5,6 +5,7 @@
  */
 import type { DesignPicture } from '../contract/designDrafts';
 import { SHAPE_SIZE, type Design } from './designs.ts';
+import type { OverlayDesign } from './overlayDesigns.ts';
 import { BUILTIN_LOOKS, type Look } from './look.ts';
 import { walk, type Panel } from './panel.ts';
 import { buildPreview } from './share.ts';
@@ -25,6 +26,7 @@ export class PictureError extends Error {
 /** `w` by `h`: drawn at; `scale`: to the picture's pixels. */
 export type PicturePlan = { w: number; h: number; scale: number } & (
   | { what: 'design'; design: Design; page: number; shape: Shape; looks: Readonly<Record<string, Look>>; panelOf: (ref: string) => Panel | null }
+  | { what: 'overlay'; design: OverlayDesign; page: number; looks: Readonly<Record<string, Look>>; panels: Readonly<Record<string, { panel: Panel }>> }
   | { what: 'panel'; panel: Panel; look: Look }
   | { what: 'look'; look: Look }
 );
@@ -59,8 +61,20 @@ export function planPicture(p: DesignPicture, panels: Readonly<Record<string, { 
     return { what: 'panel', panel: noZone(r.preview.panels[0]!.panel), look: BUILTIN_LOOKS.hud, ...size, scale: pictureScale(size.w, size.h, width) };
   }
   if (r.preview.kind === 'look') return { what: 'look', look: r.preview.looks[0]!.look, w: 960, h: 600, scale: pictureScale(960, 600, width) };
-  const design = r.preview.design!.design;
   const page = p.page - 1;
+  const theirs = Object.fromEntries(r.preview.looks.map((x) => [`l${x.index}`, x.look]));
+  if (r.preview.kind === 'overlay') {
+    const d = r.preview.overlay!.design;
+    if (!d.pages[page]) throw new PictureError(`the overlay has ${d.pages.length} ${d.pages.length === 1 ? 'page' : 'pages'}`);
+    const used = d.pages[page].parts.flatMap((x) => (x.panel ? [x.panel] : []));
+    const mine = new Map(r.preview.panels.map((x) => [`u${x.index}`, x.panel]));
+    const all = Object.fromEntries(used.flatMap((ref) => {
+      const x = mine.get(ref) ?? panelFor(ref, panels);
+      return x ? [[ref, { panel: noZone(x) }]] : [];
+    }));
+    return { what: 'overlay', design: d, page, looks: { ...looks, ...theirs }, panels: all, w: d.w, h: d.h, scale: pictureScale(d.w, d.h, width) };
+  }
+  const design = r.preview.design!.design;
   if (!design.pages[page]) throw new PictureError(`the design has ${design.pages.length} ${design.pages.length === 1 ? 'page' : 'pages'}`);
   if (p.shape !== null && !isShape(p.shape)) throw new PictureError('not a screen shape');
   const shape = p.shape ?? design.hints.shape;
@@ -74,7 +88,7 @@ export function planPicture(p: DesignPicture, panels: Readonly<Record<string, { 
     }
     return drawn.get(ref)!;
   };
-  return { what: 'design', design, page, shape, panelOf, looks: { ...looks, ...Object.fromEntries(r.preview.looks.map((x) => [`l${x.index}`, x.look])) }, w, h, scale: pictureScale(w, h, width) };
+  return { what: 'design', design, page, shape, panelOf, looks: { ...looks, ...theirs }, w, h, scale: pictureScale(w, h, width) };
 }
 
 /** The app's rules without fonts, imports and anything that names a file or an address: the picture loads nothing. */

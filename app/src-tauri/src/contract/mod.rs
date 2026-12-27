@@ -18,6 +18,7 @@ pub mod dev;
 pub mod devices;
 pub mod finder;
 pub mod fleet;
+pub mod game_overlay;
 pub mod joysticks;
 pub mod lan;
 #[cfg(any(test, feature = "mock-backend"))]
@@ -32,6 +33,8 @@ pub mod mock_dev;
 pub mod mock_devices;
 #[cfg(any(test, feature = "mock-backend"))]
 pub mod mock_finder;
+#[cfg(any(test, feature = "mock-backend"))]
+pub mod mock_game_overlay;
 #[cfg(any(test, feature = "mock-backend"))]
 pub mod mock_joysticks;
 #[cfg(any(test, feature = "mock-backend"))]
@@ -86,7 +89,7 @@ pub type Progress<'a> = &'a (dyn Fn(JobProgress) + Send + Sync);
 /// [`assets::AssetBackend`] half; live telemetry (experimental) the
 /// [`telemetry::TelemetryBackend`] half; the telemetry relay the [`relay::RelayBackend`] half;
 /// LAN view the [`lan::LanBackend`] half; the stream overlay the [`overlay::OverlayBackend`]
-/// half; the Plugins list the [`plugins::PluginBackend`] half; device lights the
+/// half; the game overlay the [`game_overlay::GameOverlayBackend`] half; the Plugins list the [`plugins::PluginBackend`] half; device lights the
 /// [`devices::DeviceBackend`] half; joystick slots the [`joysticks::JoystickBackend`] half; Navigation the
 /// [`nav::NavBackend`] half; content packs the
 /// [`packs::PacksBackend`] half;
@@ -100,6 +103,7 @@ pub trait Backend:
     + relay::RelayBackend
     + lan::LanBackend
     + overlay::OverlayBackend
+    + game_overlay::GameOverlayBackend
     + plugins::PluginBackend
     + devices::DeviceBackend
     + joysticks::JoystickBackend
@@ -158,9 +162,9 @@ pub trait Backend:
     /// "Fetch now": download both UEX files into the UEX folder (`network-off` while
     /// "Download UEX market prices" is off).
     fn fetch_uex(&self) -> CmdResult<ObtainStatus>;
-    /// Whether a Dumper's Repo API key is saved, and the last upload run; never the key.
+    /// Whether a Dumper's Repo sync key is saved, and the last upload run; never the key.
     fn dumpers_status(&self) -> CmdResult<DumpersStatus>;
-    /// Save the API key; `null` or empty removes it.
+    /// Save the sync key; `null` or empty removes it.
     fn set_dumpers_key(&self, req: DumpersKeyRequest) -> CmdResult<DumpersStatus>;
     /// "Sync now": upload the owned LIVE blueprints the account is missing (`network-off`
     /// while "Upload blueprints to Dumper's Repo" is off).
@@ -360,6 +364,11 @@ pub trait Backend:
     fn open_link(&self, link: ExternalLink) -> CmdResult<()>;
     /// "Open in Lab": a StarOrg Lab page in the system browser ([`LabRequest::url`]).
     fn open_lab(&self, req: LabRequest) -> CmdResult<()>;
+    /// Ctrl+K: ships, missions, blueprints and items by name, from cached data only.
+    fn palette_search(&self, req: PaletteSearchRequest) -> CmdResult<PaletteSearch>;
+    /// The Lab page of an item or of what a blueprint makes; `None` when it has none, or while
+    /// the build's game data was not read. Cached data only.
+    fn lab_item(&self, req: LabItemRequest) -> CmdResult<Option<LabTarget>>;
 
     // Experimental local MCP server (docs/mcp.md): off at every start, loopback only.
     fn mcp_status(&self) -> CmdResult<McpStatus>;
@@ -539,6 +548,8 @@ commands! {
     install_update() -> UpdateStatus;
     open_link(link: ExternalLink) -> ();
     open_lab(req: LabRequest) -> ();
+    lab_item(req: LabItemRequest) -> Option<LabTarget>;
+    palette_search(req: PaletteSearchRequest) -> PaletteSearch;
     mcp_status() -> McpStatus;
     set_mcp_enabled(req: McpToggle) -> McpStatus;
     set_mcp_design_drafts(req: McpToggle) -> McpStatus;
@@ -694,6 +705,8 @@ macro_rules! contract_handler {
             $crate::contract::install_update,
             $crate::contract::open_link,
             $crate::contract::open_lab,
+            $crate::contract::lab_item,
+            $crate::contract::palette_search,
             $crate::contract::dev::dev_status,
             $crate::contract::dev::dev_open,
             $crate::contract::dev::dev_close,
@@ -701,6 +714,7 @@ macro_rules! contract_handler {
             $crate::contract::dev::dev_tree,
             $crate::contract::dev::dev_list,
             $crate::contract::dev::dev_owner,
+            $crate::contract::dev::dev_referenced_by,
             $crate::contract::dev::dev_compare,
             $crate::contract::dev::dev_search,
             $crate::contract::dev::dev_record,
@@ -819,6 +833,9 @@ macro_rules! contract_handler {
             $crate::contract::relay::relay_accept_join,
             $crate::contract::relay::relay_pending_link,
             $crate::contract::relay::relay_dismiss_link,
+            $crate::contract::relay::relay_team,
+            $crate::contract::relay::relay_need_help,
+            $crate::contract::relay::relay_answer,
             $crate::contract::open::open_pending_link,
             $crate::contract::lan::lan_status,
             $crate::contract::lan::lan_configure,
@@ -864,9 +881,27 @@ macro_rules! contract_handler {
             $crate::contract::nav::nav_daylight,
             $crate::contract::nav::nav_read,
             $crate::contract::nav::nav_way,
+            $crate::contract::nav::nav_live,
+            $crate::contract::nav::nav_go,
+            $crate::contract::nav::nav_fix,
+            $crate::contract::nav::nav_here,
+            $crate::contract::nav::nav_forget,
             $crate::contract::overlay::overlay_obs_info,
             $crate::contract::overlay::overlay_obs_add,
             $crate::contract::overlay::overlay_obs_forget,
+            $crate::contract::game_overlay::game_overlay_status,
+            $crate::contract::game_overlay::game_overlay_set,
+            $crate::contract::game_overlay::game_overlay_preview,
+            $crate::contract::game_overlay::game_overlay_hide,
+            $crate::contract::game_overlay::game_overlay_retry,
+            $crate::contract::game_overlay::game_overlay_rule,
+            $crate::contract::game_overlay::game_overlay_ready,
+            $crate::contract::game_overlay::game_overlay_arrange,
+            $crate::contract::game_overlay::game_overlay_arrange_stop,
+            $crate::contract::game_overlay::game_overlay_arrange_saved,
+            $crate::contract::game_overlay::game_overlay_arrange_beat,
+            $crate::contract::game_overlay::game_overlay_arrange_save,
+            $crate::contract::game_overlay::game_overlay_arrange_end,
             $crate::contract::packs::packs_list,
             $crate::contract::packs::packs_preview_file,
             $crate::contract::packs::packs_preview_folder,
@@ -1001,6 +1036,8 @@ pub const COMMAND_NAMES: &[&str] = &[
     "install_update",
     "open_link",
     "open_lab",
+    "lab_item",
+    "palette_search",
     "dev_status",
     "dev_open",
     "dev_close",
@@ -1008,6 +1045,7 @@ pub const COMMAND_NAMES: &[&str] = &[
     "dev_tree",
     "dev_list",
     "dev_owner",
+    "dev_referenced_by",
     "dev_compare",
     "dev_search",
     "dev_record",
@@ -1126,6 +1164,9 @@ pub const COMMAND_NAMES: &[&str] = &[
     "relay_accept_join",
     "relay_pending_link",
     "relay_dismiss_link",
+    "relay_team",
+    "relay_need_help",
+    "relay_answer",
     "open_pending_link",
     "lan_status",
     "lan_configure",
@@ -1171,9 +1212,27 @@ pub const COMMAND_NAMES: &[&str] = &[
     "nav_daylight",
     "nav_read",
     "nav_way",
+    "nav_live",
+    "nav_go",
+    "nav_fix",
+    "nav_here",
+    "nav_forget",
     "overlay_obs_info",
     "overlay_obs_add",
     "overlay_obs_forget",
+    "game_overlay_status",
+    "game_overlay_set",
+    "game_overlay_preview",
+    "game_overlay_hide",
+    "game_overlay_retry",
+    "game_overlay_rule",
+    "game_overlay_ready",
+    "game_overlay_arrange",
+    "game_overlay_arrange_stop",
+    "game_overlay_arrange_saved",
+    "game_overlay_arrange_beat",
+    "game_overlay_arrange_save",
+    "game_overlay_arrange_end",
     "packs_list",
     "packs_preview_file",
     "packs_preview_folder",
@@ -1205,6 +1264,8 @@ mod tests_assets;
 mod tests_dev;
 #[cfg(test)]
 mod tests_devices;
+#[cfg(test)]
+mod tests_game_overlay;
 #[cfg(test)]
 mod tests_joysticks;
 #[cfg(test)]

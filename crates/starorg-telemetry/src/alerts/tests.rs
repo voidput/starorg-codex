@@ -105,19 +105,20 @@ fn defaults_are_valid() {
         assert!(r.speech.as_ref().is_none_or(|s| s.len() <= 40), "{}", r.id);
     }
     // sc-telemetry's 47 rules (37 on frames, 10 on events), every kind used, and codex's
-    // own `contract_ready` (package B), `refinery_done`, `qt_available`, `pull_up` and
-    // `heart_rate_high`; sc-telemetry's one
+    // own `contract_ready` (package B), `refinery_done`, `qt_available`, `pull_up`,
+    // `heart_rate_high` and the three injury rules; sc-telemetry's one
     // MAJOR missile rule is two of codex's three missile stages (lock, locked, inbound).
-    assert_eq!(rules.len(), 53);
+    assert_eq!(rules.len(), 56);
     let kinds: HashSet<&str> = rules.iter().map(|r| r.trigger.kind()).collect();
     assert_eq!(kinds.len(), 5);
-    // Off by default: the corpse rule, as in sc-telemetry, and the heart rate (a sprint raises it).
+    // Off by default: the corpse rule, as in sc-telemetry, the heart rate (a sprint raises it)
+    // and minor injuries (the owner's call: severe and moderate speak, minor does not).
     let off: Vec<&str> = rules
         .iter()
         .filter(|r| !r.enabled)
         .map(|r| r.id.as_str())
         .collect();
-    assert_eq!(off, vec!["corpse", "heart_rate_high"]);
+    assert_eq!(off, vec!["corpse", "heart_rate_high", "injury_minor"]);
 }
 
 #[test]
@@ -1419,6 +1420,7 @@ fn event_sound_kinds_are_every_unwatched_log_event() {
         K::Spawned,
         K::Respawned,
         K::RefineryDone,
+        K::Injury,
     ];
     match all[0] {
         K::LogStarted
@@ -1440,7 +1442,8 @@ fn event_sound_kinds_are_every_unwatched_log_event() {
         | K::CorpseItems
         | K::Spawned
         | K::Respawned
-        | K::RefineryDone => {}
+        | K::RefineryDone
+        | K::Injury => {}
     }
     let watched: HashSet<String> = defaults()
         .iter()
@@ -1887,4 +1890,122 @@ fn the_heart_rate_warns_once_and_rearms_well_below() {
         (5.9..6.3).contains(&at[0]) && (153.9..154.3).contains(&at[1]),
         "{at:?}"
     );
+}
+
+#[test]
+fn the_team_rules_are_a_list_of_their_own() {
+    let team = team_rules();
+    let ids: Vec<&str> = team.iter().map(|r| r.id.as_str()).collect();
+    assert_eq!(ids, ["team_down", "team_dead", "team_help"]);
+    for r in &team {
+        assert!(is_team_rule(&r.id) && !r.verified && r.enabled);
+        assert_eq!(r.cooldown_s, 10.0);
+        // Fixed words: nothing an event could fill in.
+        assert!(!r.message.contains('{') && !r.speech.as_deref().unwrap_or("").contains('{'));
+        assert_eq!(
+            apply_override(r, &RuleOverride::default()).as_ref(),
+            Ok(r),
+            "{}",
+            r.id
+        );
+    }
+    // In no list another reader walks.
+    assert!(defaults().iter().all(|r| !is_team_rule(&r.id)));
+    assert!(ids.iter().all(|id| !EVENT_SOUND_KINDS.contains(id)));
+    let mut e = AlertEngine::new(team);
+    let mut fired = |kind, now| {
+        e.evaluate_event(&EventInput::team(kind), now, 1)
+            .into_iter()
+            .map(|a| (a.text, a.sound))
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(
+        fired("team_down", 100.0),
+        [("Teammate down".to_string(), Some("critical".to_string()))]
+    );
+    assert!(fired("team_down", 105.0).is_empty(), "cooldown");
+    assert_eq!(
+        fired("team_dead", 105.0),
+        [("Teammate dead".to_string(), None)]
+    );
+    assert_eq!(
+        fired("team_help", 105.0),
+        [(
+            "A teammate needs help".to_string(),
+            Some("warn".to_string())
+        )]
+    );
+}
+
+#[test]
+fn an_injury_notice_fires_its_severity_rule_with_the_part() {
+    use crate::gamelog::GameLog;
+    use crate::gamelog::mock::iso;
+    let t0: i64 = 1_795_000_000_000;
+    let mut log = GameLog::new(false);
+    let line = |t: i64, text: &str| {
+        format!(
+            "<{}> [Notice] <SHUDEvent_OnNotification> Added notification \"{text}\" [26] to queue. New queue size: 1, MissionId: [00000000-0000-0000-0000-000000000000], ObjectiveId: [] [Team_CoreGameplayFeatures][Missions][Comms]",
+            iso(t)
+        )
+    };
+    log.fold_line(&line(
+        t0,
+        "Severe Injury Detected - Left arm - Tier 1 Treatment Required : ",
+    ));
+    log.fold_line(&line(
+        t0 + 10,
+        "Moderate Injury Detected - Right leg - Tier 2 Treatment Required : ",
+    ));
+    log.fold_line(&line(
+        t0 + 20,
+        "Minor Injury Detected - Head - Tier 3 Treatment Required : ",
+    ));
+    let v = log.view("game_log", true, 0);
+    let [sev, moderate, minor] = v.events.as_slice() else {
+        panic!("{:?}", v.events)
+    };
+    let input = EventInput::from_log(sev);
+    assert_eq!(input.kind, "injury");
+    assert_eq!(input.fields.get("severity"), Some(&json!("severe")));
+    assert_eq!(input.fields.get("part"), Some(&json!("left_arm")));
+    assert_eq!(input.fields.get("tier"), Some(&json!(1)));
+    let now = t0 as f64 / 1000.0 + 1.0;
+    let mut e = AlertEngine::new(defaults());
+    let a = e.evaluate_event(&input, now, 7);
+    let [a] = a.as_slice() else { panic!("{a:?}") };
+    assert_eq!(a.rule, "injury_severe");
+    assert_eq!(a.text, "Severe injury: left arm. Tier 1 treatment");
+    assert_eq!(a.speech.as_deref(), Some("Severe injury, left arm"));
+    assert_eq!(
+        (a.severity, a.sound.as_deref()),
+        (Severity::Critical, Some("critical"))
+    );
+    let a = e.evaluate_event(&EventInput::from_log(moderate), now, 7);
+    let [a] = a.as_slice() else { panic!("{a:?}") };
+    assert_eq!(a.rule, "injury_moderate");
+    assert_eq!(a.severity, Severity::Warn);
+    assert_eq!(a.text, "Moderate injury: right leg. Tier 2 treatment");
+    // Minor is off by default; switched on, it fires.
+    let minor = EventInput::from_log(minor);
+    assert!(e.evaluate_event(&minor, now, 7).is_empty());
+    let mut o = BTreeMap::new();
+    o.insert(
+        "injury_minor".to_owned(),
+        RuleOverride {
+            enabled: Some(true),
+            ..RuleOverride::default()
+        },
+    );
+    let (rules, w) = apply_overrides(&defaults(), &o);
+    assert!(w.is_empty(), "{w:?}");
+    let a = AlertEngine::new(rules).evaluate_event(&minor, now, 7);
+    let [a] = a.as_slice() else { panic!("{a:?}") };
+    assert_eq!(
+        (a.rule.as_str(), a.severity),
+        ("injury_minor", Severity::Info)
+    );
+    // A notice read from an old log fires nothing.
+    let mut e = AlertEngine::new(defaults());
+    assert!(e.evaluate_event(&input, now + 60.0, 7).is_empty());
 }

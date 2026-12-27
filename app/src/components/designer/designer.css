@@ -1,5 +1,5 @@
 /*
- * The designer's own layout (Cockpit > Designer, Cockpit view): the editor shell, canvas, handles.
+ * The designer's own layout (Overlays & screens > Designer, Cockpit view): the editor shell, canvas, handles.
  * Colours and type come from the app's tokens; a look only ever styles the panels drawn inside
  * (customPanel.css). Touch: every control 44 px on a coarse pointer; nothing needs hover.
  */

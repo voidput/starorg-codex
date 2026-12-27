@@ -1,6 +1,6 @@
 <script lang="ts">
   /**
-   * Cockpit > Cockpits (docs/plans/specs/cockpit-group.md): the one place to open a cockpit (a
+   * Overlays & screens > Cockpits (docs/plans/specs/cockpit-group.md): the one place to open a cockpit (a
    * screen design shown live) and to set up where it opens.
    * 1. Open now (OpenNow.svelte): the open displays and the saved sets; then what the player's
    *    assistant drafted, when something waits (AssistantDrafts.svelte).
@@ -113,7 +113,7 @@
   <div use:keepPlace class="dz empty:hidden">{#if designer.loaded}<AssistantDrafts {sample} full={noRoom} onedit={edit} />{/if}</div>
   <div class="dz grid gap-4">
     <div class="flex flex-wrap items-center gap-3">
-      <p class="text-muted-foreground min-w-0 flex-1 text-[13px]">A cockpit is a set of live panels for one display: a second monitor, a touch strip, a tablet.</p>
+      <p class="text-muted-foreground min-w-0 flex-1 text-[13px]">A cockpit is a set of live panels for one display: a second monitor, a touch strip, a tablet. Previews use made-up values.</p>
       <Button variant="outline" class="pointer-coarse:min-h-11" onclick={() => app.go('tele-designer')}><PencilRuler aria-hidden="true" /> Open the Designer</Button>
     </div>
     <DesignerFileNotice />
@@ -123,7 +123,8 @@
       <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
         <span class="text-[13px] font-medium" aria-hidden="true">Theme</span>
         <ThemePicker label="Theme of the cockpits below" value={theme} onchange={setTheme} />
-        <p class="text-muted-foreground min-w-48 flex-1 text-[12.5px]">{theme === THEME_MAKER ? 'The colours of the ship you fly. The pictures show a Drake ship.' : themeThere(theme, designer.looks) ? 'Every cockpit below in one theme. What you open or duplicate takes it.' : 'Each cockpit in its own look. Pick a theme to dress them all in one.'}</p>
+        <!-- UI redesign: a note only once a theme is picked; "each in its own look" is what the picker already says. -->
+        {#if theme === THEME_MAKER || themeThere(theme, designer.looks)}<p class="text-muted-foreground min-w-48 flex-1 text-[12.5px]">{theme === THEME_MAKER ? 'The colours of the ship you fly. The pictures show a Drake ship.' : 'What you open or duplicate takes this theme.'}</p>{/if}
       </div>
       {#if designer.designs.length}
         <section class="grid gap-2" aria-labelledby="screens-yours">

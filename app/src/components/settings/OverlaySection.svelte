@@ -1,7 +1,7 @@
 <script lang="ts">
   /**
    * Stream overlay (OBS) card (docs/plans/specs/obs-overlay.md), on its own page,
-   * Cockpit > Stream overlay (anchor `stream-overlay`). Every shipped
+   * Overlays & screens > Stream overlay (anchor `stream-overlay`). Every shipped
    * build has it (the app's `overlay` cargo feature, in `default`): the switch (off by default)
    * and port, the overlays (presets and custom copies) with what each shows, its privacy
    * switches and Copy OBS URL / Copy URL with options / Copy size, sample data, Test alert,
@@ -22,6 +22,7 @@
   import { Button } from '@/components/ui/button';
   import { Input } from '@/components/ui/input';
   import SelectField from '@/components/common/SelectField.svelte';
+  import { app } from '@/lib/stores/app.svelte';
   import SwitchRow from '@/components/common/SwitchRow.svelte';
   import ToneBadge from '@/components/common/ToneBadge.svelte';
   import OverlayObsSetup from '@/components/settings/OverlayObsSetup.svelte';
@@ -30,7 +31,7 @@
   import { COSMETIC_RANGE, type NumericCosmetic } from '@/lib/overlay/options';
   import { overlay } from '@/lib/stores/overlay.svelte';
 
-  /** `page`: alone on its own page (Cockpit > Stream overlay), which has the title. */
+  /** `page`: alone on its own page (Overlays & screens > Stream overlay), which has the title. */
   let { page = false }: { page?: boolean } = $props();
 
   onMount(() => overlay.watch());
@@ -148,21 +149,21 @@
     {:else if overlay.status}
       {@const s = overlay.status}
       {@const badge = overlayBadge(s)}
-      <SwitchRow id="overlay-on" label="Stream overlay" hint={s.enabled ? 'Listens on 127.0.0.1 while Live telemetry is on. The game stream runs for it only while an OBS page is open.' : 'Your ship, alerts and contract as an OBS Browser Source, served only on this PC.'} checked={s.enabled} onchange={(v) => void save(v)} />
+      <!-- UI redesign: the switch and its state in one row first, then which overlay; the long notes sit behind "How this works". -->
+      <SwitchRow id="overlay-on" label="Stream overlay" hint={s.enabled ? 'Served only on this PC while Live telemetry is on.' : 'Your ship, alerts and contract as an OBS Browser Source, served only on this PC.'} checked={s.enabled} onchange={(v) => void save(v)}>
+        {#if s.enabled}
+          <div class="flex max-w-[60%] min-w-0 flex-wrap items-center justify-end gap-x-2 gap-y-1 text-right">
+            <ToneBadge tone={badge.tone} label={badge.label} />
+            <span class="text-muted-foreground">{s.streams} of {s.max_streams} overlay pages open</span>
+          </div>
+        {/if}
+      </SwitchRow>
       <!-- Off: the switch and its line, and an error if it refused. -->
       {#if !s.enabled}
         {#if overlay.error}<p class="text-destructive" role="alert">{overlay.error}</p>{/if}
       {:else}
-      <div class="flex flex-wrap items-end gap-2">
-        <ToneBadge tone={badge.tone} label={badge.label} />
-        <label class="grid gap-1 text-[12px]">Port <Input class="h-8 w-24" bind:value={port} inputmode="numeric" /></label>
-        <Button size="sm" variant="outline" disabled={Number(port) === s.port} onclick={() => void save(s.enabled)}>Save port</Button>
-        <span class="text-muted-foreground">{s.streams} of {s.max_streams} overlay pages open</span>
-      </div>
-      {#if port.trim() !== '' && Number(port) !== s.port}<p class="text-warning">Changing the port changes every OBS URL: paste the new URL into each Browser Source after saving.</p>{/if}
       {#if s.error}<p class="text-warning">{s.error}</p>{/if}
-      {#if s.no_channel}<p class="text-warning" role="status">No game channel to show yet: set one up under Settings > Add-ons > Live telemetry. Or open an overlay in an OBS Browser Source first, then the Live telemetry page: its stream goes on for the overlay after you leave the page, while an OBS source has an overlay open.</p>
-      {:else if s.state === 'listening' && s.streams === 0}<p class="text-muted-foreground" role="status">No OBS page is open, so the overlay does not keep the game stream running. It starts the stream when a Browser Source opens an overlay URL, and lets it go 10 seconds after the last one closes.</p>{/if}
+      {#if s.no_channel}<p class="text-warning" role="status">No game channel to show yet: set one up under Settings > Add-ons > Live telemetry. Or open an overlay in an OBS Browser Source first, then the Live telemetry page: its stream goes on for the overlay after you leave the page, while an OBS source has an overlay open.</p>{/if}
       {#if overlay.error && overlay.error !== lookError?.text}<p class="text-destructive" role="alert">{overlay.error}</p>{/if}
       {#if s.sample}<p class="bg-warning/10 text-warning rounded-md px-3 py-2" role="status">Overlays are showing sample data. It turns itself off after 5 minutes.</p>{/if}
       {#if sensitiveAny.length}<p class="text-warning">Stream overlay shows: {[...new Set(sensitiveAny)].join(', ').replaceAll('_', ' ')}</p>{/if}
@@ -289,14 +290,25 @@
         <OverlayObsSetup {view} overlayOn={s.enabled} />
       {/if}
 
-      <div class="flex flex-wrap gap-2">
+      <div class="flex flex-wrap items-end gap-x-6 gap-y-2">
         <SwitchRow id="overlay-sample" size="sm" label="Sample data" hint="Every overlay shows made-up values instead of the game's." checked={s.sample} onchange={(v) => void overlay.sample(v)} />
+        <div class="flex flex-wrap items-end gap-2">
+          <label class="grid gap-1 text-[12px]">Port <Input class="h-8 w-24" bind:value={port} inputmode="numeric" /></label>
+          <Button size="sm" variant="outline" disabled={Number(port) === s.port} onclick={() => void save(s.enabled)}>Save port</Button>
+        </div>
       </div>
-
-      <p class="text-muted-foreground">The overlay runs only on this PC (127.0.0.1): programs on this PC, such as OBS, can read what it serves; other computers cannot reach it. OBS draws it into your stream, so anything you switch on here is visible to everyone watching. The URL holds no password and no private settings, so showing it on stream is safe. Your balance is never shown.</p>
-      <p class="text-muted-foreground">Alerts follow your Notifications setting: with Notifications Off, only Test alert shows.</p>
-      <p class="text-muted-foreground">StarOrg Codex is an unofficial Star Citizen fan project, not affiliated with the Cloud Imperium group of companies.</p>
+      {#if port.trim() !== '' && Number(port) !== s.port}<p class="text-warning">Changing the port changes every OBS URL: paste the new URL into each Browser Source after saving.</p>{/if}
       {/if}
+      <details class="group">
+        <summary class="text-muted-foreground hover:text-foreground focus-visible:ring-ring/60 w-fit cursor-pointer rounded-sm outline-none focus-visible:ring-2 pointer-coarse:min-h-11">How this works</summary>
+        <div class="mt-2 grid gap-1.5">
+          {#if s.enabled && !s.no_channel && s.state === 'listening' && s.streams === 0}<p class="text-muted-foreground">No OBS page is open, so the overlay does not keep the game stream running. It starts the stream when a Browser Source opens an overlay URL, and lets it go 10 seconds after the last one closes.</p>{/if}
+          <p class="text-muted-foreground">The overlay runs only on this PC (127.0.0.1): programs on this PC, such as OBS, can read what it serves; other computers cannot reach it. OBS draws it into your stream, so anything you switch on here is visible to everyone watching. The URL holds no password and no private settings, so showing it on stream is safe. Your balance is never shown.</p>
+          <p class="text-muted-foreground">The game stream runs for the overlay only while an OBS page is open. Alerts follow your Notifications setting: with Notifications Off, only Test alert shows.</p>
+          <p class="text-muted-foreground">To see an overlay yourself, over the running game: <button type="button" class="text-primary focus-visible:ring-ring/60 rounded-sm underline-offset-2 outline-none hover:underline focus-visible:ring-2" onclick={() => app.go('game-overlay')}>Game overlay</button></p>
+        </div>
+      </details>
+      {#if s.enabled}<p class="text-muted-foreground text-[11.5px]">StarOrg Codex is an unofficial Star Citizen fan project, not affiliated with the Cloud Imperium group of companies.</p>{/if}
     {/if}
   </Card.Content>
 </Card.Root>

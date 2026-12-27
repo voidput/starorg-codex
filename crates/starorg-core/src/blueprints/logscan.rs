@@ -50,6 +50,13 @@
 //!   blueprint name itself (`Venture Arms` of `Venture Arms "Rust Society"`: the entry keeps
 //!   only its earliest time, so a real line of that name may hide behind the cut one) or it
 //!   was read whole from a line of its own in a scan meanwhile.
+//! - A text patch that puts notes under an item's name breaks the toast over several log
+//!   lines: the first line then ends at the name, with no quote after it (`Added notification
+//!   "Received Blueprint: Overrun Module`, then the note lines, the last one with the toast id).
+//!   Such a line is read up to its end ([`SCAN_PARSER`] 2). The lines after it carry no
+//!   `[Notice] ` prefix and are not read. In the once-only re-read of a log an older parser
+//!   read, such a line is added the same way as a name holding a quote; a line of a character
+//!   that was never recorded is skipped there, since nothing tells it from one the user forgot.
 
 use super::{Characters, OwnedSet, SCAN_JSON, SCHEMA, SOURCE_LOG, Source};
 use crate::fsutil;
@@ -76,7 +83,9 @@ pub const SCAN_RULE: u32 = 1;
 /// missed or cut: the next scan reads every log again once and adds only those lines.
 /// 1: a name holding quotes (`Model-K2 "Mock Camo" Rifle`) is read whole; before, it was cut
 /// at its first quote.
-pub const SCAN_PARSER: u32 = 1;
+/// 2: a toast broken over several lines (no quote after the name on its first line) is read;
+/// before, it was skipped.
+pub const SCAN_PARSER: u32 = 2;
 
 const LOGIN: &[u8] = b"<AccountLoginCharacterStatus_Character>";
 const NOTIFY: &[u8] = b"<SHUDEvent_OnNotification>";
@@ -100,10 +109,15 @@ pub struct FileState {
     /// bytes up to `offset` only move what that rule left unattributed.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub older_rule: bool,
-    /// `offset` was reached with an older [`SCAN_PARSER`]: the next read starts at 0, and the
-    /// bytes up to `offset` only add the blueprint names that parser cut short.
+    /// `offset` was reached with a parser before [`SCAN_PARSER`] 1: the next read starts at 0,
+    /// and the bytes up to `offset` only add the blueprint names that parser cut short.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub older_parser: bool,
+    /// `offset` was reached with a parser before [`SCAN_PARSER`] 2: the next read starts at 0,
+    /// and the bytes up to `offset` only add the toasts broken over several lines, which that
+    /// parser skipped.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub older_open: bool,
 }
 
 /// The character lines of a file that are not `STATE_CURRENT`.
@@ -195,6 +209,9 @@ pub enum Event {
         /// As in the log, tags included, trailing `: ` removed.
         name: String,
         time: Option<String>,
+        /// The line ended at the name, with no quote after it: a toast broken over several
+        /// lines.
+        open: bool,
     },
 }
 
@@ -317,10 +334,13 @@ pub fn legacy_name(name: &str) -> Option<&str> {
 fn parse_blueprint(line: &str) -> Option<Event> {
     let needle = std::str::from_utf8(BLUEPRINT).ok()?;
     let rest = after_tag(line, NOTIFY)?.strip_prefix(needle)?;
-    let name = toast_name(toast_text(rest)?);
+    // No quote after the name: a toast broken over several lines, the name ends the line.
+    let text = toast_text(rest);
+    let name = toast_name(text.unwrap_or(rest));
     has_name(name).then(|| Event::Blueprint {
         name: name.to_string(),
         time: line_time(line),
+        open: text.is_none(),
     })
 }
 
@@ -788,8 +808,10 @@ pub fn scan(
                 &format!("parser-{SCAN_PARSER}"),
             ));
         }
+        let cut_names = store.scan.parser < 1;
         for s in old.values_mut() {
-            s.older_parser = true;
+            s.older_parser |= cut_names;
+            s.older_open = true;
         }
         store.scan.parser = SCAN_PARSER;
         store.dirty_scan = true;
@@ -1027,7 +1049,12 @@ fn scan_file(
         && s.head_len <= size
         && head_hash(&mut f, s.head_len)? == s.head_sha256
     {
-        if s.size == size && s.mtime_ns == mtime_ns && !s.older_rule && !s.older_parser {
+        if s.size == size
+            && s.mtime_ns == mtime_ns
+            && !s.older_rule
+            && !s.older_parser
+            && !s.older_open
+        {
             return Ok(Some(s.clone()));
         }
         resume = Some(s);
@@ -1050,9 +1077,10 @@ fn scan_file(
     // the older read already recorded the characters and the blueprints: a line there only
     // moves what that rule left unattributed, so a character the user forgot since does not
     // come back and nothing is added twice. A record from an older parser is read again the
-    // same way; up to its offset a line only adds a name that parser cut at a quote.
+    // same way; up to its offset a line only adds a name that parser cut at a quote or, for a
+    // parser before 2, a toast broken over several lines.
     let (start, mut geid, mut others, old_until) = match resume {
-        Some(s) if s.older_rule || s.older_parser => (0, None, None, s.offset),
+        Some(s) if s.older_rule || s.older_parser || s.older_open => (0, None, None, s.offset),
         Some(s) => (
             s.offset,
             s.geid.as_deref().map(|g| store.characters.canonical(g)),
@@ -1063,6 +1091,7 @@ fn scan_file(
     };
     let older_rule = resume.is_some_and(|s| s.older_rule);
     let older_parser = resume.is_some_and(|s| s.older_parser);
+    let older_open = resume.is_some_and(|s| s.older_open);
     // The character `others` credits, once recorded in this call.
     let mut adopted: Option<String> = None;
     let want = size - start;
@@ -1080,7 +1109,7 @@ fn scan_file(
     rep.bytes_read += buf.len() as u64;
     if old_until > 0 {
         rep.reread |= older_rule;
-        rep.reparsed |= older_parser;
+        rep.reparsed |= older_parser || older_open;
     }
     // `old_until` is an offset a scan stored: the end of a complete line.
     let before = parse(&buf[..(old_until as usize).min(buf.len())]);
@@ -1152,7 +1181,7 @@ fn scan_file(
                 });
                 adopted = None;
             }
-            Event::Blueprint { name, time } => {
+            Event::Blueprint { name, time, open } => {
                 rep.blueprint_lines += 1;
                 // The one UNSPECIFIED character this line may go to.
                 let candidate = match (&geid, &others) {
@@ -1164,8 +1193,9 @@ fn scan_file(
                     _ => None,
                 };
                 // An older parser cut this name at its first quote: that read stored the cut
-                // name (or nothing), never this one.
-                if reread && older_parser && name.contains('"') {
+                // name (or nothing), never this one. A parser before 2 skipped a toast broken
+                // over several lines.
+                if reread && ((older_parser && name.contains('"')) || (older_open && open)) {
                     backfill_line(
                         rel,
                         channel_data,
@@ -1251,6 +1281,7 @@ fn scan_file(
         others,
         older_rule: false,
         older_parser: false,
+        older_open: false,
     }))
 }
 
@@ -1392,7 +1423,8 @@ mod tests {
             vec![
                 Event::Blueprint {
                     name: "[H] Early Helmet".into(),
-                    time: Some("2026-01-02T03:00:00.000Z".into())
+                    time: Some("2026-01-02T03:00:00.000Z".into()),
+                    open: false,
                 },
                 Event::Login {
                     geid: "1001".into(),
@@ -1403,7 +1435,8 @@ mod tests {
                 },
                 Event::Blueprint {
                     name: "Tailwind Flight Suit Raider Camo".into(),
-                    time: Some("2026-01-02T03:06:00.000Z".into())
+                    time: Some("2026-01-02T03:06:00.000Z".into()),
+                    open: false,
                 },
             ]
         );
@@ -2774,6 +2807,92 @@ mod tests {
         let r = run(&ch, &data);
         assert!(r.reparsed);
         assert_eq!(set_names(&data, "1001"), ["mock \"x\" rifle"]);
+    }
+
+    /// A toast broken over several lines by a text patch, as the game writes it: the first
+    /// line, the note lines, the queue dump that repeats it and the update line.
+    fn bp_open(t: &str, name: &str) -> String {
+        let note = format!(
+            "<{t}> \r\n<{t}> <EM3>WHERE TO GET</EM3>\r\n<{t}> <EM4>Reward:</EM4> Mock Contract [BP]: \" [129]"
+        );
+        format!(
+            "<{t}> [Notice] <SHUDEvent_OnNotification> Added notification \"Received Blueprint: {name}\r\n{note} to queue. New queue size: 2, MissionId: [00000000-0000-0000-0000-000000000000], ObjectiveId: [] [Team_CoreGameplayFeatures][Missions][Comms]\r\n<{t}>    \"Received Blueprint: {name}\r\n{note}\r\n<{t}> [Notice] <UpdateNotificationItem> Notification \"Received Blueprint: {name}\r\n{note}, Action: Next [Team]\r\n"
+        )
+    }
+
+    #[test]
+    fn toast_broken_over_lines_is_read_once() {
+        let t = "2026-01-02T03:06:00.000Z";
+        let p = parse(bp_open(t, "Mock Module").as_bytes());
+        assert_eq!(
+            p.events,
+            vec![Event::Blueprint {
+                name: "Mock Module".into(),
+                time: Some(t.into()),
+                open: true,
+            }]
+        );
+        // Another toast broken the same way is no blueprint; a name of nothing is no name.
+        let head = format!("<{t}> [Notice] <SHUDEvent_OnNotification> Added notification ");
+        assert!(bp_names(&format!("{head}\"Contract Accepted: Mock Run\r\n")).is_empty());
+        assert!(bp_names(&format!("{head}\"Received Blueprint: \r\n")).is_empty());
+        // The first line still being written: not read.
+        let cut = format!("{head}\"Received Blueprint: Mock Mod");
+        assert!(parse(cut.as_bytes()).events.is_empty());
+    }
+
+    /// A store read by parser 1 gets the broken toasts once; a name with quotes, which that
+    /// parser read whole, is not touched.
+    #[test]
+    fn parser_1_store_gets_broken_toasts_once() {
+        let (_d, ch, data) = setup();
+        let quoted = "Mock-K9 \"Test Camo\" Rifle";
+        std::fs::write(
+            ch.join("Game.log"),
+            format!(
+                "{}{L1}{}{}{}",
+                bp_open("2026-01-02T03:00:00.000Z", "Early Module"),
+                bp("2026-01-02T03:06:00.000Z", quoted),
+                bp_open("2026-01-02T03:07:00.000Z", "Mock Module"),
+                bp("2026-01-02T03:08:00.000Z", "Arms One"),
+            ),
+        )
+        .unwrap();
+        run(&ch, &data);
+        assert_eq!(
+            set_names(&data, "1001"),
+            ["arms one", "mock module", "mock-k9 \"test camo\" rifle"]
+        );
+        assert_eq!(unattributed_names(&data), ["early module"]);
+
+        // What parser 1 left: neither broken toast, `parser` 1 in scan.json.
+        let bdir = crate::blueprints::dir(&data);
+        let mut mine = crate::blueprints::load_set(&data, "1001").unwrap();
+        mine.entries.remove("mock module").unwrap();
+        crate::blueprints::save_set(&data, &mine).unwrap();
+        let mut un = crate::blueprints::load_unattributed(&data).unwrap();
+        un.entries.remove("early module").unwrap();
+        crate::blueprints::save_set(&data, &un).unwrap();
+        let p = bdir.join("scan.json");
+        let mut v: serde_json::Value = fsutil::read_json(&p).unwrap().unwrap();
+        v["parser"] = 1.into();
+        fsutil::write_json(&p, &v).unwrap();
+
+        let r = run(&ch, &data);
+        assert!(r.reparsed && !r.reread, "{r:?}");
+        assert_eq!(r.backfilled, 2, "{r:?}");
+        assert_eq!(
+            set_names(&data, "1001"),
+            ["arms one", "mock module", "mock-k9 \"test camo\" rifle"]
+        );
+        assert_eq!(unattributed_names(&data), ["early module"]);
+        let st = Store::load(&data).unwrap().scan;
+        assert_eq!(st.parser, SCAN_PARSER);
+        assert!(st.cut.is_empty(), "{st:?}");
+        assert!(st.files.values().all(|f| !f.older_open && !f.older_parser));
+
+        let r = run(&ch, &data);
+        assert!(!r.reparsed && r.backfilled == 0, "{r:?}");
     }
 
     /// Re-scan from scratch: the log part is rebuilt, an imported entry stays; a dry run

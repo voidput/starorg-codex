@@ -49,9 +49,9 @@ test('the maker followed: kept on foot, changed by another ship, forgotten with 
   assert.equal(nextMaker(m, null), null);
 });
 
-test('sample data: synthetic, never an identity signal, every context labelled', () => {
+test('sample data: synthetic, no identity signal but the made-up way, every context labelled', () => {
   const s = sampleValues('ship', 12);
-  for (const id of Object.keys(s.values)) assert.ok(!SIGNALS.find((d) => d.id === id)?.identity, id);
+  for (const id of Object.keys(s.values)) assert.ok(id.startsWith('nav.') || !SIGNALS.find((d) => d.id === id)?.identity, id);
   assert.ok(typeof s.values['ship.speed'] === 'number');
   assert.deepEqual(sampleValues('foot', 1).values['ship.speed'], { special: 'no_ship' });
   for (const c of SAMPLE_CONTEXTS) assert.ok(CONTEXT_LABEL[c]);

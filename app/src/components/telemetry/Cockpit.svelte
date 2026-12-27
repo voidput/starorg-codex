@@ -82,7 +82,8 @@
   import FootPad from '@/components/telemetry/controls/FootPad.svelte';
   import { CockpitPress, setCockpitPress } from '@/lib/cockpit/cockpitPress.svelte';
   import { controls } from '@/lib/stores/controls.svelte';
-  import type { ArenaInfo, TelemetryContext, TelemetryFrame } from '@/lib/contract/telemetry';
+  import type { ArenaInfo, GameLogInjury, TelemetryContext, TelemetryFrame } from '@/lib/contract/telemetry';
+  import { injuriesSpoken, injuryShort, injuryTone, injuryWord, reportedText, worstFirst } from '@/lib/injuries';
   import { qtFloorView } from '@/lib/cockpit/qtFloor';
   import { QtSpeedMeter, qtSpeedText } from '@/lib/cockpit/qtSpeed';
   import { DamageTracker, type DamageView } from '@/lib/cockpit/damageFlash';
@@ -111,6 +112,7 @@
     replay = false,
     stale = false,
     diagram = null,
+    injuries = null,
     class: className = '',
   }: {
     frame: TelemetryFrame | null;
@@ -127,6 +129,8 @@
     dialNotes?: boolean;
     /** `page`: the Live screen. `strip`: the telemetry display's wide, short window (four columns when wide). */
     layout?: 'page' | 'strip';
+    /** Injuries Game.log reported (worst first); null or empty: nothing is shown. */
+    injuries?: GameLogInjury[] | null;
     /** The away body (closed, menu, loading) and its texts; null in the PU, a replay or with no Game.log and no stream. */
     away?: { kind: Exclude<AwayKind, 'arena'>; block: AwayBlock } | null;
     /** This Arena Commander match (the missions fold's), for the header chip. */
@@ -167,6 +171,10 @@
   const gravityText = $derived(fixed(snap?.vitals.gravity, 2, 'G'));
   const hunger = $derived(snap?.vitals.hunger ?? null);
   const thirst = $derived(snap?.vitals.thirst ?? null);
+  // Game.log's injury notices: last reported, with their age (a new frame moves the clock).
+  const injuryList = $derived(worstFirst(injuries));
+  const injuryNow = $derived(frame && injuryList.length ? Date.now() : 0);
+  const injuryAge = $derived(reportedText(injuryList, injuryNow));
 
   // ---- Where and who (frame's place, else the Game.log line; seat and operator mode) ----
   const place = $derived(snap?.place ?? null);
@@ -471,6 +479,22 @@
   {/if}
 {/snippet}
 
+{#snippet injuryLine()}
+  <!-- From Game.log's HUD notices: each part with its tier and severity word, so colour is not the only cue. -->
+  <div class="ck-injuries grid gap-0.5 text-[11.5px]">
+    <p class="sr-only">{injuriesSpoken(injuryList, injuryNow)}</p>
+    <p class="flex flex-wrap items-baseline gap-x-2 gap-y-0.5" aria-hidden="true">
+      <span class="text-muted-foreground">Injuries</span>
+      {#each injuryList as i, n (`${i.part}:${i.part_text}`)}
+        {@const tone = injuryTone(i.severity)}
+        {#if n > 0}<span class="text-muted-foreground">·</span>{/if}
+        <span class={cn('mono', tone === 'danger' && 'text-destructive font-semibold', tone === 'warn' && 'text-warning')}>{injuryShort(i)} <span class="text-[10.5px] uppercase">{injuryWord(i)}</span></span>
+      {/each}
+    </p>
+    {#if injuryAge}<p class="text-muted-foreground text-[11px]" aria-hidden="true">Last reported {injuryAge}, from Game.log</p>{/if}
+  </div>
+{/snippet}
+
 {#snippet vitalsRow()}
   <div class="ck-vitals flex flex-wrap gap-x-5 gap-y-1 text-[12px]">
     <span><span class="text-muted-foreground">Heart rate</span> <span class="mono">{heartText}</span></span>
@@ -537,6 +561,7 @@
           {#if placeLine || where || armistice || (crime !== null && crime >= 1)}<p class="flex flex-wrap items-baseline gap-x-2 gap-y-1 text-[12px] break-words"><span class="text-muted-foreground">Where:</span> {@render whereLine()}</p>{/if}
           {#if hunger !== null}{@render small('Food', hunger, 0.25, 'bg-em4')}{/if}
           {#if thirst !== null}{@render small('Drink', thirst, 0.25, 'bg-em4')}{/if}
+          {#if injuryList.length}{@render injuryLine()}{/if}
         </div>
       </div>
     </div>

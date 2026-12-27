@@ -1,4 +1,4 @@
-//! The player's own designs, panels and looks, read from the app's `cockpit-layouts.json` and given
+//! The player's own designs, panels, looks and stream overlays, read from the app's `cockpit-layouts.json` and given
 //! out in the Share file format. **Read only**: the app owns the file (its `contract/cockpit.rs`
 //! writes it); nothing here opens it for writing.
 //!
@@ -22,6 +22,7 @@ pub const DOC_VERSION: u64 = 1;
 pub const MAX_PANELS: usize = 256;
 pub const MAX_LOOKS: usize = 64;
 pub const MAX_LAYOUTS: usize = 16;
+pub const MAX_OVERLAYS: usize = 8;
 
 /// The app's id grammar: 1 to 64 of `a-z A-Z 0-9 _ -`.
 pub fn valid_id(s: &str) -> bool {
@@ -47,6 +48,8 @@ pub struct Layouts {
     looks: Map<String, Value>,
     /// Designs by id, in the file's order.
     designs: Vec<(String, Value)>,
+    /// Stream overlays by their place, `overlay-1` to `overlay-8`.
+    overlays: Vec<(String, Value)>,
 }
 
 /// One item as a Share file.
@@ -68,6 +71,7 @@ impl Layouts {
             panels: Map::new(),
             looks: Map::new(),
             designs: Vec::new(),
+            overlays: Vec::new(),
         }
     }
 
@@ -107,6 +111,7 @@ impl Layouts {
             _ => None,
         };
         let (panels, looks) = (items("panels", MAX_PANELS), items("looks", MAX_LOOKS));
+        let overlays = items("overlay_designs", MAX_OVERLAYS);
         let layouts = match doc.remove("layouts") {
             None => Some(Vec::new()),
             Some(Value::Array(a)) if a.len() <= MAX_LAYOUTS && a.iter().all(Value::is_object) => {
@@ -114,7 +119,9 @@ impl Layouts {
             }
             _ => None,
         };
-        let (Some(panels), Some(looks), Some(layouts)) = (panels, looks, layouts) else {
+        let (Some(panels), Some(looks), Some(layouts), Some(overlays)) =
+            (panels, looks, layouts, overlays)
+        else {
             return Self::empty(State::Damaged);
         };
         let mut designs: Vec<(String, Value)> = Vec::new();
@@ -134,12 +141,17 @@ impl Layouts {
             panels,
             looks,
             designs,
+            overlays: overlays
+                .into_iter()
+                .filter(|(id, v)| overlay_slot(id) && v["kind"] == "overlay")
+                .collect(),
         }
     }
 
     fn get(&self, kind: Kind, id: &str) -> Option<&Value> {
         match kind {
             Kind::Design => self.designs.iter().find(|(d, _)| d == id).map(|(_, v)| v),
+            Kind::Overlay => self.overlays.iter().find(|(d, _)| d == id).map(|(_, v)| v),
             Kind::Panel => self.panels.get(id).filter(|p| readable(kind, p)),
             Kind::Look => self.looks.get(id).filter(|l| readable(kind, l)),
         }
@@ -162,6 +174,10 @@ impl Layouts {
                     }
                     out["pages"] = v["pages"].as_array().map_or(0, Vec::len).into();
                 }
+                Kind::Overlay => {
+                    out["canvas"] = json!([v["w"].as_u64(), v["h"].as_u64()]);
+                    out["pages"] = v["pages"].as_array().map_or(0, Vec::len).into();
+                }
                 Kind::Panel if readable(kind, v) => {
                     out["elements"] = v["elements"].as_array().map_or(0, Vec::len).into();
                 }
@@ -174,6 +190,7 @@ impl Layouts {
             Kind::Design => self.designs.iter().map(|(id, v)| row(id, v)).collect(),
             Kind::Panel => self.panels.iter().map(|(id, v)| row(id, v)).collect(),
             Kind::Look => self.looks.iter().map(|(id, v)| row(id, v)).collect(),
+            Kind::Overlay => self.overlays.iter().map(|(id, v)| row(id, v)).collect(),
         }
     }
 
@@ -186,6 +203,7 @@ impl Layouts {
             Kind::Panel => json!({"panels": [panel(item)]}),
             Kind::Look => json!({"looks": [look(item)]}),
             Kind::Design => self.design(item, &mut own, &mut not_included),
+            Kind::Overlay => self.overlay(item, &mut own, &mut not_included),
         };
         let share = guide::part("share");
         let mut document = json!({"format": share["format"], "version": share["version"], "kind": kind.share_name(),
@@ -213,29 +231,7 @@ impl Layouts {
         own: &mut BTreeMap<String, String>,
         not_included: &mut Vec<String>,
     ) -> Value {
-        let empty = Vec::new();
-        let pages = d["pages"].as_array().unwrap_or(&empty);
-        let mut collect = |refs: Vec<&str>, kind: Kind, letter: char, out: &mut Vec<Value>| {
-            let mut names: BTreeMap<String, String> = BTreeMap::new();
-            for r in refs {
-                if names.contains_key(r) || not_included.iter().any(|x| x == r) {
-                    continue;
-                }
-                if let Some(v) = self.get(kind, r) {
-                    let short = format!("{letter}{}", out.len());
-                    out.push(if kind == Kind::Panel {
-                        panel(v)
-                    } else {
-                        look(v)
-                    });
-                    names.insert(r.into(), short.clone());
-                    own.insert(short, r.into());
-                } else if !guide::ready_made(kind).contains_key(r) && valid_id(r) {
-                    not_included.push(r.into());
-                }
-            }
-            names
-        };
+        let pages = d["pages"].as_array().map_or(&[][..], Vec::as_slice);
         let panel_refs = pages
             .iter()
             .flat_map(|p| p["panels"].as_array().into_iter().flatten())
@@ -245,9 +241,12 @@ impl Layouts {
             .chain(pages.iter().map(|p| &p["look"]))
             .filter_map(Value::as_str)
             .collect();
-        let (mut panels, mut looks) = (Vec::new(), Vec::new());
-        let pmap = collect(panel_refs, Kind::Panel, 'u', &mut panels);
-        let lmap = collect(look_refs, Kind::Look, 'l', &mut looks);
+        let Carried {
+            panels,
+            looks,
+            pmap,
+            lmap,
+        } = self.carried(panel_refs, look_refs, own, not_included);
 
         let mut out = prune(d, guide::table(&guide::part("topics")["screens"]["design"]));
         if let Some(o) = out.as_object_mut() {
@@ -303,6 +302,101 @@ impl Layouts {
         }
         json!({"panels": panels, "looks": looks, "layouts": [out]})
     }
+
+    /// The player's panels and looks that `panel_refs` and `look_refs` name, and what the file calls
+    /// them.
+    fn carried(
+        &self,
+        panel_refs: Vec<&str>,
+        look_refs: Vec<&str>,
+        own: &mut BTreeMap<String, String>,
+        not_included: &mut Vec<String>,
+    ) -> Carried {
+        let mut collect = |refs: Vec<&str>, kind: Kind, letter: char, out: &mut Vec<Value>| {
+            let mut names: BTreeMap<String, String> = BTreeMap::new();
+            for r in refs {
+                if names.contains_key(r) || not_included.iter().any(|x| x == r) {
+                    continue;
+                }
+                if let Some(v) = self.get(kind, r) {
+                    let short = format!("{letter}{}", out.len());
+                    out.push(if kind == Kind::Panel {
+                        panel(v)
+                    } else {
+                        look(v)
+                    });
+                    names.insert(r.into(), short.clone());
+                    own.insert(short, r.into());
+                } else if !guide::ready_made(kind).contains_key(r) && valid_id(r) {
+                    not_included.push(r.into());
+                }
+            }
+            names
+        };
+        let (mut panels, mut looks) = (Vec::new(), Vec::new());
+        let pmap = collect(panel_refs, Kind::Panel, 'u', &mut panels);
+        let lmap = collect(look_refs, Kind::Look, 'l', &mut looks);
+        Carried {
+            panels,
+            looks,
+            pmap,
+            lmap,
+        }
+    }
+
+    /// An overlay the same way (the app's `exportOverlay`): its CrimeStat and sound switches are the
+    /// player's own and never leave.
+    fn overlay(
+        &self,
+        d: &Value,
+        own: &mut BTreeMap<String, String>,
+        not_included: &mut Vec<String>,
+    ) -> Value {
+        let pages = d["pages"].as_array().map_or(&[][..], Vec::as_slice);
+        let panel_refs = pages
+            .iter()
+            .flat_map(|p| p["parts"].as_array().into_iter().flatten())
+            .filter_map(|x| x["panel"].as_str())
+            .collect();
+        let look_refs = std::iter::once(&d["look"])
+            .chain(pages.iter().map(|p| &p["look"]))
+            .filter_map(Value::as_str)
+            .collect();
+        let Carried {
+            panels,
+            looks,
+            pmap,
+            lmap,
+        } = self.carried(panel_refs, look_refs, own, not_included);
+        let mut out = prune(d, guide::table(item_table(Kind::Overlay)));
+        if let Some(o) = out.as_object_mut() {
+            o.remove("crime_stat");
+            o.remove("sound");
+        }
+        out["id"] = "d0".into();
+        rename(&mut out, "look", &lmap);
+        for p in out["pages"].as_array_mut().into_iter().flatten() {
+            rename(p, "look", &lmap);
+            for x in p["parts"].as_array_mut().into_iter().flatten() {
+                rename(x, "panel", &pmap);
+            }
+        }
+        json!({"panels": panels, "looks": looks, "overlays": [out]})
+    }
+}
+
+/// The items a file carries, and its names for them.
+struct Carried {
+    panels: Vec<Value>,
+    looks: Vec<Value>,
+    pmap: BTreeMap<String, String>,
+    lmap: BTreeMap<String, String>,
+}
+
+/// The places a stream overlay is kept at: its address in OBS ends in it.
+fn overlay_slot(id: &str) -> bool {
+    id.strip_prefix("overlay-")
+        .is_some_and(|n| matches!(n.as_bytes(), [b'1'..=b'8']))
 }
 
 /// `o[key]` by `names`, when it has a new name there.
@@ -336,6 +430,7 @@ fn item_table(kind: Kind) -> &'static Value {
         Kind::Design => &topics["screens"]["design"],
         Kind::Panel => &topics["panels"]["panel"],
         Kind::Look => &topics["looks"]["look"],
+        Kind::Overlay => &topics["overlays"]["overlay"],
     }
 }
 

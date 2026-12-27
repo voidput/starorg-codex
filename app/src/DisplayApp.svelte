@@ -45,8 +45,8 @@
    * - Size, place, fullscreen, monitor and frame are saved for the next open (displayWindow.ts);
    *   Cockpits > Display settings in the main window can pick the monitor and the page shown (the
    *   page follows at once through the `storage` event).
-   * - "Follow what I'm doing" (lib/follow.ts, off by default; the bar's Follow switch and Cockpit >
-   *   Display window): the Cockpit page comes back by itself when what you do in game changes,
+   * - "Follow what I'm doing" (lib/follow.ts, off by default; the bar's Follow switch and Cockpits >
+   *   Display settings): the Cockpit page comes back by itself when what you do in game changes,
    *   once the window has been left alone for 10 s. A page you pick waits for the next change.
    *   The Actions page pauses following until it is left (`followActive`): it never switches
    *   away from buttons you are pressing.

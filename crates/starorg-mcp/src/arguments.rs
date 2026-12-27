@@ -12,7 +12,7 @@ use serde_json::{Map, Value};
 /// the server busy for minutes.
 pub const MAX_TEXT: usize = 500;
 
-/// The most entries of a list argument (`keys`, `kinds`).
+/// The most entries of a list argument (`keys`, `kinds`, `have`).
 const MAX_LIST: usize = 50;
 
 /// `args` in the types `schema` (a tool's `inputSchema`) declares, without the nulls.
@@ -24,11 +24,14 @@ pub fn checked(schema: &Value, args: &Map<String, Value>) -> Result<Map<String, 
         if v.is_null() {
             continue;
         }
-        let ty = props
-            .and_then(|p| p.get(k))
-            .and_then(|p| p.get("type"))
+        let prop = props.and_then(|p| p.get(k));
+        let ty = prop.and_then(|p| p.get("type")).and_then(Value::as_str);
+        let of = prop
+            .and_then(|p| p.pointer("/items/type"))
             .and_then(Value::as_str);
         let v = match ty {
+            // A list of objects (`have`): the tool reads the fields itself.
+            Some("array") if of == Some("object") => objects(k, v)?,
             Some(ty) => as_type(k, ty, v)?,
             None => v.clone(),
         };
@@ -98,6 +101,20 @@ fn as_type(k: &str, ty: &str, v: &Value) -> Result<Value, String> {
             _ => wrong("a list, e.g. [\"first\", \"second\"]"),
         },
         _ => Ok(v.clone()),
+    }
+}
+
+/// A list whose entries are all objects.
+fn objects(k: &str, v: &Value) -> Result<Value, String> {
+    match v {
+        Value::Array(a) if a.len() > MAX_LIST => {
+            Err(format!("{k} has {} entries, at most {MAX_LIST}", a.len()))
+        }
+        Value::Array(a) => match a.iter().find(|x| !x.is_object()) {
+            Some(x) => Err(format!("each of {k} must be an object, not {}", kind(x))),
+            None => Ok(v.clone()),
+        },
+        _ => Err(format!("{k} must be a list of objects, not {}", kind(v))),
     }
 }
 

@@ -569,7 +569,16 @@ fn what_game_log_would_tell_is_not_a_zero_while_it_is_not_read() {
     assert_eq!(served["game.log.quantum_arrived"]["count"], 0);
     let own = |replay| {
         let alerts = host.screen_alerts();
-        view(host.signal_bus(), Some(OwnScreens { alerts, replay }), 1).values
+        view(
+            host.signal_bus(),
+            Some(OwnScreens {
+                alerts,
+                replay,
+                position: false,
+            }),
+            1,
+        )
+        .values
     };
     assert!(own(false)["mission.active.count"].is_null());
     assert_eq!(own(true)["mission.active.count"]["special"], "na");

@@ -11,7 +11,14 @@
         "value": 0.207,
         "at_ms": 1767225622607,
         "test": false,
-        "plan": null,
+        "plan": {
+          "tone": "warn",
+          "speech": null,
+          "file": null,
+          "fallback_tone": "warn",
+          "voice": null
+        },
+        "pc_sound": false,
         "sound_only": false
       }
     },
@@ -26,7 +33,14 @@
         "value": 0.2486,
         "at_ms": 1767225629347,
         "test": false,
-        "plan": null,
+        "plan": {
+          "tone": "warn",
+          "speech": null,
+          "file": null,
+          "fallback_tone": "warn",
+          "voice": null
+        },
+        "pc_sound": false,
         "sound_only": false
       }
     },
@@ -41,7 +55,14 @@
         "value": 0.0089,
         "at_ms": 1767225636191,
         "test": false,
-        "plan": null,
+        "plan": {
+          "tone": "warn",
+          "speech": null,
+          "file": null,
+          "fallback_tone": "warn",
+          "voice": null
+        },
+        "pc_sound": false,
         "sound_only": false
       }
     }

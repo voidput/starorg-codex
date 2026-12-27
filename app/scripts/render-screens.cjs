@@ -414,16 +414,16 @@ const shots = [
     await p.getByRole('button', { name: /^Relay settings/ }).dispatchEvent('click');
     await p.locator('[data-quick-settings]').waitFor({ state: 'detached' });
   }, '&telemetry=on&alerts=sound&relay=ready'],
-  // The Cockpit group (docs/plans/specs/cockpit-group.md): the sidebar expanded and as icons, and
+  // The live data's pages (docs/plans/specs/cockpit-group.md): the sidebar expanded and as icons, and
   // each page. Run with SIZES=1280x800,1000x700 for the two sizes the spec asks for.
   ['cockpit-live', 'telemetry', async (p) => {
     await p.getByRole('tab', { name: /^Now/ }).waitFor();
-    await p.getByRole('navigation', { name: 'Screens' }).getByRole('list', { name: 'Cockpit' }).waitFor();
+    await p.getByRole('navigation', { name: 'Screens' }).getByRole('list', { name: 'Live', exact: true }).waitFor();
   }, '&telemetry=missions'],
   ['cockpit-live-collapsed', 'telemetry', async (p) => {
     await p.getByRole('tab', { name: /^Now/ }).waitFor();
-    await p.getByRole('button', { name: /^Live telemetry, and the pages/ }).click();
-    await p.getByRole('menuitem', { name: 'Missions & stats' }).waitFor();
+    await p.getByRole('button', { name: /^Sharing, and the pages/ }).click();
+    await p.getByRole('menuitem', { name: 'Team relay' }).waitFor();
   }, '&telemetry=missions', true],
   // Cockpit buttons (docs/plans/specs/telemetry-interactive-cockpit.md, stage 1.5) on the Live
   // page: ready, a hold in progress, armed, disabled with the reason said once (game actions
@@ -489,6 +489,10 @@ const shots = [
   ['cockpit-share-bridge', 'share-bridge', async (p) => p.getByRole('button', { name: /^Key presses/ }).waitFor(), '&plugins=on'],
   ['cockpit-share-bridge-off', 'share-bridge', async (p) => p.getByText('Telemetry bridge is off.').waitFor(), '&plugins=mix'],
   ['cockpit-share-relay', 'share-relay', async (p) => p.getByRole('button', { name: 'Stop sharing' }).waitFor(), '&plugins=on&relay=sharing'],
+  ['cockpit-share-relay-team', 'share-relay', async (p) => {
+    await p.getByRole('switch', { name: 'See my team' }).click();
+    await p.locator('[data-relay-team] [role=status]').getByText(/./).first().waitFor();
+  }, '&plugins=on&relay=on'],
   ['cockpit-share-relay-off', 'share-relay', async (p) => p.getByText('Telemetry relay is off.').waitFor(), '&plugins=mix&relay=off'],
   ['cockpit-share-lan-off', 'share-lan', async (p) => p.locator('#lan-on').waitFor(), '&plugins=on'],
   ['cockpit-share-overlay-off', 'share-overlay', async (p) => p.locator('#overlay-on').waitFor(), '&plugins=on'],

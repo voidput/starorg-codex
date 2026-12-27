@@ -2,7 +2,7 @@
 title: "Telemetry relay: share chosen live data with a team's own relay"
 tags: [docs, plans, specs]
 status: active
-updated: 2026-12-24
+updated: 2026-12-26
 ---
 
 # Telemetry relay: share chosen live data with a team's own relay
@@ -80,8 +80,10 @@ relay code in this repository.
   own masking, `scripts/gen_api_spec.py` `SENSITIVE`). The relay's
   per-reporter sightings (`"own":true`) are out of scope.
 - **Send only.** First version publishes (`role:"pub"`, no `recv`). Seeing the team is the
-  relay's web UI, opened in the system browser by a button. A team panel inside the app is
-  a later step.
+  relay's web UI, opened in the system browser by a button. The team inside the app is 2.2:
+  [party and fleet view](relay-party-fleet.md). It needs no relay change (`recv:true` on the
+  publishing socket, or `role:"view"`), has its own switch, off, and adds one field to the
+  pilot group (the life state: downed, down or dead, and its age).
 - **Sign-in** (decided 2026-12-18): Discord sign-in through the relay's native flow
   (`/auth/login?port=&state=&challenge=`, then `/auth/exchange`) in the system browser,
   with pasting a client token as the fallback. Never a token inside a link. The sign-in
@@ -392,3 +394,93 @@ What the relay's server must have for the sign-in: its own Discord application w
 anywhere); `GET /auth/login?port=&state=&challenge=`, ending in a redirect to
 `http://127.0.0.1:<port>/cb?code=&state=` (or `error=`) within 120 seconds; `POST /auth/exchange`
 and `POST /auth/refresh`; a `client` token; close code 4401 when the token is no longer good.
+
+## Relaunch and a closed game (built 2026-12-26)
+
+Report: the relay joined the last room by itself when the app was started again. Cause:
+`[relay] enabled = true` (with `consent = 2`) and `[relay] team = true` persist in `config.toml`;
+at start `lib.rs` calls `sync_telemetry_on` and the game stream's `RelayFeed::Link(true)`
+(`RelayHost::feed_at`) spawns `starorg-relay-start` → `reconcile`, which finds every condition
+met and starts the publisher. A switch that stayed on was a standing order to join whenever the
+game streamed, across launches.
+
+**Nothing joins after a launch** (`relay/session.rs`, `RelayHost::settle_launch`, before the first
+`reconcile`). With **When the app starts: Ask** (`[relay] on_start`, default ask; old files without
+the key ask): if sharing or See my team is on, both are saved off and what was on goes to
+`[relay] resume = ["share", "team"]` (crash-safe; Not now keeps it so the next launch asks again).
+If that save fails, an in-memory mask (`masked`) keeps both off for the run. Then the question.
+
+**What "still up" checks.** The relay protocol (sc-tel-relay `docs/protocol.md`) has no room-status
+request: any `hello` with the right password joins (presence is visible; an approve room shows the
+user as waiting), and a missing room and a wrong password both close with 1008 "wrong room or
+password" (and count toward the per-IP lockout). So the app asks the least revealing thing:
+`GET <relay>/healthz` (`starorg_relay::signin::answers`; no token, room, name or cookie; any answer
+below 500 counts), plus whether a sign-in for that relay is kept (keyring only, nothing sent). The
+UI says only "<host> answers. Whether the room is still open shows only once you join." A room
+refused after Reconnect (`watch_refusal`, `Refused` with "wrong room") becomes `check: closed`:
+"Room “…” has closed." with Dismiss (switches off, clears `resume`).
+
+**The question** (`RelayStatus.ask`, event `relay-ask`, command `relay_answer`): `why` launch or
+game_back; `check` checking / answers / unreachable / closed. Reconnect restores `resume` (same
+groups, nothing else changed); Not now drops the question for this run; Try again checks again;
+Dismiss after closed switches off. No timeout joins. On the Live telemetry page a non-modal notice
+(`RelayAskNotice.svelte`), elsewhere a toast that stays (no focus taken). The game overlay's team
+parts show their usual not-connected state meanwhile (the switches are off). **Reconnect by
+myself** restores `resume` at launch without asking (the old behaviour).
+
+**Leaving a closed game** (`LeaveClock`, monotonic `Instant`, driven by a `starorg-relay-leave`
+thread every second; tests drive `leave_tick` with an injected clock). The clock starts on
+`RelayFeed::Link(false)` / `Ended` (the existing game notion; no process scan), or on the click
+that turned a switch on while the game was not live; the game back cancels it. After
+`[relay] leave_after_min` (5..=15, default 10; 0 or `false` = Never; out of range clamped on read
+and not written back) the app stops sharing and See my team as Stop sharing does (sign-in kept),
+keeps `resume`, and says "Left the room: the game was closed for N minutes.". The game back then
+asks (`why: game_back`), or restores by itself with Reconnect by myself. **Stay connected** holds
+until the game next comes back. A link loss shorter than the clock reconnects as before (backoff
+unchanged); a leave stops the publisher and its backoff with it.
+
+Deep links and the CLI are unchanged: a join link only fills in after its dialog (a click), and
+the CLI/MCP never link the relay crate.
+
+### Room ids and "my rooms" (built 2026-12-26; relay side unreleased)
+
+**The relay side is not released yet** (sc-tel-relay branch `feat/room-ids`, `docs/protocol.md`
+"Rooms"): the shapes below may still change. All of them live in one module,
+`crates/starorg-relay/src/rooms.rs` (cap name, hello field, close code 4409, `GET /rooms` body,
+timeouts), so a change there is one edit. Everything is gated on the relay: an older relay sends no
+`room_id` cap, ignores the hello field and answers `/rooms` with 404, and then the app behaves
+exactly as above.
+
+- **The id.** A relay with the `room_id` cap names the room's id (32 lowercase hex, made up by the
+  relay, never derived from the name) in `welcome.room_id`. The app keeps it in `config.toml` as
+  `[relay] room_id` beside `room` (not a secret), only when the welcome had the cap, and sends it
+  as `hello.room_id` on the next join. Keeping it does not restart the connection (the running
+  publisher's key takes the id). **It is dropped** when the user saves another relay address or
+  another room name (`session_saved`), when a join link names another relay or room, when the user
+  chooses the other room of that name ("Join the new room"), and on Dismiss of a room that is not
+  listed. Sign out keeps it (it says nothing about the account).
+- **The check at relaunch and at the game's return** (`check_ask`, the same two moments that ran
+  `healthz` before; nothing else is sent without a click): signed in to that relay,
+  `GET <relay>/rooms` with `Authorization: Bearer <token>` (the token only to the relay it was
+  issued for, no redirect followed, 8 s timeout, 256 KB body limit). It joins nothing and shows the
+  user to nobody. What comes back: the account's open rooms (`id`, `name`, `online`, `rank`, `host`,
+  `managed`); the app uses the name, the id and `online` only and keeps none of it.
+  - listed with the kept id, or no id kept yet (first run after the update) and listed by name:
+    `check: open`, "Room “x” is open, N online. Reconnect?";
+  - listed under the name with another id: `check: other_room`, "A different room uses the name
+    “x” now." Reconnect is labelled "Join the new room", is not the main button, and drops the
+    kept id (the user joins by name alone);
+  - not listed: `check: not_listed`, "Room “x” is closed, or you are no longer in it." with Dismiss
+    only; nothing is tried;
+  - 404: an older relay, `healthz` as before, today's wording;
+  - 401: `check: sign_in`, "sign in again to check";
+  - 429, 5xx, timeout: `check: unreachable` with Try again; a 429's `Retry-After` (capped at 10
+    minutes, 60 s without one) is honoured: Try again before then sends nothing (`retry_in_s`).
+  - No sign-in kept (or a sign-in of another relay): `healthz` only, as before.
+- **Close 4409** ("not the room from last time": it closed, maybe another has its name; said only
+  to someone who holds the room's key) is terminal in the publisher (`Refused` "another room has
+  this name now", blocked like a 1008; the backoff does not restart, nothing retries). The app turns
+  it into `check: other_room` with `refused: true` (switches stay on, the publisher waits): "Join
+  the new room" drops the id and connects by name; Dismiss switches off; Try again is not offered.
+- Managed rooms are not checked by the relay against the id (protocol); the app sends it anyway
+  and the relay ignores it.

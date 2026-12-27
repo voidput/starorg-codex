@@ -11,7 +11,7 @@
   import { levelsLayout } from '@/lib/designer/instruments';
   import { signalDef } from '@/lib/designer/signals';
   import { accepts } from '@/lib/designer/panel';
-  import { TONE_WORD, isMissing, levelOf, readSignal, readingText, toneFor } from '@/lib/designer/values';
+  import { TONE_WORD, isMissing, levelOf, neverShown, readSignal, readingText, toneFor } from '@/lib/designer/values';
   import { signalWords } from '@/lib/designer/catalog';
   import { Glide } from '@/lib/designer/glide';
   import { inUtc } from '@/lib/designer/zone';
@@ -27,7 +27,7 @@
     el.items.map((it, i) => {
       const def = signalDef(it.signal);
       const r = readSignal(values, it.signal);
-      const wrong = !!def && !def.identity && !accepts('level_item', def);
+      const wrong = !!def && !neverShown(def) && !accepts('level_item', def);
       const level = wrong ? null : levelOf(r, def);
       const missing = wrong || isMissing(r) || level === null;
       return { i, it, def, r, wrong, level, missing, glide: slides.of(i, level), tone: toneFor(r, it.tones, def), label: it.label ?? signalWords(it.signal), text: missing ? '\u2013' : readingText(r, def, { utc }) };
@@ -67,9 +67,9 @@
     </span>
   {/if}
   {#if lay.mode === 'legend' || lay.mode === 'list'}
-    <span class="cp-level-list" data-bars={(lay.mode === 'list' && h / items.length >= 28) || undefined} aria-hidden="true" style:font-size="{lay.px}px">
+    <span class="cp-level-list" data-bars={(lay.mode === 'list' && lay.bars) || undefined} aria-hidden="true" style:font-size="{lay.px}px">
       {#each items as x (x.i)}
-        <span class="cp-level-row" data-tone={x.tone ?? undefined}>{#if lay.mode === 'legend'}<span class="cp-swatch" data-tone={x.tone ?? undefined} data-depth={x.i}></span>{/if}<span class="cp-label">{x.label}</span><b class="cp-value"><ToneMark tone={x.tone} />{x.text}</b>{#if lay.mode === 'list' && h / items.length >= 28}<span class="cp-row-track"><span style:width="{((x.level ?? 0) * 100).toFixed(1)}%"></span></span>{/if}</span>
+        <span class="cp-level-row" data-tone={x.tone ?? undefined}>{#if lay.mode === 'legend'}<span class="cp-swatch" data-tone={x.tone ?? undefined} data-depth={x.i}></span>{/if}<span class="cp-label">{x.label}</span><b class="cp-value"><ToneMark tone={x.tone} />{x.text}</b>{#if lay.mode === 'list' && lay.bars}<span class="cp-row-track"><span style:width="{((x.level ?? 0) * 100).toFixed(1)}%"></span></span>{/if}</span>
       {/each}
     </span>
   {:else if lay.mode === 'row'}
