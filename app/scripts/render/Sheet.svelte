@@ -10,6 +10,8 @@
 
   let { sheet }: { sheet: SheetPlan } = $props();
   const designOf = (id: string) => BUILTIN_DESIGNS.find((b) => b.design.id === id)!.design;
+  /** A bright scene of a game: sky, sun and pale ground. */
+  const BRIGHT = 'radial-gradient(circle at 70% 20%, #ffffff 0 12%, transparent 40%), linear-gradient(#8fc3ee, #dfeaf0 55%, #e8d9b8 56%, #b99a68)';
 </script>
 
 <div style="width: {sheet.width}px; padding: 16px; box-sizing: border-box; display: flex; flex-wrap: wrap; gap: 18px; align-items: flex-start; font: 600 15px 'Inter Variable', sans-serif; color: #d7dde5">
@@ -19,7 +21,7 @@
     <figure style="margin: 0; display: grid; gap: 4px">
       <figcaption>{t.title}</figcaption>
       <div style="width: {t.w * sheet.zoom}px; height: {t.h * sheet.zoom}px; overflow: hidden">
-        <div data-tile={t.title} data-input={t.input} style="width: {t.w}px; height: {t.h}px; transform: scale({sheet.zoom}); transform-origin: 0 0; background: #05070a">
+        <div data-tile={t.title} data-input={t.input} style="width: {t.w}px; height: {t.h}px; transform: scale({sheet.zoom}); transform-origin: 0 0; background: {sheet.backdrop === 'light' ? BRIGHT : '#05070a'}">
           {#if t.kind === 'panel'}
             <CustomPanel panel={BUILTIN_PANELS[t.id]!} look={lookFor(t.look ?? 'hud', {})} sample={s.values} context={s.context} input={t.input} scale={t.scale} preview />
           {:else}

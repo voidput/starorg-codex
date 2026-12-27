@@ -1,0 +1,635 @@
+{
+  "about": "The contract of Arrange on screen, now Build on screen (docs/plans/specs/game-overlay.md, Arrange on screen), written by hand with the spec. Rust reads every entry into its contract types and writes it back unchanged (contract/tests_game_overlay.rs); node reads the same entries with the page's readers (app/tests/gameoverlayarrange.test.ts). `screen`: the canvas a design gets on a monitor and one part's place on it; Rust lays that canvas out on that monitor at scale 1 and must find `rect` again within half a pixel. Synthetic values only.",
+  "requests": {
+    "game_overlay_arrange": {
+      "slot": "overlay-2",
+      "kit": {
+        "v": 1,
+        "design": {
+          "kind": "overlay",
+          "id": "overlay-2",
+          "name": "Mine",
+          "w": 1920,
+          "h": 1080,
+          "look": "hud",
+          "crime_stat": false,
+          "sound": false,
+          "pages": [
+            {
+              "id": "fly",
+              "name": "Flight",
+              "parts": [
+                {
+                  "id": "speed",
+                  "panel": "builtin-speed",
+                  "x": 0.02,
+                  "y": 0.8,
+                  "w": 0.2,
+                  "h": 0.15,
+                  "effect": "fade"
+                },
+                {
+                  "id": "cards",
+                  "alerts": true,
+                  "x": 0.7,
+                  "y": 0.03,
+                  "w": 0.27,
+                  "h": 0.3,
+                  "effect": "none",
+                  "show": {
+                    "signal": "game.in_ship",
+                    "is": true
+                  }
+                }
+              ]
+            },
+            {
+              "id": "foot",
+              "name": "On foot",
+              "parts": []
+            }
+          ]
+        },
+        "panels": {},
+        "looks": {},
+        "catalogue": [
+          {
+            "ref": "builtin-speed",
+            "name": "Speed",
+            "from": "built-in, Flight",
+            "cells": [
+              6,
+              4
+            ]
+          }
+        ],
+        "in_obs": "on"
+      },
+      "resume": false
+    },
+    "game_overlay_arrange_saved": [
+      {
+        "session": 7,
+        "outcome": {
+          "ok": true,
+          "slot": "overlay-2"
+        }
+      },
+      {
+        "session": 7,
+        "outcome": {
+          "ok": false,
+          "why": "conflict",
+          "message": "This overlay was changed in the app meanwhile."
+        }
+      }
+    ],
+    "game_overlay_arrange_beat": [
+      {
+        "session": 7,
+        "active": true,
+        "draft": null
+      },
+      {
+        "session": 7,
+        "active": false,
+        "draft": {
+          "kind": "overlay",
+          "id": "overlay-2",
+          "name": "Mine",
+          "w": 2560,
+          "h": 1080,
+          "look": "hud",
+          "crime_stat": false,
+          "sound": false,
+          "pages": [
+            {
+              "id": "fly",
+              "name": "Flight",
+              "parts": [
+                {
+                  "id": "speed",
+                  "panel": "builtin-speed",
+                  "x": 0.14,
+                  "y": 0.8,
+                  "w": 0.15,
+                  "h": 0.15,
+                  "effect": "fade"
+                },
+                {
+                  "id": "cards",
+                  "alerts": true,
+                  "x": 0.65,
+                  "y": 0.03,
+                  "w": 0.2025,
+                  "h": 0.3,
+                  "effect": "none",
+                  "show": {
+                    "signal": "game.in_ship",
+                    "is": true
+                  }
+                }
+              ]
+            },
+            {
+              "id": "foot",
+              "name": "On foot",
+              "parts": []
+            }
+          ]
+        }
+      }
+    ],
+    "game_overlay_arrange_save": {
+      "session": 7,
+      "design": {
+        "kind": "overlay",
+        "id": "overlay-2",
+        "name": "Mine",
+        "w": 2560,
+        "h": 1080,
+        "look": "hud",
+        "crime_stat": false,
+        "sound": false,
+        "pages": [
+          {
+            "id": "fly",
+            "name": "Flight",
+            "parts": [
+              {
+                "id": "speed",
+                "panel": "builtin-speed",
+                "x": 0.14,
+                "y": 0.8,
+                "w": 0.15,
+                "h": 0.15,
+                "effect": "fade"
+              },
+              {
+                "id": "cards",
+                "alerts": true,
+                "x": 0.65,
+                "y": 0.03,
+                "w": 0.2025,
+                "h": 0.3,
+                "effect": "none",
+                "show": {
+                  "signal": "game.in_ship",
+                  "is": true
+                }
+              }
+            ]
+          },
+          {
+            "id": "foot",
+            "name": "On foot",
+            "parts": []
+          }
+        ]
+      },
+      "copy": false,
+      "force": false,
+      "open": false
+    },
+    "game_overlay_arrange_end": [
+      {
+        "session": 7,
+        "why": "esc"
+      },
+      {
+        "session": 7,
+        "why": "editor"
+      }
+    ]
+  },
+  "to_page": [
+    {
+      "kind": "arrange",
+      "data": {
+        "session": 7,
+        "slot": "overlay-2",
+        "monitor": {
+          "name": "DP-2",
+          "w": 4096,
+          "h": 1728
+        },
+        "k": 1.6,
+        "page": "fly",
+        "rects": {
+          "fly": {
+            "speed": [
+              573.44,
+              1382.4,
+              614.4,
+              259.2
+            ],
+            "cards": [
+              2662.4,
+              51.84,
+              829.44,
+              518.4
+            ]
+          },
+          "foot": {}
+        },
+        "keys": true,
+        "idle_s": 120,
+        "kit": {
+          "v": 1,
+          "design": {
+            "kind": "overlay",
+            "id": "overlay-2",
+            "name": "Mine",
+            "w": 1920,
+            "h": 1080,
+            "look": "hud",
+            "crime_stat": false,
+            "sound": false,
+            "pages": [
+              {
+                "id": "fly",
+                "name": "Flight",
+                "parts": [
+                  {
+                    "id": "speed",
+                    "panel": "builtin-speed",
+                    "x": 0.02,
+                    "y": 0.8,
+                    "w": 0.2,
+                    "h": 0.15,
+                    "effect": "fade"
+                  },
+                  {
+                    "id": "cards",
+                    "alerts": true,
+                    "x": 0.7,
+                    "y": 0.03,
+                    "w": 0.27,
+                    "h": 0.3,
+                    "effect": "none",
+                    "show": {
+                      "signal": "game.in_ship",
+                      "is": true
+                    }
+                  }
+                ]
+              },
+              {
+                "id": "foot",
+                "name": "On foot",
+                "parts": []
+              }
+            ]
+          },
+          "panels": {},
+          "looks": {},
+          "catalogue": [
+            {
+              "ref": "builtin-speed",
+              "name": "Speed",
+              "from": "built-in, Flight",
+              "cells": [
+                6,
+                4
+              ]
+            }
+          ],
+          "in_obs": "on"
+        },
+        "draft": null
+      }
+    },
+    {
+      "kind": "arrange-idle",
+      "data": {
+        "left_s": 30
+      }
+    },
+    {
+      "kind": "arrange-idle",
+      "data": {
+        "left_s": null
+      }
+    },
+    {
+      "kind": "arrange-saved",
+      "data": {
+        "ok": false,
+        "why": "conflict",
+        "message": "This overlay was changed in the app meanwhile."
+      }
+    },
+    {
+      "kind": "arrange-end",
+      "data": {
+        "why": "saved"
+      }
+    }
+  ],
+  "to_main": [
+    {
+      "kind": "save",
+      "data": {
+        "session": 7,
+        "slot": "overlay-2",
+        "design": {
+          "kind": "overlay",
+          "id": "overlay-2",
+          "name": "Mine",
+          "w": 2560,
+          "h": 1080,
+          "look": "hud",
+          "crime_stat": false,
+          "sound": false,
+          "pages": [
+            {
+              "id": "fly",
+              "name": "Flight",
+              "parts": [
+                {
+                  "id": "speed",
+                  "panel": "builtin-speed",
+                  "x": 0.14,
+                  "y": 0.8,
+                  "w": 0.15,
+                  "h": 0.15,
+                  "effect": "fade"
+                },
+                {
+                  "id": "cards",
+                  "alerts": true,
+                  "x": 0.65,
+                  "y": 0.03,
+                  "w": 0.2025,
+                  "h": 0.3,
+                  "effect": "none",
+                  "show": {
+                    "signal": "game.in_ship",
+                    "is": true
+                  }
+                }
+              ]
+            },
+            {
+              "id": "foot",
+              "name": "On foot",
+              "parts": []
+            }
+          ]
+        },
+        "copy": false,
+        "force": false,
+        "open": false
+      }
+    },
+    {
+      "kind": "ended",
+      "data": {
+        "slot": "overlay-2",
+        "why": "idle",
+        "draft": true
+      }
+    },
+    {
+      "kind": "ended",
+      "data": {
+        "slot": "overlay-2",
+        "why": "editor",
+        "draft": false
+      }
+    }
+  ],
+  "status": [
+    {
+      "arrange": null,
+      "arrange_draft": null
+    },
+    {
+      "arrange": {
+        "session": 7,
+        "slot": "overlay-2",
+        "phase": "on",
+        "idle_left_s": null
+      },
+      "arrange_draft": null
+    },
+    {
+      "arrange": {
+        "session": 7,
+        "slot": "overlay-2",
+        "phase": "saving",
+        "idle_left_s": null
+      },
+      "arrange_draft": null
+    },
+    {
+      "arrange": null,
+      "arrange_draft": "overlay-2"
+    }
+  ],
+  "ends": [
+    "saved",
+    "cancel",
+    "esc",
+    "editor",
+    "stopped",
+    "flag",
+    "switch-off",
+    "settings",
+    "monitor-gone",
+    "design-gone",
+    "idle",
+    "page-quiet",
+    "page-ended",
+    "window-gone",
+    "error"
+  ],
+  "screen": [
+    {
+      "name": "a 16:9 design in the middle of a wider monitor: the canvas grows sideways",
+      "design": {
+        "w": 1920,
+        "h": 1080
+      },
+      "monitor": {
+        "w": 4096,
+        "h": 1728
+      },
+      "k": 1.6,
+      "limit": 7680,
+      "rect": [
+        573.44,
+        1382.4,
+        614.4,
+        259.2
+      ],
+      "canvas": {
+        "w": 2560,
+        "h": 1080
+      },
+      "part": [
+        0.14,
+        0.8,
+        0.15,
+        0.15
+      ],
+      "type_before": 1.6,
+      "type_after": 1.6
+    },
+    {
+      "name": "a monitor a little taller than the design: a larger canvas keeps the type's size",
+      "design": {
+        "w": 1920,
+        "h": 1080
+      },
+      "monitor": {
+        "w": 1920,
+        "h": 1200
+      },
+      "k": 1.0,
+      "limit": 7680,
+      "rect": [
+        38.4,
+        864,
+        384,
+        162
+      ],
+      "canvas": {
+        "w": 4224,
+        "h": 2640
+      },
+      "part": [
+        0.02,
+        0.72,
+        0.2,
+        0.135
+      ],
+      "type_before": 1.0,
+      "type_after": 1.0
+    },
+    {
+      "name": "the same where the limit is 3840: as near as the limit lets it",
+      "design": {
+        "w": 1920,
+        "h": 1080
+      },
+      "monitor": {
+        "w": 1920,
+        "h": 1200
+      },
+      "k": 1.0,
+      "limit": 3840,
+      "rect": [
+        38.4,
+        864,
+        384,
+        162
+      ],
+      "canvas": {
+        "w": 3840,
+        "h": 2400
+      },
+      "part": [
+        0.02,
+        0.72,
+        0.2,
+        0.135
+      ],
+      "type_before": 1.0,
+      "type_after": 1.1
+    },
+    {
+      "name": "a 4K design on a smaller monitor of its shape: its own canvas",
+      "design": {
+        "w": 3840,
+        "h": 2160
+      },
+      "monitor": {
+        "w": 2560,
+        "h": 1440
+      },
+      "k": 0.66667,
+      "limit": 7680,
+      "rect": [
+        51.2,
+        1152,
+        512,
+        216
+      ],
+      "canvas": {
+        "w": 3840,
+        "h": 2160
+      },
+      "part": [
+        0.02,
+        0.8,
+        0.2,
+        0.15
+      ],
+      "type_before": 1.3333,
+      "type_after": 1.3333
+    },
+    {
+      "name": "shown larger than the monitor's own fit: a smaller canvas",
+      "design": {
+        "w": 1920,
+        "h": 1080
+      },
+      "monitor": {
+        "w": 1280,
+        "h": 720
+      },
+      "k": 1.33333,
+      "limit": 7680,
+      "rect": [
+        0,
+        0,
+        512,
+        216
+      ],
+      "canvas": {
+        "w": 960,
+        "h": 540
+      },
+      "part": [
+        0.0,
+        0.0,
+        0.4,
+        0.3
+      ],
+      "type_before": 1.3333,
+      "type_after": 1.3333
+    },
+    {
+      "name": "shown at half size: the limit decides, type comes out larger",
+      "design": {
+        "w": 1920,
+        "h": 1080
+      },
+      "monitor": {
+        "w": 4096,
+        "h": 1728
+      },
+      "k": 0.8,
+      "limit": 7680,
+      "rect": [
+        1331.2,
+        691.2,
+        307.2,
+        129.6
+      ],
+      "canvas": {
+        "w": 7680,
+        "h": 3240
+      },
+      "part": [
+        0.325,
+        0.4,
+        0.075,
+        0.075
+      ],
+      "type_before": 0.8,
+      "type_after": 1.1733
+    }
+  ]
+}

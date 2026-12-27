@@ -306,6 +306,7 @@ test('alert banners: newest first, one per rule, sound-only ones none, gone ones
     at_ms: 0,
     test: false,
     plan: null,
+    pc_sound: false,
     sound_only: false,
     ...extra,
   });
@@ -429,7 +430,7 @@ test('remote view: removal or a new pairing clears the edge frame and banners (n
   assert.match(fn('onRemoved'), /banners = \[\];/);
   assert.match(fn('onPaired'), /frameFire = null;/);
   // A late event after removal shows nothing.
-  assert.match(app, /const onAlerts = \(fired: TelemetryAlert\[\]\) => \{\s*\/\/[^\n]*\n\s*if \(removed\) return;/);
+  assert.match(app, /const onAlerts = \(list: TelemetryAlert\[\], sent: number \| null = null\) => \{\s*\/\/[^\n]*\n\s*if \(removed\) return;/);
   // "Pair again" is a fresh page.
   assert.match(fn('unpair'), /window\.location\.replace/);
 });

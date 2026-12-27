@@ -35,6 +35,7 @@ import f_pennant from './looks/pennant.ts';
 import f_phosphor from './looks/phosphor.ts';
 import f_quarry from './looks/quarry.ts';
 import f_reef from './looks/reef.ts';
+import f_starorg from './looks/starorg.ts';
 
 export const LOOK_FILES: readonly BuiltinLook[] = [
   f_beacon,
@@ -72,4 +73,5 @@ export const LOOK_FILES: readonly BuiltinLook[] = [
   f_phosphor,
   f_quarry,
   f_reef,
+  f_starorg,
 ];

@@ -206,7 +206,7 @@ pub fn where_summary(report: &ObtainReport, shops_loaded: Option<bool>) -> Where
             effort: 2,
             place: format!("blueprint {}", b.display_name.as_deref().unwrap_or(&b.name)),
             detail: if missions.is_empty() {
-                "no mission in the data awards the blueprint".into()
+                "the game data read here names no source for the blueprint".into()
             } else {
                 format!("blueprint from {}", list(&missions, 3))
             },

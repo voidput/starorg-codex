@@ -61,10 +61,16 @@ pub struct CockpitDoc {
     #[serde(default)]
     pub layouts: Vec<Json>,
     /// Panel overlay sources by slot (`panel-1`..`panel-8`; docs/plans/specs/v2-panel-designer.md
-    /// 7): `{ name, panel, look, w, h, crime_stat }`, served by the stream overlay
+    /// 7): `{ name, panel, look, w, h, crime_stat, teammates }`, served by the stream overlay
     /// (crate::overlay::panels) only while its switch is on.
     #[serde(default)]
     pub overlays: BTreeMap<String, Json>,
+    /// Overlay designs by slot (`overlay-1`..`overlay-8`; docs/plans/specs/overlay-designer.md),
+    /// served by the stream overlay (crate::overlay::designs) only while its switch is on. A field
+    /// of its own: a version without it leaves it out, where a slot it does not know in `overlays`
+    /// would read as a damaged file.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub overlay_designs: BTreeMap<String, Json>,
     /// What the last Replace of an assistant's draft wrote over, so the player can bring it back
     /// (docs/plans/specs/mcp-cockpit-designs.md). In this file, so one write does both.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -80,6 +86,7 @@ impl CockpitDoc {
             looks: BTreeMap::new(),
             layouts: Vec::new(),
             overlays: BTreeMap::new(),
+            overlay_designs: BTreeMap::new(),
             before: None,
         }
     }
@@ -209,6 +216,17 @@ pub fn check_envelope(doc: &CockpitDoc) -> Result<(), AppError> {
         }
         if !body.is_object() {
             return Err(invalid(format!("overlays.{id} is not an object.")));
+        }
+    }
+    for (id, body) in &doc.overlay_designs {
+        if !crate::designer::overlay_design::is_design_slot(id) {
+            return Err(invalid(format!(
+                "Not an overlay design slot: {:?}",
+                short(id)
+            )));
+        }
+        if !body.is_object() {
+            return Err(invalid(format!("overlay_designs.{id} is not an object.")));
         }
     }
     Ok(())

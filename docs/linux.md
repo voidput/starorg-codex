@@ -29,8 +29,8 @@ x86_64 only. The summary for all platforms is in the
 | Flavour | Needs |
 |---|---|
 | AppImage | glibc 2.35+ and a `fusermount3` or `fusermount` program: `fuse3` on Arch, Debian, Ubuntu, Fedora and openSUSE (most desktops have it). The AppImage runtime has FUSE built in, so libfuse2 is **not** needed. No FUSE at all: `--appimage-extract-and-run` |
-| .deb | Debian 12 or Ubuntu 22.04+; apt installs `libwebkit2gtk-4.1-0` and `libgtk-3-0`, and recommends `gstreamer1.0-plugins-good` and `libayatana-appindicator3-1` |
-| .rpm | WebKitGTK 4.1 (`webkit2gtk4.1` on Fedora, `libwebkit2gtk-4_1-0` on openSUSE); recommends `gstreamer1-plugins-good` and `libayatana-appindicator-gtk3` (Fedora) or `gstreamer-plugins-good` and `libayatana-appindicator3-1` (openSUSE) |
+| .deb | Debian 12 or Ubuntu 22.04+; apt installs `libwebkit2gtk-4.1-0` and `libgtk-3-0`, and recommends `gstreamer1.0-plugins-good`, `libayatana-appindicator3-1` and `libgtk-layer-shell0` |
+| .rpm | WebKitGTK 4.1 (`webkit2gtk4.1` on Fedora, `libwebkit2gtk-4_1-0` on openSUSE); recommends `gstreamer1-plugins-good`, `libayatana-appindicator-gtk3` and `gtk-layer-shell` (Fedora) or `gstreamer-plugins-good`, `libayatana-appindicator3-1` and `libgtk-layer-shell0` (openSUSE) |
 | CLI tarball | Nothing: a static binary |
 
 For Settings > Look and window (close or minimize to tray, start minimized) only: the tray icon needs
@@ -40,15 +40,20 @@ For Settings > Look and window (close or minimize to tray, start minimized) only
 (StatusNotifierItem) icons: KDE, Xfce, Cinnamon and most others do; GNOME needs the
 AppIndicator extension. Without either the switches change nothing and Settings says so.
 
+For the game overlay on Wayland only: gtk-layer-shell 0.6 or newer, `gtk-layer-shell` on Arch/CachyOS
+and Fedora, `libgtk-layer-shell0` on Debian, Ubuntu and openSUSE. The AppImage brings its own.
+Without it the app runs as before. GNOME cannot show the overlay over a fullscreen game.
+
 For Developer mode only:
 
 - **Sounds** play through GStreamer and need its "good" plugins: Arch/CachyOS
   `gst-plugins-good`, Debian/Ubuntu `gstreamer1.0-plugins-good`, Fedora
   `gstreamer1-plugins-good`, openSUSE `gstreamer-plugins-good`. The .deb and .rpm pull them in
-  as recommended packages (unless you turned recommends off). The AppImage cannot play sounds
-  on most distros: it bundles GStreamer 1.20 (from Ubuntu 22.04) without plugins, and that
-  core cannot load your system's plugins. Use the .deb, .rpm or a source build,
-  or Export the sound instead.
+  as recommended packages (unless you turned recommends off). The AppImage carries its own
+  plugins from 2.2 on (GStreamer's base and good sets with the PulseAudio and PipeWire
+  outputs), so alert sounds, voices and Developer mode's sounds play without anything
+  installed. An AppImage before 2.2 has GStreamer without plugins and cannot load your
+  system's, so it plays no sound: update it, or use the .deb or .rpm.
 - **The 3D model viewer** needs WebGL 2 in WebKitGTK, which means a working GPU driver with
   hardware acceleration. On some older WebKitGTK builds, `--safe-gpu` and
   `WEBKIT_DISABLE_COMPOSITING_MODE=1` can turn WebGL off, see [Troubleshooting](#troubleshooting).
@@ -462,7 +467,7 @@ Tick each box; when something differs, note what you saw.
 
 ### Stream overlay (OBS)
 
-- [ ] Turn on Live telemetry. On Cockpit > **Stream overlay** turn the switch
+- [ ] Turn on Live telemetry. On Overlays & screens > **Stream overlay** turn the switch
       on: the badge says "Listening on 127.0.0.1:8768, waiting for an OBS page".
 - [ ] Add a browser source: in OBS **+** -> **Browser**, name it "Codex ship bar". Press
       **Copy OBS URL** on Ship status bar and paste it into **URL** (Local file unticked), enter
@@ -508,7 +513,7 @@ Tick each box; when something differs, note what you saw.
 | A cockpit display: dragging by touch does nothing (Wayland) | Some compositors start a window move only from a mouse button. Drag the handle with the mouse once, or use the keyboard shortcuts above; Fullscreen and Close work by touch |
 | Touches on the Xeneon Edge land on the main monitor | Map the touch panel to its output: KDE Plasma System Settings > Touchscreen -> pick the device > Target display; GNOME and X11 map it with `xinput map-to-output <device> <output>` (X11) or the panel's display settings. This is a desktop setting, not the app's |
 | Developer mode: the 3D view says "The webview has no WebGL here (...)" | The model viewer needs WebGL 2. On some older WebKitGTK builds, `--safe-gpu` and `WEBKIT_DISABLE_COMPOSITING_MODE=1` can turn it off: try the app without them (and unset the variable). Otherwise check that the GPU driver is installed and working. "Export .glb" works either way; open the file in Blender |
-| Developer mode: a sound will not play ("The app's webview could not play…", or `NotSupportedError`) | WebKitGTK plays sounds through GStreamer and needs gst-plugins-good for its audio output (`autoaudiosink`) and for `.wav`: Arch/CachyOS `sudo pacman -S gst-plugins-good`, Debian/Ubuntu `gstreamer1.0-plugins-good`, Fedora `gstreamer1-plugins-good`, openSUSE `gstreamer-plugins-good`; then restart the app. The AppImage cannot play sounds on most distros (it bundles GStreamer 1.20 without plugins and cannot use the system's): use the .deb, .rpm or a source build. Exporting the sound works everywhere |
+| Developer mode: a sound will not play ("The app's webview could not play…", or `NotSupportedError`) | WebKitGTK plays sounds through GStreamer and needs gst-plugins-good for its audio output (`autoaudiosink`) and for `.wav`: Arch/CachyOS `sudo pacman -S gst-plugins-good`, Debian/Ubuntu `gstreamer1.0-plugins-good`, Fedora `gstreamer1-plugins-good`, openSUSE `gstreamer-plugins-good`; then restart the app. The AppImage has its own plugins from 2.2 on; an older AppImage has none and cannot use the system's (the app then says "This build of the app carries no sound plugins"): update it, or use the .deb or .rpm. Exporting the sound works everywhere |
 | In-game text unchanged | The game reads `global.ini` only at start: restart the game. Check that `USER.cfg` in the channel folder has `g_language = english` |
 | Devices shows "No permission" ("Linux does not let this app open the device yet") for a Virpil device | Save the udev rule the screen shows ([Virpil LEDs](#virpil-leds-device-access)), run the two commands, then unplug the device and plug it in again. The app never installs the rule |
 | LAN view: a phone or tablet cannot open the page (it waits, then times out) | LAN view must be on with Live telemetry on (the card shows the address in use), and the device on the same network. A firewall that blocks incoming connections must let the port through on your home network only: `sudo ufw allow from 192.168.0.0/16 to any port 8766 proto tcp` (ufw; use your network's range), or `sudo firewall-cmd --zone=home --add-port=8766/tcp` with your connection in the `home` zone (firewalld; add `--permanent` to keep it). Use the port shown on the card if you changed it. The stream overlay (127.0.0.1 only) needs no firewall rule |

@@ -100,7 +100,7 @@ export const CONTEXT_LABEL: Readonly<Record<MockSignalStep, string>> = { ship: '
 
 /** Sample values at `t` seconds for a context (synthetic, moving on slow waves). */
 export function sampleValues(step: MockSignalStep, t: number, now = 1_767_000_000_000): TelemetrySignals {
-  return mockSignals({ streaming: true, replay: false, t, step, lights: true, gear: step === 'ground', shields: true, now, seq: Math.floor(t * 5) });
+  return mockSignals({ streaming: true, replay: false, t, step, lights: true, gear: step === 'ground', shields: true, now, seq: Math.floor(t * 5), position: true });
 }
 
 /** The moment the ready-made previews and the contact sheets draw: mid-flight and mid-jump, nothing low. */

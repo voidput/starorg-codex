@@ -5,7 +5,8 @@
    * countdown are in lib/daylight.ts; Rust works out sunrise and sunset once per question.
    *
    * A place link (from StarOrg Lab or another site, opened or pasted) and a pasted /showlocation line
-   * each get a card; with both on one body, the way between them. Neither is kept.
+   * each get a card; with both on one body, the way between them. Go on a place or a link starts the live
+   * guidance (components/nav/Guidance.svelte), which a pasted line feeds too. None of it is saved.
    */
   import { untrack } from 'svelte';
   import MapPin from '@lucide/svelte/icons/map-pin';
@@ -16,6 +17,7 @@
   import { Button } from '@/components/ui/button';
   import { Input } from '@/components/ui/input';
   import { Skeleton } from '@/components/ui/skeleton';
+  import Guidance from '@/components/nav/Guidance.svelte';
   import SelectField from '@/components/common/SelectField.svelte';
   import { toContractError } from '@/lib/contract/client';
   import { HOME_BODY, REGIONS, navApi, type NavDaylight, type NavSpot, type NavWay } from '@/lib/contract/nav';
@@ -35,6 +37,8 @@
   let you = $state.raw<NavSpot | null>(null);
   let way = $state.raw<NavWay | null>(null);
   let pasteError = $state<string | null>(null);
+  let guide = $state<ReturnType<typeof Guidance>>();
+  let top = $state<HTMLElement>();
 
   const lists = $derived(groups(view, now));
   const bodies = $derived(Array.isArray(view?.bodies) ? view.bodies : []);
@@ -59,14 +63,17 @@
     }
   }
   let reads = 0;
-  async function read(t: string) {
+  /** `typed`: put in the box by the player, not by an opened link, which must not say where they are. */
+  async function read(t: string, typed: boolean) {
     const mine = ++reads;
     pasteError = null;
     try {
       const s = await navApi.read(t, body);
       if (mine !== reads) return;
-      if (s.here) you = s;
-      else place = s;
+      if (s.here) {
+        you = s;
+        if (typed) void guide?.fix(t, s.body);
+      } else place = s;
       body = s.body;
       now = Date.now();
       way = null;
@@ -78,19 +85,25 @@
       if (mine === reads) pasteError = toContractError(e).message;
     }
   }
+  let opened = '';
   /** A place link opened outside the app, or `open/navigation?q=`: the same as typing it here. */
   $effect(() => {
     const q = app.takeOpenSearch('nav');
-    if (q) untrack(() => (text = q));
+    if (q) untrack(() => (text = opened = q));
   });
   $effect(() => {
     if (!isPaste(text)) return;
     const t = text;
     untrack(() => {
       text = '';
-      void read(t);
+      void read(t, t !== opened);
+      opened = '';
     });
   });
+  function start(b: string, name: string, loc: [number, number, number]) {
+    void guide?.go({ body: b, name, loc });
+    top?.scrollIntoView({ block: 'nearest' });
+  }
   function drop(s: NavSpot) {
     reads++;
     way = null;
@@ -143,6 +156,7 @@
                 <p class="text-[13px] font-semibold tabular-nums">{leftText(s)}</p>
                 <p class="text-muted-foreground text-[12px] tabular-nums">{changeText(s)}</p>
               </div>
+              <Button size="xs" variant="outline" class="pointer-coarse:min-h-11 pointer-coarse:min-w-11" aria-label="Go to {s.name}" onclick={() => view && start(view.body, s.name, s.loc)}>Go</Button>
             </div>
             {@render bar(s)}
           </li>
@@ -161,6 +175,7 @@
         <h2 class="text-[14px] font-semibold break-words">{v.here ? `You, at ${clock(v.at_ms)}` : v.row.name}</h2>
         <p class="text-muted-foreground text-[12px] tabular-nums">{v.body_name}, {v.row.lat.toFixed(2)}, {v.row.lon.toFixed(2)}, {localTime(v.row, v.at_ms, now, v.day_ms)} local</p>
       </div>
+      {#if !v.here}<Button size="sm" variant="outline" class="pointer-coarse:min-h-11" aria-label="Go to {v.row.name}" onclick={() => start(v.body, v.row.name, v.loc)}>Go</Button>{/if}
       <Button size="icon-sm" variant="ghost" class="pointer-coarse:size-11" aria-label={v.here ? 'Remove your position' : `Remove ${v.row.name}`} onclick={() => drop(v)}><X aria-hidden="true" /></Button>
     </div>
     <p class="text-[13px]"><strong class="font-semibold">{leftText(s)}</strong>{#if s.at !== null}<span class="text-muted-foreground">, {changeText(s).toLowerCase()}</span>{/if}</p>
@@ -179,6 +194,8 @@
       <Input type="search" bind:value={text} maxlength={2048} placeholder="Search, or paste a link or /showlocation" aria-label="Search this list, or paste a place link or a /showlocation line" class="h-8 pl-8 pointer-coarse:min-h-11" />
     </div>
   </div>
+
+  <div bind:this={top}><Guidance bind:this={guide} /></div>
 
   {#if pasteError}<p class="text-destructive text-[12.5px]" role="alert">{pasteError}</p>{/if}
   {#if place || you}

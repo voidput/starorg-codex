@@ -306,7 +306,7 @@ class TelemetryAlertsState {
     try {
       const a = await telemetryApi.testAlert({ rule });
       const sounds = this.view?.settings.sounds;
-      if (sounds) {
+      if (sounds && a.pc_sound !== false) {
         const { silence } = playbackSteps(planOfAlert(a), a.severity, prefsOf(sounds));
         if (silence && silence !== 'no-plan') this.testSilence = { rule, why: silence };
       }
@@ -347,7 +347,8 @@ class TelemetryAlertsState {
         if (old !== undefined) dismiss(old);
         this.toastOf.set(a.rule, toast(a.severity === 'info' ? 'info' : 'warning', a.text, a.severity === 'critical' ? 'Critical alert' : null, undefined, TOAST_MS[a.severity]));
       }
-      if (play) this.queue.submit(a, Date.now());
+      // `pc_sound` false: the plan is for a paired device with its own sound on.
+      if (play && a.pc_sound !== false) this.queue.submit(a, Date.now());
     }
     this.pump();
   }

@@ -1,6 +1,6 @@
 import type { DumpersStatus, DumpersSyncReport } from './contract/types';
 
-/** The line under the API key field. */
+/** The line under the sync key field. */
 export function dumpersKeyText(s: DumpersStatus | null): string {
   if (!s) return 'Key status unknown';
   if (!s.key_set) return 'No key saved';

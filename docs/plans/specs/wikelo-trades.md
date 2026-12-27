@@ -1,8 +1,8 @@
 ---
 title: "Wikelo trades: what he wants, what he gives, what changed"
 tags: [docs, plans, specs]
-status: draft
-updated: 2026-12-13
+status: active
+updated: 2026-12-25
 ---
 
 # Wikelo trades: what he wants, what he gives, what changed
@@ -10,7 +10,37 @@ updated: 2026-12-13
 Wikelo is the Banu trader of the Wikelo Emporium: he gives items, armour, weapons and ships for
 collected items. The local MCP server holds his trades as a dataset but has no tool that
 answers a question about them. This spec is the codex side: what is here today, what an MCP
-client gets, and what to add. Draft: nothing here is built.
+client gets, and what to add. Partly built, see below.
+
+## Built (2026-12-25)
+
+On the data the local extractor and the published files already carry:
+
+- `wikelo` (`crates/starorg-mcp/src/tools_recipes.rs`) with `reward`, `wants`, `have`, `trade`
+  and `include_unreleased`, over the Wikelo screen's index (`src/wikelo.rs`, `facts`).
+  Prerequisites and once-only come from `game-contracts` and `game-reputation` by contract name.
+- `diff` of `wikelo`: the `trades` list by trade id. The change list lives there, not in
+  `compare_to` / `from_build` arguments of `wikelo` (Design 4 proposed those).
+- `how_to_obtain` names the trades that give an item or a ship, with their first hand-ins.
+
+Not built, because the data is not there yet (upstream phase 1): respawn and life times,
+locations, and a release flag on every trade. A trade counts as unreleased when it is flagged or
+all its contracts are; `diff` sees only the flag in the trades file.
+
+Choices made with the proposed answer of an open question below, for the owner to confirm:
+
+| Question | Built as |
+|---|---|
+| 1 markers or a schema bump | No bump; a build without `summary.fromContracts` is compared without contract trades, with a note |
+| 2 flagged trades | Hidden by the flags of their contracts, not by a name rule; `hiddenUnreleased` counts them |
+| 3 weighted rewards | Weight shown, meaning under `notStated` |
+| 4 repeatable | Under `notStated`, unless the contract is marked once-only |
+| 5 standings | As recorded |
+| 6 locations | Left out |
+| 7 unresolved classes | The class is shown, marked `unresolved` |
+| 8 `game-item-obtain` | Query-time joins, as in the crafting spec |
+| 9 planner across trades | No; each trade is compared alone and the answer says so |
+| 10 one tool or several | One, with selectors |
 
 **Upstream.** The extractor's spec is `docs/plans/specs/wikelo-trades-data.md` in the
 `sc-gamedata` checkout ("the upstream spec"; a draft of the same day, uncommitted there, read in

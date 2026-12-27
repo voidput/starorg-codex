@@ -24,7 +24,7 @@ pub enum Slot {
     StarOrg(StarOrgEnv),
     /// The UEX API token (Settings -> Online and privacy -> "Download UEX market prices").
     Uex,
-    /// The Dumper's Repo API key (Settings -> Online and privacy -> "Upload blueprints to
+    /// The Dumper's Repo sync key (Settings -> Online and privacy -> "Upload blueprints to
     /// Dumper's Repo").
     Dumpers,
     /// The telemetry relay's client token, with the relay it belongs to (crate::relay).

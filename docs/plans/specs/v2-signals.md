@@ -2,7 +2,7 @@
 title: "2.x signals: the catalogue and the bus (P1)"
 tags: [docs, plans, specs]
 status: active
-updated: 2026-12-23
+updated: 2026-12-25
 ---
 
 # 2.x signals: the catalogue and the bus (P1)
@@ -409,6 +409,26 @@ first eight guns in the game's order, `weapons.weapons[]`.
   as a signal (`starorg-telemetry` `guns.rs`), so the text is a model name and the class stays
   plain. A paired device gets them as other ship data, and its raw frame without that number too;
   the bridge's raw frame keeps the game's own names; the relay gets neither.
+
+**Version 5** (`CATALOGUE_VERSION` 5, 6 signals, all plain, appended): injuries from Game.log's
+HUD notices ([telemetry-injuries](telemetry-injuries.md)).
+
+| Signals | Kind | Source |
+|---|---|---|
+| `alert.injury_severe`, `alert.injury_moderate`, `alert.injury_minor` | AlertPulse | the rules of the same names ([telemetry-alerts](../../telemetry-alerts.md)) |
+| `game.log.injuries` | Text 64 | the parts and tiers shown, worst first: `TORSO T1 · L ARM T3`; words from a fixed list (a part the app does not know reads `OTHER`), so plain; `N/A` when none |
+| `game.log.injuries.count` | Count | the parts shown |
+| `game.log.injuries.worst` | State `none`, `minor`, `other`, `moderate`, `severe` | the worst severity shown |
+
+- The player's own body, like the vitals: a paired device gets them. A part is no longer shown 30
+  minutes after its last notice; respawn, death, the menu and a new log clear them. With the
+  game closed they read `N/A`.
+
+**Version 6** (`CATALOGUE_VERSION` 6, 30 signals, all `Class::Identity`, appended): `nav.*`, from the plugin
+Navigation ([nav-game-overlay.md](nav-game-overlay.md)): the step, the destination, the way to it and six
+places around the pilot. They say where the player is, so no wildcard, stream, relay, light or bridge gets
+them; a cockpit window and a paired device get them only through the plugin's own two switches
+(`OwnScreens.position`, `telemetry_signals_device`).
 
 ### 5. The bus
 

@@ -2,7 +2,7 @@
 title: "2.x content packs: user-added sounds, looks, panels and layouts"
 tags: [docs, plans, specs]
 status: draft
-updated: 2026-12-23
+updated: 2026-12-25
 ---
 
 # 2.x content packs: user-added sounds, looks, panels and layouts
@@ -62,6 +62,7 @@ my-pack/
   looks/<name>.json
   panels/<name>.json
   mfds/<name>.json
+  overlays/<name>.json               (2.2, kind `overlay`; see overlay-designer)
 ```
 
 ```json
@@ -243,8 +244,8 @@ note: [content-packs](../../content-packs.md).
 - **Where it plays.** The PC's main and display windows: the file loader sends `pack:` ids to
   `packs_sound_data` (on the display window's command list), the same decode, 10 s cap and
   fallback tone as an own file; an installed voice pack's line goes through the same loader.
-  **LAN view and the stream overlay get no pack bytes** (no new served route): as for an own
-  file they play the severity's tone, and for an installed voice pack's line the overlay plays
+  **LAN view and the stream overlay get no pack bytes** (no new served route):
+  they play the severity's tone, and for an installed voice pack's line the overlay plays
   its stand-in tone and a paired device speaks with its own voice, as when a bundled line
   cannot load.
 - **Pickers.** Each Sound menu lists the packs with sounds on as "Pack: <name>" groups (Test

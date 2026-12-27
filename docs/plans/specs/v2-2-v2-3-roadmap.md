@@ -27,7 +27,8 @@ wording or assets of it are used. Codex was checked by searching this repo, not 
 ## The split (owner, 2026-12-25)
 
 2.1 is what is built and low risk. 2.2 is what works over the game or writes game files. 2.3
-needs StarOrg's servers, a relay message or a threat-model change.
+needs StarOrg's servers or a threat-model change. The party and fleet view moved to 2.2 the same
+day: the relay already lets the app receive, so it needs no relay change.
 
 ### 2.1
 
@@ -48,6 +49,7 @@ backlinks and the remaining Lab links; [alert sounds on a paired device](alert-s
 | Whole stream overlays | [overlay designer](overlay-designer.md) | - |
 | Settings backup | `v2-settings-backup-plugin.md` | - |
 | Window over the game | [navigation](nav-game-overlay.md) | overlay designer; a trial on KDE and Windows |
+| Party and fleet view on the relay (owner, 2026-12-25: moved here from 2.3) | [relay party fleet](relay-party-fleet.md) | no relay change; the owner's in-game checks of downed, revived and dead |
 | Hangar and zone timers, then their sounds | [timers](v21-timers-sounds-links.md) | voice lines: owner's OK on credits |
 | What changed this patch, for own ships and blueprints | [timers and links](v21-timers-sounds-links.md) | - |
 | Flight model fix | [flight model blocks](flight-model-blocks.md) | in-game Gladius roll test |
@@ -62,7 +64,6 @@ backlinks and the remaining Lab links; [alert sounds on a paired device](alert-s
 | StarOrg sign-in live ([#18](https://github.com/voidput/starorg-codex/issues/18)) | - | the host; before the next two |
 | Ops calendar through the Discord bot | [ops calendar](ops-calendar.md) | sign-in, an ops API |
 | StarOrg Tools panels | [timers and links](v21-timers-sounds-links.md) | sign-in, bot scopes |
-| Party fleet on the relay | [relay party fleet](relay-party-fleet.md) | a relay message and a subscriber role |
 | Ship deck map | [ship deck map](ship-deck-map.md) | the 2.2 trial |
 | Private patch repos ([#64](https://github.com/voidput/starorg-codex/issues/64)) | - | - |
 | Ordnance, paints and law text | - | - |

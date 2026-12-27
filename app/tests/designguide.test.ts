@@ -12,7 +12,7 @@ import { BUILTIN_PANELS } from '../src/lib/designer/builtins/index.ts';
 import { parseDesign } from '../src/lib/designer/designs.ts';
 import { BUILTIN_LOOKS } from '../src/lib/designer/look.ts';
 import { DANGEROUS_ACTIONS } from '../src/lib/designer/panel.ts';
-import { FILE_MAX_BYTES, buildPreview, exportDesign, exportLook, exportPanel, type ImportPreview } from '../src/lib/designer/share.ts';
+import { FILE_MAX_BYTES, buildPreview, exportDesign, exportLook, exportOverlay, exportPanel, type ImportPreview } from '../src/lib/designer/share.ts';
 import { SIGNALS } from '../src/lib/designer/signals.ts';
 
 test('the generated files are up to date', () => {
@@ -48,7 +48,9 @@ function again(p: ImportPreview): unknown {
         )
       : p.kind === 'panel'
         ? exportPanel(p.panels[0]!.panel, '')
-        : exportLook(p.looks[0]!.look, '');
+        : p.kind === 'overlay'
+          ? exportOverlay(p.overlay!.design, '', (id) => p.panels.find((x) => `u${x.index}` === id)?.panel ?? null, (id) => p.looks.find((x) => `l${x.index}` === id)?.look ?? null)
+          : exportLook(p.looks[0]!.look, '');
   const { app: _, ...doc } = JSON.parse(f.text);
   return doc;
 }
@@ -76,6 +78,11 @@ test('the example and the shared design of a player import cleanly', () => {
   assert.ok(r.ok);
   assert.deepEqual(r.preview.design!.missing, ['panel-gone']);
   assert.deepEqual(again(r.preview), e.design!.document);
+  const o = buildPreview(e.overlay!.document);
+  assert.ok(o.ok);
+  assert.deepEqual(o.preview.overlay!.missing, ['panel-gone']);
+  assert.deepEqual(again(o.preview), e.overlay!.document);
+  assert.ok(!JSON.stringify(e.overlay).includes('crime_stat'));
 });
 
 /** Whether the import says something about a design, or reads something else than it was given. */
@@ -105,7 +112,7 @@ test('every shared bad example is noticed by the import (the first check in Rust
 
 test('the guide offers no identity signal, and names every dangerous action', () => {
   const g = guide() as { signals: Record<string, string>; identity: string[]; uses: Record<string, string[]>; dangerous: string[] };
-  for (const s of SIGNALS) assert.equal(Object.hasOwn(g.signals, s.id), !s.identity && s.retired === null, s.id);
+  for (const s of SIGNALS) assert.equal(Object.hasOwn(g.signals, s.id), (!s.identity || s.family === 'nav') && s.retired === null, s.id);
   for (const id of g.identity) for (const [use, ids] of Object.entries(g.uses)) assert.ok(!ids.includes(id), `${use} ${id}`);
   assert.deepEqual(g.dangerous, [...DANGEROUS_ACTIONS]);
 });

@@ -7,7 +7,7 @@
  * signals, never identity ones, CrimeStat only with its switch, buttons as state lamps). Identity-class bindings read "Not shown here" on every surface. Pure; node tests
  * (tests/designersurfaces.test.ts).
  */
-import { signalsOf, walk, type Panel } from './panel.ts';
+import { TEAM_KINDS, signalsOf, walk, type Panel } from './panel.ts';
 
 /** Signals the CrimeStat privacy switch of an overlay source keeps back (panel_overlay.rs `CRIME_STAT_SIGNALS`); `alert.fired` counts CrimeStat alerts too. */
 export const CRIME_STAT_SIGNALS: readonly string[] = ['game.crime_stat', 'alert.crimestat_raised', 'alert.crimestat_high', 'alert.fired'];
@@ -22,6 +22,7 @@ function count(p: Panel, kinds: readonly string[]): number {
 }
 import { isIdentitySignal, signalDef } from './signals.ts';
 import { signalWords } from './catalog.ts';
+import { isPositionSignal } from './values.ts';
 
 /** What custom panels need of the display window's list (src-tauri/display-commands.json; the test reads that file). */
 export const DISPLAY_SERVES: readonly string[] = ['telemetry_signals', 'telemetry_trigger'];
@@ -49,7 +50,8 @@ export interface SurfaceReport {
 /** For each surface: whether the panel shows, and the reasons for what does not. */
 export function surfaceReport(panel: Panel, serves: SurfaceServes = DEFAULT_SERVES): SurfaceReport[] {
   const ids = signalsOf(panel);
-  const identity = ids.filter(isIdentitySignal);
+  const place = ids.some(isPositionSignal);
+  const identity = ids.filter((id) => isIdentitySignal(id) && !isPositionSignal(id));
   const unknown = ids.filter((id) => !signalDef(id));
   const buttons = count(panel, KEYS);
   const common = [
@@ -57,7 +59,8 @@ export function surfaceReport(panel: Panel, serves: SurfaceServes = DEFAULT_SERV
     ...unknown.map((id) => `${id} is not in this version: it reads "Needs a newer version"`),
   ];
   const per = (surface: Surface, list: readonly string[] | null): SurfaceReport => {
-    if (surface === 'main') return { surface, shown: true, reasons: common };
+    const shows = (where: string) => (place ? [`Where you are shows only while Navigation is on and "Show my position on ${where}" is on`] : []);
+    if (surface === 'main') return { surface, shown: true, reasons: [...common, ...shows('this PC\'s cockpit')] };
     if (surface === 'overlay') {
       // What the stream overlay serves (app/src-tauri/src/designer/panel_overlay.rs): the panel's own
       // signals, never identity ones, CrimeStat only with its switch, buttons as state lamps.
@@ -73,6 +76,8 @@ export function surfaceReport(panel: Panel, serves: SurfaceServes = DEFAULT_SERV
         ...(charts ? ['A chart starts empty and fills while the source is open: the history is not sent'] : []),
         ...(count(panel, ['sounds']) ? ['The Alert sounds control is left out: it is set in the app'] : []),
         ...(count(panel, ['map']) ? ['The map key is left out: where your contract is stays off the stream'] : []),
+        ...(place ? ['Where you are is left out: it never goes to a stream. Over the game it shows while Navigation is on and "Show my position over the game" is on'] : []),
+        ...(count(panel, TEAM_KINDS) ? ["The team parts only with this source's Teammates switch on"] : []),
         ...(pages ? ['Page buttons are left out: a source shows one panel or page'] : []),
       ];
       return { surface, shown: true, reasons: [...common, ...extra] };
@@ -85,10 +90,12 @@ export function surfaceReport(panel: Panel, serves: SurfaceServes = DEFAULT_SERV
         reasons: [
           ...common,
           'As part of a screen, on a device with "Screens on this device" on',
+          ...shows('paired devices'),
           ...held.map((id) => `${signalWords(id)} is not sent to devices: it reads "NO DATA"`),
           ...ids.filter((id) => ALERT_SUMMARIES.includes(id)).map((id) => `${signalWords(id)} leaves CrimeStat alerts out`),
           ...(buttons ? [`${buttons} ${buttons === 1 ? 'control presses' : 'controls press'} only while the PC allows actions from that device; dangerous ones stay on the PC`] : []),
           ...(count(panel, ['map']) ? ['The map key works on the PC only: the place is not sent to devices'] : []),
+          ...(count(panel, TEAM_KINDS) ? ["The team parts are not shown on a device: teammates' data stays on this PC"] : []),
         ],
       };
     }
@@ -96,7 +103,7 @@ export function surfaceReport(panel: Panel, serves: SurfaceServes = DEFAULT_SERV
     if (!signalsServed) return { surface, shown: false, reasons: ['This surface is not sent live values for custom panels'] };
     const presses = list!.includes('telemetry_trigger');
     const extra = buttons && !presses ? [`${buttons} ${buttons === 1 ? 'control shows its state' : 'controls show their state'} only: presses are not served here`] : [];
-    return { surface, shown: true, reasons: [...common, ...extra] };
+    return { surface, shown: true, reasons: [...common, ...shows('this PC\'s cockpit'), ...extra] };
   };
   return [per('main', null), per('display', serves.display), per('device', null), per('overlay', null)];
 }

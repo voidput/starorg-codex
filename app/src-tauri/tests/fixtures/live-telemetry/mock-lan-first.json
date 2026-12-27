@@ -140,7 +140,27 @@
           "atc": {
             "name": "Mock Port",
             "since_ms": 1767225540000
-          }
+          },
+          "injuries": [
+            {
+              "part": "torso",
+              "part_text": "Torso",
+              "severity": "severe",
+              "severity_text": "Severe",
+              "tier": 1,
+              "first_ms": 1767225525000,
+              "last_ms": 1767225525000
+            },
+            {
+              "part": "left_arm",
+              "part_text": "Left arm",
+              "severity": "minor",
+              "severity_text": "Minor",
+              "tier": 3,
+              "first_ms": 1767225530000,
+              "last_ms": 1767225530000
+            }
+          ]
         },
         "events": [
           {
@@ -289,6 +309,32 @@
           },
           {
             "seq": 17,
+            "kind": "injury",
+            "t_ms": 1767225525000,
+            "detail": "Severe injury: torso. Tier 1 treatment",
+            "data": {
+              "type": "injury",
+              "severity": "severe",
+              "part": "torso",
+              "part_text": "torso",
+              "tier": 1
+            }
+          },
+          {
+            "seq": 18,
+            "kind": "injury",
+            "t_ms": 1767225530000,
+            "detail": "Minor injury: left arm. Tier 3 treatment",
+            "data": {
+              "type": "injury",
+              "severity": "minor",
+              "part": "left_arm",
+              "part_text": "left arm",
+              "tier": 3
+            }
+          },
+          {
+            "seq": 19,
             "kind": "nearby_ship",
             "t_ms": 1767225570000,
             "detail": "5 new ships: DRAK Cutlass Black, AEGS Avenger Titan, MISC Freelancer…",
@@ -1874,7 +1920,14 @@
           "value": 0.207,
           "at_ms": 1767225622607,
           "test": false,
-          "plan": null,
+          "plan": {
+            "tone": "warn",
+            "speech": null,
+            "file": null,
+            "fallback_tone": "warn",
+            "voice": null
+          },
+          "pc_sound": false,
           "sound_only": false
         }
       ],

@@ -74,19 +74,24 @@ export type LevelsLayout =
   | { mode: 'legend'; d: number; stroke: number; gap: number; px: number; side: boolean }
   | { mode: 'row'; cols: number; rows: number }
   | { mode: 'columns'; px: number }
-  | { mode: 'list'; px: number };
+  | { mode: 'list'; px: number; bars: boolean };
 
 /**
  * How two to six levels draw in `w` by `h`: nested rings with each name at its own ring's start, or
  * with a list beside or under them; rings side by side; upright bars; and rows of name and value
- * where the cell is too small for any of them, so no level is ever without its name.
+ * where the cell is too small for any of them, so no level is ever without its name. With room for it
+ * each row has its bar under it; the type gives way, so the last row is never cut.
  */
 export function levelsLayout(i: { style: 'nested' | 'row' | 'columns'; w: number; h: number; n: number; name: number; value: number; px: number; wide?: number }): LevelsLayout {
   const { n } = i;
   const [w, h] = [i.w / (i.wide ?? 1), i.h];
-  const rowPx = Math.min(i.px * 1.25, h / n / 1.25);
+  // What a list takes, in em of its type (instruments.css): a line of 1.15, a bar of 0.9 and 4 px
+  // over it, 0.28 between two rows.
+  const gaps = 0.28 * (n - 1);
+  const bars = h / n >= 28;
+  const rowPx = Math.min(i.px * 1.25, bars ? (h - 4 * n) / (2.05 * n + gaps) : h / (1.15 * n + gaps));
   const listPx = Math.max(9, Math.min(rowPx, w / textWidth(i.name + i.value + 1, 1, true)));
-  const list: LevelsLayout = { mode: 'list', px: Math.round(listPx * 10) / 10 };
+  const list: LevelsLayout = { mode: 'list', px: Math.floor(listPx * 10) / 10, bars };
   if (i.style === 'columns') {
     const cw = w / n - 6;
     const px = Math.min(i.px, cw / textWidth(Math.max(i.name, i.value), 1, true));

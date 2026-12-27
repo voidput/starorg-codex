@@ -15111,6 +15111,37 @@
       "total": 0
     }
   },
+  "dev_referenced_by": {
+    "items": [
+      {
+        "guid": "52000000-0000-4000-8000-000000000029",
+        "label": null,
+        "main": true,
+        "name": "SYN_shield_041",
+        "path": "libs/foundry/records/entities/scitem/ships/shield/syn_comp_041.xml",
+        "places": 1,
+        "pointer": "/_RecordValue_/Ship",
+        "type": "SynComponent"
+      },
+      {
+        "guid": "52000000-0000-4000-8000-000000000051",
+        "label": null,
+        "main": true,
+        "name": "SYN_shield_081",
+        "path": "libs/foundry/records/entities/scitem/ships/shield/syn_comp_081.xml",
+        "places": 1,
+        "pointer": "/_RecordValue_/Ship",
+        "type": "SynComponent"
+      }
+    ],
+    "partial": false,
+    "total": 5
+  },
+  "dev_referenced_by_none": {
+    "items": [],
+    "partial": false,
+    "total": 0
+  },
   "dev_row": {
     "json": "{\"name\":\"Test Repeater 1\",\"recordName\":\"SYN_Laser_S2_01\",\"id\":\"51000000-0000-4000-8000-000000000001\",\"size\":2,\"type\":\"Cannon\",\"dps\":112.75,\"modes\":[{\"name\":\"Auto\",\"rpm\":601}]}",
     "labels": {
@@ -22118,6 +22149,618 @@
     },
     "warnings": []
   },
+  "game_overlay_event": "game-overlay-status",
+  "game_overlay_page_event": "game-overlay-page",
+  "game_overlay_scenes": {
+    "arrange": {
+      "arrange": {
+        "idle_left_s": 24,
+        "phase": "on",
+        "session": 7,
+        "slot": "overlay-1"
+      },
+      "arrange_draft": null,
+      "can_front": false,
+      "command": "starorg-codex-app --overlay toggle",
+      "error": null,
+      "monitor_missing": false,
+      "prefs": {
+        "anchor": "center",
+        "crime_stat": false,
+        "design": "overlay-1",
+        "enabled": true,
+        "fit": "keep",
+        "front_only": true,
+        "monitor_name": null,
+        "monitor_x": null,
+        "monitor_y": null,
+        "opacity": 1.0,
+        "scale": 1.0
+      },
+      "preview_left_s": null,
+      "reason": null,
+      "route": "layer-shell",
+      "rule_installed": null,
+      "state": "arrange"
+    },
+    "arrange-draft": {
+      "arrange": null,
+      "arrange_draft": "overlay-1",
+      "can_front": false,
+      "command": "starorg-codex-app --overlay toggle",
+      "error": null,
+      "monitor_missing": false,
+      "prefs": {
+        "anchor": "center",
+        "crime_stat": false,
+        "design": "overlay-1",
+        "enabled": true,
+        "fit": "keep",
+        "front_only": true,
+        "monitor_name": null,
+        "monitor_x": null,
+        "monitor_y": null,
+        "opacity": 1.0,
+        "scale": 1.0
+      },
+      "preview_left_s": null,
+      "reason": null,
+      "route": "layer-shell",
+      "rule_installed": null,
+      "state": "shown"
+    },
+    "arrange-saving": {
+      "arrange": {
+        "idle_left_s": null,
+        "phase": "saving",
+        "session": 7,
+        "slot": "overlay-1"
+      },
+      "arrange_draft": null,
+      "can_front": false,
+      "command": "starorg-codex-app --overlay toggle",
+      "error": null,
+      "monitor_missing": false,
+      "prefs": {
+        "anchor": "center",
+        "crime_stat": false,
+        "design": "overlay-1",
+        "enabled": true,
+        "fit": "keep",
+        "front_only": true,
+        "monitor_name": null,
+        "monitor_x": null,
+        "monitor_y": null,
+        "opacity": 1.0,
+        "scale": 1.0
+      },
+      "preview_left_s": null,
+      "reason": null,
+      "route": "layer-shell",
+      "rule_installed": null,
+      "state": "arrange"
+    },
+    "desktop-cannot": {
+      "arrange": null,
+      "arrange_draft": null,
+      "can_front": false,
+      "command": "starorg-codex-app --overlay toggle",
+      "error": null,
+      "monitor_missing": false,
+      "prefs": {
+        "anchor": "center",
+        "crime_stat": false,
+        "design": "overlay-1",
+        "enabled": true,
+        "fit": "keep",
+        "front_only": true,
+        "monitor_name": null,
+        "monitor_x": null,
+        "monitor_y": null,
+        "opacity": 1.0,
+        "scale": 1.0
+      },
+      "preview_left_s": null,
+      "reason": "desktop-cannot",
+      "route": null,
+      "rule_installed": null,
+      "state": "waiting"
+    },
+    "error": {
+      "arrange": null,
+      "arrange_draft": null,
+      "can_front": false,
+      "command": "starorg-codex-app --overlay toggle",
+      "error": "No monitor was found.",
+      "monitor_missing": false,
+      "prefs": {
+        "anchor": "center",
+        "crime_stat": false,
+        "design": "overlay-1",
+        "enabled": true,
+        "fit": "keep",
+        "front_only": true,
+        "monitor_name": null,
+        "monitor_x": null,
+        "monitor_y": null,
+        "opacity": 1.0,
+        "scale": 1.0
+      },
+      "preview_left_s": null,
+      "reason": "error",
+      "route": "layer-shell",
+      "rule_installed": null,
+      "state": "waiting"
+    },
+    "game-not-in-front": {
+      "arrange": null,
+      "arrange_draft": null,
+      "can_front": true,
+      "command": "starorg-codex-app --overlay toggle",
+      "error": null,
+      "monitor_missing": false,
+      "prefs": {
+        "anchor": "center",
+        "crime_stat": false,
+        "design": "overlay-1",
+        "enabled": true,
+        "fit": "keep",
+        "front_only": true,
+        "monitor_name": null,
+        "monitor_x": null,
+        "monitor_y": null,
+        "opacity": 1.0,
+        "scale": 1.0
+      },
+      "preview_left_s": null,
+      "reason": "game-not-in-front",
+      "route": "plain",
+      "rule_installed": null,
+      "state": "waiting"
+    },
+    "game-not-running": {
+      "arrange": null,
+      "arrange_draft": null,
+      "can_front": false,
+      "command": "starorg-codex-app --overlay toggle",
+      "error": null,
+      "monitor_missing": false,
+      "prefs": {
+        "anchor": "center",
+        "crime_stat": false,
+        "design": "overlay-1",
+        "enabled": true,
+        "fit": "keep",
+        "front_only": true,
+        "monitor_name": null,
+        "monitor_x": null,
+        "monitor_y": null,
+        "opacity": 1.0,
+        "scale": 1.0
+      },
+      "preview_left_s": null,
+      "reason": "game-not-running",
+      "route": "layer-shell",
+      "rule_installed": null,
+      "state": "waiting"
+    },
+    "hidden": {
+      "arrange": null,
+      "arrange_draft": null,
+      "can_front": false,
+      "command": "starorg-codex-app --overlay toggle",
+      "error": null,
+      "monitor_missing": false,
+      "prefs": {
+        "anchor": "center",
+        "crime_stat": false,
+        "design": "overlay-1",
+        "enabled": true,
+        "fit": "keep",
+        "front_only": true,
+        "monitor_name": null,
+        "monitor_x": null,
+        "monitor_y": null,
+        "opacity": 1.0,
+        "scale": 1.0
+      },
+      "preview_left_s": null,
+      "reason": "hidden",
+      "route": "layer-shell",
+      "rule_installed": null,
+      "state": "waiting"
+    },
+    "library-missing": {
+      "arrange": null,
+      "arrange_draft": null,
+      "can_front": false,
+      "command": "starorg-codex-app --overlay toggle",
+      "error": null,
+      "monitor_missing": false,
+      "prefs": {
+        "anchor": "center",
+        "crime_stat": false,
+        "design": "overlay-1",
+        "enabled": true,
+        "fit": "keep",
+        "front_only": true,
+        "monitor_name": null,
+        "monitor_x": null,
+        "monitor_y": null,
+        "opacity": 1.0,
+        "scale": 1.0
+      },
+      "preview_left_s": null,
+      "reason": "library-missing",
+      "route": null,
+      "rule_installed": null,
+      "state": "waiting"
+    },
+    "library-missing-kde": {
+      "arrange": null,
+      "arrange_draft": null,
+      "can_front": false,
+      "command": "starorg-codex-app --overlay toggle",
+      "error": null,
+      "monitor_missing": false,
+      "prefs": {
+        "anchor": "center",
+        "crime_stat": false,
+        "design": "overlay-1",
+        "enabled": true,
+        "fit": "keep",
+        "front_only": true,
+        "monitor_name": null,
+        "monitor_x": null,
+        "monitor_y": null,
+        "opacity": 1.0,
+        "scale": 1.0
+      },
+      "preview_left_s": null,
+      "reason": "library-missing",
+      "route": "kwin-rule",
+      "rule_installed": false,
+      "state": "waiting"
+    },
+    "library-too-old": {
+      "arrange": null,
+      "arrange_draft": null,
+      "can_front": false,
+      "command": "starorg-codex-app --overlay toggle",
+      "error": null,
+      "monitor_missing": false,
+      "prefs": {
+        "anchor": "center",
+        "crime_stat": false,
+        "design": "overlay-1",
+        "enabled": true,
+        "fit": "keep",
+        "front_only": true,
+        "monitor_name": null,
+        "monitor_x": null,
+        "monitor_y": null,
+        "opacity": 1.0,
+        "scale": 1.0
+      },
+      "preview_left_s": null,
+      "reason": "library-too-old",
+      "route": null,
+      "rule_installed": null,
+      "state": "waiting"
+    },
+    "monitor-missing": {
+      "arrange": null,
+      "arrange_draft": null,
+      "can_front": false,
+      "command": "starorg-codex-app --overlay toggle",
+      "error": null,
+      "monitor_missing": true,
+      "prefs": {
+        "anchor": "center",
+        "crime_stat": false,
+        "design": "overlay-1",
+        "enabled": true,
+        "fit": "keep",
+        "front_only": true,
+        "monitor_name": "MOCK-GONE",
+        "monitor_x": 5120,
+        "monitor_y": 0,
+        "opacity": 1.0,
+        "scale": 1.0
+      },
+      "preview_left_s": null,
+      "reason": null,
+      "route": "layer-shell",
+      "rule_installed": null,
+      "state": "shown"
+    },
+    "no-design": {
+      "arrange": null,
+      "arrange_draft": null,
+      "can_front": false,
+      "command": "starorg-codex-app --overlay toggle",
+      "error": null,
+      "monitor_missing": false,
+      "prefs": {
+        "anchor": "center",
+        "crime_stat": false,
+        "design": null,
+        "enabled": true,
+        "fit": "keep",
+        "front_only": true,
+        "monitor_name": null,
+        "monitor_x": null,
+        "monitor_y": null,
+        "opacity": 1.0,
+        "scale": 1.0
+      },
+      "preview_left_s": null,
+      "reason": "no-design",
+      "route": "layer-shell",
+      "rule_installed": null,
+      "state": "waiting"
+    },
+    "nothing-to-show": {
+      "arrange": null,
+      "arrange_draft": null,
+      "can_front": false,
+      "command": "starorg-codex-app --overlay toggle",
+      "error": null,
+      "monitor_missing": false,
+      "prefs": {
+        "anchor": "center",
+        "crime_stat": false,
+        "design": "overlay-1",
+        "enabled": true,
+        "fit": "keep",
+        "front_only": true,
+        "monitor_name": null,
+        "monitor_x": null,
+        "monitor_y": null,
+        "opacity": 1.0,
+        "scale": 1.0
+      },
+      "preview_left_s": null,
+      "reason": "nothing-to-show",
+      "route": "layer-shell",
+      "rule_installed": null,
+      "state": "waiting"
+    },
+    "off": {
+      "arrange": null,
+      "arrange_draft": null,
+      "can_front": true,
+      "command": "starorg-codex-app --overlay toggle",
+      "error": null,
+      "monitor_missing": false,
+      "prefs": {
+        "anchor": "center",
+        "crime_stat": false,
+        "design": null,
+        "enabled": false,
+        "fit": "keep",
+        "front_only": true,
+        "monitor_name": null,
+        "monitor_x": null,
+        "monitor_y": null,
+        "opacity": 1.0,
+        "scale": 1.0
+      },
+      "preview_left_s": null,
+      "reason": "off",
+      "route": null,
+      "rule_installed": null,
+      "state": "off"
+    },
+    "opening": {
+      "arrange": null,
+      "arrange_draft": null,
+      "can_front": false,
+      "command": "starorg-codex-app --overlay toggle",
+      "error": null,
+      "monitor_missing": false,
+      "prefs": {
+        "anchor": "center",
+        "crime_stat": false,
+        "design": "overlay-1",
+        "enabled": true,
+        "fit": "keep",
+        "front_only": true,
+        "monitor_name": null,
+        "monitor_x": null,
+        "monitor_y": null,
+        "opacity": 1.0,
+        "scale": 1.0
+      },
+      "preview_left_s": null,
+      "reason": "opening",
+      "route": "layer-shell",
+      "rule_installed": null,
+      "state": "waiting"
+    },
+    "page-failed": {
+      "arrange": null,
+      "arrange_draft": null,
+      "can_front": false,
+      "command": "starorg-codex-app --overlay toggle",
+      "error": null,
+      "monitor_missing": false,
+      "prefs": {
+        "anchor": "center",
+        "crime_stat": false,
+        "design": "overlay-1",
+        "enabled": true,
+        "fit": "keep",
+        "front_only": true,
+        "monitor_name": null,
+        "monitor_x": null,
+        "monitor_y": null,
+        "opacity": 1.0,
+        "scale": 1.0
+      },
+      "preview_left_s": null,
+      "reason": "page-failed",
+      "route": "layer-shell",
+      "rule_installed": null,
+      "state": "waiting"
+    },
+    "preview": {
+      "arrange": null,
+      "arrange_draft": null,
+      "can_front": false,
+      "command": "starorg-codex-app --overlay toggle",
+      "error": null,
+      "monitor_missing": false,
+      "prefs": {
+        "anchor": "center",
+        "crime_stat": false,
+        "design": "overlay-1",
+        "enabled": true,
+        "fit": "keep",
+        "front_only": true,
+        "monitor_name": null,
+        "monitor_x": null,
+        "monitor_y": null,
+        "opacity": 1.0,
+        "scale": 1.0
+      },
+      "preview_left_s": 18,
+      "reason": null,
+      "route": "layer-shell",
+      "rule_installed": null,
+      "state": "preview"
+    },
+    "rule": {
+      "arrange": null,
+      "arrange_draft": null,
+      "can_front": false,
+      "command": "starorg-codex-app --overlay toggle",
+      "error": null,
+      "monitor_missing": false,
+      "prefs": {
+        "anchor": "center",
+        "crime_stat": false,
+        "design": "overlay-1",
+        "enabled": true,
+        "fit": "keep",
+        "front_only": true,
+        "monitor_name": null,
+        "monitor_x": null,
+        "monitor_y": null,
+        "opacity": 1.0,
+        "scale": 1.0
+      },
+      "preview_left_s": null,
+      "reason": "game-not-running",
+      "route": "kwin-rule",
+      "rule_installed": true,
+      "state": "waiting"
+    },
+    "shown": {
+      "arrange": null,
+      "arrange_draft": null,
+      "can_front": false,
+      "command": "starorg-codex-app --overlay toggle",
+      "error": null,
+      "monitor_missing": false,
+      "prefs": {
+        "anchor": "center",
+        "crime_stat": false,
+        "design": "overlay-1",
+        "enabled": true,
+        "fit": "keep",
+        "front_only": true,
+        "monitor_name": null,
+        "monitor_x": null,
+        "monitor_y": null,
+        "opacity": 1.0,
+        "scale": 1.0
+      },
+      "preview_left_s": null,
+      "reason": null,
+      "route": "layer-shell",
+      "rule_installed": null,
+      "state": "shown"
+    },
+    "telemetry-off": {
+      "arrange": null,
+      "arrange_draft": null,
+      "can_front": false,
+      "command": "starorg-codex-app --overlay toggle",
+      "error": null,
+      "monitor_missing": false,
+      "prefs": {
+        "anchor": "center",
+        "crime_stat": false,
+        "design": "overlay-1",
+        "enabled": true,
+        "fit": "keep",
+        "front_only": true,
+        "monitor_name": null,
+        "monitor_x": null,
+        "monitor_y": null,
+        "opacity": 1.0,
+        "scale": 1.0
+      },
+      "preview_left_s": null,
+      "reason": "telemetry-off",
+      "route": "layer-shell",
+      "rule_installed": null,
+      "state": "waiting"
+    }
+  },
+  "game_overlay_set": {
+    "arrange": null,
+    "arrange_draft": null,
+    "can_front": true,
+    "command": "starorg-codex-app --overlay toggle",
+    "error": null,
+    "monitor_missing": false,
+    "prefs": {
+      "anchor": "center",
+      "crime_stat": false,
+      "design": "overlay-1",
+      "enabled": true,
+      "fit": "keep",
+      "front_only": true,
+      "monitor_name": null,
+      "monitor_x": null,
+      "monitor_y": null,
+      "opacity": 1.0,
+      "scale": 1.0
+    },
+    "preview_left_s": null,
+    "reason": "telemetry-off",
+    "route": null,
+    "rule_installed": null,
+    "state": "waiting"
+  },
+  "game_overlay_status": {
+    "arrange": null,
+    "arrange_draft": null,
+    "can_front": true,
+    "command": "starorg-codex-app --overlay toggle",
+    "error": null,
+    "monitor_missing": false,
+    "prefs": {
+      "anchor": "center",
+      "crime_stat": false,
+      "design": null,
+      "enabled": false,
+      "fit": "keep",
+      "front_only": true,
+      "monitor_name": null,
+      "monitor_x": null,
+      "monitor_y": null,
+      "opacity": 1.0,
+      "scale": 1.0
+    },
+    "preview_left_s": null,
+    "reason": "off",
+    "route": null,
+    "rule_installed": null,
+    "state": "off"
+  },
   "get_profile": {
     "branding": false,
     "colour_test": false,
@@ -24212,6 +24855,208 @@
       "session_at": "2026-11-14T20:10:00Z",
       "stamp": "2f58f6ed",
       "state": "missing"
+    }
+  },
+  "lab_item": {
+    "kind": "armor",
+    "record": "syn_armour_arms_ash",
+    "slot": "arms"
+  },
+  "lab_items": {
+    "syn_armour_arms_ash": {
+      "kind": "armor",
+      "record": "syn_armour_arms_ash",
+      "slot": "arms"
+    },
+    "syn_armour_arms_crimson": {
+      "kind": "armor",
+      "record": "syn_armour_arms_crimson",
+      "slot": "arms"
+    },
+    "syn_armour_arms_desert": {
+      "kind": "armor",
+      "record": "syn_armour_arms_desert",
+      "slot": "arms"
+    },
+    "syn_armour_arms_forest": {
+      "kind": "armor",
+      "record": "syn_armour_arms_forest",
+      "slot": "arms"
+    },
+    "syn_armour_arms_night": {
+      "kind": "armor",
+      "record": "syn_armour_arms_night",
+      "slot": "arms"
+    },
+    "syn_armour_arms_storm": {
+      "kind": "armor",
+      "record": "syn_armour_arms_storm",
+      "slot": "arms"
+    },
+    "syn_armour_backpack_ash": {
+      "kind": "armor",
+      "record": "syn_armour_backpack_ash",
+      "slot": "backpack"
+    },
+    "syn_armour_backpack_crimson": {
+      "kind": "armor",
+      "record": "syn_armour_backpack_crimson",
+      "slot": "backpack"
+    },
+    "syn_armour_backpack_desert": {
+      "kind": "armor",
+      "record": "syn_armour_backpack_desert",
+      "slot": "backpack"
+    },
+    "syn_armour_backpack_forest": {
+      "kind": "armor",
+      "record": "syn_armour_backpack_forest",
+      "slot": "backpack"
+    },
+    "syn_armour_backpack_night": {
+      "kind": "armor",
+      "record": "syn_armour_backpack_night",
+      "slot": "backpack"
+    },
+    "syn_armour_backpack_storm": {
+      "kind": "armor",
+      "record": "syn_armour_backpack_storm",
+      "slot": "backpack"
+    },
+    "syn_armour_core_ash": {
+      "kind": "armor",
+      "record": "syn_armour_core_ash",
+      "slot": "core"
+    },
+    "syn_armour_core_crimson": {
+      "kind": "armor",
+      "record": "syn_armour_core_crimson",
+      "slot": "core"
+    },
+    "syn_armour_core_desert": {
+      "kind": "armor",
+      "record": "syn_armour_core_desert",
+      "slot": "core"
+    },
+    "syn_armour_core_forest": {
+      "kind": "armor",
+      "record": "syn_armour_core_forest",
+      "slot": "core"
+    },
+    "syn_armour_core_night": {
+      "kind": "armor",
+      "record": "syn_armour_core_night",
+      "slot": "core"
+    },
+    "syn_armour_core_storm": {
+      "kind": "armor",
+      "record": "syn_armour_core_storm",
+      "slot": "core"
+    },
+    "syn_armour_helmet_ash": {
+      "kind": "armor",
+      "record": "syn_armour_helmet_ash",
+      "slot": "helmet"
+    },
+    "syn_armour_helmet_crimson": {
+      "kind": "armor",
+      "record": "syn_armour_helmet_crimson",
+      "slot": "helmet"
+    },
+    "syn_armour_helmet_desert": {
+      "kind": "armor",
+      "record": "syn_armour_helmet_desert",
+      "slot": "helmet"
+    },
+    "syn_armour_helmet_forest": {
+      "kind": "armor",
+      "record": "syn_armour_helmet_forest",
+      "slot": "helmet"
+    },
+    "syn_armour_helmet_night": {
+      "kind": "armor",
+      "record": "syn_armour_helmet_night",
+      "slot": "helmet"
+    },
+    "syn_armour_helmet_storm": {
+      "kind": "armor",
+      "record": "syn_armour_helmet_storm",
+      "slot": "helmet"
+    },
+    "syn_armour_legs_ash": {
+      "kind": "armor",
+      "record": "syn_armour_legs_ash",
+      "slot": "legs"
+    },
+    "syn_armour_legs_crimson": {
+      "kind": "armor",
+      "record": "syn_armour_legs_crimson",
+      "slot": "legs"
+    },
+    "syn_armour_legs_desert": {
+      "kind": "armor",
+      "record": "syn_armour_legs_desert",
+      "slot": "legs"
+    },
+    "syn_armour_legs_forest": {
+      "kind": "armor",
+      "record": "syn_armour_legs_forest",
+      "slot": "legs"
+    },
+    "syn_armour_legs_night": {
+      "kind": "armor",
+      "record": "syn_armour_legs_night",
+      "slot": "legs"
+    },
+    "syn_armour_legs_storm": {
+      "kind": "armor",
+      "record": "syn_armour_legs_storm",
+      "slot": "legs"
+    },
+    "syn_armour_undersuit_ash": {
+      "kind": "armor",
+      "record": "syn_armour_undersuit_ash",
+      "slot": "undersuit"
+    },
+    "syn_armour_undersuit_crimson": {
+      "kind": "armor",
+      "record": "syn_armour_undersuit_crimson",
+      "slot": "undersuit"
+    },
+    "syn_armour_undersuit_desert": {
+      "kind": "armor",
+      "record": "syn_armour_undersuit_desert",
+      "slot": "undersuit"
+    },
+    "syn_armour_undersuit_forest": {
+      "kind": "armor",
+      "record": "syn_armour_undersuit_forest",
+      "slot": "undersuit"
+    },
+    "syn_armour_undersuit_night": {
+      "kind": "armor",
+      "record": "syn_armour_undersuit_night",
+      "slot": "undersuit"
+    },
+    "syn_armour_undersuit_storm": {
+      "kind": "armor",
+      "record": "syn_armour_undersuit_storm",
+      "slot": "undersuit"
+    },
+    "syn_hornet_pistol": {
+      "kind": "fps-weapon",
+      "record": "SYN_Hornet_Pistol",
+      "slot": "primary"
+    },
+    "syn_thumper_launcher": {
+      "kind": "fps-weapon",
+      "record": "SYN_Thumper_Launcher",
+      "slot": "primary"
+    },
+    "syn_viper_rifle": {
+      "kind": "fps-weapon",
+      "record": "SYN_Viper_Rifle",
+      "slot": "primary"
     }
   },
   "lan_event": "lan",
@@ -28298,6 +29143,11 @@
       {
         "lat": 42.53,
         "light": true,
+        "loc": [
+          554891.0,
+          491172.0,
+          679676.0
+        ],
         "local_hours": 7.26,
         "lon": 41.51,
         "name": "Unified Autonomous Region",
@@ -28309,6 +29159,11 @@
       {
         "lat": -47.69,
         "light": true,
+        "loc": [
+          2889.0,
+          673102.0,
+          -739546.0
+        ],
         "local_hours": 10.48,
         "lon": 89.75,
         "name": "Fenwick Territories",
@@ -28320,6 +29175,11 @@
       {
         "lat": 29.09,
         "light": true,
+        "loc": [
+          -861870.0,
+          164967.0,
+          488168.0
+        ],
         "local_hours": 15.77,
         "lon": 169.16,
         "name": "Western Expanse",
@@ -28331,6 +29191,11 @@
       {
         "lat": -43.04,
         "light": true,
+        "loc": [
+          -687369.0,
+          -255079.0,
+          -684684.0
+        ],
         "local_hours": 17.85,
         "lon": -159.64,
         "name": "Keern Region",
@@ -28342,6 +29207,11 @@
       {
         "lat": 40.28,
         "light": false,
+        "loc": [
+          762712.0,
+          -20855.0,
+          646517.0
+        ],
         "local_hours": 4.39,
         "lon": -1.57,
         "name": "Eastern Expanse",
@@ -28353,6 +29223,11 @@
       {
         "lat": 47.36,
         "light": false,
+        "loc": [
+          -135056.0,
+          -663787.0,
+          735625.0
+        ],
         "local_hours": 21.73,
         "lon": -101.5,
         "name": "Holcomb Territories",
@@ -28364,6 +29239,11 @@
       {
         "lat": -51.48,
         "light": false,
+        "loc": [
+          -217984.0,
+          -586407.0,
+          -785969.0
+        ],
         "local_hours": 21.14,
         "lon": -110.39,
         "name": "Northern Reach",
@@ -28375,6 +29255,11 @@
       {
         "lat": -6.26,
         "light": false,
+        "loc": [
+          -692618.0,
+          -717855.0,
+          -109361.0
+        ],
         "local_hours": 19.56,
         "lon": -133.97,
         "name": "Planters Claim",
@@ -28668,6 +29553,11 @@
       {
         "lat": 44.35,
         "light": true,
+        "loc": [
+          534741.0,
+          479406.0,
+          702071.0
+        ],
         "local_hours": 7.29,
         "lon": 41.88,
         "name": "Barraclough's Main Site",
@@ -28679,6 +29569,11 @@
       {
         "lat": 46.7,
         "light": true,
+        "loc": [
+          393605.0,
+          564908.0,
+          730691.0
+        ],
         "local_hours": 8.17,
         "lon": 55.13,
         "name": "Covalex Center R1YW67",
@@ -28690,6 +29585,11 @@
       {
         "lat": -53.5,
         "light": true,
+        "loc": [
+          129009.0,
+          580718.0,
+          -803821.0
+        ],
         "local_hours": 9.66,
         "lon": 77.47,
         "name": "Shubin Center FTK-723",
@@ -28701,6 +29601,11 @@
       {
         "lat": -47.88,
         "light": true,
+        "loc": [
+          65542.0,
+          667718.0,
+          -741928.0
+        ],
         "local_hours": 10.12,
         "lon": 84.39,
         "name": "Devera's Square",
@@ -28712,6 +29617,11 @@
       {
         "lat": -45.76,
         "light": true,
+        "loc": [
+          -41670.0,
+          696421.0,
+          -716518.0
+        ],
         "local_hours": 10.72,
         "lon": 93.42,
         "name": "Covalex Complex L2EO13",
@@ -28723,6 +29633,11 @@
       {
         "lat": -40.9,
         "light": true,
+        "loc": [
+          -135085.0,
+          743746.0,
+          -654695.0
+        ],
         "local_hours": 11.18,
         "lon": 100.29,
         "name": "Drury's Capital",
@@ -28734,6 +29649,11 @@
       {
         "lat": 33.88,
         "light": true,
+        "loc": [
+          -788812.0,
+          267705.0,
+          559315.0
+        ],
         "local_hours": 15.25,
         "lon": 161.25,
         "name": "Shubin Complex FOE-759",
@@ -28745,6 +29665,11 @@
       {
         "lat": 20.14,
         "light": true,
+        "loc": [
+          -912605.0,
+          237013.0,
+          345885.0
+        ],
         "local_hours": 15.53,
         "lon": 165.44,
         "name": "Shubin Operations SIO-397",
@@ -28756,6 +29681,11 @@
       {
         "lat": 25.99,
         "light": true,
+        "loc": [
+          -882519.0,
+          193373.0,
+          440379.0
+        ],
         "local_hours": 15.67,
         "lon": 167.64,
         "name": "Shubin Hub EBN-082",
@@ -28767,6 +29697,11 @@
       {
         "lat": -36.28,
         "light": true,
+        "loc": [
+          -790276.0,
+          -169099.0,
+          -593323.0
+        ],
         "local_hours": 17.3,
         "lon": -167.92,
         "name": "Shubin Hub MGB-229",
@@ -28778,6 +29713,11 @@
       {
         "lat": -42.97,
         "light": true,
+        "loc": [
+          -693671.0,
+          -239756.0,
+          -683592.0
+        ],
         "local_hours": 17.77,
         "lon": -160.93,
         "name": "Covalex Hub G7DD04",
@@ -28789,6 +29729,11 @@
       {
         "lat": 37.51,
         "light": false,
+        "loc": [
+          789389.0,
+          81708.0,
+          609165.0
+        ],
         "local_hours": 4.89,
         "lon": 5.91,
         "name": "Baltz's Main Site",
@@ -28800,6 +29745,11 @@
       {
         "lat": 32.39,
         "light": false,
+        "loc": [
+          842935.0,
+          -55411.0,
+          535794.0
+        ],
         "local_hours": 4.25,
         "lon": -3.76,
         "name": "Rayari Embleton Hub",
@@ -28811,6 +29761,11 @@
       {
         "lat": 41.45,
         "light": false,
+        "loc": [
+          736003.0,
+          -141745.0,
+          662040.0
+        ],
         "local_hours": 3.77,
         "lon": -10.9,
         "name": "Covalex Main Site J6IT41",
@@ -28822,6 +29777,11 @@
       {
         "lat": 47.44,
         "light": false,
+        "loc": [
+          -135427.0,
+          -662717.0,
+          736533.0
+        ],
         "local_hours": 21.73,
         "lon": -101.55,
         "name": "Martucci's Main Site",
@@ -28833,6 +29793,11 @@
       {
         "lat": 53.95,
         "light": false,
+        "loc": [
+          -211303.0,
+          -549283.0,
+          808532.0
+        ],
         "local_hours": 21.09,
         "lon": -111.04,
         "name": "Nam's Hub",
@@ -28844,6 +29809,11 @@
       {
         "lat": -48.98,
         "light": false,
+        "loc": [
+          -252805.0,
+          -609429.0,
+          -758367.0
+        ],
         "local_hours": 20.99,
         "lon": -112.53,
         "name": "Covalex Central N0UY29",
@@ -28855,6 +29825,11 @@
       {
         "lat": -50.36,
         "light": false,
+        "loc": [
+          -281832.0,
+          -575708.0,
+          -773618.0
+        ],
         "local_hours": 20.76,
         "lon": -116.08,
         "name": "Covalex Hub T4UC27",
@@ -28866,6 +29841,11 @@
       {
         "lat": -45.24,
         "light": false,
+        "loc": [
+          -372682.0,
+          -602023.0,
+          -714044.0
+        ],
         "local_hours": 20.38,
         "lon": -121.76,
         "name": "Covalex Main Site I2EE57",
@@ -28877,6 +29857,11 @@
       {
         "lat": -1.48,
         "light": false,
+        "loc": [
+          -566752.0,
+          -826136.0,
+          -25897.0
+        ],
         "local_hours": 20.2,
         "lon": -124.45,
         "name": "Burchard's Main Site",
@@ -28888,6 +29873,11 @@
       {
         "lat": -8.34,
         "light": false,
+        "loc": [
+          -658504.0,
+          -741682.0,
+          -145375.0
+        ],
         "local_hours": 19.72,
         "lon": -131.6,
         "name": "Spooner's Operations",
@@ -28899,6 +29889,11 @@
       {
         "lat": -6.41,
         "light": false,
+        "loc": [
+          -683255.0,
+          -724797.0,
+          -111827.0
+        ],
         "local_hours": 19.61,
         "lon": -133.31,
         "name": "Covalex Complex U3QN17",
@@ -28910,6 +29905,11 @@
       {
         "lat": 1.43,
         "light": false,
+        "loc": [
+          -700365.0,
+          -716172.0,
+          25079.0
+        ],
         "local_hours": 19.54,
         "lon": -134.36,
         "name": "Dohm's Complex",
@@ -28921,6 +29921,11 @@
       {
         "lat": -41.5,
         "light": false,
+        "loc": [
+          -644544.0,
+          -386859.0,
+          -665093.0
+        ],
         "local_hours": 18.56,
         "lon": -149.03,
         "name": "Rayari Fakier Complex",
@@ -28932,6 +29937,11 @@
       {
         "lat": -49.36,
         "light": false,
+        "loc": [
+          -580206.0,
+          -299537.0,
+          -760800.0
+        ],
         "local_hours": 18.32,
         "lon": -152.69,
         "name": "Covalex Center W9IG05",
@@ -28943,6 +29953,85 @@
     ],
     "total": 25,
     "what": "guildhall"
+  },
+  "nav_live": {
+    "at_ms": 1794687000000,
+    "clipboard": "off",
+    "corrections": [],
+    "dest": {
+      "body": "Nyx1",
+      "loc": [
+        -692618.0,
+        -717855.0,
+        -109361.0
+      ],
+      "name": "Planters Claim"
+    },
+    "dest_body_name": "Nyx I",
+    "heading": null,
+    "lost": null,
+    "near": [
+      {
+        "bearing": 336.58,
+        "distance": 1452.0,
+        "name": "Martucci's Main Site",
+        "sort": "Guild hall"
+      },
+      {
+        "bearing": 54.12,
+        "distance": 1482.0,
+        "name": "Meteorite site",
+        "sort": "Meteorite site"
+      },
+      {
+        "bearing": 340.66,
+        "distance": 2689.0,
+        "name": "Meteorite site",
+        "sort": "Meteorite site"
+      },
+      {
+        "bearing": 326.29,
+        "distance": 2742.0,
+        "name": "Meteorite site",
+        "sort": "Meteorite site"
+      },
+      {
+        "bearing": 148.19,
+        "distance": 4112.0,
+        "name": "Hadi's Estate",
+        "sort": "Habitation"
+      },
+      {
+        "bearing": 12.85,
+        "distance": 4658.0,
+        "name": "Skeever's Lab",
+        "sort": "Research site"
+      }
+    ],
+    "nowhere": false,
+    "speed": null,
+    "step": "fly",
+    "way": {
+      "bearing": 217.69,
+      "climb": 1493.0,
+      "distance": 1061121.0,
+      "eta": null,
+      "turn": null
+    },
+    "you": {
+      "alt": 1999.0,
+      "body": "Nyx1",
+      "body_name": "Nyx I",
+      "fix_ms": 1794687000000,
+      "lat": 47.36,
+      "loc": [
+        -135326.11234513315,
+        -665114.5756959631,
+        737096.2518794299
+      ],
+      "lon": -101.5,
+      "quality": "fix"
+    }
   },
   "nav_read": {
     "alt": 3491.5661180217285,
@@ -28959,6 +30048,11 @@
     "row": {
       "lat": -6.26,
       "light": false,
+      "loc": [
+        -692618.0,
+        -717855.0,
+        -109361.0
+      ],
       "local_hours": 19.56,
       "lon": -133.97,
       "name": "Planters Claim",
@@ -28983,6 +30077,11 @@
     "row": {
       "lat": 47.36,
       "light": false,
+      "loc": [
+        -135326.11234513315,
+        -665114.5756959631,
+        737096.2518794299
+      ],
       "local_hours": 21.73,
       "lon": -101.5,
       "name": "You",
@@ -31743,6 +32842,7 @@
     "bytes": 902,
     "file_name": "my.sounds.codexpack",
     "looks": 0,
+    "overlays": 0,
     "panels": 0,
     "screens": 0,
     "sounds": 1
@@ -32354,6 +33454,7 @@
     "id": "example.night-flight",
     "looks": 1,
     "name": "Night flight",
+    "overlays": 0,
     "panels": 1,
     "screens": 1,
     "sounds": 2,
@@ -32609,6 +33710,101 @@
       "unread": 0
     },
     "packs": []
+  },
+  "palette_search": {
+    "game_data": "ready",
+    "groups": [
+      {
+        "hits": [
+          {
+            "detail": "2 blueprints",
+            "name": "Synthetic Courier Run",
+            "target": {
+              "generator": "SYN_MockGenerator",
+              "record": "SYN_Courier_Long (+1 more)",
+              "title": "Synthetic Courier Run",
+              "to": "blueprint-mission"
+            }
+          },
+          {
+            "detail": "4 blueprints, Guild Synthetic Mercenary",
+            "name": "Eliminate the Sample Warlord",
+            "target": {
+              "generator": "SYN_MockGenerator",
+              "record": "SYN_Bounty_Easy (+1 more)",
+              "title": "Eliminate the Sample Warlord",
+              "to": "blueprint-mission"
+            }
+          },
+          {
+            "detail": "4 blueprints, Test CDS",
+            "name": "Recover the Cargo near [Location]",
+            "target": {
+              "generator": "SYN_MockGenerator",
+              "record": "SYN_Salvage",
+              "title": "Recover the Cargo near [Location]",
+              "to": "blueprint-mission"
+            }
+          }
+        ],
+        "kind": "mission",
+        "total": 3
+      },
+      {
+        "hits": [
+          {
+            "detail": "Laser cannon, S3, Sample Arms Co",
+            "name": "Synthetic Cannon S3",
+            "target": {
+              "key": "00000000-0000-4000-8000-0000000000bb",
+              "to": "blueprint"
+            }
+          },
+          {
+            "detail": "Cooler, S1, Synthetic Aerospace",
+            "name": "Synthetic Cooler S1",
+            "target": {
+              "key": "00000000-0000-4000-8000-0000000000b0",
+              "to": "blueprint"
+            }
+          },
+          {
+            "detail": "Cooler, S2, Synthetic Aerospace",
+            "name": "Synthetic Cooler S2",
+            "target": {
+              "key": "00000000-0000-4000-8000-0000000000b1",
+              "to": "blueprint"
+            }
+          },
+          {
+            "detail": "Cooler, S3, Mock Dynamics",
+            "name": "Synthetic Cooler S3",
+            "target": {
+              "key": "00000000-0000-4000-8000-0000000000b2",
+              "to": "blueprint"
+            }
+          },
+          {
+            "detail": "Rifle, S3, Sample Arms Co",
+            "name": "Synthetic Rifle Mk1",
+            "target": {
+              "key": "00000000-0000-4000-8000-0000000000c0",
+              "to": "blueprint"
+            }
+          }
+        ],
+        "kind": "blueprint",
+        "total": 39
+      }
+    ],
+    "loot": "missing",
+    "shops": "missing"
+  },
+  "palette_search_not_set_up": {
+    "game_data": "not-set-up",
+    "groups": [],
+    "loot": "missing",
+    "shops": "missing"
   },
   "patch_detail": {
     "examples": [
@@ -33017,19 +34213,49 @@
       },
       {
         "activity": null,
-        "description": "Shows where it is day or night, how long the light lasts, and the places of Nyx I and other bodies.",
+        "description": "Guides you to a place on a planet or moon from the position you read in game. Shows where it is day or night.",
         "enabled": false,
         "experimental": true,
         "grants": [],
         "held_by": [],
         "id": "tools.starorg.nav",
         "kinds": [
-          "sink"
+          "provider"
         ],
         "name": "Navigation",
         "note": null,
-        "optional": [],
-        "options": [],
+        "optional": [
+          {
+            "id": "tools.starorg.telemetry",
+            "name": "Live telemetry"
+          }
+        ],
+        "options": [
+          {
+            "help": "When you type /showlocation, the game copies your position. With this on, Navigation reads it by itself while the game runs. Any other text is dropped at once: not kept, logged or sent.",
+            "key": "clipboard",
+            "label": "Read /showlocation from the clipboard",
+            "on": false
+          },
+          {
+            "help": "The same for phones and tablets you paired with the LAN view, on the screens you share with them.",
+            "key": "devices",
+            "label": "Show my position on paired devices",
+            "on": false
+          },
+          {
+            "help": "Lets the Navigation parts of the game overlay show the way. A screen capture of that monitor shows it too; a game capture does not. Stream overlays never get it.",
+            "key": "overlay",
+            "label": "Show my position over the game",
+            "on": false
+          },
+          {
+            "help": "Lets cockpit screens and the display window show the way to your destination. Who sees the screen can tell where you are. Stream overlays never get it.",
+            "key": "screens",
+            "label": "Show my position on this PC's cockpit",
+            "on": false
+          }
+        ],
         "requires": [],
         "session_only": false,
         "setup": null,
@@ -33038,7 +34264,7 @@
         },
         "tier": "Built-in",
         "used_by": [],
-        "version": "1.0.0"
+        "version": "1.1.0"
       },
       {
         "activity": null,
@@ -33521,19 +34747,49 @@
         },
         {
           "activity": null,
-          "description": "Shows where it is day or night, how long the light lasts, and the places of Nyx I and other bodies.",
+          "description": "Guides you to a place on a planet or moon from the position you read in game. Shows where it is day or night.",
           "enabled": false,
           "experimental": true,
           "grants": [],
           "held_by": [],
           "id": "tools.starorg.nav",
           "kinds": [
-            "sink"
+            "provider"
           ],
           "name": "Navigation",
           "note": null,
-          "optional": [],
-          "options": [],
+          "optional": [
+            {
+              "id": "tools.starorg.telemetry",
+              "name": "Live telemetry"
+            }
+          ],
+          "options": [
+            {
+              "help": "When you type /showlocation, the game copies your position. With this on, Navigation reads it by itself while the game runs. Any other text is dropped at once: not kept, logged or sent.",
+              "key": "clipboard",
+              "label": "Read /showlocation from the clipboard",
+              "on": false
+            },
+            {
+              "help": "The same for phones and tablets you paired with the LAN view, on the screens you share with them.",
+              "key": "devices",
+              "label": "Show my position on paired devices",
+              "on": false
+            },
+            {
+              "help": "Lets the Navigation parts of the game overlay show the way. A screen capture of that monitor shows it too; a game capture does not. Stream overlays never get it.",
+              "key": "overlay",
+              "label": "Show my position over the game",
+              "on": false
+            },
+            {
+              "help": "Lets cockpit screens and the display window show the way to your destination. Who sees the screen can tell where you are. Stream overlays never get it.",
+              "key": "screens",
+              "label": "Show my position on this PC's cockpit",
+              "on": false
+            }
+          ],
           "requires": [],
           "session_only": false,
           "setup": null,
@@ -33542,7 +34798,7 @@
           },
           "tier": "Built-in",
           "used_by": [],
-          "version": "1.0.0"
+          "version": "1.1.0"
         },
         {
           "activity": null,
@@ -34011,19 +35267,49 @@
         },
         {
           "activity": null,
-          "description": "Shows where it is day or night, how long the light lasts, and the places of Nyx I and other bodies.",
+          "description": "Guides you to a place on a planet or moon from the position you read in game. Shows where it is day or night.",
           "enabled": false,
           "experimental": true,
           "grants": [],
           "held_by": [],
           "id": "tools.starorg.nav",
           "kinds": [
-            "sink"
+            "provider"
           ],
           "name": "Navigation",
           "note": null,
-          "optional": [],
-          "options": [],
+          "optional": [
+            {
+              "id": "tools.starorg.telemetry",
+              "name": "Live telemetry"
+            }
+          ],
+          "options": [
+            {
+              "help": "When you type /showlocation, the game copies your position. With this on, Navigation reads it by itself while the game runs. Any other text is dropped at once: not kept, logged or sent.",
+              "key": "clipboard",
+              "label": "Read /showlocation from the clipboard",
+              "on": false
+            },
+            {
+              "help": "The same for phones and tablets you paired with the LAN view, on the screens you share with them.",
+              "key": "devices",
+              "label": "Show my position on paired devices",
+              "on": false
+            },
+            {
+              "help": "Lets the Navigation parts of the game overlay show the way. A screen capture of that monitor shows it too; a game capture does not. Stream overlays never get it.",
+              "key": "overlay",
+              "label": "Show my position over the game",
+              "on": false
+            },
+            {
+              "help": "Lets cockpit screens and the display window show the way to your destination. Who sees the screen can tell where you are. Stream overlays never get it.",
+              "key": "screens",
+              "label": "Show my position on this PC's cockpit",
+              "on": false
+            }
+          ],
           "requires": [],
           "session_only": false,
           "setup": null,
@@ -34032,7 +35318,7 @@
           },
           "tier": "Built-in",
           "used_by": [],
-          "version": "1.0.0"
+          "version": "1.1.0"
         },
         {
           "activity": null,
@@ -34506,19 +35792,49 @@
         },
         {
           "activity": null,
-          "description": "Shows where it is day or night, how long the light lasts, and the places of Nyx I and other bodies.",
+          "description": "Guides you to a place on a planet or moon from the position you read in game. Shows where it is day or night.",
           "enabled": false,
           "experimental": true,
           "grants": [],
           "held_by": [],
           "id": "tools.starorg.nav",
           "kinds": [
-            "sink"
+            "provider"
           ],
           "name": "Navigation",
           "note": null,
-          "optional": [],
-          "options": [],
+          "optional": [
+            {
+              "id": "tools.starorg.telemetry",
+              "name": "Live telemetry"
+            }
+          ],
+          "options": [
+            {
+              "help": "When you type /showlocation, the game copies your position. With this on, Navigation reads it by itself while the game runs. Any other text is dropped at once: not kept, logged or sent.",
+              "key": "clipboard",
+              "label": "Read /showlocation from the clipboard",
+              "on": false
+            },
+            {
+              "help": "The same for phones and tablets you paired with the LAN view, on the screens you share with them.",
+              "key": "devices",
+              "label": "Show my position on paired devices",
+              "on": false
+            },
+            {
+              "help": "Lets the Navigation parts of the game overlay show the way. A screen capture of that monitor shows it too; a game capture does not. Stream overlays never get it.",
+              "key": "overlay",
+              "label": "Show my position over the game",
+              "on": false
+            },
+            {
+              "help": "Lets cockpit screens and the display window show the way to your destination. Who sees the screen can tell where you are. Stream overlays never get it.",
+              "key": "screens",
+              "label": "Show my position on this PC's cockpit",
+              "on": false
+            }
+          ],
           "requires": [],
           "session_only": false,
           "setup": null,
@@ -34527,7 +35843,7 @@
           },
           "tier": "Built-in",
           "used_by": [],
-          "version": "1.0.0"
+          "version": "1.1.0"
         },
         {
           "activity": null,
@@ -34996,19 +36312,49 @@
         },
         {
           "activity": null,
-          "description": "Shows where it is day or night, how long the light lasts, and the places of Nyx I and other bodies.",
+          "description": "Guides you to a place on a planet or moon from the position you read in game. Shows where it is day or night.",
           "enabled": false,
           "experimental": true,
           "grants": [],
           "held_by": [],
           "id": "tools.starorg.nav",
           "kinds": [
-            "sink"
+            "provider"
           ],
           "name": "Navigation",
           "note": null,
-          "optional": [],
-          "options": [],
+          "optional": [
+            {
+              "id": "tools.starorg.telemetry",
+              "name": "Live telemetry"
+            }
+          ],
+          "options": [
+            {
+              "help": "When you type /showlocation, the game copies your position. With this on, Navigation reads it by itself while the game runs. Any other text is dropped at once: not kept, logged or sent.",
+              "key": "clipboard",
+              "label": "Read /showlocation from the clipboard",
+              "on": false
+            },
+            {
+              "help": "The same for phones and tablets you paired with the LAN view, on the screens you share with them.",
+              "key": "devices",
+              "label": "Show my position on paired devices",
+              "on": false
+            },
+            {
+              "help": "Lets the Navigation parts of the game overlay show the way. A screen capture of that monitor shows it too; a game capture does not. Stream overlays never get it.",
+              "key": "overlay",
+              "label": "Show my position over the game",
+              "on": false
+            },
+            {
+              "help": "Lets cockpit screens and the display window show the way to your destination. Who sees the screen can tell where you are. Stream overlays never get it.",
+              "key": "screens",
+              "label": "Show my position on this PC's cockpit",
+              "on": false
+            }
+          ],
           "requires": [],
           "session_only": false,
           "setup": null,
@@ -35017,7 +36363,7 @@
           },
           "tier": "Built-in",
           "used_by": [],
-          "version": "1.0.0"
+          "version": "1.1.0"
         },
         {
           "activity": null,
@@ -35504,19 +36850,49 @@
       },
       {
         "activity": null,
-        "description": "Shows where it is day or night, how long the light lasts, and the places of Nyx I and other bodies.",
+        "description": "Guides you to a place on a planet or moon from the position you read in game. Shows where it is day or night.",
         "enabled": false,
         "experimental": true,
         "grants": [],
         "held_by": [],
         "id": "tools.starorg.nav",
         "kinds": [
-          "sink"
+          "provider"
         ],
         "name": "Navigation",
         "note": null,
-        "optional": [],
-        "options": [],
+        "optional": [
+          {
+            "id": "tools.starorg.telemetry",
+            "name": "Live telemetry"
+          }
+        ],
+        "options": [
+          {
+            "help": "When you type /showlocation, the game copies your position. With this on, Navigation reads it by itself while the game runs. Any other text is dropped at once: not kept, logged or sent.",
+            "key": "clipboard",
+            "label": "Read /showlocation from the clipboard",
+            "on": false
+          },
+          {
+            "help": "The same for phones and tablets you paired with the LAN view, on the screens you share with them.",
+            "key": "devices",
+            "label": "Show my position on paired devices",
+            "on": false
+          },
+          {
+            "help": "Lets the Navigation parts of the game overlay show the way. A screen capture of that monitor shows it too; a game capture does not. Stream overlays never get it.",
+            "key": "overlay",
+            "label": "Show my position over the game",
+            "on": false
+          },
+          {
+            "help": "Lets cockpit screens and the display window show the way to your destination. Who sees the screen can tell where you are. Stream overlays never get it.",
+            "key": "screens",
+            "label": "Show my position on this PC's cockpit",
+            "on": false
+          }
+        ],
         "requires": [],
         "session_only": false,
         "setup": null,
@@ -35525,7 +36901,7 @@
         },
         "tier": "Built-in",
         "used_by": [],
-        "version": "1.0.0"
+        "version": "1.1.0"
       },
       {
         "activity": null,
@@ -36188,19 +37564,49 @@
       },
       {
         "activity": null,
-        "description": "Shows where it is day or night, how long the light lasts, and the places of Nyx I and other bodies.",
+        "description": "Guides you to a place on a planet or moon from the position you read in game. Shows where it is day or night.",
         "enabled": false,
         "experimental": true,
         "grants": [],
         "held_by": [],
         "id": "tools.starorg.nav",
         "kinds": [
-          "sink"
+          "provider"
         ],
         "name": "Navigation",
         "note": null,
-        "optional": [],
-        "options": [],
+        "optional": [
+          {
+            "id": "tools.starorg.telemetry",
+            "name": "Live telemetry"
+          }
+        ],
+        "options": [
+          {
+            "help": "When you type /showlocation, the game copies your position. With this on, Navigation reads it by itself while the game runs. Any other text is dropped at once: not kept, logged or sent.",
+            "key": "clipboard",
+            "label": "Read /showlocation from the clipboard",
+            "on": false
+          },
+          {
+            "help": "The same for phones and tablets you paired with the LAN view, on the screens you share with them.",
+            "key": "devices",
+            "label": "Show my position on paired devices",
+            "on": false
+          },
+          {
+            "help": "Lets the Navigation parts of the game overlay show the way. A screen capture of that monitor shows it too; a game capture does not. Stream overlays never get it.",
+            "key": "overlay",
+            "label": "Show my position over the game",
+            "on": false
+          },
+          {
+            "help": "Lets cockpit screens and the display window show the way to your destination. Who sees the screen can tell where you are. Stream overlays never get it.",
+            "key": "screens",
+            "label": "Show my position on this PC's cockpit",
+            "on": false
+          }
+        ],
         "requires": [],
         "session_only": false,
         "setup": null,
@@ -36209,7 +37615,7 @@
         },
         "tier": "Built-in",
         "used_by": [],
-        "version": "1.0.0"
+        "version": "1.1.0"
       },
       {
         "activity": null,
@@ -36672,19 +38078,49 @@
       },
       {
         "activity": null,
-        "description": "Shows where it is day or night, how long the light lasts, and the places of Nyx I and other bodies.",
+        "description": "Guides you to a place on a planet or moon from the position you read in game. Shows where it is day or night.",
         "enabled": false,
         "experimental": true,
         "grants": [],
         "held_by": [],
         "id": "tools.starorg.nav",
         "kinds": [
-          "sink"
+          "provider"
         ],
         "name": "Navigation",
         "note": null,
-        "optional": [],
-        "options": [],
+        "optional": [
+          {
+            "id": "tools.starorg.telemetry",
+            "name": "Live telemetry"
+          }
+        ],
+        "options": [
+          {
+            "help": "When you type /showlocation, the game copies your position. With this on, Navigation reads it by itself while the game runs. Any other text is dropped at once: not kept, logged or sent.",
+            "key": "clipboard",
+            "label": "Read /showlocation from the clipboard",
+            "on": false
+          },
+          {
+            "help": "The same for phones and tablets you paired with the LAN view, on the screens you share with them.",
+            "key": "devices",
+            "label": "Show my position on paired devices",
+            "on": false
+          },
+          {
+            "help": "Lets the Navigation parts of the game overlay show the way. A screen capture of that monitor shows it too; a game capture does not. Stream overlays never get it.",
+            "key": "overlay",
+            "label": "Show my position over the game",
+            "on": false
+          },
+          {
+            "help": "Lets cockpit screens and the display window show the way to your destination. Who sees the screen can tell where you are. Stream overlays never get it.",
+            "key": "screens",
+            "label": "Show my position on this PC's cockpit",
+            "on": false
+          }
+        ],
         "requires": [],
         "session_only": false,
         "setup": null,
@@ -36693,7 +38129,7 @@
         },
         "tier": "Built-in",
         "used_by": [],
-        "version": "1.0.0"
+        "version": "1.1.0"
       },
       {
         "activity": null,
@@ -38988,6 +40424,7 @@
   "refinery_orders_save": null,
   "relay_accept_join": {
     "address_error": null,
+    "ask": null,
     "available": true,
     "blocked_by": [
       "telemetry_off",
@@ -39025,7 +40462,9 @@
           "frame:actor.vitals.heart_rate",
           "frame:actor.state.crew_role",
           "frame:actor.state.operator_mode",
-          "frame:actor.environment.breathable_atmosphere"
+          "frame:actor.environment.breathable_atmosphere",
+          "frame:actor.life.state",
+          "frame:actor.life.age_s"
         ],
         "group": "pilot",
         "on": false,
@@ -39078,6 +40517,7 @@
       }
     ],
     "host": "relay.example.org",
+    "leave": null,
     "live": false,
     "never_sent": [
       "Other players' handles (People, and the names nearby)",
@@ -39104,8 +40544,11 @@
         "pilot": false,
         "ship": false
       },
+      "leave_after_min": 10,
       "member_name": null,
-      "room": "alpha"
+      "on_start": "ask",
+      "room": "alpha",
+      "team": false
     },
     "sign_in": {
       "checking": false,
@@ -39116,11 +40559,161 @@
       "signed_in": false,
       "token_relay": null
     },
+    "team": {
+      "link": "off",
+      "mode": "off",
+      "on": false
+    },
     "telemetry_on": false,
     "was_on": false
   },
+  "relay_answer": {
+    "address_error": null,
+    "ask": null,
+    "available": true,
+    "blocked_by": [
+      "telemetry_off",
+      "not_live",
+      "relay_off"
+    ],
+    "door": "password",
+    "frames_sent": 0,
+    "groups": [
+      {
+        "fields": [
+          "frame:vehicle.state.class_name",
+          "frame:vehicle.state.health",
+          "frame:vehicle.state.shields.level",
+          "frame:vehicle.state.power.shield_generators",
+          "frame:vehicle.state.power.powerplants",
+          "frame:vehicle.state.flight.instruments.hydrogen_fuel",
+          "frame:vehicle.state.flight.instruments.quantum_fuel",
+          "signals:own_ship.display"
+        ],
+        "group": "ship",
+        "on": true,
+        "requires": null,
+        "sends": true,
+        "sends_data": true
+      },
+      {
+        "fields": [
+          "frame:actor.vitals.health.current",
+          "frame:actor.vitals.health.max",
+          "frame:actor.vitals.oxygen.current",
+          "frame:actor.vitals.oxygen.max",
+          "frame:actor.vitals.heart_rate",
+          "frame:actor.state.crew_role",
+          "frame:actor.state.operator_mode",
+          "frame:actor.environment.breathable_atmosphere",
+          "frame:actor.life.state",
+          "frame:actor.life.age_s"
+        ],
+        "group": "pilot",
+        "on": false,
+        "requires": null,
+        "sends": false,
+        "sends_data": true
+      },
+      {
+        "fields": [
+          "frame:vehicle.state.flight.instruments.speed",
+          "frame:vehicle.state.flight.instruments.boost.reserves",
+          "frame:vehicle.state.flight.instruments.boost.engaged",
+          "frame:vehicle.state.master_mode.mode",
+          "frame:vehicle.state.flight.state.is_landed",
+          "frame:vehicle.state.flight.state.gear"
+        ],
+        "group": "flight",
+        "on": false,
+        "requires": "ship",
+        "sends": false,
+        "sends_data": true
+      },
+      {
+        "fields": [
+          "signals:zone.text",
+          "signals:armistice",
+          "session:system"
+        ],
+        "group": "location",
+        "on": true,
+        "requires": null,
+        "sends": true,
+        "sends_data": true
+      },
+      {
+        "fields": [],
+        "group": "crime",
+        "on": false,
+        "requires": null,
+        "sends": false,
+        "sends_data": false
+      },
+      {
+        "fields": [],
+        "group": "contract",
+        "on": false,
+        "requires": null,
+        "sends": false,
+        "sends_data": false
+      }
+    ],
+    "host": "relay.example.org",
+    "leave": null,
+    "live": false,
+    "never_sent": [
+      "Other players' handles (People, and the names nearby)",
+      "Your wallet balance",
+      "Entity ids",
+      "The server address, shard and session ids",
+      "The raw frame: only the listed fields are copied",
+      "Game actions"
+    ],
+    "origin": "https://relay.example.org",
+    "plugin": true,
+    "preview": null,
+    "publisher": {
+      "state": "off"
+    },
+    "settings": {
+      "address": "https://relay.example.org",
+      "enabled": false,
+      "groups": {
+        "contract": false,
+        "crime": false,
+        "flight": false,
+        "location": true,
+        "pilot": false,
+        "ship": true
+      },
+      "leave_after_min": 10,
+      "member_name": "Test Pilot",
+      "on_start": "ask",
+      "room": "alpha",
+      "team": false
+    },
+    "sign_in": {
+      "checking": false,
+      "error": null,
+      "expires": 4102444800,
+      "in_progress": false,
+      "name": "Test Pilot",
+      "signed_in": true,
+      "token_relay": "https://relay.example.org"
+    },
+    "team": {
+      "link": "off",
+      "mode": "off",
+      "on": false
+    },
+    "telemetry_on": false,
+    "was_on": false
+  },
+  "relay_ask_event": "relay-ask",
   "relay_cancel_sign_in": {
     "address_error": null,
+    "ask": null,
     "available": true,
     "blocked_by": [
       "telemetry_off",
@@ -39155,7 +40748,9 @@
           "frame:actor.vitals.heart_rate",
           "frame:actor.state.crew_role",
           "frame:actor.state.operator_mode",
-          "frame:actor.environment.breathable_atmosphere"
+          "frame:actor.environment.breathable_atmosphere",
+          "frame:actor.life.state",
+          "frame:actor.life.age_s"
         ],
         "group": "pilot",
         "on": false,
@@ -39208,6 +40803,11 @@
       }
     ],
     "host": "relay.example.org",
+    "leave": {
+      "after_min": 10,
+      "left_s": 600,
+      "state": "counting"
+    },
     "live": false,
     "never_sent": [
       "Other players' handles (People, and the names nearby)",
@@ -39234,8 +40834,11 @@
         "pilot": false,
         "ship": true
       },
+      "leave_after_min": 10,
       "member_name": "Test Pilot",
-      "room": "alpha"
+      "on_start": "ask",
+      "room": "alpha",
+      "team": false
     },
     "sign_in": {
       "checking": false,
@@ -39245,6 +40848,11 @@
       "name": "Test Pilot",
       "signed_in": true,
       "token_relay": "https://relay.example.org"
+    },
+    "team": {
+      "link": "off",
+      "mode": "off",
+      "on": false
     },
     "telemetry_on": false,
     "was_on": false
@@ -39269,6 +40877,349 @@
     }
   },
   "relay_link_event": "relay-link",
+  "relay_need_help": {
+    "count": 9,
+    "fleet": [
+      0,
+      1,
+      2,
+      4,
+      3,
+      5,
+      6,
+      8,
+      7,
+      9
+    ],
+    "help": {
+      "left_s": null,
+      "place": "Area18",
+      "ready": true,
+      "system": "Stanton"
+    },
+    "link": "live",
+    "me": "Test Pilot",
+    "members": [
+      {
+        "armistice": false,
+        "fuel_h": null,
+        "fuel_q": null,
+        "health": 0.0,
+        "help": null,
+        "host": false,
+        "hull": null,
+        "lead": false,
+        "life": "down",
+        "life_age_s": 9,
+        "me": false,
+        "name": "Ibis",
+        "oxygen": 1.0,
+        "place": "Daymar",
+        "row": "foot",
+        "shared": {
+          "flight": false,
+          "location": true,
+          "pilot": true,
+          "ship": true
+        },
+        "shield": null,
+        "ship": null,
+        "ship_class": null,
+        "squad": "bravo",
+        "stale_s": null,
+        "system": "Stanton"
+      },
+      {
+        "armistice": false,
+        "fuel_h": null,
+        "fuel_q": null,
+        "health": 0.0,
+        "help": {
+          "age_s": 20,
+          "left_s": 100,
+          "place": "Daymar",
+          "system": "Stanton"
+        },
+        "host": false,
+        "hull": null,
+        "lead": true,
+        "life": "downed",
+        "life_age_s": 42,
+        "me": false,
+        "name": "Mara",
+        "oxygen": 1.0,
+        "place": "Daymar",
+        "row": "foot",
+        "shared": {
+          "flight": false,
+          "location": true,
+          "pilot": true,
+          "ship": true
+        },
+        "shield": null,
+        "ship": null,
+        "ship_class": null,
+        "squad": "bravo",
+        "stale_s": null,
+        "system": "Stanton"
+      },
+      {
+        "armistice": false,
+        "fuel_h": null,
+        "fuel_q": null,
+        "health": 0.0,
+        "help": null,
+        "host": false,
+        "hull": null,
+        "lead": false,
+        "life": "dead",
+        "life_age_s": 75,
+        "me": false,
+        "name": "Orin",
+        "oxygen": 1.0,
+        "place": "Daymar",
+        "row": "foot",
+        "shared": {
+          "flight": false,
+          "location": true,
+          "pilot": true,
+          "ship": true
+        },
+        "shield": null,
+        "ship": null,
+        "ship_class": null,
+        "squad": null,
+        "stale_s": null,
+        "system": "Stanton"
+      },
+      {
+        "armistice": false,
+        "fuel_h": 0.800000011920929,
+        "fuel_q": 0.550000011920929,
+        "health": 1.0,
+        "help": null,
+        "host": false,
+        "hull": 0.8700000047683716,
+        "lead": false,
+        "life": null,
+        "life_age_s": null,
+        "me": true,
+        "name": "Test Pilot",
+        "oxygen": 1.0,
+        "place": "Area18",
+        "row": "ship",
+        "shared": {
+          "flight": false,
+          "location": true,
+          "pilot": true,
+          "ship": true
+        },
+        "shield": 1.0,
+        "ship": "RSI Perseus",
+        "ship_class": "RSI_Perseus",
+        "squad": "alpha",
+        "stale_s": null,
+        "system": "Stanton"
+      },
+      {
+        "armistice": false,
+        "fuel_h": 0.800000011920929,
+        "fuel_q": 0.550000011920929,
+        "health": 1.0,
+        "help": null,
+        "host": true,
+        "hull": 0.2199999988079071,
+        "lead": true,
+        "life": null,
+        "life_age_s": null,
+        "me": false,
+        "name": "Juno",
+        "oxygen": 1.0,
+        "place": "Area18",
+        "row": "ship",
+        "shared": {
+          "flight": false,
+          "location": true,
+          "pilot": true,
+          "ship": true
+        },
+        "shield": 0.0,
+        "ship": "Aegis Gladius",
+        "ship_class": "AEGS_Gladius",
+        "squad": "alpha",
+        "stale_s": null,
+        "system": "Stanton"
+      },
+      {
+        "armistice": false,
+        "fuel_h": null,
+        "fuel_q": null,
+        "health": 0.6399999856948853,
+        "help": null,
+        "host": false,
+        "hull": null,
+        "lead": false,
+        "life": null,
+        "life_age_s": null,
+        "me": false,
+        "name": "Pax",
+        "oxygen": 1.0,
+        "place": "Lorville",
+        "row": "foot",
+        "shared": {
+          "flight": false,
+          "location": true,
+          "pilot": true,
+          "ship": true
+        },
+        "shield": null,
+        "ship": null,
+        "ship_class": null,
+        "squad": null,
+        "stale_s": null,
+        "system": "Stanton"
+      },
+      {
+        "armistice": null,
+        "fuel_h": null,
+        "fuel_q": null,
+        "health": null,
+        "help": null,
+        "host": false,
+        "hull": null,
+        "lead": false,
+        "life": null,
+        "life_age_s": null,
+        "me": false,
+        "name": "Quill",
+        "oxygen": null,
+        "place": null,
+        "row": "not_shared",
+        "shared": {
+          "flight": false,
+          "location": true,
+          "pilot": false,
+          "ship": false
+        },
+        "shield": null,
+        "ship": null,
+        "ship_class": null,
+        "squad": null,
+        "stale_s": null,
+        "system": null
+      },
+      {
+        "armistice": null,
+        "fuel_h": null,
+        "fuel_q": null,
+        "health": null,
+        "help": null,
+        "host": false,
+        "hull": null,
+        "lead": false,
+        "life": null,
+        "life_age_s": null,
+        "me": false,
+        "name": "Sable",
+        "oxygen": null,
+        "place": null,
+        "row": "stale",
+        "shared": {
+          "flight": false,
+          "location": true,
+          "pilot": true,
+          "ship": true
+        },
+        "shield": null,
+        "ship": null,
+        "ship_class": null,
+        "squad": null,
+        "stale_s": 42,
+        "system": null
+      },
+      {
+        "armistice": null,
+        "fuel_h": null,
+        "fuel_q": null,
+        "health": null,
+        "help": null,
+        "host": false,
+        "hull": null,
+        "lead": false,
+        "life": null,
+        "life_age_s": null,
+        "me": false,
+        "name": "Tamsin",
+        "oxygen": null,
+        "place": null,
+        "row": "waiting",
+        "shared": {
+          "flight": false,
+          "location": false,
+          "pilot": false,
+          "ship": false
+        },
+        "shield": null,
+        "ship": null,
+        "ship_class": null,
+        "squad": null,
+        "stale_s": null,
+        "system": null
+      },
+      {
+        "armistice": null,
+        "fuel_h": null,
+        "fuel_q": null,
+        "health": null,
+        "help": null,
+        "host": false,
+        "hull": null,
+        "lead": false,
+        "life": null,
+        "life_age_s": null,
+        "me": false,
+        "name": "Vesper",
+        "oxygen": null,
+        "place": null,
+        "row": "left",
+        "shared": {
+          "flight": false,
+          "location": false,
+          "pilot": false,
+          "ship": false
+        },
+        "shield": null,
+        "ship": null,
+        "ship_class": null,
+        "squad": null,
+        "stale_s": null,
+        "system": null
+      }
+    ],
+    "my_squad": "alpha",
+    "squads": [
+      {
+        "depth": 0,
+        "id": "alpha",
+        "name": "Alpha",
+        "parent": null,
+        "type": "command"
+      },
+      {
+        "depth": 1,
+        "id": "bravo",
+        "name": "Bravo",
+        "parent": "alpha",
+        "type": "flight"
+      }
+    ],
+    "target": {
+      "age_s": 130,
+      "by": "Juno",
+      "id": "Example_Target",
+      "status": "hostile"
+    }
+  },
   "relay_parse_link": {
     "join": {
       "has_invite": true,
@@ -39292,6 +41243,7 @@
   },
   "relay_paste_token": {
     "address_error": null,
+    "ask": null,
     "available": true,
     "blocked_by": [
       "telemetry_off",
@@ -39329,7 +41281,9 @@
           "frame:actor.vitals.heart_rate",
           "frame:actor.state.crew_role",
           "frame:actor.state.operator_mode",
-          "frame:actor.environment.breathable_atmosphere"
+          "frame:actor.environment.breathable_atmosphere",
+          "frame:actor.life.state",
+          "frame:actor.life.age_s"
         ],
         "group": "pilot",
         "on": false,
@@ -39382,6 +41336,7 @@
       }
     ],
     "host": "relay.example.org",
+    "leave": null,
     "live": false,
     "never_sent": [
       "Other players' handles (People, and the names nearby)",
@@ -39408,8 +41363,11 @@
         "pilot": false,
         "ship": false
       },
+      "leave_after_min": 10,
       "member_name": "Test Pilot",
-      "room": "alpha"
+      "on_start": "ask",
+      "room": "alpha",
+      "team": false
     },
     "sign_in": {
       "checking": false,
@@ -39419,6 +41377,11 @@
       "name": "Test Pilot",
       "signed_in": true,
       "token_relay": "https://relay.example.org"
+    },
+    "team": {
+      "link": "off",
+      "mode": "off",
+      "on": false
     },
     "telemetry_on": false,
     "was_on": false
@@ -39443,6 +41406,7 @@
   "relay_pending_link_none": null,
   "relay_retry": {
     "address_error": null,
+    "ask": null,
     "available": true,
     "blocked_by": [
       "telemetry_off",
@@ -39477,7 +41441,9 @@
           "frame:actor.vitals.heart_rate",
           "frame:actor.state.crew_role",
           "frame:actor.state.operator_mode",
-          "frame:actor.environment.breathable_atmosphere"
+          "frame:actor.environment.breathable_atmosphere",
+          "frame:actor.life.state",
+          "frame:actor.life.age_s"
         ],
         "group": "pilot",
         "on": false,
@@ -39530,6 +41496,11 @@
       }
     ],
     "host": "relay.example.org",
+    "leave": {
+      "after_min": 10,
+      "left_s": 600,
+      "state": "counting"
+    },
     "live": false,
     "never_sent": [
       "Other players' handles (People, and the names nearby)",
@@ -39556,8 +41527,11 @@
         "pilot": false,
         "ship": true
       },
+      "leave_after_min": 10,
       "member_name": "Test Pilot",
-      "room": "alpha"
+      "on_start": "ask",
+      "room": "alpha",
+      "team": false
     },
     "sign_in": {
       "checking": false,
@@ -39567,12 +41541,18 @@
       "name": "Test Pilot",
       "signed_in": true,
       "token_relay": "https://relay.example.org"
+    },
+    "team": {
+      "link": "off",
+      "mode": "off",
+      "on": false
     },
     "telemetry_on": false,
     "was_on": false
   },
   "relay_sign_in": {
     "address_error": null,
+    "ask": null,
     "available": true,
     "blocked_by": [
       "telemetry_off",
@@ -39607,7 +41587,9 @@
           "frame:actor.vitals.heart_rate",
           "frame:actor.state.crew_role",
           "frame:actor.state.operator_mode",
-          "frame:actor.environment.breathable_atmosphere"
+          "frame:actor.environment.breathable_atmosphere",
+          "frame:actor.life.state",
+          "frame:actor.life.age_s"
         ],
         "group": "pilot",
         "on": false,
@@ -39660,6 +41642,11 @@
       }
     ],
     "host": "relay.example.org",
+    "leave": {
+      "after_min": 10,
+      "left_s": 600,
+      "state": "counting"
+    },
     "live": false,
     "never_sent": [
       "Other players' handles (People, and the names nearby)",
@@ -39686,8 +41673,11 @@
         "pilot": false,
         "ship": true
       },
+      "leave_after_min": 10,
       "member_name": "Test Pilot",
-      "room": "alpha"
+      "on_start": "ask",
+      "room": "alpha",
+      "team": false
     },
     "sign_in": {
       "checking": false,
@@ -39698,11 +41688,17 @@
       "signed_in": true,
       "token_relay": "https://relay.example.org"
     },
+    "team": {
+      "link": "off",
+      "mode": "off",
+      "on": false
+    },
     "telemetry_on": false,
     "was_on": false
   },
   "relay_sign_out": {
     "address_error": null,
+    "ask": null,
     "available": true,
     "blocked_by": [
       "telemetry_off",
@@ -39741,7 +41737,9 @@
           "frame:actor.vitals.heart_rate",
           "frame:actor.state.crew_role",
           "frame:actor.state.operator_mode",
-          "frame:actor.environment.breathable_atmosphere"
+          "frame:actor.environment.breathable_atmosphere",
+          "frame:actor.life.state",
+          "frame:actor.life.age_s"
         ],
         "group": "pilot",
         "on": false,
@@ -39794,6 +41792,7 @@
       }
     ],
     "host": "relay.example.org",
+    "leave": null,
     "live": false,
     "never_sent": [
       "Other players' handles (People, and the names nearby)",
@@ -39820,8 +41819,11 @@
         "pilot": false,
         "ship": false
       },
+      "leave_after_min": 10,
       "member_name": "Test Pilot",
-      "room": "alpha"
+      "on_start": "ask",
+      "room": "alpha",
+      "team": false
     },
     "sign_in": {
       "checking": false,
@@ -39832,11 +41834,17 @@
       "signed_in": false,
       "token_relay": null
     },
+    "team": {
+      "link": "off",
+      "mode": "off",
+      "on": false
+    },
     "telemetry_on": false,
     "was_on": false
   },
   "relay_status": {
     "address_error": null,
+    "ask": null,
     "available": true,
     "blocked_by": [
       "telemetry_off",
@@ -39875,7 +41883,9 @@
           "frame:actor.vitals.heart_rate",
           "frame:actor.state.crew_role",
           "frame:actor.state.operator_mode",
-          "frame:actor.environment.breathable_atmosphere"
+          "frame:actor.environment.breathable_atmosphere",
+          "frame:actor.life.state",
+          "frame:actor.life.age_s"
         ],
         "group": "pilot",
         "on": false,
@@ -39928,6 +41938,7 @@
       }
     ],
     "host": null,
+    "leave": null,
     "live": false,
     "never_sent": [
       "Other players' handles (People, and the names nearby)",
@@ -39954,8 +41965,11 @@
         "pilot": false,
         "ship": false
       },
+      "leave_after_min": 10,
       "member_name": null,
-      "room": ""
+      "on_start": "ask",
+      "room": "",
+      "team": false
     },
     "sign_in": {
       "checking": false,
@@ -39966,57 +41980,37 @@
       "signed_in": false,
       "token_relay": null
     },
-    "telemetry_on": false,
-    "was_on": false
-  },
-  "relay_status_plugin_off": {
-    "address_error": null,
-    "available": true,
-    "blocked_by": [],
-    "door": null,
-    "frames_sent": 0,
-    "groups": [],
-    "host": null,
-    "live": false,
-    "never_sent": [],
-    "origin": null,
-    "plugin": false,
-    "preview": null,
-    "publisher": {
-      "state": "off"
-    },
-    "settings": {
-      "address": "",
-      "enabled": false,
-      "groups": {
-        "contract": false,
-        "crime": false,
-        "flight": false,
-        "location": false,
-        "pilot": false,
-        "ship": false
-      },
-      "member_name": null,
-      "room": ""
-    },
-    "sign_in": {
-      "checking": false,
-      "error": null,
-      "expires": null,
-      "in_progress": false,
-      "name": null,
-      "signed_in": false,
-      "token_relay": null
+    "team": {
+      "link": "off",
+      "mode": "off",
+      "on": false
     },
     "telemetry_on": false,
     "was_on": false
   },
-  "relay_status_sharing": {
+  "relay_status_ask": {
     "address_error": null,
+    "ask": {
+      "check": "answers",
+      "host": "relay.example.org",
+      "online": null,
+      "reason": null,
+      "refused": false,
+      "retry_in_s": null,
+      "room": "alpha",
+      "share": true,
+      "signed_in": true,
+      "team": true,
+      "why": "launch"
+    },
     "available": true,
-    "blocked_by": [],
+    "blocked_by": [
+      "telemetry_off",
+      "not_live",
+      "relay_off"
+    ],
     "door": "password",
-    "frames_sent": 1,
+    "frames_sent": 0,
     "groups": [
       {
         "fields": [
@@ -40044,7 +42038,9 @@
           "frame:actor.vitals.heart_rate",
           "frame:actor.state.crew_role",
           "frame:actor.state.operator_mode",
-          "frame:actor.environment.breathable_atmosphere"
+          "frame:actor.environment.breathable_atmosphere",
+          "frame:actor.life.state",
+          "frame:actor.life.age_s"
         ],
         "group": "pilot",
         "on": false,
@@ -40097,6 +42093,345 @@
       }
     ],
     "host": "relay.example.org",
+    "leave": null,
+    "live": false,
+    "never_sent": [
+      "Other players' handles (People, and the names nearby)",
+      "Your wallet balance",
+      "Entity ids",
+      "The server address, shard and session ids",
+      "The raw frame: only the listed fields are copied",
+      "Game actions"
+    ],
+    "origin": "https://relay.example.org",
+    "plugin": true,
+    "preview": null,
+    "publisher": {
+      "state": "off"
+    },
+    "settings": {
+      "address": "https://relay.example.org",
+      "enabled": false,
+      "groups": {
+        "contract": false,
+        "crime": false,
+        "flight": false,
+        "location": true,
+        "pilot": false,
+        "ship": true
+      },
+      "leave_after_min": 10,
+      "member_name": "Test Pilot",
+      "on_start": "ask",
+      "room": "alpha",
+      "team": false
+    },
+    "sign_in": {
+      "checking": false,
+      "error": null,
+      "expires": 4102444800,
+      "in_progress": false,
+      "name": "Test Pilot",
+      "signed_in": true,
+      "token_relay": "https://relay.example.org"
+    },
+    "team": {
+      "link": "off",
+      "mode": "off",
+      "on": false
+    },
+    "telemetry_on": false,
+    "was_on": false
+  },
+  "relay_status_left": {
+    "address_error": null,
+    "ask": null,
+    "available": true,
+    "blocked_by": [
+      "telemetry_off",
+      "not_live",
+      "relay_off",
+      "signed_out"
+    ],
+    "door": "password",
+    "frames_sent": 0,
+    "groups": [
+      {
+        "fields": [
+          "frame:vehicle.state.class_name",
+          "frame:vehicle.state.health",
+          "frame:vehicle.state.shields.level",
+          "frame:vehicle.state.power.shield_generators",
+          "frame:vehicle.state.power.powerplants",
+          "frame:vehicle.state.flight.instruments.hydrogen_fuel",
+          "frame:vehicle.state.flight.instruments.quantum_fuel",
+          "signals:own_ship.display"
+        ],
+        "group": "ship",
+        "on": true,
+        "requires": null,
+        "sends": true,
+        "sends_data": true
+      },
+      {
+        "fields": [
+          "frame:actor.vitals.health.current",
+          "frame:actor.vitals.health.max",
+          "frame:actor.vitals.oxygen.current",
+          "frame:actor.vitals.oxygen.max",
+          "frame:actor.vitals.heart_rate",
+          "frame:actor.state.crew_role",
+          "frame:actor.state.operator_mode",
+          "frame:actor.environment.breathable_atmosphere",
+          "frame:actor.life.state",
+          "frame:actor.life.age_s"
+        ],
+        "group": "pilot",
+        "on": false,
+        "requires": null,
+        "sends": false,
+        "sends_data": true
+      },
+      {
+        "fields": [
+          "frame:vehicle.state.flight.instruments.speed",
+          "frame:vehicle.state.flight.instruments.boost.reserves",
+          "frame:vehicle.state.flight.instruments.boost.engaged",
+          "frame:vehicle.state.master_mode.mode",
+          "frame:vehicle.state.flight.state.is_landed",
+          "frame:vehicle.state.flight.state.gear"
+        ],
+        "group": "flight",
+        "on": false,
+        "requires": "ship",
+        "sends": false,
+        "sends_data": true
+      },
+      {
+        "fields": [
+          "signals:zone.text",
+          "signals:armistice",
+          "session:system"
+        ],
+        "group": "location",
+        "on": true,
+        "requires": null,
+        "sends": true,
+        "sends_data": true
+      },
+      {
+        "fields": [],
+        "group": "crime",
+        "on": false,
+        "requires": null,
+        "sends": false,
+        "sends_data": false
+      },
+      {
+        "fields": [],
+        "group": "contract",
+        "on": false,
+        "requires": null,
+        "sends": false,
+        "sends_data": false
+      }
+    ],
+    "host": "relay.example.org",
+    "leave": {
+      "after_min": 10,
+      "state": "left"
+    },
+    "live": false,
+    "never_sent": [
+      "Other players' handles (People, and the names nearby)",
+      "Your wallet balance",
+      "Entity ids",
+      "The server address, shard and session ids",
+      "The raw frame: only the listed fields are copied",
+      "Game actions"
+    ],
+    "origin": "https://relay.example.org",
+    "plugin": true,
+    "preview": null,
+    "publisher": {
+      "state": "off"
+    },
+    "settings": {
+      "address": "https://relay.example.org",
+      "enabled": false,
+      "groups": {
+        "contract": false,
+        "crime": false,
+        "flight": false,
+        "location": true,
+        "pilot": false,
+        "ship": true
+      },
+      "leave_after_min": 10,
+      "member_name": "Test Pilot",
+      "on_start": "ask",
+      "room": "alpha",
+      "team": false
+    },
+    "sign_in": {
+      "checking": false,
+      "error": null,
+      "expires": null,
+      "in_progress": false,
+      "name": null,
+      "signed_in": false,
+      "token_relay": null
+    },
+    "team": {
+      "link": "off",
+      "mode": "off",
+      "on": false
+    },
+    "telemetry_on": false,
+    "was_on": false
+  },
+  "relay_status_plugin_off": {
+    "address_error": null,
+    "ask": null,
+    "available": true,
+    "blocked_by": [],
+    "door": null,
+    "frames_sent": 0,
+    "groups": [],
+    "host": null,
+    "leave": null,
+    "live": false,
+    "never_sent": [],
+    "origin": null,
+    "plugin": false,
+    "preview": null,
+    "publisher": {
+      "state": "off"
+    },
+    "settings": {
+      "address": "",
+      "enabled": false,
+      "groups": {
+        "contract": false,
+        "crime": false,
+        "flight": false,
+        "location": false,
+        "pilot": false,
+        "ship": false
+      },
+      "leave_after_min": 10,
+      "member_name": null,
+      "on_start": "ask",
+      "room": "",
+      "team": false
+    },
+    "sign_in": {
+      "checking": false,
+      "error": null,
+      "expires": null,
+      "in_progress": false,
+      "name": null,
+      "signed_in": false,
+      "token_relay": null
+    },
+    "team": {
+      "link": "off",
+      "mode": "off",
+      "on": false
+    },
+    "telemetry_on": false,
+    "was_on": false
+  },
+  "relay_status_sharing": {
+    "address_error": null,
+    "ask": null,
+    "available": true,
+    "blocked_by": [],
+    "door": "password",
+    "frames_sent": 1,
+    "groups": [
+      {
+        "fields": [
+          "frame:vehicle.state.class_name",
+          "frame:vehicle.state.health",
+          "frame:vehicle.state.shields.level",
+          "frame:vehicle.state.power.shield_generators",
+          "frame:vehicle.state.power.powerplants",
+          "frame:vehicle.state.flight.instruments.hydrogen_fuel",
+          "frame:vehicle.state.flight.instruments.quantum_fuel",
+          "signals:own_ship.display"
+        ],
+        "group": "ship",
+        "on": true,
+        "requires": null,
+        "sends": true,
+        "sends_data": true
+      },
+      {
+        "fields": [
+          "frame:actor.vitals.health.current",
+          "frame:actor.vitals.health.max",
+          "frame:actor.vitals.oxygen.current",
+          "frame:actor.vitals.oxygen.max",
+          "frame:actor.vitals.heart_rate",
+          "frame:actor.state.crew_role",
+          "frame:actor.state.operator_mode",
+          "frame:actor.environment.breathable_atmosphere",
+          "frame:actor.life.state",
+          "frame:actor.life.age_s"
+        ],
+        "group": "pilot",
+        "on": false,
+        "requires": null,
+        "sends": false,
+        "sends_data": true
+      },
+      {
+        "fields": [
+          "frame:vehicle.state.flight.instruments.speed",
+          "frame:vehicle.state.flight.instruments.boost.reserves",
+          "frame:vehicle.state.flight.instruments.boost.engaged",
+          "frame:vehicle.state.master_mode.mode",
+          "frame:vehicle.state.flight.state.is_landed",
+          "frame:vehicle.state.flight.state.gear"
+        ],
+        "group": "flight",
+        "on": false,
+        "requires": "ship",
+        "sends": false,
+        "sends_data": true
+      },
+      {
+        "fields": [
+          "signals:zone.text",
+          "signals:armistice",
+          "session:system"
+        ],
+        "group": "location",
+        "on": true,
+        "requires": null,
+        "sends": true,
+        "sends_data": true
+      },
+      {
+        "fields": [],
+        "group": "crime",
+        "on": false,
+        "requires": null,
+        "sends": false,
+        "sends_data": false
+      },
+      {
+        "fields": [],
+        "group": "contract",
+        "on": false,
+        "requires": null,
+        "sends": false,
+        "sends_data": false
+      }
+    ],
+    "host": "relay.example.org",
+    "leave": null,
     "live": true,
     "never_sent": [
       "Other players' handles (People, and the names nearby)",
@@ -40164,8 +42499,11 @@
         "pilot": false,
         "ship": true
       },
+      "leave_after_min": 10,
       "member_name": "Test Pilot",
-      "room": "alpha"
+      "on_start": "ask",
+      "room": "alpha",
+      "team": false
     },
     "sign_in": {
       "checking": false,
@@ -40176,17 +42514,24 @@
       "signed_in": true,
       "token_relay": "https://relay.example.org"
     },
+    "team": {
+      "link": "off",
+      "mode": "off",
+      "on": false
+    },
     "telemetry_on": true,
     "was_on": false
   },
   "relay_status_unavailable": {
     "address_error": null,
+    "ask": null,
     "available": false,
     "blocked_by": [],
     "door": null,
     "frames_sent": 0,
     "groups": [],
     "host": null,
+    "leave": null,
     "live": false,
     "never_sent": [],
     "origin": null,
@@ -40206,8 +42551,11 @@
         "pilot": false,
         "ship": false
       },
+      "leave_after_min": 10,
       "member_name": null,
-      "room": ""
+      "on_start": "ask",
+      "room": "",
+      "team": false
     },
     "sign_in": {
       "checking": false,
@@ -40218,8 +42566,373 @@
       "signed_in": false,
       "token_relay": null
     },
+    "team": {
+      "link": "off",
+      "mode": "off",
+      "on": false
+    },
     "telemetry_on": false,
     "was_on": false
+  },
+  "relay_team": {
+    "count": 9,
+    "fleet": [
+      0,
+      1,
+      2,
+      4,
+      3,
+      5,
+      6,
+      8,
+      7,
+      9
+    ],
+    "help": {
+      "left_s": null,
+      "place": "Area18",
+      "ready": true,
+      "system": "Stanton"
+    },
+    "link": "live",
+    "me": "Test Pilot",
+    "members": [
+      {
+        "armistice": false,
+        "fuel_h": null,
+        "fuel_q": null,
+        "health": 0.0,
+        "help": null,
+        "host": false,
+        "hull": null,
+        "lead": false,
+        "life": "down",
+        "life_age_s": 9,
+        "me": false,
+        "name": "Ibis",
+        "oxygen": 1.0,
+        "place": "Daymar",
+        "row": "foot",
+        "shared": {
+          "flight": false,
+          "location": true,
+          "pilot": true,
+          "ship": true
+        },
+        "shield": null,
+        "ship": null,
+        "ship_class": null,
+        "squad": "bravo",
+        "stale_s": null,
+        "system": "Stanton"
+      },
+      {
+        "armistice": false,
+        "fuel_h": null,
+        "fuel_q": null,
+        "health": 0.0,
+        "help": {
+          "age_s": 20,
+          "left_s": 100,
+          "place": "Daymar",
+          "system": "Stanton"
+        },
+        "host": false,
+        "hull": null,
+        "lead": true,
+        "life": "downed",
+        "life_age_s": 42,
+        "me": false,
+        "name": "Mara",
+        "oxygen": 1.0,
+        "place": "Daymar",
+        "row": "foot",
+        "shared": {
+          "flight": false,
+          "location": true,
+          "pilot": true,
+          "ship": true
+        },
+        "shield": null,
+        "ship": null,
+        "ship_class": null,
+        "squad": "bravo",
+        "stale_s": null,
+        "system": "Stanton"
+      },
+      {
+        "armistice": false,
+        "fuel_h": null,
+        "fuel_q": null,
+        "health": 0.0,
+        "help": null,
+        "host": false,
+        "hull": null,
+        "lead": false,
+        "life": "dead",
+        "life_age_s": 75,
+        "me": false,
+        "name": "Orin",
+        "oxygen": 1.0,
+        "place": "Daymar",
+        "row": "foot",
+        "shared": {
+          "flight": false,
+          "location": true,
+          "pilot": true,
+          "ship": true
+        },
+        "shield": null,
+        "ship": null,
+        "ship_class": null,
+        "squad": null,
+        "stale_s": null,
+        "system": "Stanton"
+      },
+      {
+        "armistice": false,
+        "fuel_h": 0.800000011920929,
+        "fuel_q": 0.550000011920929,
+        "health": 1.0,
+        "help": null,
+        "host": false,
+        "hull": 0.8700000047683716,
+        "lead": false,
+        "life": null,
+        "life_age_s": null,
+        "me": true,
+        "name": "Test Pilot",
+        "oxygen": 1.0,
+        "place": "Area18",
+        "row": "ship",
+        "shared": {
+          "flight": false,
+          "location": true,
+          "pilot": true,
+          "ship": true
+        },
+        "shield": 1.0,
+        "ship": "RSI Perseus",
+        "ship_class": "RSI_Perseus",
+        "squad": "alpha",
+        "stale_s": null,
+        "system": "Stanton"
+      },
+      {
+        "armistice": false,
+        "fuel_h": 0.800000011920929,
+        "fuel_q": 0.550000011920929,
+        "health": 1.0,
+        "help": null,
+        "host": true,
+        "hull": 0.2199999988079071,
+        "lead": true,
+        "life": null,
+        "life_age_s": null,
+        "me": false,
+        "name": "Juno",
+        "oxygen": 1.0,
+        "place": "Area18",
+        "row": "ship",
+        "shared": {
+          "flight": false,
+          "location": true,
+          "pilot": true,
+          "ship": true
+        },
+        "shield": 0.0,
+        "ship": "Aegis Gladius",
+        "ship_class": "AEGS_Gladius",
+        "squad": "alpha",
+        "stale_s": null,
+        "system": "Stanton"
+      },
+      {
+        "armistice": false,
+        "fuel_h": null,
+        "fuel_q": null,
+        "health": 0.6399999856948853,
+        "help": null,
+        "host": false,
+        "hull": null,
+        "lead": false,
+        "life": null,
+        "life_age_s": null,
+        "me": false,
+        "name": "Pax",
+        "oxygen": 1.0,
+        "place": "Lorville",
+        "row": "foot",
+        "shared": {
+          "flight": false,
+          "location": true,
+          "pilot": true,
+          "ship": true
+        },
+        "shield": null,
+        "ship": null,
+        "ship_class": null,
+        "squad": null,
+        "stale_s": null,
+        "system": "Stanton"
+      },
+      {
+        "armistice": null,
+        "fuel_h": null,
+        "fuel_q": null,
+        "health": null,
+        "help": null,
+        "host": false,
+        "hull": null,
+        "lead": false,
+        "life": null,
+        "life_age_s": null,
+        "me": false,
+        "name": "Quill",
+        "oxygen": null,
+        "place": null,
+        "row": "not_shared",
+        "shared": {
+          "flight": false,
+          "location": true,
+          "pilot": false,
+          "ship": false
+        },
+        "shield": null,
+        "ship": null,
+        "ship_class": null,
+        "squad": null,
+        "stale_s": null,
+        "system": null
+      },
+      {
+        "armistice": null,
+        "fuel_h": null,
+        "fuel_q": null,
+        "health": null,
+        "help": null,
+        "host": false,
+        "hull": null,
+        "lead": false,
+        "life": null,
+        "life_age_s": null,
+        "me": false,
+        "name": "Sable",
+        "oxygen": null,
+        "place": null,
+        "row": "stale",
+        "shared": {
+          "flight": false,
+          "location": true,
+          "pilot": true,
+          "ship": true
+        },
+        "shield": null,
+        "ship": null,
+        "ship_class": null,
+        "squad": null,
+        "stale_s": 42,
+        "system": null
+      },
+      {
+        "armistice": null,
+        "fuel_h": null,
+        "fuel_q": null,
+        "health": null,
+        "help": null,
+        "host": false,
+        "hull": null,
+        "lead": false,
+        "life": null,
+        "life_age_s": null,
+        "me": false,
+        "name": "Tamsin",
+        "oxygen": null,
+        "place": null,
+        "row": "waiting",
+        "shared": {
+          "flight": false,
+          "location": false,
+          "pilot": false,
+          "ship": false
+        },
+        "shield": null,
+        "ship": null,
+        "ship_class": null,
+        "squad": null,
+        "stale_s": null,
+        "system": null
+      },
+      {
+        "armistice": null,
+        "fuel_h": null,
+        "fuel_q": null,
+        "health": null,
+        "help": null,
+        "host": false,
+        "hull": null,
+        "lead": false,
+        "life": null,
+        "life_age_s": null,
+        "me": false,
+        "name": "Vesper",
+        "oxygen": null,
+        "place": null,
+        "row": "left",
+        "shared": {
+          "flight": false,
+          "location": false,
+          "pilot": false,
+          "ship": false
+        },
+        "shield": null,
+        "ship": null,
+        "ship_class": null,
+        "squad": null,
+        "stale_s": null,
+        "system": null
+      }
+    ],
+    "my_squad": "alpha",
+    "squads": [
+      {
+        "depth": 0,
+        "id": "alpha",
+        "name": "Alpha",
+        "parent": null,
+        "type": "command"
+      },
+      {
+        "depth": 1,
+        "id": "bravo",
+        "name": "Bravo",
+        "parent": "alpha",
+        "type": "flight"
+      }
+    ],
+    "target": {
+      "age_s": 130,
+      "by": "Juno",
+      "id": "Example_Target",
+      "status": "hostile"
+    }
+  },
+  "relay_team_event": "relay-team",
+  "relay_team_off": {
+    "count": 0,
+    "fleet": [],
+    "help": {
+      "left_s": null,
+      "place": null,
+      "ready": false,
+      "system": null
+    },
+    "link": "off",
+    "me": null,
+    "members": [],
+    "my_squad": null,
+    "squads": [],
+    "target": null
   },
   "remove_changes": {
     "backup": null,
@@ -40986,6 +43699,7 @@
   },
   "set_relay_settings": {
     "address_error": null,
+    "ask": null,
     "available": true,
     "blocked_by": [
       "telemetry_off",
@@ -41021,7 +43735,9 @@
           "frame:actor.vitals.heart_rate",
           "frame:actor.state.crew_role",
           "frame:actor.state.operator_mode",
-          "frame:actor.environment.breathable_atmosphere"
+          "frame:actor.environment.breathable_atmosphere",
+          "frame:actor.life.state",
+          "frame:actor.life.age_s"
         ],
         "group": "pilot",
         "on": false,
@@ -41074,6 +43790,11 @@
       }
     ],
     "host": "relay.example.org",
+    "leave": {
+      "after_min": 10,
+      "left_s": 600,
+      "state": "counting"
+    },
     "live": false,
     "never_sent": [
       "Other players' handles (People, and the names nearby)",
@@ -41100,8 +43821,11 @@
         "pilot": false,
         "ship": true
       },
+      "leave_after_min": 10,
       "member_name": "Test Pilot",
-      "room": "alpha"
+      "on_start": "ask",
+      "room": "alpha",
+      "team": false
     },
     "sign_in": {
       "checking": false,
@@ -41111,6 +43835,11 @@
       "name": null,
       "signed_in": false,
       "token_relay": null
+    },
+    "team": {
+      "link": "off",
+      "mode": "off",
+      "on": false
     },
     "telemetry_on": false,
     "was_on": false
@@ -50978,9 +53707,459 @@
         ],
         "unit": null,
         "verified": true
+      },
+      {
+        "bindable": true,
+        "class": "plain",
+        "family": "alert",
+        "id": "alert.injury_severe",
+        "kind": "alert_pulse",
+        "needs_ship": false,
+        "severity": "critical",
+        "states": [],
+        "unit": null,
+        "verified": true
+      },
+      {
+        "bindable": true,
+        "class": "plain",
+        "family": "alert",
+        "id": "alert.injury_moderate",
+        "kind": "alert_pulse",
+        "needs_ship": false,
+        "severity": "warn",
+        "states": [],
+        "unit": null,
+        "verified": true
+      },
+      {
+        "bindable": true,
+        "class": "plain",
+        "family": "alert",
+        "id": "alert.injury_minor",
+        "kind": "alert_pulse",
+        "needs_ship": false,
+        "severity": "info",
+        "states": [],
+        "unit": null,
+        "verified": true
+      },
+      {
+        "bindable": true,
+        "class": "plain",
+        "family": "game",
+        "id": "game.log.injuries",
+        "kind": "text",
+        "needs_ship": false,
+        "severity": null,
+        "states": [],
+        "unit": null,
+        "verified": true
+      },
+      {
+        "bindable": true,
+        "class": "plain",
+        "family": "game",
+        "id": "game.log.injuries.count",
+        "kind": "count",
+        "needs_ship": false,
+        "severity": null,
+        "states": [],
+        "unit": null,
+        "verified": true
+      },
+      {
+        "bindable": true,
+        "class": "plain",
+        "family": "game",
+        "id": "game.log.injuries.worst",
+        "kind": "state",
+        "needs_ship": false,
+        "severity": null,
+        "states": [
+          "none",
+          "minor",
+          "other",
+          "moderate",
+          "severe"
+        ],
+        "unit": null,
+        "verified": true
+      },
+      {
+        "bindable": false,
+        "class": "identity",
+        "family": "nav",
+        "id": "nav.quality",
+        "kind": "state",
+        "needs_ship": false,
+        "severity": null,
+        "states": [
+          "none",
+          "fix",
+          "estimate",
+          "poor"
+        ],
+        "unit": null,
+        "verified": false
+      },
+      {
+        "bindable": false,
+        "class": "identity",
+        "family": "nav",
+        "id": "nav.step",
+        "kind": "state",
+        "needs_ship": false,
+        "severity": null,
+        "states": [
+          "pick",
+          "locate",
+          "travel",
+          "fly",
+          "again",
+          "arrived"
+        ],
+        "unit": null,
+        "verified": false
+      },
+      {
+        "bindable": false,
+        "class": "identity",
+        "family": "nav",
+        "id": "nav.dest",
+        "kind": "text",
+        "needs_ship": false,
+        "severity": null,
+        "states": [],
+        "unit": null,
+        "verified": false
+      },
+      {
+        "bindable": false,
+        "class": "identity",
+        "family": "nav",
+        "id": "nav.dest.body",
+        "kind": "text",
+        "needs_ship": false,
+        "severity": null,
+        "states": [],
+        "unit": null,
+        "verified": false
+      },
+      {
+        "bindable": false,
+        "class": "identity",
+        "family": "nav",
+        "id": "nav.distance",
+        "kind": "number",
+        "needs_ship": false,
+        "severity": null,
+        "states": [],
+        "unit": "m",
+        "verified": false
+      },
+      {
+        "bindable": false,
+        "class": "identity",
+        "family": "nav",
+        "id": "nav.bearing",
+        "kind": "number",
+        "needs_ship": false,
+        "severity": null,
+        "states": [],
+        "unit": "deg",
+        "verified": false
+      },
+      {
+        "bindable": false,
+        "class": "identity",
+        "family": "nav",
+        "id": "nav.turn",
+        "kind": "number",
+        "needs_ship": false,
+        "severity": null,
+        "states": [],
+        "unit": "deg",
+        "verified": false
+      },
+      {
+        "bindable": false,
+        "class": "identity",
+        "family": "nav",
+        "id": "nav.eta",
+        "kind": "number",
+        "needs_ship": false,
+        "severity": null,
+        "states": [],
+        "unit": "s",
+        "verified": false
+      },
+      {
+        "bindable": false,
+        "class": "identity",
+        "family": "nav",
+        "id": "nav.altitude_diff",
+        "kind": "number",
+        "needs_ship": false,
+        "severity": null,
+        "states": [],
+        "unit": "m",
+        "verified": false
+      },
+      {
+        "bindable": false,
+        "class": "identity",
+        "family": "nav",
+        "id": "nav.fix_age",
+        "kind": "number",
+        "needs_ship": false,
+        "severity": null,
+        "states": [],
+        "unit": "s",
+        "verified": false
+      },
+      {
+        "bindable": false,
+        "class": "identity",
+        "family": "nav",
+        "id": "nav.heading",
+        "kind": "number",
+        "needs_ship": false,
+        "severity": null,
+        "states": [],
+        "unit": "deg",
+        "verified": false
+      },
+      {
+        "bindable": false,
+        "class": "identity",
+        "family": "nav",
+        "id": "nav.speed",
+        "kind": "number",
+        "needs_ship": false,
+        "severity": null,
+        "states": [],
+        "unit": "m/s",
+        "verified": false
+      },
+      {
+        "bindable": false,
+        "class": "identity",
+        "family": "nav",
+        "id": "nav.near1.name",
+        "kind": "text",
+        "needs_ship": false,
+        "severity": null,
+        "states": [],
+        "unit": null,
+        "verified": false
+      },
+      {
+        "bindable": false,
+        "class": "identity",
+        "family": "nav",
+        "id": "nav.near1.distance",
+        "kind": "number",
+        "needs_ship": false,
+        "severity": null,
+        "states": [],
+        "unit": "m",
+        "verified": false
+      },
+      {
+        "bindable": false,
+        "class": "identity",
+        "family": "nav",
+        "id": "nav.near1.bearing",
+        "kind": "number",
+        "needs_ship": false,
+        "severity": null,
+        "states": [],
+        "unit": "deg",
+        "verified": false
+      },
+      {
+        "bindable": false,
+        "class": "identity",
+        "family": "nav",
+        "id": "nav.near2.name",
+        "kind": "text",
+        "needs_ship": false,
+        "severity": null,
+        "states": [],
+        "unit": null,
+        "verified": false
+      },
+      {
+        "bindable": false,
+        "class": "identity",
+        "family": "nav",
+        "id": "nav.near2.distance",
+        "kind": "number",
+        "needs_ship": false,
+        "severity": null,
+        "states": [],
+        "unit": "m",
+        "verified": false
+      },
+      {
+        "bindable": false,
+        "class": "identity",
+        "family": "nav",
+        "id": "nav.near2.bearing",
+        "kind": "number",
+        "needs_ship": false,
+        "severity": null,
+        "states": [],
+        "unit": "deg",
+        "verified": false
+      },
+      {
+        "bindable": false,
+        "class": "identity",
+        "family": "nav",
+        "id": "nav.near3.name",
+        "kind": "text",
+        "needs_ship": false,
+        "severity": null,
+        "states": [],
+        "unit": null,
+        "verified": false
+      },
+      {
+        "bindable": false,
+        "class": "identity",
+        "family": "nav",
+        "id": "nav.near3.distance",
+        "kind": "number",
+        "needs_ship": false,
+        "severity": null,
+        "states": [],
+        "unit": "m",
+        "verified": false
+      },
+      {
+        "bindable": false,
+        "class": "identity",
+        "family": "nav",
+        "id": "nav.near3.bearing",
+        "kind": "number",
+        "needs_ship": false,
+        "severity": null,
+        "states": [],
+        "unit": "deg",
+        "verified": false
+      },
+      {
+        "bindable": false,
+        "class": "identity",
+        "family": "nav",
+        "id": "nav.near4.name",
+        "kind": "text",
+        "needs_ship": false,
+        "severity": null,
+        "states": [],
+        "unit": null,
+        "verified": false
+      },
+      {
+        "bindable": false,
+        "class": "identity",
+        "family": "nav",
+        "id": "nav.near4.distance",
+        "kind": "number",
+        "needs_ship": false,
+        "severity": null,
+        "states": [],
+        "unit": "m",
+        "verified": false
+      },
+      {
+        "bindable": false,
+        "class": "identity",
+        "family": "nav",
+        "id": "nav.near4.bearing",
+        "kind": "number",
+        "needs_ship": false,
+        "severity": null,
+        "states": [],
+        "unit": "deg",
+        "verified": false
+      },
+      {
+        "bindable": false,
+        "class": "identity",
+        "family": "nav",
+        "id": "nav.near5.name",
+        "kind": "text",
+        "needs_ship": false,
+        "severity": null,
+        "states": [],
+        "unit": null,
+        "verified": false
+      },
+      {
+        "bindable": false,
+        "class": "identity",
+        "family": "nav",
+        "id": "nav.near5.distance",
+        "kind": "number",
+        "needs_ship": false,
+        "severity": null,
+        "states": [],
+        "unit": "m",
+        "verified": false
+      },
+      {
+        "bindable": false,
+        "class": "identity",
+        "family": "nav",
+        "id": "nav.near5.bearing",
+        "kind": "number",
+        "needs_ship": false,
+        "severity": null,
+        "states": [],
+        "unit": "deg",
+        "verified": false
+      },
+      {
+        "bindable": false,
+        "class": "identity",
+        "family": "nav",
+        "id": "nav.near6.name",
+        "kind": "text",
+        "needs_ship": false,
+        "severity": null,
+        "states": [],
+        "unit": null,
+        "verified": false
+      },
+      {
+        "bindable": false,
+        "class": "identity",
+        "family": "nav",
+        "id": "nav.near6.distance",
+        "kind": "number",
+        "needs_ship": false,
+        "severity": null,
+        "states": [],
+        "unit": "m",
+        "verified": false
+      },
+      {
+        "bindable": false,
+        "class": "identity",
+        "family": "nav",
+        "id": "nav.near6.bearing",
+        "kind": "number",
+        "needs_ship": false,
+        "severity": null,
+        "states": [],
+        "unit": "deg",
+        "verified": false
       }
     ],
-    "version": 4
+    "version": 6
   },
   "starorg_pull": {
     "added": [
@@ -51740,6 +54919,7 @@
   },
   "telemetry_alert_test": {
     "at_ms": 1795123456789,
+    "pc_sound": true,
     "plan": {
       "fallback_tone": "warn",
       "file": null,
@@ -51758,6 +54938,7 @@
   },
   "telemetry_alert_test_event": {
     "at_ms": 1795123456789,
+    "pc_sound": true,
     "plan": {
       "fallback_tone": "info",
       "file": null,
@@ -53111,6 +56292,144 @@
         "speech": "Heart rate high",
         "threshold": 160.0,
         "unit": "value",
+        "verified": false
+      },
+      {
+        "cooldown_s": 5.0,
+        "debounce_s": 0.0,
+        "default_cooldown_s": 5.0,
+        "default_enabled": true,
+        "default_rearm": null,
+        "default_threshold": null,
+        "description": "Game.log: a severe injury (the HUD notice names the body part and the treatment tier; not written by every game build)",
+        "enabled": true,
+        "id": "injury_severe",
+        "kind": "event",
+        "message": "{detail}",
+        "op": null,
+        "path": null,
+        "rearm": null,
+        "scope": "any",
+        "severity": "critical",
+        "sound": "critical",
+        "speech": "Severe injury, {part_text}",
+        "threshold": null,
+        "unit": null,
+        "verified": true
+      },
+      {
+        "cooldown_s": 5.0,
+        "debounce_s": 0.0,
+        "default_cooldown_s": 5.0,
+        "default_enabled": true,
+        "default_rearm": null,
+        "default_threshold": null,
+        "description": "Game.log: a moderate injury (the HUD notice names the body part and the treatment tier; not written by every game build)",
+        "enabled": true,
+        "id": "injury_moderate",
+        "kind": "event",
+        "message": "{detail}",
+        "op": null,
+        "path": null,
+        "rearm": null,
+        "scope": "any",
+        "severity": "warn",
+        "sound": "warn",
+        "speech": "Moderate injury, {part_text}",
+        "threshold": null,
+        "unit": null,
+        "verified": true
+      },
+      {
+        "cooldown_s": 5.0,
+        "debounce_s": 0.0,
+        "default_cooldown_s": 5.0,
+        "default_enabled": false,
+        "default_rearm": null,
+        "default_threshold": null,
+        "description": "Game.log: a minor injury (the HUD notice names the body part and the treatment tier; not written by every game build). Off by default",
+        "enabled": false,
+        "id": "injury_minor",
+        "kind": "event",
+        "message": "{detail}",
+        "op": null,
+        "path": null,
+        "rearm": null,
+        "scope": "any",
+        "severity": "info",
+        "sound": "info",
+        "speech": "Minor injury, {part_text}",
+        "threshold": null,
+        "unit": null,
+        "verified": true
+      },
+      {
+        "cooldown_s": 10.0,
+        "debounce_s": 0.0,
+        "default_cooldown_s": 10.0,
+        "default_enabled": true,
+        "default_rearm": null,
+        "default_threshold": null,
+        "description": "Relay: a teammate goes down or is incapacitated (needs See my team)",
+        "enabled": true,
+        "id": "team_down",
+        "kind": "event",
+        "message": "Teammate down",
+        "op": null,
+        "path": null,
+        "rearm": null,
+        "scope": "any",
+        "severity": "critical",
+        "sound": "critical",
+        "speech": "Teammate down",
+        "threshold": null,
+        "unit": null,
+        "verified": false
+      },
+      {
+        "cooldown_s": 10.0,
+        "debounce_s": 0.0,
+        "default_cooldown_s": 10.0,
+        "default_enabled": true,
+        "default_rearm": null,
+        "default_threshold": null,
+        "description": "Relay: a teammate died, by the game's own event (needs See my team)",
+        "enabled": true,
+        "id": "team_dead",
+        "kind": "event",
+        "message": "Teammate dead",
+        "op": null,
+        "path": null,
+        "rearm": null,
+        "scope": "any",
+        "severity": "info",
+        "sound": null,
+        "speech": null,
+        "threshold": null,
+        "unit": null,
+        "verified": false
+      },
+      {
+        "cooldown_s": 10.0,
+        "debounce_s": 0.0,
+        "default_cooldown_s": 10.0,
+        "default_enabled": true,
+        "default_rearm": null,
+        "default_threshold": null,
+        "description": "Relay: a teammate pressed Need help (needs See my team)",
+        "enabled": true,
+        "id": "team_help",
+        "kind": "event",
+        "message": "A teammate needs help",
+        "op": null,
+        "path": null,
+        "rearm": null,
+        "scope": "any",
+        "severity": "warn",
+        "sound": "warn",
+        "speech": "A teammate needs help",
+        "threshold": null,
+        "unit": null,
         "verified": false
       }
     ],
@@ -54499,6 +57818,144 @@
         "speech": "Heart rate high",
         "threshold": 160.0,
         "unit": "value",
+        "verified": false
+      },
+      {
+        "cooldown_s": 5.0,
+        "debounce_s": 0.0,
+        "default_cooldown_s": 5.0,
+        "default_enabled": true,
+        "default_rearm": null,
+        "default_threshold": null,
+        "description": "Game.log: a severe injury (the HUD notice names the body part and the treatment tier; not written by every game build)",
+        "enabled": true,
+        "id": "injury_severe",
+        "kind": "event",
+        "message": "{detail}",
+        "op": null,
+        "path": null,
+        "rearm": null,
+        "scope": "any",
+        "severity": "critical",
+        "sound": "critical",
+        "speech": "Severe injury, {part_text}",
+        "threshold": null,
+        "unit": null,
+        "verified": true
+      },
+      {
+        "cooldown_s": 5.0,
+        "debounce_s": 0.0,
+        "default_cooldown_s": 5.0,
+        "default_enabled": true,
+        "default_rearm": null,
+        "default_threshold": null,
+        "description": "Game.log: a moderate injury (the HUD notice names the body part and the treatment tier; not written by every game build)",
+        "enabled": true,
+        "id": "injury_moderate",
+        "kind": "event",
+        "message": "{detail}",
+        "op": null,
+        "path": null,
+        "rearm": null,
+        "scope": "any",
+        "severity": "warn",
+        "sound": "warn",
+        "speech": "Moderate injury, {part_text}",
+        "threshold": null,
+        "unit": null,
+        "verified": true
+      },
+      {
+        "cooldown_s": 5.0,
+        "debounce_s": 0.0,
+        "default_cooldown_s": 5.0,
+        "default_enabled": false,
+        "default_rearm": null,
+        "default_threshold": null,
+        "description": "Game.log: a minor injury (the HUD notice names the body part and the treatment tier; not written by every game build). Off by default",
+        "enabled": false,
+        "id": "injury_minor",
+        "kind": "event",
+        "message": "{detail}",
+        "op": null,
+        "path": null,
+        "rearm": null,
+        "scope": "any",
+        "severity": "info",
+        "sound": "info",
+        "speech": "Minor injury, {part_text}",
+        "threshold": null,
+        "unit": null,
+        "verified": true
+      },
+      {
+        "cooldown_s": 10.0,
+        "debounce_s": 0.0,
+        "default_cooldown_s": 10.0,
+        "default_enabled": true,
+        "default_rearm": null,
+        "default_threshold": null,
+        "description": "Relay: a teammate goes down or is incapacitated (needs See my team)",
+        "enabled": true,
+        "id": "team_down",
+        "kind": "event",
+        "message": "Teammate down",
+        "op": null,
+        "path": null,
+        "rearm": null,
+        "scope": "any",
+        "severity": "critical",
+        "sound": "critical",
+        "speech": "Teammate down",
+        "threshold": null,
+        "unit": null,
+        "verified": false
+      },
+      {
+        "cooldown_s": 10.0,
+        "debounce_s": 0.0,
+        "default_cooldown_s": 10.0,
+        "default_enabled": true,
+        "default_rearm": null,
+        "default_threshold": null,
+        "description": "Relay: a teammate died, by the game's own event (needs See my team)",
+        "enabled": true,
+        "id": "team_dead",
+        "kind": "event",
+        "message": "Teammate dead",
+        "op": null,
+        "path": null,
+        "rearm": null,
+        "scope": "any",
+        "severity": "info",
+        "sound": null,
+        "speech": null,
+        "threshold": null,
+        "unit": null,
+        "verified": false
+      },
+      {
+        "cooldown_s": 10.0,
+        "debounce_s": 0.0,
+        "default_cooldown_s": 10.0,
+        "default_enabled": true,
+        "default_rearm": null,
+        "default_threshold": null,
+        "description": "Relay: a teammate pressed Need help (needs See my team)",
+        "enabled": true,
+        "id": "team_help",
+        "kind": "event",
+        "message": "A teammate needs help",
+        "op": null,
+        "path": null,
+        "rearm": null,
+        "scope": "any",
+        "severity": "warn",
+        "sound": "warn",
+        "speech": "A teammate needs help",
+        "threshold": null,
+        "unit": null,
         "verified": false
       }
     ],
@@ -55909,6 +59366,144 @@
         "speech": "Heart rate high",
         "threshold": 160.0,
         "unit": "value",
+        "verified": false
+      },
+      {
+        "cooldown_s": 5.0,
+        "debounce_s": 0.0,
+        "default_cooldown_s": 5.0,
+        "default_enabled": true,
+        "default_rearm": null,
+        "default_threshold": null,
+        "description": "Game.log: a severe injury (the HUD notice names the body part and the treatment tier; not written by every game build)",
+        "enabled": true,
+        "id": "injury_severe",
+        "kind": "event",
+        "message": "{detail}",
+        "op": null,
+        "path": null,
+        "rearm": null,
+        "scope": "any",
+        "severity": "critical",
+        "sound": "critical",
+        "speech": "Severe injury, {part_text}",
+        "threshold": null,
+        "unit": null,
+        "verified": true
+      },
+      {
+        "cooldown_s": 5.0,
+        "debounce_s": 0.0,
+        "default_cooldown_s": 5.0,
+        "default_enabled": true,
+        "default_rearm": null,
+        "default_threshold": null,
+        "description": "Game.log: a moderate injury (the HUD notice names the body part and the treatment tier; not written by every game build)",
+        "enabled": true,
+        "id": "injury_moderate",
+        "kind": "event",
+        "message": "{detail}",
+        "op": null,
+        "path": null,
+        "rearm": null,
+        "scope": "any",
+        "severity": "warn",
+        "sound": "warn",
+        "speech": "Moderate injury, {part_text}",
+        "threshold": null,
+        "unit": null,
+        "verified": true
+      },
+      {
+        "cooldown_s": 5.0,
+        "debounce_s": 0.0,
+        "default_cooldown_s": 5.0,
+        "default_enabled": false,
+        "default_rearm": null,
+        "default_threshold": null,
+        "description": "Game.log: a minor injury (the HUD notice names the body part and the treatment tier; not written by every game build). Off by default",
+        "enabled": false,
+        "id": "injury_minor",
+        "kind": "event",
+        "message": "{detail}",
+        "op": null,
+        "path": null,
+        "rearm": null,
+        "scope": "any",
+        "severity": "info",
+        "sound": "info",
+        "speech": "Minor injury, {part_text}",
+        "threshold": null,
+        "unit": null,
+        "verified": true
+      },
+      {
+        "cooldown_s": 10.0,
+        "debounce_s": 0.0,
+        "default_cooldown_s": 10.0,
+        "default_enabled": true,
+        "default_rearm": null,
+        "default_threshold": null,
+        "description": "Relay: a teammate goes down or is incapacitated (needs See my team)",
+        "enabled": true,
+        "id": "team_down",
+        "kind": "event",
+        "message": "Teammate down",
+        "op": null,
+        "path": null,
+        "rearm": null,
+        "scope": "any",
+        "severity": "critical",
+        "sound": "critical",
+        "speech": "Teammate down",
+        "threshold": null,
+        "unit": null,
+        "verified": false
+      },
+      {
+        "cooldown_s": 10.0,
+        "debounce_s": 0.0,
+        "default_cooldown_s": 10.0,
+        "default_enabled": true,
+        "default_rearm": null,
+        "default_threshold": null,
+        "description": "Relay: a teammate died, by the game's own event (needs See my team)",
+        "enabled": true,
+        "id": "team_dead",
+        "kind": "event",
+        "message": "Teammate dead",
+        "op": null,
+        "path": null,
+        "rearm": null,
+        "scope": "any",
+        "severity": "info",
+        "sound": null,
+        "speech": null,
+        "threshold": null,
+        "unit": null,
+        "verified": false
+      },
+      {
+        "cooldown_s": 10.0,
+        "debounce_s": 0.0,
+        "default_cooldown_s": 10.0,
+        "default_enabled": true,
+        "default_rearm": null,
+        "default_threshold": null,
+        "description": "Relay: a teammate pressed Need help (needs See my team)",
+        "enabled": true,
+        "id": "team_help",
+        "kind": "event",
+        "message": "A teammate needs help",
+        "op": null,
+        "path": null,
+        "rearm": null,
+        "scope": "any",
+        "severity": "warn",
+        "sound": "warn",
+        "speech": "A teammate needs help",
+        "threshold": null,
+        "unit": null,
         "verified": false
       }
     ],
@@ -57684,6 +61279,7 @@
     "alerts": [
       {
         "at_ms": 1795123456789,
+        "pc_sound": true,
         "plan": {
           "fallback_tone": "warn",
           "file": null,
@@ -58617,6 +62213,32 @@
         },
         {
           "data": {
+            "part": "torso",
+            "part_text": "torso",
+            "severity": "severe",
+            "tier": 1,
+            "type": "injury"
+          },
+          "detail": "Severe injury: torso. Tier 1 treatment",
+          "kind": "injury",
+          "seq": 17,
+          "t_ms": 1795123381789
+        },
+        {
+          "data": {
+            "part": "left_arm",
+            "part_text": "left arm",
+            "severity": "minor",
+            "tier": 3,
+            "type": "injury"
+          },
+          "detail": "Minor injury: left arm. Tier 3 treatment",
+          "kind": "injury",
+          "seq": 18,
+          "t_ms": 1795123386789
+        },
+        {
+          "data": {
             "class": null,
             "classes": [
               "DRAK_Cutlass_Black",
@@ -58629,7 +62251,7 @@
           },
           "detail": "5 new ships: DRAK Cutlass Black, AEGS Avenger Titan, MISC Freelancer…",
           "kind": "nearby_ship",
-          "seq": 17,
+          "seq": 19,
           "t_ms": 1795123426789
         }
       ],
@@ -58757,6 +62379,26 @@
           "since_ms": 1795123396789
         },
         "deaths": 1,
+        "injuries": [
+          {
+            "first_ms": 1795123381789,
+            "last_ms": 1795123381789,
+            "part": "torso",
+            "part_text": "Torso",
+            "severity": "severe",
+            "severity_text": "Severe",
+            "tier": 1
+          },
+          {
+            "first_ms": 1795123386789,
+            "last_ms": 1795123386789,
+            "part": "left_arm",
+            "part_text": "Left arm",
+            "severity": "minor",
+            "severity_text": "Minor",
+            "tier": 3
+          }
+        ],
         "jurisdiction": null,
         "location": "Mock Planet One",
         "nearby": [
@@ -59013,6 +62655,32 @@
       },
       {
         "data": {
+          "part": "torso",
+          "part_text": "torso",
+          "severity": "severe",
+          "tier": 1,
+          "type": "injury"
+        },
+        "detail": "Severe injury: torso. Tier 1 treatment",
+        "kind": "injury",
+        "seq": 17,
+        "t_ms": 1795123381789
+      },
+      {
+        "data": {
+          "part": "left_arm",
+          "part_text": "left arm",
+          "severity": "minor",
+          "tier": 3,
+          "type": "injury"
+        },
+        "detail": "Minor injury: left arm. Tier 3 treatment",
+        "kind": "injury",
+        "seq": 18,
+        "t_ms": 1795123386789
+      },
+      {
+        "data": {
           "class": null,
           "classes": [
             "DRAK_Cutlass_Black",
@@ -59025,7 +62693,7 @@
         },
         "detail": "5 new ships: DRAK Cutlass Black, AEGS Avenger Titan, MISC Freelancer…",
         "kind": "nearby_ship",
-        "seq": 17,
+        "seq": 19,
         "t_ms": 1795123426789
       }
     ],
@@ -59153,6 +62821,26 @@
         "since_ms": 1795123396789
       },
       "deaths": 1,
+      "injuries": [
+        {
+          "first_ms": 1795123381789,
+          "last_ms": 1795123381789,
+          "part": "torso",
+          "part_text": "Torso",
+          "severity": "severe",
+          "severity_text": "Severe",
+          "tier": 1
+        },
+        {
+          "first_ms": 1795123386789,
+          "last_ms": 1795123386789,
+          "part": "left_arm",
+          "part_text": "Left arm",
+          "severity": "minor",
+          "severity_text": "Minor",
+          "tier": 3
+        }
+      ],
       "jurisdiction": null,
       "location": "Mock Planet One",
       "nearby": [
@@ -61932,6 +65620,9 @@
       "alert.hunger_low": null,
       "alert.hydrogen_critical": null,
       "alert.hydrogen_low": null,
+      "alert.injury_minor": null,
+      "alert.injury_moderate": null,
+      "alert.injury_severe": null,
       "alert.leaving_armistice": null,
       "alert.missile_incoming": null,
       "alert.missile_lock": null,
@@ -62039,6 +65730,9 @@
       "game.log.disconnected.since": null,
       "game.log.disconnects": null,
       "game.log.in_session": null,
+      "game.log.injuries": null,
+      "game.log.injuries.count": null,
+      "game.log.injuries.worst": null,
       "game.log.jurisdiction_changed": null,
       "game.log.jurisdiction_changed.since": null,
       "game.log.last_event": null,
@@ -62192,7 +65886,7 @@
       "ship.vehicle_type": null,
       "ship.vertical_speed": null
     },
-    "version": 4
+    "version": 6
   },
   "telemetry_sound_data": {
     "data": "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",

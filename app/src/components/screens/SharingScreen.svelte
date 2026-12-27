@@ -1,6 +1,6 @@
 <script lang="ts">
   /**
-   * Cockpit > Sharing (docs/plans/specs/cockpit-group.md): the ways Live telemetry leaves the
+   * Live > Sharing (docs/plans/specs/cockpit-group.md): the ways Live telemetry leaves the
    * game's own window, one short row each: its name, whether it is on, what it does, and the way
    * to its own page (SharePage.svelte), where its switch and settings are. One this build does not
    * have is not listed; one that is not known yet shows no state.
@@ -14,7 +14,7 @@
   import { share } from '@/lib/stores/shareState.svelte';
 
   share.ensure();
-  /** The stream overlay too: while it is off this is where it is turned on (the sidebar leaves it out). */
+  /** The stream overlay too: while it is off this is where it is turned on (the sidebar lists it with "off"). */
   const ROWS = [...SHARE_SCREENS, 'share-overlay'] as const;
   const TONE = { on: 'success', off: 'muted', attention: 'warning' } as const;
 </script>

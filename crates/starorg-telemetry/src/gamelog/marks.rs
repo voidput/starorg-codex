@@ -247,6 +247,8 @@ pub struct LogNow {
     pub queue_position: Option<u32>,
     pub ships_nearby: u32,
     pub disconnects: u32,
+    /// The injuries shown now (aged ones left out): counts and words only.
+    pub injuries: super::injuries::Summary,
     pub marks: Marks,
     pub watches: [Option<super::watch::WatchNow>; starorg_core::telemetry::watches::WATCHES],
 }

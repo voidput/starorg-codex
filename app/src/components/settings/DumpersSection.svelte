@@ -1,7 +1,7 @@
 <script lang="ts">
   /**
    * Settings > Online and privacy > Upload blueprints to Dumper's Repo (spec
-   * dumpers-repo-upload). The switch is the consent; with it on: the API key from the site
+   * dumpers-repo-upload). The switch is the consent; with it on: the sync key from the site
    * (saved in the keyring or a private file, never shown again), the automatic switch and
    * "Sync now".
    */
@@ -70,14 +70,14 @@
 
 <SwitchRow id="net-dumpers" label="Upload blueprints to Dumper's Repo" hint="Marks the blueprints you own as acquired on dumpers-repo.com." {checked} {onchange}>
   {#snippet details()}
-    <p>Sends your LIVE blueprints (every character's) to Dumper's Repo, a community site not run by StarOrg Codex. It asks the site what your account already has and sends only the rest, one at a time.</p>
-    <p>Sends your API key, the app's name and version, and blueprint names; never a character id, account id or handle.</p>
+    <p>Sends your LIVE blueprints (every character's) to Dumper's Repo, a community site not run by StarOrg Codex. It asks the site what your account already has and sends only the rest.</p>
+    <p>Sends your sync key, the app's name and version, and blueprint names; never a character id, account id or handle.</p>
   {/snippet}
 </SwitchRow>
 {#if checked}
   <div class="mb-1 ml-[42px] grid gap-2.5 border-l pl-3">
     <div class="grid gap-1">
-      <label for="net-dumpers-key" class="text-[13px]">API key</label>
+      <label for="net-dumpers-key" class="text-[13px]">Sync key</label>
       <form
         class="flex max-w-md gap-1.5"
         onsubmit={(e) => {
@@ -85,13 +85,13 @@
           if (draft.trim()) void saveKey(draft);
         }}
       >
-        <Input id="net-dumpers-key" type="password" class="mono h-7 text-[12px]" bind:value={draft} placeholder={status?.key_set ? 'Saved; type a new one to replace it' : 'dr_…'} spellcheck={false} autocomplete="off" aria-describedby="net-dumpers-key-hint" />
+        <Input id="net-dumpers-key" type="password" class="mono h-7 text-[12px]" bind:value={draft} placeholder={status?.key_set ? 'Saved; type a new one to replace it' : 'tp_…'} spellcheck={false} autocomplete="off" aria-describedby="net-dumpers-key-hint" />
         <Button type="submit" variant="outline" size="sm" disabled={saving || !draft.trim()}>Save</Button>
         {#if status?.key_set}<Button type="button" variant="ghost" size="sm" disabled={saving} onclick={() => saveKey(null)}>Remove</Button>{/if}
       </form>
       <p id="net-dumpers-key-hint" class="text-muted-foreground text-[12px]">
         <span role="status">{dumpersKeyText(status)}.</span>
-        Create one on dumpers-repo.com. Kept in the system keyring (or a private file when there is none).
+        Create one on dumpers-repo.com under Dumper Apps > StarOrg Codex; revoke it there to stop this app. Kept in the system keyring (or a private file when there is none).
       </p>
     </div>
     <SwitchRow id="net-dumpers-auto" label="Send new blueprints automatically" hint="Uploads each new unlock while the app runs, after sending the ones already owned." checked={auto} onchange={onauto} />

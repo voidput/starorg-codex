@@ -179,6 +179,8 @@ pub struct TelemetryMock {
     pub lan: starorg_core::config::LanPrefs,
     /// `[overlay]` (the stream overlay; off by default).
     pub overlay: starorg_core::config::OverlayPrefs,
+    /// `[game_overlay]`.
+    pub game_overlay: starorg_core::config::GameOverlayPrefs,
     /// The alert sound library (in memory): each import adds a synthetic WAV.
     pub sounds: Vec<(TelemetrySoundFile, Vec<u8>)>,
     /// The Game.log watches (in memory).
@@ -230,6 +232,7 @@ impl Default for TelemetryMock {
             bridge: starorg_core::config::BridgePrefs::default(),
             lan: starorg_core::config::LanPrefs::default(),
             overlay: starorg_core::config::OverlayPrefs::default(),
+            game_overlay: starorg_core::config::GameOverlayPrefs::default(),
             watches: Vec::new(),
             sounds: Vec::new(),
             port_kept_over: None,
@@ -460,6 +463,19 @@ impl TelemetryBackend for MockBackend {
     fn telemetry_plugins_changed(&self) {
         self.plugins.host().refresh();
     }
+    fn telemetry_device_sound(
+        &self,
+        id: &str,
+    ) -> Option<(crate::contract::telemetry::TelemetrySoundFormat, Vec<u8>)> {
+        let t = self.tele();
+        if !crate::lan::sounds::chosen(&t.alerts, id) {
+            return None;
+        }
+        t.sounds
+            .iter()
+            .find(|(f, _)| f.id == id)
+            .map(|(f, b)| (f.format, b.clone()))
+    }
     fn telemetry_cockpit_doc(&self) -> Option<crate::contract::cockpit::CockpitDoc> {
         self.cockpit_doc_reads
             .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
@@ -468,6 +484,13 @@ impl TelemetryBackend for MockBackend {
             .map(|v| v.doc)
     }
 
+    fn telemetry_position(&self, show: crate::navlive::Show) -> bool {
+        use crate::contract::{nav::NavBackend, plugins::PluginBackend};
+        self.plugins_host()
+            .option(crate::plugins::NAV_ID, show.option())
+            .unwrap_or(false)
+            && self.nav_switch()
+    }
     fn telemetry_host(&self) -> &crate::telemetry::TelemetryHost {
         &self.telemetry
     }
@@ -720,7 +743,7 @@ impl TelemetryBackend for MockBackend {
         crate::contract::overlay::overlay_wants_background(
             &self.tele().overlay,
             self.telemetry.overlay(),
-        )
+        ) || self.telemetry.game_overlay().wants_stream()
     }
 
     fn telemetry_bridge_activity(&self, line: &str, warn: bool) {
@@ -881,7 +904,12 @@ impl TelemetryBackend for MockBackend {
 
     fn telemetry_alerts(&self) -> CmdResult<TelemetryAlerts> {
         let a = self.tele().alerts.clone();
-        Ok(crate::telemetry::alerts_view(&self.telemetry, &a))
+        // As a shipped build, whatever this one has: the samples stay one file.
+        Ok(crate::telemetry::alerts_view_with(
+            &self.telemetry,
+            &a,
+            true,
+        ))
     }
 
     fn telemetry_alerts_configure(
@@ -905,7 +933,12 @@ impl TelemetryBackend for MockBackend {
             t.alerts = a.clone();
         }
         self.telemetry.set_alerts(&a);
-        Ok(crate::telemetry::alerts_view(&self.telemetry, &a))
+        // As a shipped build, whatever this one has: the samples stay one file.
+        Ok(crate::telemetry::alerts_view_with(
+            &self.telemetry,
+            &a,
+            true,
+        ))
     }
 
     fn telemetry_alert_test(&self, req: TelemetryAlertTestRequest) -> CmdResult<TelemetryAlert> {

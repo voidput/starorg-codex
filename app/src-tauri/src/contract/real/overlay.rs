@@ -23,6 +23,11 @@ impl OverlayBackend for RealBackend {
             .unwrap_or_default()
     }
 
+    fn overlay_design(&self, slot: &str) -> Option<crate::designer::overlay_design::Design> {
+        let doc = crate::contract::telemetry::TelemetryBackend::telemetry_cockpit_doc(self)?;
+        crate::designer::overlay_design::read(slot, doc.overlay_designs.get(slot)?)
+    }
+
     fn overlay_save(&self, prefs: &starorg_core::config::OverlayPrefs) -> CmdResult<()> {
         let _cfg = self.config_lock();
         let mut cfg = Config::load(self.dirs()).map_err(super::io)?;
