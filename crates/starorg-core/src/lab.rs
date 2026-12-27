@@ -304,9 +304,41 @@ pub fn place(ch: &str, system: &str, record: Option<&str>) -> Option<String> {
     )
 }
 
+/// The map on one surface site of its body, the link its "Copy link" gives for that view:
+/// `sel=s:<body>:<site>` and the body's surface open. `site` is the map's own short id (hex);
+/// ids are of one bake of the Lab's sites, so a later bake can leave the link on the system.
+pub fn site(ch: &str, system: &str, body: &str, site: &str) -> Option<String> {
+    let hex = |b: u8| b.is_ascii_digit() || (b'a'..=b'f').contains(&b);
+    if !(6..=32).contains(&site.len()) || !site.bytes().all(hex) {
+        return None;
+    }
+    Some(format!(
+        "{BASE}/map.html?channel={}&sys={}&sel=s:{body}:{site}&surf={body}",
+        channel(ch)?,
+        map_id(system)?,
+        body = plain(body)?,
+    ))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn site_links_open_the_surface_on_the_site() {
+        assert_eq!(
+            site("LIVE", "Nyx", "Nyx1", "4b6f7792ed").as_deref(),
+            Some(
+                "https://lab.starorg.tools/map.html?channel=live&sys=Nyx&sel=s:Nyx1:4b6f7792ed&surf=Nyx1"
+            )
+        );
+        assert_eq!(site("TECH-PREVIEW", "Nyx", "Nyx1", "4b6f7792ed"), None);
+        for bad in ["", "4b6f", "4B6F7792ED", "4b6f7792ed&x=1", &"a".repeat(33)] {
+            assert_eq!(site("LIVE", "Nyx", "Nyx1", bad), None, "{bad}");
+        }
+        assert_eq!(site("LIVE", "Nyx", "Nyx 1", "4b6f7792ed"), None);
+        assert_eq!(site("LIVE", "a&b", "Nyx1", "4b6f7792ed"), None);
+    }
 
     #[test]
     fn ship_links_name_page_channel_and_record() {
