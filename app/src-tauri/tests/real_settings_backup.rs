@@ -321,6 +321,49 @@ fn restore_undo_another_channel_and_delete() {
     }
 }
 
+/// A restored USER.cfg without our `g_language = english` line on a set-up channel: kept as
+/// restored, and the result and Activity say enhanced text waits for the next apply. A channel
+/// that is not set up, or a USER.cfg with the line, has nothing to say.
+#[test]
+fn a_restored_user_cfg_without_the_language_line_is_said() {
+    let f = fake();
+    f.on();
+    let first = f.newest("PTU");
+    let cfg = f.game.join("PTU/USER.cfg");
+    put(&cfg, "r_Example = 2\r\ng_language = english\r\n");
+    let r = f.restore(&first, None);
+    assert_eq!(r.written, ["USER.cfg"]);
+    assert_eq!(r.note, None, "not set up: not ours to speak of");
+
+    let id = f.channel("PTU").install;
+    let state = starorg_core::state::ChannelState {
+        consent: true,
+        ..Default::default()
+    };
+    state.save(&f.dirs.channel_dir(&id, "PTU")).unwrap();
+    put(&cfg, "r_Example = 2\r\ng_language = english\r\n");
+    let r = f.restore(&first, None);
+    assert_eq!(
+        std::fs::read_to_string(&cfg).unwrap(),
+        "r_Example = 1\r\n",
+        "never rewritten"
+    );
+    let note = r.note.expect("a note");
+    assert!(
+        note.contains("g_language = english") && note.contains("next apply"),
+        "{note}"
+    );
+    let d = f.backend.export_diagnostics().unwrap().text;
+    assert!(d.contains("does not load until the next apply"), "{d}");
+
+    // The copy has the line: nothing to say.
+    put(&cfg, "g_language = english\r\n");
+    f.now("PTU");
+    let with = f.newest("PTU");
+    put(&cfg, "r_Example = 3\r\n");
+    assert_eq!(f.restore(&with, None).note, None);
+}
+
 #[test]
 fn also_copies_to_the_picked_folder() {
     let f = fake();

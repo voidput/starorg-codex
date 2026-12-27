@@ -3289,7 +3289,10 @@ recordings, performance captures and files over 16 MB. Turning it on takes the f
   takes every file, **Choose files...** some of them, **Put into another channel...** takes, for
   example, your LIVE keybinds to PTU. A window shows which files are replaced and what you lose, and
   asks for a tick. Your files as they are now are copied first, and **Undo** in the message afterwards
-  brings that copy up. Files the copy does not have stay as they are.
+  brings that copy up. Files the copy does not have stay as they are. A `USER.cfg` put back on a
+  channel you set up stays exactly as it was in the copy; when it has no `g_language = english`
+  line, the message (and Activity) says the enhanced text loads only after the next apply, which
+  writes the line again.
 - **Refused, with nothing changed:** while the game runs, when a file of the copy is damaged, when a
   link leads out of the game's folder (a `user/` folder that is itself a link, for example to
   another drive, is fine), when the first copy could not be made, or when the files changed

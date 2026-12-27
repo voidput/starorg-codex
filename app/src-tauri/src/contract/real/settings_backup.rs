@@ -19,7 +19,9 @@ use super::joysticks::{set_switch, switch_of};
 use super::{Found, RealBackend, convert, err, io, path_text};
 use crate::contract::joysticks::JoystickBackend;
 use crate::contract::settings_backup::*;
-use crate::contract::types::{AppError, Build, ChannelRef, CmdResult, ErrorCode, LogLevel};
+use crate::contract::types::{
+    AppError, Build, ChannelRef, CmdResult, ErrorCode, Language, LogLevel,
+};
 use crate::plugins::SETTINGS_BACKUP_ID;
 use crate::plugins::settingsbackup::COPY_TO_FOLDER;
 use crate::settings_backup::files::{self, Patience};
@@ -553,7 +555,22 @@ impl SettingsBackupBackend for RealBackend {
                 ),
             );
         }
+        // The restored USER.cfg is the player's: never rewritten here. Without our language line
+        // enhanced text waits for the next apply, which writes the line again (usercfg ledger).
+        let note = (done.written.iter().any(|p| p == files::USER_CFG)
+            && self.is_set_up(&f, ch)
+            && Self::language(ch).0 != Language::English)
+            .then(|| {
+                let line = format!(
+                    "The USER.cfg put back on {of} has no g_language = english line, so the \
+                     enhanced text does not load until the next apply (Apply, or the launch \
+                     hook at the next game start), which writes the line again."
+                );
+                self.log(LogLevel::Warn, None, Some(&of), &line);
+                line
+            });
         Ok(SettingsRestored {
+            note,
             written: done.written,
             same: done.same,
             before: done.before.map(|b| SettingsCopyRef {

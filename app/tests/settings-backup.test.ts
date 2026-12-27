@@ -82,6 +82,8 @@ test('the mock: off refuses, a restore needs its stamp, and undo puts it back', 
   assert.throws(() => m.handlers.settings_backup_restore({ req: { from, into: null, files: null, stamp: 'other' } }), /changed since/);
   const r = m.handlers.settings_backup_restore({ req: { from, into: null, files: null, stamp: seen.stamp } });
   assert.match(restoredText(r), /put back on LIVE\. The files from before are kept/);
+  assert.equal(r.note, null);
+  assert.match(restoredText({ ...r, note: 'Enhanced text waits for the next apply.' }), /kept as a copy\. Enhanced text waits/);
   assert.equal(copies().length, first + 1);
   assert.equal(copies()[0]!.id, r.before!.copy);
   assert.ok(m.handlers.settings_backup_compare({ req: { from, into: null } }).files.every((f) => f.change === 'same'));

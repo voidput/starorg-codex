@@ -115,6 +115,10 @@ Per channel folder (LIVE, PTU, HOTFIX, EPTU, TECH-PREVIEW, whatever the install 
   the game rewrites `user/` at exit and would undo the restore.
 - Before writing, a "before-restore" copy of the current files is taken. If it fails, nothing
   is written.
+- A restored `USER.cfg` is never edited afterwards, also not to put the app's
+  `g_language = english` line back: that line belongs to apply (its ledger and lock). When the
+  channel is set up and the restored file lacks the line, the result's `note` and an Activity
+  warning say the enhanced text loads only after the next apply.
 - Each file is written to a temporary name beside the target, then renamed over it. A file
   that is a link (a shared `user/`) is written to the link's target, after checking that the
   target is inside the install or the channel's own `user/` folder (followed when it is a link,
