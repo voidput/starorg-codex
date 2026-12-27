@@ -9,7 +9,7 @@
 import type * as T from './types';
 import type { DevCommandMap } from './dev';
 import type { AssetCommandMap } from './assets';
-import type { DisplayStatus, TelemetryCommandMap, TelemetryEvent, TelemetryStatusEvent } from './telemetry';
+import type { DisplayStatus, TelemetryAlert, TelemetryCommandMap, TelemetryEvent, TelemetryStatusEvent } from './telemetry';
 import type { RelayCommandMap, RelayEvent } from './relay';
 import type { LanCommandMap, LanEvent } from './lan';
 import type { OverlayCommandMap } from './overlay';
@@ -19,6 +19,7 @@ import type { GameOverlayArrangeMessage, GameOverlayCommandMap, GameOverlayStatu
 import type { JoystickCommandMap } from './joysticks';
 import type { NavCommandMap } from './nav';
 import type { RefineryCommandMap } from './refinery';
+import type { TimersCommandMap } from './timers';
 import type { PacksCommandMap } from './packs';
 import type { DesignDraftCommandMap } from './designDrafts';
 import type { CockpitCommandMap, CockpitLayoutsEvent } from './cockpit';
@@ -48,7 +49,7 @@ const LAN_EVENT = 'lan';
 const PLUGINS_EVENT = 'plugins';
 
 /** Command name -> [arguments object, result]. Argument names match the Rust parameters. */
-export interface CommandMap extends DevCommandMap, AssetCommandMap, TelemetryCommandMap, RelayCommandMap, LanCommandMap, OverlayCommandMap, GameOverlayCommandMap, PluginCommandMap, PacksCommandMap, CockpitCommandMap, DesignDraftCommandMap, DeviceCommandMap, JoystickCommandMap, NavCommandMap, RefineryCommandMap, OpenCommandMap {
+export interface CommandMap extends DevCommandMap, AssetCommandMap, TelemetryCommandMap, RelayCommandMap, LanCommandMap, OverlayCommandMap, GameOverlayCommandMap, PluginCommandMap, PacksCommandMap, CockpitCommandMap, DesignDraftCommandMap, DeviceCommandMap, JoystickCommandMap, NavCommandMap, RefineryCommandMap, TimersCommandMap, OpenCommandMap {
   overview: [Record<string, never>, T.Overview];
   discover_installs: [{ deep: boolean }, T.InstallSummary[]];
   pick_install_folder: [Record<string, never>, T.InstallSummary | null];
@@ -501,6 +502,8 @@ export const COMMANDS = [
   'design_picture_answer',
   'refinery_orders_get',
   'refinery_orders_save',
+  'timers_get',
+  'timers_change',
 ] as const satisfies readonly Command[];
 
 // Compile-time: COMMANDS covers every key of CommandMap.
@@ -548,6 +551,10 @@ export interface Transport {
   onGameOverlayArrange(cb: (m: GameOverlayArrangeMessage) => void): Promise<() => void>;
   /** The game overlay's own window: what the app sends its page. */
   onGameOverlayPage(cb: (m: unknown) => void): Promise<() => void>;
+  /** Subscribe to "a timer changed in some window" (no payload; read them again). */
+  onTimers(cb: () => void): Promise<() => void>;
+  /** Subscribe to the hangar and zone timers' alerts as they come due (no stream needed). */
+  onTimerAlerts(cb: (a: TelemetryAlert[]) => void): Promise<() => void>;
 }
 
 /** Thrown by `call` for every failure, so the UI can switch on `code`. */
@@ -640,6 +647,14 @@ async function tauriTransport(): Promise<Transport> {
     },
     async onGameOverlayPage(cb) {
       return listen<unknown>('game-overlay-page', (ev) => cb(ev.payload));
+    },
+    async onTimers(cb) {
+      // timers.ts `TIMERS_EVENT` (not imported: timers.ts imports this module).
+      return listen<null>('timers', () => cb());
+    },
+    async onTimerAlerts(cb) {
+      // timers.ts `TIMER_ALERTS_EVENT`.
+      return listen<TelemetryAlert[]>('timer-alerts', (ev) => cb(ev.payload));
     },
   };
 }
@@ -872,4 +887,8 @@ export const api = {
   onDesignDrafts: async (cb: () => void) => (await getTransport()).onDesignDrafts(cb),
   /** A content pack was added, removed or switched (the designer reads the pack items again). */
   onPacks: async (cb: () => void) => (await getTransport()).onPacks(cb),
+  /** A timer changed in some window (the Timers page reads them again). */
+  onTimers: async (cb: () => void) => (await getTransport()).onTimers(cb),
+  /** A hangar, countdown or vault alert came due (the alerts store plays it). */
+  onTimerAlerts: async (cb: (a: TelemetryAlert[]) => void) => (await getTransport()).onTimerAlerts(cb),
 };

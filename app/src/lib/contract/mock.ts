@@ -88,6 +88,8 @@ import { mockArrangePage } from './mock-arrange';
 import { createJoysticksMock } from './mock-joysticks';
 import { createNavMock } from './mock-nav';
 import type { RefineryList } from './refinery';
+import type { TimersView } from './timers';
+import { createTimersMock } from './mock-timers';
 import { createPacksMock } from './mock-packs';
 import { createCockpitMock, demoCockpitDoc } from './mock-cockpit';
 import { createDraftsMock } from './mock-drafts';
@@ -234,6 +236,7 @@ const SAMPLES = samples as unknown as {
   packs_documents_panel?: T.PackDocument[];
   packs_documents_screen?: T.PackDocument[];
   packs_export_options?: T.PackExportOptions;
+  timers_get: TimersView;
 };
 
 const NOW = '2026-11-14T21:30:05Z';
@@ -1209,6 +1212,7 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
   }
   // Joystick slots (mock-joysticks.ts): off; `&joysticks=<state>` turns it on in that state.
   let refineryList: RefineryList | null = null;
+  const timersMock = createTimersMock(SAMPLES.timers_get, (c, m) => fail(c, m));
   const joysticksMock = createJoysticksMock(SAMPLES.joystick_slots_scenes, params.get('joysticks'), (c, m) => fail(c, m));
   const navMock = createNavMock(SAMPLES, params.get('nav'), (c, m) => fail(c, m));
   const pluginsMock = createPluginsMock(pluginsMockFor(params.get('plugins'), SAMPLES.plugins_list), SAMPLES.plugins_audit, {
@@ -2285,6 +2289,7 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
       refineryList = clone(req);
       return null;
     },
+    ...timersMock.handlers,
     // Ctrl+K: the mock screens' own rows, matched as in Rust (mock-palette.ts).
     palette_search: async ({ req }) => {
       const t = req.target;
@@ -2557,6 +2562,13 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
     },
     async onGameOverlayPage(cb) {
       return gameOverlayMock.onPage(cb);
+    },
+    async onTimers(cb) {
+      return timersMock.onChange(cb);
+    },
+    // The mock gives no timer alerts.
+    async onTimerAlerts() {
+      return () => {};
     },
   };
 }
