@@ -8,9 +8,10 @@ import type { BannerEl, ButtonEl, Element, ReadoutEl, Rect, ShieldEl, ShipEl, St
 import type { Rule } from '../../rules.ts';
 import { MISSILE_LAMP, inShip, panels } from '../_panels.ts';
 
-// The limits of the alert rules (alerts.default.json); under 10 % the shield diagram's own red.
-const SHIELD: ToneRule[] = [{ below: 0.1, tone: 'danger' }, { below: 0.25, tone: 'warn' }];
-const HULL: ToneRule[] = [{ below: 0.25, tone: 'danger' }, { below: 0.5, tone: 'warn' }];
+// The limits of the alert rules (alerts.default.json); under 10 % the shield diagram's own red. The
+// rules say "at or below" and a tone says "below"; levels move in steps of 0.01, so one step above.
+const SHIELD: ToneRule[] = [{ below: 0.1, tone: 'danger' }, { below: 0.26, tone: 'warn' }];
+const HULL: ToneRule[] = [{ below: 0.26, tone: 'danger' }, { below: 0.51, tone: 'warn' }];
 
 const faces = { kind: 'shield', signal: 'ship.shield.faces' } satisfies Omit<ShieldEl, 'at'>;
 /** The ship from above: its shield faces round it, its hull as the fill. */

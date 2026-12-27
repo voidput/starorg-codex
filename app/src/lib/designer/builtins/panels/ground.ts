@@ -16,10 +16,11 @@ const lights = { kind: 'button', action: 'v_lights', label: 'Lights', icon: 'fla
 const ping = { kind: 'button', action: 'v_invoke_ping', label: 'Radar ping', icon: 'radio' } satisfies Omit<ButtonEl, 'at'>;
 const starmap = { kind: 'button', action: 'v_starmap', label: 'Starmap', icon: 'map' } satisfies Omit<ButtonEl, 'at'>;
 
-// The limits of the alert rules for a vehicle (alerts.default.json), so a colour and an alert agree.
-const hull = { kind: 'gauge', signal: 'ship.hull', label: 'Hull', sweep: 270, tones: [{ below: 0.25, tone: 'danger' }, { below: 0.5, tone: 'warn' }] } satisfies Omit<GaugeEl, 'at'>;
-const fuel = { kind: 'gauge', signal: 'ship.fuel.hydrogen', label: 'Fuel', sweep: 270, tones: [{ below: 0.1, tone: 'danger' }, { below: 0.2, tone: 'warn' }] } satisfies Omit<GaugeEl, 'at'>;
-const boost = { kind: 'gauge', signal: 'ship.boost', label: 'Boost', sweep: 270, tones: [{ below: 0.25, tone: 'warn' }] } satisfies Omit<GaugeEl, 'at'>;
+// The limits of the alert rules for a vehicle (alerts.default.json), so a colour and an alert agree:
+// the rules say "at or below", a tone "below", and levels move in steps of 0.01, so one step above.
+const hull = { kind: 'gauge', signal: 'ship.hull', label: 'Hull', sweep: 270, tones: [{ below: 0.26, tone: 'danger' }, { below: 0.51, tone: 'warn' }] } satisfies Omit<GaugeEl, 'at'>;
+const fuel = { kind: 'gauge', signal: 'ship.fuel.hydrogen', label: 'Fuel', sweep: 270, tones: [{ below: 0.11, tone: 'danger' }, { below: 0.21, tone: 'warn' }] } satisfies Omit<GaugeEl, 'at'>;
+const boost = { kind: 'gauge', signal: 'ship.boost', label: 'Boost', sweep: 270, tones: [{ below: 0.26, tone: 'warn' }] } satisfies Omit<GaugeEl, 'at'>;
 
 const LEVEL = { off: 'Off', nominal: 'OK', minor: 'Minor', major: 'Major', unknown: 'Unknown' };
 const CLEAR = { ...LEVEL, off: 'Clear', nominal: 'Clear' };

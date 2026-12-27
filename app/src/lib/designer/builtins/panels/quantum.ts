@@ -48,8 +48,12 @@ const ringDone = { kind: 'progress', ...done, done_text: 'Arrived', style: 'ring
 const phases = { kind: 'steps', steps: JUMP_STEPS, trail: true } satisfies Omit<StepsEl, 'at'>;
 const spool = { signal: 'ship.quantum.spool', label: 'Spool' };
 const calibration = { signal: 'ship.quantum.calibration', label: 'Calibration' };
-/** The limit of the alert rule `quantum_low`. */
-const LOW_FUEL: ReadoutEl['tones'] = [{ below: 0.2, tone: 'warn' }];
+/**
+ * The limit of the alert rule `quantum_low` (at or below 20 %; levels move in steps of 0.01, so a
+ * tone's "below" is one step above). Exactly nothing: a ship without a quantum drive reads so for
+ * good, and the alert keeps quiet there, so it is muted, as on Reserves, large.
+ */
+const LOW_FUEL: ReadoutEl['tones'] = [{ is: 0, tone: 'dim' }, { below: 0.21, tone: 'warn' }];
 const fuel = { signal: 'ship.fuel.quantum', label: 'Quantum fuel', tones: LOW_FUEL };
 
 const bar = (s: Omit<BarEl, 'kind' | 'at'>, at: Rect, size: TextSize = 'm'): BarEl => ({ kind: 'bar', ...s, size, at });
@@ -89,7 +93,7 @@ const quantumMode = { kind: 'button', action: 'v_set_quantum_mode' } satisfies O
 const starmap = { kind: 'button', action: 'v_starmap', label: 'Starmap', icon: 'map' } satisfies Omit<ButtonEl, 'at'>;
 
 const FAULT: Rule = { any: [{ signal: 'ship.lamp.qdrv', is: 'minor' }, { signal: 'ship.lamp.qdrv', is: 'major' }] };
-const SHORT: Rule = { signal: 'ship.fuel.quantum', below: 0.2 };
+const SHORT: Rule = { signal: 'ship.fuel.quantum', between: [0.005, 0.205] };
 const FLOOR: Rule = { any: [{ signal: 'ship.quantum.floor', is: 'clear' }, { signal: 'ship.quantum.floor', is: 'low' }] };
 
 /**

@@ -3,19 +3,29 @@
  * (docs/plans/specs/v2-panel-designer.md, "Adding built-ins"). Read-only data; one author at a time
  * owns this file.
  */
-import type { Choice, Element, Enabled } from '../../panel.ts';
+import type { Choice, Element, Enabled, LevelsEl, StackEl } from '../../panel.ts';
+import type { Rule } from '../../rules.ts';
 import { JUMP_STEPS, MISSILE_LAMP, inShip, panels } from '../_panels.ts';
 
 const inSeat: Enabled = { when: { signal: 'game.in_ship', is: true }, reason: 'Only in a ship' };
-const LOW = [{ below: 0.15, tone: 'danger' }, { below: 0.3, tone: 'warn' }] as const;
-const HULL = [{ below: 0.3, tone: 'danger' }, { below: 0.5, tone: 'warn' }] as const;
-
+/**
+ * The limits of Reserves, large (systems.ts), which are the alert rules': "at or below" there, a
+ * tone's "below" one step of 0.01 above. Quantum at exactly 0 is a ship without a drive (muted); hydrogen
+ * at 0 with the main power off is engines off (muted, as the alert keeps quiet).
+ */
 const reserves = [
-  { signal: 'ship.hull', label: 'Hull', tones: [...HULL] },
-  { signal: 'ship.shield', label: 'Shields', tones: [...LOW] },
-  { signal: 'ship.fuel.hydrogen', label: 'Hydrogen', tones: [...LOW] },
-  { signal: 'ship.fuel.quantum', label: 'Quantum', tones: [...LOW] },
-];
+  { signal: 'ship.hull', label: 'Hull', tones: [{ below: 0.26, tone: 'danger' }, { below: 0.51, tone: 'warn' }] },
+  { signal: 'ship.shield', label: 'Shields', tones: [{ below: 0.01, tone: 'danger' }, { below: 0.26, tone: 'warn' }] },
+  { signal: 'ship.fuel.hydrogen', label: 'Hydrogen', tones: [{ below: 0.11, tone: 'danger' }, { below: 0.21, tone: 'warn' }] },
+  { signal: 'ship.fuel.quantum', label: 'Quantum', tones: [{ is: 0, tone: 'dim' }, { below: 0.21, tone: 'warn' }] },
+] satisfies LevelsEl['items'];
+const PARKED: Rule = { all: [{ signal: 'control.power.main', is: 'OFF' }, { signal: 'ship.fuel.hydrogen', below: 0.01 }] };
+/** The reserves as `style`; parked, hydrogen at 0 is muted. */
+const reserveLevels = (style: LevelsEl['style'], more: LevelsEl['items'] = []): StackEl => {
+  const at: [number, number, number, number] = [0, 0, 24, 24];
+  const parked = reserves.map((r) => (r.signal === 'ship.fuel.hydrogen' ? { ...r, tones: [{ is: 0, tone: 'dim' as const }] } : r));
+  return { kind: 'stack', at, cases: [{ when: PARKED, elements: [{ kind: 'levels', at, items: [...parked, ...more], style }] }], else: [{ kind: 'levels', at, items: [...reserves, ...more], style }] };
+};
 
 /** The same keys under each other, for a tall tile and a column. */
 const under = (keys: readonly Element[], heights: readonly number[]) => {
@@ -75,14 +85,14 @@ export default panels({
       title: 'Reserves',
       size: { default: [7, 6], min: [7, 4], max: [14, 12] },
       needs: inShip,
-      elements: [{ kind: 'levels', at: [0, 0, 24, 24], items: reserves, style: 'nested' }],
+      elements: [reserveLevels('nested')],
     },
     'builtin-reserve-bars': {
       name: 'Reserve bars',
       title: 'Reserves',
       size: { default: [8, 5], min: [8, 4], max: [16, 10] },
       needs: inShip,
-      elements: [{ kind: 'levels', at: [0, 0, 24, 24], items: [...reserves, { signal: 'ship.boost', label: 'Boost' }], style: 'columns' }],
+      elements: [reserveLevels('columns', [{ signal: 'ship.boost', label: 'Boost', tones: [{ below: 0.26, tone: 'warn' }] }])],
     },
     'builtin-speed-dial': {
       name: 'Speed dial',
@@ -96,7 +106,7 @@ export default panels({
       title: 'G load',
       size: { default: [6, 6], min: [6, 4], max: [12, 12] },
       needs: inShip,
-      elements: [{ kind: 'dial', at: [0, 0, 24, 24], signal: 'ship.g', label: 'Now', format: '1dp', min: -2, max: 12, peak: 'ship.g_peak', tones: [{ above: 9, tone: 'danger' }, { above: 6, tone: 'warn' }] }],
+      elements: [{ kind: 'dial', at: [0, 0, 24, 24], signal: 'ship.g', label: 'Now', format: '1dp', min: -2, max: 12, peak: 'ship.g_peak', tones: [{ above: 8.95, tone: 'danger' }, { above: 6, tone: 'warn' }] }],
     },
     'builtin-jump-steps': {
       name: 'Jump phases',
