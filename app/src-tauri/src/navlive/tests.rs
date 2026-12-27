@@ -508,6 +508,13 @@ fn what_is_sent_or_recorded_never_reads_the_position() {
         sources(&at, &mut files);
     }
     assert!(files.len() > 30);
+    // Test-only files (declared under `#[cfg(test)]`, and what lies under them): a test may read the
+    // user's own screens' answer to compare with what is sent; what is built never may.
+    let tests = test_files(&files);
+    assert!(
+        tests.iter().any(|t| t.ends_with("overlay/panels_tests.rs")),
+        "the test files are no longer found: {tests:?}"
+    );
     for f in files {
         let text = std::fs::read_to_string(&f).unwrap();
         for word in [
@@ -520,5 +527,55 @@ fn what_is_sent_or_recorded_never_reads_the_position() {
         ] {
             assert!(!text.contains(word), "{} names {word}", f.display());
         }
+        if tests.iter().any(|t| f.starts_with(t)) {
+            continue;
+        }
+        // The user's own screens' answer holds `nav.*` while the cockpit shows the position.
+        for word in ["telemetry_signals()", "telemetry_position"] {
+            assert!(!text.contains(word), "{} names {word}", f.display());
+        }
     }
+}
+
+/// The files of `files` that are test modules: `mod x;` right under `#[cfg(test)]` (a `#[path]`
+/// between them honoured), with the folder of each such module's own children.
+fn test_files(files: &[std::path::PathBuf]) -> Vec<std::path::PathBuf> {
+    let mut out = Vec::new();
+    for f in files {
+        let text = std::fs::read_to_string(f).unwrap();
+        let dir = f.parent().unwrap();
+        let stem = f.file_stem().unwrap().to_str().unwrap();
+        // Where a child `mod x;` of this file lives.
+        let base = if matches!(stem, "mod" | "lib" | "main") {
+            dir.to_path_buf()
+        } else {
+            dir.join(stem)
+        };
+        let mut lines = text.lines().map(str::trim);
+        while let Some(l) = lines.next() {
+            if l != "#[cfg(test)]" {
+                continue;
+            }
+            let mut path = None;
+            for l in lines.by_ref() {
+                if let Some(p) = l.strip_prefix("#[path = \"") {
+                    path = p.strip_suffix("\"]").map(str::to_owned);
+                    continue;
+                }
+                if l.starts_with("#[") {
+                    continue;
+                }
+                if let Some(name) = l.strip_prefix("mod ").and_then(|m| m.strip_suffix(';')) {
+                    let file = match &path {
+                        Some(p) => dir.join(p),
+                        None => base.join(format!("{name}.rs")),
+                    };
+                    out.push(file.with_extension(""));
+                    out.push(file);
+                }
+                break;
+            }
+        }
+    }
+    out
 }
