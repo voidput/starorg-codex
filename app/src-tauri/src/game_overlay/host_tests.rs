@@ -39,6 +39,8 @@ struct World {
     /// What was done to the window and its page, in order.
     log: Vec<String>,
     sent: Vec<(String, Json)>,
+    /// The last status every window was told.
+    status: Option<GameOverlayStatus>,
     place: Option<Place>,
     visible: bool,
     opened: u64,
@@ -153,8 +155,10 @@ impl Desk for Fake {
         w.log.push(format!("rule {}", place.is_some()));
         Ok(())
     }
-    fn status(&mut self, _: &GameOverlayStatus) {
-        lock(&self.0).log.push("status".into());
+    fn status(&mut self, s: &GameOverlayStatus) {
+        let mut w = lock(&self.0);
+        w.log.push("status".into());
+        w.status = Some(s.clone());
     }
 }
 
@@ -310,6 +314,7 @@ impl Rig {
             fault: false,
             log: Vec::new(),
             sent: Vec::new(),
+            status: None,
             place: None,
             visible: false,
             opened: 0,
@@ -833,11 +838,16 @@ fn a_fault_in_the_thread_takes_the_window_with_it() {
     let w = lock(&w);
     assert!(!w.visible && w.place.is_none());
     assert_eq!(
-        w.log[w.log.len() - 3..],
-        ["close", "commands false", "shut rule"]
+        w.log[w.log.len() - 4..],
+        ["close", "commands false", "shut rule", "status"]
     );
     assert!(w.lines.last().unwrap().contains("Restart the app"));
     assert!(!wants.load(Ordering::SeqCst), "the stream is let go");
+    // Every window is told: no "Showing" left for the rest of the session.
+    let st = w.status.as_ref().unwrap();
+    assert_ne!(st.state, State::Shown);
+    assert_eq!(st.reason, Some(NotShown::Error));
+    assert!(st.error.as_ref().unwrap().contains("Restart the app"));
 }
 
 #[test]
@@ -1836,8 +1846,8 @@ fn a_fault_while_arranging_closes_the_window_and_shuts_its_commands() {
     let w = lock(&w);
     assert!(!w.takes && !w.visible && w.place.is_none());
     assert_eq!(
-        w.log[w.log.len() - 3..],
-        ["close", "commands false", "shut rule"]
+        w.log[w.log.len() - 4..],
+        ["close", "commands false", "shut rule", "status"]
     );
 }
 

@@ -406,7 +406,7 @@ impl<D: Desk, S: Source> Engine<D, S> {
     /// [`Self::run`]; a fault in it never leaves the window over the game, where nothing could take
     /// it away any more.
     fn run_guarded(mut self, rx: &Receiver<Msg>, now: impl Fn() -> i64) {
-        if catch_unwind(AssertUnwindSafe(|| self.run(rx, now))).is_ok() {
+        if catch_unwind(AssertUnwindSafe(|| self.run(rx, &now))).is_ok() {
             return;
         }
         // Not `close`: the fault may have come between the window and the note of it.
@@ -419,6 +419,13 @@ impl<D: Desk, S: Source> Engine<D, S> {
                 "Game overlay: stopped by a fault in it. Restart the app to use it again",
                 true,
             );
+        }));
+        // The last status: the page, its quick settings and the tray no longer say "Showing".
+        let _ = catch_unwind(AssertUnwindSafe(|| {
+            (self.arrange, self.preview) = (None, None);
+            self.error =
+                Some("it stopped by a fault in it. Restart the app to use it again.".into());
+            self.publish(Err(NotShown::Error), now());
         }));
     }
 
