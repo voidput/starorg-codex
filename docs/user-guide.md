@@ -143,6 +143,26 @@ A patch replaces `global.ini`, so the enhancements are gone until you apply agai
 before every start ([linux: launch hooks](linux.md#launch-hooks), Settings > Game > Launch hooks).
 From the command line: `starorg-codex apply --all --if-stale`.
 
+**What changed this patch** on Home lists what the new build changed for the ships in your fleet
+and the blueprints your characters of that channel own (HOTFIX uses LIVE's), one closed line
+each; open a line for the changes:
+
+- ships: cargo, crew, speeds, turn rates, shields, armour, weapon and missile damage, power,
+  fuel, size, and the stock loadout (weapons, missiles and components by name and count);
+- blueprints: the numbers of the item it makes, the craft time, the recipe of one craft (first
+  tier) and the missions that award it with their odds;
+- a ship or blueprint that is new in the game files or left them.
+
+It compares the build on screen with the build of that channel the app read before it; when
+that one is the same for your ships and blueprints (a small hotfix), with the one before. It
+uses only game data the app already read: after a game update, press **Read game data** on the
+card (or apply, or open a screen that reads it). The first build the app reads has nothing to
+compare with, and the card says so. Recipes are compared when both builds' recipes were read
+(**Read game data** reads them); otherwise the card says they were not compared. Shop prices are
+not compared yet. **Hide until the next build** hides it
+for that channel on this PC until the game updates. **Developer tools > Diff** stays the full
+comparison of two builds.
+
 ## Enhancements
 
 Enhancements -> one tab per area; the **in-game preview** on the right shows before and after

@@ -69,3 +69,32 @@ A ship or blueprint that left the game files, or is new in them, is said as such
 
 `patch_news(req: ChannelRef) -> PatchNews`: `state` (`not-read`, `no-earlier`, `ready`), the two
 builds, and per ship or blueprint its changes as text. Nothing is sent anywhere.
+
+## As built (2026-12-26)
+
+- **Core:** `starorg_core::patch_news` (summary, file, comparison), as above. `FACTS = 1`.
+- **Noting:** the app notes a build whenever it has the game data in hand: `loaded` (any screen
+  or apply that reads the current build) and the Blueprints catalogue read from the cache. Once
+  per install, channel and cache key per run; the same build read again keeps its recipes.
+- **Command:** `patch_news(req: ChannelRef) -> PatchNews` (`state`, `build`, `from`, `rows`,
+  `ships`, `blueprints`, `not_compared`). `not-read` also covers a channel that is not set up,
+  and a summary that could not be written. It never extracts: a build without cached game
+  data is `not-read`.
+- **Owned:** the fleet file's hulls, and every character's blueprint set plus the unattributed
+  one of the channel's store (HOTFIX reads LIVE's), as stored: no log scan is started.
+- **Recipes:** added to the current build's summary when `patch_news` is asked and the Plan
+  materials (`game-blueprints`, read by **Read game data**) are cached for it: each top-level
+  slot of one craft, a choice as its sorted options; nested recipes are not followed.
+- **Card:** `PatchNewsCard.svelte` on Home under the four readings, for the channel on screen.
+  One closed line per ship or blueprint (`<details>`), the change list inside. **Hide until the
+  next build** per install and channel in the webview's storage (`lib/patchNews.ts`).
+  `not-read` shows the usual **Read game data** button.
+
+### Not built yet
+
+- **Prices:** `Costs.prices` is never filled, so no price is compared and none is named as
+  missing. Needs a cheapest-shop-price lookup by the made item from the cached UEX files.
+- **Old build from the cache after an app update:** only the build the app reads is noted. A
+  game update that lands before the first run of this version leaves no earlier build, and the
+  card says "first build" until the next update. Taking it from an older cache entry needs a
+  look through `cache/<install>/<CHANNEL>/` for entries other than the current key.

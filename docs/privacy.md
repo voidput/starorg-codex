@@ -32,6 +32,14 @@ no crash upload and no account of its own.**
   blueprint and contract id (the builds of its first run count only as "that build or
   earlier"). It holds game record ids, build numbers and channel names, nothing about you or
   your characters, and is never sent anywhere. Delete it to start over.
+- "What changed this patch" on Home: each time the app reads a game build's data it keeps a
+  summary of every ship and blueprint of that build (names, stats, stock loadout by item, craft
+  time, recipe and the titles of the missions that award each blueprint, with their odds) in
+  `patch-news/<install>-<CHANNEL>.json.gz` in its data folder: at most three builds per
+  channel and 4 MB. It holds game data only. Which ships and blueprints are yours is matched
+  when Home asks (from your fleet and blueprint files) and is not written to it. It is never
+  sent anywhere. Delete the folder to start over. "Hide until the next build" is kept in the
+  app window's own storage.
 - Cockpit layouts: the panels, looks and layouts you make are kept in `cockpit-layouts.json`
   beside `app.json` in the app's config folder. They hold panel positions, the live values each
   panel shows (by name), game action names and colours; nothing about you, and never your wallet
