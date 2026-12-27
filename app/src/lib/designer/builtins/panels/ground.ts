@@ -129,7 +129,7 @@ export default panels({
     'builtin-vehicle-lamps': {
       name: 'Vehicle lamps',
       title: 'Warnings',
-      size: { default: [12, 4], min: [9, 3], max: [24, 6] },
+      size: { default: [12, 4], min: [10, 3], max: [24, 6] },
       needs: driving,
       elements: [lamps(3)],
       shapes: {
