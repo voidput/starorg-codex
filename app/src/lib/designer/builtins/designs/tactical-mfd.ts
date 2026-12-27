@@ -13,9 +13,10 @@ const tactical = page({
     threats: 'builtin-threats',
     ship: 'builtin-shields-large',
     speed: 'builtin-speed',
+    actions: 'builtin-combat-actions',
+    // Last, so a smaller screen drops these two first.
     heading: 'builtin-heading',
     fuel: 'builtin-fuel',
-    actions: 'builtin-combat-actions',
   },
   forms: {
     strip: { threats: [0, 0, 24, 2], ship: [0, 2, 7, 10], speed: [7, 2, 5, 5], heading: [7, 7, 5, 5], fuel: [12, 2, 6, 10], actions: [18, 2, 6, 10] },
