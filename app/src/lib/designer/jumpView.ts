@@ -84,6 +84,9 @@ export function phaseOf(values: TelemetrySignals | null): JumpPhase {
       const spool = clamp01(num(values, 'ship.quantum.spool') ?? 0);
       const cal = clamp01(num(values, 'ship.quantum.calibration') ?? 0);
       if (spool > FULL && cal > FULL) return { t: 'ready' };
+      // A drive at rest that has not begun to spool is idle, whatever calibration reading is left over
+      // from a target still selected: the same rule as the Idle step of the phase row (JUMP_STEPS).
+      if (r.key === 'idle' && spool < BEGUN) return { t: 'idle' };
       if (cal > BEGUN) return { t: 'calibrating', spool, cal };
       if (spool > BEGUN) return { t: 'spooling', spool };
       return { t: 'idle' };

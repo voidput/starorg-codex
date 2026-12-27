@@ -24,6 +24,9 @@ test('the phase follows the drive: off, idle, spooling, calibrating, ready, in q
   assert.equal(phaseOf(drive('off')).t, 'off');
   assert.equal(phaseOf(drive('idle', { 'ship.quantum.spool': 0, 'ship.quantum.calibration': 0 })).t, 'idle');
   assert.deepEqual(phaseOf(drive('idle', { 'ship.quantum.spool': 0.4, 'ship.quantum.calibration': 0 })), { t: 'spooling', spool: 0.4 });
+  // A calibration reading left over while the drive rests and has not begun to spool is not "Calibrating".
+  assert.equal(phaseOf(drive('idle', { 'ship.quantum.spool': 0, 'ship.quantum.calibration': 0.86 })).t, 'idle');
+  assert.equal(phaseOf(drive('aligning', { 'ship.quantum.spool': 0, 'ship.quantum.calibration': 0.86 })).t, 'calibrating');
   // Some builds keep the drive idle through it, others say aligning: both count.
   assert.deepEqual(phaseOf(drive('aligning', { 'ship.quantum.spool': 1, 'ship.quantum.calibration': 0.6 })), { t: 'calibrating', spool: 1, cal: 0.6 });
   assert.equal(phaseOf(drive('idle', { 'ship.quantum.spool': 0.99, 'ship.quantum.calibration': 0.99 })).t, 'ready');
