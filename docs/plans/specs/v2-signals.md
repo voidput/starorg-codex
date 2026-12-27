@@ -430,6 +430,16 @@ places around the pilot. They say where the player is, so no wildcard, stream, r
 them; a cockpit window and a paired device get them only through the plugin's own two switches
 (`OwnScreens.position`, `telemetry_signals_device`).
 
+**Version 7** (`CATALOGUE_VERSION` 7, 349 signals, 27 appended, a ninth family so the family mask is a
+`u16`): `nav.sun`, `nav.sun.rise`, `nav.sun.set`, `nav.sun.day`, the light at the destination,
+`Class::Identity` like the rest of `nav.*`; and the family `timers.*` (23 signals, all `Class::Plain`):
+the hangars, the vault door, the count and six `timers.nextN` (`name`, `state`, `at`), published by the
+app's timers (`app/src-tauri/src/timers/signals.rs`) with Live telemetry on or off
+([v21-timers-sounds-links.md](v21-timers-sounds-links.md)). `timers.nextN.name` is free text kept plain
+under R19 because its values are a closed list the build defines: the built-in names and "Own
+countdown, <length>"; the name the player types is never published (the `PLAIN_TEXT` list of the
+catalogue test names them). A paired device gets `timers.*`.
+
 ### 5. The bus
 
 One `Bus` per app process. It keeps the latest `Sample` of every catalogue id and tells

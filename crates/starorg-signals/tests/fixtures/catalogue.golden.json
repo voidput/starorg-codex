@@ -2897,7 +2897,250 @@
       "retired": null,
       "since": 6,
       "verified": false
+    },
+    {
+      "class": "identity",
+      "id": "nav.sun",
+      "kind": "state:dark|light",
+      "needs_ship": false,
+      "retired": null,
+      "since": 7,
+      "verified": false
+    },
+    {
+      "class": "identity",
+      "id": "nav.sun.rise",
+      "kind": "time_ms",
+      "needs_ship": false,
+      "retired": null,
+      "since": 7,
+      "verified": false
+    },
+    {
+      "class": "identity",
+      "id": "nav.sun.set",
+      "kind": "time_ms",
+      "needs_ship": false,
+      "retired": null,
+      "since": 7,
+      "verified": false
+    },
+    {
+      "class": "identity",
+      "id": "nav.sun.day",
+      "kind": "number:s:0:-:1",
+      "needs_ship": false,
+      "retired": null,
+      "since": 7,
+      "verified": false
+    },
+    {
+      "class": "plain",
+      "id": "timers.hangar",
+      "kind": "state:closed|open",
+      "needs_ship": false,
+      "retired": null,
+      "since": 7,
+      "verified": true
+    },
+    {
+      "class": "plain",
+      "id": "timers.hangar.at",
+      "kind": "time_ms",
+      "needs_ship": false,
+      "retired": null,
+      "since": 7,
+      "verified": true
+    },
+    {
+      "class": "plain",
+      "id": "timers.vault",
+      "kind": "state:closed|open",
+      "needs_ship": false,
+      "retired": null,
+      "since": 7,
+      "verified": true
+    },
+    {
+      "class": "plain",
+      "id": "timers.vault.at",
+      "kind": "time_ms",
+      "needs_ship": false,
+      "retired": null,
+      "since": 7,
+      "verified": true
+    },
+    {
+      "class": "plain",
+      "id": "timers.count",
+      "kind": "count",
+      "needs_ship": false,
+      "retired": null,
+      "since": 7,
+      "verified": true
+    },
+    {
+      "class": "plain",
+      "id": "timers.next1.name",
+      "kind": "text:48",
+      "needs_ship": false,
+      "retired": null,
+      "since": 7,
+      "verified": true
+    },
+    {
+      "class": "plain",
+      "id": "timers.next1.state",
+      "kind": "state:closed|open|running|ready|imploded",
+      "needs_ship": false,
+      "retired": null,
+      "since": 7,
+      "verified": true
+    },
+    {
+      "class": "plain",
+      "id": "timers.next1.at",
+      "kind": "time_ms",
+      "needs_ship": false,
+      "retired": null,
+      "since": 7,
+      "verified": true
+    },
+    {
+      "class": "plain",
+      "id": "timers.next2.name",
+      "kind": "text:48",
+      "needs_ship": false,
+      "retired": null,
+      "since": 7,
+      "verified": true
+    },
+    {
+      "class": "plain",
+      "id": "timers.next2.state",
+      "kind": "state:closed|open|running|ready|imploded",
+      "needs_ship": false,
+      "retired": null,
+      "since": 7,
+      "verified": true
+    },
+    {
+      "class": "plain",
+      "id": "timers.next2.at",
+      "kind": "time_ms",
+      "needs_ship": false,
+      "retired": null,
+      "since": 7,
+      "verified": true
+    },
+    {
+      "class": "plain",
+      "id": "timers.next3.name",
+      "kind": "text:48",
+      "needs_ship": false,
+      "retired": null,
+      "since": 7,
+      "verified": true
+    },
+    {
+      "class": "plain",
+      "id": "timers.next3.state",
+      "kind": "state:closed|open|running|ready|imploded",
+      "needs_ship": false,
+      "retired": null,
+      "since": 7,
+      "verified": true
+    },
+    {
+      "class": "plain",
+      "id": "timers.next3.at",
+      "kind": "time_ms",
+      "needs_ship": false,
+      "retired": null,
+      "since": 7,
+      "verified": true
+    },
+    {
+      "class": "plain",
+      "id": "timers.next4.name",
+      "kind": "text:48",
+      "needs_ship": false,
+      "retired": null,
+      "since": 7,
+      "verified": true
+    },
+    {
+      "class": "plain",
+      "id": "timers.next4.state",
+      "kind": "state:closed|open|running|ready|imploded",
+      "needs_ship": false,
+      "retired": null,
+      "since": 7,
+      "verified": true
+    },
+    {
+      "class": "plain",
+      "id": "timers.next4.at",
+      "kind": "time_ms",
+      "needs_ship": false,
+      "retired": null,
+      "since": 7,
+      "verified": true
+    },
+    {
+      "class": "plain",
+      "id": "timers.next5.name",
+      "kind": "text:48",
+      "needs_ship": false,
+      "retired": null,
+      "since": 7,
+      "verified": true
+    },
+    {
+      "class": "plain",
+      "id": "timers.next5.state",
+      "kind": "state:closed|open|running|ready|imploded",
+      "needs_ship": false,
+      "retired": null,
+      "since": 7,
+      "verified": true
+    },
+    {
+      "class": "plain",
+      "id": "timers.next5.at",
+      "kind": "time_ms",
+      "needs_ship": false,
+      "retired": null,
+      "since": 7,
+      "verified": true
+    },
+    {
+      "class": "plain",
+      "id": "timers.next6.name",
+      "kind": "text:48",
+      "needs_ship": false,
+      "retired": null,
+      "since": 7,
+      "verified": true
+    },
+    {
+      "class": "plain",
+      "id": "timers.next6.state",
+      "kind": "state:closed|open|running|ready|imploded",
+      "needs_ship": false,
+      "retired": null,
+      "since": 7,
+      "verified": true
+    },
+    {
+      "class": "plain",
+      "id": "timers.next6.at",
+      "kind": "time_ms",
+      "needs_ship": false,
+      "retired": null,
+      "since": 7,
+      "verified": true
     }
   ],
-  "version": 6
+  "version": 7
 }

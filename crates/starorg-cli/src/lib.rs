@@ -60,6 +60,11 @@ pub struct GlobalOpts {
     /// Force a fresh extraction.
     #[arg(long, global = true)]
     pub no_cache: bool,
+    /// Go on with new, empty settings although settings from before version 0.3 were never
+    /// moved (the old folders stay untouched). Without it such a start stops and says how to
+    /// keep them.
+    #[arg(long, global = true)]
+    pub start_fresh: bool,
     /// Test hook: use this file as the stock global.ini instead of extracting Data.p4k.
     #[cfg(feature = "test-hooks")]
     #[arg(long, global = true, hide = true, value_name = "FILE")]
@@ -770,6 +775,45 @@ pub enum DevCmd {
         #[command(flatten)]
         test_p4k: TestP4kArg,
     },
+    /// Ship deck map, trial (2.2 spike): cut a ship's interior into decks by floor height and
+    /// place markers (doors, beds, seats, terminals, ...) and item ports on them. Writes
+    /// `<ship>-deckmap.json` (and with --svg one SVG per deck) into DIR, and reports the
+    /// time taken and the peak memory. Reads Data.p4k like `export-model` (a big ship needs
+    /// several GB: close the game first), or with --glb an existing GLB and no game files.
+    Deckmap {
+        /// A GUID, a record name or its short name (`RSI_Constellation_Andromeda`); with
+        /// --glb, only the name the output files carry.
+        #[arg(value_name = "GUID|NAME")]
+        what: String,
+        #[arg(long, value_name = "DIR")]
+        out: PathBuf,
+        /// Read this GLB (one `export-model` or `--keep-glb` wrote) instead of Data.p4k.
+        #[arg(long, value_name = "FILE")]
+        glb: Option<PathBuf>,
+        /// Also write the exported GLB into DIR (to look at, or to rerun with --glb).
+        #[arg(long)]
+        keep_glb: bool,
+        /// Also write one SVG per deck (outline and markers, seen from above).
+        #[arg(long)]
+        svg: bool,
+        /// Level of detail of the export, 0 = most.
+        #[arg(long, value_name = "N", default_value_t = 1)]
+        lod: u32,
+        /// The ship's up axis in the export (StarBreaker's GLB read back: z).
+        #[arg(long, value_name = "AXIS", default_value = "z", value_parser = ["x", "y", "z"])]
+        up: String,
+        /// Which triangles can be floor: the interior containers', all, or auto (the
+        /// interior's, all when it holds no floor).
+        #[arg(long, value_name = "WHICH", default_value = "auto", value_parser = ["auto", "interior", "all"])]
+        geometry: String,
+        /// Floor area a deck needs, m².
+        #[arg(long, value_name = "M2", default_value_t = 8.0)]
+        min_deck_area: f32,
+        #[arg(long, value_name = "NAME", default_value = "LIVE")]
+        channel: String,
+        #[command(flatten)]
+        test_p4k: TestP4kArg,
+    },
     /// A record's sounds (its audio triggers and its default loadout's) as standard audio
     /// files: Vorbis .ogg, PCM and IMA ADPCM .wav, Opus .opus; other codecs stay .wem.
     ExportSounds {
@@ -1016,6 +1060,40 @@ fn say_app_folders(cmd: &Command) {
     }
 }
 
+/// Settings from before 0.3 that nothing has moved (starorg_core::old_folders::waiting): stop
+/// before any command creates the new folders, unless `--start-fresh`, which creates them
+/// empty and goes on. `version` and `doctor` create nothing and go on (they say where the old
+/// folders are).
+fn old_folders_gate(cli: &Cli) -> Option<ExitCode> {
+    use starorg_core::old_folders;
+    if matches!(cli.command, Command::Version | Command::Doctor) {
+        return None;
+    }
+    let waiting = old_folders::waiting_now();
+    if waiting.is_empty() {
+        return None;
+    }
+    if !cli.global.start_fresh {
+        let all = old_folders::find();
+        let said = old_folders::stop_notice(&waiting, &all, old_folders::Asker::Cli);
+        return Some(commands::fail(
+            &cli.global,
+            exit::ERROR,
+            "old_folders",
+            &said,
+        ));
+    }
+    match old_folders::start_fresh(&waiting) {
+        Ok(()) => None,
+        Err(e) => Some(commands::fail(
+            &cli.global,
+            exit::ERROR,
+            "old_folders",
+            &format!("could not create the new app folders: {e}"),
+        )),
+    }
+}
+
 /// The priority of a run of `cmd`: the launch hooks run in the background (lowest priority,
 /// few threads), so does anything started with `STARORG_PRIORITY=background` (a script or
 /// timer running `apply --all --if-stale`); everything else is user-started work at
@@ -1100,6 +1178,9 @@ where
             }
     );
     if !reads_no_app_folders && !elevated {
+        if let Some(code) = old_folders_gate(&cli) {
+            return code;
+        }
         say_app_folders(&cli.command);
     }
     match cli.command {

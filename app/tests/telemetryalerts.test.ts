@@ -4,7 +4,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { AlertAudioQueue, AlertPlayer, MISSILE_STALE_CAP_MS, NOTIFICATION_MODES, STALE_CAP_MS, fromShown, heldRules, isChanged, mergeRecent, thresholdText, tonePattern, toShown, withOverride } from '../src/lib/telemetryAlerts.ts';
+import { AlertAudioQueue, AlertPlayer, MISSILE_STALE_CAP_MS, NOTIFICATION_MODES, STALE_CAP_MS, fromShown, silencedBy, heldRules, isChanged, mergeRecent, thresholdText, tonePattern, toShown, withOverride } from '../src/lib/telemetryAlerts.ts';
 import { createTelemetryMock, mockAlertEngine, renderAlert, type TelemetryMockData } from '../src/lib/contract/mock-telemetry.ts';
 import { migratedSounds } from '../src/lib/soundPlan.ts';
 import type { TelemetryAlert, TelemetryAlerts, TelemetryEvent } from '../src/lib/contract/telemetry.ts';
@@ -60,6 +60,30 @@ test('one alert at a time, critical first and cutting in', () => {
   assert.equal(small.size, 2);
   assert.equal(small.next(3)?.alert.rule, 'y');
   assert.ok(small.wakeAt(3)! >= 2003);
+});
+
+test('timer alerts ignore the Notifications choice: only Mute clears them', () => {
+  const sounds = { muted: false };
+  assert.equal(silencedBy({ notifications: 'in_app_sound', sounds }), null);
+  assert.equal(silencedBy({ notifications: 'in_app', sounds }), 'rules');
+  assert.equal(silencedBy({ notifications: 'off', sounds }), 'rules');
+  assert.equal(silencedBy({ notifications: 'off', sounds: { muted: true } }), 'all');
+  assert.equal(silencedBy({ notifications: 'in_app_sound', sounds: { muted: true } }), 'all');
+
+  const q = new AlertAudioQueue(2000, 6, 10_000);
+  q.submit(alert('hangar_open', 'warn'), 0, true);
+  q.submit(alert('hull_half', 'warn'), 0);
+  // The timer's plays now: dropping the rules keeps it sounding and waiting ones of the timers.
+  assert.equal(q.next(0)?.alert.rule, 'hangar_open');
+  q.submit(alert('zone_left', 'info'), 0, true);
+  assert.equal(q.dropRules(100), false, 'a timer alert plays on');
+  assert.equal(q.size, 1);
+  assert.equal(q.next(5000)?.alert.rule, 'zone_left');
+  // A rule's alert that plays is stopped.
+  q.submit(alert('hull_low', 'critical'), 6000);
+  assert.equal(q.next(9000)?.alert.rule, 'hull_low');
+  assert.equal(q.dropRules(9100), true);
+  assert.equal(q.size, 0);
 });
 
 test('missile stages: each once in order, a higher stage cuts in and drops a waiting lower one', () => {

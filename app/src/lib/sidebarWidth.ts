@@ -34,8 +34,9 @@ export function clampWidth(w: number, vw: number): number {
 }
 
 /**
- * What localStorage holds, checked: a width that is not a number or out of the absolute limits
- * reads as the default, `collapsed` that is not `true` as expanded. Never throws.
+ * What localStorage holds, checked: a width that is not a finite number reads as the default, one
+ * outside the absolute limits (saved under older limits) as the nearest limit; `collapsed` that is
+ * not `true` reads as expanded. Never throws.
  */
 export function parseSidebar(raw: string | null): SidebarSaved {
   let v: unknown = null;
@@ -45,7 +46,7 @@ export function parseSidebar(raw: string | null): SidebarSaved {
     v = null;
   }
   const o = v && typeof v === 'object' && !Array.isArray(v) ? (v as Record<string, unknown>) : {};
-  const w = typeof o.w === 'number' && Number.isFinite(o.w) && o.w >= SIDEBAR_MIN && o.w <= SIDEBAR_MAX ? Math.round(o.w) : SIDEBAR_DEFAULT;
+  const w = typeof o.w === 'number' && Number.isFinite(o.w) ? Math.min(SIDEBAR_MAX, Math.max(SIDEBAR_MIN, Math.round(o.w))) : SIDEBAR_DEFAULT;
   return { w, collapsed: o.collapsed === true };
 }
 

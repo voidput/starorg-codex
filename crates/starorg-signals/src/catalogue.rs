@@ -16,7 +16,7 @@ use std::sync::OnceLock;
 use crate::table::TABLE;
 
 /// Goes up when signals are added or retired. Every signal carries the version that added it.
-pub const CATALOGUE_VERSION: u32 = 6;
+pub const CATALOGUE_VERSION: u32 = 7;
 
 /// The first segment of an id. Each family has one publisher at a time.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -32,10 +32,13 @@ pub enum Family {
     /// The way to a destination (catalogue version 6). Tells where the player is: every signal
     /// is [`Class::Identity`]. Published by the Navigation plugin, not by telemetry.
     Nav,
+    /// The hangar and zone timers (catalogue version 7). Published by the app's timers, which
+    /// run with Live telemetry off; worked out from this PC's clock alone.
+    Timers,
 }
 
 impl Family {
-    pub const ALL: [Family; 8] = [
+    pub const ALL: [Family; 9] = [
         Family::Control,
         Family::Ship,
         Family::Alert,
@@ -44,6 +47,7 @@ impl Family {
         Family::Identity,
         Family::Actor,
         Family::Nav,
+        Family::Timers,
     ];
 
     /// The id prefix without the dot: `control`.
@@ -57,11 +61,12 @@ impl Family {
             Family::Identity => "identity",
             Family::Actor => "actor",
             Family::Nav => "nav",
+            Family::Timers => "timers",
         }
     }
 
-    pub(crate) const fn bit(self) -> u8 {
-        1 << self as u8
+    pub(crate) const fn bit(self) -> u16 {
+        1 << self as u16
     }
 }
 

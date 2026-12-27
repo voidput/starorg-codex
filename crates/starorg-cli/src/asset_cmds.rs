@@ -23,14 +23,18 @@ use std::time::{Duration, Instant};
 
 /// The channel to read: its archive, the install root (outputs never go there), the cache
 /// key of its build, and the lock while the archive is open.
-struct Target {
+pub(crate) struct Target {
     p4k: PathBuf,
     root: Option<PathBuf>,
     channel: String,
     build: String,
 }
 
-fn target(g: &GlobalOpts, channel: &str, test_p4k: Option<PathBuf>) -> Result<Target, ExitCode> {
+pub(crate) fn target(
+    g: &GlobalOpts,
+    channel: &str,
+    test_p4k: Option<PathBuf>,
+) -> Result<Target, ExitCode> {
     if let Some(p) = test_p4k {
         return Ok(Target {
             root: p.parent().map(Path::to_path_buf),
@@ -76,7 +80,12 @@ fn target(g: &GlobalOpts, channel: &str, test_p4k: Option<PathBuf>) -> Result<Ta
 }
 
 /// Refuse outputs inside the install or a Wine prefix (as `dev export-type`).
-fn check_out(g: &GlobalOpts, t: &Target, out: &Path, testing: bool) -> Result<PathBuf, ExitCode> {
+pub(crate) fn check_out(
+    g: &GlobalOpts,
+    t: &Target,
+    out: &Path,
+    testing: bool,
+) -> Result<PathBuf, ExitCode> {
     let out_abs = canonical_lenient(out);
     if !testing {
         let d = run_discovery(g);
@@ -112,7 +121,7 @@ fn check_out(g: &GlobalOpts, t: &Target, out: &Path, testing: bool) -> Result<Pa
 }
 
 /// Take the extract lock and open the archive index.
-fn open(
+pub(crate) fn open(
     g: &GlobalOpts,
     t: &Target,
     testing: bool,
@@ -140,7 +149,7 @@ fn open(
     Ok((a, lock))
 }
 
-fn asset_fail(g: &GlobalOpts, e: &AssetError) -> ExitCode {
+pub(crate) fn asset_fail(g: &GlobalOpts, e: &AssetError) -> ExitCode {
     let (code, kind) = match e.code.as_str() {
         "not-found" => (exit::NOT_FOUND, "not-found"),
         "invalid" => (exit::USAGE, "usage"),
@@ -170,19 +179,19 @@ fn cache(g: &GlobalOpts, t: &Target, dir: Option<&Path>) -> Result<Option<AssetC
 }
 
 /// Progress on stderr, at most every 2 s (none with --quiet or --json).
-struct Ticker {
+pub(crate) struct Ticker {
     on: bool,
     last: std::sync::Mutex<Instant>,
 }
 
 impl Ticker {
-    fn new(g: &GlobalOpts) -> Self {
+    pub(crate) fn new(g: &GlobalOpts) -> Self {
         Self {
             on: !g.quiet && !g.json,
             last: std::sync::Mutex::new(Instant::now()),
         }
     }
-    fn tell(&self, what: &str, f: f32) {
+    pub(crate) fn tell(&self, what: &str, f: f32) {
         if !self.on {
             return;
         }

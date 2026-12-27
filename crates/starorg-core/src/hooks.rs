@@ -19,8 +19,11 @@ pub const LEGACY_END: &str = "# <<< starorg-strings hook <<<";
 pub const CLI: &str = "starorg-codex";
 /// The CLI's name before 0.3.0 (only looked for in hand-made calls).
 pub const LEGACY_CLI: &str = "starorg-strings";
-/// Why a block with the old markers is not updated, and the way on.
-pub const OLD_BLOCK: &str = "the block is from before version 0.3 and calls starorg-strings, which is no longer installed; remove the hooks, then install them again";
+/// Why a block with the old markers is not updated, and the way on. It may still work (the
+/// install script keeps an old `starorg-strings` link pointing at `starorg-codex`), so this
+/// never says the command is missing. The app shows such a block as "Old block"
+/// (`HooksCard.svelte` matches the start of this text).
+pub const OLD_BLOCK: &str = "written before version 0.3: remove it and install the hook again";
 
 /// The installed [`CLI`] on `PATH` (absolute entries only, executable), for the block's
 /// `bin`: the game launch then runs that file, not whatever `PATH` finds at that moment.

@@ -14,7 +14,8 @@ as a plugin, tied to the Lab's map by deep links, and for Snares too. **Built:**
 with the estimate, "I am here", the `nav.*` signals, the heading strip and the planet radar in the Designer
 with a ready-made screen; and, for 2.2, the same parts **over the game** ([Over the game](#over-the-game-22)):
 the heading strip, a words-only **Way to a place** and the planet radar in the game overlay, behind a switch
-of their own. Not built: the Snares link, daylight as a widget (`nav.sun`). The window over the game has
+of their own; and the daylight widget **Light at a place** ([Daylight](#daylight)). Not built: the Snares
+link, the daylight list. The window over the game has
 [its own spec](game-overlay.md). **Not checked in the game:** the accuracy (step 0b), which way the turn
 goes, and the Navigation parts over the real game.
 
@@ -102,13 +103,19 @@ As built (`crates/starorg-nav/src/live.rs`):
 
 - The estimate runs only on frames of the running game, never a replay. With none for 60 seconds the
   position counts as poor. On foot nothing moves it.
-- **Arrival** (`ARRIVED_M` = 2 km, the plugin's choice `arrive`: Off, 500 m, 1 km, 2 km, 5 km; read every
-  turn of the guidance thread, so a change counts at once): within it, in a straight line with the height
-  (`Way::straight`), guidance ends as "End guidance" does and `View::arrived` (the page's "Arrived at
-  <place>") holds the name until the next destination. Only on a real position (fix or estimate, never
-  poor) and only once the way was seen longer than the distance since the destination was picked
-  (`armed`): a place picked from within it shows "You are there" and stays. Off: "You are there" within
-  2 km, no end. Over the game the way parts then draw nothing (no destination).
+- **There** (`ARRIVED_M` = 500 m, fixed): within it, in a straight line with the height
+  (`Way::straight`; along the ground alone would say "there" while flying high over the place), the step
+  is `arrived` ("You are there"); the way stays in the view (the page still shows the distance and height). Up to it the step is `fly`
+  with the full way, whatever the stop distance.
+- **Stop distance** (`STOP_M` = 2 km by default, the plugin's choice `arrive`: Off, 500 m, 1 km, 2 km,
+  5 km; read every turn of the guidance thread, so a change counts at once) is used only to end guidance
+  by itself: within it, in a straight line, guidance ends as "End guidance" does and `View::arrived` (the
+  page's "Arrived at <place>") holds the name until the next destination. Only on a real position (fix or
+  estimate, never poor) and only once the way was seen longer than the distance since the destination was
+  picked (`armed`): a place picked from within it keeps full guidance (and "You are there" within 500 m)
+  until the player has been outside it once; coming back within it then ends guidance. Off: guidance all
+  the way in, "You are there" within 500 m, never ends by itself. Over the game the way parts draw
+  nothing once guidance ended (no destination).
 - Joining or leaving a server drops the fix as well. A change of system is seen only through a jump, a
   spawn or the next fix: nothing the app reads names the system.
 - **I am here** needs a fix that has not moved since, within 4 km of the place. It keeps the correction in
@@ -256,6 +263,20 @@ maths to about half a minute if its clock was US Pacific time. That is agreement
 **not a check in the game**: time one sunset on Nyx I (it also checks step 0b's offset). Hills, height
 and twilight are left out, so say "about". Levski and Fuego: no day and night to show.
 
+**As built (2026-12-27, branch `feat/timer-daylight-parts`):** the widget, as the Designer part **Light
+at a place** (kind `daylight`, `DaylightElement.svelte`, words in `lib/designer/daylightPart.ts`,
+built-in panel `builtin-nav-light` in the Navigation group). Signal catalogue version 7 adds `nav.sun`
+(dark / light), `nav.sun.rise` and `nav.sun.set` (the next moments, to the second) and `nav.sun.day`
+(the day's length in seconds), worked out by the guide thread (`navlive::sun_at`) for the
+**destination**, with or without a fix. They are identity class like `nav.dest`: the same switches
+show them (cockpit, paired devices, over the game), and a stream or OBS page drops the part and the
+values. The part reads "Light, 36 min left" or "Night, 1 h 12 min until sunrise" (counted down by the
+screen's clock), the place, and a bar of the next hours (up to 12) with the lit stretches; "Always
+light" or "Always dark" where the sun does not cross the horizon; "No day and night here" inside
+(Levski); "Pick a destination" without one. Over the live game it draws nothing without a destination.
+Differences from the ask: it uses the destination only, not the last fix's spot nor a place picked on
+the page (that card is the page's own state, not on the bus). Not checked in the game: the timing.
+
 ## The window over the game
 
 Now a spec of its own: [the game overlay](game-overlay.md) (#179). In short:
@@ -319,7 +340,7 @@ overlay](game-overlay.md) like any other.
   the truth about what the window will show.
 - **States** (`nav.ts` `stripOf`, the same for both strips): no fix: "Type /showlocation", "No fix yet: type
   it in the game's chat"; a fix too old to follow: "Type /showlocation again" with the last distance (≈);
-  on the way: turn, distance, time; within the stop distance (picked there, or Off): "You are there"; not
+  on the way: turn, distance, time; within 500 m in a straight line: "You are there"; not
   allowed here: "Position is hidden".
 - **Ready-made overlay** "Navigation": the strip at the top, the radar at the lower right. Its text says it
   is for the game overlay; a stream leaves both parts out.

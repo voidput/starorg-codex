@@ -26,7 +26,7 @@ use std::path::{Path, PathBuf};
 /// Version of what a summary holds and how it is worked out. Bump it when a kept value
 /// changes meaning: summaries of another version (or of another [`GAMEDATA_SCHEMA`]) are
 /// dropped, so an app update never shows as a change of the game.
-pub const FACTS: u32 = 1;
+pub const FACTS: u32 = 2;
 /// Builds kept per channel.
 pub const MAX_BUILDS: usize = 3;
 /// Largest file kept per channel, compressed.
@@ -62,6 +62,9 @@ pub struct Summary {
     /// Shop prices were there while this build was current.
     #[serde(default)]
     prices: bool,
+    /// The stamp of the shop prices file they came from (the app's: size and time).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    prices_from: Option<String>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -81,13 +84,20 @@ struct BlueprintFacts {
     grade: Option<String>,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     stats: BTreeMap<String, f64>,
-    /// Mission title -> its odds.
+    /// By the mission's record id (two missions may share a title).
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
-    sources: BTreeMap<String, String>,
+    sources: BTreeMap<String, Source>,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     recipe: Recipe,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     price: Option<f64>,
+}
+
+/// A mission that awards a blueprint.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+struct Source {
+    title: String,
+    odds: String,
 }
 
 /// A recipe by slot; no order in it.
@@ -108,6 +118,8 @@ pub struct Slot {
 pub struct Costs {
     pub recipes: Option<HashMap<String, Recipe>>,
     pub prices: Option<HashMap<String, f64>>,
+    /// The stamp of the file `prices` came from: [`Summary::prices_from`].
+    pub prices_from: Option<String>,
 }
 
 /// (key, label, unit) of every number a summary can hold, in the order they are shown.
@@ -235,6 +247,76 @@ fn blueprint_key(id: &str, short: &str) -> String {
     if id.is_empty() { short } else { id }.to_ascii_lowercase()
 }
 
+/// Ship components, weapons and missiles by lower-case class name.
+fn known_items(gd: &GameData) -> HashMap<String, &ItemIdentity> {
+    gd.components
+        .iter()
+        .map(|c| &c.item)
+        .chain(gd.weapons.iter().map(|w| &w.item))
+        .chain(gd.missiles.iter().map(|m| &m.item))
+        .map(|i| (i.short_name().to_ascii_lowercase(), i))
+        .collect()
+}
+
+/// One shop row of the UEX item prices (player-reported): the game record id it names, else
+/// the item's name, and what the shop asks.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ShopRow<'a> {
+    pub record: Option<&'a str>,
+    pub name: Option<&'a str>,
+    pub price: f64,
+}
+
+/// The cheapest shop price of the item each blueprint makes, by finder key: for [`Costs`].
+/// A row is matched by its record id; a row without one by the item's readable name, when only
+/// one blueprint makes an item of that name. A price of 0 or less is no offer.
+pub fn cheapest_prices<'a>(
+    gd: &GameData,
+    stock: &StockIni,
+    rows: impl IntoIterator<Item = ShopRow<'a>>,
+) -> HashMap<String, f64> {
+    let known = known_items(gd);
+    let mut by_id: HashMap<String, Vec<String>> = HashMap::new();
+    let mut by_name: HashMap<String, Vec<String>> = HashMap::new();
+    for b in &gd.blueprints {
+        let Some(item) = b
+            .produces
+            .as_deref()
+            .and_then(|p| known.get(&p.to_ascii_lowercase()))
+        else {
+            continue;
+        };
+        let key = blueprint_key(&b.id, b.short_name());
+        if !item.id.is_empty() {
+            by_id
+                .entry(item.id.to_ascii_lowercase())
+                .or_default()
+                .push(key.clone());
+        }
+        if let Some(n) = stock_name(stock, item.loc.name.as_deref()) {
+            by_name.entry(normalize(n)).or_default().push(key);
+        }
+    }
+    let mut out: HashMap<String, f64> = HashMap::new();
+    for r in rows {
+        if !(r.price.is_finite() && r.price > 0.0) {
+            continue;
+        }
+        let keys = match r.record.map(str::trim).filter(|s| !s.is_empty()) {
+            Some(id) => by_id.get(&id.to_ascii_lowercase()),
+            None => r
+                .name
+                .and_then(|n| by_name.get(&normalize(n)))
+                .filter(|k| k.len() == 1),
+        };
+        for k in keys.into_iter().flatten() {
+            let p = out.entry(k.clone()).or_insert(r.price);
+            *p = p.min(r.price);
+        }
+    }
+    out
+}
+
 impl Summary {
     /// The summary of a build's game data; recipes and prices come later ([`Self::add_costs`]).
     pub fn of(build: &str, key: &str, gd: &GameData, stock: &StockIni) -> Self {
@@ -244,14 +326,7 @@ impl Summary {
             missions: !gd.contracts.is_empty(),
             ..Self::default()
         };
-        let known: HashMap<String, &ItemIdentity> = gd
-            .components
-            .iter()
-            .map(|c| &c.item)
-            .chain(gd.weapons.iter().map(|w| &w.item))
-            .chain(gd.missiles.iter().map(|m| &m.item))
-            .map(|i| (i.short_name().to_ascii_lowercase(), i))
-            .collect();
+        let known = known_items(gd);
         for h in Catalog::build(gd, stock).hulls {
             if !h.flyable {
                 continue;
@@ -309,7 +384,20 @@ impl Summary {
                 .earn
                 .unwrap_or_default()
                 .into_iter()
-                .map(|e| (e.mission.title.unwrap_or(e.mission.record), e.odds))
+                .map(|e| {
+                    // Its contracts' smallest id: the same mission in every build.
+                    let m = e.mission;
+                    let id = m.contract_ids.0.iter().min().cloned();
+                    let id = id.unwrap_or_else(|| m.record.clone());
+                    let title = m.title.unwrap_or(m.record);
+                    (
+                        id,
+                        Source {
+                            title,
+                            odds: e.odds,
+                        },
+                    )
+                })
                 .collect();
             out.blueprints.insert(
                 id,
@@ -334,6 +422,11 @@ impl Summary {
         self.recipes
     }
 
+    /// The stamp of the shop prices file this build's prices came from.
+    pub fn prices_from(&self) -> Option<&str> {
+        self.prices_from.as_deref()
+    }
+
     fn add_costs(&mut self, costs: Costs) {
         if let Some(mut r) = costs.recipes {
             self.recipes = true;
@@ -343,6 +436,7 @@ impl Summary {
         }
         if let Some(p) = costs.prices {
             self.prices = true;
+            self.prices_from = costs.prices_from;
             for (k, b) in &mut self.blueprints {
                 b.price = p.get(k).copied();
             }
@@ -356,6 +450,7 @@ impl Summary {
             s.build.clear();
             s.key.clear();
             s.prices = false;
+            s.prices_from = None;
             s.blueprints.values_mut().for_each(|b| b.price = None);
             s
         };
@@ -440,6 +535,13 @@ impl File {
         self.builds.iter().find(|s| s.build == build)
     }
 
+    /// The summary of this very game data, wherever it is in the file.
+    pub fn find(&self, build: &str, key: &str) -> Option<&Summary> {
+        self.builds
+            .iter()
+            .find(|s| s.build == build && s.key == key)
+    }
+
     /// The build read last.
     pub fn last(&self) -> Option<&Summary> {
         self.builds.last()
@@ -459,6 +561,7 @@ impl File {
             let old = self.builds.remove(i);
             s.recipes = old.recipes;
             s.prices = old.prices;
+            s.prices_from = old.prices_from;
             for (k, b) in &mut s.blueprints {
                 if let Some(o) = old.blueprints.get(k) {
                     b.recipe = o.recipe.clone();
@@ -467,11 +570,39 @@ impl File {
             }
         }
         self.builds.push(s);
+        self.trim();
+    }
+
+    /// Past [`MAX_BUILDS`], a build equal to the one after it goes first, else the oldest.
+    fn trim(&mut self) {
         while self.builds.len() > MAX_BUILDS {
             let twin = (0..self.builds.len() - 1)
                 .find(|&i| self.builds[i].same_facts(&self.builds[i + 1]));
             self.builds.remove(twin.unwrap_or(0));
         }
+    }
+
+    /// Whether a build other than `build` is kept: something to compare it with.
+    pub fn has_other(&self, build: &str) -> bool {
+        self.builds.iter().any(|s| s.build != build)
+    }
+
+    /// Take in a build that came before `than` (an older entry still in the game data cache):
+    /// placed just before it, or last while `than` is not noted yet. `false` when it is `than`
+    /// or already kept, which then stays as it is.
+    pub fn note_earlier(&mut self, s: Summary, than: &str) -> bool {
+        if s.build == than || self.get(&s.build).is_some() {
+            return false;
+        }
+        self.facts = (FACTS, GAMEDATA_SCHEMA);
+        let at = self
+            .builds
+            .iter()
+            .position(|b| b.build == than)
+            .unwrap_or(self.builds.len());
+        self.builds.insert(at, s);
+        self.trim();
+        true
     }
 
     /// Add recipes and prices to a noted build. `true` when that changed something.
@@ -708,15 +839,18 @@ fn blueprint_changes(
         }
     }
     if from.missions && to.missions {
-        for (title, c) in diff(&a.sources, &b.sources) {
-            let odds = |v: &Option<Value>| v.as_ref().and_then(Value::as_str).map(str::to_string);
-            out.push(text_change(
-                Part::Sources,
-                &title,
-                odds(&c.old).as_deref(),
-                odds(&c.new).as_deref(),
-            ));
-        }
+        let ids: BTreeSet<&String> = a.sources.keys().chain(b.sources.keys()).collect();
+        let mut sources: Vec<Change> = ids
+            .into_iter()
+            .filter_map(|id| {
+                let (x, y) = (a.sources.get(id), b.sources.get(id));
+                let (ox, oy) = (x.map(|s| s.odds.as_str()), y.map(|s| s.odds.as_str()));
+                let title = &y.or(x)?.title;
+                (ox != oy).then(|| text_change(Part::Sources, title, ox, oy))
+            })
+            .collect();
+        sources.sort_by(|p, q| p.label.cmp(&q.label));
+        out.extend(sources);
     }
     if let (Some(x), Some(y)) = (a.price, b.price)
         && x > 0.0

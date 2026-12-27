@@ -29,7 +29,10 @@ pub struct Target {
 }
 
 impl Target {
-    /// `root`: the install's folder. A `user/` outside of it counts only when channels share it.
+    /// `root`: the install's folder. The channel's own `user/` counts as its real folder too,
+    /// also when it is a link to another drive (shared by channels or not): copies are taken
+    /// from it, so a restore must go back there. Links inside either that lead anywhere else
+    /// are still refused.
     pub fn new(root: &Path, channels: &[ChannelDir], channel: &str) -> Option<Target> {
         let channel = channels
             .iter()
@@ -39,19 +42,15 @@ impl Target {
         let real = |d: &Path| fsutil::canonicalize(d).ok();
         let own = real(&channel.dir);
         let mut with = vec![channel.clone()];
-        let mut shared = false;
         for c in channels.iter().filter(|c| c.name != channel.name) {
-            if own.is_some() && real(&c.dir) == own {
+            if (own.is_some() && real(&c.dir) == own)
+                || (user.is_some() && user_dir(&c.dir) == user)
+            {
                 with.push(c.clone());
-            } else if user.is_some() && user_dir(&c.dir) == user {
-                with.push(c.clone());
-                shared = true;
             }
         }
         let mut roots = vec![real(root)?];
-        if shared {
-            roots.extend(user.clone());
-        }
+        roots.extend(user.clone());
         Some(Target {
             channel,
             with,
@@ -150,7 +149,7 @@ pub enum Refusal {
     Path,
     /// Two files or folders differ only in upper and lower case.
     Spelling,
-    /// A link that leads out of the install and the shared folder, or to nothing.
+    /// A link that leads out of the install and the channel's `user/` folder, or to nothing.
     Link,
     /// The file in place cannot be read, so no copy of it can be kept.
     Unreadable,

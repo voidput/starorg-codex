@@ -33,7 +33,7 @@ const PACK = /^pack: (.+)$/;
  * Navigation's parts show where the player is: over the game (with Navigation's own switch), never
  * on a stream (docs/plans/specs/nav-game-overlay.md, "Over the game").
  */
-export const GROUP_NOTES: Readonly<Record<string, string>> = { Navigation: 'Over the game; never on a stream' };
+export const GROUP_NOTES: Readonly<Record<string, string>> = { Navigation: 'Over the game; never on a stream', Timers: 'Runs with Live telemetry off' };
 
 /** The group a row belongs in, and what is left of its sub-line. */
 function groupOf(it: Listed): { id: string; name: string; note: string } {

@@ -223,7 +223,10 @@ shown only with Developer tools on); or delete that subfolder by hand. If you ch
 
 Versions 0.3 to 2.0 rename these to the folders above on their first start; later versions leave
 them alone. They stay behind if a new folder already existed, if the move was a copy to another
-drive (then the old one is kept), or if the move failed. Delete them once you have what you need:
+drive (then the old one is kept), or if the move failed. From 2.2, an old config or data folder
+with no new one beside it stops the app and the CLI at start, before they create anything: start
+2.0 once, or move the folders by hand (the stop message lists each `from -> to`), or choose to
+start fresh (`--start-fresh` for the CLI). Delete them once you have what you need:
 
 - Linux: `~/.config/starorg-strings/`, `~/.local/share/starorg-strings/`,
   `~/.cache/starorg-strings/`, `~/.local/share/tools.starorg.strings/`,

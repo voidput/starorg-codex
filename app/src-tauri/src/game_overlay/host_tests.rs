@@ -1051,6 +1051,21 @@ fn navigation_parts_show_over_the_game_and_the_position_only_as_the_app_gives_it
     assert!(sent_nav(&r));
     let last = r.sent("values").last().cloned().unwrap();
     assert_eq!(last["values"]["nav.distance"], json!(12_300.0), "{last}");
+    // "Show my position over the game" off while the window is open: the app's answer has no
+    // nav.* again, and the page is sent the whole set without them (it replaces its values; see
+    // tests/gameoverlaypage.test.ts), never a change that would leave the old position standing.
+    r.world().values.insert("ship.speed".into(), json!(130.0));
+    r.go(520);
+    r.world().values.retain(|k, _| !k.starts_with("nav."));
+    r.go(780);
+    let last = r.sent("values").last().cloned().unwrap();
+    let keys: Vec<&String> = last["values"].as_object().unwrap().keys().collect();
+    assert!(keys.iter().all(|k| !k.starts_with("nav.")), "{last}");
+    assert_eq!(
+        last["values"]["ship.speed"],
+        json!(130.0),
+        "the whole set: {last}"
+    );
     // A Preview: made up, and only with the switch.
     r.world().values.retain(|k, _| !k.starts_with("nav."));
     for (position, made_up) in [(false, false), (true, true)] {

@@ -62,15 +62,28 @@ export function changeText(c: PatchChange): string {
   return `${c.old} to ${c.new}${pct}`;
 }
 
-/** The closed line of a row: what happened to it, in a few words. */
+/** The closed line of a row: what happened to it, in a few words. A shop price is not in it:
+ * it is the short figure beside it ({@link priceFigure}). */
 export function rowSummary(r: PatchRow): string {
   if (r.state === 'added') return 'New in the game files';
   if (r.state === 'removed') return 'No longer in the game files';
-  const n = r.changes.length;
-  const labels = [...new Set(r.changes.map((c) => c.label))];
+  const changes = r.changes.filter((c) => c.part !== 'price');
+  const n = changes.length;
+  if (!n) return '';
+  const labels = [...new Set(changes.map((c) => c.label))];
   const shown = labels.slice(0, 3).join(', ');
   const more = labels.length > 3 ? ` and ${labels.length - 3} more` : '';
   return `${n} ${n === 1 ? 'change' : 'changes'}: ${shown}${more}`;
+}
+
+/** The row's shop price change as one short figure (`Shop price +8%`), or null. UEX prices are
+ * player-reported; the open row has both prices. */
+export function priceFigure(r: PatchRow): string | null {
+  const c = r.changes.find((x) => x.part === 'price');
+  if (!c) return null;
+  const p = c.percent;
+  if (p === null || !Number.isFinite(p)) return `Shop price ${c.new ?? ''}`.trim();
+  return `Shop price ${p > 0 ? '+' : '-'}${Math.max(1, Math.round(Math.abs(p)))}%`;
 }
 
 /** The card's one-line heading under the title. */
@@ -82,8 +95,12 @@ export function newsHeadline(n: PatchNews): string {
   return `${n.build} compared with ${n.from}: ${n.rows.length} changed among ${looked}.`;
 }
 
-/** "Not compared: recipes, shop prices (one of the two builds did not have them read)." */
+/** "Not compared: recipes (one of the two builds did not have them read)." Shop prices get
+ * their own plain sentence: they are not read from the game but kept from the UEX files. */
 export function notComparedText(parts: PatchPart[]): string | null {
-  if (!parts.length) return null;
-  return `Not compared: ${parts.map((p) => PART_WORDS[p]).join(', ')}. One of the two builds did not have them read.`;
+  const read = parts.filter((p) => p !== 'price');
+  const out: string[] = [];
+  if (read.length) out.push(`Not compared: ${read.map((p) => PART_WORDS[p]).join(', ')}. One of the two builds did not have them read.`);
+  if (parts.includes('price')) out.push('Shop prices are not compared: the app had UEX prices for only one of the two builds.');
+  return out.length ? out.join(' ') : null;
 }

@@ -103,6 +103,16 @@ fn manufacturers_file_is_byte_exact() {
     // And the harness's diff agrees with itself on a different timestamp.
     let other = expected.replace("2026-11-12T18:18:38.829Z", "2030-01-01T00:00:00.000Z");
     assert!(compare_text(&ds.to_json(), &other).is_ok());
+    // The `_schema` stamp the MCP store adds to a local extraction: after the header, where
+    // sc-gamedata writes it, and every other byte as the domain wrote them.
+    let stamped = starorg_gamedata::schemas::stamp("game-manufacturers", &ds.to_json()).unwrap();
+    assert_eq!(
+        stamped,
+        expected.replace(
+            "  \"_build\": \"4.10.200.58746\",\n",
+            "  \"_build\": \"4.10.200.58746\",\n  \"_schema\": \"game-manufacturers@1\",\n"
+        )
+    );
 }
 
 #[test]

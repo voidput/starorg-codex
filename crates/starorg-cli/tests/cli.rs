@@ -473,6 +473,81 @@ fn old_app_folders_are_named_and_left_alone() {
     }
 }
 
+/// Old config/data folders without new ones (settings nothing has moved): every command but
+/// `version` and `doctor` stops with kind "old_folders", says how to keep them and creates
+/// nothing; `--start-fresh` creates the new folders empty and goes on; old and new both there,
+/// or neither, start normally.
+#[cfg(unix)]
+#[test]
+fn never_moved_settings_stop_until_start_fresh() {
+    let t = tempfile::tempdir().unwrap();
+    let home = t.path();
+    old_folders(home);
+    let env = xdg(home);
+    let run_in = |args: &[&str]| {
+        env(&mut Command::new(BIN))
+            .args(args)
+            .env("PATH", "/nonexistent")
+            .output()
+            .unwrap()
+    };
+    for args in [
+        &["status", "--json"][..],
+        &["channels", "--json"],
+        &["apply", "--all", "--json"],
+        &["hook", "prelaunch", "--json"],
+    ] {
+        let o = run_in(args);
+        assert_eq!(o.status.code(), Some(1), "{args:?}: {o:?}");
+        let v: serde_json::Value = serde_json::from_slice(&o.stdout).unwrap();
+        assert_eq!(v["error"]["kind"], "old_folders", "{args:?}: {v}");
+        let msg = v["error"]["message"].as_str().unwrap();
+        assert!(msg.contains("config/starorg-strings"), "{msg}");
+        assert!(msg.contains("data/starorg-codex"), "{msg}");
+        assert!(msg.contains("--start-fresh"), "{msg}");
+        assert!(msg.contains("StarOrg Codex 2.0"), "{msg}");
+        for d in ["config", "data", "cache"] {
+            assert!(
+                !home.join(d).join("starorg-codex").exists(),
+                "{args:?}: {d} created"
+            );
+        }
+    }
+    assert_eq!(run_in(&["version"]).status.code(), Some(0));
+    assert!(!home.join("config/starorg-codex").exists());
+
+    let o = run_in(&["channels", "--json", "--start-fresh"]);
+    let v: serde_json::Value = serde_json::from_slice(&o.stdout).unwrap();
+    assert_ne!(v["error"]["kind"], "old_folders", "{o:?}");
+    for d in ["config", "data"] {
+        assert!(
+            home.join(d).join("starorg-codex").is_dir(),
+            "{d} not created"
+        );
+    }
+    // Both there now: no stop, no flag needed.
+    let o = run_in(&["channels", "--json"]);
+    let v: serde_json::Value = serde_json::from_slice(&o.stdout).unwrap();
+    assert_ne!(v["error"]["kind"], "old_folders", "{o:?}");
+    for (d, f, body) in [
+        ("config", "config.toml", "schema = 1\n"),
+        ("data", "outputs.json", "{}\n"),
+        ("cache", "assets/x.bin", "cached"),
+    ] {
+        let old = home.join(d).join("starorg-strings").join(f);
+        assert_eq!(std::fs::read_to_string(old).unwrap(), body, "{d}/{f}");
+    }
+
+    // Neither: a fresh home starts normally.
+    let t2 = tempfile::tempdir().unwrap();
+    let o = xdg(t2.path())(&mut Command::new(BIN))
+        .args(["channels", "--json"])
+        .output()
+        .unwrap();
+    let v: serde_json::Value = serde_json::from_slice(&o.stdout).unwrap();
+    assert_ne!(v["error"]["kind"], "old_folders", "{o:?}");
+}
+
 /// As root (forced through the `test-hooks` switch): every command but `version` and `doctor`
 /// is refused at start with kind "elevated", and no app folder is created or touched.
 #[cfg(unix)]

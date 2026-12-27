@@ -543,8 +543,12 @@ pub fn doctor(b: &RealBackend) -> DoctorReport {
     )];
     for s in &hooks.scripts {
         hook_checks.push(chk(
-            match s.status {
+            match &s.status {
                 HookState::Current => CheckLevel::Ok,
+                // A block from before 0.3 may still run: a warning, with the way on.
+                HookState::Broken { why } if why.as_str() == starorg_core::hooks::OLD_BLOCK => {
+                    CheckLevel::Warn
+                }
                 HookState::Broken { .. } => CheckLevel::Error,
                 HookState::Outdated => CheckLevel::Warn,
                 _ => CheckLevel::Info,
@@ -592,6 +596,9 @@ fn kebab_state(s: &HookState) -> String {
         HookState::Absent => "not installed".into(),
         HookState::Current => "installed".into(),
         HookState::Outdated => "outdated".into(),
+        HookState::Broken { why } if why.as_str() == starorg_core::hooks::OLD_BLOCK => {
+            format!("old block ({why})")
+        }
         HookState::Broken { why } => format!("broken ({why})"),
         HookState::Missing => "no script".into(),
     }

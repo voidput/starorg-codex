@@ -1,7 +1,7 @@
 ---
 title: User guide
 tags: [docs]
-updated: 2026-12-26
+updated: 2026-12-27
 ---
 
 # User guide
@@ -158,9 +158,14 @@ It compares the build on screen with the build of that channel the app read befo
 that one is the same for your ships and blueprints (a small hotfix), with the one before. It
 uses only game data the app already read: after a game update, press **Read game data** on the
 card (or apply, or open a screen that reads it). The first build the app reads has nothing to
-compare with, and the card says so. Recipes are compared when both builds' recipes were read
-(**Read game data** reads them); otherwise the card says they were not compared. Shop prices are
-not compared yet. **Hide until the next build** hides it
+compare with, and the card says so; after an app update it uses the older build whose game
+data is still in the app's cache, when there is one. Recipes are compared when both builds'
+recipes were read (**Read game data** reads them); otherwise the card says they were not
+compared. When the UEX shop prices are downloaded (Settings > Online and privacy), a blueprint
+whose cheapest shop price moved shows it as a short figure on its line, like `Shop price +8%`;
+UEX prices are reported by players. A price needs UEX prices from while each build was the
+current one; with prices for only one build the card says so in one line. **Hide until the
+next build** hides it
 for that channel on this PC until the game updates. **Developer tools > Diff** stays the full
 comparison of two builds.
 
@@ -1122,7 +1127,9 @@ Pitbull) from Wikelo's contract list; both are listed alike.
 **Timers** (Game data group) counts down the executive hangars, countdowns you start by hand and
 the vault door. Everything is worked out on this computer from its clock: nothing is sent or
 fetched, no game data is read, and Live telemetry can stay off. What you set is kept in
-`timers.json` beside `app.json` in the app's config folder.
+`timers.json` beside `app.json` in the app's config folder. A file that cannot be read (damaged,
+or a value out of range such as an offset past half a cycle) starts from the built-in timing with
+nothing running, and the page says so; your next change keeps the old file aside.
 
 - **Executive hangars:** open about 65 minutes, then closed about 120, over and over. The card
   says whether the doors are open and how long until they open or close, and shows the five
@@ -1152,6 +1159,12 @@ fetched, no game data is read, and Live telemetry can stay off. What you set is 
 
 Programs on this PC can read the timers from the telemetry bridge's `/api/timers`
 ([telemetry-bridge.md](telemetry-bridge.md)) while the bridge is on.
+
+**On a screen of your own:** the Designer parts **Hangars and timers** and **Timers you started**
+(group **Timers**) list them, the first to change first, in the words of this page with the time left
+counting down. They work with Live telemetry off, on the cockpit, paired devices, over the game and in
+a stream overlay. Pick how many rows at most; over the game a part with nothing to show draws nothing.
+Your own countdowns show there as "Own countdown, 45 min", never with the name you typed.
 
 ## Live telemetry
 
@@ -3174,8 +3187,10 @@ opens on Nyx I.
    **Off**, under **Stop guiding when this close** in Settings > Add-ons > Plugins > Navigation; a change
    counts at once. It stops only on a real position (a line you read, or the estimate from it while it
    is good, never one the app asks you to renew), and only after you were farther away once: a place
-   you pick while already that close shows "You are there" and stays until you end it. With **Off** it
-   says "You are there" within 2 km and goes on.
+   you pick while already that close is guided as any other (direction and distance) until you have
+   been farther away, and coming back that close then ends it. Within 500 m in a straight line the
+   app says "You are there"; the page still shows the distance. With **Off** you are guided
+   all the way in, "You are there" within 500 m, and guidance goes on until you end it.
 
 **If it leads you to the side of the place:** the app's clock of how far the planet has turned can be some
 km off. Stand at the place, type `/showlocation`, then press **I am here** (without Live telemetry, within
@@ -3218,6 +3233,9 @@ need not leave it while you fly.
      and how much higher or lower.
    - **Way to a place**: the same in words only, small enough for a corner.
    - **Planet radar**: your destination and the places around you, with range rings, your heading up.
+   - **Light at a place**: whether it is light or night at your destination and for how long ("Light,
+     36 min left", "Night, 1 h 12 min until sunrise"), with a bar of the next hours. It needs no
+     `/showlocation`, only a destination, and stays away over the game until you pick one.
 
 What they say: *Type /showlocation* while there is no fix yet; *Type /showlocation again* when the last one
 is too old to follow; the way while you fly (figures marked **≈** are worked out from your speed and
@@ -3328,13 +3346,19 @@ recordings, performance captures and files over 16 MB. Turning it on takes the f
   takes every file, **Choose files...** some of them, **Put into another channel...** takes, for
   example, your LIVE keybinds to PTU. A window shows which files are replaced and what you lose, and
   asks for a tick. Your files as they are now are copied first, and **Undo** in the message afterwards
-  brings that copy up. Files the copy does not have stay as they are.
+  brings that copy up. Files the copy does not have stay as they are. A `USER.cfg` put back on a
+  channel you set up stays exactly as it was in the copy; when it has no `g_language = english`
+  line, the message (and Activity) says the enhanced text loads only after the next apply, which
+  writes the line again.
 - **Refused, with nothing changed:** while the game runs, when a file of the copy is damaged, when a
-  link leads out of the game's folder, when the first copy could not be made, or when the files changed
+  link leads out of the game's folder (a `user/` folder that is itself a link, for example to
+  another drive, is fine), when the first copy could not be made, or when the files changed
   while you were looking.
 - **Also copy to a folder** (off by default): every new copy goes into a folder you pick as well, under
   this PC's name. The copies hold the names of your controllers, and a synced folder takes them to that
-  service. A folder that is missing is skipped, with one line in Activity.
+  service. A folder that is missing is skipped, with one line in Activity. A folder in the game or in
+  one of the app's own folders (its data, settings or caches, which the app tidies by itself) is
+  refused.
 - **Kept:** the newest 20 per channel, the newest of each of the last 14 days, and for 30 days every
   copy taken before a restore. **Delete** removes one. Turning the plugin off keeps them all.
 
@@ -3534,7 +3558,7 @@ says how many it hides). Changes save as you make them.
   after a fetch.
 - **Launch hooks** (Linux): install, update or remove the LUG Helper hook blocks. The block
   calls the `starorg-codex` found on `PATH` by its absolute path ([linux: launch
-  hooks](linux.md#launch-hooks)). A block from before version 0.3 shows as *Broken*: press
+  hooks](linux.md#launch-hooks)). A block from before version 0.3 shows as *Old block*: press
   **Remove hooks**, then install them again.
 - **Add-ons > Plugins > Developer tools** (off; Developer mode before 2.1): adds the Dev group
   ([below](#developer-tools)). Its page has the **Memory limit**, which caps each Developer tools
@@ -3689,6 +3713,11 @@ Developer mode on before 2.1, both start on.
     the GLB too).
   CLI: the same flags on `dev export-model --preset print`, and `dev print-glb` for a GLB you
   already have.
+  Trial, command line only: `dev deckmap <ship> --out <folder> --svg` cuts a ship's inside
+  into decks by floor height and writes a JSON (decks, their outlines, doors, beds, seats,
+  terminals and other markers, component places) and one picture per deck, with the time
+  taken and the memory used. A big ship needs several GB: close the game first. See the
+  [ship deck map](plans/specs/ship-deck-map.md) spec.
   A **Full** export can wear any paint the ship has (**Paint**, listed with their in-game names;
   default: the one fitted) and can include **Layer materials (experimental)**, the textures of
   each material's layers (bigger files; some surfaces may look wrong).
@@ -3764,6 +3793,11 @@ Developer mode on before 2.1, both start on.
   GitHub is kept for 15 minutes, so opening Datasets or Diff again or switching channel asks
   GitHub nothing; the refresh button next to **Published LIVE builds** asks again now. Applying never uses them: it always reads
   `Data.p4k` on this computer.
+  When the two sides read a dataset in two different ways (a newer data format that fixes how
+  some values are read), records that differ only by that fix count as unchanged, and a line
+  under **Compare** says how many there are and why ("N records differ only by a data
+  correction ..."). Records with a real change besides are still listed, with the real change
+  only. None of today's builds need this; it is ready for the ship boost fix.
 - **Files:** browse `Data.p4k`, preview textures and text, extract files. Long folders and
   searches scroll smoothly (only the rows in view are drawn); so does the Diff tree.
 

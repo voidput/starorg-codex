@@ -1542,6 +1542,7 @@ fn row_links_name_the_weapons_and_their_diff_records() {
         b: "build:PTU".into(),
         tables: tables.iter().map(|t| t.summary.clone()).collect(),
         ms: 0,
+        corrections: vec![],
     };
     // The ship itself did not change; give it a record by hand.
     let rec = DiffRecord {

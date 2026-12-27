@@ -79,7 +79,8 @@ pub struct Read {
     pub changing: bool,
 }
 
-/// How often and how long a file held open is waited for.
+/// How long files held open are waited for: once per copy run ([`Wait`]), however many there
+/// are, then each is tried again once.
 #[derive(Debug, Clone, Copy)]
 pub struct Patience(pub Duration);
 
@@ -89,24 +90,57 @@ impl Default for Patience {
     }
 }
 
-struct Walk {
+/// The one wait of a copy run for files held open ([`read_in`]): the first set that needs it
+/// waits, later ones of the same run do not.
+#[derive(Debug)]
+pub struct Wait {
+    patience: Patience,
+    waited: bool,
+}
+
+impl Wait {
+    pub fn new(patience: Patience) -> Self {
+        Self {
+            patience,
+            waited: false,
+        }
+    }
+
+    fn once(&mut self) {
+        if !self.waited {
+            self.waited = true;
+            std::thread::sleep(self.patience.0);
+        }
+    }
+}
+
+struct Walk<'w> {
     out: Read,
     total: u64,
-    patience: Patience,
+    wait: &'w mut Wait,
     /// The real `user/` folder.
     base: PathBuf,
     /// Real folders on the way down: a link back up is not followed.
     above: Vec<PathBuf>,
+    /// Files that could not be read the first time (the game holds them open): tried again
+    /// once, after one shared wait.
+    later: Vec<(PathBuf, String)>,
 }
 
 /// Reads the files of a set. Links are followed; one that leads into a left-out folder is not.
 pub fn read(set: &Set, patience: Patience) -> Read {
+    read_in(set, &mut Wait::new(patience))
+}
+
+/// [`read`] with the wait of a whole copy run: several sets wait for files held open once.
+pub fn read_in(set: &Set, wait: &mut Wait) -> Read {
     let mut w = Walk {
         out: Read::default(),
         total: 0,
-        patience,
+        wait,
         base: set.user.clone().unwrap_or_default(),
         above: Vec::new(),
+        later: Vec::new(),
     };
     if let Some(dir) = &set.cfg_dir
         && let Ok(r) = resolve_ci(dir, &[USER_CFG])
@@ -118,12 +152,13 @@ pub fn read(set: &Set, patience: Patience) -> Read {
     if let Some(user) = &set.user {
         w.folder(user, USER);
     }
+    w.retry();
     let mut out = w.out;
     out.files.sort_by(|a, b| a.path.cmp(&b.path));
     out
 }
 
-impl Walk {
+impl Walk<'_> {
     fn folder(&mut self, dir: &Path, rel: &str) {
         let Ok(real) = fsutil::canonicalize(dir) else {
             self.out.unread += 1;
@@ -172,32 +207,54 @@ impl Walk {
         self.above.pop();
     }
 
-    fn file(&mut self, at: &Path, path: String) {
+    /// Whether a file of `at`'s size still fits; counts it as too large or unread if not.
+    fn fits(&mut self, at: &Path) -> bool {
         let size = std::fs::metadata(at).map_or(0, |m| m.len());
         if size > MAX_FILE {
             self.out.too_large += 1;
-            return;
+            return false;
         }
         if self.out.files.len() >= MAX_FILES || self.total + size > MAX_TOTAL {
             self.out.unread += 1;
+            return false;
+        }
+        true
+    }
+
+    fn file(&mut self, at: &Path, path: String) {
+        if !self.fits(at) {
             return;
         }
-        let read = once(at).or_else(|e| {
-            if e.kind() == std::io::ErrorKind::NotFound {
-                return Err(e);
-            }
-            std::thread::sleep(self.patience.0);
-            once(at)
-        });
-        let (bytes, steady) = match read {
-            Ok(r) => r,
+        match once(at) {
+            Ok(r) => self.keep(at, path, r),
             // Gone since the folder was listed: the game replaced it.
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return,
-            Err(_) => {
-                self.out.unread += 1;
-                return;
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+            // Held open: tried again after the one wait of this read ([`Walk::retry`]), not
+            // now, so many such files cost one wait while the copy lock is held.
+            Err(_) => self.later.push((at.to_path_buf(), path)),
+        }
+    }
+
+    /// One wait for all the files that could not be read, then one more try of each.
+    fn retry(&mut self) {
+        let later = std::mem::take(&mut self.later);
+        if later.is_empty() {
+            return;
+        }
+        self.wait.once();
+        for (at, path) in later {
+            if !self.fits(&at) {
+                continue;
             }
-        };
+            match once(&at) {
+                Ok(r) => self.keep(&at, path, r),
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+                Err(_) => self.out.unread += 1,
+            }
+        }
+    }
+
+    fn keep(&mut self, at: &Path, path: String, (bytes, steady): (Vec<u8>, bool)) {
         let (bytes, steady) = if steady {
             (bytes, true)
         } else {

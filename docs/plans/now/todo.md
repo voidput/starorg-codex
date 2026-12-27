@@ -26,6 +26,8 @@ Owner checks for what is on `local/2.2` (short, in a real install):
 
 - [ ] Sidebar groups by task ([[specs/cockpit-group]], [plain](../specs/cockpit-group.md)): on `local/2.2`; owner: fold a few groups, restart, and look at it at the default window size with everything on
 
+- [ ] Ship deck map trial ([[specs/ship-deck-map]], [plain](../specs/ship-deck-map.md)): `dev deckmap` built on `feat/deck-map-trial`; owner, with the game closed: run it on a Carrack and a Constellation (commands in the spec's "As built" section), write down the time and peak memory, look at the SVGs, and answer the four questions there
+
 - [ ] Injuries from Game.log ([[specs/telemetry-injuries]], [plain](../specs/telemetry-injuries.md)): on `local/2.2`; owner: with Read Game.log events on, get hurt in LIVE, check the Vitals panel and the cockpit line, the severe/moderate toast and voice, and that a respawn clears it. The `nav.*` signals (on `local/2.2`) are catalogue version 6
 
 - [ ] Settings backup ([[specs/v2-settings-backup-plugin]], [plain](../specs/v2-settings-backup-plugin.md)): on `local/2.2`, off by default (tracking issue to be created). Owner: turn it on (Settings > Add-ons > Plugins), start and quit the game once and see two copies under Backups > Game settings; change a keybind, close the game, **Put this copy back**, check the old keybind is back, then press **Undo**

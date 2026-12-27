@@ -19,7 +19,9 @@ use super::joysticks::{set_switch, switch_of};
 use super::{Found, RealBackend, convert, err, io, path_text};
 use crate::contract::joysticks::JoystickBackend;
 use crate::contract::settings_backup::*;
-use crate::contract::types::{AppError, Build, ChannelRef, CmdResult, ErrorCode, LogLevel};
+use crate::contract::types::{
+    AppError, Build, ChannelRef, CmdResult, ErrorCode, Language, LogLevel,
+};
 use crate::plugins::SETTINGS_BACKUP_ID;
 use crate::plugins::settingsbackup::COPY_TO_FOLDER;
 use crate::settings_backup::files::{self, Patience};
@@ -185,6 +187,7 @@ impl RealBackend {
         f: &Found,
         id: &str,
         set: &Set,
+        read: files::Read,
         reason: Reason,
         made: &mut SettingsBackupMade,
     ) {
@@ -193,7 +196,6 @@ impl RealBackend {
         let channel = (set.channels.len() == 1).then(|| set.channels[0].as_str());
         let of = set.channels.join(" and ");
         store::clean(&root, &set.key);
-        let read = files::read(set, Patience::default());
         let about = About {
             set: set.key.clone(),
             channels: set.channels.clone(),
@@ -257,22 +259,37 @@ impl RealBackend {
         made.folder_failed |= !self.sb_mirror(id, &copy, now);
     }
 
+    /// Copies the `wanted` sets (`root`: the install's copies, `None` before it has an id).
+    /// An install gets an id in config.toml only when a wanted set has a file to copy: a
+    /// background copy never registers an install the player did not set up and that has
+    /// nothing to keep.
     fn sb_run(
         &self,
         reason: Reason,
-        wanted: impl Fn(&Found, &Set, &Path) -> bool,
+        wanted: impl Fn(&Found, &Set, Option<&Path>) -> bool,
     ) -> SettingsBackupMade {
         let mut made = SettingsBackupMade::default();
         let _one = self.sb_lock();
+        // Files the game holds open: one wait for the whole run, then one more try each.
+        let mut wait = files::Wait::new(Patience::default());
         for mut f in self.installs() {
             let all = sets(&dirs_of(&f));
+            let root = self.sb_root(&f);
+            let todo: Vec<(&Set, files::Read)> = all
+                .iter()
+                .filter(|s| wanted(&f, s, root.as_deref()))
+                .map(|s| (s, files::read_in(s, &mut wait)))
+                .filter(|(_, r)| !r.files.is_empty())
+                .collect();
+            if todo.is_empty() {
+                continue;
+            }
             let Ok(id) = self.register(&mut f) else {
                 made.failed += 1;
                 continue;
             };
-            let root = self.sb_home().join(&id);
-            for set in all.iter().filter(|s| wanted(&f, s, &root)) {
-                self.sb_copy(&f, &id, set, reason, &mut made);
+            for (set, read) in todo {
+                self.sb_copy(&f, &id, set, read, reason, &mut made);
             }
         }
         self.sizes_changed();
@@ -538,7 +555,22 @@ impl SettingsBackupBackend for RealBackend {
                 ),
             );
         }
+        // The restored USER.cfg is the player's: never rewritten here. Without our language line
+        // enhanced text waits for the next apply, which writes the line again (usercfg ledger).
+        let note = (done.written.iter().any(|p| p == files::USER_CFG)
+            && self.is_set_up(&f, ch)
+            && Self::language(ch).0 != Language::English)
+            .then(|| {
+                let line = format!(
+                    "The USER.cfg put back on {of} has no g_language = english line, so the \
+                     enhanced text does not load until the next apply (Apply, or the launch \
+                     hook at the next game start), which writes the line again."
+                );
+                self.log(LogLevel::Warn, None, Some(&of), &line);
+                line
+            });
         Ok(SettingsRestored {
+            note,
             written: done.written,
             same: done.same,
             before: done.before.map(|b| SettingsCopyRef {
@@ -589,15 +621,23 @@ impl SettingsBackupBackend for RealBackend {
             });
         if let Some(p) = picked {
             let real = fsutil::canonicalize(&p).map_err(io)?;
-            let ours = fsutil::canonical_lenient(&self.dirs().data);
+            // Every folder of the app: data, config, cache (pruned without asking) and the
+            // asset cache wherever it was put.
+            let d = self.dirs();
+            let ours: Vec<PathBuf> = [&d.data, &d.config, &d.cache]
+                .into_iter()
+                .cloned()
+                .chain(self.asset_cache().ok().map(|c| c.root().to_path_buf()))
+                .map(|p| fsutil::canonical_lenient(&p))
+                .collect();
             let in_game = self
                 .installs()
                 .iter()
                 .any(|f| fsutil::canonicalize(&f.install.root).is_ok_and(|r| real.starts_with(r)));
-            if in_game || real.starts_with(ours) {
+            if in_game || ours.iter().any(|o| real.starts_with(o)) {
                 return Err(err(
                     ErrorCode::Invalid,
-                    "Pick a folder outside of the game and of the app's own data.",
+                    "Pick a folder outside of the game and of the app's own folders (its data, settings and caches).",
                 ));
             }
             self.sb_set_folder(Some(real))?;
@@ -659,7 +699,8 @@ impl SettingsBackupBackend for RealBackend {
         Ok(self.sb_run(reason, |_, set, root| {
             channel.is_none_or(|c| set.channels.iter().any(|n| n.eq_ignore_ascii_case(c)))
                 && older_than.is_none_or(|age| {
-                    store::list(root, &set.key)
+                    root.map(|r| store::list(r, &set.key))
+                        .unwrap_or_default()
                         .last()
                         .is_none_or(|c| c.manifest.time.saturating_add(age) < now)
                 })

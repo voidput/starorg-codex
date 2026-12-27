@@ -20,7 +20,7 @@ const rows = () => [{ ref: null, name: 'Alerts in words', from: 'cards, only whi
 test('the table: every need has its kinds and words; party kinds are the team kinds', () => {
   assert.deepEqual([...NEEDS], ['relay', 'navigation']);
   assert.deepEqual(NEED_TABLE.relay.kinds, TEAM_KINDS);
-  assert.deepEqual(NEED_TABLE.navigation.kinds, ['nav_strip', 'nav_radar']);
+  assert.deepEqual(NEED_TABLE.navigation.kinds, ['nav_strip', 'nav_radar', 'daylight']);
   for (const n of NEEDS) for (const k of ['why', 'parts', 'overlays'] as const) assert.ok(NEED_TABLE[n][k].length > 5, `${n} ${k}`);
   assert.deepEqual(ALL_MET, { relay: true, navigation: true });
 });
@@ -31,7 +31,9 @@ test('the built-in panels: each Team one needs the relay, each Navigation one Na
     assert.deepEqual(panelNeeds(p), want, ref);
   }
   assert.equal(refsOf('team').length, 7);
-  assert.deepEqual(refsOf('nav'), ['builtin-nav-strip', 'builtin-nav-way', 'builtin-nav-radar']);
+  assert.deepEqual(refsOf('nav'), ['builtin-nav-strip', 'builtin-nav-way', 'builtin-nav-radar', 'builtin-nav-light']);
+  // The timers run with Live telemetry off and need no plugin: always offered.
+  assert.deepEqual(refsOf('timers'), ['builtin-timers', 'builtin-timers-started']);
 });
 
 test('a panel of your own: a team part anywhere, in a stack or another shape, counts', () => {
@@ -107,4 +109,17 @@ test('Build on screen: the kit carries each row’s needs and the facts; the win
   assert.deepEqual(a.catalogue.find((c) => c.ref === 'builtin-nav-radar')!.needs, ['navigation']);
   const g = gate(a.catalogue, (r) => r.needs ?? [], metFrom(a.facts!));
   assert.ok(!g.offered.some((r) => r.ref === 'builtin-party') && g.offered.some((r) => r.ref === 'builtin-nav-radar'));
+});
+
+test('a player who only watches the team (See my team on, not sharing) is in the room: party parts show for them', async () => {
+  const { SAMPLE_TEAM, teamHidden } = await import('../src/lib/designer/team.ts');
+  // What the backend sends for a view-only connection (relay/tests/team.rs
+  // `watching_the_team_only_reads_as_connected`): connected, no member name; the team link live.
+  const watching = { available: true, plugin: true, publisher: { state: 'connected', room: 'alpha', member: null, members: null }, team: { on: true, mode: 'view', link: 'live' } };
+  assert.equal(relayFacts(watching).relay_room, true);
+  assert.equal(factsFromRelay(NO_FACTS, { publisher: watching.publisher }).relay_room, true);
+  assert.equal(metFrom({ ...relayFacts(watching), navigation: false }).relay, true);
+  // Over the game a team part goes only while the link is not live: a view's link is live.
+  const team = { ...SAMPLE_TEAM, me: null, link: 'live' as const };
+  assert.equal(teamHidden('target', { state: 'ok', team, at: 0, quiet: true }, null), false);
 });

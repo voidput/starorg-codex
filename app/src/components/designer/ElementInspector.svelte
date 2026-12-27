@@ -257,6 +257,12 @@
         <div class="grid gap-1">{@render field(`${uid}-rows`, 'Rows', '1 to 12')}<Input id="{uid}-rows" type="number" min="1" max="12" disabled={readonly} value={el.rows ?? ''} onchange={(e) => onpatch({ rows: e.currentTarget.value === '' ? undefined : int(e.currentTarget.value, 1, 12, 4) })} /></div>
       {:else if el.kind === 'guns'}
         <div class="grid gap-1">{@render field(`${uid}-rows`, 'Rows', '1 to 8, empty: as many as fit')}<Input id="{uid}-rows" type="number" min="1" max="8" disabled={readonly} value={el.rows ?? ''} onchange={(e) => onpatch({ rows: e.currentTarget.value === '' ? undefined : int(e.currentTarget.value, 1, 8, 4) })} /></div>
+      {:else if el.kind === 'timers'}
+        <div class="grid gap-1">{@render field(`${uid}-rows`, 'Rows', '1 to 7, empty: as many as fit')}<Input id="{uid}-rows" type="number" min="1" max="7" disabled={readonly} value={el.rows ?? ''} onchange={(e) => onpatch({ rows: e.currentTarget.value === '' ? undefined : int(e.currentTarget.value, 1, 7, 4) })} /></div>
+        <label class="flex items-center gap-2 text-[12.5px]"><input type="checkbox" disabled={readonly} checked={el.started === true} onchange={(e) => onpatch({ started: e.currentTarget.checked || undefined })} /> Only the timers you started, no hangars</label>
+        <p class="text-muted-foreground text-[11.5px]">The executive hangars and the timers you start on Game data > Timers, the first to change first. They run from this PC's clock, also with Live telemetry off. A timer you added yourself shows as "Own countdown" with its length, never by the name you gave it. Over the game a part with nothing to show draws nothing.</p>
+      {:else if el.kind === 'daylight'}
+        <p class="text-muted-foreground text-[11.5px]">Light or night at the destination you picked on the Navigation page, how long it lasts and the next hours as a bar. It needs no /showlocation, but where you go is your own choice: it reads "Position is hidden" until you allow this screen in Settings > Add-ons > Plugins > Navigation, like the heading strip. A stream overlay never gets it. Worked out for a level horizon, so take the times as "about".</p>
       {:else if el.kind === 'nav_strip' || el.kind === 'nav_radar'}
         {#if el.kind === 'nav_strip'}
           <label class="flex items-center gap-2 text-[12.5px]"><input type="checkbox" disabled={readonly} checked={el.plain === true} onchange={(e) => onpatch({ plain: e.currentTarget.checked || undefined })} /> Words only, no heading scale</label>

@@ -2705,6 +2705,183 @@ fn builds_and_a_diff_between_published_builds() {
     );
 }
 
+/// LIVE's ships as `game-ships@1` reads them (no stamp, boost from the switched-off block),
+/// PTU's as `@2` would: the same game values plus the corrected boost fields, and with
+/// `scm_changed` one real change (the Gladius faster).
+struct SchemaSides {
+    scm_changed: bool,
+}
+impl Extractor for SchemaSides {
+    fn extract(&self, p4k: &Path, dataset: &str, out: &Path) -> Result<Measurement, String> {
+        if dataset != "game-ships" {
+            return Err("not in this fake".into());
+        }
+        let ptu = std::fs::read_to_string(p4k).unwrap() == "PTU";
+        let ship = |name: &str, rec: &str, scm: u32, mult: f64, cap: u32| {
+            let mut f =
+                json!({"scmSpeed": scm, "boostSpeedForward": 520, "boostCapacitor": {"max": cap}});
+            if ptu {
+                f["boost"] = json!({"angVelocityMultiplier": {"x": mult, "y": mult, "z": mult}});
+                f["boostModel"] = json!("legacy");
+                f["boostNew"] = json!({"angVelocityMultiplier": {"x": 1.15, "y": 1.0, "z": 1.15}});
+                f["newModel"] = json!({"positiveLinearTimeToFullSpeed": {"x": 1.85}});
+            } else {
+                f["positiveLinearTimeToFullSpeed"] = json!({"x": 1.85});
+            }
+            json!({"name": name, "recordName": rec, "flight": f})
+        };
+        let gladius_scm = if ptu && self.scm_changed { 230 } else { 200 };
+        let (gm, cap) = if ptu { (1.2, 2800) } else { (1.0, 20) };
+        let mut v = json!({"_build": "x", "vehicles": [
+            ship("Gladius", "EntityClassDefinition.AEGS_Gladius", gladius_scm, gm, cap),
+            ship("Cutlass Black", "EntityClassDefinition.DRAK_Cutlass_Black", 220, gm, cap),
+        ], "byManufacturer": {}, "byRole": {}, "summary": {}});
+        if ptu {
+            v["_schema"] = json!("game-ships@2");
+            v["rules"] = json!({"flightModel": {"enableNewModel": false}});
+        }
+        let text = v.to_string();
+        std::fs::write(out.join("game-ships.json"), &text).map_err(|e| e.to_string())?;
+        Ok(Measurement {
+            dataset: dataset.into(),
+            seconds: 0.01,
+            peak_rss_bytes: None,
+            bytes: text.len() as u64,
+            warnings: 0,
+            sha256: None,
+        })
+    }
+}
+
+/// Test 8 (MCP): `@1` against `@2` where only the corrected paths differ is no change, with
+/// the correction named; a ship with a real `scmSpeed` change is listed with that alone.
+#[test]
+fn a_schema_correction_is_not_a_game_change_in_diff() {
+    let w = World::new();
+    let run = |scm_changed: bool| {
+        let mut cfg = w.config();
+        cfg.cache_dir = w.root.join(format!("cache-{scm_changed}"));
+        cfg.extractor = std::sync::Arc::new(SchemaSides { scm_changed });
+        let s = starorg_mcp::server(cfg, None);
+        ok(&s, "diff", json!({"dataset": "ships", "to": "PTU"}))
+    };
+    let note = starorg_core::schema_corrections::SCHEMA_CORRECTIONS[0].note(2);
+    let d = run(false);
+    assert!(d["summary"].as_object().unwrap().is_empty(), "{d}");
+    assert_eq!(d["changes"]["total"], 0, "{d}");
+    assert_eq!(d["notes"][0], note, "{d}");
+    assert_eq!(d["corrected"].as_array().unwrap().len(), 2, "{d}");
+    // A real change besides: listed, with only that field.
+    let d = run(true);
+    assert_eq!(d["summary"]["vehicles"]["changed"], 1, "{d}");
+    let rows = d["changes"]["rows"].as_array().unwrap();
+    assert_eq!(rows.len(), 1, "{d}");
+    assert_eq!(rows[0]["name"], "Gladius");
+    assert_eq!(
+        rows[0]["fields"],
+        json!([{"path": "flight.scmSpeed", "from": 200, "to": 230}])
+    );
+    assert_eq!(
+        d["notes"][0],
+        starorg_core::schema_corrections::SCHEMA_CORRECTIONS[0].note(1),
+        "{d}"
+    );
+}
+
+/// The fixtures written as the real worker writes them (`to_js_json`, which the store stamps
+/// with `_schema`), or with `unstamped` behind a leading line break (the same values in a
+/// layout the store leaves alone: the answers before the stamp existed).
+struct Written {
+    unstamped: bool,
+}
+impl Extractor for Written {
+    fn extract(&self, p4k: &Path, dataset: &str, out: &Path) -> Result<Measurement, String> {
+        let ptu = std::fs::read_to_string(p4k).unwrap() == "PTU";
+        let v = datasets(ptu)
+            .remove(dataset)
+            .ok_or_else(|| format!("no fixture for {dataset}"))?;
+        let mut text = starorg_gamedata::output::to_js_json(&v);
+        if self.unstamped {
+            text.insert(0, '\n');
+        }
+        std::fs::write(out.join(format!("{dataset}.json")), &text).map_err(|e| e.to_string())?;
+        Ok(Measurement {
+            dataset: dataset.into(),
+            seconds: 0.01,
+            peak_rss_bytes: None,
+            bytes: text.len() as u64,
+            warnings: 0,
+            sha256: None,
+        })
+    }
+}
+
+/// Before and after the `_schema` stamp: the files differ by that line, the answers not at all
+/// (ship stats, compare, item incl. `crafted`, where_to_buy shops and a vehicle's sellers).
+#[test]
+fn answers_are_byte_identical_with_and_without_the_schema_stamp() {
+    let w = World::new();
+    let calls: Vec<(&str, Value)> = vec![
+        ("item", json!({"key": "AEGS_Gladius"})),
+        ("item", json!({"key": "behr_lmg_ballistic_01"})),
+        ("item", json!({"key": "Zz Test Rifle"})),
+        ("item", json!({"key": "5SA 'Rhada'"})),
+        ("compare", json!({"keys": ["AEGS_Gladius", "ANVL_Arrow"]})),
+        (
+            "compare",
+            json!({"keys": ["AEGS_Gladius", "ANVL_Arrow"], "all": true}),
+        ),
+        (
+            "compare",
+            json!({"keys": ["behr_lmg_ballistic_01", "ksar_lmg_energy_01"]}),
+        ),
+        ("where_to_buy", json!({"item": "M5A Cannon"})),
+        ("where_to_buy", json!({"item": "FS-9 LMG"})),
+        ("where_to_buy", json!({"item": "Zz Rover"})),
+        ("where_to_buy", json!({"place": "grim hex"})),
+        ("how_to_obtain", json!({"item": "Zz Rover Mk II"})),
+        (
+            "dataset_read",
+            json!({"dataset": "ships", "collection": "vehicles"}),
+        ),
+        ("diff", json!({"dataset": "ships", "to": "PTU"})),
+    ];
+    let answers = |unstamped: bool| {
+        let mut cfg = w.config();
+        cfg.cache_dir = w.root.join(format!("cache-stamp-{unstamped}"));
+        cfg.extractor = std::sync::Arc::new(Written { unstamped });
+        let s = starorg_mcp::server(cfg, None);
+        let out: Vec<String> = calls
+            .iter()
+            .map(|(tool, args)| {
+                let (err, v) = call(&s, tool, args.clone());
+                assert!(!err, "{tool} {args}: {v}");
+                v.to_string()
+            })
+            .collect();
+        // The ships file as cached.
+        let mut ships = String::new();
+        for e in walk(&w.root.join(format!("cache-stamp-{unstamped}"))) {
+            let n = e.file_name().unwrap().to_string_lossy().to_string();
+            if n.starts_with("game-ships.") && n.ends_with(".json") {
+                ships = std::fs::read_to_string(&e).unwrap();
+            }
+        }
+        (out, ships)
+    };
+    let (before, ships_before) = answers(true);
+    let (after, ships_after) = answers(false);
+    assert!(!ships_before.contains("\"_schema\""), "{ships_before:.200}");
+    assert!(
+        ships_after.contains("\n  \"_schema\": \"game-ships@1\",\n"),
+        "{ships_after:.200}"
+    );
+    for (i, (b, a)) in before.iter().zip(&after).enumerate() {
+        assert_eq!(b, a, "{} {}", calls[i].0, calls[i].1);
+    }
+    assert_eq!(before.len(), calls.len());
+}
+
 struct FakeUexApi;
 impl starorg_mcp::online::uex::UexApi for FakeUexApi {
     fn rows(&self, endpoint: &str) -> Result<Vec<Value>, String> {

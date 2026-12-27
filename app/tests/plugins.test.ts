@@ -4,7 +4,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { optionsSummary, auditKindText, DUMPERS_PLUGIN, groupedTree, partyOf, pluginGroups, pluginParents, pluginsSummary, cardShown, chipOf, grantText, holdsText, MCP_PLUGIN, MCP_ROW, offProvider, pauseConfirm, providerConfirm, refsText, sentence, SESSION_ONLY_TEXT, stateLine } from '../src/lib/plugins.ts';
+import { optionsSummary, settingsBehind, auditKindText, DUMPERS_PLUGIN, groupedTree, partyOf, pluginGroups, pluginParents, pluginsSummary, cardShown, chipOf, grantText, holdsText, MCP_PLUGIN, MCP_ROW, offProvider, pauseConfirm, providerConfirm, refsText, sentence, SESSION_ONLY_TEXT, stateLine } from '../src/lib/plugins.ts';
 import { pluginOfSection } from '../src/lib/settings.ts';
 import { createPluginsMock, pluginsMockFor } from '../src/lib/contract/mock-plugins.ts';
 import type { PluginInfo, PluginList } from '../src/lib/contract/plugins.ts';
@@ -116,6 +116,9 @@ test('options: the closed section says how many are on, and the mock keeps a cha
   assert.equal(optionsSummary([{ on: true }, { on: true }]), 'All on');
   assert.equal(optionsSummary([{ on: true }]), 'On');
   assert.equal(optionsSummary([{ on: true }, { on: false, choices: ['Off', '2 km'] }]), 'On', 'a choice is not counted');
+  // Choices only (no switch): nothing to count, so no summary rather than "All off".
+  assert.equal(optionsSummary([{ on: false, choices: ['Off', '2 km'] }]), '');
+  assert.equal(optionsSummary([]), '');
   const m = createPluginsMock(structuredClone(list), undefined);
   const panel = (l: PluginList) => l.plugins.find((p) => p.id === 'com.example.panel')!;
   assert.deepEqual(panel(m.handlers.plugins_list()).options.map((o) => [o.key, o.on]), [['compact', false], ['seconds', true]]);
@@ -173,4 +176,19 @@ test('Dumper\'s Repo follows network.dumpers in the in-browser mock', () => {
   on = false;
   assert.equal(row(m.handlers.plugins_list(), DUMPERS_PLUGIN).enabled, false);
   assert.equal(pluginOfSection('dumpers-upload'), DUMPERS_PLUGIN);
+});
+
+test('a plugins event that moves Dumper\'s Repo away from the settings copy reloads the settings, so a later save cannot write the old switch back', () => {
+  const withDumpers = (enabled: boolean): PluginList => ({ ...list, plugins: list.plugins.map((p) => (p.id === DUMPERS_PLUGIN ? { ...p, enabled } : p)) });
+  const settings = (dumpers: boolean) => ({ network: { dumpers } });
+  assert.equal(settingsBehind(withDumpers(false), settings(true)), true, 'turned off by the host: the copy still says on');
+  assert.equal(settingsBehind(withDumpers(true), settings(false)), true);
+  assert.equal(settingsBehind(withDumpers(true), settings(true)), false);
+  assert.equal(settingsBehind(withDumpers(false), settings(false)), false);
+  assert.equal(settingsBehind(null, settings(true)), false, 'no list: nothing to compare');
+  assert.equal(settingsBehind(withDumpers(true), null), false, 'no copy yet: nothing to reload');
+  assert.equal(settingsBehind({ ...list, plugins: list.plugins.filter((p) => p.id !== DUMPERS_PLUGIN) }, settings(true)), false, 'no row');
+  // The one place: every list taken (event or a switch's answer) is checked.
+  const store = readFileSync(new URL('../src/lib/stores/plugins.svelte.ts', import.meta.url), 'utf8');
+  assert.match(store, /take\(l: PluginList\): void \{[\s\S]*?if \(settingsBehind\(l, app\.settings\)\) void app\.loadSettings\(\);/);
 });

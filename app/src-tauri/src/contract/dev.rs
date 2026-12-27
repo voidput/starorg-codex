@@ -421,6 +421,11 @@ pub struct DevDiffSummary {
     pub b: String,
     pub tables: Vec<DiffTable>,
     pub ms: u64,
+    /// One line per dataset whose sides differ by a data correction (a change in how it is
+    /// read between their `_schema` versions, `starorg_core::schema_corrections`): how many
+    /// records differ only by it, and why. Those records count as the same. Absent when none.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub corrections: Vec<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

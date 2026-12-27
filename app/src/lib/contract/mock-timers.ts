@@ -94,6 +94,7 @@ export function createTimersMock(sample: TimersView, fail: (code: 'invalid', msg
       alert_kinds: sample.alert_kinds.map((k) => ({ ...k })),
       max_own: sample.max_own,
       readable: true,
+      damaged: false,
     };
   }
 

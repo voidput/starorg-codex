@@ -94,10 +94,10 @@ export function createSettingsBackupMock(s: SettingsBackupSamples, param: string
         if (v.stamp !== req.stamp) return fail('stale', "The game's files changed since you were shown them. Look again. Nothing was changed.");
         const files = v.files.filter((f) => !req.files || req.files.includes(f.path));
         const written = files.filter((f) => f.change !== 'same').map((f) => f.path);
-        if (!written.length) return { into: v.into, written, same: files.length, before: null };
+        if (!written.length) return { into: v.into, written, same: files.length, before: null, note: null };
         const copy = add(v.into, 'before_restore');
         placed.set(v.into, req.from.copy);
-        return { into: v.into, written, same: files.length - written.length, before: { channel: { ...req.from.channel, channel: v.into }, set: lists[v.into]?.sets[0]?.key ?? v.into, copy } };
+        return { into: v.into, written, same: files.length - written.length, before: { channel: { ...req.from.channel, channel: v.into }, set: lists[v.into]?.sets[0]?.key ?? v.into, copy }, note: null };
       },
       settings_backup_delete: ({ req }: { req: SettingsCopyRef }): SettingsBackupList => {
         find(req);

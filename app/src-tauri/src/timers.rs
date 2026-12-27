@@ -10,6 +10,8 @@ use starorg_telemetry::alerts::Alert;
 
 use crate::contract::Backend;
 
+pub mod signals;
+
 /// The longest sleep while an alert is on: a PC that slept or whose clock was set is noticed.
 const LONGEST: Duration = Duration::from_secs(15);
 

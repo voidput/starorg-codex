@@ -152,6 +152,8 @@ export const ELEMENTS: Record<ElementKind, { about: string; fields: Fields }> = 
   guns: { about: 'The seat\'s guns by name with their state.', fields: { rows: int(1, 8) } },
   nav_strip: { about: 'Which way to turn to the destination of the Navigation page, with distance, time and height; "Type /showlocation" while there is no fix. Where the player is: "Position is hidden" on each screen until the player shows it there with its own switch of the plugin Navigation (this PC\'s cockpit, paired devices, over the game). Shows on the game overlay; never on a stream or OBS page.', fields: { plain: bool('Words only, no heading scale: the compact "way to a place".') } },
   nav_radar: { about: 'The destination and the places around the player on a radar. Hidden and shown like nav_strip; never on a stream.', fields: {} },
+  daylight: { about: 'Light or night at the destination picked on the Navigation page ("Light, 36 min left", "Night, 1 h 12 min until sunrise") and the next hours as a bar. Needs no /showlocation, but where the player goes is their choice of place: hidden and shown like nav_strip; never on a stream.', fields: {} },
+  timers: { about: 'The executive hangars and the timers the player started on the Timers page, the first to change first, each with its state and the time left. Runs with Live telemetry off. An own countdown reads "Own countdown, 45 min", never the name the player gave it. Over the game a part with nothing to show draws nothing.', fields: { rows: int(1, 7, 'Rows at most, the hangars counted; as many as fit without it.'), started: bool('Only the timers the player started: the hangars are left out.') } },
 };
 
 /** The fields every element has. */

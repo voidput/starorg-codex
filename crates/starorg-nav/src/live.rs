@@ -16,10 +16,15 @@ use serde::{Deserialize, Serialize};
 /// Places nearby in a [`View`].
 pub const NEAR: usize = 6;
 
-/// Nearer than this in a straight line (height included) counts as there, unless the player chose
-/// another distance ([`Live::set_stop`]). The turn clock alone can be off by more, so this is no
-/// landing aid.
-pub const ARRIVED_M: f64 = 2_000.0;
+/// Nearer than this in a straight line (height included) is [`Step::Arrived`] ("You are there"),
+/// whatever the stop distance: up to here the way is shown. In a straight line, not along the
+/// ground, so flying high over the place is not "there". The turn clock alone can be off by more,
+/// so this is no landing aid.
+pub const ARRIVED_M: f64 = 500.0;
+
+/// Guidance ends by itself this near, in a straight line, unless the player chose another distance
+/// or Off ([`Live::set_stop`]).
+pub const STOP_M: f64 = 2_000.0;
 
 /// Without a telemetry reading for this long nobody knows whether the pilot still is at the fix.
 pub const UNSEEN_MS: i64 = 60_000;
@@ -201,7 +206,7 @@ impl Default for Live {
             fix: None,
             lost: None,
             seen: None,
-            stop: Some(ARRIVED_M),
+            stop: Some(STOP_M),
             armed: false,
             arrived: None,
         }
@@ -240,8 +245,9 @@ impl Live {
         ok
     }
 
-    /// How near ends guidance by itself, metres; `None`: never (it then says "arrived" within
-    /// [`ARRIVED_M`] and goes on). Takes effect at the next [`Self::view`].
+    /// How near ends guidance by itself, metres; `None`: never. It only ends guidance: "You are
+    /// there" ([`Step::Arrived`]) is [`ARRIVED_M`] either way, and the way is shown until then.
+    /// Takes effect at the next [`Self::view`].
     pub fn set_stop(&mut self, metres: Option<f64>) {
         self.stop = metres.filter(|m| m.is_finite() && *m > 0.0);
     }
@@ -387,7 +393,8 @@ impl Live {
     /// guidance" does, and says where ([`View::arrived`]): only on a real position (a fix, or an
     /// estimate from it that is still good; never a poor one), and only after the way was seen
     /// longer than that distance since the destination was picked. A destination picked from
-    /// within it is shown as arrived and stays until the player ends it.
+    /// within it is guided as any other (the way, then "You are there" within [`ARRIVED_M`]) until
+    /// the player has been outside the stop distance once; coming back within it then ends it.
     pub fn view(&mut self, now_ms: i64) -> View {
         let v = self.look(now_ms);
         let real = v.you.as_ref().is_some_and(|y| y.quality != Quality::Poor);
@@ -441,7 +448,7 @@ impl Live {
             (_, None, _) => Step::Locate,
             (_, Some(_), None) => Step::Travel,
             (_, Some(y), _) if y.quality == Quality::Poor => Step::Again,
-            (.., Some(w)) if w.straight() <= self.stop.unwrap_or(ARRIVED_M) => Step::Arrived,
+            (.., Some(w)) if w.straight() <= ARRIVED_M => Step::Arrived,
             _ => Step::Fly,
         };
         let near = you
@@ -514,9 +521,13 @@ mod tests {
 
     /// What `/showlocation` says `metres` south of the destination, 1 km up.
     fn south(metres: f64, at_ms: i64) -> Vec3 {
+        south_up(metres, 1_000.0, at_ms)
+    }
+
+    /// What `/showlocation` says `metres` south of the destination, `up` metres higher.
+    fn south_up(metres: f64, up: f64, at_ms: i64) -> Vec3 {
         let b = nyx();
-        let up = dest().loc;
-        let local = step(up, b.radius, 180.0, metres, 1_000.0);
+        let local = step(dest().loc, b.radius, 180.0, metres, up);
         Clock::default().to_system(b, local, at_ms).unwrap()
     }
 
@@ -552,8 +563,10 @@ mod tests {
         );
         l.set_dest(Some(dest()));
         assert_eq!(l.view(T).arrived, None, "a new destination forgets it");
-        // Picked from within 2 km: shown as arrived, and it stays.
-        assert_eq!(l.view(T).step, Step::Arrived);
+        // Picked from within 2 km (1.02 km in a line): guided as any other, and it stays.
+        let v = l.view(T);
+        assert_eq!(v.step, Step::Fly);
+        assert!(v.way.is_some_and(|w| w.bearing.is_some()), "{v:?}");
         assert_eq!(l.view(T + 1_000).dest, Some(dest()));
         let arial = atlas().body("Stanton1a").unwrap();
         l.set_dest(Some(Destination {
@@ -573,15 +586,15 @@ mod tests {
 
     #[test]
     fn guidance_stops_by_itself_within_the_stop_distance_in_a_straight_line() {
-        assert_eq!(Live::default().stop(), Some(ARRIVED_M));
-        assert_eq!(ARRIVED_M, 2_000.0);
+        assert_eq!(Live::default().stop(), Some(STOP_M));
+        assert_eq!((STOP_M, ARRIVED_M), (2_000.0, 500.0));
         let mut l = started();
         l.view(T);
         // 1.8 km along the ground and 1 km down: 2.06 km in a line, not yet.
         assert!(!arrives(&mut l, 1_800.0, T));
         assert!(arrives(&mut l, 1_600.0, T), "1.89 km in a line");
         assert_eq!(l.dest(), None);
-        // Another distance, live; Off never stops and says arrived within 2 km.
+        // Another distance, live.
         for (stop, metres, ends) in [
             (Some(5_000.0), 4_000.0, true),
             (Some(500.0), 1_000.0, false),
@@ -591,13 +604,41 @@ mod tests {
             l.set_stop(stop);
             l.view(T);
             assert_eq!(arrives(&mut l, metres, T), ends, "{stop:?} at {metres}");
-            if stop.is_none() {
-                assert_eq!(l.view(T).step, Step::Arrived);
-            }
         }
         let mut l = started();
         l.set_stop(Some(f64::NAN));
         assert_eq!(l.stop(), None, "nonsense is Off");
+    }
+
+    /// Off: the way all the way in, "You are there" only within 500 m in a straight line (still
+    /// with the way), and guidance never ends by itself.
+    #[test]
+    fn off_guides_all_the_way_in_and_says_there_within_500_m() {
+        let mut l = started();
+        l.set_stop(None);
+        l.view(T);
+        // 1.5 km out on the ground, and 100 m over the place 1 km up: still guided.
+        for (metres, up) in [(1_500.0, 0.0), (100.0, 1_000.0)] {
+            l.fix(south_up(metres, up, T), T, None).unwrap();
+            let v = l.view(T);
+            assert_eq!(v.step, Step::Fly, "{metres} m, {up} m up");
+            let w = v.way.unwrap();
+            assert!(w.bearing.is_some() && w.distance > 50.0, "{w:?}");
+        }
+        // 400 m out on the ground: there, the way still given; it never ends by itself.
+        for at in [T, T + 10_000] {
+            l.fix(south_up(400.0, 0.0, at), at, None).unwrap();
+            let v = l.view(at);
+            assert_eq!((v.step, v.arrived.as_ref()), (Step::Arrived, None));
+            assert!(v.way.is_some() && v.dest.is_some());
+        }
+        // The same with a stop distance under it: ends there first.
+        let mut l = started();
+        l.set_stop(Some(2_000.0));
+        l.view(T);
+        l.fix(south_up(1_900.0, 0.0, T), T, None).unwrap();
+        let v = l.view(T);
+        assert_eq!((v.step, v.arrived), (Step::Pick, Some(dest().name)));
     }
 
     #[test]
@@ -614,18 +655,34 @@ mod tests {
         assert!(arrives(&mut l, 500.0, late));
     }
 
+    /// Picked from within the stop distance (2 km, and 5 km): full guidance (bearing, distance)
+    /// and "You are there" within 500 m, never ended, until the player has been outside it once;
+    /// coming back within it then ends guidance.
     #[test]
-    fn a_destination_picked_close_by_stays_until_seen_farther_once() {
-        let mut l = Live::default();
-        l.set_dest(Some(dest()));
-        assert!(!arrives(&mut l, 300.0, T));
-        assert_eq!(
-            l.view(T + 10_000).step,
-            Step::Arrived,
-            "shown as arrived, not gone"
-        );
-        assert!(!arrives(&mut l, 3_000.0, T + 20_000), "farther: armed");
-        assert!(arrives(&mut l, 300.0, T + 30_000));
+    fn a_destination_picked_close_by_is_guided_until_seen_farther_once() {
+        for stop in [STOP_M, 5_000.0] {
+            let mut l = Live::default();
+            l.set_stop(Some(stop));
+            l.set_dest(Some(dest()));
+            l.fix(south_up(1_500.0, 0.0, T), T, None).unwrap();
+            let v = l.view(T);
+            assert_eq!((v.step, v.arrived.as_ref()), (Step::Fly, None), "{stop}");
+            let w = v.way.unwrap();
+            assert!(
+                (w.distance - 1_500.0).abs() < 5.0 && w.bearing.is_some(),
+                "{w:?}"
+            );
+            l.fix(south_up(300.0, 0.0, T + 10_000), T + 10_000, None)
+                .unwrap();
+            let v = l.view(T + 10_000);
+            assert_eq!((v.step, v.dest.is_some()), (Step::Arrived, true), "{stop}");
+            assert!(v.way.is_some());
+            assert!(
+                !arrives(&mut l, stop + 1_000.0, T + 20_000),
+                "farther: armed"
+            );
+            assert!(arrives(&mut l, 300.0, T + 30_000), "{stop}");
+        }
     }
 
     #[test]

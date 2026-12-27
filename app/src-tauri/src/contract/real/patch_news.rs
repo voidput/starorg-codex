@@ -8,10 +8,19 @@
 //!   fleet's ships and every character's blueprints of the channel's store. The recipes come
 //!   from the Plan materials index when it is cached for the build; nothing is extracted,
 //!   downloaded or sent.
+//! - No build before the current one is kept (the first run after an app update, or a game
+//!   update not read yet): the newest entry of an older build still in the game data cache
+//!   (`cache/<install>/<CHANNEL>/`, by its change number) is summarised as the build before,
+//!   once per run. None, or not clear which: "first build" stays.
+//! - Shop prices: the cheapest UEX price (player-reported, `uex-item-prices.json` in the UEX
+//!   folder) of the item each blueprint makes, kept for the current build each time that file
+//!   changes. A build keeps the prices it last had while it was current; a price change shows
+//!   only when both builds have prices.
 
 use super::first_seen::local_build;
 use super::*;
-use starorg_core::patch_news::{self as news, Costs, File, Owned, Recipe, Slot};
+use serde_json::Value;
+use starorg_core::patch_news::{self as news, Costs, File, Owned, Recipe, ShopRow, Slot};
 use starorg_mcp::wikelo::{Amount, Need, WikeloState};
 
 /// The builds noted this run, and the lock held while the file is read and written.
@@ -19,8 +28,31 @@ use starorg_mcp::wikelo::{Amount, Need, WikeloState};
 pub(super) struct PatchNewsHost {
     /// (install, channel, game data key).
     noted: Mutex<HashSet<(String, String, String)>>,
+    /// (install, channel, current game data key): the cache was looked through for an older
+    /// build.
+    earlier: Mutex<HashSet<(String, String, String)>>,
     /// Held while a channel's file is read and written again.
     writing: Mutex<()>,
+}
+
+/// The UEX item prices file is not read past this.
+const MAX_PRICES_FILE: u64 = 64 * 1024 * 1024;
+
+/// The rows of `uex-item-prices.json` (`{ prices: [{ item_uuid, item_name, price_buy }] }`).
+fn shop_rows(prices: &Value) -> Vec<ShopRow<'_>> {
+    prices
+        .get("prices")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+        .filter_map(|r| {
+            Some(ShopRow {
+                record: r.get("item_uuid").and_then(Value::as_str),
+                name: r.get("item_name").and_then(Value::as_str),
+                price: r.get("price_buy")?.as_f64()?,
+            })
+        })
+        .collect()
 }
 
 /// `1`, `0.5`, `12.25`: no trailing zeros.
@@ -60,33 +92,38 @@ fn recipe_of(need: &Need) -> Recipe {
     let Some(r) = &need.recipe else {
         return out;
     };
-    for (i, p) in r.parts.iter().enumerate() {
-        let base = p
-            .label
-            .clone()
-            .or_else(|| p.options.first().map(|o| o.what.name.clone()))
-            .unwrap_or_else(|| format!("Part {}", i + 1));
+    let mut slots: Vec<(String, Slot)> = r
+        .parts
+        .iter()
+        .enumerate()
+        .map(|(i, p)| {
+            let base = p
+                .label
+                .clone()
+                .or_else(|| p.options.first().map(|o| o.what.name.clone()))
+                .unwrap_or_else(|| format!("Part {}", i + 1));
+            let mut ids: Vec<String> = p.options.iter().map(|o| amount_id(&o.what)).collect();
+            ids.sort();
+            let texts: Vec<String> = p.options.iter().map(|o| amount_text(&o.what)).collect();
+            let text = if p.options.len() > 1 {
+                format!("choose {} of: {}", p.pick, texts.join(", "))
+            } else {
+                texts.join("")
+            };
+            let id = format!("{}/{}", p.pick, ids.join("|"));
+            (base, Slot { id, text })
+        })
+        .collect();
+    // Parts of one label are numbered by what they ask for, never by their place.
+    slots.sort_by(|a, b| (&a.0, &a.1.id).cmp(&(&b.0, &b.1.id)));
+    for (base, slot) in slots {
         let mut label = base.clone();
         let mut n = 2;
         while out.contains_key(&label) {
             label = format!("{base} ({n})");
             n += 1;
         }
-        let mut ids: Vec<String> = p.options.iter().map(|o| amount_id(&o.what)).collect();
-        ids.sort();
-        let texts: Vec<String> = p.options.iter().map(|o| amount_text(&o.what)).collect();
-        let text = if p.options.len() > 1 {
-            format!("choose {} of: {}", p.pick, texts.join(", "))
-        } else {
-            texts.join("")
-        };
-        out.insert(
-            label,
-            Slot {
-                id: format!("{}/{}", p.pick, ids.join("|")),
-                text,
-            },
-        );
+        out.insert(label, slot);
     }
     out
 }
@@ -97,7 +134,7 @@ impl RealBackend {
     }
 
     /// Keep the summary of a build this app just read. Quiet: a failure only means the card
-    /// has less to compare later.
+    /// has less to compare later, and it is not tried again this run.
     pub(super) fn note_patch_news(&self, install: &str, ch: &Channel, d: &LoadedData) {
         let Some(build) = local_build(&ch.name, &d.game_data, ch.build.as_ref()) else {
             return;
@@ -118,8 +155,8 @@ impl RealBackend {
         let _held = self.patch_news_writing();
         let path = self.patch_news_path(install, &ch.name);
         let mut file = File::load(&path);
+        noted.insert(key);
         if file.has(&build.build, &d.key) {
-            noted.insert(key);
             return;
         }
         file.note(news::Summary::of(
@@ -128,9 +165,7 @@ impl RealBackend {
             &d.game_data,
             &d.stock,
         ));
-        if file.save(&path).is_ok() {
-            noted.insert(key);
-        }
+        let _ = file.save(&path);
     }
 
     fn patch_news_writing(&self) -> MutexGuard<'_, ()> {
@@ -183,49 +218,164 @@ impl RealBackend {
         })
     }
 
+    /// The UEX item prices file's size and time, when it is there.
+    fn uex_prices_stamp(&self) -> Option<String> {
+        let path = self.uex_dir().join(starorg_net::uex::PRICES_FILE);
+        let meta = std::fs::metadata(path).ok().filter(|m| m.is_file())?;
+        let at = meta
+            .modified()
+            .ok()?
+            .duration_since(std::time::UNIX_EPOCH)
+            .ok()?;
+        Some(format!("{}:{}", meta.len(), at.as_nanos()))
+    }
+
+    /// The cheapest shop price per blueprint of the build in `d`, from the UEX item prices.
+    /// `None`: the file cannot be read; the summary keeps the prices it had.
+    fn patch_news_prices(&self, d: &LoadedData) -> Option<HashMap<String, f64>> {
+        let path = self.uex_dir().join(starorg_net::uex::PRICES_FILE);
+        let bytes = fsutil::read_limited(&path, MAX_PRICES_FILE).ok()??;
+        let v: Value = serde_json::from_slice(&bytes).ok()?;
+        Some(news::cheapest_prices(&d.game_data, &d.stock, shop_rows(&v)))
+    }
+
+    /// When no build other than the current one is kept (the first run after an app update,
+    /// or a game update not read yet): the newest entry of an older build still in the
+    /// channel's game data cache is summarised as the build before. Once per run and current
+    /// build. The cache is only read: nothing is extracted, downloaded, removed or marked as
+    /// used. None, or not clear which entry: nothing is noted.
+    pub(super) fn note_earlier_from_cache(&self, install: &str, ch: &Channel) {
+        let Some(now) = ch.build.as_ref() else {
+            return;
+        };
+        let (Some(change), true) = (now.change, self.ctx().use_cache) else {
+            return;
+        };
+        let Ok(fp) = ch.fingerprint() else {
+            return;
+        };
+        let key = KeyInputs::local(&fp, &self.ctx().starbreaker_commit).key();
+        let once = (
+            install.to_string(),
+            ch.name.to_ascii_uppercase(),
+            key.clone(),
+        );
+        let first = self
+            .patch_news
+            .earlier
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .insert(once);
+        let path = self.patch_news_path(install, &ch.name);
+        if !first || File::load(&path).has_other(&now.version) {
+            return;
+        }
+        let dir = self.dirs().channel_cache(install, &ch.name);
+        let cache::Earlier::Entry(inputs) = cache::earlier_entry(&dir, &key, change) else {
+            return;
+        };
+        let Some(l) = cache::peek(&dir, &inputs, self.ctx().min_stock_keys) else {
+            return;
+        };
+        // The build the entry was keyed with, by another version than the current one.
+        let Some(version) = l
+            .game_data
+            .build
+            .as_ref()
+            .filter(|b| b.change.is_none() || b.change == inputs.change)
+            .map(|b| b.version.clone())
+            .filter(|v| !v.is_empty() && *v != now.version)
+        else {
+            return;
+        };
+        let s = news::Summary::of(
+            &version,
+            &inputs.key(),
+            &l.game_data,
+            &StockIni::parse(l.base_ini),
+        );
+        let _held = self.patch_news_writing();
+        let mut file = File::load(&path);
+        if file.note_earlier(s, &now.version) {
+            let _ = file.save(&path);
+        }
+    }
+
     pub(super) fn patch_news_of(&self, req: ChannelRef) -> CmdResult<PatchNews> {
         let f = self.resolve(&req)?;
         let ch = f.channel(&req.channel)?.clone();
-        let d = match self.loaded(&f, &ch, false) {
-            Ok(d) => d,
-            Err(e) if matches!(e.code, ErrorCode::NotFound | ErrorCode::NeedsDecision) => {
-                return Ok(PatchNews::not_read());
-            }
-            Err(e) => return Err(e),
-        };
-        let (Some(install), Some(build)) = (
-            f.id.clone(),
-            local_build(&ch.name, &d.game_data, ch.build.as_ref()),
-        ) else {
+        let Some(install) = f.id.clone() else {
             return Ok(PatchNews::not_read());
         };
-        // `loaded` noted it, unless it was in memory before this run's first note.
-        self.note_patch_news(&install, &ch, &d);
+        self.note_earlier_from_cache(&install, &ch);
         let path = self.patch_news_path(&install, &ch.name);
+        let stamp = self.uex_prices_stamp();
+        // A build whose summary is kept is answered from the file alone (the app's start reads
+        // no game data for Home), unless shop prices newer than its own are to be kept.
+        let manifest = ch.build.as_ref().map(|b| b.version.clone());
+        let key = ch
+            .fingerprint()
+            .ok()
+            .map(|fp| KeyInputs::local(&fp, &self.ctx().starbreaker_commit).key());
+        let fresh = manifest.as_ref().zip(key.as_ref()).is_some_and(|(v, k)| {
+            File::load(&path)
+                .find(v, k)
+                .is_some_and(|s| stamp.is_none() || s.prices_from() == stamp.as_deref())
+        });
+        let d = if fresh {
+            None
+        } else {
+            match self.loaded(&f, &ch, false) {
+                Ok(d) => Some(d),
+                Err(e) if matches!(e.code, ErrorCode::NotFound | ErrorCode::NeedsDecision) => None,
+                Err(e) => return Err(e),
+            }
+        };
+        let build = match &d {
+            Some(d) => local_build(&ch.name, &d.game_data, ch.build.as_ref()).map(|b| b.build),
+            None => manifest,
+        };
+        let Some(build) = build else {
+            return Ok(PatchNews::not_read());
+        };
+        if let Some(d) = &d {
+            // `loaded` noted it, unless it was in memory before this run's first note.
+            self.note_patch_news(&install, &ch, d);
+        }
         let mut file = File::load(&path);
         // Recipes once per build, worked out without the lock (the Plan index may be built).
         let keys = file
-            .get(&build.build)
+            .get(&build)
             .filter(|s| !s.has_recipes())
             .map(news::Summary::blueprint_keys);
-        if let Some(recipes) = keys.and_then(|k| self.patch_news_recipes(&req, &k)) {
+        let recipes = keys.and_then(|k| self.patch_news_recipes(&req, &k));
+        let new_prices = file
+            .get(&build)
+            .is_some_and(|s| stamp.is_some() && s.prices_from() != stamp.as_deref());
+        let prices = d
+            .as_ref()
+            .filter(|_| new_prices)
+            .and_then(|d| self.patch_news_prices(d));
+        if recipes.is_some() || prices.is_some() {
             let _held = self.patch_news_writing();
             file = File::load(&path);
             let costs = Costs {
-                recipes: Some(recipes),
-                prices: None,
+                recipes,
+                prices_from: prices.as_ref().and(stamp),
+                prices,
             };
-            if file.add_costs(&build.build, costs) {
+            if file.add_costs(&build, costs) {
                 let _ = file.save(&path);
             }
         }
-        if file.get(&build.build).is_none() {
-            // Not kept (the file could not be written): say nothing rather than "no earlier".
+        if file.get(&build).is_none() {
+            // Not read, or not kept (the file could not be written): say nothing rather than
+            // "no earlier".
             return Ok(PatchNews::not_read());
         }
         let owned = self.patch_news_owned(&f, &ch);
-        let report = file.report(&build.build, &owned);
-        Ok(PatchNews::of(&build.build, report))
+        let report = file.report(&build, &owned);
+        Ok(PatchNews::of(&build, report))
     }
 }
 
@@ -286,8 +436,16 @@ mod tests {
         swapped.options.reverse();
         let s = recipe_of(&made(vec![swapped, frame.clone()]));
         assert_eq!(s["ASPECT"].id, r["ASPECT"].id, "options in another order");
-        let twice = recipe_of(&made(vec![frame.clone(), frame]));
+        let twice = recipe_of(&made(vec![frame.clone(), frame.clone()]));
         assert_eq!(twice.keys().collect::<Vec<_>>(), ["FRAME", "FRAME (2)"]);
+        // Two parts of one label: numbered by what they ask for, not by their place.
+        let other = Part {
+            options: vec![need("Tin", 1.0, "SCU", None)],
+            ..frame.clone()
+        };
+        let a = recipe_of(&made(vec![frame.clone(), other.clone()]));
+        let b = recipe_of(&made(vec![other, frame.clone()]));
+        assert_eq!(a, b, "the same parts in another order");
         assert!(recipe_of(&need("Raw", 1.0, "SCU", None)).is_empty());
     }
 }

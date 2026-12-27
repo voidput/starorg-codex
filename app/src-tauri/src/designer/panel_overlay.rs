@@ -368,7 +368,7 @@ fn placeholder(at: [i64; 4], wanted: &str) -> Json {
 }
 
 /// The kinds with a text size, and the sizes (panel.ts `SIZED_KINDS`, `SIZES`).
-const SIZED: [&str; 22] = [
+const SIZED: [&str; 24] = [
     "readout",
     "text",
     "bar",
@@ -391,6 +391,8 @@ const SIZED: [&str; 22] = [
     "guns",
     "nav_strip",
     "nav_radar",
+    "timers",
+    "daylight",
 ];
 
 /// The instruments' and controls' caps (panel.ts `MAX_*`).
@@ -497,6 +499,8 @@ fn element(o: &Map<String, Json>, at: [i64; 4], depth: usize, cx: &mut Ctx) -> O
         "wheel",
         "nav_strip",
         "nav_radar",
+        "timers",
+        "daylight",
     ];
     if !known.contains(&kind) {
         // The wanted name as the TS side reads it (a short lower-case word), else "?".
@@ -617,15 +621,15 @@ fn element(o: &Map<String, Json>, at: [i64; 4], depth: usize, cx: &mut Ctx) -> O
         }
         // Where the player is, over the game only ([`PanelPrivacy::position`]). Its signals are
         // identity class: [`served_ids`] and the design's `may_serve` let them pass only there.
-        "nav_strip" | "nav_radar" if cx.position => {
+        "nav_strip" | "nav_radar" | "daylight" if cx.position => {
             out.insert("kind".into(), json!(kind));
             if kind == "nav_strip" {
                 flag(o, "plain", &mut out);
             }
-            let ids = if kind == "nav_strip" {
-                NAV_STRIP_SIGNALS.to_vec()
-            } else {
-                nav_radar_signals()
+            let ids = match kind {
+                "nav_strip" => NAV_STRIP_SIGNALS.to_vec(),
+                "daylight" => DAYLIGHT_SIGNALS.to_vec(),
+                _ => nav_radar_signals(),
             };
             for id in ids {
                 if let Some(id) = SignalId::of(id) {
@@ -636,7 +640,7 @@ fn element(o: &Map<String, Json>, at: [i64; 4], depth: usize, cx: &mut Ctx) -> O
         // Pages are the window's: an overlay shows one panel. The alert sounds are the app's.
         // Where the contract is never reaches a stream, nor does a key that hints at it; nor does
         // where the player is, or a part made to show it.
-        "page" | "sounds" | "map" | "nav_strip" | "nav_radar" => return None,
+        "page" | "sounds" | "map" | "nav_strip" | "nav_radar" | "daylight" => return None,
         "levels" => {
             let mut items = Vec::new();
             for io in objects(o, "items") {
@@ -756,6 +760,17 @@ fn element(o: &Map<String, Json>, at: [i64; 4], depth: usize, cx: &mut Ctx) -> O
             }
         }
         // Its source is fixed (guns.ts): the file only says how many rows.
+        // The hangar and zone timers: plain, worked out with Live telemetry off (timersPart.ts).
+        "timers" => {
+            out.insert("kind".into(), json!("timers"));
+            if let Some(v) = num_in(o, "rows", 1.0, (TIMER_SLOTS + 1) as f64, true) {
+                out.insert("rows".into(), v);
+            }
+            flag(o, "started", &mut out);
+            for id in timers_signals() {
+                cx.reads(id);
+            }
+        }
         "guns" => {
             out.insert("kind".into(), json!("guns"));
             if let Some(v) = num_in(o, "rows", 1.0, GUN_SLOTS as f64, true) {
@@ -1263,6 +1278,31 @@ pub const NAV_STRIP_SIGNALS: [&str; 10] = [
     "nav.heading",
 ];
 
+/// What the light part reads (`daylightPart.ts` `DAYLIGHT_SIGNALS`).
+pub const DAYLIGHT_SIGNALS: [&str; 7] = [
+    "nav.step",
+    "nav.dest",
+    "nav.dest.body",
+    "nav.sun",
+    "nav.sun.rise",
+    "nav.sun.set",
+    "nav.sun.day",
+];
+
+/// Timers with signals of their own after the hangars (`timersPart.ts` `TIMER_SLOTS`).
+const TIMER_SLOTS: usize = crate::timers::signals::NEXT_SLOTS;
+
+/// What the Timers part reads (`timersPart.ts` `TIMERS_SIGNALS`).
+pub fn timers_signals() -> Vec<&'static str> {
+    let mut out = vec!["timers.hangar", "timers.hangar.at", "timers.count"];
+    out.extend(
+        SignalId::all()
+            .map(SignalId::as_str)
+            .filter(|id| id.starts_with("timers.next")),
+    );
+    out
+}
+
 /// What the planet radar reads (`nav.ts` `RADAR_SIGNALS`).
 pub fn nav_radar_signals() -> Vec<&'static str> {
     let mut out = vec![
@@ -1456,6 +1496,12 @@ pub fn nav_sample_values(t: f64) -> BTreeMap<String, Json> {
         out.insert(format!("nav.near{}.distance", i + 1), json!(d));
         out.insert(format!("nav.near{}.bearing", i + 1), json!(b));
     }
+    // Light at the made-up place: 36 minutes left, a day of 2.48 h (the light part, `daylight`).
+    let now = crate::timers::now_ms() - (t * 1000.0) as i64;
+    out.insert("nav.sun".to_owned(), state("light", Some(true)));
+    out.insert("nav.sun.set".to_owned(), json!(now + 36 * 60_000));
+    out.insert("nav.sun.rise".to_owned(), json!(now + 100 * 60_000));
+    out.insert("nav.sun.day".to_owned(), json!((2.48f64 * 3600.0).round()));
     out.retain(|k, _| SignalId::of(k).is_some());
     out
 }
@@ -1985,6 +2031,46 @@ mod tests {
         )]);
         let src = sources(&doc);
         assert!(src[0].privacy.teammates && !src[0].privacy.position);
+    }
+
+    /// The light at a place is where the player goes: kept over the game with the position shown,
+    /// never on a stream. The timers are plain and reach a stream with their options.
+    #[test]
+    fn the_light_part_is_kept_like_navigation_and_the_timers_reach_a_stream() {
+        let doc = panel(json!([
+            {"kind": "daylight", "at": [0, 0, 12, 6], "size": "l"},
+            {"kind": "timers", "at": [12, 0, 12, 12], "rows": 3, "started": true, "x": 1},
+        ]));
+        let s = project_panel(&doc).unwrap();
+        let els = s.panel["elements"].as_array().unwrap();
+        assert_eq!(els.len(), 1, "{els:?}");
+        assert_eq!(
+            els[0],
+            json!({"at": [12, 0, 12, 12], "kind": "timers", "rows": 3.0, "started": true})
+        );
+        assert!(s.signals.iter().all(|id| id.starts_with("timers.")));
+        assert!(s.signals.contains("timers.next6.at") && s.signals.contains("timers.hangar"));
+        let own = PanelPrivacy {
+            position: true,
+            ..PanelPrivacy::default()
+        };
+        let g = project_panel_for(&doc, own).unwrap();
+        assert_eq!(g.panel["elements"][0]["kind"], "daylight");
+        let ids = served_ids(&g, own);
+        for id in DAYLIGHT_SIGNALS {
+            assert!(ids.contains(id), "{id}");
+        }
+        let mut values = sample_values(1.0, 0);
+        values.extend(nav_sample_values(1.0));
+        let got = served_values(&values, &ids, own);
+        assert_eq!(got["nav.sun"]["key"], "light");
+        assert!(got.contains_key("nav.sun.set") && got.contains_key("timers.next1.name"));
+        // Too many rows: left out, not cut.
+        let big = project_panel(&panel(
+            json!([{"kind": "timers", "at": [0, 0, 24, 24], "rows": 9}]),
+        ))
+        .unwrap();
+        assert!(big.panel["elements"][0].get("rows").is_none());
     }
 
     #[test]

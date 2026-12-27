@@ -41,7 +41,7 @@ export const NEED_TABLE: Readonly<Record<Need, NeedDef>> = {
     overlays: 'Overlays with party parts appear while you are in a relay room.',
   },
   navigation: {
-    kinds: ['nav_strip', 'nav_radar'],
+    kinds: ['nav_strip', 'nav_radar', 'daylight'],
     why: 'Needs Navigation on',
     parts: 'Navigation parts appear when Navigation is on.',
     overlays: 'The Navigation overlay appears when Navigation is on.',

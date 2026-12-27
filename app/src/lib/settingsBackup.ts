@@ -106,7 +106,7 @@ export function notNow(c: SettingsComparison, chosen: ReadonlySet<string>): stri
 }
 
 export function restoredText(r: SettingsRestored): string {
-  return `${files(r.written.length)} put back on ${r.into}.${r.before ? ' The files from before are kept as a copy.' : ''}`;
+  return `${files(r.written.length)} put back on ${r.into}.${r.before ? ' The files from before are kept as a copy.' : ''}${r.note ? ` ${r.note}` : ''}`;
 }
 
 export interface MadeText {

@@ -1,7 +1,7 @@
 ---
 title: "Flight model blocks: boost from the block the game uses"
 tags: [docs, plans, specs]
-status: draft
+status: active
 updated: 2026-12-13
 ---
 
@@ -12,7 +12,10 @@ Diff) comes from the wrong one of two parameter sets on every flight controller.
 extractor, sc-gamedata, has a draft spec for the fix: `docs/plans/specs/flight-model-blocks.md`
 in the `sc-gamedata` checkout (repository `voidput/sc-gamedata-extractor`), called "the upstream
 spec" below. This spec is the consumer side of it: what is wrong here, what changes here, and
-the order the two repositories must release in. Draft: nothing here is built.
+the order the two repositories must release in. Phases 3 and 4 (the `_schema` stamp on
+locally extracted files and the `SCHEMA_CORRECTIONS` table in both diffs) are built, on
+2026-12-27; they change no served value and extract no dataset again ("5. The stamp and the
+cache keys" below). Everything else waits for the gate.
 
 Field names, `game-ships@2`, `flight.boostModel`, `flight.boostNew`, `flight.newModel`,
 `rules.flightModel` and the limiter type fields are the upstream spec's. Where this spec and
@@ -73,8 +76,8 @@ Two things the report did not say:
   byte" (`crates/starorg-gamedata/README.md:3-5`) no longer holds for `game-ships`: the
   published file's `flight` has nine keys this copy does not write. Which shape a tool answer
   has depends on a setting, the network and the build, and nothing in the answer says which.
-  Locally extracted files carry no `_schema` at all (no stamp anywhere in
-  `crates/starorg-gamedata/src`).
+  Locally extracted files carried no `_schema` at all (no stamp anywhere in
+  `crates/starorg-gamedata/src`). Since phase 4 the MCP store stamps them (Design 5).
 
 ### Every place the fields appear
 
@@ -252,21 +255,34 @@ What exists, and what the fix does to it:
 - **Mixed shapes today**: a dump on one side and a local extraction on the other already shows
   every ship as changed (nine `flight` keys present on one side only). The fix removes this.
 
-Design:
+Design (items 1 and 2 built, see "Phases"; 3 and 4 wait for a `@2` file to test against):
 
 1. A small table in `starorg-core` (both diffs can reach it), `SCHEMA_CORRECTIONS`: dataset,
    from-version, to-version, the path prefixes whose change is a correction, and a one-line
    reason. First row: `game-ships`, 1 to 2, `flight.boost`, `flight.boostCapacitor`,
-   `flight.boostModel`, `flight.boostNew`, `flight.newModel`,
+   `flight.boostModel`, `flight.boostNew`, `flight.boostLegacy`, `flight.newModel`,
    `flight.positiveLinearTimeToFullSpeed`, `flight.negativeLinearTimeToFullSpeed`,
    `flight.pitchYawLimiterType`, `flight.linearLimiterType`, `rules.flightModel`, reason "boost
    is now read from the parameter block in effect; the game did not change these values". A
-   file with no `_schema` counts as the lowest version.
+   file with no `_schema` counts as the lowest version. **Built as**
+   `starorg_core::schema_corrections` (`crates/starorg-core/src/schema_corrections.rs`), a
+   module of its own and **not** in `starorg_core::dev`: `dev` is part of every dataset's code
+   key (Design 5), so the table and its logic sitting there would re-extract every dataset for
+   every user each time a row is added. Prefixes are relative to a record (`flight.boost`) or
+   `<collection>.<key>` for a dataset-level object (`rules.flightModel`), matched whole
+   segment by segment (`flight.boost` does not cover `flight.boostSpeedForward`, a live value).
 2. Both diffs read `_schema` on each side. When the versions differ and a row matches, changes
    under those prefixes are not counted as changed fields. A record whose only differences are
    corrections counts as "same". The answer (MCP) or the table header (Developer mode) carries
    one line: "N records differ only by a data correction (game-ships@1 to @2): <reason>", with
-   a way to list them (`all` in MCP, a filter chip in the app).
+   a way to list them (`all` in MCP, a filter chip in the app). **Built as**: MCP `diff` puts
+   the line first in `notes` and the first 50 corrected keys in `corrected` (no new argument,
+   so the tool's input schema is unchanged; `all` stays open); a record listed for a real
+   change lists only its real fields. Developer mode applies the table to `diff_sources`'s
+   result in the app (`correct_sources`, also after an identity change and in the record
+   view, which drops corrected fields), and `DevDiffSummary.corrections` carries the lines,
+   shown under the Compare bar. A key/value row added or removed whole under a prefix (the
+   new `rules` / `flightModel`) is dropped too. The filter chip is not built.
 3. A flag flip is the opposite case and is shown first: when `rules.flightModel.enableNewModel`
    or `live` differs between two sides of the **same** schema version, both diffs put "flight
    model switched" at the top, above the record list. Every boost value changes with it, and
@@ -280,6 +296,53 @@ Design:
 
 Upstream's own change notes and SCMCP's version diff are upstream's to mark (the upstream spec
 notes SCMCP "diffs whole `vehicles` objects, so the change shows as a diff on every ship").
+
+### 5. The stamp and the cache keys (built, phase 4)
+
+The risk checked first: does a `_schema` stamp change the code key a cached dataset is kept
+under, so that every user's cache is extracted again on update?
+
+**Written by the extractor, as upstream does it: yes, every dataset.** The key of a dataset is
+a hash of the source text of the code that writes it (`crates/starorg-mcp/build.rs`): its
+domain file and what it uses (`:421-445`), plus a shared core of `domain`, `pipeline`,
+`source`, `output` (`:414-416`), starorg-data's extraction adapter, and every starorg-core
+module those name, with what those use (`:397-413`). `stamps::code_of` hashes that
+(`crates/starorg-mcp/src/stamps.rs:138-156`), and a file whose stamp names another key is "made
+by other code" and extracted again (`stamps.rs:416-442`). Upstream's way (a `schema_version()`
+on the `Domain` trait, `_schema` in `output::envelope`) edits `domain.rs`, `output.rs` and every
+domain file: all 31 extracted datasets get new keys (about 4.1 GB peak for `game-ships` alone).
+The same holds for anything in `starorg_core::dev`: starorg-data's `starbreaker.rs:460-461`
+names `starorg_core::dev`, so the whole module is in the shared core. Checked on 2026-12-27: a
+one-line comment added to `crates/starorg-core/src/dev/diff.rs` changed 31 of the 32 keys in
+the generated `dataset_codes.rs` (all but the search index).
+
+**Built instead, with no key change:**
+
+- The versions live in `starorg_gamedata::schemas::SCHEMAS`
+  (`crates/starorg-gamedata/src/schemas.rs`), one row per extracted dataset, all at 1 today (the
+  version this app also takes from a dump; a test holds the two tables together). No
+  extraction code names that module, so it is in no key.
+- The MCP store stamps a local extraction after the worker wrote it and its SHA-256 was
+  checked, before the file and its stamp are put in place (`Store::stamp_schema`, called from
+  `put_in_place` for `local` files only, `crates/starorg-mcp/src/store.rs`). `schemas::stamp`
+  inserts one line, `"_schema": "game-ships@1"`, after `_source` / `_extracted` / `_build`,
+  where sc-gamedata writes it; every other byte stays as the worker wrote it. A file already
+  carrying `_schema`, or laid out otherwise, is left alone. The `.stamp` beside it then vouches
+  for the stamped file. `store.rs` is not part of any key (only the worker body `extract.rs`
+  is).
+- Files already cached keep their keys and stay served without a stamp; they read as version 1
+  (both `schemas::version_in` and `schema_corrections::version_of` treat a missing `_schema` as
+  1), which is what they are. No migration, no re-extraction.
+- Evidence: `dataset_codes.rs` generated before and after the change is byte-identical (32 keys,
+  `DATASET_MODULES` and `CORE_MODULES` included). A test keeps it so
+  (`stamps::tests::schema_stamps_and_corrections_are_not_in_any_code_key`).
+- When the ships domain is replaced from upstream (phase 7), bump `game-ships` to 2 in
+  `SCHEMAS` in the same commit; that commit changes the domain's code, so the dataset is
+  extracted again anyway and the new file is stamped `@2`. If the replaced domain stamps
+  `_schema` itself, the store leaves it as written.
+
+What a user sees: nothing. Answers skip `_`-keys (`item`, `compare`, `where_to_buy`, `dataset_*`),
+and published dumps already carry `_schema`.
 
 ## Tests
 
@@ -301,7 +364,10 @@ notes SCMCP "diffs whole `vehicles` objects, so the change shows as a diff on ev
    is refused. Store test: a `game-ships` file stamped from a dump under the old row is not
    current and is extracted again (the pattern of the `KNOWN_BAD` test at `store.rs:1741-1746`).
 5. **Local output is stamped**: a locally extracted `game-ships` carries `_schema`
-   `game-ships@2` and `rules.flightModel`.
+   `game-ships@2` and `rules.flightModel`. The stamp half is built at today's version
+   (`store::tests::a_local_extraction_carries_its_schema_without_changing_its_code_key`,
+   `@1`; `tests/pipeline.rs` for the exact bytes); `@2` and `rules.flightModel` come with
+   phase 7.
 6. **Same file from both producers** (ignored, needs an install and the upstream checkout):
    `scripts/compare-gamedata.sh --domain game-ships` against a published `@2` file reports no
    difference. Remove `game-ships` from `STALE_GOLDEN` (`crates/starorg-gamedata/tests/live.rs:32`)
@@ -312,6 +378,10 @@ notes SCMCP "diffs whole `vehicles` objects, so the change shows as a diff on ev
 8. **Correction in diffs**: `@1` against `@2` fixtures where only the listed paths differ:
    zero changed records and the correction line, in MCP `diff` and in `dev/diff.rs`. One
    vehicle that also has a real `scmSpeed` change is still listed, with only `scmSpeed`.
+   Built: `a_schema_correction_is_not_a_game_change_in_diff` (`crates/starorg-mcp/tests/tools.rs`,
+   a fake extractor giving LIVE `@1` and PTU `@2`, since dumps of `@2` are refused until
+   phase 7) and `schema_corrections::tests::a_correction_is_not_a_change_in_the_developer_diff`
+   (Developer mode's `diff_sources` plus the correction, and the record view).
 9. **Flag flip guard**: two `@2` fixtures whose `rules.flightModel.enableNewModel` differ: both
    diffs lead with "flight model switched". And on real archives (`tests/live.rs`): the flag
    record is present, every controller has both blocks, and `flight.boost` equals the block
@@ -328,9 +398,16 @@ upstream spec is rewritten and so is this one.
 1. Agree with upstream on the `@2` shape as frozen for this change, and on the release order
    in section 2.
 2. Decide Design 1 (wholesale replace now, dependency later) and answer its open questions.
-3. `SCHEMA_CORRECTIONS` and its use in both diffs, with test 8 on fixtures. It is inert until
-   a `@2` file exists.
-4. `_schema` on locally extracted files, at the versions the code has today.
+3. **Built (2026-12-27).** `SCHEMA_CORRECTIONS` and its use in both diffs, with test 8 on
+   fixtures. It is inert until a `@2` file exists. Left: the "list them" control (`all` in
+   MCP, a filter chip in Developer mode), Design 4 items 3 (flag flip first; test 9, which
+   needs `rules.flightModel`) and 4 (the `from_build` wording), and the TypeScript browser
+   mock's diff, which does not apply the table (its fixtures are all `@1`). The
+   crafting-data spec's marker-keyed rows (same version on both sides) need a second key in
+   the table; not built.
+4. **Built (2026-12-27).** `_schema` on locally extracted files, at the versions the code has
+   today (all 1), written by the store so no code key changes (Design 5). Not stamped: the
+   derived search index, and files the `gamedata-port` harness writes.
 5. Optional, owner's call: one sentence in the `item` and `compare` descriptions now, saying
    that ship boost values (`flight.boost*`) are under review and may be those of a flight
    model that is not in effect. True whatever the roll test says.

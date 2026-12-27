@@ -218,7 +218,7 @@ test('six places around the pilot; the PC drops both parts from a stream', () =>
   assert.equal(SIGNALS.filter((s) => /^nav\.near\d\.name$/.test(s.id)).length, 6);
   // The Rust side drops both parts from a stream overlay.
   const rs = readFileSync(new URL('../src-tauri/src/designer/panel_overlay.rs', import.meta.url), 'utf8');
-  assert.match(rs, /"map" \| "nav_strip" \| "nav_radar" => return None/);
+  assert.match(rs, /"map" \| "nav_strip" \| "nav_radar" \| "daylight" => return None/);
 });
 
 test('the way to a place, words only: no fix, an old fix, on the way, arrived, hidden', () => {
@@ -249,7 +249,7 @@ test('over the game the position has its own switch, and the PC keeps the parts 
   const toml = readFileSync(new URL('../src-tauri/src/plugins/nav/plugin.toml', import.meta.url), 'utf8');
   assert.match(toml, /\[settings\.overlay\]\ntype = "bool"\nlabel = "Show my position over the game"[\s\S]*?default = false/);
   const rs = readFileSync(new URL('../src-tauri/src/designer/panel_overlay.rs', import.meta.url), 'utf8');
-  assert.match(rs, /"nav_strip" \| "nav_radar" if cx\.position =>/);
+  assert.match(rs, /"nav_strip" \| "nav_radar" \| "daylight" if cx\.position =>/);
   const p: Panel = { format: 'starorg-codex-panel', version: 1, name: 'N', size: { default: [8, 6] }, elements: [{ kind: 'nav_strip', at: [0, 0, 24, 24] }] } as Panel;
   const overlay = surfaceReport(p).find((r) => r.surface === 'overlay')!;
   assert.match(overlay.reasons.join(' '), /Show my position over the game/);
