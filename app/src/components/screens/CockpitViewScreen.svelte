@@ -44,6 +44,7 @@
   import { localPad, mainReady } from '@/lib/actionsPad';
   import { telemetryApi } from '@/lib/contract/telemetry';
   import '@/components/designer/designer.css';
+  import { swapIn } from '@/lib/motion';
 
   designer.ensure();
   // Live signals: the stream starts (or is joined) when the page opens and is let go when it
@@ -91,6 +92,16 @@
   let box = $state({ w: 0, h: 0 });
   const coarse = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
   const design = $derived(pickDesign(designer.shown, chosen));
+  // Another cockpit picked here: the new one fades up in place (lib/motion.ts); never on open.
+  let frameEl = $state<HTMLElement | null>(null);
+  let shownId = '';
+  $effect(() => {
+    const id = design?.id ?? '';
+    untrack(() => {
+      if (shownId && id && id !== shownId) swapIn(frameEl);
+      shownId = id;
+    });
+  });
   /** The chosen screen is a pack's and the pack is gone or switched off: its place says so. */
   const gone = $derived(missingScreen('main', chosen));
   const packs = $derived(packGroups(designer.packItems, 'screen'));
@@ -188,7 +199,7 @@
       {shape ? `${SHAPE_LABEL[shape]} here` : ''}{shape && !design.pages.some((p) => p.forms[shape]) ? ': automatic, reflowed from the nearest arrangement' : ''}.
       {input === 'view' ? 'View only: buttons show their state and press nothing.' : 'Buttons press through Allow game actions, as everywhere.'}
     </p>
-    <div class="dz-frame h-[min(70dvh,720px)]" bind:clientWidth={box.w} bind:clientHeight={box.h}>
+    <div bind:this={frameEl} class="dz-frame h-[min(70dvh,720px)]" bind:clientWidth={box.w} bind:clientHeight={box.h}>
       {#if gone}
         <div class="grid h-full place-content-center gap-1 p-4 text-center text-[13px]" role="status" data-screen-missing>
           <p class="font-semibold">{gone}</p>

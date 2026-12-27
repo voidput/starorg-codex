@@ -4,9 +4,9 @@
  * say, a large version; `size` marks the value the panel is about; `shapes` rearranges it where
  * the default would squeeze. Read-only data; one author at a time owns this file.
  */
-import type { BarEl, ButtonEl, Element, GaugeEl, IconName, LampItem, LampsEl, ReadoutEl, Rect, StackEl } from '../../panel.ts';
+import type { BannerEl, BannerItem, BarEl, BodyEl, ButtonEl, Element, GaugeEl, IconName, LampItem, LampsEl, ReadoutEl, Rect, StackEl } from '../../panel.ts';
 import type { Rule } from '../../rules.ts';
-import { panels } from '../_panels.ts';
+import { onFoot, panels } from '../_panels.ts';
 
 // The limits of the alert rules for the body (alerts.default.json), so a colour and an alert agree.
 const LOW: GaugeEl['tones'] = [{ below: 0.25, tone: 'danger' }, { below: 0.5, tone: 'warn' }];
@@ -52,6 +52,45 @@ const withInjuries = (at: Rect, whole: Element[], short: Element[], worst: Rect,
   else: whole,
 });
 
+/**
+ * The body as a figure (`body` element, lib/designer/body.ts): each part Game.log last reported
+ * injured, filled in its tone with its tier. Beside it health and oxygen, and the worst alert about
+ * the body by name with what to do, in the words of the warning line (_panels.ts): the critical
+ * ones first, then the warnings. Nothing about armour, the suit or a weapon: no signal says any.
+ */
+const bodyAlert = (ids: string[], text: string, tone: 'warn' | 'danger'): BannerItem => ({ when: ids.length === 1 ? { signal: `alert.${ids[0]}`, is: true } : { any: ids.map((id) => ({ signal: `alert.${id}`, is: true })) }, text, tone });
+/** Seven critical ones and a banner holds six: two groups, in the warning line's order. */
+const BODY_CRITICAL: BannerItem[] = [
+  bodyAlert(['oxygen_low'], 'Oxygen low: get to air', 'danger'),
+  bodyAlert(['health_low'], 'Health low: heal now', 'danger'),
+  bodyAlert(['radiation_critical'], 'Radiation critical: leave now', 'danger'),
+  bodyAlert(['thirst_critical'], 'Dehydrated: drink now', 'danger'),
+  bodyAlert(['hunger_critical'], 'Starving: eat now', 'danger'),
+];
+const BODY_TEMPERATURE: BannerItem[] = [
+  bodyAlert(['body_cold_critical'], 'Freezing: get to shelter', 'danger'),
+  bodyAlert(['body_hot_critical'], 'Overheating: get to shelter', 'danger'),
+];
+const BODY_WARNING: BannerItem[] = [
+  bodyAlert(['unbreathable'], 'No air here: helmet on', 'warn'),
+  bodyAlert(['health_half'], 'Health at half: heal up', 'warn'),
+  bodyAlert(['radiation'], 'Radiation: move away', 'warn'),
+  bodyAlert(['body_cold', 'body_hot'], 'Suit temperature: find shelter', 'warn'),
+  bodyAlert(['thirst_low'], 'Thirsty: drink soon', 'warn'),
+  bodyAlert(['hunger_low'], 'Hungry: eat soon', 'warn'),
+];
+const BODY_CALM = 'No body alert';
+const worstBodyAlert = (at: Rect): StackEl => {
+  const banner = (items: BannerItem[]): BannerEl => ({ kind: 'banner', at, items, calm: BODY_CALM });
+  return {
+    kind: 'stack',
+    at,
+    cases: [BODY_CRITICAL, BODY_TEMPERATURE].map((items) => ({ when: { any: items.map((i) => i.when) }, elements: [banner(items)] })),
+    else: [banner(BODY_WARNING)],
+  };
+};
+const figure = (at: Rect): BodyEl => ({ kind: 'body', at });
+
 const air = { kind: 'readout', signal: 'actor.environment.breathable', label: 'Air', map: { true: 'Good', false: 'None' }, tones: [{ is: false, tone: 'warn' }] } satisfies Omit<ReadoutEl, 'at'>;
 const outside = { kind: 'readout', signal: 'actor.environment.temperature', label: 'Outside', format: 'int' } satisfies Omit<ReadoutEl, 'at'>;
 const radiation = { kind: 'readout', signal: 'actor.environment.radiation', label: 'Radiation', format: '1dp', tones: [{ above: 0.29, tone: 'warn' }] } satisfies Omit<ReadoutEl, 'at'>;
@@ -86,6 +125,25 @@ const keys = (columns: 1 | 2 | 3 | 6): ButtonEl[] => {
   const [w, h] = [24 / columns, (24 * columns) / ACTIONS.length];
   return ACTIONS.map(([action, label], i) => ({ kind: 'button', at: [(i % columns) * w, Math.floor(i / columns) * h, w, h], action, label }));
 };
+
+/**
+ * Signals to the squad, large, for a fight on foot: the emotes the game lists that say something to
+ * the others, by the emote's own name. The game lists no forward, left, right or stop signal
+ * (mock-actions.ts), so there is no arrow and no claim that one of these is one. Wait sits in the
+ * middle; Point, the one that says "there", on top.
+ */
+const sign = (action: string, label: string, icon: IconName) => (at: Rect): ButtonEl => ({ kind: 'button', at, action, label, icon });
+const point = sign('emote_point', 'Point', 'navigation');
+const come = sign('emote_come', 'Come', 'users');
+const hold = sign('emote_wait', 'Wait', 'hand');
+const agree = sign('emote_agree', 'Agree', 'circle-check');
+const disagree = sign('emote_disagree', 'Disagree', 'circle-x');
+/** Point across the top, Come and Wait under it, Agree and Disagree at the bottom. */
+const SIGNALS_STACKED: ButtonEl[] = [point([0, 0, 24, 8]), come([0, 8, 12, 8]), hold([12, 8, 12, 8]), agree([0, 16, 12, 8]), disagree([12, 16, 12, 8])];
+/** One row, Wait in the middle; the longest name the widest key, so a phone keeps it whole at 11 px. */
+const SIGNALS_ROW: ButtonEl[] = [come([0, 0, 5, 24]), point([5, 0, 4, 24]), hold([9, 0, 4, 24]), agree([13, 0, 5, 24]), disagree([18, 0, 6, 24])];
+/** One above the other, Point first, Wait in the middle. */
+const SIGNALS_COLUMN: ButtonEl[] = [point([0, 0, 24, 5]), come([0, 5, 24, 5]), hold([0, 10, 24, 4]), agree([0, 14, 24, 5]), disagree([0, 19, 24, 5])];
 
 export default panels({
   id: 'foot',
@@ -202,6 +260,36 @@ export default panels({
         },
       },
     },
+    'builtin-body': {
+      name: 'Body',
+      title: 'Body',
+      size: { default: [6, 5], min: [5, 4], max: [16, 10] },
+      elements: [figure([0, 0, 9, 24]), { ...health, at: [9, 0, 8, 16] }, { ...oxygen, at: [17, 0, 7, 16] }, worstBodyAlert([9, 16, 15, 8])],
+      shapes: {
+        strip: { elements: [figure([0, 0, 4, 24]), { ...health, at: [4, 0, 6, 24] }, { ...oxygen, at: [10, 0, 6, 24] }, worstBodyAlert([16, 0, 8, 24])] },
+        tall: { elements: [figure([0, 0, 12, 24]), { ...health, at: [12, 0, 12, 8] }, { ...oxygen, at: [12, 8, 12, 8] }, worstBodyAlert([12, 16, 12, 8])] },
+        column: {
+          elements: [
+            figure([0, 0, 24, 13]),
+            { kind: 'bar', signal: 'actor.health', label: 'Health', tones: LOW, at: [0, 13, 24, 3] },
+            { kind: 'bar', signal: 'actor.oxygen', label: 'Oxygen', tones: LOW, at: [0, 16, 24, 3] },
+            worstBodyAlert([0, 19, 24, 5]),
+          ],
+        },
+      },
+    },
+    'builtin-body-figure': {
+      name: 'Body figure',
+      title: 'Body',
+      // Beside large vitals (the On foot design): the figure large and the worst alert, no second
+      // health and oxygen.
+      size: { default: [4, 8], min: [3, 5], max: [10, 12] },
+      elements: [figure([0, 0, 24, 18]), worstBodyAlert([0, 18, 24, 6])],
+      shapes: {
+        strip: { elements: [figure([0, 0, 10, 24]), worstBodyAlert([10, 0, 14, 24])] },
+        wide: { elements: [figure([0, 0, 12, 24]), worstBodyAlert([12, 0, 12, 24])] },
+      },
+    },
     'builtin-body-warnings': {
       name: 'Body warnings',
       title: 'Warnings',
@@ -282,7 +370,15 @@ export default panels({
       title: 'Actions',
       size: { default: [10, 5], min: [10, 4], max: [24, 6] },
       elements: keys(3),
-      shapes: { strip: { elements: keys(6) }, tall: { elements: keys(2) }, column: { elements: keys(1) } },
+      shapes: { tall: { elements: keys(2) }, column: { elements: keys(1) } },
+    },
+    'builtin-signals': {
+      name: 'Signals',
+      title: 'Signals',
+      needs: onFoot,
+      size: { default: [8, 4], min: [6, 2], max: [24, 8] },
+      elements: SIGNALS_STACKED,
+      shapes: { strip: { elements: SIGNALS_ROW }, column: { elements: SIGNALS_COLUMN } },
     },
     'builtin-emotes': {
       name: 'Emotes',

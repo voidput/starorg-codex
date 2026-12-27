@@ -2,7 +2,7 @@
 title: "UI/UX redesign: research and proposal"
 tags: [docs, plans, specs]
 status: draft
-updated: 2026-12-26
+updated: 2026-12-27
 ---
 
 # UI/UX redesign: research and proposal
@@ -139,6 +139,14 @@ Target: release 2.2. Intuitive first; looks second.
 - Outside design systems are research only: no tokens, faces, corner rules or component CSS taken
   from them.
 - Solid surfaces in the main window. Glass only where the game is behind (game overlay, cockpits).
+- Cockpit and MFD panels (2026-12-27 refinement), styled only through the look's variables so
+  every look and every player's panel gains: a tile's title sits over a hairline of the edge led by
+  a short accent stroke; one type scale for every element kind (label, value, unit by the look's
+  sizes times `m` / `l` / `xl`; a lamp's words never grow with its cell, they only shrink to fit,
+  11 px least); bars, level rows and progress tracks are thin tracks with a hairline and a fill
+  whose leading end is marked; done steps are a quiet trail and only the lit step is filled; a
+  key with only its name gets a face of its own (name over a short accent stroke). A message line
+  with no title is drawn bare, a stack of messages included.
 
 ### 3.2 Structure
 
@@ -187,10 +195,52 @@ Rules:
 
 ### 3.4 Motion and game assets
 
-- Fewer animations. Allowed: hover and press feedback, a drawer or dialog entering and leaving, a
-  spinner while work runs, a meter following a live value. Not allowed: loops, pulsing icons,
-  shimmer, parallax, entrance animation on page change.
-- Every remaining `animate-*` use honours reduced motion.
+Motion carries meaning or it does not happen. The app's own pages keep to hover and press
+feedback, a drawer or dialog entering and leaving, a spinner while work runs and a meter following
+a live value; every `animate-*` use there honours reduced motion. Cockpits, MFD panels and the
+overlays (stream overlay, game overlay) go further, at the owner's ask of 2026-12-27 ("more
+refined, add animations"), with one vocabulary for all of them:
+
+| What moves | How long | Curve | What may move |
+|---|---|---|---|
+| A state changing (press, lamp, key, tone, a cell lighting) | 120 ms | `cubic-bezier(0.2, 0, 0, 1)` | colour, opacity, transform |
+| A streamed level (bar, needle, compass, tape, meter) | 200 ms | `linear` | transform only |
+| A level drawn by a dash or a clip (ring, gauge arc, team bar, quantum ring) | 160 ms | `steps(3, end)` | `stroke-dasharray`, `stroke-dashoffset`, `clip-path` |
+| A message changing (cross-fade), a part or an alert card coming in | 240 ms | `cubic-bezier(0.2, 0, 0, 1)` | opacity, transform |
+| Anything leaving | 180 ms | `ease-out` | opacity, transform |
+| A flash (a lamp turning worse, a shield face hit) | 700 ms, once, then a 3 s hold (no second flash for the same lamp; a shield face at most once in 2 s) | `ease-out` | opacity |
+| A critical pulse (a danger message, a LOW meter, a critical alert card) | 1.4 s, three beats, then steady | `ease-in-out` | opacity and transform of an added ring or layer |
+
+- **Where the timings live.** Cockpit panels: `--panel-ease`, `--panel-fast` (120 ms),
+  `--panel-base` (200 ms) with `--panel-follow` (linear), `--panel-tick` (160 ms) with
+  `--panel-step` (`steps(3, end)`), `--panel-slow` (240 ms), `--panel-flash` (700 ms) and
+  `--panel-pulse` (1.4 s) on `.cp` (`customPanel.css`). Stream overlay: the same values as
+  `--ov-*` in `overlay.css` and the card and part timings in `lib/overlay/motion.ts`, which take
+  `MOTION` from `lib/motion.ts` (the shell's). Build on screen: `--arr-fast` and `--arr-ease`
+  (`ArrangeLayer.svelte`), the same 120 ms and curve.
+- **Cheap beside a running game.** Live values arrive five times a second. A transform moves a
+  layer without painting, so a streamed level slides evenly over about one reading and a new
+  reading takes over from where it is: nothing queues. A dash or a clip repaints its shape on every
+  frame it moves, so it steps (three jumps) instead of sliding. A value slides only on a change
+  that is seen (`data-glide`, `lib/designer/glide.ts`), and only then is it its own layer
+  (`will-change: transform` under `[data-glide]`, never all the time). Nothing lays the page out
+  again on a frame; no box-shadow, blur or filter on the move (a glow is a layer drawn once whose
+  opacity changes). Numbers use tabular figures and change at once, never digit by digit.
+- **Emphasis adds, never dims.** A critical pulse swells a ring or brightens a layer over the
+  resting look for three beats and then holds that look; the mark itself never fades. A lamp that
+  turns worse is washed once and not again within 3 s while its tone hovers on a limit
+  (`RISE_HOLD_MS`); a shield face flashes at most once in 2 s however often it drops
+  (`gateHits`). An alert card coming in is drawn over the cards it
+  pushes aside.
+- **Nothing moves when a page or an overlay opens**, or when a stack turns over; no idle loops,
+  shimmer or parallax. The endless motion kept says a state that lasts: the striped edge of a key
+  on its way and the blinking edge of a new team call, both stopped over the game.
+- **Off means off.** The system's reduce motion, a look with `motion: none`, the overlay's
+  `anim=off` and performance mode set every timing to none: zero running animations, and every
+  state is still shown at once. Over the game the endless ones stand still too
+  (`GameOverlayApp.svelte`). An OBS browser source animates no blur, filter or shadow.
+- Checked by `tests/designerrender.test.ts` (panels), `tests/overlaymotion.test.ts` (overlay and
+  Build on screen) and `tests/motion.test.ts` (shell).
 - No game art: no CIG logos, fonts, ship art, UI art, audio or video in the app, its docs, site or
   store listing. Ships and items are shown with text, stats and our own icons.
 - Texture, sound and model previews stay in Developer mode, read from the player's install, never

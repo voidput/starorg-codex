@@ -105,7 +105,8 @@
     display: none;
   }
   /* What moves for as long as a state lasts costs a frame of the game each time, so it stands still
-     here: a danger banner's breath, the stripes of a key on its way, a new call's blinking edge.
+     here: the stripes of a key on its way, a new call's blinking edge, and a danger banner's
+     three-beat swell (finite now, but nothing over the game moves on its own).
      gameoverlaypage.test.ts knows every endless animation of the panels. */
   :global(.cp-banner::before),
   :global(.cp-key .ab-btn::after),

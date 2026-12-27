@@ -12,7 +12,7 @@
   import ChevronRight from '@lucide/svelte/icons/chevron-right';
   import TriangleAlert from '@lucide/svelte/icons/triangle-alert';
   import type { ContextMode, TelemetryFrame } from '@/lib/contract/telemetry';
-  import { barWidth, glanceItems } from '@/lib/telemetry';
+  import { barScale, glanceItems } from '@/lib/telemetry';
   import { cn } from '@/lib/utils';
 
   let { frame, mode = null, warnings, onopen }: { frame: TelemetryFrame | null; mode?: ContextMode | null; warnings: number; onopen: () => void } = $props();
@@ -30,7 +30,7 @@
           <span class="text-muted-foreground text-[11.5px]">{it.label}</span>
           <span class={cn('mono font-semibold', it.low && 'text-destructive')}>{it.text}{it.low ? ' LOW' : ''}</span>
           {#if it.bar !== null}
-            <span class="tele-glance-bar bg-muted h-1 w-11 overflow-hidden rounded-full" aria-hidden="true"><span class={cn('block h-full rounded-full', it.low ? 'bg-destructive' : 'bg-primary')} style="width: {barWidth(it.bar)}"></span></span>
+            <span class="tele-glance-bar bg-muted h-1 w-11 overflow-hidden rounded-full" aria-hidden="true"><span class={cn('meter-fill block', it.low ? 'bg-destructive' : 'bg-primary')} style="transform: scaleX({barScale(it.bar)})"></span></span>
           {/if}
         </span>
       {/each}

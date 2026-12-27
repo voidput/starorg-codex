@@ -12,6 +12,7 @@
    * larger corners. That page has no Tailwind, so the canvas draws without its classes.
    */
   import OverlayFace from './OverlayFace.svelte';
+  import { EASE_OUT, MOTION, reducedMotion } from '@/lib/motion';
   import './OverlayBackdrop.css';
   import { fitRect, isCorner, safePx, snapMove, snapResize, snapScale, type Guides, type OverlayDesign, type OverlayPart, type PartRect, type Sides } from '@/lib/designer/overlayDesigns';
   import type { Look } from '@/lib/designer/look';
@@ -115,7 +116,12 @@
     drag = null;
     const l = live;
     live = null;
-    if (g.moved && l && e.type === 'pointerup') onplace(l.id, l.rect, g.sides ? 'size' : 'move', l.scale);
+    if (g.moved && l && e.type === 'pointerup') {
+      onplace(l.id, l.rect, g.sides ? 'size' : 'move', l.scale);
+      // Over the game, a dropped part settles: it lands from 1 % larger (transform, 200 ms).
+      const el = bare ? (e.currentTarget as HTMLElement | null)?.closest<HTMLElement>('.oc-part') : null;
+      if (el && !reducedMotion() && typeof el.animate === 'function') el.animate([{ transform: 'scale(1.012)' }, { transform: 'scale(1)' }], { duration: MOTION.base, easing: EASE_OUT });
+    }
   }
   function key(e: KeyboardEvent, p: OverlayPart) {
     const step: Record<string, [number, number]> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
@@ -388,6 +394,18 @@
   [data-bare] .oc-guide {
     border-width: 2px;
     border-color: var(--arr-accent-hover);
+    animation: oc-in var(--arr-fast, 0ms) var(--arr-ease, ease-out) both;
+  }
+  /* Over the game: a picked part's handles and a snapping guide fade in where they stand (opacity
+     and scale only, 120 ms; --arr-fast is 0 under reduce motion). */
+  [data-bare] .oc-handle {
+    animation: oc-in var(--arr-fast, 0ms) var(--arr-ease, ease-out) both;
+  }
+  @keyframes oc-in {
+    from {
+      opacity: 0;
+      transform: scale(0.6);
+    }
   }
   @media (prefers-reduced-motion: reduce) {
     [data-bare] .oc-part {

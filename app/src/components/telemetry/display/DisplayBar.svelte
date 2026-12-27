@@ -20,6 +20,9 @@
    * and Close under 1400 px, Start / Stop under 1100 px, Mute under 560 px) and the full name
    * stays for keyboard and screen reader users; nothing depends on hover. The display window only: the LAN view's
    * paired page has its own bar (RemoteBar.svelte) without these.
+   * Motion (spec 3.4, app.css): every key gives under a finger (`press`, 120 ms, transform), the
+   * chosen tab's fill fades over (`tab-fill`, opacity) and a new link state rises in (lib/motion.ts);
+   * none under reduce motion.
    */
   import { tick } from 'svelte';
   import AppWindow from '@lucide/svelte/icons/app-window';
@@ -36,6 +39,7 @@
   import type { StatusTone } from '@/lib/format';
   import { DISPLAY_MODES, DISPLAY_MODE_LABELS, DISPLAY_PAGES, DISPLAY_PAGE_LABELS, barFor, stepPage, toggleReason, type DisplayMode, type DisplayPage, type TelemetryToggle } from '@/lib/display';
   import { cn } from '@/lib/utils';
+  import { rise } from '@/lib/motion';
 
   let {
     page,
@@ -183,9 +187,12 @@
     <span class="font-display shrink-0 text-[13px] font-semibold tracking-wide @max-[1100px]/bar:sr-only">Telemetry</span>
     {#if link}
       <!-- The link as a dot and its word (never colour alone). -->
-      <span class={cn('inline-flex shrink-0 items-center gap-1.5 text-[13px] font-medium', DOT_TEXT[link.tone])} data-link-state>
-        <span class={cn('size-2 shrink-0 rounded-full', DOT[link.tone])} aria-hidden="true"></span>{link.label}
-      </span>
+      <!-- A new link state (Connected, Stopped, Replay…) rises in; the dot and word change together. -->
+      {#key link.label}
+        <span class={cn('inline-flex shrink-0 items-center gap-1.5 text-[13px] font-medium', DOT_TEXT[link.tone])} data-link-state in:rise>
+          <span class={cn('size-2 shrink-0 rounded-full', DOT[link.tone])} aria-hidden="true"></span>{link.label}
+        </span>
+      {/key}
     {/if}
     <span class="text-muted-foreground min-w-0 truncate text-[13px]" data-bar-line>
       {#if channel}<span class="text-foreground font-medium">{channel}</span>{/if}{#if channel && (now || place)}<span aria-hidden="true">{' · '}</span>{/if}{#if now}<span><span class="sr-only">Now: </span><span class="text-foreground font-medium">{now}</span></span>{/if}{#if now && place}<span aria-hidden="true">{' · '}</span>{/if}{#if place}<span>{place}</span>{/if}
@@ -202,8 +209,8 @@
         aria-controls="td-panel-{p}"
         tabindex={page === p ? 0 : -1}
         class={cn(
-          'focus-visible:ring-ring/60 inline-flex h-11 min-w-11 items-center justify-center rounded-md px-3 text-[13px] font-medium outline-none focus-visible:ring-2 @max-[900px]/bar:px-2',
-          page === p ? 'bg-primary/20 text-foreground inset-ring-primary/60 inset-ring' : 'text-muted-foreground bg-transparent',
+          'tab-fill press focus-visible:ring-ring/60 relative isolate inline-flex h-11 min-w-11 items-center justify-center rounded-md px-3 text-[13px] font-medium outline-none focus-visible:ring-2 @max-[900px]/bar:px-2',
+          page === p ? 'text-foreground' : 'text-muted-foreground bg-transparent',
         )}
         onclick={() => go(p)}>{DISPLAY_PAGE_LABELS[p]}</button
       >
@@ -218,7 +225,7 @@
       aria-label="Follow what I'm doing"
       title="Follow what I'm doing: the Cockpit page comes back by itself when what you do in game changes, once the window is left alone for 10 seconds"
       class={cn(
-        'focus-visible:ring-ring/60 inline-flex h-11 min-w-11 items-center justify-center gap-1.5 rounded-lg border px-2.5 text-[13px] font-medium outline-none focus-visible:ring-2',
+        'press focus-visible:ring-ring/60 inline-flex h-11 min-w-11 items-center justify-center gap-1.5 rounded-lg border px-2.5 text-[13px] font-medium outline-none focus-visible:ring-2',
         follow ? 'border-primary/60 bg-primary/15 text-foreground' : 'text-muted-foreground bg-transparent',
       )}
       onclick={() => onfollow(!follow)}><LocateFixed class="size-5" aria-hidden="true" /><span class="@max-[1400px]/bar:hidden" aria-hidden="true">Follow</span></button
@@ -234,7 +241,7 @@
         disabled={toggle.disabled}
         data-telemetry-toggle={toggle.kind}
         class={cn(
-          'focus-visible:ring-ring/60 inline-flex h-11 min-w-11 items-center justify-center gap-1.5 rounded-lg border px-2.5 text-[13px] font-medium outline-none focus-visible:ring-2 disabled:opacity-50',
+          'press focus-visible:ring-ring/60 inline-flex h-11 min-w-11 items-center justify-center gap-1.5 rounded-lg border px-2.5 text-[13px] font-medium outline-none focus-visible:ring-2 disabled:opacity-50',
           toggle.kind === 'start' ? 'border-primary/60 bg-primary/15 text-foreground' : 'text-foreground bg-transparent',
         )}
         onclick={ontoggle}
@@ -255,7 +262,7 @@
         aria-expanded={menu}
         aria-controls="td-modes"
         aria-label="Window mode: {DISPLAY_MODE_LABELS[mode]}"
-        class={cn('focus-visible:ring-ring/60 inline-flex h-11 min-w-11 items-center justify-center gap-1.5 rounded-lg border px-2.5 text-[13px] font-medium outline-none focus-visible:ring-2', menu ? 'border-primary/60 bg-primary/15' : 'bg-transparent')}
+        class={cn('press focus-visible:ring-ring/60 inline-flex h-11 min-w-11 items-center justify-center gap-1.5 rounded-lg border px-2.5 text-[13px] font-medium outline-none focus-visible:ring-2', menu ? 'border-primary/60 bg-primary/15' : 'bg-transparent')}
         onclick={toggleMenu}
       >
         <ModeIcon class="size-5" aria-hidden="true" /><span class="@max-[1400px]/bar:hidden" aria-hidden="true">{DISPLAY_MODE_LABELS[mode]}</span><ChevronDown class="size-4 opacity-70" aria-hidden="true" />
@@ -279,7 +286,7 @@
             aria-checked={mode === m}
             tabindex={mode === m ? 0 : -1}
             class={cn(
-              'focus-visible:ring-ring/60 inline-flex h-11 items-center gap-2 rounded-lg border px-3 text-[14px] font-medium outline-none focus-visible:ring-2',
+              'press focus-visible:ring-ring/60 inline-flex h-11 items-center gap-2 rounded-lg border px-3 text-[14px] font-medium outline-none focus-visible:ring-2',
               mode === m ? 'border-primary/60 bg-primary/15 text-foreground' : 'text-muted-foreground bg-transparent',
             )}
             onclick={() => pickMode(m, true)}><Icon class="size-5" aria-hidden="true" /> {DISPLAY_MODE_LABELS[m]}</button
@@ -288,7 +295,7 @@
       </div>
     </div>
     {#if shows.close}
-      <button type="button" aria-label="Close" class="focus-visible:ring-ring/60 inline-flex h-11 min-w-11 items-center justify-center gap-1.5 rounded-lg border px-2.5 text-[13px] font-medium outline-none focus-visible:ring-2" onclick={onclose}>
+      <button type="button" aria-label="Close" class="press focus-visible:ring-ring/60 inline-flex h-11 min-w-11 items-center justify-center gap-1.5 rounded-lg border px-2.5 text-[13px] font-medium outline-none focus-visible:ring-2" onclick={onclose}>
         <X class="size-5" aria-hidden="true" /> <span class="@max-[1400px]/bar:hidden" aria-hidden="true">Close</span>
       </button>
     {/if}

@@ -15,6 +15,7 @@
   import ToneMark from './ToneMark.svelte';
   import { inUtc } from '@/lib/designer/zone';
   import MissingFace from './MissingFace.svelte';
+  import FigureText from './FigureText.svelte';
 
   let { el, r, def, tone, wrong = false, values, now, labelPx = 14, valuePx = 18, wide = 1 }: { el: ProgressEl; r: Reading; def: SignalDef | undefined; tone: Tone | null; wrong?: boolean; values: TelemetrySignals | null; now: number; labelPx?: number; valuePx?: number; wide?: number } = $props();
   const utc = inUtc();
@@ -42,13 +43,14 @@
   const subPx = $derived(Math.min(Math.max(labelPx, D * 0.05), D * 0.1));
   const nameIn = $derived(wordPx(name.length, inner / wide, Math.max(11, Math.min(Math.max(labelPx, D * 0.06), D * 0.11))));
   // The bar: words over a thick track, the time under it with room.
-  const barFig = $derived(Math.max(11, Math.min(Math.max(valuePx, h * 0.13), h * 0.34, (w * 0.55) / wide / textWidth(text.length || 7, 1))));
-  const barName = $derived(wordPx(name.length, (w - textWidth(text.length || 7, barFig) * wide - 10) / wide, Math.max(11, Math.min(Math.max(labelPx, h * 0.07), h * 0.3))));
+  // The track is thin (instruments.css): the words may take more of a low cell, up to the sizes of the readouts beside it.
+  const barFig = $derived(Math.max(11, Math.min(Math.max(valuePx, h * 0.13), h * 0.4, (w * 0.55) / wide / textWidth(text.length || 7, 1))));
+  const barName = $derived(wordPx(name.length, (w - textWidth(text.length || 7, barFig) * wide - 10) / wide, Math.max(11, Math.min(Math.max(labelPx, h * 0.07), labelPx, h * 0.36))));
   const barLeft = $derived(!!left && h >= 58 + labelPx);
 </script>
 
 {#snippet value(px: number)}
-  {#if lost}<MissingFace r={lost} wrong={wrong || lost.t === 'bad'} compact />{:else}<b class="cp-value" style:font-size="{px}px">{text}<ToneMark tone={t} /></b>{/if}
+  {#if lost}<MissingFace r={lost} wrong={wrong || lost.t === 'bad'} compact />{:else}<b class="cp-value" style:font-size="{px}px"><FigureText {text} /><ToneMark tone={t} /></b>{/if}
 {/snippet}
 
 <div class="cp-progress" style:--mid="{Math.min(labelPx, inner / 7.2)}px" data-tone={t ?? undefined} data-ring={ring || undefined} bind:clientWidth={w} bind:clientHeight={h} role="meter" aria-label={name} aria-valuemin={0} aria-valuemax={100} aria-valuenow={p.share === null ? undefined : Math.round(p.share * 100)} aria-valuetext={lost ? 'not known' : `${text}${left ? `, ${left}` : ''}${t && t !== 'dim' && !p.done ? `, ${TONE_WORD[t]}` : ''}`}>
@@ -61,7 +63,7 @@
       {:else}
         <path class="cp-ring-track" d={arcPath(D / 2, D / 2, rad, 0, 359.99)} stroke-width={S} />
         <path class="cp-ring-start" d="M{D / 2} 1 V{S + 1}" />
-        {#if p.share}<path class="cp-ring-fill" data-glide={glide} data-tone={t ?? undefined} d={arcPath(D / 2, D / 2, rad, 0, 359.99)} stroke-width={S} pathLength="100" stroke-dasharray="{(p.share * 100).toFixed(1)} 100" />{/if}
+        {#if p.share}<path class="cp-ring-fill" data-glide={glide} data-tone={t ?? undefined} d={arcPath(D / 2, D / 2, rad, 0, 359.99)} stroke-width={S} pathLength="100" stroke-dasharray="100 100" stroke-dashoffset={(100 - p.share * 100).toFixed(1)} />{/if}
       {/if}
     </svg>
     <span class="cp-progress-mid" style:width="{inner}px" data-lines={lines} aria-hidden="true">

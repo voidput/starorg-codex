@@ -122,6 +122,7 @@ by id) and exportable alone. Field names are this app's own.
 | `guns` | the seat's guns by name with their state, equal ones as one ("2× …"), as many as fit and "+3 more" | fixed: `ship.gun1` to `ship.gun8`, `ship.guns.total` | `rows` (1-8); no signal, no text |
 | `nav_strip` | which way to turn to the destination, with distance, time and height | fixed: `nav.*` (nav.ts `STRIP_SIGNALS`); hidden until the player shows their position there, never on a stream | none |
 | `nav_radar` | the destination and up to six places around the pilot | fixed: `nav.*` (`RADAR_SIGNALS`); the same | none |
+| `body` | a plain figure seen from behind (head, torso, arms, legs, L and R under it), each part Game.log last reported injured filled in its tone with its tier on it (T1 danger, T2 warn, T3 minor, no tier warn), and drawn too small for the tier the injured parts listed as words under it ("L arm T1", body.ts `partWords`); OTHER and parts the cut words left out as words under it; "Turn on Read Game.log events" while that is off | fixed: `game.log.injuries`, `game.log.injuries.count` (body.ts `BODY_SIGNALS`); parses the words injuries.rs `Summary` writes (`Part::short`, " T<tier>", " · " between, cut at 64), pinned by `designerbody.test.ts` | none; added after U7 as an additive kind, format still version 1 (older builds draw "needs a newer version" and keep it) |
 | `button` | a stateful action button | `state` optional | `action`, `label`, `icon` |
 | `stack` | the first child whose rule holds | none | `cases[] { when, elements[] }`, `else` |
 | `frame` | a border or divider | none | `edge` |
@@ -642,8 +643,8 @@ Readings taken and differences from the spec and the cockpit spec:
   size, caps; glow (edges, or values too with `glow_on: all`), scan, backdrop grid and dots; frame
   box, cut, bracket, elbow, none; `title_at` bar; rail left/right with up to 6 colours and
   `rail_marks`; `frame_marks` corners; `edge_double`; every variant of bar, gauge, readout, lamp,
-  tape, button. Inert or partial: `motion` fade and slide are the same (150 ms on bar and gauge
-  fills); `on_accent` is used only by the title bar and pill buttons; ActionButton keeps its own
+  tape, button. Inert or partial: `motion` fade and slide are the same (on: the panel's
+  motion, `--panel-*` in customPanel.css, ui-ux-redesign.md 3.4; none: every timing none); `on_accent` is used only by the title bar and pill buttons; ActionButton keeps its own
   tone borders and icons inside the look's colours. Enumerated tokens are read from the
   `lookToCssVars` output into data attributes on the wrapper (CSS cannot branch on a variable).
 - **Shapes.** The inner arrangement follows the panel's own tile size (`shapeOf` of the body).
@@ -1019,7 +1020,8 @@ farm, session, log, side and stats pages; the page is named) with its page docum
 | Intoxication | yes |  | `actor.intoxication` in `builtin-foot-more`, only above 0 | have; read as 0 in every recording |
 | Place, the places around it, jurisdiction | yes | mfd, nav | classic cockpit only | Identity |
 | Ships nearby (classes from Game.log) | yes | ground | the count, `game.log.ships_nearby`, in `builtin-foot-more`; the classes stay on the classic page | v3, have: dashboard, foot page |
-| Stamina, suit, armour, weapon, ammunition, injuries | no | no |  | No data |
+| Injuries by body part, with their tier (Game.log HUD notices, last reported) | yes | ground | `builtin-body` (the `body` figure, with health, oxygen and the worst body alert); `builtin-vitals` in words | v5, have: On foot, beside the vitals |
+| Stamina, suit, armour, weapon (drawn or holstered), ammunition | no | no |  | No data |
 | Quick actions: mobiGlas, starmap, inventory, flashlight, visor, helmet |  | ground | `builtin-foot-actions` | have |
 | Helmet, with its air check |  | ground | the Helmet key warns where the last reading says no air (or in open space without a reading) and asks before it presses, on a panel and a device too | have |
 | Emotes: favourites, pages of 34 |  | ground | `builtin-emotes` (8); any other in a panel of your own; paging through all of them on the classic page | have; paging: classic page |

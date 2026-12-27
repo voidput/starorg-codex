@@ -9,11 +9,15 @@
    *   the page's own scroll locked; a modal dialog.
    * Esc and the close button close it (`onclose`). On open the close button takes focus; on
    * close focus goes back to the button that opened it (`returnTo`).
+   * It slides in from the right edge and fades (lib/motion.ts `slide`: transform and opacity only),
+   * the dimmed page fades; under reduce motion both show at once. Solid (spec 3.1: glass only
+   * where the game is behind), so moving it repaints nothing under it.
    */
   import { tick, type Component, type Snippet } from 'svelte';
   import X from '@lucide/svelte/icons/x';
   import { Button } from '@/components/ui/button';
   import { DRAWER_WIDTH, drawerMode } from '@/lib/relay';
+  import { MOTION, leave, rise, slide } from '@/lib/motion';
 
   let {
     id,
@@ -104,7 +108,7 @@
 
 {#if open}
   {#if mode === 'overlay'}
-    <div class="bg-background/55 fixed z-30" style="top: {box.top}px; right: {box.right}px; bottom: {box.bottom}px; width: {box.width}px" aria-hidden="true" onclick={onclose}></div>
+    <div class="bg-background/55 fixed z-30" in:rise={{ y: 0, duration: MOTION.base }} out:leave style="top: {box.top}px; right: {box.right}px; bottom: {box.bottom}px; width: {box.width}px" aria-hidden="true" onclick={onclose}></div>
   {/if}
   <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
   <aside
@@ -113,7 +117,9 @@
     role={mode === 'overlay' ? 'dialog' : 'region'}
     aria-modal={mode === 'overlay' ? 'true' : undefined}
     aria-labelledby="{id}-title"
-    class="bg-popover/95 supports-[backdrop-filter]:bg-popover/90 fixed z-40 flex flex-col border-l shadow-[-18px_0_40px_rgb(0_0_0/0.35)] backdrop-blur"
+    class="bg-popover fixed z-40 flex flex-col border-l shadow-[-18px_0_40px_rgb(0_0_0/0.35)]"
+    in:slide={{ x: 32 }}
+    out:leave={{ x: 32 }}
     style="top: {box.top}px; right: {box.right}px; bottom: {box.bottom}px; width: {width}px"
     onkeydown={keydown}
   >

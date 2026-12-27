@@ -8,11 +8,12 @@
    */
   import type { ReadoutEl, Tone } from '@/lib/designer/panel';
   import type { SignalDef } from '@/lib/designer/signals';
-  import { TONE_WORD, isMissing, readingText, unitOf, type Reading } from '@/lib/designer/values';
+  import { TONE_WORD, isMissing, readingText, splitUnit, unitOf, type Reading } from '@/lib/designer/values';
   import { readoutFit, toneWordPx } from '@/lib/designer/fit';
   import { FACE_STACK } from '@/lib/designer/look';
   import { inUtc } from '@/lib/designer/zone';
   import MissingFace from './MissingFace.svelte';
+  import FigureText from './FigureText.svelte';
   import PanelIcon from './PanelIcon.svelte';
 
   let {
@@ -34,6 +35,8 @@
   const format = $derived(el.format ?? (el.unit && def?.kind.t === 'number' && def.kind.unit === 'm' ? 'int' : undefined));
   const unit = $derived(el.unit ?? unitOf(def, format));
   const text = $derived(wrong || isMissing(r) ? '' : readingText(r, def, { format, map: el.map, now, utc }));
+  /** The figure and its unit apart (a unit the format wrote, "81%", is drawn as small as an own one). */
+  const split = $derived(splitUnit(text, unit));
   const word = $derived(tone && tone !== 'dim' ? TONE_WORD[tone] : '');
   /** Drawn beside the value: not "OK", which the value's own word already says ("All on"); screen readers get it. */
   const drawn = $derived(tone === 'ok' ? '' : word);
@@ -42,7 +45,7 @@
   // The variant's own frame takes room: boxed a border and padding, row its left bar.
   const inset = $derived(variant === 'boxed' ? 16 : variant === 'row' || rows ? 10 : 0);
   const at = (width: number, beside = false) =>
-    readoutFit({ w: w - inset, h: h - (variant === 'boxed' ? 6 : 0), label: (el.label ?? '') + (el.icon ? '  ' : ''), value: missing ? '–' : text, unit: missing ? '' : unit, toneWord: drawn, labelPx, valuePx, row: beside || variant === 'row', beside, wide: width });
+    readoutFit({ w: w - inset, h: h - (variant === 'boxed' ? 6 : 0), label: (el.label ?? '') + (el.icon ? '  ' : ''), value: missing ? '–' : split.figure, unit: missing ? '' : split.unit, toneWord: drawn, labelPx, valuePx, row: beside || variant === 'row', beside, wide: width });
   const own = $derived(at(wide));
   /** A long word in a small cell: a wide face would take it under 11 px, so it is set in the plain one. */
   const plain = $derived(wide > 1 && own.valuePx < 11);
@@ -64,7 +67,7 @@
     <MissingFace r={isMissing(r) ? r : { t: 'bad' }} {wrong} />
   {:else}
     <span class="cp-readout-line" aria-hidden="true">
-      <span class="cp-value" style:font-size="{fit.valuePx}px" style:font-family={plain ? FACE_STACK.inter : undefined}>{text}{#if unit && fit.unit}<span class="cp-unit">{unit}</span>{/if}</span>
+      <span class="cp-value" style:font-size="{fit.valuePx}px" style:font-family={plain ? FACE_STACK.inter : undefined}><FigureText {text} {unit} showUnit={fit.unit} /></span>
       {#if drawn && fit.tone}<span class="cp-tone-word" style:font-size="{toneWordPx(fit.labelPx)}px">{drawn}</span>{/if}
     </span>
     <span class="cp-sr">{el.label ? `${el.label}: ` : ''}{text}{unit ? ` ${unit}` : ''}{word ? `, ${word}` : ''}</span>

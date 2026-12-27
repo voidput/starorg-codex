@@ -100,7 +100,7 @@ export default panels({
       needs: inShip,
       elements: [{ ...mode, at: [0, 0, 24, 9] }, ...keys([nav, scm, ready], 3, [0, 9, 24, 15])],
       shapes: {
-        strip: { elements: [{ ...mode, at: [0, 0, 8, 24] }, ...keys([nav, scm], 2, [8, 0, 10, 24]), { ...ready, at: [18, 0, 6, 24] }] },
+        strip: { elements: [{ ...mode, at: [0, 0, 7, 24] }, ...keys([nav, scm], 2, [7, 0, 12, 24]), { ...ready, at: [19, 0, 5, 24] }] },
         tall: { elements: [{ ...mode, size: 'xl', at: [0, 0, 24, 6] }, ...keys([nav, scm, ready].map(plain), 1, [0, 6, 24, 18])] },
         column: { elements: [{ ...mode, size: 'xl', at: [0, 0, 24, 6] }, ...keys([nav, scm, ready].map(plain), 1, [0, 6, 24, 18])] },
       },

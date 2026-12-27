@@ -2061,6 +2061,16 @@ What the pages of Live and Overlays & screens hold:
     chosen while the window is closed (open, drag it there: its place is remembered), and not on
     Wayland, where the desktop places windows. Opening it when the game starts is there too.
 
+**What moves on a cockpit.** Only what tells you something: a bar, ring, needle, compass or scale
+glides to its new value (a jump you can see; a hair's change is simply set), a lamp's colour fades
+to its new state and gives one short wash when it turns to caution or warning, the lit step slides
+to the next one, a new message fades in over the old, and a key gives under your finger and its
+switch slides. A warning message (red) breathes slowly; nothing else repeats, and nothing moves when
+a cockpit opens. Numbers change at once and keep their width. The same holds on the game overlay
+and the stream overlay, where the breathing stands still too. With *reduce motion* set in your
+system, a look without motion, or the overlay's performance mode, nothing moves: every state is
+still shown, at once.
+
 **One setting, one place to save it.** The pages under Sharing show the same sections as Settings
 (the bridge and the relay on their plugins' pages, LAN view under **LAN view**), and the same relay settings as the drawer on the Live telemetry page: a change on one shows on the other. The window mode is the same row in Settings and on
 Cockpits > Display settings; the monitor and the first page are set there only (Settings links
@@ -2198,6 +2208,11 @@ If you used the display in 1.x, it opens Full dashboard once instead of the page
 app says so. Those pages are **Classic pages**, last in the menu beside the button and on Cockpits.
 What you pick stays, Classic pages too.
 
+A key on a cockpit that cannot be pressed now is drawn dimmed with a dashed edge. Its panel says
+why once, beside its title (*Not available now*, *On the PC only*...), and the key's tooltip says
+it too. A panel whose values stopped coming shows **STALE** beside its title, a dashed edge and
+quieter colours; its words and numbers stay as readable as before.
+
 #### Several displays and display sets
 
 Up to three displays can be open, each with its own cockpit, size, place and mode. The
@@ -2290,6 +2305,13 @@ and press **Save as a set** at the top of Cockpits, or make one in Display setti
   Display settings (**What it shows**), where it can also be the page it shows. It is on by
   default. A paired phone or tablet (LAN view) has its own Actions tab, where dangerous
   actions are pressed on the PC only.
+- **Signals on foot.** The ready-made screen **On foot** has a **Signals** panel in every shape,
+  with large keys for the emotes that tell your squad something: **Point** across the top,
+  **Come** and **Wait** under it, **Agree** and **Disagree** at the bottom (in a low, wide place
+  one row with Wait in the middle; in a narrow, tall one a column). The game lists no forward,
+  left, right or stop signal, so the panel has none. It shows on foot only, and you can add it to
+  a screen of your own from the Designer's **On foot** group. The **Emotes** panel keeps its eight
+  emotes.
 - **Cockpit buttons.** On the **Cockpit** page the lamps, the Shields gauge, NAV / SCM, Gear,
   Lights, Reset and the Weapons chip press their game action, and on foot six lenses under the
   vitals (Mobiglas, Flashlight, Helmet on / off, Starmap, Visor wipe, Inventory), as on the Live telemetry page
@@ -2956,6 +2978,19 @@ With **Read Game.log events** on, **Vitals** also shows your injuries when the g
 the worst as a word (**Severe** in red, **Moderate** in amber, **Minor** plain) and the body parts
 with their treatment tier, worst first ("TORSO T1 · L ARM T3"). With none, the gauges keep their
 whole height.
+
+The ready-made **Body** panel draws the same injuries on a plain figure, seen from behind (your
+left on the left, **L** and **R** under the feet): a part the game reported is filled in red for
+tier 1 (severe), amber for tier 2 (moderate) and the accent colour for tier 3 (minor), with its
+tier written on it ("T1"). Health and oxygen sit beside it as gauges, and under them the worst
+alert about your body by name with what to do (**Oxygen low: get to air**, **Health at half: heal
+up**...), or **No body alert**. It is last reported, not live: the game writes no line when you
+heal, so a part stays marked until 30 minutes after its notice, and **No injury reported** does not
+mean you are unhurt. With **Read Game.log events** off the figure is a dashed outline and says
+**Turn on Read Game.log events**. The game reports nothing about armour, your suit, stamina or a
+drawn weapon, so the figure shows none of them. The ready-made screen **On foot** has it beside
+**Vitals, large** in every shape; add it to a screen of your own from the Designer's **On foot**
+group, or draw your own with the **Body figure** element (Instruments).
 
 #### Build on screen
 

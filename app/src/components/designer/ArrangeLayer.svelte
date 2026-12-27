@@ -407,8 +407,11 @@
     --arr-warn: #ffb63f;
     --arr-danger: #ff4c5f;
     --arr-shadow: rgb(4 8 13 / 0.6);
-    --arr-ease: cubic-bezier(0.22, 1, 0.36, 1);
+    --arr-ease: cubic-bezier(0.2, 0, 0, 1);
     --arr-fast: 120ms;
+    /* Shell motion's values (app.css --motion-*, lib/motion.ts): a state 200 ms, a plate 240 ms. */
+    --arr-base: 200ms;
+    --arr-slow: 240ms;
     position: fixed;
     inset: 0;
     /* Not quite see-through: Windows hands a click on nothing at all to the window below. */
@@ -448,6 +451,8 @@
   @media (prefers-reduced-motion: reduce) {
     .ar {
       --arr-fast: 0ms;
+      --arr-base: 0ms;
+      --arr-slow: 0ms;
     }
   }
 </style>

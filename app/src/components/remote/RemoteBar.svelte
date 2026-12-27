@@ -14,6 +14,7 @@
   import type { ShellBar } from '@/components/telemetry/display/DisplayShell.svelte';
   import { DISPLAY_PAGES, DISPLAY_PAGE_LABELS } from '@/lib/display';
   import { cn } from '@/lib/utils';
+  import { rise } from '@/lib/motion';
 
   /** A tab of the paired page: the display's pages, Screens and Actions. */
   type Tab = (typeof DISPLAY_PAGES)[number] | 'screens' | 'actions';
@@ -56,9 +57,12 @@
   <div class="flex min-h-11 min-w-0 flex-1 items-center gap-x-2.5 px-1">
     <span class="font-display hidden shrink-0 text-[13px] font-semibold tracking-wide @[56rem]/rbar:inline">Telemetry</span>
     {#if bar.link}
-      <span class={cn('inline-flex shrink-0 items-center gap-1.5 text-[13px] font-medium', DOT_TEXT[bar.link.tone] ?? 'text-muted-foreground')} data-link-state>
-        <span class={cn('size-2 shrink-0 rounded-full', DOT[bar.link.tone] ?? 'bg-muted-foreground')} aria-hidden="true"></span>{bar.link.label}
-      </span>
+      <!-- A new link state (Connected, Reconnecting…) rises in; dot and word change together. -->
+      {#key bar.link.label}
+        <span class={cn('inline-flex shrink-0 items-center gap-1.5 text-[13px] font-medium', DOT_TEXT[bar.link.tone] ?? 'text-muted-foreground')} data-link-state in:rise>
+          <span class={cn('size-2 shrink-0 rounded-full', DOT[bar.link.tone] ?? 'bg-muted-foreground')} aria-hidden="true"></span>{bar.link.label}
+        </span>
+      {/key}
     {/if}
     <span class="text-muted-foreground min-w-0 truncate text-[13px]" data-bar-line>
       {#if bar.now}<span><span class="sr-only">Now: </span><span class="text-foreground font-medium">{bar.now}</span></span>{/if}{#if bar.now && bar.place}<span aria-hidden="true">{' · '}</span>{/if}{#if bar.place}<span>{bar.place}</span>{/if}
@@ -81,8 +85,8 @@
         aria-controls="td-panel-{p}"
         tabindex={page === p || (!(tabs as string[]).includes(page) && p === tabs[0]) ? 0 : -1}
         class={cn(
-          'focus-visible:ring-ring/60 inline-flex h-11 min-w-11 flex-1 shrink-0 items-center justify-center rounded-md px-3 text-[13px] font-medium whitespace-nowrap outline-none focus-visible:ring-2 @[40rem]/rbar:flex-none',
-          page === p ? 'bg-primary/20 text-foreground inset-ring-primary/60 inset-ring' : 'text-muted-foreground bg-transparent',
+          'tab-fill press focus-visible:ring-ring/60 relative isolate inline-flex h-11 min-w-11 flex-1 shrink-0 items-center justify-center rounded-md px-3 text-[13px] font-medium whitespace-nowrap outline-none focus-visible:ring-2 @[40rem]/rbar:flex-none',
+          page === p ? 'text-foreground' : 'text-muted-foreground bg-transparent',
         )}
         onclick={() => go(p)}>{label(p)}</button
       >
@@ -91,7 +95,7 @@
   <RemoteFullscreen class="focus-visible:ring-ring/60 order-2 rounded-lg @[40rem]/rbar:order-none" on="text-foreground bg-primary/15" off="text-muted-foreground" word="hidden @[56rem]/rbar:inline" />
   <button
     type="button"
-    class={cn('focus-visible:ring-ring/60 order-2 inline-flex h-11 min-w-11 shrink-0 items-center justify-center gap-2 rounded-lg px-2 text-[13px] outline-none focus-visible:ring-2 @[40rem]/rbar:order-none', page === 'device' ? 'text-foreground bg-primary/15' : 'text-muted-foreground')}
+    class={cn('press focus-visible:ring-ring/60 order-2 inline-flex h-11 min-w-11 shrink-0 items-center justify-center gap-2 rounded-lg px-2 text-[13px] outline-none focus-visible:ring-2 @[40rem]/rbar:order-none', page === 'device' ? 'text-foreground bg-primary/15' : 'text-muted-foreground')}
     aria-pressed={page === 'device'}
     aria-label="This device"
     onclick={ondevice}

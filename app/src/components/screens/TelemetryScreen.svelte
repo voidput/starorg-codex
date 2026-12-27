@@ -102,6 +102,7 @@
   import { relay } from '@/lib/stores/relay.svelte';
   import { sharingNote } from '@/lib/relay';
   import { PAGE_SCREEN, PAGE_TABS, TELEMETRY_TAB_KEYS, liveNote, lastEventSeq, loadPageTabs, pageOfTab, rowsForTab, sectionPlan, tabBadges, type SectionId, type TelemetryPage, type TelemetryTab } from '@/lib/telemetry';
+  import { swapIn } from '@/lib/motion';
   import { usageHeld as held } from '@/lib/usage';
   import { perfLineShown } from '@/lib/session';
   import { telemetry } from '@/lib/stores/telemetry.svelte';
@@ -188,6 +189,20 @@
     if (app.takeOpenSearch('tele-missions') !== null) untrack(() => (tabs.missions = 'missions'));
   });
   const tab = $derived(tabs[page]);
+  // A tab changed on this page: its content slides in from the side of the tab picked (no
+  // remount; lib/motion.ts). Never on open or on a page change (spec 3.4).
+  let tabPanel = $state<HTMLElement | null>(null);
+  let shownTab = '';
+  $effect(() => {
+    const key = `${page}/${tab}`;
+    untrack(() => {
+      const [was, wasTab] = shownTab.split('/');
+      shownTab = key;
+      if (was !== page || !wasTab || wasTab === tab) return;
+      const order = PAGE_TABS[page] as readonly string[];
+      swapIn(tabPanel, order.indexOf(tab) > order.indexOf(wasTab) ? 1 : -1);
+    });
+  });
   // Following shows Now and the Cockpit without saving the tab: the remembered one stays yours.
   const follow = useFollow({
     active: () => page === 'live',
@@ -543,7 +558,7 @@
       {#if tab !== 'now'}<GlanceBar {frame} mode={replay ? null : (telemetry.context?.mode ?? null)} {warnings} onopen={() => showTab('now')} />{/if}
     </div>
 
-    <div id="{uid}-panel" role="tabpanel" aria-labelledby="{uid}-tab-{tab}" tabindex="0" class="focus-visible:ring-ring/60 grid gap-3 rounded-xl outline-none focus-visible:ring-2">
+    <div bind:this={tabPanel} id="{uid}-panel" role="tabpanel" aria-labelledby="{uid}-tab-{tab}" tabindex="0" class="focus-visible:ring-ring/60 grid gap-3 rounded-xl outline-none focus-visible:ring-2">
       {#if tab === 'now'}
         <!-- "Shown here": the cockpit this page draws, and the ways to open one elsewhere. -->
         <div class="flex flex-wrap items-end gap-x-3 gap-y-2" role="group" aria-label="Cockpit on this page" data-live-picker>

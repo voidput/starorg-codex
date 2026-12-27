@@ -591,6 +591,13 @@ export function barWidth(v: number | null | undefined): string {
   return `${Math.max(0, Math.min(100, v * 100)).toFixed(1)}%`;
 }
 
+/** The same fill as `scaleX()` (0..1): a bar that follows a live value moves by transform, so a
+ *  new reading never lays the page out again (spec 3.4). */
+export function barScale(v: number | null | undefined): number {
+  if (v === null || v === undefined || !Number.isFinite(v)) return 0;
+  return Math.round(Math.max(0, Math.min(1, v)) * 1000) / 1000;
+}
+
 /**
  * Shield face labels by count, in the order the game sends them. 1 is a bubble. 4 are front, back,
  * left, right: the third was seen to be the left one (one face tuned high, 2026-11-21), and the

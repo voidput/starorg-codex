@@ -14,6 +14,7 @@
   import { signalWords } from '@/lib/designer/catalog';
   import { inUtc } from '@/lib/designer/zone';
   import MissingFace from './MissingFace.svelte';
+  import FigureText from './FigureText.svelte';
 
   let { el, r, def, tone, wrong = false, values, now, labelPx = 14, valuePx = 18, wide = 1 }: { el: DialEl; r: Reading; def: SignalDef | undefined; tone: Tone | null; wrong?: boolean; values: TelemetrySignals | null; now: number; labelPx?: number; valuePx?: number; wide?: number } = $props();
   const utc = inUtc();
@@ -69,7 +70,7 @@
     const beside = ticks.major.filter((t) => Math.abs(numberAt(t)[1] - (cy + R * 0.34)) < R * 0.24);
     return Math.max(R * 0.62, Math.min(most, ...beside.map((t) => 2 * half(t))));
   });
-  const figPx = $derived(Math.min(Math.max(valuePx * 1.2, R * 0.2), R * 0.34, boxW / wide / textWidth(text.length + (unit ? unit.length * 0.55 + 0.6 : 0), 1) / 1.06));
+  const figPx = $derived(Math.min(Math.max(valuePx * 1.2, R * 0.2), R * 0.34, boxW / wide / textWidth(text.length + (unit ? unit.length * 0.5 + 0.6 : 0), 1) / 1.06));
   const namePx = $derived(wordPx(name.length, (R * 1.3) / wide, Math.min(Math.max(labelPx, R * 0.085), Math.max(11, R * 0.17))));
   const plain = $derived(readoutFit({ w, h, label: name, value: text || '\u2013', unit, toneWord: '', labelPx, valuePx, row: false, wide }));
 </script>
@@ -79,7 +80,7 @@
   {#if small || !w}
     <span class="cp-dial-plain">
       {#if plain.label}<span class="cp-label" aria-hidden="true" style:font-size="{plain.labelPx}px">{name}</span>{/if}
-      {#if v === null}<MissingFace r={isMissing(r) ? r : { t: 'bad' }} wrong={wrong || !isMissing(r)} />{:else}<span class="cp-value" aria-hidden="true" style:font-size="{plain.valuePx}px">{text}{#if unit && plain.unit}<span class="cp-unit">{unit}</span>{/if}</span>{/if}
+      {#if v === null}<MissingFace r={isMissing(r) ? r : { t: 'bad' }} wrong={wrong || !isMissing(r)} />{:else}<span class="cp-value" aria-hidden="true" style:font-size="{plain.valuePx}px"><FigureText {text} {unit} showUnit={plain.unit} /></span>{/if}
     </span>
   {:else}
     <svg width={w} height={h} aria-hidden="true">
@@ -108,7 +109,7 @@
       </span>
     {/if}
     <span class="cp-dial-words" id="{uid}-w" aria-hidden="true" style:top="{cy + R * 0.2}px" style:width="{R * 1.5}px" style:left="{cx - R * 0.75}px">
-      {#if v === null}<MissingFace r={isMissing(r) ? r : { t: 'bad' }} wrong={wrong || !isMissing(r)} />{:else}<span class="cp-value" style:font-size="{figPx}px">{text}{#if unit}<span class="cp-unit">{unit}</span>{/if}</span>{/if}
+      {#if v === null}<MissingFace r={isMissing(r) ? r : { t: 'bad' }} wrong={wrong || !isMissing(r)} />{:else}<span class="cp-value" style:font-size="{figPx}px"><FigureText {text} {unit} /></span>{/if}
       <span class="cp-label" style:font-size="{namePx}px">{name}</span>
     </span>
   {/if}

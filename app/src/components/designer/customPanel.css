@@ -22,6 +22,57 @@
   gap: calc(var(--look-gap) / 2);
   isolation: isolate;
 }
+/*
+ * Motion (docs/plans/specs/ui-ux-redesign.md 3.4): the one place its timings are set, so a look
+ * could tune them. Only what means something moves: a value easing to its new level, a state or a
+ * message changing, a press. Nothing moves when a page opens; one slow breath for a warning message
+ * only. A look without motion, the overlay's performance mode and the system's "reduce motion" turn
+ * every timing to none (`data-motion='none'`, set by lookToCssVars, and the block below): the state is
+ * still shown, at once. Over the game the endless ones stand still too (GameOverlayApp.svelte).
+ */
+.cp {
+  /* A state changing (a press, a lamp, a step, a message): quick out, soft landing, no bounce. */
+  --panel-ease: cubic-bezier(0.2, 0, 0, 1);
+  /*
+   * A value following its readings (a bar, needle, ring, compass, tape): even speed over about the
+   * time to the next reading, so a value that keeps changing moves on smoothly instead of lurching
+   * and stopping five times a second. A new reading takes over from where it is: nothing queues.
+   */
+  --panel-follow: linear;
+  /* A press, a lamp's colour, a key's state. */
+  --panel-fast: 120ms;
+  /* A level, a needle, a scale moved by transform: about the 200 ms between two readings. */
+  --panel-base: 200ms;
+  /*
+   * A level drawn by a dash or a clip (a ring, a gauge arc, a team bar): those repaint on every
+   * frame they move, so they step there in three jumps instead of sliding (about 19 paints a
+   * second at most instead of 60, on a 5 Hz feed).
+   */
+  --panel-tick: 160ms;
+  --panel-step: steps(3, end);
+  /* A message or a step changing. */
+  --panel-slow: 240ms;
+  /* The one-off mark of a lamp that turned worse. */
+  --panel-flash: 700ms;
+  /* One beat of a danger message's swell (three beats, then it holds still). */
+  --panel-pulse: 1.4s;
+}
+.cp[data-motion='none'] {
+  --panel-fast: 0ms;
+  --panel-base: 0ms;
+  --panel-tick: 0ms;
+  --panel-slow: 0ms;
+  --panel-flash: 0ms;
+}
+@media (prefers-reduced-motion: reduce) {
+  .cp {
+    --panel-fast: 0ms;
+    --panel-base: 0ms;
+    --panel-tick: 0ms;
+    --panel-slow: 0ms;
+    --panel-flash: 0ms;
+  }
+}
 .cp[data-corner='square'] {
   border-radius: 0;
 }
@@ -184,13 +235,32 @@
   gap: 8px;
   min-width: 0;
 }
+/*
+ * The title over its content: a hairline of the edge under it, led by a short stroke of the accent,
+ * so a tile reads as a heading and what it heads. Not where the frame already draws the title's band
+ * (bar, elbow) or its line (underline), and not on a bare part. Drawn in the gap under the title:
+ * it takes no height from the body (keys keep their 44 px).
+ */
+.cp[data-title-at='inside']:not([data-frame='elbow'], [data-frame='underline'], [data-bare]) .cp-head {
+  position: relative;
+}
+.cp[data-title-at='inside']:not([data-frame='elbow'], [data-frame='underline'], [data-bare]) .cp-head::after {
+  content: '';
+  position: absolute;
+  inset: auto 0 calc(var(--look-gap) / -4 - 0.5px) 0;
+  height: 1px;
+  pointer-events: none;
+  background:
+    linear-gradient(var(--look-accent), var(--look-accent)) left / min(22px, 18%) 100% no-repeat,
+    color-mix(in srgb, var(--look-edge) 70%, transparent);
+}
 .cp-title {
   margin: 0;
   color: var(--look-heading);
   font-size: var(--look-label-size);
   font-weight: 600;
   line-height: 1.12;
-  letter-spacing: 0.04em;
+  letter-spacing: 0.06em;
   text-transform: var(--look-caps);
   white-space: nowrap;
   overflow: hidden;
@@ -215,8 +285,25 @@
   border-radius: 999px;
   padding: 0 6px;
 }
-.cp[data-stale] .cp-body {
-  opacity: 0.55;
+/*
+ * Old values (the feed stopped): said by the STALE chip, a dashed edge and quieter fills (each tone
+ * mixed toward the muted ink), never by fading the words, which keep their contrast on the plate.
+ * Over the game the plate is the look's surface three times over (at its 60 % floor that is 94 %),
+ * so the picture behind cannot take the words' contrast away.
+ */
+.cp[data-stale] {
+  --st-accent: color-mix(in srgb, var(--look-accent) 35%, var(--look-muted));
+  --st-ok: color-mix(in srgb, var(--look-ok) 35%, var(--look-muted));
+  --st-warn: color-mix(in srgb, var(--look-warn) 45%, var(--look-muted));
+  --st-danger: color-mix(in srgb, var(--look-danger) 45%, var(--look-muted));
+  border-style: dashed;
+  background: linear-gradient(var(--look-surface), var(--look-surface)), linear-gradient(var(--look-surface), var(--look-surface)), var(--look-surface);
+}
+.cp[data-stale] :is(.cp-fill, .cp-ring-fill, .cp-gauge-fill, .cp-row-track > span, .cp-col-fill, .cp-tm-fill, .cp-tm-seg > span, .cp-hull-fill, .cp-dial-band, .cp-swatch, .cp-chart-line, .cp-chart-area, .cp-mark-fill, .cp-doll-part, .cp-lamp-dot) {
+  --look-accent: var(--st-accent);
+  --look-ok: var(--st-ok);
+  --look-warn: var(--st-warn);
+  --look-danger: var(--st-danger);
 }
 
 .cp-body {
@@ -297,9 +384,10 @@
 .cp-value-sm {
   font-size: min(var(--look-label-size), 40cqh);
 }
+/* Every unit, "%" and "m" too: half the figure's size (never under the least type size), a lighter weight. */
 .cp-unit {
-  margin-left: 0.25em;
-  font-size: max(0.55em, 11px);
+  margin-left: 0.2em;
+  font-size: max(0.5em, 11px);
   color: var(--look-muted);
   font-weight: 500;
 }
@@ -504,7 +592,8 @@
 /* ---- bar: solid or segments, right or up ---- */
 .cp-bar {
   display: grid;
-  grid-template-rows: auto minmax(6px, calc(26px * var(--cp-k, 1)));
+  /* A track, not a block: thick enough to read a level at a glance, thin beside its words. */
+  grid-template-rows: auto minmax(6px, calc(14px * var(--cp-k, 1)));
   align-content: center;
   gap: 3px;
   min-width: 0;
@@ -525,19 +614,27 @@
   min-height: 6px;
   background: var(--look-track);
   border-radius: calc(var(--look-radius) / 2);
+  /* The track is a shape of its own, empty or full: a hairline of the edge round it. */
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--look-edge) 45%, transparent);
   overflow: hidden;
 }
 .cp-fill {
   position: absolute;
-  inset: 0 auto 0 0;
-  width: calc(var(--cp-level) * 100%);
+  inset: 0;
   background: var(--look-accent);
+  border-radius: inherit;
+  /*
+   * Drawn full and slid in from the start to the level: a layer of its own moves without painting
+   * the bar again, and its leading end keeps its shape (a scale would squash it): a brighter edge
+   * says where the level is.
+   */
+  transform: translateX(calc((var(--cp-level) - 1) * 100%));
+  box-shadow: inset -2px 0 0 color-mix(in srgb, var(--look-text) 45%, transparent);
 }
-/* Only a change that is seen slides (lib/designer/glide.ts), in even steps: every frame of a slide
- * paints the instrument again. The needle turns as a layer of its own, on every frame (instruments.css). */
-.cp[data-motion='fade'] .cp-fill[data-glide],
-.cp[data-motion='slide'] .cp-fill[data-glide] {
-  transition: width 160ms steps(3, end), height 160ms steps(3, end);
+/* Only a change that is seen slides (lib/designer/glide.ts), on a layer of its own while it does; a hair's change is simply set. */
+.cp-fill[data-glide] {
+  transition: transform var(--panel-base) var(--panel-follow);
+  will-change: transform;
 }
 .cp-bar[data-dir='up'] {
   grid-template-columns: minmax(6px, calc(22px * var(--cp-k, 1))) minmax(0, 1fr);
@@ -548,9 +645,8 @@
   order: -1;
 }
 .cp-bar[data-dir='up'] .cp-fill {
-  inset: auto 0 0 0;
-  width: auto;
-  height: calc(var(--cp-level) * 100%);
+  transform: translateY(calc((1 - var(--cp-level)) * 100%));
+  box-shadow: inset 0 2px 0 color-mix(in srgb, var(--look-text) 45%, transparent);
 }
 .cp-bar[data-tone='warn'] .cp-fill {
   background: var(--look-warn);
@@ -570,11 +666,15 @@
 .cp-bar[data-tone='danger'] .cp-fill {
   background: var(--look-danger);
 }
-.cp[data-bar='segments'] .cp-fill {
+/* Segments cut the track, not the fill: they stay in place while the level slides along them. */
+.cp[data-bar='segments'] .cp-track,
+.cp[data-bar='segments'] .cp-progress-track:not([data-parts]),
+/* A team bar keeps its start mark on the track: the fill, as wide as the track and clipped at the level (team.css), is cut instead. */
+.cp[data-bar='segments'] .cp-tm-fill {
   -webkit-mask: repeating-linear-gradient(90deg, #000 0 8%, transparent 8% 10%);
   mask: repeating-linear-gradient(90deg, #000 0 8%, transparent 8% 10%);
 }
-.cp[data-bar='segments'] .cp-bar[data-dir='up'] .cp-fill {
+.cp[data-bar='segments'] .cp-bar[data-dir='up'] .cp-track {
   -webkit-mask: repeating-linear-gradient(0deg, #000 0 8%, transparent 8% 10%);
   mask: repeating-linear-gradient(0deg, #000 0 8%, transparent 8% 10%);
 }
@@ -606,9 +706,12 @@
   stroke: var(--look-accent);
   stroke-width: 8;
 }
-.cp[data-motion='fade'] .cp-gauge-fill[data-glide],
-.cp[data-motion='slide'] .cp-gauge-fill[data-glide] {
-  transition: stroke-dasharray 160ms steps(3, end);
+/* A tone changing: the colour crosses over, it does not snap. */
+.cp-gauge-fill {
+  transition: stroke var(--panel-fast) var(--panel-ease);
+}
+.cp-gauge-fill[data-glide] {
+  transition: stroke var(--panel-fast) var(--panel-ease), stroke-dashoffset var(--panel-tick) var(--panel-step), stroke-dasharray var(--panel-tick) var(--panel-step);
 }
 .cp-gauge[data-tone='warn'] .cp-gauge-fill,
 .cp-gauge-fill[data-tone='warn'] {
@@ -680,7 +783,18 @@
 .cp-mark-fill {
   fill: var(--look-accent);
 }
+/* The ring turns as a layer of its own; its letters turn back with it, so they stay upright. */
+.cp-compass-ring {
+  transform-origin: 50px 50px;
+}
+.cp-compass-ring[data-glide],
+.cp-compass-ring[data-glide] .cp-compass-card {
+  transition: transform var(--panel-base) var(--panel-follow);
+  will-change: transform;
+}
 .cp-compass-card {
+  transform-box: fill-box;
+  transform-origin: center;
   fill: var(--look-heading);
   font-size: 9px;
   font-family: var(--look-face);
@@ -707,6 +821,17 @@
 .cp-tape-labels {
   grid-area: 1 / 1;
   position: relative;
+  overflow: hidden;
+}
+/* The scale slides under the fixed mark (lib/designer/glide.ts `Scroll`): its ticks and labels as one strip. */
+.cp-tape-strip {
+  position: absolute;
+  inset: 0;
+}
+.cp-tape-strip[data-glide],
+.cp-tape-ticks[data-glide] {
+  transition: transform var(--panel-base) var(--panel-follow);
+  will-change: transform;
 }
 /* Across: the pointer value in a box on the top row, the scale labels on the row under it. */
 .cp-tape-label {
@@ -756,6 +881,8 @@
   grid-template-columns: repeat(var(--cp-columns, 4), minmax(0, 1fr));
   grid-auto-rows: minmax(0, 1fr);
   gap: calc(var(--look-gap) / 2);
+  /* Rows never touch: a toned lamp's band under its word stays in its own cell. */
+  row-gap: max(4px, calc(var(--look-gap) / 2));
   min-height: 0;
 }
 /* Each lamp sizes to its own cell, not to the whole grid of them. */
@@ -786,6 +913,34 @@
   background: transparent;
 }
 /* On is a plain filled dot: the accent is for keys that are on, a colour for what is wrong. */
+/* A lamp's state changing: its colours cross over. */
+.cp-lamp,
+.cp-lamp-dot {
+  transition: background-color var(--panel-fast) var(--panel-ease), border-color var(--panel-fast) var(--panel-ease);
+}
+.cp-lamp-word {
+  transition: color var(--panel-fast) var(--panel-ease);
+}
+/* Turned worse (lib/designer/glide.ts `Rise`): one wash of the tone that fades, never a blink. */
+.cp-lamp-flash {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0;
+  background: var(--look-warn);
+  animation: cp-flash var(--panel-flash) var(--panel-ease) both;
+}
+.cp-lamp-flash[data-tone='danger'] {
+  background: var(--look-danger);
+}
+@keyframes cp-flash {
+  from {
+    opacity: 0.45;
+  }
+  to {
+    opacity: 0;
+  }
+}
 .cp-lamp[data-lit] .cp-lamp-dot {
   background: var(--look-text);
   border-color: var(--look-text);
@@ -802,8 +957,8 @@
   border-style: dashed;
 }
 .cp-lamp-word {
-  /* A large lamp gets large words: they grow with the cell, as a ring's figure does. */
-  font-size: min(max(var(--look-label-size), min(21cqh, calc(var(--look-label-size) * 1.4))), 34cqh, max(11px, calc((100cqw - 20px * var(--cp-k, 1)) / (var(--m, 1) * 0.84 * var(--cp-face, 1)))));
+  /* The type scale of every element: its state at the label's size (bolder), never larger with the cell; smaller only to fit. */
+  font-size: min(var(--look-label-size), 42cqh, max(11px, calc((100cqw - 20px * var(--cp-k, 1)) / (var(--m, 1) * 0.84 * var(--cp-face, 1)))));
   font-weight: 700;
   color: var(--look-text);
   letter-spacing: 0.03em;
@@ -821,7 +976,7 @@
   color: var(--look-muted);
 }
 .cp-lamp > .cp-label {
-  font-size: min(max(var(--look-label-size), min(18cqh, calc(var(--look-label-size) * 1.2))), 30cqh, max(var(--least, 9.5px), calc((100cqw - 20px * var(--cp-k, 1)) / (var(--n, 1) * 0.79 * var(--cp-face, 1)))));
+  font-size: min(var(--look-label-size), 40cqh, max(var(--least, 9.5px), calc((100cqw - 20px * var(--cp-k, 1)) / (var(--n, 1) * 0.79 * var(--cp-face, 1)))));
 }
 /* From here a name of seven letters fits at 11 px. */
 @container (min-width: 79px) {
@@ -923,7 +1078,17 @@
     content: '!';
   }
 }
-/* Settling: a still hatch band, never a blink. */
+/*
+ * Settling: a still hatch band, never a blink. It is the cell's bottom edge: a toned or settling
+ * lamp keeps 4 px under its word, and the band sits under that, so it never crosses a letter.
+ */
+.cp .cp-lamp[data-tone]:not([data-tone='ok']),
+.cp .cp-lamp[data-pending] {
+  padding-bottom: 4px;
+}
+.cp .cp-lamp[data-pending] {
+  padding-bottom: 7px;
+}
 .cp-hatch {
   position: absolute;
   inset: auto 0 0 0;
@@ -1226,6 +1391,15 @@
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+/* Why keys cannot be pressed, once for the panel: it gives way to the title first. */
+.cp-nodata[data-keys-off] {
+  min-width: 0;
+  flex-shrink: 100;
+  font-size: max(11px, calc(var(--look-label-size) * 0.8));
+}
+.cp-nodata + .cp-nodata[data-keys-off] {
+  margin-left: 0.6em;
 }
 .cp-outline {
   position: relative;

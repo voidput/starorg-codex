@@ -17,12 +17,18 @@
    * - `turn`: the panel's place on its page, for a look with a palette (lib/designer/palette.ts).
    * - `input`: `view` draws every button as its state lamp; `touch` keeps 44 px targets.
    * - `context`: outside the panel's `needs`, its `empty` words show instead of the elements.
-   * - Stale dims the panel and says STALE. Reduced motion: effects off and no transitions.
+   * - Stale dims the panel and says STALE.
+   * - Motion (customPanel.css `--panel-*`, docs/plans/specs/ui-ux-redesign.md 3.4): values ease to
+   *   their new level, states and messages cross over, keys give under a press; nothing moves when
+   *   the panel is first drawn, nor when a stack turns over (its new case is drawn as it is). Under
+   *   reduced motion, in performance mode and in a look without motion (`data-motion='none'`):
+   *   effects off and no transitions, every state still shown.
    */
   import type { Snippet } from 'svelte';
   import type { FollowPage } from '@/lib/followPage';
   import type { TelemetrySignals } from '@/lib/contract/telemetry';
   import { accepts, elementsFor, type ControlEl, type DrawElement, type Panel, type SparkEl, type TextSize, SESSION_SIGNAL, signalsOf, isBare } from '@/lib/designer/panel';
+  import { BODY_SIGNALS } from '@/lib/designer/body';
   import { FACE_STACK, lookToCssVars, type Look } from '@/lib/designer/look';
   import { elementTurn, elementVars, rowVars, turnLook } from '@/lib/designer/palette';
   import { pressable as canPress, shapeOf, type InputKind } from '@/lib/designer/shapes';
@@ -67,6 +73,8 @@
   import BannerElement from './elements/BannerElement.svelte';
   import ClockElement from './elements/ClockElement.svelte';
   import ShipElement from './elements/ShipElement.svelte';
+  import BodyElement from './elements/BodyElement.svelte';
+  import { provideKeysOff } from '@/lib/designer/keysOff.svelte';
   import './customPanel.css';
   import './instruments.css';
   import './palette.css';
@@ -194,7 +202,7 @@
     if (outside) return null;
     const ids = signalsOf({ ...panel, elements: shown as Panel['elements'], shapes: undefined });
     // What the panel draws, without what only its rules look at.
-    const drawn = shown.flatMap((e) => (e.kind === 'clock' && e.zone === 'session' ? [SESSION_SIGNAL] : 'signal' in e && e.signal ? [e.signal] : 'items' in e ? (e.items as readonly object[]).flatMap((x) => ('signal' in x ? [x.signal as string] : [])) : []));
+    const drawn = shown.flatMap((e) => (e.kind === 'clock' && e.zone === 'session' ? [SESSION_SIGNAL] : e.kind === 'body' ? [...BODY_SIGNALS] : 'signal' in e && e.signal ? [e.signal] : 'items' in e ? (e.items as readonly object[]).flatMap((x) => ('signal' in x ? [x.signal as string] : [])) : []));
     return whySilent(ids, drawn, values);
   });
   /** That line as far as it fits beside the title: whole, short, or for screen readers only. */
@@ -205,6 +213,9 @@
     const room = w - used - 16 - (stale ? 70 * k : 0);
     return [silent, SILENT_SHORT[silent] ?? silent].find((t) => textWidth(t.length, 11) * wide <= room) ?? '';
   });
+  /** Why some of its keys cannot be pressed now, once for the panel (the keys only dim): "Not available now". */
+  const keysOff = provideKeysOff();
+  const offNote = $derived(keysOff.words.filter((t) => t !== silent).join(' · '));
   /** Over the live game every element is a Navigation part that draws nothing now. */
   const navAway = $derived(game === 'live' && !preview && shown.length > 0 && shown.every((e) => (e.kind === 'nav_strip' || e.kind === 'nav_radar') && navGone(e.kind, values, true)));
   /** Where the Timers part is quiet (timersPart.ts `timersGone`): over the live game, and where team parts are (a stream). */
@@ -259,6 +270,7 @@
   <header class={bare ? 'cp-sr' : 'cp-head'}>
     <h3 id="{uid}-title" class="cp-title" style:font-size="{wordPx(title.length, titleW / (titlePlain ? 1 : wide), labelPx)}px" style:font-family={titlePlain ? FACE_STACK.inter : undefined}>{title}</h3>
     {#if note !== null}<span class={note ? 'cp-nodata' : 'cp-sr'}>{note || silent}</span>{/if}
+    {#if offNote && !bare}<span class="cp-nodata" data-keys-off>{offNote}</span>{/if}
     {#if stale}<span class="cp-stale">STALE</span>{/if}
   </header>
   <div class="cp-body" style={bodyFace} bind:clientWidth={w} bind:clientHeight={h}>
@@ -331,6 +343,8 @@
             <ClockElement el={e} {values} {now} labelPx={typeOf(e).label} wide={cellWide} />
           {:else if e.kind === 'ship'}
             <ShipElement el={e} r={b.r} wrong={b.wrong} {values} labelPx={typeOf(e).label} wide={cellWide} />
+          {:else if e.kind === 'body'}
+            <BodyElement el={e} {values} labelPx={typeOf(e).label} />
           {:else if e.kind === 'frame'}
             <FrameElement el={e} />
           {:else}

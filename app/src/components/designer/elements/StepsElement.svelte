@@ -2,7 +2,8 @@
   /**
    * `steps`: phases with the current one lit, the first whose rule holds. With `trail` those before
    * it are filled as done (a sequence); without, they are equals (modes). In a row, under each other,
-   * or as pips with the current one in words when the cell is small.
+   * or as pips with the current one in words when the cell is small. The lit plate is one of its
+   * own that slides from step to step (instruments.css `.cp-step-lit`); the trail fills behind it.
    */
   import type { StepsEl } from '@/lib/designer/panel';
   import type { RuleValues } from '@/lib/designer/rules';
@@ -24,9 +25,10 @@
 
 <div class="cp-steps" data-dir={lay.dir} bind:clientWidth={w} bind:clientHeight={h}>
   {#if head}<span class="cp-label" style:font-size="{head}px" aria-hidden="true">{el.label}</span>{/if}
-  <ol aria-label={el.label ?? 'Phases'} style:--n={el.steps.length} style:font-size="{lay.px}px">
+  <ol aria-label={el.label ?? 'Phases'} style:--n={el.steps.length} style:--at={Math.max(0, at)} style:font-size="{lay.px}px">
+    <li class="cp-step-lit" aria-hidden="true" data-off={at < 0 || undefined} data-tone={cur?.tone ?? undefined}></li>
     {#each el.steps as s, i (i)}
-      <li data-now={i === at || undefined} data-done={(el.trail && at > i) || undefined} data-tone={i === at ? (s.tone ?? undefined) : undefined} aria-current={i === at ? 'step' : undefined}>
+      <li style:--i={i + 1} data-now={i === at || undefined} data-done={(el.trail && at > i) || undefined} data-tone={i === at ? (s.tone ?? undefined) : undefined} aria-current={i === at ? 'step' : undefined}>
         <span class={lay.dir === 'pips' ? 'cp-sr' : 'cp-step-word'}>{s.label}</span>
       </li>
     {/each}

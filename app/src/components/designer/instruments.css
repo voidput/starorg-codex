@@ -1,5 +1,5 @@
 /*
- * The instruments of a panel (elements/Levels, Dial, Steps, Progress, Chart, Banner, Clock, Ship):
+ * The instruments of a panel (elements/Levels, Dial, Steps, Progress, Chart, Banner, Clock, Ship, Body as cp-doll):
  * every colour from the look's variables, as customPanel.css. Sizes come from the elements, which
  * measure their own cell.
  */
@@ -10,7 +10,8 @@
 .cp-chart,
 .cp-banner,
 .cp-clock,
-.cp-ship {
+.cp-ship,
+.cp-doll {
   position: relative;
   height: 100%;
   min-width: 0;
@@ -65,9 +66,12 @@
 .cp-dial-band[data-tone='ok'] {
   stroke: var(--look-ok);
 }
-.cp[data-motion='fade'] .cp-ring-fill[data-glide],
-.cp[data-motion='slide'] .cp-ring-fill[data-glide] {
-  transition: stroke-dasharray 160ms steps(3, end);
+/* A seen change slides (lib/designer/glide.ts); a tone changing crosses over. Timings: customPanel.css `--panel-*`. */
+.cp-ring-fill {
+  transition: stroke var(--panel-fast) var(--panel-ease);
+}
+.cp-ring-fill[data-glide] {
+  transition: stroke var(--panel-fast) var(--panel-ease), stroke-dashoffset var(--panel-tick) var(--panel-step), stroke-dasharray var(--panel-tick) var(--panel-step);
 }
 /* Words sized by their element. */
 .cp-levels .cp-label,
@@ -132,15 +136,18 @@
 }
 .cp-row-track {
   grid-column: 1 / -1;
-  height: clamp(6px, 0.9em, 18px);
+  height: clamp(6px, 0.75em, 14px);
   background: var(--look-track);
-  border-left: 2px solid var(--look-accent);
+  border-radius: calc(var(--look-radius) / 2);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--look-edge) 45%, transparent);
   overflow: hidden;
 }
 .cp-row-track > span {
   display: block;
   height: 100%;
   background: var(--look-accent);
+  transform-origin: left;
+  transform: scaleX(var(--cp-level));
 }
 .cp-level-row[data-tone='warn'] .cp-row-track > span {
   background: var(--look-warn);
@@ -201,13 +208,20 @@
   height: 100%;
   background: var(--look-track);
   border-radius: calc(var(--look-radius) / 2);
-  border-bottom: 2px solid var(--look-accent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--look-edge) 45%, transparent);
   overflow: hidden;
 }
 .cp-col-fill {
   position: absolute;
-  inset: auto 0 0 0;
+  inset: 0;
   background: var(--look-accent);
+  transform-origin: bottom;
+  transform: scaleY(var(--cp-level));
+}
+.cp-row-track > span[data-glide],
+.cp-col-fill[data-glide] {
+  transition: transform var(--panel-base) var(--panel-follow);
+  will-change: transform;
 }
 .cp-level-col[data-tone='warn'] .cp-col-fill {
   background: var(--look-warn);
@@ -283,10 +297,9 @@
 .cp-dial[data-tone='danger'] .cp-needle path {
   fill: var(--look-danger);
 }
-.cp[data-motion='fade'] .cp-needle,
-.cp[data-motion='slide'] .cp-needle {
+.cp-needle {
   will-change: transform;
-  transition: transform 150ms linear;
+  transition: transform var(--panel-base) var(--panel-follow);
 }
 .cp-hub {
   fill: var(--look-accent);
@@ -364,26 +377,74 @@
 .cp-step-word {
   white-space: nowrap;
 }
+/* Done: a quiet trail (the words in the text, a wash and an edge of the accent); only the lit step is filled. */
 .cp-steps li[data-done] {
   color: var(--look-text);
-  background: color-mix(in srgb, var(--look-accent) 22%, transparent);
-  border-color: color-mix(in srgb, var(--look-accent) 55%, transparent);
+  border-color: color-mix(in srgb, var(--look-accent) 38%, transparent);
 }
+/* The lit step: its ink and edge here, its fill the plate under it (below). */
 .cp-steps li[data-now] {
   color: var(--look-on-accent);
-  background: var(--look-accent);
   border-color: var(--look-accent);
 }
-/* A tone is the edge and the foot of the lit step; the fill stays the accent, whose ink is checked. */
 .cp-steps li[data-now][data-tone='warn'] {
-  box-shadow: inset 0 -5px 0 var(--look-warn);
   border-color: var(--look-warn);
 }
 .cp-steps li[data-now][data-tone='danger'] {
-  box-shadow: inset 0 -5px 0 var(--look-danger);
   border-color: var(--look-danger);
 }
-.cp-steps li[data-now][data-tone='ok'] {
+/* A step changing: the trail fills and empties, the words change colour, the lit plate moves. */
+.cp-steps li:not(.cp-step-lit) {
+  z-index: 1;
+  background-color: transparent;
+  transition: background-color var(--panel-slow) var(--panel-ease), border-color var(--panel-slow) var(--panel-ease), color var(--panel-slow) var(--panel-ease);
+}
+.cp-steps li[data-done] {
+  background-color: color-mix(in srgb, var(--look-accent) 9%, transparent);
+}
+/* Still to come: an outline only, fainter than the trail. */
+.cp-steps li:not([data-done], [data-now], .cp-step-lit) {
+  border-color: color-mix(in srgb, var(--look-edge) 55%, transparent);
+}
+/*
+ * The lit plate: drawn in the first step's own place (every step is placed by its number, `--i`, so
+ * the plate shares the grid's sizes and alignment) and moved to the step that is lit (`--at`) as a
+ * layer of its own, so the light travels from one step to the next. A tone is its foot; the fill
+ * stays the accent, whose ink is checked.
+ */
+.cp-steps[data-dir='row'] li,
+.cp-steps[data-dir='pips'] li {
+  grid-row: 1;
+  grid-column: var(--i);
+}
+.cp-steps[data-dir='column'] li {
+  grid-column: 1;
+  grid-row: var(--i);
+}
+.cp-steps li.cp-step-lit {
+  --i: 1;
+  border-color: var(--look-accent);
+  background: var(--look-accent);
+  transform: translateY(calc(var(--at) * (100% + 4px)));
+  will-change: transform;
+  transition: transform var(--panel-slow) var(--panel-ease), opacity var(--panel-slow) var(--panel-ease);
+}
+.cp-steps[data-dir='row'] li.cp-step-lit,
+.cp-steps[data-dir='pips'] li.cp-step-lit {
+  transform: translateX(calc(var(--at) * (100% + 4px)));
+}
+.cp-steps li.cp-step-lit[data-off] {
+  opacity: 0;
+}
+.cp-steps li.cp-step-lit[data-tone='warn'] {
+  border-color: var(--look-warn);
+  box-shadow: inset 0 -5px 0 var(--look-warn);
+}
+.cp-steps li.cp-step-lit[data-tone='danger'] {
+  border-color: var(--look-danger);
+  box-shadow: inset 0 -5px 0 var(--look-danger);
+}
+.cp-steps li.cp-step-lit[data-tone='ok'] {
   box-shadow: inset 0 -5px 0 var(--look-ok);
 }
 .cp-steps-now {
@@ -434,10 +495,10 @@
 .cp-progress-track {
   position: relative;
   display: grid;
-  height: clamp(8px, 26cqh, 64px);
+  height: clamp(8px, 22cqh, 28px);
   background: var(--look-track);
   border-radius: calc(var(--look-radius) / 2);
-  border-left: 2px solid var(--look-accent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--look-edge) 45%, transparent);
   overflow: hidden;
 }
 .cp-progress-track[data-parts] {
@@ -445,10 +506,11 @@
   gap: 4px;
   background: none;
   border: 0;
+  box-shadow: none;
 }
 .cp-part {
   background: var(--look-track);
-  border: 1px solid var(--look-edge);
+  border: 1px solid color-mix(in srgb, var(--look-edge) 45%, transparent);
   border-radius: calc(var(--look-radius) / 2);
 }
 .cp-part[data-on] {
@@ -534,6 +596,7 @@
   gap: 10px;
   overflow: hidden;
   border-radius: var(--look-radius);
+  transition: background-color var(--panel-slow) var(--panel-ease), border-color var(--panel-slow) var(--panel-ease);
 }
 .cp-banner[data-tone] {
   --tone: var(--look-accent);
@@ -550,18 +613,32 @@
 .cp-banner[data-tone='danger'] {
   --tone: var(--look-danger);
 }
-/* Once a second, from full to two thirds: a breath, far from a flash. */
+/*
+ * A danger message: a ring of its tone swells over the edge three times (--panel-pulse each) and
+ * fades, adding to the resting look (edge and wash), which then stays as it is. Opacity and
+ * transform of a layer of its own only: nothing is laid out or painted again.
+ */
 .cp-banner[data-tone='danger']::before {
   content: '';
   position: absolute;
   inset: 0;
-  background: var(--tone);
-  opacity: 0.22;
-  animation: cp-breathe 1s ease-in-out infinite alternate;
+  border: 4px solid var(--tone);
+  border-radius: inherit;
+  opacity: 0;
+  pointer-events: none;
+  animation: cp-swell var(--panel-pulse) var(--panel-ease) 3 backwards;
 }
-@keyframes cp-breathe {
-  to {
-    opacity: 0.04;
+@keyframes cp-swell {
+  0% {
+    opacity: 0;
+    transform: scale(0.97, 0.8);
+  }
+  30% {
+    opacity: 0.9;
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1);
   }
 }
 .cp[data-motion='none'] .cp-banner::before {
@@ -569,6 +646,35 @@
 }
 .cp-banner > * {
   position: relative;
+}
+/* A new message: it fades in over the one before as that fades out, in the same place. */
+.cp-banner > .cp-banner-was {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding-inline: 12px;
+  text-align: center;
+  line-height: 1.06;
+  pointer-events: none;
+  opacity: 0;
+  animation: cp-out var(--panel-slow) var(--panel-ease) both;
+}
+.cp-banner-words[data-in] {
+  animation: cp-in var(--panel-slow) var(--panel-ease) both;
+}
+@keyframes cp-out {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+@keyframes cp-in {
+  from {
+    opacity: 0;
+  }
 }
 .cp-banner-icon {
   flex: none;
@@ -588,6 +694,40 @@
 .cp-banner[data-calm] .cp-banner-text {
   color: var(--look-muted);
   font-weight: 600;
+}
+/* Calm words in a low line: at the start, readable (never under 14 px), an "ok" dot when all is well; no outline across the page. */
+.cp-banner[data-line] {
+  justify-content: flex-start;
+  padding-inline: 4px;
+}
+.cp-banner[data-line] .cp-banner-words {
+  text-align: start;
+}
+.cp-banner[data-line] .cp-banner-text {
+  /* 14 px or the look's label size, but never taller than the line it sits in (a 480 px strip). */
+  font-size: min(max(14px, var(--look-label-size)), var(--cp-line-h, 99px));
+  line-height: 1;
+  white-space: nowrap;
+}
+.cp-banner[data-line] > .cp-banner-was {
+  place-items: center start;
+  padding-inline: 4px;
+}
+.cp-banner[data-ok] .cp-banner-text::before {
+  content: '';
+  display: inline-block;
+  width: 0.5em;
+  height: 0.5em;
+  margin-right: 0.45em;
+  border-radius: 999px;
+  background: var(--look-ok);
+  vertical-align: 0.08em;
+}
+/* A message line drawn bare (panel.ts isBare): its calm words keep the look's own plate, the surface their colour was chosen for, never the game or the page behind it; the plate holds the words only. */
+.cp[data-bare] .cp-banner[data-calm]:not([data-tone]) .cp-banner-words {
+  background: var(--look-surface);
+  border-radius: calc(var(--look-radius) / 2);
+  padding: 0 8px;
 }
 .cp-banner-note {
   font-weight: 600;
@@ -620,6 +760,11 @@
 }
 .cp-hull-fill {
   fill: var(--look-accent);
+  transition: fill var(--panel-fast) var(--panel-ease);
+}
+.cp-hull-level[data-glide] {
+  transition: transform var(--panel-base) var(--panel-follow);
+  will-change: transform;
 }
 .cp-hull-fill[data-tone='warn'] {
   fill: var(--look-warn);
@@ -646,6 +791,7 @@
   grid-template-columns: 1fr 1fr;
 }
 .cp-ship-mark {
+  transition: background-color var(--panel-fast) var(--panel-ease), border-color var(--panel-fast) var(--panel-ease);
   display: flex;
   align-items: center;
   gap: 0.4em;
@@ -701,4 +847,76 @@
 }
 .cp-ship[data-side] > .cp-missing {
   grid-column: 1 / -1;
+}
+
+/* ---- body: a quiet outline; a part Game.log reported injured filled in its tone ---- */
+.cp-doll {
+  display: grid;
+  place-items: center;
+  align-content: center;
+  gap: 4px;
+  /* The figure and the words are sized to the box (BodyElement.svelte); nothing spills over it. */
+  overflow: hidden;
+}
+.cp-doll-part {
+  fill: color-mix(in srgb, var(--look-muted) 18%, transparent);
+  stroke: var(--look-muted);
+  stroke-width: 1.4;
+  vector-effect: non-scaling-stroke;
+}
+.cp-doll-part[data-gone] {
+  fill: none;
+  stroke-dasharray: 3 3;
+}
+.cp-doll-part[data-tone='minor'] {
+  fill: color-mix(in srgb, var(--look-accent) 45%, transparent);
+  stroke: var(--look-accent);
+}
+.cp-doll-part[data-tone='warn'] {
+  fill: var(--look-warn);
+  stroke: var(--look-warn);
+}
+.cp-doll-part[data-tone='danger'] {
+  fill: var(--look-danger);
+  stroke: var(--look-danger);
+}
+.cp-doll-tier,
+.cp-doll-side {
+  font-family: var(--look-value-face, var(--look-face));
+  font-weight: 700;
+  paint-order: stroke;
+  stroke: var(--look-surface);
+  stroke-width: 3px;
+  vector-effect: non-scaling-stroke;
+}
+.cp-doll-tier {
+  fill: var(--look-text);
+}
+.cp-doll-side {
+  fill: var(--look-muted);
+  font-weight: 600;
+}
+.cp-doll-words {
+  display: grid;
+  justify-items: center;
+  gap: 0.2em;
+  line-height: 1.15;
+  text-align: center;
+}
+.cp-doll-word {
+  max-width: 100%;
+  overflow: hidden;
+  white-space: nowrap;
+  color: var(--look-muted);
+}
+.cp-doll-word[data-tone='warn'] {
+  color: var(--look-warn);
+  font-weight: 700;
+}
+.cp-doll-word[data-tone='danger'] {
+  color: var(--look-danger);
+  font-weight: 700;
+}
+.cp-doll-word[data-tone='minor'] {
+  color: var(--look-text);
 }

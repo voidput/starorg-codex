@@ -149,7 +149,7 @@ export function readoutFit(i: ReadoutFitIn): ReadoutFit {
   const h = Math.max(0, i.h);
   // A large figure may get as small as 12 px before its name goes.
   const minPx = Math.max(9, Math.min(i.labelPx, i.valuePx, 12));
-  const unitW = (px: number) => (i.unit ? textWidth(figures(i.unit), Math.max(11, px * 0.6)) + 3 : 0);
+  const unitW = (px: number) => (i.unit ? textWidth(figures(i.unit), Math.max(11, px * 0.5)) + 3 : 0);
   const chars = figures(i.value);
   const valueW = (px: number, unit: boolean) => textWidth(chars, px) + (unit ? unitW(px) : 0);
   const toneW = (lpx: number) => (i.toneWord ? textWidth(i.toneWord.length, toneWordPx(lpx), true) + GAP : 0);

@@ -361,6 +361,19 @@ export function unitOf(def: SignalDef | undefined, format: Format | undefined): 
   return u === 'credits' ? '' : u;
 }
 
+/** Units a formatted figure can end with ("81%", "1,900 m", "12.3 km"); a degree stays on its figure. */
+const TRAILING_UNIT = /^(.*\d)\s?(%|m|km|Mm|Gm|m\/s|km\/s|G|bpm|°C|K|fps|ms|SCU)$/;
+
+/**
+ * A figure and its unit apart, so the unit is drawn smaller after it (`.cp-unit`, half the
+ * figure's size): the element's own unit when it has one, else one the format wrote on the end.
+ */
+export function splitUnit(text: string, unit = ''): { figure: string; unit: string } {
+  if (unit) return { figure: text, unit };
+  const m = TRAILING_UNIT.exec(text);
+  return m ? { figure: m[1]!, unit: m[2]! } : { figure: text, unit: '' };
+}
+
 /** A reading as words: the number formatted, a state's key through `map`, missing ones their word. */
 export function readingText(r: Reading, def: SignalDef | undefined, opts: { format?: Format; map?: Record<string, string>; now?: number; utc?: boolean } = {}): string {
   const mapped = (k: string) => (opts.map && Object.prototype.hasOwnProperty.call(opts.map, k) ? opts.map[k]! : k);

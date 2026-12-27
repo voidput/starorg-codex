@@ -104,9 +104,10 @@ function check(at: Rect, [a, b, c, d]: readonly [Rect, Rect, Rect, Rect]): Stack
     at,
     cases: [
       { when: { any: [FAULT, SHORT] }, elements: [{ ...drive, size: 'xl', at: a }, { ...tank, size: 'xl', at: b }, { ...floor, at: c }, { ...mode, at: d }] },
-      { when: FLOOR, elements: [{ ...floor, size: 'l', at: a }, { ...mode, size: 'l', at: b }, { ...drive, at: c }, { ...tank, at: d }] },
+      { when: FLOOR, elements: [{ ...floor, size: 'xl', at: a }, { ...mode, size: 'xl', at: b }, { ...drive, size: 'l', at: c }, { ...tank, size: 'l', at: d }] },
     ],
-    else: [{ ...mode, size: 'l', at: wide }, { ...drive, at: c }, { ...tank, at: d }],
+    // The lower two as large as their room allows: no hole between the mode and them.
+    else: [{ ...mode, size: 'xl', at: wide }, { ...drive, size: 'l', at: c }, { ...tank, size: 'l', at: d }],
   };
 }
 

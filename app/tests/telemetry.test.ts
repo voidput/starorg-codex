@@ -11,6 +11,7 @@ import {
   SERIES,
   annunciators,
   at,
+  barScale,
   barWidth,
   clock,
   clockText,
@@ -124,6 +125,13 @@ test('readouts: percent, fixed, bars and face labels', () => {
   assert.equal(fixed(undefined), '—');
   assert.equal(barWidth(1.7), '100.0%');
   assert.equal(barWidth(-1), '0.0%');
+  // The same fill as a scale (the bars move by transform, never by width): 0..1, 3 places.
+  assert.equal(barScale(1.7), 1);
+  assert.equal(barScale(-1), 0);
+  assert.equal(barScale(null), 0);
+  assert.equal(barScale(undefined), 0);
+  assert.equal(barScale(Number.NaN), 0);
+  assert.equal(barScale(0.12345), 0.123);
   assert.deepEqual(faceLabels(1), ['ALL']);
   assert.deepEqual(faceLabels(4), ['Front', 'Back', 'Left', 'Right']);
   assert.deepEqual(faceLabels(3), ['F1', 'F2', 'F3']);

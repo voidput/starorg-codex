@@ -27,6 +27,7 @@
   const slides = new Glide();
   const arcs = $derived(faceArcs(gone ? 4 : faces.length).map((a, i) => ({ ...a, v: faces[i] ?? 0, glide: slides.of(i, faces[i] ?? 0), tone: word(levelTone(faces[i] ?? 0, LOW.shield)) })));
   const hullTone = $derived(hull === null ? null : word(levelTone(hull, 0.3)));
+  const hullGlide = $derived(slides.of('hull', hull));
 
   /** Marks that are on now: the others leave no trace, so a quiet ship is quiet. */
   const marks = $derived(
@@ -71,7 +72,8 @@
         {/if}
       {/each}
       <g transform="translate({c - D * 0.27} {c - D * 0.24}) scale({(D * 0.54) / 100})">
-        <clipPath id="{uid}-h"><rect x="0" y={14 + 57 * (1 - (hull ?? 0))} width="100" height="80" /></clipPath>
+        <!-- The hull's level: the window over its fill slides down as it drops (a transform: nothing is laid out again). -->
+        <clipPath id="{uid}-h"><rect class="cp-hull-level" data-glide={hullGlide} x="0" y="14" width="100" height="80" style:transform="translateY({(57 * (1 - (hull ?? 0))).toFixed(2)}px)" /></clipPath>
         <path class="cp-hull" d={SHAPE} />
         {#if hull !== null}<path class="cp-hull-fill" data-tone={hullTone} d={SHAPE} clip-path="url(#{uid}-h)" />{/if}
       </g>

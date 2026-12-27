@@ -20,7 +20,7 @@ export default builtinDesign({
       name: 'Quantum',
       panels: { line: 'builtin-alert-line', jump: 'builtin-jump-large', check: 'builtin-jump-check', ship: 'builtin-shields-large', you: 'builtin-you' },
       forms: {
-        strip: { line: [0, 0, 24, 1], jump: [0, 1, 14, 11], check: [14, 1, 10, 6], ship: [14, 7, 6, 5], you: [20, 7, 4, 5] },
+        strip: { line: [0, 0, 24, 1], jump: [0, 1, 14, 11], check: [14, 1, 10, 7], ship: [14, 8, 6, 4], you: [20, 8, 4, 4] },
         wide: { line: [0, 0, 24, 1], jump: [0, 1, 14, 9], check: [14, 1, 10, 7], ship: [14, 8, 10, 4], you: [0, 10, 14, 2] },
         desk: { line: [0, 0, 24, 1], jump: [0, 1, 24, 5], check: [0, 6, 13, 6], ship: [13, 6, 11, 6] },
         tall: { line: [0, 0, 24, 1], jump: [0, 1, 24, 4], check: [0, 5, 24, 4], ship: [0, 9, 24, 3] },
