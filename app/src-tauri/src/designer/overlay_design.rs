@@ -23,6 +23,7 @@ use super::panel_overlay::{
 };
 use super::rules::{self, Rule};
 use serde_json::{Map, Value as Json, json};
+use starorg_relay::team::{Member, Row, Team, TeamLink};
 use std::collections::{BTreeMap, BTreeSet};
 
 /// The fixed slots an overlay design may take (routes are exact: `/d/<slot>`).
@@ -380,14 +381,15 @@ impl Serving {
     /// Whether a part that shows over the live game draws anything there, with `read` the values
     /// its page gets. It draws nothing as a panel of Navigation parts with nothing to guide by and
     /// no title of the player's own (nav.ts `navGone`, `ownNavTitle`), or as an untitled panel of
-    /// team parts while `team` says the room is not live or holds nobody else (team.ts
-    /// `teamHidden`, panel.ts `isBare`). Asked only for such a panel.
+    /// team parts each of which has nothing to draw from `team` (team.ts `teamHidden`, panel.ts
+    /// `isBare`; [`team_draws`]). `team` is asked only for such a panel; `None`: no relay. When
+    /// it is not sure, a part draws.
     pub fn draws(
         &self,
         page: &str,
         part: &str,
         read: &BTreeMap<String, Json>,
-        team: &dyn Fn() -> bool,
+        team: &dyn Fn() -> Option<Team>,
     ) -> bool {
         let of = |v: &Json, id: &str| {
             v.as_array()
@@ -402,10 +404,13 @@ impl Serving {
         };
         let panel = &self.config["panels"][n as usize];
         let shapes = panel["shapes"].as_object().into_iter().flatten();
-        let kinds: Vec<&str> = std::iter::once(&panel["elements"])
+        let els: Vec<&Json> = std::iter::once(&panel["elements"])
             .chain(shapes.map(|(_, s)| &s["elements"]))
             .filter_map(Json::as_array)
             .flatten()
+            .collect();
+        let kinds: Vec<&str> = els
+            .iter()
             .map(|e| e["kind"].as_str().unwrap_or(""))
             .collect();
         let title = panel["title"].as_str().filter(|t| !t.is_empty());
@@ -429,7 +434,38 @@ impl Serving {
         let teamed = kinds
             .iter()
             .all(|k| super::panel_overlay::TEAM_KINDS.contains(k));
-        !(teamed && title.is_none() && !team())
+        if !teamed || title.is_some() {
+            return true;
+        }
+        team().is_some_and(|t| els.iter().any(|e| team_draws(e, &t)))
+    }
+}
+
+/// Whether one team part draws over the live game (team.ts `teamHidden` with `emptyText`): only on
+/// a live link, and then a party or fleet that lists somebody besides the player, a called target,
+/// a running call for help (the player's own too), or the player's squad. Not sure: it draws.
+pub fn team_draws(el: &Json, t: &Team) -> bool {
+    if t.link != TeamLink::Live {
+        return false;
+    }
+    let other = |m: &Member| !m.me && m.row != Row::Left;
+    match el["kind"].as_str().unwrap_or("") {
+        "party" => t.members.iter().any(other),
+        "fleet" => t
+            .fleet
+            .iter()
+            .filter_map(|&i| t.members.get(usize::from(i)))
+            .any(other),
+        "target" => t.target.is_some(),
+        "help" => t
+            .members
+            .iter()
+            .any(|m| m.help.as_ref().is_some_and(|h| h.left_s > 0)),
+        "squad" => t
+            .my_squad
+            .as_ref()
+            .is_some_and(|id| t.squads.iter().any(|q| q.id == *id)),
+        _ => true,
     }
 }
 

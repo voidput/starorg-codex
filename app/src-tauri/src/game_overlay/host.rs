@@ -170,9 +170,8 @@ pub trait Source {
     /// Navigation's "Show my position over the game" is on (with the plugin): a Preview then
     /// draws made-up `nav.*` too.
     fn position(&self) -> bool;
-    /// The relay's room is live and holds somebody besides the player: the team parts have
-    /// someone to draw.
-    fn team_here(&self) -> bool;
+    /// The relay's team now, for whether the team parts draw; `None`: no relay.
+    fn team(&self) -> Option<starorg_relay::team::Team>;
     fn link(&self) -> &'static str;
     fn last_alert(&self) -> u64;
     fn alerts(&self, seen: u64, last: u64) -> Vec<HubAlert>;
@@ -1447,7 +1446,7 @@ impl<D: Desk, S: Source> Engine<D, S> {
         // Only parts that draw: over the live game a Navigation part with nothing to guide by, or a
         // team part with no room or nobody in it, draws nothing (a Preview makes them up).
         let team = std::cell::OnceCell::new();
-        let team = || *team.get_or_init(|| self.src.team_here());
+        let team = || team.get_or_init(|| self.src.team()).clone();
         let drawn = match self.preview {
             Some(_) => v.parts.len(),
             None => v

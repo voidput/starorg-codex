@@ -15,8 +15,8 @@ struct World {
     values: BTreeMap<String, Json>,
     /// Navigation's "Show my position over the game".
     position: bool,
-    /// The relay's room is live with somebody else in it.
-    team_here: bool,
+    /// The relay's team.
+    team: Option<starorg_relay::team::Team>,
     link: &'static str,
     alerts: Vec<HubAlert>,
     game: Vec<u32>,
@@ -187,8 +187,8 @@ impl Source for Fake {
     fn position(&self) -> bool {
         lock(&self.0).position
     }
-    fn team_here(&self) -> bool {
-        lock(&self.0).team_here
+    fn team(&self) -> Option<starorg_relay::team::Team> {
+        lock(&self.0).team.clone()
     }
     fn link(&self) -> &'static str {
         lock(&self.0).link
@@ -294,7 +294,7 @@ impl Rig {
                 ("control.lights".to_owned(), json!(true)),
             ]),
             position: false,
-            team_here: true,
+            team: Some(crate::contract::mock_relay::sample_team().team),
             link: "streaming",
             alerts: Vec::new(),
             game: Vec::new(),
@@ -1103,7 +1103,10 @@ fn parts_that_draw_nothing_over_the_game_do_not_keep_it_up() {
     let mut r = Rig::on();
     {
         let mut w = r.world();
-        (w.game, w.team_here) = (vec![7], false);
+        w.game = vec![7];
+        // Alone in the room.
+        let t = w.team.as_mut().unwrap();
+        t.members.retain(|m| m.me);
         let d = w.doc.as_mut().unwrap();
         let mates = json!({"format": "starorg-codex-panel", "version": 1, "name": "Mates",
             "size": {"default": [8, 6]}, "elements": [{"kind": "party", "at": [0, 0, 12, 12]}]});
@@ -1140,7 +1143,7 @@ fn parts_that_draw_nothing_over_the_game_do_not_keep_it_up() {
     r.go(1_000);
     assert!(!r.visible());
     // Somebody in the room: the team part draws.
-    r.world().team_here = true;
+    r.world().team = Some(crate::contract::mock_relay::sample_team().team);
     r.go(260);
     assert!(r.visible());
 }
