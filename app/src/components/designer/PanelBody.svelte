@@ -16,7 +16,10 @@
    *   on a variable's value).
    * - `turn`: the panel's place on its page, for a look with a palette (lib/designer/palette.ts).
    * - `input`: `view` draws every button as its state lamp; `touch` keeps 44 px targets.
-   * - `context`: outside the panel's `needs`, its `empty` words show instead of the elements.
+   * - `context`: outside the panel's `needs` (its activities, then its seats, read from
+   *   `game.mode` in `values`; lib/designer/seat.ts), one line shows instead of the elements: its
+   *   `empty` words, else "Pilot seat only" and the like, else "Not now". No context (the editor,
+   *   previews, overlays, a replay) or a seat not known yet: drawn.
    * - Stale dims the panel and says STALE.
    * - Motion (customPanel.css `--panel-*`, docs/plans/specs/ui-ux-redesign.md 3.4): values ease to
    *   their new level, states and messages cross over, keys give under a press; nothing moves when
@@ -77,6 +80,7 @@
   import BodyElement from './elements/BodyElement.svelte';
   import JumpViewElement from './elements/JumpViewElement.svelte';
   import { provideKeysOff } from '@/lib/designer/keysOff.svelte';
+  import { outsideOf, outsideWords, seatNow } from '@/lib/designer/seat';
   import './customPanel.css';
   import './instruments.css';
   import './palette.css';
@@ -156,7 +160,9 @@
   let h = $state(0);
   const shape = $derived(shapeOf(w, h) ?? undefined);
   const shown = $derived<DrawElement[]>(elementsFor(panel, rule, shape));
-  const outside = $derived(!!panel.needs && context !== null && !panel.needs.context.includes(context));
+  // A primitive first: a new answer with the same seat changes nothing here.
+  const seat = $derived(preview ? null : seatNow(values));
+  const outside = $derived(outsideOf(panel.needs, context, seat) !== null);
 
   /** The face's width: words are fitted by their length in characters. */
   const wide = $derived(FACE_WIDTH[look?.type?.face] ?? 1);
@@ -283,7 +289,7 @@
   </header>
   <div class="cp-body" style={bodyFace} bind:clientWidth={w} bind:clientHeight={h}>
     {#if outside}
-      <p class="cp-empty">{panel.needs?.empty ?? 'Not now'}</p>
+      <p class="cp-empty">{outsideWords(panel.needs)}</p>
     {:else}
       {#each items as { k, e } (k)}
         <!-- Its own reading: another signal of the panel does not redraw it. -->

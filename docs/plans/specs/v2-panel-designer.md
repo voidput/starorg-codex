@@ -2,7 +2,7 @@
 title: "2.x panel designer: user-made panels, looks and overlays"
 tags: [docs, plans, specs]
 status: draft
-updated: 2026-12-25
+updated: 2026-12-27
 ---
 
 # 2.x panel designer: user-made panels, looks and overlays
@@ -98,6 +98,12 @@ by id) and exportable alone. Field names are this app's own.
   touch, never overlap, except inside a `stack`.
 - `needs.context`: any of the Follow contexts (foot, ship, ground, quantum, mining, salvage).
   Outside them the panel shows `empty` and elements are not drawn.
+- `needs.seat` (optional, no version step: an older build drops the key and shows the panel from
+  every seat): any of `pilot`, `gunner`, `crew`, the seats of `game.mode` (a turret, mining and
+  salvage turrets too, is `gunner`; a passenger or crew station `crew`). In one of the activities
+  but in another seat (or walking about the ship) the panel keeps its place and says one line:
+  `empty`, else "Pilot seat only", "Pilot or gunner seat only" and the like, else "Not now".
+  Unknown seat words are left out, as unknown contexts are; a seat without a context is no need.
 - `signal`, `state`: ids from the signal catalogue ([v2-signals.md](v2-signals.md), section 4).
   An id the build does not know draws the element as "not in this version".
 - `action`: a game action name; must pass `trigger::valid_action_name`.
@@ -532,7 +538,7 @@ time):
   and its id.
 - **Action names:** no shared fixture exists for `trigger::valid_action_name`; the test pins the
   Rust doc comment of the rule instead.
-- **`needs`** holds contexts only; a `needs` rule (3.2) is not in the format yet.
+- **`needs`** holds contexts and seats only; a `needs` rule (3.2) is not in the format yet.
 - **Looks:** `edge` and `track` may be see-through too (the overlay's values are); a top-level
   `floor` (`on`/`off`) records a knowingly lowered surface. Faces: inter, jetbrains_mono,
   orbitron, barlow_condensed (OFL, one weight, 22 KB). Ranges: radius 0-24, edge width 0-6, pad and gap
@@ -613,7 +619,8 @@ Readings taken and differences from the spec and the cockpit spec:
 - **The Rust mock** has no synthetic set of its own: its bus is filled by its synthetic stream,
   so the default method serves it. The browser mock makes values on sine waves while its stream
   runs (NO DATA otherwise); on foot, every ship signal reads NO SHIP; a replay reads alert
-  levels N/A. `?context=` drives its step.
+  levels N/A. `?context=` drives its step; `?seat=pilot|gunner|crew` the seat in a vehicle
+  (`game.mode`, the stream's context and the frame's seat name; the pilot's otherwise).
 - **Allowlists.** `telemetry_signals` and `cockpit_layouts_get` are on the display window's
   list; `cockpit_layouts_save` is main window only (cockpit 9 lists both for the display; the
   display edits nothing yet, so the narrower list). Neither command is served to a paired device.
@@ -629,6 +636,20 @@ Readings taken and differences from the spec and the cockpit spec:
   title bar says STALE.
 - **`needs`** only hides the elements when the Follow context is known and not listed; with no
   context (no stream) the elements show and read NO DATA.
+  The seat is read the same way: from `game.mode` in the panel's values, only while a Follow
+  context is given (the app's screens, the cockpit display, a paired device, which then asks for
+  `game.mode`); while it reads anything but a seat, on foot or EVA (none yet, loading, the menu)
+  the panel shows. The editor, previews, pictures, replays and both overlays give no context:
+  every panel draws there, as before (overlays gate parts by their own part conditions).
+- **Seats on the ready-made screens** (defaults set for the owner to overrule): speed, heading
+  and altitude stay the pilot's, and another seat gets a page of its own instead (Full dashboard
+  and Pocket: Passenger, by a `game.mode is crew` rule beside the gunner's; Combat: Gunner and
+  Passenger; Gunner, Mining: Passenger; Flight, Landing, Navigation, Controls pad: Aboard for a
+  gunner or a passenger). The quantum readouts are for every seat. Gunner actions leave the
+  Shields on / Weapons on power keys to the pilot. Doors and scan / hail stay the pilot's. A
+  design may hold 10 pages (was 8) so both dashboards keep all of theirs; the Passenger page is
+  last, so an older build that keeps 8 drops only it and its rule. `seatdesigns.test.ts` walks
+  every ready-made screen in each seat and holds each page it shows to one "seat only" panel.
 - **Wrong kind** (a bound signal its element cannot draw) is drawn N/A with the reason in the
   title; an identity binding reads "Not shown here"; an unknown id "Needs a newer version".
 - **Unverified control groups** draw UNKNOWN with a dashed lamp, whatever the value says.
@@ -704,7 +725,7 @@ Readings taken where this spec or the brief is open, and differences:
   The ship maker accent on top of a look is not built. `contrast_tests.rs` still does not read
   the looks.
 - **Designs.** `{ kind: 'design', id, name, made_for?, hints: { shape, look }, pages: [{ id,
-  name, look?, panels: [{ id, panel }], forms: { <shape>: [{ p, x, y, w, h }] } }] }`; 8 pages,
+  name, look?, panels: [{ id, panel }], forms: { <shape>: [{ p, x, y, w, h }] } }] }`; 10 pages,
   24 panels a page, 16 layouts in all (other objects in `layouts` are kept as they came). Pages
   are `fit: 'height'` only (12 rows). A panel added to a page goes into the shape being edited
   (made its own first) and into every other customised shape with room. Duplicate makes a
@@ -937,9 +958,9 @@ that is not set up.
 Combat, Controls pad, **Pocket**, Quantum travel, Landing, Ship systems, On foot, Mining controls,
 Missions, Gunner, Ground vehicle, Session and server.
 
-- **The two dashboards** hold the same eight pages (ship, combat, gunner, quantum, mining controls,
-  salvage, ground vehicle, on foot) under the same page logic (`builtins/_dashboard.ts`): a gunner's seat;
-  an attack; gear down (Ship, whose flight panel turns to the landing); guns mode outside NAV; quantum mode
+- **The two dashboards** hold the same nine pages (ship, combat, gunner, quantum, mining controls,
+  salvage, ground vehicle, on foot, passenger) under the same page logic (`builtins/_dashboard.ts`): a
+  gunner's seat; a passenger's seat (`game.mode` crew); an attack; gear down (Ship, whose flight panel turns to the landing); guns mode outside NAV; quantum mode
   while flying; then the Follow table. `designerdashboard.test.ts` runs it.
 - **Order.** Over a page one thin line for the worst warning ("All clear" in small words while calm; combat
   and gunner have the full banner instead). While it warns it is drawn higher, over the titles of the

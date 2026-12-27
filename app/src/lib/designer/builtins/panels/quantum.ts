@@ -7,7 +7,7 @@
  */
 import type { BannerEl, BarEl, ButtonEl, Element, GaugeEl, JumpViewEl, ProgressEl, ReadoutEl, Rect, StackEl, StepsEl, TextSize, TimerEl } from '../../panel.ts';
 import type { Rule } from '../../rules.ts';
-import { BEFORE_JUMP, CALIBRATED, JUMP_STEPS, SPOOLED, SPOOLING, panels } from '../_panels.ts';
+import { BEFORE_JUMP, CALIBRATED, JUMP_STEPS, SPOOLED, SPOOLING, forSeat, panels } from '../_panels.ts';
 
 /** Quantum drives are in ships: hidden on foot and in a ground vehicle. */
 const flying = { context: ['ship', 'quantum', 'mining', 'salvage'], empty: 'No ship' } satisfies { context: ('ship' | 'quantum' | 'mining' | 'salvage')[]; empty: string };
@@ -301,7 +301,7 @@ export default panels({
       name: 'Jump check',
       title: 'Jump checks',
       size: { default: [10, 5], min: [9, 4], max: [16, 12] },
-      needs: flying,
+      needs: forSeat(flying, 'pilot'),
       elements: [
         check([0, 0, 24, 14], [[0, 0, 14, 7], [14, 0, 10, 7], [0, 7, 14, 7], [14, 7, 10, 7]]),
         { ...nav, at: [0, 14, 8, 10] },

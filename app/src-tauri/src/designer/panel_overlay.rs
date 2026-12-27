@@ -69,6 +69,8 @@ const ROLES: [&str; 3] = ["title", "label", "note"];
 const DIRS: [&str; 2] = ["right", "up"];
 const EDGES: [&str; 5] = ["box", "top", "bottom", "left", "right"];
 const CONTEXTS: [&str; 6] = ["foot", "ship", "ground", "quantum", "mining", "salvage"];
+/// The seats of `needs.seat` (panel.ts `SEATS`), in their order.
+const SEATS: [&str; 3] = ["pilot", "gunner", "crew"];
 const SHAPES: [&str; 5] = ["strip", "wide", "desk", "tall", "column"];
 /// Signals the CrimeStat privacy switch keeps back (as the preset overlays' `crime_stat`).
 /// `alert.fired` counts every alert, a CrimeStat one too, and a counter cannot leave one out.
@@ -1188,9 +1190,25 @@ pub fn project_panel_for(v: &Json, privacy: PanelPrivacy) -> Option<Projected> {
             .filter(|c| wanted.contains(c))
             .map(|c| json!(c))
             .collect();
+        let seats: BTreeSet<&str> = n
+            .get("seat")
+            .and_then(Json::as_array)
+            .into_iter()
+            .flatten()
+            .take(SCAN)
+            .filter_map(Json::as_str)
+            .collect();
+        let seat: Vec<Json> = SEATS
+            .into_iter()
+            .filter(|s| seats.contains(s))
+            .map(|s| json!(s))
+            .collect();
         if !ctx.is_empty() {
             let mut m = Map::new();
             m.insert("context".into(), Json::Array(ctx));
+            if !seat.is_empty() {
+                m.insert("seat".into(), Json::Array(seat));
+            }
             text_field(n, "empty", 40, &mut m);
             out.insert("needs".into(), Json::Object(m));
         }
@@ -1658,6 +1676,26 @@ mod tests {
 
     fn panel(elements: Json) -> Json {
         json!({"format": "starorg-codex-panel", "version": 1, "name": "T", "size": {"default": [8, 6]}, "elements": elements})
+    }
+
+    /// `needs` as panel.ts reads it: known activities and seats in their order, the rest left out;
+    /// seats without an activity are no need. An old panel without seats is unchanged.
+    #[test]
+    fn needs_keep_known_activities_and_seats() {
+        let mut v = panel(json!([]));
+        v["needs"] = json!({"context": ["mining", "ship", "space"], "seat": ["crew", "pilot", "captain"], "empty": "Not here"});
+        let p = project_panel(&v).unwrap();
+        assert_eq!(
+            p.panel["needs"],
+            json!({"context": ["ship", "mining"], "seat": ["pilot", "crew"], "empty": "Not here"})
+        );
+        v["needs"] = json!({"context": ["ship"]});
+        assert_eq!(
+            project_panel(&v).unwrap().panel["needs"],
+            json!({"context": ["ship"]})
+        );
+        v["needs"] = json!({"seat": ["pilot"]});
+        assert!(project_panel(&v).unwrap().panel.get("needs").is_none());
     }
 
     #[test]

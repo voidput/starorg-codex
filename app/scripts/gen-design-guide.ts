@@ -37,7 +37,7 @@ import { MIN_WORD_PX, SIZE_FACTOR } from '../src/lib/designer/fit.ts';
 import { MAX_LOGIC_RULES, WAIT_MS_DEFAULT, WAIT_MS_MAX } from '../src/lib/designer/pageLogic.ts';
 import {
   ALIGNS, BAR_DIRS, CLOCKS, CONTEXTS, DANGEROUS_ACTIONS, ELEMENT_KINDS, FORMATS, FRAME_EDGES, GAUGE_SWEEPS, ICONS, KEY_LOOKS, LEVEL_STYLES, MAX_BANNERS, MAX_BANNER_TEXT, MAX_CASES, MAX_CHART_LINES,
-  MAX_CHOICES, MAX_DEPTH, MAX_ELEMENTS, MAX_LABEL, MAX_LAMPS, MAX_LEVELS, MAX_MAP, MAX_MARKS, MAX_NAME, MAX_SHIP_MARKS, MAX_SLICES, MAX_STATES, MIN_SLICES, MAX_STEPS, MAX_TEAM_ROWS, MAX_TEXT, MAX_TONES, MAX_UNIT, PAGE_COLS, PAGE_GOES,
+  MAX_CHOICES, MAX_DEPTH, SEATS, MAX_ELEMENTS, MAX_LABEL, MAX_LAMPS, MAX_LEVELS, MAX_MAP, MAX_MARKS, MAX_NAME, MAX_SHIP_MARKS, MAX_SLICES, MAX_STATES, MIN_SLICES, MAX_STEPS, MAX_TEAM_ROWS, MAX_TEXT, MAX_TONES, MAX_UNIT, PAGE_COLS, PAGE_GOES,
   PAGE_MAX_ROWS, PANEL_FORMAT, PANEL_GRID, PANEL_VERSION, PROGRESS_STYLES, SIZED_KINDS, SIZES, TEAM_SIZES, TEXT_ROLES, TONES, accepts, buttonsOf, parsePanel, type ElementKind, type SignalUse,
 } from '../src/lib/designer/panel.ts';
 import { RULE_MAX_DEPTH, RULE_MAX_LEAVES, RULE_MAX_TEXT } from '../src/lib/designer/rules.ts';
@@ -173,7 +173,11 @@ export const PANEL: Fields = {
   name: req(text(MAX_NAME)),
   title: text(MAX_NAME, 'Drawn on the panel.'),
   size: req(object({ default: req({ ...cells, ex: [8, 6] }), min: { ...cells, ex: [4, 3] }, max: { ...cells, ex: [24, 12] } })),
-  needs: object({ context: { t: 'list', of: CONTEXTS, max: CONTEXTS.length }, empty: text(MAX_NAME, 'Shown instead in any other activity.') }, 'Shown only during these activities.'),
+  needs: object({
+    context: { t: 'list', of: CONTEXTS, max: CONTEXTS.length },
+    seat: { t: 'list', of: SEATS, max: SEATS.length, about: 'And only from these seats (game.mode: a turret is gunner, a passenger crew). For keys and instruments only a pilot or a gunner acts on; read-only ship state needs none. Ignored while the seat is not known.' },
+    empty: text(MAX_NAME, 'Shown instead in any other activity or seat; default "Pilot seat only" and the like for a seat need, else "Not now".'),
+  }, 'Shown only during these activities.'),
   elements: { t: 'elements', req: true },
   shapes: object(Object.fromEntries(SHAPES.map((s) => [s, object({ elements: { t: 'elements' } })])), 'A different arrangement for a panel tile of that shape; `elements` is used for every other.'),
 };
