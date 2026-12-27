@@ -12,7 +12,7 @@
   import { missingLabel } from '@/lib/designer/packItems';
   import { SIZE_FACTOR, surfaceScale, pageHeight, warningHeight } from '@/lib/designer/fit';
   import type { Look } from '@/lib/designer/look';
-  import { isBare, type Panel } from '@/lib/designer/panel';
+  import { isBare, isMessageLine, type Panel } from '@/lib/designer/panel';
   import type { InputKind, Shape } from '@/lib/designer/shapes';
   import type { TelemetrySignals } from '@/lib/contract/telemetry';
   import type { FollowPage } from '@/lib/followPage';
@@ -60,7 +60,7 @@
   /** A row that is only a message line is about half as high: calm, it takes hardly any room. Not in the editor, whose grid is even. */
   const lines = $derived(shape ? [] : (arrangement?.items ?? []).filter((it) => it.h === 1 && it.w === 24).filter((it) => {
     const p = panelOf(refOf(it.p));
-    return !!p && isBare(p) && p.elements[0]!.kind === 'banner';
+    return !!p && isBare(p) && isMessageLine(p);
   }));
   const place = (it: { x: number; y: number; w: number; h: number }) => `grid-column: ${it.x + 1} / span ${it.w}; grid-row: ${it.y + 1} / span ${it.h}`;
   const rows = $derived.by(() => {
