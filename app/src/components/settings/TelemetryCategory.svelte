@@ -2,7 +2,7 @@
   /**
    * Settings > LAN view: the one way of showing the live data that is not a plugin and is a
    * setting of this PC (card `lan-view`: LanSection, in every shipped build; hidden in a build
-   * without it). The same component as on Cockpit > Sharing. The stream overlay has a page of its
+   * without it). The same component as on Live > Sharing. The stream overlay has a page of its
    * own in the sidebar; Live telemetry, the bridge and the relay are plugins under Add-ons.
    */
   import LanSection from '@/components/settings/LanSection.svelte';

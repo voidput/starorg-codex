@@ -1,5 +1,6 @@
 //! Telemetry relay publisher (docs/plans/specs/telemetry-relay.md): the app's side of
-//! sc-tel-relay's protocol version 2 (`GET /ws`, JSON text frames), send only.
+//! sc-tel-relay's protocol version 2 (`GET /ws`, JSON text frames). It sends, and receives the
+//! room only when asked to ([`Mode`], docs/plans/specs/relay-party-fleet.md).
 //!
 //! Everything here is opt-in data handling for the app; nothing in this crate turns anything
 //! on by itself:
@@ -11,6 +12,7 @@
 //! - [`filter`]: the allowlist that builds what leaves the PC from a telemetry frame;
 //! - [`protocol`]: hello / welcome / state messages and limits;
 //! - [`publisher`]: the WebSocket task (rate limit, heartbeat, reconnect, typed status);
+//! - [`team`]: the teammates in the room, by allowlist from what the relay sends, in RAM only;
 //! - [`signin`]: the relay's native sign-in (loopback redirect + PKCE) and token refresh;
 //! - [`secret`]: tokens and passwords that never show in `Debug`, logs or error text.
 //!
@@ -23,17 +25,21 @@ pub mod groups;
 pub mod link;
 pub mod protocol;
 pub mod publisher;
+pub mod rooms;
 pub mod secret;
 pub mod signin;
+pub mod team;
 
 pub use addr::{AddressError, RelayAddress};
-pub use filter::{frame_data, session_data, signals_data};
+pub use filter::{frame_data, help_data, session_data, signals_data};
 pub use groups::{Group, Selection};
 pub use link::{JoinRequest, LinkError, parse_join_link};
-pub use protocol::{Door, Kind, Limits};
-pub use publisher::{Publisher, PublisherConfig, Status};
+pub use protocol::{Door, Kind, Limits, Mode};
+pub use publisher::{HelpCall, Publisher, PublisherConfig, Status};
+pub use rooms::{MyRoom, MyRooms, RoomId, WelcomeRoom};
 pub use secret::{ClientToken, InviteCode, Secret, TokenClaims, TokenError};
 pub use signin::{AuthError, CallbackListener, LoginStart, TokenGrant};
+pub use team::{Team, TeamLink};
 
 /// The relay's label rule (room and member names): 1 to 32 bytes after trimming, no control
 /// characters. Returns the trimmed label.

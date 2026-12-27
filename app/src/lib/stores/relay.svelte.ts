@@ -17,11 +17,11 @@
  * (it turns sharing off when the link names another relay or room).
  */
 import { api, getTransport, toContractError } from '@/lib/contract/client';
-import { relayApi, type RelayGroups, type RelayLinkCheck, type RelaySettings, type RelayStatus } from '@/lib/contract/relay';
-import { JoinQueue, StatusGate, cleanLink, relayAvailable, relayOn, setupBlock, signOutFailure, watchJoinLinks } from '@/lib/relay';
+import { relayApi, type RelayAnswer, type RelayGroups, type RelayLinkCheck, type RelaySettings, type RelayStatus } from '@/lib/contract/relay';
+import { JoinQueue, StatusGate, askToastKey, askView, cleanLink, relayAvailable, relayOn, setupBlock, signOutFailure, watchJoinLinks } from '@/lib/relay';
 import { RELAY_PLUGIN } from '@/lib/plugins';
 import type { WizardStep } from '@/lib/relaywizard';
-import { toast } from './toast.svelte';
+import { dismiss, toast } from './toast.svelte';
 
 /** How often the open Settings card reads the status (and so the preview) again. */
 export const RELAY_POLL_MS = 1000;
@@ -66,6 +66,7 @@ class RelayState {
 
   private take(s: RelayStatus): RelayStatus {
     this.status = s;
+    this.noticeAsk(s);
     if (!relayOn(s)) {
       this.panelOpen = false;
       this.wizardOpen = false;
@@ -286,6 +287,51 @@ class RelayState {
       else toast('success', 'Relay sharing off', 'Nothing is sent. You stay signed in to the relay.');
     } catch (e) {
       toast('error', on ? 'Could not start sharing' : 'Could not stop sharing', toContractError(e).message);
+    }
+  }
+
+  /** The reconnect question and the game-closed clock are being followed (App.svelte, once). */
+  private asking: { onLive: () => boolean; toastKey: string | null; toastId: number | null; off: Promise<() => void> } | null = null;
+
+  /**
+   * Follow the reconnect question and the game-closed clock: read the status again on each
+   * `relay-ask` event, and away from the Live telemetry page show the question as a toast (it
+   * stays until answered or closed; it never takes the focus). Call once; returns the stop function.
+   */
+  startAsk(onLive: () => boolean): () => void {
+    const off = api.onRelayAsk(() => void this.load(true));
+    this.asking = { onLive, toastKey: null, toastId: null, off };
+    void this.load(true);
+    return () => {
+      void off.then((f) => f());
+      this.asking = null;
+    };
+  }
+
+  /** A new question (or a new answer to the check) away from the Live page: one toast for it. */
+  private noticeAsk(s: RelayStatus): void {
+    const a = this.asking;
+    if (!a) return;
+    const key = relayOn(s) ? askToastKey(s.ask) : null;
+    if (key === a.toastKey) return;
+    if (a.toastId !== null) dismiss(a.toastId);
+    a.toastKey = key;
+    a.toastId = null;
+    const v = askView(s.ask);
+    if (!key || !v || a.onLive()) return;
+    const main = v.primary;
+    const action = main === 'reconnect' || main === 'try_again' ? { label: v.labels[main], run: () => void this.answer(main) } : undefined;
+    a.toastId = toast(v.tone === 'warning' ? 'warning' : 'info', v.title, `${v.detail} Answer it on the Live telemetry page.`, action, null);
+  }
+
+  /** Reconnect, Not now, Dismiss, Try again, or Stay connected. */
+  async answer(answer: RelayAnswer): Promise<void> {
+    try {
+      const s = await this.change(() => relayApi.answer(answer));
+      if (answer === 'reconnect') toast('success', 'Reconnecting', s.settings.enabled ? 'Data is sent only while the game streams, with the kinds you chose.' : 'See my team connects while the game streams.');
+    } catch (e) {
+      toast('error', answer === 'reconnect' ? 'Could not reconnect' : 'Could not save the answer', toContractError(e).message);
+      void this.load(true);
     }
   }
 

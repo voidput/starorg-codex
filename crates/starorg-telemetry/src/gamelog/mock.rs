@@ -152,6 +152,15 @@ fn script(people: bool) -> Vec<(i64, String)> {
         "[Notice] [CSessionManager::OnClientSpawned] Spawned! [Team_GameServices]".into(),
     ));
     v.push((30, nav("RSI_Constellation_Andromeda_000000000015")));
+    // Two injury notices after the respawn (the real text, spacing and trailing " : ").
+    v.push((
+        75,
+        hud("Severe Injury Detected - Torso - Tier 1 Treatment Required "),
+    ));
+    v.push((
+        70,
+        hud("Minor Injury Detected - Left arm - Tier 3 Treatment Required "),
+    ));
     // A refinery notice and an ATC call (the real line shapes; a fake station, module and ids).
     v.push((
         90,

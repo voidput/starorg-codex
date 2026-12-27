@@ -86,3 +86,17 @@ test('the CSS inside loads nothing', () => {
   const css = cssForPicture(`@import "https://x.example/a.css"; .a{background:url(https://x.example/b.png)} .b{mask:url("/c.svg") center} .c{background:url('data:image/png;base64,AA')} .d{filter:url(#glow)}`);
   assert.equal(css.trim(), `.a{background:none} .b{mask:none center} .c{background:url('data:image/png;base64,AA')} .d{filter:url(#glow)}`);
 });
+
+test('a stream overlay is drawn at its own size, its page asked for, a clock in UTC', () => {
+  const clock = { format: 'starorg-codex-panel', version: 1, name: 'Time', size: { default: [6, 4] }, elements: [{ kind: 'clock', at: [0, 0, 24, 24] }] };
+  const part = (id: string, panel: string) => ({ id, panel, x: 0, y: 0, w: 0.2, h: 0.2 });
+  const doc = { format: 'starorg-codex-layout', version: 1, kind: 'overlay', name: 'x', panels: [clock], looks: [], overlays: [{ kind: 'overlay', name: 'x', w: 2560, h: 1440, look: 'ops', pages: [{ id: 'a', name: 'A', parts: [part('a', 'u0'), part('b', 'builtin-speed'), part('c', 'gone')] }] }] };
+  const ask = { id: 'x', shape: null, page: 1, width: 960, document: doc as never };
+  const p = planPicture(ask, {}, {});
+  assert.ok(p.what === 'overlay');
+  if (p.what !== 'overlay') return;
+  assert.deepEqual([p.w, p.h, p.scale], [2560, 1440, 0.375]);
+  assert.deepEqual(Object.keys(p.panels), ['u0', 'builtin-speed']);
+  assert.equal((p.panels.u0!.panel.elements[0] as { zone?: string }).zone, 'utc');
+  assert.throws(() => planPicture({ ...ask, page: 2 }, {}, {}), /the overlay has 1 page/);
+});

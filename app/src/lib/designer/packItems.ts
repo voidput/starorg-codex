@@ -15,13 +15,14 @@ import { BUILTIN_PANELS } from './builtins/index.ts';
 import { designLookRefs, designPanelRefs, removePanel, type Design } from './designs.ts';
 import { BUILTIN_LOOKS, BUILTIN_LOOK_IDS, LOOK_FORMAT, isBuiltinLookId, type Look } from './look.ts';
 import { PANEL_FORMAT, type Panel } from './panel.ts';
-import { SHARE_FORMAT, buildPreview, exportDesign, readShareText, type ImportPreview, type LookPreview, type PanelPreview, type PreviewOpts, type ShareFile } from './share.ts';
+import { SHARE_FORMAT, buildPreview, exportDesign, exportOverlay, readShareText, type ImportPreview, type LookPreview, type PanelPreview, type PreviewOpts, type ShareFile } from './share.ts';
+import { overlayLookRefs, overlayPanelRefs, renameRefs, type OverlayDesign } from './overlayDesigns.ts';
 import { cleanText } from './text.ts';
 
 export interface PackItem {
   /** The id a design names it by. */
   ref: string;
-  kind: 'panel' | 'look' | 'screen';
+  kind: 'panel' | 'look' | 'screen' | 'overlay';
   pack: string;
   packName: string;
   /** The document's own name when it reads, else the one the pack list shows. */
@@ -35,6 +36,8 @@ export interface PackItem {
   look: LookPreview | null;
   /** A whole screen (a `mfd` file): what it holds, and the design with the panels and looks it brings. */
   screen: PackScreen | null;
+  /** A whole stream overlay (an `overlay` file): what it holds, and the design with the panels and looks it brings. */
+  overlay: PackOverlay | null;
   error: string | null;
 }
 
@@ -78,23 +81,48 @@ function packScreen(ref: string, packName: string, preview: ImportPreview): Pack
   return { preview, design, panels, looks };
 }
 
+/** A pack's stream overlay ready to draw, named as a screen's are (`PackScreen`). */
+export interface PackOverlay {
+  preview: ImportPreview;
+  design: OverlayDesign;
+  panels: Record<string, { panel: Panel }>;
+  looks: Record<string, Look>;
+}
+
+function packOverlay(ref: string, preview: ImportPreview): PackOverlay | null {
+  if (!preview.overlay) return null;
+  const panels: PackOverlay['panels'] = Object.create(null);
+  const looks: PackOverlay['looks'] = Object.create(null);
+  for (const p of preview.panels) panels[`${ref}-u${p.index}`] = { panel: p.panel };
+  for (const l of preview.looks) looks[`${ref}-l${l.index}`] = l.look;
+  const d = preview.overlay.design;
+  // Only the file's own and the built-in ones: another id must never name something of this PC.
+  const of = (refs: string[], builtin: (r: string) => boolean) => new Map(refs.filter((r) => !builtin(r)).map((r) => [r, `${ref}-${r}`.slice(0, 64)]));
+  return { preview, design: { ...renameRefs(d, of(overlayPanelRefs(d), (r) => Object.hasOwn(BUILTIN_PANELS, r)), of(overlayLookRefs(d), isBuiltinLookId)), id: ref }, panels, looks };
+}
+
 const ID = /^[A-Za-z0-9_-]{1,64}$/;
 
 /** One pack document read as an import. */
 export function readPackDoc(d: PackDocument, opts: PreviewOpts = {}): PackItem {
-  const kind = d.kind === 'look' ? 'look' : d.kind === 'mfd' ? 'screen' : 'panel';
-  const out: PackItem = { ref: d.id, kind, pack: d.pack, packName: cleanText(d.pack_name, 60)?.text || d.pack, name: cleanText(d.name, 40)?.text || kind, local: d.local, license: cleanText(d.license, 64)?.text || null, panel: null, look: null, screen: null, error: null };
+  const kind = d.kind === 'look' ? 'look' : d.kind === 'mfd' ? 'screen' : d.kind === 'overlay' ? 'overlay' : 'panel';
+  const out: PackItem = { ref: d.id, kind, pack: d.pack, packName: cleanText(d.pack_name, 60)?.text || d.pack, name: cleanText(d.name, 40)?.text || kind, local: d.local, license: cleanText(d.license, 64)?.text || null, panel: null, look: null, screen: null, overlay: null, error: null };
   const bad = (error: string) => ({ ...out, error });
   const r = readShareText(d.text);
   if (!r.ok) return bad(r.error);
   // A pack file is the bare document of its own folder's kind, nothing else.
-  if (r.doc.format !== (kind === 'panel' ? PANEL_FORMAT : kind === 'look' ? LOOK_FORMAT : SHARE_FORMAT) || (kind === 'screen' && r.doc.kind !== 'mfd')) return bad(`Not a ${kind} document.`);
+  if (r.doc.format !== (kind === 'panel' ? PANEL_FORMAT : kind === 'look' ? LOOK_FORMAT : SHARE_FORMAT) || (kind === 'screen' && r.doc.kind !== 'mfd') || (kind === 'overlay' && r.doc.kind !== 'overlay')) return bad(`Not a ${kind} document.`);
   const p = buildPreview(r.doc, { ...opts, keepDangerous: false });
   if (!p.ok) return bad(p.error.replace(/^(Panel|Look) 1: /, ''));
   if (kind === 'screen') {
     out.screen = packScreen(d.id, out.packName, p.preview);
     out.name = p.preview.name;
     return out.screen ? out : bad('The file holds no design.');
+  }
+  if (kind === 'overlay') {
+    out.overlay = packOverlay(d.id, p.preview);
+    out.name = p.preview.name;
+    return out.overlay ? out : bad('The file holds no overlay.');
   }
   out.panel = p.preview.panels[0] ?? null;
   out.look = p.preview.looks[0] ?? null;
@@ -106,12 +134,12 @@ export function readPackDoc(d: PackDocument, opts: PreviewOpts = {}): PackItem {
 export function readPackDocs(docs: readonly PackDocument[], opts: PreviewOpts = {}): PackItem[] {
   const seen = new Set<string>();
   return docs
-    .filter((d) => d.kind === 'look' || d.kind === 'panel' || d.kind === 'mfd')
+    .filter((d) => d.kind === 'look' || d.kind === 'panel' || d.kind === 'mfd' || d.kind === 'overlay')
     .map((d) => {
       const it = readPackDoc(d, opts);
       const taken = !ID.test(it.ref) || seen.has(it.ref) || isBuiltinLookId(it.ref) || Object.hasOwn(BUILTIN_PANELS, it.ref);
       seen.add(it.ref);
-      return taken ? { ...it, panel: null, look: null, screen: null, error: it.error ?? 'Its id cannot be used here.' } : it;
+      return taken ? { ...it, panel: null, look: null, screen: null, overlay: null, error: it.error ?? 'Its id cannot be used here.' } : it;
     });
 }
 
@@ -265,6 +293,12 @@ export function shareDesign(d: Design, app: string, panels: Readonly<Record<stri
   const used = new Set([...designPanelRefs(d), ...designLookRefs(d)]);
   const lost = Object.keys(d.pack_items ?? {}).filter((r) => used.has(r) && !Object.hasOwn(allPanels, r) && !Object.hasOwn(allLooks, r));
   const whole = lost.length ? withoutItems(d, new Set(lost)) : d;
+  const { packs, refs } = packsUsed(used, panels, looks, items);
+  return { ...file(whole), packs, without: refs.size ? file(withoutItems(whole, refs)) : null };
+}
+
+/** The packs a shared design copies from, and the refs of what is copied. */
+function packsUsed(used: ReadonlySet<string>, panels: Readonly<Record<string, unknown>>, looks: Readonly<Record<string, unknown>>, items: readonly PackItem[]): { packs: PackUse[]; refs: Set<string> } {
   const packs = new Map<string, PackUse>();
   const refs = new Set<string>();
   for (const it of items) {
@@ -276,5 +310,30 @@ export function shareDesign(d: Design, app: string, panels: Readonly<Record<stri
     use.items.push(`${it.kind} "${it.name}"`);
     packs.set(key, use);
   }
-  return { ...file(whole), packs: [...packs.values()], without: refs.size ? file(withoutItems(whole, refs)) : null };
+  return { packs: [...packs.values()], refs };
+}
+
+/** An overlay design as a file to share (`shareDesign`'s rules): its packs' looks and panels as copies, and the same without them. */
+export function shareOverlay(d: OverlayDesign, app: string, panels: Readonly<Record<string, { panel: Panel }>>, looks: Readonly<Record<string, Look>>, items: readonly PackItem[]): DesignShare {
+  const allPanels = withPackPanels(panels, items);
+  const allLooks = withPackLooks(looks, items);
+  const file = (x: OverlayDesign) => exportOverlay(x, app, (r) => (Object.hasOwn(allPanels, r) ? allPanels[r]!.panel : null), (r) => (Object.hasOwn(allLooks, r) ? allLooks[r]! : null));
+  // An id of this PC that names nothing now is no use on another: its part and its look stay behind.
+  const there = (r: string) => Object.hasOwn(allPanels, r) || Object.hasOwn(BUILTIN_PANELS, r);
+  const lost = new Set([...overlayPanelRefs(d).filter((r) => !there(r)), ...overlayLookRefs(d).filter((r) => !lookThere(r, allLooks))]);
+  const whole = lost.size ? overlayWithout(d, lost) : d;
+  const { packs, refs } = packsUsed(new Set([...overlayPanelRefs(d), ...overlayLookRefs(d)]), panels, looks, items);
+  return { ...file(whole), packs, without: refs.size ? file(overlayWithout(whole, refs)) : null };
+}
+
+/** The overlay without the `gone` panels' parts, and the HUD look in place of the `gone` looks. */
+function overlayWithout(d: OverlayDesign, gone: ReadonlySet<string>): OverlayDesign {
+  return {
+    ...d,
+    look: gone.has(d.look) ? 'hud' : d.look,
+    pages: d.pages.map((p) => {
+      const { look, ...rest } = p;
+      return { ...rest, ...(look && !gone.has(look) ? { look } : {}), parts: p.parts.filter((x) => !x.panel || !gone.has(x.panel)) };
+    }),
+  };
 }

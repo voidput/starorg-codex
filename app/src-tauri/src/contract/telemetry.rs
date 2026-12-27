@@ -1495,6 +1495,12 @@ pub trait TelemetryBackend {
             .telemetry_host()
             .control_states(|class| self.telemetry_ship_caps(class)))
     }
+    /// One of the user's own alert sounds for a paired device (LAN view,
+    /// `crate::lan::sounds`): its format and bytes, only while Notifications is not Off and one
+    /// of this PC's sound choices names `id`. Not a command; never a path or a name.
+    fn telemetry_device_sound(&self, _id: &str) -> Option<(TelemetrySoundFormat, Vec<u8>)> {
+        None
+    }
     /// The cockpit layouts document as saved (the stream overlay's panel sources, their panels
     /// and looks; crate::overlay::panels). `None`: this backend keeps none.
     fn telemetry_cockpit_doc(&self) -> Option<crate::contract::cockpit::CockpitDoc> {
@@ -1503,20 +1509,55 @@ pub trait TelemetryBackend {
     /// Every plain signal's latest value (`super::signals`; the panel designer's renderer polls
     /// it while a custom panel is on screen), the alerts as the rules see them with Notifications
     /// Off too. For the user's own screens; any other reader takes
-    /// [`Self::telemetry_signals_served`]. Identity-class signals are never in it. Reading only.
+    /// [`Self::telemetry_signals_served`]. Identity-class signals are never in it, except
+    /// `nav.*` while Navigation is shown on the cockpit. Reading only.
     fn telemetry_signals(&self) -> CmdResult<TelemetrySignals> {
+        self.telemetry_signals_own(crate::navlive::Show::Screens)
+    }
+    /// [`Self::telemetry_signals`] for one of the user's paired devices: `nav.*` has its own
+    /// switch there. Not a command.
+    fn telemetry_signals_device(&self) -> CmdResult<TelemetrySignals> {
+        self.telemetry_signals_own(crate::navlive::Show::Devices)
+    }
+    /// What both share. `show`: where the answer goes. Not a command.
+    fn telemetry_signals_own(&self, show: crate::navlive::Show) -> CmdResult<TelemetrySignals> {
         let host = self.telemetry_host();
         Ok(super::signals::view(
             host.signal_bus(),
             Some(super::signals::OwnScreens {
                 alerts: host.screen_alerts(),
                 replay: host.replay_state().is_some(),
+                position: self.telemetry_position(show),
             }),
             crate::telemetry::now_ms(),
         ))
     }
-    /// [`Self::telemetry_signals`] as the bus has them: the alerts read `N/A` while Notifications
-    /// is Off (the stream overlay's panel sources, `crate::overlay::panels`). Not a command.
+    /// Whether Navigation's position may be shown there: the plugin is on and so is the switch
+    /// for that place.
+    fn telemetry_position(&self, _show: crate::navlive::Show) -> bool {
+        false
+    }
+    /// Only the `nav.*` values, and only while [`Self::telemetry_position`] allows `show`; else
+    /// empty. For a reader that takes [`Self::telemetry_signals_served`] and adds the position
+    /// where the player shows it (the game overlay). Not a command.
+    fn telemetry_position_values(
+        &self,
+        show: crate::navlive::Show,
+    ) -> std::collections::BTreeMap<String, serde_json::Value> {
+        if !self.telemetry_position(show) {
+            return std::collections::BTreeMap::new();
+        }
+        self.telemetry_signals_own(show)
+            .map(|s| {
+                s.values
+                    .into_iter()
+                    .filter(|(k, _)| k.starts_with("nav."))
+                    .collect()
+            })
+            .unwrap_or_default()
+    }
+    /// [`Self::telemetry_signals`] as the bus has them: never `nav.*`, and the alerts read `N/A`
+    /// while Notifications is Off (the stream overlay's panel sources, `crate::overlay::panels`). Not a command.
     fn telemetry_signals_served(&self) -> CmdResult<TelemetrySignals> {
         Ok(super::signals::view(
             self.telemetry_host().signal_bus(),
@@ -1626,7 +1667,8 @@ pub trait TelemetryBackend {
     fn telemetry_overlay_sync(&self) {}
     /// The stream overlay wants the stream with the Live page closed (its switch is on in a
     /// build with it, and an OBS page is connected:
-    /// `crate::contract::overlay::overlay_wants_background`).
+    /// `crate::contract::overlay::overlay_wants_background`), or the game overlay waits for the
+    /// game or shows (`crate::game_overlay::Host::wants_stream`).
     fn telemetry_overlay_wants(&self) -> bool {
         false
     }
@@ -2513,8 +2555,8 @@ pub async fn telemetry_display_mode<R: tauri::Runtime>(
     Ok(crate::display::set_mode(&app, slot, req.mode, &req.saved))
 }
 
-/// The monitors there are now, for the display window's monitor choice (Cockpit > Display
-/// window); `can_place` false under Wayland (`crate::display::monitors_now`).
+/// The monitors there are now, for the display window's monitor choice (Cockpits > Display
+/// settings); `can_place` false under Wayland (`crate::display::monitors_now`).
 #[tauri::command(rename_all = "snake_case")]
 pub async fn telemetry_display_monitors<R: tauri::Runtime>(
     app: tauri::AppHandle<R>,

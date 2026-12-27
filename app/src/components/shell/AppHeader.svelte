@@ -21,7 +21,7 @@
   import { app } from '@/lib/stores/app.svelte';
   import { TRIGGER_WORDS } from '@/lib/applyQueue';
   import { needsApply } from '@/lib/home';
-  import type { NavItem } from '@/lib/nav';
+  import { groupOf, titleOf, type NavItem } from '@/lib/nav';
 
   let { page }: { page: NavItem } = $props();
   const ch = $derived(app.channel);
@@ -30,18 +30,26 @@
   /** "Apply when game closes": the game runs and something waits to be applied, or the queue waits for the exit to settle. */
   const waitMode = $derived(!!ch?.set_up && ((ch.game_running && needsApply(ch)) || app.queued));
   const auto = $derived(app.autoRun);
+  // UI redesign mock: the header shows only what the open page uses. Apply (and its pill) is on the
+  // pages that change what Apply writes: Home, Game text, My stuff (ship names, blueprint markers)
+  // and Settings (game, UEX prices), and wherever a run or a queued one is under way. The channel
+  // switch is also on the pages that read or act on one channel (game data, dev tools, devices).
+  const group = $derived(groupOf(page.id));
+  const applyPage = $derived(group === null || group === 'text' || group === 'mine' || page.id === 'settings');
+  const channelPage = $derived(applyPage || group === 'data' || group === 'dev' || group === 'devices');
+  const showApply = $derived(applyPage || app.busy || app.queued || !!auto);
 </script>
 
 <header class="flex flex-wrap items-center gap-x-4 gap-y-2 border-b px-3 py-2 sm:px-6 sm:py-3">
   <div class="flex-[1_1_0%]">
-    <h1 id="page-title" class="text-h1 whitespace-nowrap">{page.label}</h1>
+    <h1 id="page-title" class="text-h1 whitespace-nowrap">{titleOf(page)}</h1>
     <p class="text-muted-foreground max-w-[80ch] max-lg:hidden">{page.description}</p>
   </div>
   {#if ch && app.install}
     <div class="ml-auto flex max-w-full min-w-0 items-center justify-end gap-2">
-      <ChannelSwitcher channels={app.channels} value={ch.channel} onchange={(c) => app.selectChannel(c)} />
-      <ApplyStatusPill channel={ch} class="max-lg:hidden" />
-      {#if why}
+      {#if channelPage}<ChannelSwitcher channels={app.channels} value={ch.channel} onchange={(c) => app.selectChannel(c)} />{/if}
+      {#if applyPage}<ApplyStatusPill channel={ch} class="max-lg:hidden" />{/if}
+      {#if why && showApply}
         <span id="apply-blocked" class="text-warning flex min-w-0 shrink-0 items-center gap-1 text-[12px]" title={why}><TriangleAlert class="size-3.5 shrink-0" aria-hidden="true" /><span class="max-lg:sr-only">{why}</span></span>
       {/if}
       <!-- Also for a game data read or a market data download a screen started: those do
@@ -56,7 +64,9 @@
       {#if app.job && (app.busy || app.job.kind === 'extract' || app.job.kind === 'uex')}
         <JobProgress job={app.job} compact class="min-w-28" />
       {/if}
-      {#if waitMode}
+      {#if !showApply}
+        <!-- Nothing to apply from this page. -->
+      {:else if waitMode}
         <ApplyButton
           label={app.queued ? `Will apply when ${ch.channel} closes` : 'Apply when game closes'}
           class="shrink-0 whitespace-nowrap"

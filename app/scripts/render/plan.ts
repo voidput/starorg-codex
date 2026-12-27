@@ -19,6 +19,8 @@ export interface Job {
   /** Sample names; `auto`: what the panel or the page is for. */
   samples: string[];
   input: InputKind | null;
+  /** Behind the tiles: `dark` (default), `light`. */
+  backdrops?: ('dark' | 'light')[];
   /** One more sheet per screen with every page of the chosen designs, to see the set as one. */
   overview?: boolean;
 }
@@ -39,6 +41,8 @@ export interface SheetPlan {
   name: string;
   /** How much the real size is shrunk on the sheet. */
   zoom: number;
+  /** What lies behind the tiles; dark when not given. */
+  backdrop?: 'light';
   width: number;
   tiles: Tile[];
 }
@@ -122,7 +126,8 @@ export function plan(job: Job): SheetPlan[] {
     });
   }
   if (job.overview) for (const look of looks.length ? looks : [null]) out.push(...overview(job, frames, look));
-  return out;
+  const drops = job.backdrops?.length ? job.backdrops : ['dark'];
+  return out.flatMap((s) => drops.map((b): SheetPlan => (b === 'light' ? { ...s, name: `${s.name}-light`, backdrop: 'light' } : s)));
 }
 
 /** Every page of every chosen design on one screen, in the order of the ready-made list. */

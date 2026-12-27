@@ -324,9 +324,11 @@ across players; incidents reported within 24 h. Where this app stands, from the 
   Stream Deck key, a script on the player's PC) counts as player-initiated.
 - **Stays on the device**: the stream, history, alerts and recordings stay on the PC; the
   telemetry bridge serves loopback only. The **telemetry relay** (send chosen live data to an
-  org's relay) is compiled out of release builds by default (`relay` feature off). Turning the
-  relay on would send telemetry off the PC and pool it across players. **Still open
-  (2026-12-20)**: the owner has not decided this one.
+  org's relay) is in every shipped build since 2.0, off by default: nothing is sent until the
+  user sets it up and starts it. Used, it sends telemetry off the PC and pools it across
+  players. **Decided
+  (owner, 2026-12-25)**: it ships, as a risk the owner accepts until the question is
+  answered ([party spec](relay-party-fleet.md), "Accepted risk").
 - **Incidents within 24 h**: no process for this is written down in this repo
   (`SECURITY.md` covers vulnerability reports). **Owner's choice (2026-12-20)**: no incident
   process will be written.
@@ -338,5 +340,5 @@ across players; incidents reported within 24 h. Where this app stands, from the 
    of "Read Game.log events". Keep, or tie it to that switch (the page would then say "port
    unknown: Game.log reading is off, using <port>")?
 3. ~~Remember a typed passphrase~~ answered 2026-12-20: opt-in, built (Passphrase, above).
-4. Terms check, answered 2026-12-20 except the relay: bridge presses count as
-   player-initiated; no incident process; the relay question stays open.
+4. Terms check, answered 2026-12-20: bridge presses count as player-initiated; no incident
+   process. The relay: answered 2026-12-25, above.

@@ -1,0 +1,176 @@
+{
+  "about": "Shared cases for overlay designs (docs/plans/specs/overlay-designer.md): what a saved design reads as, what a rule reads from a served value, and how page logic steps. Read by app/tests/overlaydesigns.test.ts and app/src-tauri/src/designer/overlay_design_tests.rs. Synthetic values only.",
+  "read": [
+    {
+      "name": "a whole design",
+      "input": {
+        "kind": "overlay", "id": "ignored", "name": "Stream", "w": 2560, "h": 1440, "look": "ops", "follow_maker": true, "crime_stat": true, "sound": true,
+        "pages": [
+          { "id": "fly", "name": "Flight", "look": "look-1", "parts": [
+            { "id": "speed", "panel": "builtin-speed", "x": 0.02, "y": 0.8, "w": 0.2, "h": 0.15, "effect": "slide", "show": { "signal": "game.in_ship", "is": true } },
+            { "id": "cards", "alerts": true, "x": 0.7, "y": 0.03, "w": 0.27, "h": 0.3, "effect": "none" }
+          ] },
+          { "id": "foot", "name": "On foot", "parts": [] }
+        ],
+        "logic": { "on": true, "rules": [{ "when": { "signal": "game.on_foot", "is": true }, "page": "foot" }], "default": "fly", "wait_ms": 500 }
+      },
+      "read": {
+        "id": "overlay-1", "name": "Stream", "w": 2560, "h": 1440, "look": "ops", "follow_maker": true, "crime_stat": true, "sound": true,
+        "pages": [
+          { "id": "fly", "name": "Flight", "look": "look-1", "parts": [
+            { "id": "speed", "panel": "builtin-speed", "x": 0.02, "y": 0.8, "w": 0.2, "h": 0.15, "effect": "slide", "show": { "signal": "game.in_ship", "is": true } },
+            { "id": "cards", "alerts": true, "x": 0.7, "y": 0.03, "w": 0.27, "h": 0.3, "effect": "none" }
+          ] },
+          { "id": "foot", "name": "On foot", "parts": [] }
+        ],
+        "logic": { "on": true, "rules": [{ "when": { "signal": "game.on_foot", "is": true }, "page": "foot" }], "default": "fly", "wait_ms": 500 }
+      }
+    },
+    {
+      "name": "the largest canvas",
+      "input": { "kind": "overlay", "name": "Wide", "w": 7680, "h": 7680 },
+      "read": { "id": "overlay-1", "name": "Wide", "w": 7680, "h": 7680, "look": "hud", "crime_stat": false, "sound": false, "pages": [{ "id": "page-1", "name": "Page 1", "parts": [] }] }
+    },
+    {
+      "name": "a canvas past the largest",
+      "input": { "kind": "overlay", "name": "Wide", "w": 7681, "h": 7681 },
+      "read": { "id": "overlay-1", "name": "Wide", "w": 1920, "h": 1080, "look": "hud", "crime_stat": false, "sound": false, "pages": [{ "id": "page-1", "name": "Page 1", "parts": [] }] }
+    },
+    {
+      "name": "nothing but the kind",
+      "input": { "kind": "overlay" },
+      "read": { "id": "overlay-1", "name": "Overlay", "w": 1920, "h": 1080, "look": "hud", "crime_stat": false, "sound": false, "pages": [{ "id": "page-1", "name": "Page 1", "parts": [] }] }
+    },
+    {
+      "name": "wrong types, sizes out of range, switches that are not true",
+      "input": { "kind": "overlay", "name": 7, "w": 99999, "h": 1080.5, "look": "../x", "follow_maker": "yes", "crime_stat": 1, "sound": "true", "pages": "no", "logic": [], "extra": { "script": "x" } },
+      "read": { "id": "overlay-1", "name": "Overlay", "w": 1920, "h": 1080, "look": "hud", "crime_stat": false, "sound": false, "pages": [{ "id": "page-1", "name": "Page 1", "parts": [] }] }
+    },
+    {
+      "name": "parts: outside the canvas moved in, tiny ones enlarged, five decimals",
+      "input": { "kind": "overlay", "name": "A", "pages": [{ "id": "p", "name": "P", "parts": [
+        { "id": "a", "panel": "builtin-g", "x": 0.95, "y": 1, "w": 0.2, "h": 0.1 },
+        { "id": "b", "panel": "builtin-g", "x": 0.123456789, "y": 0, "w": 0.0001, "h": 1 }
+      ] }] },
+      "read": { "id": "overlay-1", "name": "A", "w": 1920, "h": 1080, "look": "hud", "crime_stat": false, "sound": false, "pages": [{ "id": "p", "name": "P", "parts": [
+        { "id": "a", "panel": "builtin-g", "x": 0.8, "y": 0.9, "w": 0.2, "h": 0.1, "effect": "fade" },
+        { "id": "b", "panel": "builtin-g", "x": 0.12346, "y": 0, "w": 0.01, "h": 1, "effect": "fade" }
+      ] }] }
+    },
+    {
+      "name": "parts that are none: no place, no panel, both a panel and alerts, a second alerts part, an id twice, a rule that cannot be read",
+      "input": { "kind": "overlay", "name": "A", "pages": [{ "id": "p", "name": "P", "parts": [
+        { "id": "a", "panel": "builtin-g", "x": -0.1, "y": 0, "w": 0.2, "h": 0.1 },
+        { "id": "b", "panel": "builtin-g", "x": 0, "y": 0, "w": 0, "h": 0.1 },
+        { "id": "c", "panel": "builtin-g", "x": "0", "y": 0, "w": 0.1, "h": 0.1 },
+        { "id": "d", "x": 0, "y": 0, "w": 0.1, "h": 0.1 },
+        { "id": "e", "panel": "builtin-g", "alerts": true, "x": 0, "y": 0, "w": 0.1, "h": 0.1 },
+        { "id": "f", "alerts": true, "x": 0, "y": 0, "w": 0.1, "h": 0.1, "effect": "spin" },
+        { "id": "g", "alerts": true, "x": 0.5, "y": 0, "w": 0.1, "h": 0.1 },
+        { "id": "f", "panel": "builtin-g", "x": 0, "y": 0, "w": 0.1, "h": 0.1 },
+        { "id": "h", "panel": "builtin-g", "x": 0, "y": 0, "w": 0.1, "h": 0.1, "show": { "signal": "ship.speed" } },
+        { "id": "i", "panel": "javascript:alert(1)", "x": 0, "y": 0, "w": 0.1, "h": 0.1 },
+        null, 5, "x"
+      ] }] },
+      "read": { "id": "overlay-1", "name": "A", "w": 1920, "h": 1080, "look": "hud", "crime_stat": false, "sound": false, "pages": [{ "id": "p", "name": "P", "parts": [
+        { "id": "f", "alerts": true, "x": 0, "y": 0, "w": 0.1, "h": 0.1, "effect": "fade" }
+      ] }] }
+    },
+    {
+      "name": "page ids that are missing or taken get their own; logic naming a page that is not there goes",
+      "input": { "kind": "overlay", "name": "A", "pages": [{ "id": "page-2", "name": "One" }, { "id": "page-2" }, { "id": "bad id" }, 4], "logic": { "rules": [
+        { "when": { "signal": "game.on_foot", "is": true }, "page": "gone" },
+        { "when": { "signal": "NOPE", "is": true }, "page": "page-2" },
+        { "when": { "signal": "game.in_ship", "is": true }, "page": "page-3" }
+      ], "default": "gone", "wait_ms": -5 } },
+      "read": { "id": "overlay-1", "name": "A", "w": 1920, "h": 1080, "look": "hud", "crime_stat": false, "sound": false, "pages": [
+        { "id": "page-2", "name": "One", "parts": [] }, { "id": "page-2-2", "name": "Page 2", "parts": [] }, { "id": "page-3", "name": "Page 3", "parts": [] }
+      ], "logic": { "on": true, "rules": [{ "when": { "signal": "game.in_ship", "is": true }, "page": "page-3" }], "default": null, "wait_ms": 1000 } }
+    },
+    {
+      "name": "a part's own size: within 0.4 to 3, three decimals; 1 and anything not a number are left out",
+      "input": { "kind": "overlay", "name": "Sizes", "w": 1920, "h": 1080, "look": "hud", "pages": [{ "id": "p", "name": "P", "parts": [
+        { "id": "small", "panel": "builtin-speed", "x": 0.1, "y": 0.1, "w": 0.2, "h": 0.2, "scale": 0.85 },
+        { "id": "tiny", "panel": "builtin-speed", "x": 0.4, "y": 0.1, "w": 0.2, "h": 0.2, "scale": 0.1 },
+        { "id": "huge", "panel": "builtin-speed", "x": 0.1, "y": 0.5, "w": 0.2, "h": 0.2, "scale": 9 },
+        { "id": "odd", "panel": "builtin-speed", "x": 0.4, "y": 0.5, "w": 0.2, "h": 0.2, "scale": 1.23456 },
+        { "id": "one", "panel": "builtin-speed", "x": 0.7, "y": 0.1, "w": 0.2, "h": 0.2, "scale": 1 },
+        { "id": "word", "alerts": true, "x": 0.7, "y": 0.5, "w": 0.2, "h": 0.2, "scale": "big" }
+      ] }] },
+      "read": { "id": "overlay-1", "name": "Sizes", "w": 1920, "h": 1080, "look": "hud", "crime_stat": false, "sound": false, "pages": [{ "id": "p", "name": "P", "parts": [
+        { "id": "small", "panel": "builtin-speed", "x": 0.1, "y": 0.1, "w": 0.2, "h": 0.2, "effect": "fade", "scale": 0.85 },
+        { "id": "tiny", "panel": "builtin-speed", "x": 0.4, "y": 0.1, "w": 0.2, "h": 0.2, "effect": "fade", "scale": 0.4 },
+        { "id": "huge", "panel": "builtin-speed", "x": 0.1, "y": 0.5, "w": 0.2, "h": 0.2, "effect": "fade", "scale": 3 },
+        { "id": "odd", "panel": "builtin-speed", "x": 0.4, "y": 0.5, "w": 0.2, "h": 0.2, "effect": "fade", "scale": 1.235 },
+        { "id": "one", "panel": "builtin-speed", "x": 0.7, "y": 0.1, "w": 0.2, "h": 0.2, "effect": "fade" },
+        { "id": "word", "alerts": true, "x": 0.7, "y": 0.5, "w": 0.2, "h": 0.2, "effect": "fade" }
+      ] }] }
+    },
+    {
+      "name": "a part's own party options: all four kept, a key that is not a boolean takes its default, none on the alerts, anything but an object left out",
+      "input": { "kind": "overlay", "name": "Party", "w": 1920, "h": 1080, "look": "hud", "pages": [{ "id": "p", "name": "P", "parts": [
+        { "id": "all", "panel": "builtin-party", "x": 0.1, "y": 0.1, "w": 0.2, "h": 0.2, "party": { "hide_me": true, "squads": true, "my_squad_first": false, "my_squad_only": true, "extra": 1 } },
+        { "id": "some", "panel": "builtin-party", "x": 0.4, "y": 0.1, "w": 0.2, "h": 0.2, "party": { "squads": false, "hide_me": "yes" } },
+        { "id": "list", "panel": "builtin-party", "x": 0.7, "y": 0.1, "w": 0.2, "h": 0.2, "party": [true] },
+        { "id": "cards", "alerts": true, "x": 0.1, "y": 0.5, "w": 0.2, "h": 0.2, "party": { "hide_me": true } }
+      ] }] },
+      "read": { "id": "overlay-1", "name": "Party", "w": 1920, "h": 1080, "look": "hud", "crime_stat": false, "sound": false, "pages": [{ "id": "p", "name": "P", "parts": [
+        { "id": "all", "panel": "builtin-party", "x": 0.1, "y": 0.1, "w": 0.2, "h": 0.2, "effect": "fade", "party": { "hide_me": true, "squads": true, "my_squad_first": false, "my_squad_only": true } },
+        { "id": "some", "panel": "builtin-party", "x": 0.4, "y": 0.1, "w": 0.2, "h": 0.2, "effect": "fade", "party": { "hide_me": false, "squads": false, "my_squad_first": true, "my_squad_only": false } },
+        { "id": "list", "panel": "builtin-party", "x": 0.7, "y": 0.1, "w": 0.2, "h": 0.2, "effect": "fade" },
+        { "id": "cards", "alerts": true, "x": 0.1, "y": 0.5, "w": 0.2, "h": 0.2, "effect": "fade" }
+      ] }] }
+    }
+  ],
+  "not_a_design": [null, 1, "overlay", [], {}, { "kind": "design" }, { "kind": ["overlay"] }],
+  "rule_values": [
+    { "wire": true, "reads": true },
+    { "wire": 12.5, "reads": 12.5 },
+    { "wire": "Sample", "reads": "Sample" },
+    { "wire": null, "reads": null },
+    { "wire": [0.5, 1], "reads": null },
+    { "wire": {}, "reads": null },
+    { "wire": { "special": "no_ship" }, "reads": null },
+    { "wire": { "special": "na", "key": "x" }, "reads": null },
+    { "wire": { "key": "traveling", "on": true, "pending": false, "caution": false }, "reads": "traveling" },
+    { "wire": { "key": 5 }, "reads": null },
+    { "wire": { "active": false, "value": 0.2 }, "reads": false },
+    { "wire": { "active": "yes" }, "reads": null },
+    { "wire": { "count": 3 }, "reads": 3 }
+  ],
+  "follow": [
+    {
+      "name": "a change waits, a short one shows nothing, a clock that steps back starts again",
+      "pages": ["a", "b", "c"],
+      "logic": { "on": true, "rules": [{ "when": { "signal": "game.on_foot", "is": true }, "page": "b" }, { "when": { "signal": "ship.speed", "above": 100 }, "page": "c" }], "default": null, "wait_ms": 1000 },
+      "steps": [
+        { "t": 0, "values": {}, "shown": "a" },
+        { "t": 100, "values": { "game.on_foot": true }, "shown": "a" },
+        { "t": 900, "values": {}, "shown": "a" },
+        { "t": 1000, "values": { "game.on_foot": true, "ship.speed": 200 }, "shown": "a" },
+        { "t": 1999, "values": { "game.on_foot": true }, "shown": "a" },
+        { "t": 2000, "values": { "game.on_foot": true }, "shown": "b" },
+        { "t": 2100, "values": { "ship.speed": 200 }, "shown": "b" },
+        { "t": 1500, "values": { "ship.speed": 200 }, "shown": "b" },
+        { "t": 2400, "values": { "ship.speed": 200 }, "shown": "b" },
+        { "t": 2500, "values": { "ship.speed": 200 }, "shown": "c" }
+      ]
+    },
+    {
+      "name": "no wait; a default of its own",
+      "pages": ["a", "b"],
+      "logic": { "on": true, "rules": [{ "when": { "signal": "game.on_foot", "is": true }, "page": "a" }], "default": "b", "wait_ms": 0 },
+      "steps": [
+        { "t": 0, "values": {}, "shown": "b" },
+        { "t": 1, "values": { "game.on_foot": true }, "shown": "a" },
+        { "t": 2, "values": { "game.on_foot": false }, "shown": "b" }
+      ]
+    },
+    {
+      "name": "switched off: the first page stays",
+      "pages": ["a", "b"],
+      "logic": { "on": false, "rules": [{ "when": { "signal": "game.on_foot", "is": true }, "page": "b" }], "default": "b", "wait_ms": 0 },
+      "steps": [{ "t": 0, "values": { "game.on_foot": true }, "shown": "a" }, { "t": 5000, "values": { "game.on_foot": true }, "shown": "a" }]
+    }
+  ]
+}

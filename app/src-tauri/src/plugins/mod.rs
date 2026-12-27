@@ -58,7 +58,7 @@ pub const DEVTOOLS_MANIFEST: &str = include_str!("devtools/plugin.toml");
 pub const TELEMETRY_SETUP: &str = "telemetry";
 pub const BRIDGE_SETUP: &str = "telemetry-bridge";
 pub const MCP_SETUP: &str = "mcp-server";
-/// The relay's entry (the Plugins list opens its setup, or Cockpit > Sharing).
+/// The relay's entry (the Plugins list opens its setup, or Live > Sharing).
 pub const RELAY_SETUP: &str = "tele-relay";
 
 /// The last sentence of Live telemetry's pause confirm.
@@ -325,12 +325,13 @@ mod tests {
         assert!(j.capabilities.signals.is_empty() && j.capabilities.publish.is_empty());
         assert!(j.capabilities.net.is_empty() && !j.capabilities.actions);
         assert!(!j.session_only);
-        // Navigation works from data in the app: it may do nothing at all.
+        // Navigation reads a few signals and publishes its own; the clipboard is an option.
         let n = Manifest::parse(NAV_MANIFEST).unwrap();
         assert_eq!(n.id.as_str(), NAV_ID);
-        assert!(n.depends.requires.is_empty() && n.depends.optional.is_empty());
+        assert!(n.depends.requires.is_empty() && !n.depends.holds);
         assert!(n.capabilities.trusted.is_empty() && n.capabilities.net.is_empty());
-        assert!(n.capabilities.signals.is_empty() && n.capabilities.publish.is_empty());
+        assert_eq!(n.capabilities.publish, [starorg_signals::Family::Nav]);
+        assert_eq!(n.capabilities.signals.len(), 9);
         assert!(!n.capabilities.actions && !n.session_only);
         // Settings backup writes on a restore only; it needs no plugin, goes nowhere, and stays
         // off until the player turns it on.

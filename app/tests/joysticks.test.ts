@@ -1,4 +1,4 @@
-/** Cockpit > Joysticks: the words of every state, its place in the sidebar, and the mock (synthetic sticks). */
+/** Devices > Joysticks: the words of every state, its place in the sidebar, and the mock (synthetic sticks). */
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
@@ -56,21 +56,22 @@ test('two sticks with one name show the start of their product id', () => {
   assert.equal(stickName(rows[0]!.now!, rows), 'Example Grip Left (00011D50)');
 });
 
-test('in the sidebar while on: under Devices, else on its own, with or without Live telemetry', () => {
-  const cockpit = (telemetry: boolean | null, devices: boolean, joysticks: boolean) =>
+test('in the sidebar while on: in the Devices group, with or without Lights and Live telemetry', () => {
+  const group = (telemetry: boolean | null, devices: boolean, joysticks: boolean) =>
     navGroups(false, telemetry, { devices, joysticks, without: [] })
-      .find((g) => g.label === 'Cockpit')
-      ?.items.map((i) => (i.children?.some((c) => c.id === 'joysticks') ? `${i.id}>joysticks` : i.id));
-  assert.equal(cockpit(true, true, true)?.at(-1), 'devices>joysticks');
-  assert.equal(cockpit(true, false, true)?.at(-1), 'joysticks');
-  assert.deepEqual(cockpit(false, false, true), ['telemetry', 'joysticks']);
-  assert.equal(cockpit(true, true, false)?.at(-1), 'devices');
+      .find((g) => g.id === 'devices')
+      ?.items.map((i) => i.id);
+  assert.deepEqual(group(true, true, true), ['devices', 'joysticks']);
+  assert.deepEqual(group(true, false, true), ['joysticks']);
+  assert.deepEqual(group(false, true, true), ['joysticks'], 'Lights needs Live telemetry');
+  assert.deepEqual(group(true, true, false), ['devices']);
+  assert.equal(group(true, false, false), undefined, 'both off: no group');
   assert.ok(!navItems(true, true, { devices: true, without: [] }).some((i) => i.id === 'joysticks'));
-  assert.equal(cockpit(null, true, true), undefined, 'not known yet: nothing drawn');
+  assert.equal(group(null, true, true), undefined, 'not known yet: nothing drawn');
   // An old link opens it with the plugin off too; it needs no Live telemetry.
   assert.ok(isScreen('joysticks') && !isCockpitScreen('joysticks'));
   assert.equal(findNav('joysticks').label, 'Joysticks');
-  assert.equal(parentOf('joysticks'), 'devices');
+  assert.equal(parentOf('joysticks'), null);
   assert.deepEqual(parseOpenBranches('["devices","home"]'), ['devices']);
 });
 

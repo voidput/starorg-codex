@@ -63,7 +63,7 @@ for (const g of PANEL_GROUPS) {
       for (const s of signalsOf(r.panel)) {
         const d = signalDef(s);
         assert.ok(d, `${s} is not in the catalogue`);
-        assert.ok(!d!.identity && d!.retired === null, s);
+        assert.ok((!d!.identity || (g.id === 'nav' && d!.family === 'nav')) && d!.retired === null, s);
       }
       for (const b of buttonsOf(r.panel)) {
         assert.ok(ACTIONS.has(b.action), `${b.action} is not an action the game lists`);

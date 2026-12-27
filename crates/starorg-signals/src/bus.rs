@@ -987,7 +987,10 @@ mod tests {
         }
         for family in Family::ALL {
             let Ok(s) = Selector::parse(&[format!("{}.*", family.prefix())]) else {
-                assert_eq!(family, Family::Identity);
+                assert!(
+                    matches!(family, Family::Identity | Family::Nav),
+                    "{family:?}"
+                );
                 continue;
             };
             assert!(bus.subscribe(&s, SubOptions::default(), &PlainOnly).is_ok());

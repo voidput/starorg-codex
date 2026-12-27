@@ -40,7 +40,7 @@
 <Card.Root id="window">
   <Card.Header>
     <Card.Title tabindex={-1} class="focus-visible:ring-ring/60 rounded-sm outline-none focus-visible:ring-2">Window</Card.Title>
-    <Card.Description>With any of these on, the app shows a tray icon: click it to show or hide the window.</Card.Description>
+    <Card.Description>With any of these on, the app shows a tray icon: click it to show or hide the window. While the game overlay is on, the app also has a tray icon; its menu shows or hides the overlay. Closing still quits unless Close to tray is on.</Card.Description>
   </Card.Header>
   <Card.Content class="grid gap-1">
     {#if w}

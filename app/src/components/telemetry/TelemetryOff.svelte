@@ -1,6 +1,6 @@
 <script lang="ts">
   /**
-   * A Cockpit page while Live telemetry is off: one line on what the page needs it for, and the way
+   * A page of the live data while Live telemetry is off: one line on what the page needs it for, and the way
    * to turn it on (PluginOff.svelte), in place of empty frames. The Designer works without it (its
    * panels are drawn with sample data), so it is offered here.
    */

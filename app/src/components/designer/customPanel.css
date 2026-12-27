@@ -383,6 +383,9 @@
     content: '\2013';
     font-size: min(var(--look-label-size), 40cqh);
   }
+  .cp .cp-readout[data-beside] > .cp-missing::before {
+    font-size: var(--cp-beside-px, min(var(--look-label-size), 70cqh));
+  }
 }
 /* Beside a bar's name the words need more room than alone. */
 @container (max-width: 140px) {
@@ -454,6 +457,23 @@
   align-items: center;
   border-left: 3px solid var(--look-accent);
   padding-left: 6px;
+}
+/* A row too short for the label above the value: beside it (ReadoutElement.svelte). */
+.cp-readout[data-beside] {
+  grid-auto-flow: column;
+  justify-content: start;
+  align-items: baseline;
+  column-gap: 0.5em;
+}
+.cp-readout[data-beside] > .cp-missing {
+  /* The row is low: the dash as large as the label beside it. */
+  font-size: var(--cp-beside-px, min(var(--look-label-size), 70cqh));
+}
+.cp-readout[data-beside][data-align='center'] {
+  justify-content: center;
+}
+.cp-readout[data-beside][data-align='end'] {
+  justify-content: end;
 }
 .cp[data-readout='row'] .cp-readout .cp-label {
   color: var(--look-accent);
@@ -1002,6 +1022,149 @@
 }
 .cp-guns li[data-tone='dim'] b {
   color: var(--look-muted);
+}
+/* ---- navigation: the heading strip and the planet radar ---- */
+.cp-nav-strip,
+.cp-nav-radar {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  color: var(--look-text);
+}
+.cp-nav-words {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  max-width: 100%;
+  min-width: 0;
+  text-align: center;
+  line-height: 1.2;
+}
+.cp-nav-head {
+  font-family: var(--look-value-face);
+  font-weight: 700;
+  white-space: nowrap;
+}
+.cp-nav-radar .cp-nav-head {
+  white-space: normal;
+}
+.cp-nav-head[data-tone='none'] {
+  color: var(--look-muted);
+}
+.cp-nav-head[data-tone='ok'] {
+  color: var(--look-ok);
+}
+.cp-nav-head[data-tone='warn'] {
+  color: var(--look-warn);
+}
+.cp-nav-note {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--look-muted);
+}
+.cp-nav-facts {
+  display: flex;
+  gap: 1em;
+  font-size: 1.1em;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.cp-nav-scale {
+  position: relative;
+  flex: none;
+  width: 100%;
+  overflow: hidden;
+  border-bottom: 1px solid var(--look-edge);
+}
+.cp-nav-tick {
+  position: absolute;
+  bottom: 0;
+  width: 1px;
+  height: 22%;
+  background: var(--look-muted);
+}
+.cp-nav-tick[data-point] {
+  height: 38%;
+}
+.cp-nav-point {
+  position: absolute;
+  bottom: 42%;
+  transform: translateX(-50%);
+  line-height: 1;
+  color: var(--look-muted);
+}
+.cp-nav-own {
+  position: absolute;
+  inset: 0 auto 0 50%;
+  width: 2px;
+  margin-left: -1px;
+  background: var(--look-text);
+}
+.cp-nav-dest {
+  position: absolute;
+  bottom: 0;
+  width: 14px;
+  height: 45%;
+  margin-left: -7px;
+  background: var(--look-accent);
+  clip-path: polygon(50% 0, 100% 100%, 0 100%);
+}
+.cp-nav-dest[data-end='left'] {
+  clip-path: polygon(0 50%, 100% 0, 100% 100%);
+}
+.cp-nav-dest[data-end='right'] {
+  clip-path: polygon(100% 50%, 0 0, 0 100%);
+}
+.cp-nav-ring {
+  fill: none;
+  stroke: var(--look-track);
+  stroke-width: 1.5;
+}
+/* An estimate: the "≈" of the names is drawn only from 150 px; the rings say it at every size. */
+[data-approx] > .cp-nav-ring {
+  stroke-dasharray: 4 3;
+}
+.cp-nav-range,
+.cp-nav-north {
+  fill: var(--look-muted);
+  font-family: var(--look-face);
+}
+.cp-nav-north {
+  fill: var(--look-heading);
+  font-weight: 700;
+}
+.cp-nav-north-back {
+  fill: var(--look-surface);
+}
+.cp-nav-place {
+  fill: var(--look-surface);
+  stroke: var(--look-text);
+  stroke-width: 1.5;
+}
+.cp-nav-goal {
+  fill: var(--look-accent);
+}
+.cp-nav-you {
+  fill: var(--look-text);
+}
+.cp-nav-name {
+  fill: var(--look-text);
+  font-family: var(--look-face);
+  paint-order: stroke;
+  stroke: var(--look-surface);
+  stroke-width: 3px;
+}
+.cp-nav-name[data-dest] {
+  font-weight: 700;
 }
 .cp-frame-el[data-edge='box'] {
   border: var(--look-edge-width) solid var(--look-edge);

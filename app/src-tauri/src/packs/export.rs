@@ -56,6 +56,21 @@ const PANEL_FIELDS: &[&str] = &[
 const SCREEN_FIELDS: &[&str] = &[
     "format", "version", "kind", "name", "app", "panels", "looks", "layouts",
 ];
+/// The same of a shared overlay (`exportOverlay`): its CrimeStat and sound switches stay home.
+const OVERLAY_FIELDS: &[&str] = &[
+    "format", "version", "kind", "name", "app", "panels", "looks", "overlays",
+];
+const STREAM_FIELDS: &[&str] = &[
+    "kind",
+    "id",
+    "name",
+    "w",
+    "h",
+    "look",
+    "follow_maker",
+    "pages",
+    "logic",
+];
 const DESIGN_FIELDS: &[&str] = &["kind", "id", "name", "made_for", "hints", "pages", "logic"];
 
 fn only(
@@ -72,10 +87,18 @@ fn only(
     }
 }
 
-/// A screen carries its own panels and looks: each under the rule of its kind.
-fn check_screen(o: &serde_json::Map<String, serde_json::Value>) -> Result<(), String> {
-    if o.get("kind").and_then(|k| k.as_str()) != Some("mfd") {
-        return Err("Not a screen document.".into());
+/// A screen or an overlay carries its own panels and looks: each under the rule of its kind, and
+/// one design in the list `designs`.
+fn check_whole(
+    o: &serde_json::Map<String, serde_json::Value>,
+    kind: PackKind,
+    designs: &str,
+    design_fields: &[&str],
+) -> Result<(), String> {
+    let what = kind.label();
+    let not = || format!("Not a {what} document.");
+    if o.get("kind").and_then(|k| k.as_str()) != Some(kind.word()) {
+        return Err(not());
     }
     let list = |k: &str| {
         o.get(k)
@@ -86,14 +109,14 @@ fn check_screen(o: &serde_json::Map<String, serde_json::Value>) -> Result<(), St
     for (key, what, fields) in [
         ("panels", "panel", PANEL_FIELDS),
         ("looks", "look", LOOK_FIELDS),
-        ("layouts", "design", DESIGN_FIELDS),
+        (designs, "design", design_fields),
     ] {
         for v in list(key) {
-            only(v.as_object().ok_or("Not a screen document.")?, fields, what)?;
+            only(v.as_object().ok_or_else(not)?, fields, what)?;
         }
     }
-    if list("layouts").len() != 1 {
-        return Err("A screen holds one design.".into());
+    if list(designs).len() != 1 {
+        return Err(format!("A {what} holds one design."));
     }
     Ok(())
 }
@@ -105,6 +128,7 @@ fn doc_file(d: &ExportDoc, files: &[(String, Vec<u8>)]) -> Result<String, String
         PackKind::Look => ("look", "starorg-codex-look", LOOK_FIELDS),
         PackKind::Panel => ("panel", "starorg-codex-panel", PANEL_FIELDS),
         PackKind::Mfd => ("screen", "starorg-codex-layout", SCREEN_FIELDS),
+        PackKind::Overlay => ("overlay", "starorg-codex-layout", OVERLAY_FIELDS),
         PackKind::Sounds => return Err("A sound is not a look, a panel or a screen.".into()),
     };
     let v: serde_json::Value =
@@ -114,8 +138,10 @@ fn doc_file(d: &ExportDoc, files: &[(String, Vec<u8>)]) -> Result<String, String
         .filter(|o| o.get("format").and_then(|f| f.as_str()) == Some(format))
         .ok_or_else(|| format!("Not a {what} document."))?;
     only(o, fields, what)?;
-    if d.kind == PackKind::Mfd {
-        check_screen(o)?;
+    match d.kind {
+        PackKind::Mfd => check_whole(o, d.kind, "layouts", DESIGN_FIELDS)?,
+        PackKind::Overlay => check_whole(o, d.kind, "overlays", STREAM_FIELDS)?,
+        _ => {}
     }
     let name = o.get("name").and_then(|n| n.as_str()).unwrap_or("");
     let stem: String = name
@@ -158,7 +184,7 @@ pub fn build(
         return Err("A name is needed.".into());
     }
     if sounds.is_empty() && docs.is_empty() {
-        return Err("Pick at least one sound, look, panel or screen.".into());
+        return Err("Pick at least one sound, look, panel, screen or overlay.".into());
     }
     let version = match meta.version.trim() {
         "" => "1.0.0",
@@ -209,7 +235,12 @@ pub fn build(
         }
     }
     let mut kinds: Vec<&str> = Vec::new();
-    for k in [PackKind::Look, PackKind::Mfd, PackKind::Panel] {
+    for k in [
+        PackKind::Look,
+        PackKind::Mfd,
+        PackKind::Overlay,
+        PackKind::Panel,
+    ] {
         if docs.iter().any(|d| d.kind == k) {
             kinds.push(k.word());
         }

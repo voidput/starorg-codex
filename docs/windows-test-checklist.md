@@ -1,7 +1,7 @@
 ---
 title: Windows test checklist (real install)
 tags: [docs]
-updated: 2026-12-23
+updated: 2026-12-26
 ---
 
 # Windows test checklist (real install)
@@ -203,7 +203,7 @@ Needs a phone on the same home Wi-Fi as the PC, and the game running for the act
 
 Needs OBS Studio on the same PC.
 
-- [ ] Turn on Live telemetry. On Cockpit > **Stream overlay** turn the switch
+- [ ] Turn on Live telemetry. On Overlays & screens > **Stream overlay** turn the switch
       on: the badge says "Listening on 127.0.0.1:8768, waiting for an OBS page". No firewall
       question appears.
 - [ ] Add a browser source: in OBS **+** -> **Browser**, name it "Codex ship bar". Press
@@ -258,6 +258,10 @@ Needs OBS Studio on the same PC.
         not crash; Activity says "Update check: the Microsoft Store could not tell", followed by
         a Windows error code such as "(Windows error 0x80073D54)" (no package identity).
 - [ ] Activity > Diagnostics: export a report. Open it: your Windows user name does not appear.
+- [ ] Touch panel, game running and in control of the mouse: open the cockpit display on the panel,
+      click into the game, then tap buttons and tabs on the display. The taps work, the cursor does
+      not stay on the panel and the ship still follows the mouse. Try Windowed, Borderless and
+      Fullscreen.
 - [ ] Close and reopen the app: it does not ask to set up again; LIVE state is as you left it.
 - [ ] Uninstall from Settings > Apps, after Remove: the game folder has no `global.ini` from us.
 

@@ -1,6 +1,6 @@
 <script lang="ts">
   /**
-   * Cockpit > Joysticks (the plugin Joystick slots, experimental): one row per joystick slot of the
+   * Devices > Joysticks (the plugin Joystick slots, experimental): one row per joystick slot of the
    * channel, against the order the user saved as good, and the console lines that put the binds
    * back, to copy. The words are in lib/joysticks.ts; Rust compares.
    *

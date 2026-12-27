@@ -43,6 +43,10 @@ fn rig() -> Rig {
 
 impl Rig {
     fn save(&mut self, crime_stat: bool) {
+        self.save_with(crime_stat, json!(null));
+    }
+
+    fn save_with(&mut self, crime_stat: bool, teammates: Json) {
         let mut doc = CockpitDoc::empty();
         doc.panels.insert(
             "p-1".into(),
@@ -50,11 +54,12 @@ impl Rig {
                 {"kind": "readout", "at": [0, 0, 12, 12], "signal": "ship.speed"},
                 {"kind": "readout", "at": [12, 0, 12, 12], "signal": "game.crime_stat"},
                 {"kind": "readout", "at": [0, 12, 12, 12], "signal": "alert.active.count"},
+                {"kind": "fleet", "at": [12, 12, 12, 12]},
             ]}),
         );
         doc.overlays.insert(
             "panel-1".into(),
-            json!({"name": "Speed", "panel": "p-1", "look": "ops", "w": 640, "h": 360, "crime_stat": crime_stat}),
+            json!({"name": "Speed", "panel": "p-1", "look": "ops", "w": 640, "h": 360, "crime_stat": crime_stat, "teammates": teammates}),
         );
         self.b
             .cockpit_layouts_save(CockpitLayoutsSave {
@@ -308,4 +313,72 @@ fn the_hold_never_ends_on_an_older_page_count() {
     preset.join().unwrap();
     panel.join().unwrap();
     assert_eq!(h.held_pages(), 1);
+}
+
+/// Teammates reach a stream only while that source's own switch is on, without where they are;
+/// with it off the relay is not even asked.
+#[test]
+fn teammates_wait_for_their_switch() {
+    let mut r = rig();
+    let asked = Arc::new(std::sync::atomic::AtomicU32::new(0));
+    let n = asked.clone();
+    r.h.set_team(move || {
+        // Another count each time: an event each round, so a wait cannot miss the only one.
+        let mut t = crate::contract::mock_relay::sample_team();
+        t.team.count = 10 + n.fetch_add(1, Ordering::SeqCst);
+        t
+    });
+    let mut p = r.open("/p/panel-1/events");
+    let v = p.wait("hello", "the page opens", |_| true);
+    assert!(!v.to_string().contains("fleet"), "{v}");
+    let seen = p.during(Duration::from_millis(800));
+    assert!(seen.iter().all(|(e, _)| e != "team"), "{seen:?}");
+    assert_eq!(
+        asked.load(Ordering::SeqCst),
+        0,
+        "off: the relay is not asked"
+    );
+
+    r.save_with(false, json!(true));
+    p.wait("config", "the part comes", |v| {
+        v.to_string().contains("fleet")
+    });
+    let t = p.wait("team", "the teammates come", |_| true);
+    let own = crate::contract::mock_relay::sample_team();
+    let places: Vec<&String> = own
+        .team
+        .members
+        .iter()
+        .flat_map(|m| [&m.place, &m.system])
+        .flatten()
+        .collect();
+    assert!(!places.is_empty() && t["members"].as_array().is_some_and(|m| !m.is_empty()));
+    let text = t.to_string();
+    for place in places {
+        assert!(!text.contains(place.as_str()), "{place}: {text}");
+    }
+    assert!(t.get("help").is_none() && !text.contains("ship_class"));
+    // Squads are the player's own screens' (docs/plans/specs/relay-squads.md): none on a stream.
+    assert!(own.team.squads.iter().any(|q| q.name == "Alpha") && own.team.my_squad.is_some());
+    assert!(own.team.members.iter().any(|m| m.squad.is_some() && m.lead));
+    assert!(
+        t.get("squads").is_none() && t.get("my_squad").is_none(),
+        "{text}"
+    );
+    assert!(
+        !text.contains("Alpha")
+            && !text.contains("Bravo")
+            && !text.contains("\"lead\"")
+            && !text.contains("\"squad\""),
+        "{text}"
+    );
+
+    // Off again: the part goes, and no more teammates after it.
+    r.save(false);
+    p.wait("config", "the part goes", |v| {
+        !v.to_string().contains("fleet")
+    });
+    let seen = p.during(Duration::from_millis(800));
+    assert!(seen.iter().all(|(e, _)| e != "team"), "{seen:?}");
+    r.h.shutdown();
 }

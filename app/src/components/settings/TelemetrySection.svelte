@@ -145,7 +145,7 @@
       const ask = [r.telemetry_line, r.triggers_line].find((l) => l?.outcome === 'needs-decision');
       decision = ask ? { line: ask.line, value: ask.value ?? '' } : null;
       for (const w of r.warnings) toast('warning', 'USER.cfg not changed', w);
-      if (next.enabled === true && !st.settings.enabled && !ask) toast('success', 'Live telemetry on', 'Reads the game on this PC (127.0.0.1) only. Open it from the sidebar under Cockpit.');
+      if (next.enabled === true && !st.settings.enabled && !ask) toast('success', 'Live telemetry on', 'Reads the game on this PC (127.0.0.1) only. Open it from the sidebar under Live.');
       if (next.enabled === false) toast('success', 'Live telemetry off', 'Its USER.cfg lines were taken out again.');
     } catch (e) {
       error = toContractError(e).message;
