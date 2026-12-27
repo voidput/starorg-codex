@@ -732,6 +732,11 @@
   line-height: 1;
   white-space: nowrap;
 }
+/* Too long for one row of a narrow line: two rows, sized by BannerElement (`--cp-line-h`). */
+.cp-banner[data-line][data-wrap] .cp-banner-text {
+  white-space: normal;
+  line-height: 1.05;
+}
 .cp-banner[data-line] > .cp-banner-was {
   place-items: center start;
   padding-inline: 4px;
