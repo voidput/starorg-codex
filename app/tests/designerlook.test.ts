@@ -229,3 +229,9 @@ test('depth: every look, saved ones too, gets a well and a lift, and its words k
   assert.match(depthOf(BUILTIN_LOOKS.light).well, /^rgba\(16, 22, 29,/);
   assert.match(depthOf(BUILTIN_LOOKS.starorg).well, /^rgba\(0, 0, 0,/);
 });
+
+test('keycap: a key look of its own, added without changing the others', () => {
+  assert.deepEqual([...VARIANTS.button], ['flat', 'legend', 'pill', 'keycap']);
+  const r = parseLook({ ...BUILTIN_LOOKS.hud, variants: { ...BUILTIN_LOOKS.hud.variants, button: 'keycap' } });
+  assert.ok(r.ok && r.look.variants.button === 'keycap' && r.issues.length === 0);
+});

@@ -56,7 +56,7 @@ export const VARIANTS = {
   gauge: ['arc', 'ring', 'segments'],
   readout: ['plain', 'boxed', 'row'],
   lamp: ['dot', 'tile'],
-  button: ['flat', 'legend', 'pill'],
+  button: ['flat', 'legend', 'pill', 'keycap'],
   tape: ['ticks', 'ladder'],
 } as const;
 export type Variants = { [K in keyof typeof VARIANTS]: (typeof VARIANTS)[K][number] };

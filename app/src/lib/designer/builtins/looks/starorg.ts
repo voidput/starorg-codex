@@ -24,7 +24,7 @@ const starorg: BuiltinLook = {
     type: { face: 'orbitron', value_face: 'inter', label_size: 11, value_size: 24, caps: true },
     effects: { glow: 1, glow_on: 'edges', scan: 0, backdrop: 'none', motion: 'fade' },
     frame: { frame: 'cut', title_at: 'inside', rail: 'off', rail_colors: [], rail_marks: 'off', frame_marks: 'off', edge_double: 'off' },
-    variants: { bar: 'solid', gauge: 'arc', readout: 'plain', lamp: 'tile', button: 'flat', tape: 'ticks' },
+    variants: { bar: 'solid', gauge: 'arc', readout: 'plain', lamp: 'tile', button: 'keycap', tape: 'ticks' },
   }),
   theme: true,
 };
