@@ -549,13 +549,13 @@ fn the_position_is_hidden_until_it_is_switched_on_for_each_place() {
         b.plugins_host().set_option(NAV_ID, key, on).unwrap();
     };
     set(OPT_SCREENS, true);
-    assert_eq!(counts(), [30, 0, 0, 0]);
+    assert_eq!(counts(), [34, 0, 0, 0]);
     set(OPT_SCREENS, false);
     set(OPT_DEVICES, true);
-    assert_eq!(counts(), [0, 30, 0, 0]);
+    assert_eq!(counts(), [0, 34, 0, 0]);
     set(OPT_DEVICES, false);
     set(OPT_OVERLAY, true);
-    assert_eq!(counts(), [0, 0, 30, 0], "over the game: its own switch");
+    assert_eq!(counts(), [0, 0, 34, 0], "over the game: its own switch");
     assert!(
         b.telemetry_position_values(Show::Overlay)
             .keys()
@@ -564,6 +564,50 @@ fn the_position_is_hidden_until_it_is_switched_on_for_each_place() {
     );
     b.plugins_host().set_enabled(NAV_ID, false, true);
     assert_eq!(counts(), [0, 0, 0, 0], "off with the plugin");
+}
+
+/// The light at the destination needs no fix: a picked place is enough.
+#[test]
+fn the_light_at_the_destination_is_published_with_or_without_a_fix() {
+    let (b, _) = app();
+    until(
+        "the light",
+        || matches!(latest(&b, "nav.sun"), Value::State(s) if s.key == "light" || s.key == "dark"),
+    );
+    let (rise, set) = (latest(&b, "nav.sun.rise"), latest(&b, "nav.sun.set"));
+    let now = now_ms();
+    for v in [&rise, &set] {
+        assert!(
+            matches!(v, Value::TimeMs(t) if *t > now - 2_000 && *t % 1000 == 0),
+            "{v:?}"
+        );
+    }
+    // Nyx I turns once in 2.48 hours.
+    assert_eq!(
+        latest(&b, "nav.sun.day"),
+        Value::Number((2.48f64 * 3600.0).round())
+    );
+    b.nav_host().forget_fix();
+    std::thread::sleep(TICK * 3);
+    assert!(
+        matches!(latest(&b, "nav.sun"), Value::State(_)),
+        "no fix, the same light"
+    );
+    b.nav_go(NavGoRequest { dest: None }).unwrap();
+    until("no destination, no light", || {
+        latest(&b, "nav.sun") == Value::NotAvailable
+            && latest(&b, "nav.sun.rise") == Value::NotAvailable
+    });
+}
+
+#[test]
+fn a_body_nobody_knows_has_no_light() {
+    let d = Destination {
+        body: "NotABody".into(),
+        name: "x".into(),
+        loc: Vec3::new(LOC[0], LOC[1], LOC[2]),
+    };
+    assert_eq!(sun_at(&d, &Clock::default(), now_ms()), None);
 }
 
 #[test]

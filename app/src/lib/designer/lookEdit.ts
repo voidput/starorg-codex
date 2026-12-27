@@ -178,8 +178,10 @@ export const LOOK_SAMPLE_PANELS: readonly { panel: Panel; at: [number, number, n
   {
     at: [0, 10, 24, 3],
     panel: panel('Navigation', [24, 3], [
-      { kind: 'nav_strip', at: [0, 0, 16, 24] },
-      { kind: 'nav_radar', at: [16, 0, 8, 24] },
+      { kind: 'nav_strip', at: [0, 0, 10, 24] },
+      { kind: 'nav_radar', at: [10, 0, 4, 24] },
+      { kind: 'daylight', at: [14, 0, 5, 24] },
+      { kind: 'timers', at: [19, 0, 5, 24] },
     ]),
   },
   {

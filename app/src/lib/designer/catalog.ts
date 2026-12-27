@@ -19,8 +19,9 @@ export const FAMILY_LABEL: Readonly<Record<Family, string>> = {
   identity: 'Identity',
   actor: 'You',
   nav: 'Navigation',
+  timers: 'Timers',
 };
-const FAMILY_ORDER: readonly Family[] = ['ship', 'actor', 'control', 'alert', 'mission', 'nav', 'game'];
+const FAMILY_ORDER: readonly Family[] = ['ship', 'actor', 'control', 'alert', 'mission', 'nav', 'timers', 'game'];
 
 const WORD_FIX: Readonly<Record<string, string>> = { ifcs: 'IFCS', g: 'G', qt: 'QT', esp: 'ESP', vtol: 'VTOL', fps: 'FPS', id: 'id' };
 

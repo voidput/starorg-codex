@@ -14,7 +14,8 @@ as a plugin, tied to the Lab's map by deep links, and for Snares too. **Built:**
 with the estimate, "I am here", the `nav.*` signals, the heading strip and the planet radar in the Designer
 with a ready-made screen; and, for 2.2, the same parts **over the game** ([Over the game](#over-the-game-22)):
 the heading strip, a words-only **Way to a place** and the planet radar in the game overlay, behind a switch
-of their own. Not built: the Snares link, daylight as a widget (`nav.sun`). The window over the game has
+of their own; and the daylight widget **Light at a place** ([Daylight](#daylight)). Not built: the Snares
+link, the daylight list. The window over the game has
 [its own spec](game-overlay.md). **Not checked in the game:** the accuracy (step 0b), which way the turn
 goes, and the Navigation parts over the real game.
 
@@ -261,6 +262,20 @@ small: 0.34 degrees of turn is 8 seconds at Hurston. The picture's eight Nyx I r
 maths to about half a minute if its clock was US Pacific time. That is agreement with another tool,
 **not a check in the game**: time one sunset on Nyx I (it also checks step 0b's offset). Hills, height
 and twilight are left out, so say "about". Levski and Fuego: no day and night to show.
+
+**As built (2026-12-27, branch `feat/timer-daylight-parts`):** the widget, as the Designer part **Light
+at a place** (kind `daylight`, `DaylightElement.svelte`, words in `lib/designer/daylightPart.ts`,
+built-in panel `builtin-nav-light` in the Navigation group). Signal catalogue version 7 adds `nav.sun`
+(dark / light), `nav.sun.rise` and `nav.sun.set` (the next moments, to the second) and `nav.sun.day`
+(the day's length in seconds), worked out by the guide thread (`navlive::sun_at`) for the
+**destination**, with or without a fix. They are identity class like `nav.dest`: the same switches
+show them (cockpit, paired devices, over the game), and a stream or OBS page drops the part and the
+values. The part reads "Light, 36 min left" or "Night, 1 h 12 min until sunrise" (counted down by the
+screen's clock), the place, and a bar of the next hours (up to 12) with the lit stretches; "Always
+light" or "Always dark" where the sun does not cross the horizon; "No day and night here" inside
+(Levski); "Pick a destination" without one. Over the live game it draws nothing without a destination.
+Differences from the ask: it uses the destination only, not the last fix's spot nor a place picked on
+the page (that card is the page's own state, not on the bus). Not checked in the game: the timing.
 
 ## The window over the game
 

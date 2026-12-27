@@ -396,9 +396,12 @@ fn guide(
             if let Some(r) = reading {
                 i.live.reading(at, r);
             }
-            i.live.view(at)
+            let sun = i.live.dest().and_then(|d| sun_at(d, i.live.clock(), at));
+            (i.live.view(at), sun)
         };
-        let values = signals(&view, at);
+        let (view, sun) = view;
+        let mut values = signals(&view, at);
+        values.extend(sun_signals(sun.as_ref()));
         if values != sent {
             let mut batch = Batch::new();
             for (id, v) in &values {
@@ -411,6 +414,61 @@ fn guide(
         std::thread::sleep(TICK.saturating_sub(from.elapsed()));
     }
     publisher.end(epoch, crate::telemetry::now_ms());
+}
+
+/// The light at the destination (`nav.sun*`): from the game's data for a level horizon, so it needs
+/// no fix. Rise and set to the second, so a turn of the thread does not send them again.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Sun {
+    pub light: bool,
+    /// The next sunrise and sunset; `None` where the light never changes there.
+    pub next: Option<(i64, i64)>,
+    /// One day there, seconds.
+    pub day_s: Option<f64>,
+}
+
+/// `None`: no body of that name, or nobody knows its turn.
+pub fn sun_at(d: &Destination, clock: &Clock, at_ms: i64) -> Option<Sun> {
+    let body = atlas().body(&d.body)?;
+    let l = starorg_nav::daylight(body, clock, d.loc, at_ms)?;
+    let second = |ms: i64| ms.div_euclid(1000) * 1000;
+    Some(Sun {
+        light: l.light,
+        next: l.next.map(|n| (second(n.rise_ms), second(n.set_ms))),
+        day_s: body
+            .spin_hours
+            .filter(|h| *h > 0.0)
+            .map(|h| (h * 3600.0).round()),
+    })
+}
+
+/// `nav.sun*`: N/A without a destination or where nobody knows the light.
+fn sun_signals(sun: Option<&Sun>) -> Vec<(SignalId, Value)> {
+    let next = sun.and_then(|s| s.next);
+    [
+        (
+            "nav.sun",
+            sun.map_or(Value::NotAvailable, |s| {
+                Value::State(State::key(if s.light { "light" } else { "dark" }))
+            }),
+        ),
+        (
+            "nav.sun.rise",
+            next.map_or(Value::NotAvailable, |n| Value::TimeMs(n.0)),
+        ),
+        (
+            "nav.sun.set",
+            next.map_or(Value::NotAvailable, |n| Value::TimeMs(n.1)),
+        ),
+        (
+            "nav.sun.day",
+            sun.and_then(|s| s.day_s)
+                .map_or(Value::NotAvailable, Value::Number),
+        ),
+    ]
+    .into_iter()
+    .filter_map(|(id, v)| Some((SignalId::of(id)?, v)))
+    .collect()
 }
 
 /// `nav.*` for one moment. What nobody knows reads N/A.

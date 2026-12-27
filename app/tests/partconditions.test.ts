@@ -20,7 +20,7 @@ const rows = () => [{ ref: null, name: 'Alerts in words', from: 'cards, only whi
 test('the table: every need has its kinds and words; party kinds are the team kinds', () => {
   assert.deepEqual([...NEEDS], ['relay', 'navigation']);
   assert.deepEqual(NEED_TABLE.relay.kinds, TEAM_KINDS);
-  assert.deepEqual(NEED_TABLE.navigation.kinds, ['nav_strip', 'nav_radar']);
+  assert.deepEqual(NEED_TABLE.navigation.kinds, ['nav_strip', 'nav_radar', 'daylight']);
   for (const n of NEEDS) for (const k of ['why', 'parts', 'overlays'] as const) assert.ok(NEED_TABLE[n][k].length > 5, `${n} ${k}`);
   assert.deepEqual(ALL_MET, { relay: true, navigation: true });
 });
@@ -31,7 +31,9 @@ test('the built-in panels: each Team one needs the relay, each Navigation one Na
     assert.deepEqual(panelNeeds(p), want, ref);
   }
   assert.equal(refsOf('team').length, 7);
-  assert.deepEqual(refsOf('nav'), ['builtin-nav-strip', 'builtin-nav-way', 'builtin-nav-radar']);
+  assert.deepEqual(refsOf('nav'), ['builtin-nav-strip', 'builtin-nav-way', 'builtin-nav-radar', 'builtin-nav-light']);
+  // The timers run with Live telemetry off and need no plugin: always offered.
+  assert.deepEqual(refsOf('timers'), ['builtin-timers', 'builtin-timers-started']);
 });
 
 test('a panel of your own: a team part anywhere, in a stack or another shape, counts', () => {

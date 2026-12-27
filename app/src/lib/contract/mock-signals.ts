@@ -37,6 +37,29 @@ export interface MockSignalsInput {
   position?: boolean;
 }
 
+/** The sample moment the made-up light counts from (the designer's samples draw at a fixed `now`). */
+const SUN_T0 = 1_767_000_000_000;
+
+/**
+ * The timers as the app publishes them (src-tauri/src/timers/signals.rs), with no stream too: the
+ * hangars open, a printer and an own countdown running, a mine hole fallen in. Built-in names only.
+ */
+export function mockTimers(now: number): Record<string, L.SignalWire> {
+  const rows: [string, string, number][] = [
+    ['Carinite Mine Hole', 'imploded', now - 4 * 60_000],
+    ['Ruin Green Keycard Printer (Crypt)', 'running', now + 12 * 60_000 + 5_000],
+    ['Own countdown, 45 min', 'running', now + 38 * 60_000],
+  ];
+  const out: Record<string, L.SignalWire> = { 'timers.hangar': state('open'), 'timers.hangar.at': now + 41 * 60_000 + 7_000, 'timers.vault': NA, 'timers.vault.at': NA, 'timers.count': rows.length };
+  for (let i = 0; i < 6; i++) {
+    const r = rows[i];
+    out[`timers.next${i + 1}.name`] = r ? r[0] : NA;
+    out[`timers.next${i + 1}.state`] = r ? state(r[1]) : NA;
+    out[`timers.next${i + 1}.at`] = r ? r[2] : NA;
+  }
+  return out;
+}
+
 /** Flying to a made-up place, the position worked out since the last reading. */
 function mockWay(t: number, heading: number, step: MockSignalStep): Record<string, L.SignalWire> {
   const left = 9400 - ((t * 45) % 8000);
@@ -55,6 +78,11 @@ function mockWay(t: number, heading: number, step: MockSignalStep): Record<strin
     'nav.fix_age': Math.round(t % 180),
     'nav.heading': step === 'foot' ? NA : heading,
     'nav.speed': step === 'foot' ? NA : r0(180 + 120 * Math.sin(t / 7)),
+    // Light at the made-up place: 36 minutes of it left, a day of 2.48 h.
+    'nav.sun': state('light'),
+    'nav.sun.set': SUN_T0 + 36 * 60_000 - Math.round(t * 1000),
+    'nav.sun.rise': SUN_T0 + 36 * 60_000 + 64 * 60_000 - Math.round(t * 1000),
+    'nav.sun.day': Math.round(2.48 * 3600),
   };
   for (let i = 0; i < 6; i++) {
     const s = spots[i];
@@ -96,6 +124,8 @@ function empty(): Record<string, L.SignalWire> {
 
 export function mockSignals(i: MockSignalsInput): L.TelemetrySignals {
   const v = empty();
+  // The timers need no stream.
+  Object.assign(v, mockTimers(i.now));
   if (!i.streaming) {
     v['game.link'] = state('off');
     v['game.running'] = false;
