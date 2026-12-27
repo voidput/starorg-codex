@@ -2573,7 +2573,61 @@
       "retired": null,
       "since": 4,
       "verified": true
+    },
+    {
+      "class": "plain",
+      "id": "alert.injury_severe",
+      "kind": "alert_pulse:critical",
+      "needs_ship": false,
+      "retired": null,
+      "since": 5,
+      "verified": true
+    },
+    {
+      "class": "plain",
+      "id": "alert.injury_moderate",
+      "kind": "alert_pulse:warn",
+      "needs_ship": false,
+      "retired": null,
+      "since": 5,
+      "verified": true
+    },
+    {
+      "class": "plain",
+      "id": "alert.injury_minor",
+      "kind": "alert_pulse:info",
+      "needs_ship": false,
+      "retired": null,
+      "since": 5,
+      "verified": true
+    },
+    {
+      "class": "plain",
+      "id": "game.log.injuries",
+      "kind": "text:64",
+      "needs_ship": false,
+      "retired": null,
+      "since": 5,
+      "verified": true
+    },
+    {
+      "class": "plain",
+      "id": "game.log.injuries.count",
+      "kind": "count",
+      "needs_ship": false,
+      "retired": null,
+      "since": 5,
+      "verified": true
+    },
+    {
+      "class": "plain",
+      "id": "game.log.injuries.worst",
+      "kind": "state:none|minor|other|moderate|severe",
+      "needs_ship": false,
+      "retired": null,
+      "since": 5,
+      "verified": true
     }
   ],
-  "version": 4
+  "version": 5
 }

@@ -416,7 +416,8 @@ PC. Nothing leaves this PC."
   bridge on, while its stream runs, and with LAN view or the stream overlay on while a paired
   device's page or an OBS page holds the stream; see above): read only, the bytes the game added since the
   last read, twice a second. What it shows (session, shard and region, star system, quantum
-  route, zone notices, ship classes nearby, deaths and respawns) lives in memory and goes when
+  route, zone notices, ship classes nearby, deaths and respawns, the injuries the HUD reports:
+body part, severity and treatment tier) lives in memory and goes when
   the stream stops; nothing of it is written or sent. The game server's address, port and session ids in the log are never read into the
   app at all, and a disconnect line (which also names addresses, a session and your handle) is
   only classified, never kept. This is separate from "Import blueprints from Game.log", which
@@ -551,7 +552,8 @@ its row under [Plugins](#plugins).
   context, ship capabilities from game data, the graphs' last 180 s, the alerts (only while
   Notifications is on), and, with Read Game.log events on, the public session (channel, build,
   shard and region, star system, queue, hub link, disconnect causes), the zone, nearby
-  ship classes and the station named by a refinery-ready notice. Also the station, due time and
+  ship classes, the station named by a refinery-ready notice and the injuries the HUD reports
+  (body part, severity, tier). Also the station, due time and
   status of the refinery orders you typed in (not their ores or note). A program that reads it may store it or send it on; that is up to that
   program, not the app.
 - **The frames are served as the game sends them, apart from two fields** (below). So they

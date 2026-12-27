@@ -4,7 +4,8 @@
  * say, a large version; `size` marks the value the panel is about; `shapes` rearranges it where
  * the default would squeeze. Read-only data; one author at a time owns this file.
  */
-import type { BarEl, ButtonEl, GaugeEl, IconName, LampItem, LampsEl, ReadoutEl, Rect } from '../../panel.ts';
+import type { BarEl, ButtonEl, Element, GaugeEl, IconName, LampItem, LampsEl, ReadoutEl, Rect, StackEl } from '../../panel.ts';
+import type { Rule } from '../../rules.ts';
 import { panels } from '../_panels.ts';
 
 // The limits of the alert rules for the body (alerts.default.json), so a colour and an alert agree.
@@ -28,6 +29,28 @@ const foodAndWater = (food: Rect, water: Rect): ReadoutEl[] => [
   { ...smallFood, at: food },
   { ...smallWater, at: water },
 ];
+
+/**
+ * Injuries from Game.log's HUD notices (worst first, "TORSO T1 · L ARM T3"), only while there is
+ * one: the worst severity as a word with its tone (danger severe, warn moderate), then the parts.
+ * Without one the gauges keep their whole height. Not every game build writes the notice.
+ */
+const INJURED: Rule = { signal: 'game.log.injuries.count', above: 0 };
+const injuryWorst = {
+  kind: 'readout',
+  signal: 'game.log.injuries.worst',
+  label: 'Injury',
+  map: { severe: 'Severe', moderate: 'Moderate', other: 'Injured', minor: 'Minor', none: 'None' },
+  tones: [{ is: 'severe', tone: 'danger' }, { is: 'moderate', tone: 'warn' }, { is: 'other', tone: 'warn' }],
+} satisfies Omit<ReadoutEl, 'at'>;
+const injuryParts = { kind: 'readout', signal: 'game.log.injuries', label: 'Parts' } satisfies Omit<ReadoutEl, 'at'>;
+/** `whole`: the gauges as they are; `short`: the gauges above the injury line, `worst` and `parts` its two halves. */
+const withInjuries = (at: Rect, whole: Element[], short: Element[], worst: Rect, parts: Rect): StackEl => ({
+  kind: 'stack',
+  at,
+  cases: [{ when: INJURED, elements: [...short, { ...injuryWorst, at: worst }, { ...injuryParts, at: parts }] }],
+  else: whole,
+});
 
 const air = { kind: 'readout', signal: 'actor.environment.breathable', label: 'Air', map: { true: 'Good', false: 'None' }, tones: [{ is: false, tone: 'warn' }] } satisfies Omit<ReadoutEl, 'at'>;
 const outside = { kind: 'readout', signal: 'actor.environment.temperature', label: 'Outside', format: 'int' } satisfies Omit<ReadoutEl, 'at'>;
@@ -74,8 +97,19 @@ export default panels({
       title: 'Vitals',
       size: { default: [8, 4], min: [8, 3], max: [16, 8] },
       elements: [
-        { ...health, at: [0, 0, 8, 24] },
-        { ...oxygen, at: [8, 0, 8, 24] },
+        withInjuries(
+          [0, 0, 16, 24],
+          [
+            { ...health, at: [0, 0, 8, 24] },
+            { ...oxygen, at: [8, 0, 8, 24] },
+          ],
+          [
+            { ...health, at: [0, 0, 8, 19] },
+            { ...oxygen, at: [8, 0, 8, 19] },
+          ],
+          [0, 20, 5, 4],
+          [5, 20, 11, 4],
+        ),
         { ...pulse, size: 'l', at: [17, 0, 7, 9] },
         { ...body, at: [17, 9, 7, 7] },
         ...foodAndWater([17, 16, 7, 4], [17, 20, 7, 4]),
@@ -83,8 +117,19 @@ export default panels({
       shapes: {
         tall: {
           elements: [
-            { ...health, at: [0, 0, 12, 12] },
-            { ...oxygen, at: [12, 0, 12, 12] },
+            withInjuries(
+              [0, 0, 24, 12],
+              [
+                { ...health, at: [0, 0, 12, 12] },
+                { ...oxygen, at: [12, 0, 12, 12] },
+              ],
+              [
+                { ...health, at: [0, 0, 12, 10] },
+                { ...oxygen, at: [12, 0, 12, 10] },
+              ],
+              [1, 10, 7, 2],
+              [8, 10, 15, 2],
+            ),
             { ...pulse, size: 'l', at: [1, 12, 22, 5] },
             { ...body, at: [1, 17, 22, 3] },
             ...foodAndWater([1, 20, 22, 2], [1, 22, 22, 2]),
@@ -92,8 +137,19 @@ export default panels({
         },
         column: {
           elements: [
-            { ...health, at: [0, 0, 24, 8] },
-            { ...oxygen, at: [0, 8, 24, 8] },
+            withInjuries(
+              [0, 0, 24, 16],
+              [
+                { ...health, at: [0, 0, 24, 8] },
+                { ...oxygen, at: [0, 8, 24, 8] },
+              ],
+              [
+                { ...health, at: [0, 0, 24, 7] },
+                { ...oxygen, at: [0, 7, 24, 7] },
+              ],
+              [2, 14, 7, 2],
+              [9, 14, 13, 2],
+            ),
             { ...pulse, size: 'l', at: [2, 16, 20, 3] },
             { ...body, at: [2, 19, 20, 3] },
             ...foodAndWater([2, 22, 20, 1], [2, 23, 20, 1]),

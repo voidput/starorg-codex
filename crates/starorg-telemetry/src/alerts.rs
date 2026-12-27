@@ -217,7 +217,8 @@ pub struct Rule {
     #[serde(default)]
     pub debounce_s: f64,
     /// Toast text: `{value}`, `{pct}` (0..100), `{pct_words}`, `{value:.0f}`; an event rule
-    /// also `{detail}`, `{count}`, `{class}`, `{kind}`, `{text}` (the event's own fields).
+    /// also `{detail}`, `{count}`, `{class}`, `{kind}`, `{text}`, `{part_text}` (the event's own
+    /// fields).
     pub message: String,
     /// Short and speakable, or none.
     #[serde(default)]
@@ -703,8 +704,8 @@ fn field_text(v: &Value) -> Option<String> {
     }
 }
 
-/// [`render`] with an event's fields for `{detail}`, `{count}`, `{class}`, `{kind}` and
-/// `{text}` (a format spec on them is ignored).
+/// [`render`] with an event's fields for `{detail}`, `{count}`, `{class}`, `{kind}`, `{text}`
+/// and `{part_text}` (an injury's body part; a format spec on them is ignored).
 pub fn render_with(template: &str, value: Option<f64>, fields: &Map<String, Value>) -> String {
     let pct = value.map(|v| (v.clamp(0.0, 1.0) * 100.0).round() as u32);
     let mut out = String::new();
@@ -730,7 +731,7 @@ pub fn render_with(template: &str, value: Option<f64>, fields: &Map<String, Valu
             _ => None,
         };
         let text = match (name, num) {
-            ("detail" | "count" | "class" | "kind" | "text", _) => fields
+            ("detail" | "count" | "class" | "kind" | "text" | "part_text", _) => fields
                 .get(name)
                 .and_then(field_text)
                 .unwrap_or_else(|| "?".into()),

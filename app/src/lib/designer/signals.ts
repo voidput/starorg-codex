@@ -6,7 +6,7 @@
  * tests/designersignals.test.ts fails when this file and a fresh generation differ.
  */
 
-export const CATALOGUE_VERSION = 4;
+export const CATALOGUE_VERSION = 5;
 
 export type Family = 'control' | 'ship' | 'alert' | 'mission' | 'game' | 'identity' | 'actor';
 export type Unit = '' | 'm/s' | 'm' | 'deg' | 'G' | 'ratio' | '%' | 's' | 'ms' | 'fps' | 'credits' | 'bpm' | '°C' | 'kg/m³';
@@ -326,6 +326,12 @@ export const SIGNALS: readonly SignalDef[] = [
   { id: "ship.gun7.state", family: 'ship', kind: { t: 'state', keys: ["ready","not_ready","off","unknown"] }, identity: false, since: 4, retired: null, verified: true, needsShip: true },
   { id: "ship.gun8.name", family: 'ship', kind: { t: 'text', maxChars: 48 }, identity: false, since: 4, retired: null, verified: true, needsShip: true },
   { id: "ship.gun8.state", family: 'ship', kind: { t: 'state', keys: ["ready","not_ready","off","unknown"] }, identity: false, since: 4, retired: null, verified: true, needsShip: true },
+  { id: "alert.injury_severe", family: 'alert', kind: { t: 'alert_pulse', severity: "critical" }, identity: false, since: 5, retired: null, verified: true, needsShip: false },
+  { id: "alert.injury_moderate", family: 'alert', kind: { t: 'alert_pulse', severity: "warn" }, identity: false, since: 5, retired: null, verified: true, needsShip: false },
+  { id: "alert.injury_minor", family: 'alert', kind: { t: 'alert_pulse', severity: "info" }, identity: false, since: 5, retired: null, verified: true, needsShip: false },
+  { id: "game.log.injuries", family: 'game', kind: { t: 'text', maxChars: 64 }, identity: false, since: 5, retired: null, verified: true, needsShip: false },
+  { id: "game.log.injuries.count", family: 'game', kind: { t: 'count' }, identity: false, since: 5, retired: null, verified: true, needsShip: false },
+  { id: "game.log.injuries.worst", family: 'game', kind: { t: 'state', keys: ["none","minor","other","moderate","severe"] }, identity: false, since: 5, retired: null, verified: true, needsShip: false },
 ];
 
 const BY_ID: ReadonlyMap<string, SignalDef> = new Map(SIGNALS.map((s) => [s.id, s]));

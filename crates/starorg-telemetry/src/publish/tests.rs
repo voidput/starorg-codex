@@ -100,8 +100,8 @@ fn alert_table_equals_the_rules_file() {
     let (rest, ids): (Vec<_>, Vec<_>) = family(Family::Alert)
         .into_iter()
         .partition(|id| id.as_str().starts_with("alert.active.") || id.as_str() == "alert.fired");
-    assert_eq!(rules.len(), 53);
-    assert_eq!(ids.len(), 53);
+    assert_eq!(rules.len(), 56);
+    assert_eq!(ids.len(), 56);
     for (rule, id) in rules.iter().zip(&ids) {
         assert_eq!(id.as_str(), format!("alert.{}", rule.id), "file order");
         let want = match rule.severity {

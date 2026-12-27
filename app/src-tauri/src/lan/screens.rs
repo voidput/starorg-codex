@@ -122,6 +122,10 @@ const GAME: &[&str] = &[
     "game.log.queue_position",
     "game.log.ships_nearby",
     "game.log.disconnects",
+    // The player's own injuries, like the vitals: body parts and tiers from a fixed list.
+    "game.log.injuries",
+    "game.log.injuries.count",
+    "game.log.injuries.worst",
     // Not game.log.last_event: "Jurisdiction changed (2)" is one of its texts.
 ];
 

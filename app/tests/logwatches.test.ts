@@ -51,9 +51,10 @@ test('a watch that is not set up says so in every one of its signals', () => {
 
 test('every log signal is plain, and only the fixed words are text', () => {
   const log = SIGNALS.filter((s) => s.id.startsWith('game.log.'));
-  assert.equal(log.length, 81);
-  assert.ok(log.every((s) => !s.identity && s.since === 3));
-  assert.deepEqual(log.filter((s) => s.kind.t === 'text').map((s) => s.id), ['game.log.last_event']);
+  assert.equal(log.length, 84);
+  assert.ok(log.every((s) => !s.identity && (s.since === 3 || s.id.startsWith('game.log.injuries'))));
+  // The injuries' text is built from a fixed list of words too (TORSO T1 · L ARM T3).
+  assert.deepEqual(log.filter((s) => s.kind.t === 'text').map((s) => s.id), ['game.log.last_event', 'game.log.injuries']);
   const v = sig([]).values;
   for (const s of log) assert.notEqual(v[s.id], null, `${s.id} has a mock value`);
 });

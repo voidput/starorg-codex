@@ -548,7 +548,7 @@ export interface TelemetryQtFloor {
   min_m: number | null;
 }
 
-/** Mirrors `starorg_telemetry::gamelog::EventKind`. `refinery_done`: refinery work ready to collect (a HUD notice naming the station, never the order). */
+/** Mirrors `starorg_telemetry::gamelog::EventKind`. `refinery_done`: refinery work ready to collect (a HUD notice naming the station, never the order). `injury`: a HUD injury notice (your own body part, severity and treatment tier). */
 export type GameLogEventKind =
   | 'log_started'
   | 'session_join'
@@ -569,7 +569,8 @@ export type GameLogEventKind =
   | 'corpse_items'
   | 'spawned'
   | 'respawned'
-  | 'refinery_done';
+  | 'refinery_done'
+  | 'injury';
 
 /** Mirrors `starorg_telemetry::gamelog::EventData`: typed fields of some events (class names and counts only). */
 export type GameLogEventData =
@@ -584,7 +585,9 @@ export type GameLogEventData =
   /** An Arena Commander loading screen: the mode and map tokens as the log writes them. */
   | { type: 'arena'; mode: string; map: string | null }
   /** Refinery work ready: how many orders (1 for the singular notice) and the station. */
-  | { type: 'refinery_done'; count: number; station: string };
+  | { type: 'refinery_done'; count: number; station: string }
+  /** An injury notice: severity `minor` | `moderate` | `severe` | `other`, part `head` | `torso` | `left_arm` | `right_arm` | `left_leg` | `right_leg` | `other`, the part in words, the treatment tier. */
+  | { type: 'injury'; severity: string; part: string; part_text: string; tier: number | null };
 
 /** One line of the Events panel; never carries an entity id, an address or a handle. */
 export interface GameLogEvent {
@@ -672,6 +675,26 @@ export interface GameLogSignals {
   vehicles_destroyed: number;
   /** The ATC you last hailed, read from Game.log: a hint at the place near you, never the frame's place. Null when none or it ended. */
   atc: { name: string; since_ms: number | null } | null;
+  /** Injuries the game's HUD reported, one per body part, worst first; empty when none (or none in the last 30 minutes). Mirrors `starorg_telemetry::gamelog::injuries::InjuryView`. */
+  injuries: GameLogInjury[];
+}
+
+/** One body part's last injury notice (Game.log): last reported, not a live reading. */
+export interface GameLogInjury {
+  /** head | torso | left_arm | right_arm | left_leg | right_leg | other */
+  part: string;
+  /** The notice's own words for the part ("Left arm"). */
+  part_text: string;
+  /** minor | moderate | severe | other */
+  severity: string;
+  /** The notice's own word for the severity. */
+  severity_text: string;
+  /** The treatment tier the notice names (1 is the most serious); null when it names none. */
+  tier: number | null;
+  /** Log time of the first notice for this part, Unix ms. */
+  first_ms: number | null;
+  /** Log time of the last notice for this part, Unix ms: its age. */
+  last_ms: number | null;
 }
 
 export type PersonRelation = 'crew' | 'party' | 'party_likely' | 'nearby';

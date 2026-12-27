@@ -1171,6 +1171,61 @@
       "verified": false,
       "unit": "value",
       "enabled": false
+    },
+    {
+      "id": "injury_severe",
+      "description": "Game.log: a severe injury (the HUD notice names the body part and the treatment tier; not written by every game build)",
+      "kind": "event",
+      "event": [
+        "injury"
+      ],
+      "match": {
+        "severity": "severe"
+      },
+      "severity": "critical",
+      "scope": "any",
+      "cooldown_s": 5,
+      "message": "{detail}",
+      "speech": "Severe injury, {part_text}",
+      "sound": "critical",
+      "verified": true
+    },
+    {
+      "id": "injury_moderate",
+      "description": "Game.log: a moderate injury (the HUD notice names the body part and the treatment tier; not written by every game build)",
+      "kind": "event",
+      "event": [
+        "injury"
+      ],
+      "match": {
+        "severity": "moderate"
+      },
+      "severity": "warn",
+      "scope": "any",
+      "cooldown_s": 5,
+      "message": "{detail}",
+      "speech": "Moderate injury, {part_text}",
+      "sound": "warn",
+      "verified": true
+    },
+    {
+      "id": "injury_minor",
+      "description": "Game.log: a minor injury (the HUD notice names the body part and the treatment tier; not written by every game build). Off by default",
+      "kind": "event",
+      "event": [
+        "injury"
+      ],
+      "match": {
+        "severity": "minor"
+      },
+      "severity": "info",
+      "scope": "any",
+      "cooldown_s": 5,
+      "message": "{detail}",
+      "speech": "Minor injury, {part_text}",
+      "sound": "info",
+      "verified": true,
+      "enabled": false
     }
   ]
 }
