@@ -315,6 +315,18 @@
   padding: 0 6px;
 }
 /*
+ * A title with no room beside the tag keeps its words whole: the tag goes on a line under it. The
+ * title takes its own width (never more than the line), so the tag wraps only where it would cut it.
+ */
+.cp[data-stale] > .cp-head {
+  flex-wrap: wrap;
+  row-gap: 2px;
+}
+.cp[data-stale] > .cp-head > .cp-title {
+  flex-shrink: 0;
+  max-width: 100%;
+}
+/*
  * Old values (the feed stopped): said by the STALE chip, a dashed edge and quieter fills (each tone
  * mixed toward the muted ink), never by fading the words, which keep their contrast on the plate.
  * Over the game the plate is the look's surface three times over (at its 60 % floor that is 94 %),
