@@ -99,14 +99,12 @@ fn backend() -> (
     }
     #[cfg(not(feature = "mock-backend"))]
     {
-        // Before anything reads the app folders: the one-time move of the pre-0.3.0
-        // `starorg-strings` folders (starorg_core::legacy), reported in Activity below.
-        let migration = starorg_core::legacy::migrate_from_env();
         let mut cfg = contract::real::RealConfig::from_env()
             .unwrap_or_else(|e| panic!("StarOrg Codex cannot start: {e}"));
         cfg.dialogs = slot.clone();
         let b = std::sync::Arc::new(contract::real::RealBackend::new(cfg));
-        b.log_folder_migration(&migration);
+        // Pre-0.3.0 `starorg-strings` folders: said once in Activity, never touched.
+        b.say_old_folders(starorg_core::old_folders::find());
         // The plugin host (crate::plugins): its built-ins reach the backend from now on.
         {
             use contract::plugins::PluginBackend;
@@ -183,7 +181,7 @@ fn elevated_message() -> &'static str {
 /// Start the GUI. [`gpu::apply`] must already have run (see `main.rs`).
 ///
 /// As root or elevated it refuses to start: a message box and exit, before the backend
-/// exists (it moves old folders, tidies caches and can sync at start, so "refuse only the
+/// exists (it tidies caches and can sync at start, so "refuse only the
 /// writers" would leave those running elevated). Worker processes never get here: they
 /// follow the app that started them, and started by hand they write only to the `--out`
 /// folder (or dialog path) they are given.

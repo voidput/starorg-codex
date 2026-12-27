@@ -40,6 +40,11 @@ no crash upload and no account of its own.**
   which Game.log notices were counted for them are kept in `refinery-orders.json` in the same
   folder. The app never sends them anywhere. With the telemetry bridge on, programs on this PC can read each
   order's station, due time and status, never its ores or note ([below](#telemetry-bridge-off-by-default)).
+- Folders from before version 0.3 (named `starorg-strings`, `StarOrg Tools\Strings` or
+  `tools.starorg.strings`): the app and the command-line tool only check whether they are there,
+  and never read, move or delete them. The app says once in Activity where they are and notes
+  their paths in `old-folders-told.txt` in its data folder, so it does not say it again. It is
+  never sent anywhere.
 - Diagnostics exports are files you save and share yourself. They replace your user name and home
   folder with placeholders.
 - The app link (`starorg-codex://`): `starorg-codex://open/<screen>?q=<search>` opens a screen

@@ -940,14 +940,20 @@ impl RealBackend {
         &self.cfg.ctx.dirs
     }
 
-    /// One Activity line per outcome of the start-up folder move (moved, left alone, failed).
-    pub fn log_folder_migration(&self, r: &starorg_core::legacy::Report) {
-        for (level, line) in r.lines() {
-            let level = match level {
-                starorg_core::legacy::Level::Info => LogLevel::Info,
-                starorg_core::legacy::Level::Warn => LogLevel::Warn,
-            };
-            self.log(level, None, None, &line);
+    /// Pre-0.3.0 app folders (`found`): one Activity line, once per folder.
+    pub fn say_old_folders(&self, found: Vec<starorg_core::appdirs::OldFolder>) {
+        use starorg_core::old_folders;
+        let new = old_folders::untold(self.dirs(), found);
+        if let Some(line) = old_folders::notice(&new) {
+            self.log(LogLevel::Warn, None, None, &line);
+            if let Err(e) = old_folders::mark_told(self.dirs(), &new) {
+                self.log(
+                    LogLevel::Warn,
+                    None,
+                    None,
+                    &format!("Could not remember that notice: {e}"),
+                );
+            }
         }
     }
 

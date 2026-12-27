@@ -200,14 +200,6 @@ jobs:
           bin=target/${{ matrix.target }}/release/starorg-codex
           [ "${{ runner.os }}" = Windows ] && bin="$bin.exe"
           cp "$bin" LICENSE THIRD_PARTY_NOTICES.md "dist/$name/"
-          # The pre-0.3.0 name, for one release (scripts and LUG Helper hooks that still call
-          # it; the CLI prints a deprecation line): a link in the tarball, a copy in the zip
-          # (the same signed exe). Remove in the release after 0.3.
-          if [ "${{ runner.os }}" = Windows ]; then
-            cp "dist/$name/starorg-codex.exe" "dist/$name/starorg-strings.exe"
-          else
-            ln -s starorg-codex "dist/$name/starorg-strings"
-          fi
           cd dist
           if [ "${{ matrix.ext }}" = zip ]; then 7z a "$name.zip" "$name"; else tar czf "$name.tar.gz" "$name"; fi
           rm -rf "$name"

@@ -822,6 +822,34 @@ fn hook_install_status_uninstall() {
     assert_eq!(v["scripts"][0]["result"], "not-installed");
 }
 
+/// A block written before 0.3.0: status says what is wrong, install leaves it alone and adds
+/// no second one, uninstall removes it, and install works from then on.
+#[test]
+fn a_block_from_before_the_rename_is_only_removed() {
+    let f = Fake::new();
+    let (pre, _) = scripts(&f);
+    let prefix = f.prefix.to_str().unwrap();
+    let old = PRE.replace(
+        "exit 0\n",
+        "# >>> starorg-strings hook >>>\nif command -v starorg-strings >/dev/null 2>&1; then\n    starorg-strings hook prelaunch --timeout 60 || true\nfi\n# <<< starorg-strings hook <<<\nexit 0\n",
+    );
+    std::fs::write(&pre, &old).unwrap();
+    let (_, v) = f.json(&["hook", "status", "--prefix", prefix]);
+    assert_eq!(v["scripts"][0]["result"], "broken", "{v}");
+    let why = v["scripts"][0]["reason"].as_str().unwrap();
+    assert!(why.contains("remove the hooks"), "{why}");
+    let (code, v) = f.json(&["hook", "install", "--prefix", prefix, "--bin", BIN]);
+    assert_eq!(code, 1, "{v}");
+    assert_eq!(v["scripts"][0]["result"], "refused", "{v}");
+    assert_eq!(std::fs::read_to_string(&pre).unwrap(), old);
+    let (code, v) = f.json(&["hook", "uninstall", "--prefix", prefix]);
+    assert_eq!(code, 0, "{v}");
+    assert_eq!(v["scripts"][0]["result"], "removed", "{v}");
+    assert_eq!(std::fs::read_to_string(&pre).unwrap(), PRE);
+    let (_, v) = f.json(&["hook", "install", "--prefix", prefix, "--bin", BIN]);
+    assert_eq!(v["scripts"][0]["result"], "installed", "{v}");
+}
+
 /// Without `--bin` the block pins the `starorg-codex` found on `PATH` (as the app's Install
 /// does), so the CLI and the app agree on what is current; `PATH` lookup only when none.
 #[test]

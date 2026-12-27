@@ -54,7 +54,7 @@ backlinks and the remaining Lab links; [alert sounds on a paired device](alert-s
 | What changed this patch, for own ships and blueprints | [timers and links](v21-timers-sounds-links.md) | - |
 | Flight model fix | [flight model blocks](flight-model-blocks.md) | in-game Gladius roll test |
 | Patch repo check against LIVE text ([#67](https://github.com/voidput/starorg-codex/issues/67)) | - | - |
-| Drop the `starorg-strings` names | [decision](../../decisions/rename-to-starorg-codex.md) | - |
+| Drop the `starorg-strings` names (built 2026-12-25) | [decision](../../decisions/rename-to-starorg-codex.md) | - |
 | Ship deck map, trial only | [ship deck map](ship-deck-map.md) | - |
 
 ### 2.3
