@@ -108,3 +108,16 @@ test('Build on screen: the kit carries each row’s needs and the facts; the win
   const g = gate(a.catalogue, (r) => r.needs ?? [], metFrom(a.facts!));
   assert.ok(!g.offered.some((r) => r.ref === 'builtin-party') && g.offered.some((r) => r.ref === 'builtin-nav-radar'));
 });
+
+test('a player who only watches the team (See my team on, not sharing) is in the room: party parts show for them', async () => {
+  const { SAMPLE_TEAM, teamHidden } = await import('../src/lib/designer/team.ts');
+  // What the backend sends for a view-only connection (relay/tests/team.rs
+  // `watching_the_team_only_reads_as_connected`): connected, no member name; the team link live.
+  const watching = { available: true, plugin: true, publisher: { state: 'connected', room: 'alpha', member: null, members: null }, team: { on: true, mode: 'view', link: 'live' } };
+  assert.equal(relayFacts(watching).relay_room, true);
+  assert.equal(factsFromRelay(NO_FACTS, { publisher: watching.publisher }).relay_room, true);
+  assert.equal(metFrom({ ...relayFacts(watching), navigation: false }).relay, true);
+  // Over the game a team part goes only while the link is not live: a view's link is live.
+  const team = { ...SAMPLE_TEAM, me: null, link: 'live' as const };
+  assert.equal(teamHidden('target', { state: 'ok', team, at: 0, quiet: true }, null), false);
+});
