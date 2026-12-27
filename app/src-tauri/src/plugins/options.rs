@@ -83,8 +83,20 @@ impl ConfigOptions {
     /// Saves several values of one plugin at once; with no table yet, its legacy values
     /// first. Nothing is written when there is nothing to save.
     pub fn save(&self, id: &str, values: &[(&str, bool)]) -> Result<(), String> {
+        self.write(id, values, None)
+    }
+
+    /// The one write path for switches and choices: with no table yet, plugin `id`'s legacy
+    /// switches are saved first, so a first write of either kind never flips them to the
+    /// manifest defaults.
+    fn write(
+        &self,
+        id: &str,
+        values: &[(&str, bool)],
+        choice: Option<(&str, &str)>,
+    ) -> Result<(), String> {
         let legacy = self.legacy(id).filter(|_| !self.has(id));
-        if values.is_empty() && legacy.is_none() {
+        if values.is_empty() && choice.is_none() && legacy.is_none() {
             return Ok(());
         }
         let _w = self.writes.lock().unwrap_or_else(|e| e.into_inner());
@@ -94,12 +106,19 @@ impl ConfigOptions {
             config::set_plugin_options(&mut cfg, id, &all);
         }
         config::set_plugin_options(&mut cfg, id, values);
+        if let Some((key, value)) = choice {
+            config::set_plugin_choice(&mut cfg, id, key, value);
+        }
         cfg.save(&self.dirs).map_err(|e| e.to_string())?;
         let t = config::plugin_options(&cfg, id).unwrap_or_default();
         self.seen
             .lock()
             .unwrap_or_else(|e| e.into_inner())
             .insert(id.to_string(), Some(t));
+        self.choices
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .insert(id.to_string(), config::plugin_choices(&cfg, id));
         Ok(())
     }
 }
@@ -130,20 +149,7 @@ impl OptionStore for ConfigOptions {
     }
 
     fn set_choice(&self, plugin: &str, key: &str, value: &str) -> Result<(), String> {
-        let _w = self.writes.lock().unwrap_or_else(|e| e.into_inner());
-        let mut cfg = Config::load(&self.dirs).map_err(|e| e.to_string())?;
-        config::set_plugin_choice(&mut cfg, plugin, key, value);
-        cfg.save(&self.dirs).map_err(|e| e.to_string())?;
-        self.choices
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .insert(plugin.to_string(), config::plugin_choices(&cfg, plugin));
-        // The table may be new: the switches read it again.
-        self.seen
-            .lock()
-            .unwrap_or_else(|e| e.into_inner())
-            .insert(plugin.to_string(), config::plugin_options(&cfg, plugin));
-        Ok(())
+        self.write(plugin, &[], Some((key, value)))
     }
 }
 
@@ -266,5 +272,30 @@ mod tests {
         let before = std::fs::read_to_string(dirs.config_toml()).unwrap();
         again.freeze(ID).unwrap();
         assert_eq!(std::fs::read_to_string(dirs.config_toml()).unwrap(), before);
+    }
+
+    /// A made-up plugin with legacy switches and a choice: saving the choice first keeps the
+    /// switches at their legacy values (they are saved with it), not the manifest defaults.
+    #[test]
+    fn a_choice_saved_first_keeps_the_legacy_switches() {
+        const ID: &str = "test.both";
+        const KEYS: [&str; 2] = ["one", "two"];
+        let dir = tempfile::tempdir().unwrap();
+        let dirs = AppDirs::under(dir.path());
+        let o = ConfigOptions::new(dirs.clone(), Arc::default());
+        o.set_legacy(ID, &KEYS, true);
+        o.set_choice(ID, "mode", "fast").unwrap();
+        assert_eq!(o.get(ID, "one"), Some(true));
+        assert_eq!(o.get(ID, "two"), Some(true));
+        // The next start, with the legacy value changed: the saved switches win.
+        let again = ConfigOptions::new(dirs.clone(), Arc::default());
+        again.set_legacy(ID, &KEYS, false);
+        assert_eq!(again.get(ID, "one"), Some(true));
+        assert_eq!(again.get(ID, "two"), Some(true));
+        assert_eq!(again.get_choice(ID, "mode").as_deref(), Some("fast"));
+        // A plugin without legacy switches: the choice alone.
+        again.set_choice("test.plain", "mode", "slow").unwrap();
+        assert_eq!(again.get("test.plain", "one"), None);
+        assert_eq!(again.get_choice("test.plain", "mode").as_deref(), Some("slow"));
     }
 }
