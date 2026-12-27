@@ -41,6 +41,7 @@ fn settings(enabled: bool, address: &str, room: &str, groups: Selection) -> Rela
         member_name: None,
         groups,
         team: false,
+        ..RelaySettings::default()
     }
 }
 

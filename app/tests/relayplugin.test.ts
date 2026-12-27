@@ -34,6 +34,14 @@ test('every state has a next step, and Stop whenever sharing is on', () => {
     sign_in_refused: 'sign_in',
     waiting_game: 'stop',
     was_on: 'start',
+    ask: 'start',
+    ask_checking: 'start',
+    ask_unreachable: 'start',
+    ask_closed: 'check_room',
+    ask_game_back: 'start',
+    counting: 'stop',
+    stayed: 'stop',
+    left: 'start',
   };
   assert.deepEqual(Object.keys(first).sort(), [...RELAY_DEMO_STATES].sort());
   for (const [state, action] of Object.entries(first)) {

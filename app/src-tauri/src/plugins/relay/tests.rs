@@ -86,6 +86,7 @@ fn settings(enabled: bool) -> RelaySettings {
             ..RelayGroups::none()
         },
         team: false,
+        ..RelaySettings::default()
     }
 }
 

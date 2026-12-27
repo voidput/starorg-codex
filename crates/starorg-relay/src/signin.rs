@@ -491,10 +491,57 @@ pub fn refresh(relay: &RelayAddress, token: &ClientToken) -> Result<TokenGrant, 
     read_grant(res, relay, true)
 }
 
+/// `GET /healthz`: whether the relay server answers at all. The least the app can ask without
+/// joining a room: the request carries no token, no room, no name and no cookie, so the relay
+/// learns nothing about the player but that someone at this address asked. It says nothing
+/// about a room: the protocol has no way to ask whether one is open short of a `hello`, which
+/// joins it (docs/protocol.md). Any HTTP answer below 500 counts as answering (a relay behind a
+/// proxy may not route this path); 5xx and network errors do not. Blocking.
+pub fn answers(relay: &RelayAddress) -> Result<(), AuthError> {
+    let mut res = agent(relay)
+        .get(format!("{}/healthz", relay.auth_base()))
+        .call()
+        .map_err(|e| net_error(&e))?;
+    let status = res.status().as_u16();
+    // Read (and drop) a little of the body so the connection ends cleanly.
+    let _ = res.body_mut().with_config().limit(1024).read_to_string();
+    if status >= 500 {
+        return Err(AuthError::Http(status));
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::secret::tests::fake_token;
+
+    #[test]
+    fn answers_asks_healthz_and_sends_nothing_about_the_player() {
+        let (port, req) = mock_once("200 OK", "ok");
+        answers(&relay(port)).unwrap();
+        let req = req.recv().unwrap();
+        assert!(req.starts_with("GET /healthz HTTP/1.1"), "{req}");
+        let lower = req.to_ascii_lowercase();
+        for never in ["authorization", "cookie", "room", "token", "bearer"] {
+            assert!(!lower.contains(never), "{never} in {req}");
+        }
+        // Not routed (404) is still an answer; a server error is not.
+        let (port, _) = mock_once("404 Not Found", "");
+        assert!(answers(&relay(port)).is_ok());
+        let (port, _) = mock_once("503 Service Unavailable", "");
+        assert_eq!(answers(&relay(port)).unwrap_err(), AuthError::Http(503));
+        // Nothing listening.
+        let free = TcpListener::bind("127.0.0.1:0")
+            .unwrap()
+            .local_addr()
+            .unwrap()
+            .port();
+        assert!(matches!(
+            answers(&relay(free)).unwrap_err(),
+            AuthError::Network(_)
+        ));
+    }
     use std::sync::mpsc;
 
     fn relay(port: u16) -> RelayAddress {

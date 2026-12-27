@@ -147,6 +147,7 @@ fn off_over_a_ready_setup() -> Off {
             member_name: None,
             groups: Selection::none().with(Group::Ship),
             team: true,
+            ..RelaySettings::default()
         },
         password: Some(PASSWORD.into()),
     })

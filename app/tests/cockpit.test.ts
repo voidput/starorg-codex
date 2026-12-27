@@ -107,7 +107,8 @@ test('each way of sharing has the same section as Settings, on a page of its own
   assert.ok(sharing.includes('<LanSection drawer />') && settings.includes('<LanSection />'));
   assert.ok(sharing.includes('<BridgeSection />') && src('components/settings/plugins/BridgePluginPage.svelte').includes('<BridgeSection />'), 'the bridge’s own page has the same sections');
   assert.ok(sharing.includes('<RelayPanel />') && src('components/settings/plugins/RelayPluginPage.svelte').includes('<RelayPanel />'));
-  assert.ok(src('components/telemetry/RelayDrawer.svelte').includes('<RelayPanel />'), 'the drawer keeps it too');
+  // The drawer leaves the reconnect question to the Live page itself (shown once, not twice).
+  assert.ok(src('components/telemetry/RelayDrawer.svelte').includes('<RelayPanel notice={false} />'), 'the drawer keeps it too');
   assert.ok(sharing.includes('<OverlaySection page />'));
   const overlayCard = src('components/settings/OverlaySection.svelte');
   assert.ok(overlayCard.includes('Not part of this build.'), 'a build without the overlay says so');
