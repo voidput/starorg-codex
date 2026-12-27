@@ -82,8 +82,10 @@ one of those it is, without repeating the token.
    token; a bad token's shape error never repeats what was pasted.
 7. **Removal.** Remove deletes the token slot first, on every remove (the `private` flag may
    have been lost by a hand edit or an older `config.toml`), then the entry; if the token cannot
-   be deleted nothing is removed and the error says where it may still be (keyring or app
-   folder). A locked keyring therefore also blocks removing a public repo until it is unlocked. Delete
+   be deleted, a private repo is not removed and the error says where the token may still be
+   (keyring or app folder). A repo not marked private is removed anyway (a locked or missing
+   keyring never keeps it); Activity then says a token saved for that address, if there ever was
+   one, could not be checked, and how to delete it later. Delete
    token removes it and clears `private`.
 8. **Store build.** The same feature: patch repos and the token store are in the Store build
    already, and Windows Credential Manager works for a packaged app. Nothing behind the `store`
@@ -180,7 +182,7 @@ a failing test first:
 
 | # | Finding | Change |
 |---|---|---|
-| 1 | A token could outlive its entry: Remove deleted it only while `private = true` was in `config.toml`; Add saved it before the entry; the CLI checked `private` outside the lock | Remove deletes the slot on every remove; Add writes the entry first, drops it when the save fails, forgets the token when the entry appeared meanwhile; CLI remove uses `repo::remove_public`, which decides under the removal's lock |
+| 1 | A token could outlive its entry: Remove deleted it only while `private = true` was in `config.toml`; Add saved it before the entry; the CLI checked `private` outside the lock | Remove deletes the slot on every remove (strict for a private repo, best effort with an Activity line for a public one); Add writes the entry first, drops it when the save fails, forgets the token when the entry appeared meanwhile; CLI remove uses `repo::remove_public`, which decides under the removal's lock |
 | 2 | The waiting token was not forgotten on every exit, never expired, and checks could use it | Fetch gets the token directly, only Add reads the waiting one; Add takes it out first; a failed Add refuses a later Add of that preview; 10-minute expiry; the dialog always deletes what was fetched before forgetting it |
 | 3 | A failing Fetch could drop a newer Fetch's token | Each Fetch is numbered; the token is for the commit its Fetch showed |
 | 5 | Windows fallback file has no owner-only access list | A patch repo's token is never written to it on Windows |

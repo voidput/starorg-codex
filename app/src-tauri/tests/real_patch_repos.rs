@@ -150,6 +150,8 @@ struct Fake {
 struct Flaky {
     inner: Arc<MemoryStore>,
     fail_set: std::sync::atomic::AtomicBool,
+    /// Deletes fail too (a locked keyring).
+    fail_delete: std::sync::atomic::AtomicBool,
 }
 
 impl TokenStore for Flaky {
@@ -163,6 +165,12 @@ impl TokenStore for Flaky {
         self.inner.set(slot, token)
     }
     fn delete(&self, slot: Slot) -> Result<(), starorg_codex_app::tokens::DeleteError> {
+        if self.fail_delete.load(std::sync::atomic::Ordering::SeqCst) {
+            return Err(starorg_codex_app::tokens::DeleteError::new(
+                starorg_codex_app::tokens::KeptIn::Keyring,
+                "keyring: locked (test)",
+            ));
+        }
         self.inner.delete(slot)
     }
 }
@@ -239,6 +247,7 @@ impl Fake {
         let flaky = Arc::new(Flaky {
             inner: tokens.clone(),
             fail_set: Default::default(),
+            fail_delete: Default::default(),
         });
         let mut b = RealBackend::new(RealConfig {
             ctx,
@@ -1574,4 +1583,39 @@ fn a_private_repos_store_folder_is_owner_only() {
     })
     .unwrap();
     assert_eq!(mode(&dir), 0o700);
+}
+
+/// A locked keyring never blocks removing a public repo: it goes, and Activity says how to
+/// delete a token that may be left. A private repo stays until its token is deleted.
+#[test]
+fn a_locked_keyring_blocks_removing_a_private_repo_only() {
+    let f = Fake::new();
+    f.push_added("Fixed A");
+    f.add();
+    f.flaky
+        .fail_delete
+        .store(true, std::sync::atomic::Ordering::SeqCst);
+    f.b.remove_patch_repo(RepoKeyRequest { key: ADDED.into() })
+        .unwrap();
+    assert!(Config::load(&f.dirs).unwrap().patch_repos.repo.is_empty());
+    let log = f.b.activity(50).unwrap();
+    assert!(
+        log.iter()
+            .any(|e| e.message.contains(ADDED) && e.message.contains("could not be checked")),
+        "{log:?}"
+    );
+
+    let f = Fake::new();
+    f.push_added("Fixed A");
+    let secret = format!("github_pat_{}", "Lk1_".repeat(20));
+    add_private(&f, &secret).unwrap();
+    f.flaky
+        .fail_delete
+        .store(true, std::sync::atomic::Ordering::SeqCst);
+    let e =
+        f.b.remove_patch_repo(RepoKeyRequest { key: ADDED.into() })
+            .unwrap_err();
+    assert!(!e.message.contains("Lk1_"));
+    assert_eq!(Config::load(&f.dirs).unwrap().patch_repos.repo.len(), 1);
+    assert!(f.tokens.get(Slot::patch_repo(ADDED)).unwrap().is_some());
 }

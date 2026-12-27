@@ -970,11 +970,32 @@ impl RealBackend {
     }
 
     pub(super) fn remove_repo(&self, req: RepoKeyRequest) -> CmdResult<PatchReposView> {
-        added_addr(&req.key)?;
-        // The token first, on every remove (the `private` flag may have been lost from
-        // config.toml): a failed delete must not leave one behind that nothing names.
-        self.repo_tokens.delete(&req.key)?;
+        let addr = added_addr(&req.key)?;
+        // The token slot first, on every remove (the `private` flag may have been lost from
+        // config.toml). A private repo stays when its token cannot be deleted. A public one
+        // goes anyway (a locked keyring must not keep it): Activity says how to delete a
+        // token that may be left.
+        let unchecked = if self.repo_config()?.is_private(&addr) {
+            self.repo_tokens.delete(&req.key)?;
+            false
+        } else {
+            self.repo_tokens.delete(&req.key).is_err()
+        };
         repo::remove(self.dirs(), &req.key).map_err(invalid)?;
+        if unchecked {
+            self.log(
+                LogLevel::Warn,
+                None,
+                None,
+                &format!(
+                    "{}: an access token saved for this address, if there ever was one, could \
+                     not be checked (the keyring did not answer). To delete it later, unlock \
+                     the keyring, add the repository again and remove it, or use Delete token \
+                     in its Access token dialog.",
+                    req.key
+                ),
+            );
+        }
         self.log(
             LogLevel::Info,
             None,
