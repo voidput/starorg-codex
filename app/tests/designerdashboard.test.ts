@@ -36,7 +36,8 @@ test('combat: guns mode outside NAV, or an attack whatever the mode; never in a 
 
 test('gear down keeps the Ship page for the landing, but not through an attack', () => {
   assert.equal(show(values('ship', { 'control.operator_mode': 'GUNS', 'control.gear': 'DOWN' })), 'ship');
-  assert.equal(show(values('ship', { 'control.gear': 'DOWN', 'alert.missile_locked': true })), 'combat');
+  // A lock is the missile lamp: it holds after an evaded missile, when the lock alert no longer does.
+  assert.equal(show(values('ship', { 'control.gear': 'DOWN', 'ship.lamp.misl': 'major', 'alert.missile_locked': false })), 'combat');
 });
 
 test('a gunner has a page of his own; quantum mode shows the jump before it starts', () => {

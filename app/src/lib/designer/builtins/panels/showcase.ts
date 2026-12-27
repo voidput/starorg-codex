@@ -4,7 +4,7 @@
  * owns this file.
  */
 import type { Choice, Element, Enabled } from '../../panel.ts';
-import { JUMP_STEPS, inShip, panels } from '../_panels.ts';
+import { JUMP_STEPS, MISSILE_LAMP, inShip, panels } from '../_panels.ts';
 
 const inSeat: Enabled = { when: { signal: 'game.in_ship', is: true }, reason: 'Only in a ship' };
 const LOW = [{ below: 0.15, tone: 'danger' }, { below: 0.3, tone: 'warn' }] as const;
@@ -137,7 +137,7 @@ export default panels({
           items: [
             { when: { signal: 'alert.missile_incoming', is: true }, text: 'Missile incoming', note: 'Break and flare', tone: 'danger' },
             { when: { signal: 'alert.hull_critical', is: true }, text: 'Hull critical', tone: 'danger' },
-            { when: { any: [{ signal: 'alert.missile_locked', is: true }, { signal: 'alert.missile_lock', is: true }] }, text: 'Missile lock', tone: 'warn' },
+            { when: { any: [MISSILE_LAMP.locked, MISSILE_LAMP.warning] }, text: 'Missile lock', tone: 'warn' },
             { when: { signal: 'alert.shield_face_down', is: true }, text: 'Shield face down', tone: 'warn' },
             { when: { signal: 'alert.hydrogen_critical', is: true }, text: 'Hydrogen critical', tone: 'danger' },
             { when: { signal: 'alert.oxygen_low', is: true }, text: 'Oxygen low', tone: 'danger' },
