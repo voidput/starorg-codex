@@ -27,6 +27,8 @@ export const SPOOLING: Rule = { signal: 'ship.quantum.spool', above: 0.005 };
  * drive's state alone: a drive that spools while idle still goes Idle, Spool, Align, Ready.
  */
 export const JUMP_STEPS = [
+  // A drive that is off is in none of the phases of a jump: it says so, and spools nothing.
+  { label: 'Off', when: { signal: DRIVE, is: 'off' }, tone: 'dim' },
   { label: 'Idle', when: { all: [{ signal: DRIVE, is: 'idle' }, { signal: 'ship.quantum.spool', below: 0.005 }] } },
   { label: 'Spool', when: { all: [BEFORE_JUMP, { signal: 'ship.quantum.spool', below: 0.985 }] } },
   { label: 'Align', when: { all: [BEFORE_JUMP, { signal: 'ship.quantum.calibration', below: 0.985 }] } },

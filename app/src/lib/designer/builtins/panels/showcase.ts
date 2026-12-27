@@ -3,7 +3,7 @@
  * (docs/plans/specs/v2-panel-designer.md, "Adding built-ins"). Read-only data; one author at a time
  * owns this file.
  */
-import type { Choice, Element, Enabled, LevelsEl, StackEl } from '../../panel.ts';
+import type { Choice, Element, Enabled, LevelsEl, ProgressEl, StackEl } from '../../panel.ts';
 import type { Rule } from '../../rules.ts';
 import { JUMP_STEPS, MISSILE_LAMP, inShip, panels } from '../_panels.ts';
 
@@ -19,6 +19,24 @@ const reserves = [
   { signal: 'ship.fuel.hydrogen', label: 'Hydrogen', tones: [{ below: 0.11, tone: 'danger' }, { below: 0.21, tone: 'warn' }] },
   { signal: 'ship.fuel.quantum', label: 'Quantum', tones: [{ is: 0, tone: 'dim' }, { below: 0.21, tone: 'warn' }] },
 ] satisfies LevelsEl['items'];
+/**
+ * The share of a jump done. The game sends it only in a jump with a distance (and the app forgets it
+ * the frame the jump ends), so outside one the drive's state says why there is none, and for half a
+ * minute after a jump that you are there (Game.log).
+ */
+const jumpProgress = (style?: ProgressEl['style']): StackEl => {
+  const at: [number, number, number, number] = [0, 0, 24, 24];
+  return {
+    kind: 'stack',
+    at,
+    cases: [
+      { when: { signal: 'ship.quantum.progress', above: -1 }, elements: [{ kind: 'progress', at, signal: 'ship.quantum.progress', time: 'ship.quantum.eta', label: 'Jump done', done_text: 'Arrived', ...(style ? { style } : {}) }] },
+      { when: { signal: 'ship.quantum.state', is: 'traveling' }, elements: [{ kind: 'readout', at: [0, 0, 24, 15], size: 'l', signal: 'ship.quantum.state', label: 'Jump', map: { traveling: 'In travel' } }, { kind: 'text', at: [0, 16, 24, 8], role: 'note', text: 'No progress from the game' }] },
+      { when: { all: [{ signal: 'game.log.quantum_arrived.since', below: 30 }, { signal: 'ship.quantum.state', not: 'traveling' }] }, elements: [{ kind: 'text', at, size: 'xl', role: 'title', text: 'Arrived' }] },
+    ],
+    else: [{ kind: 'readout', at, size: 'l', signal: 'ship.quantum.state', label: 'Jump', map: { off: 'Drive off', idle: 'Not in a jump', aligning: 'Aligning', cooldown: 'Cooling down' }, tones: ['off', 'idle', 'cooldown'].map((is) => ({ is, tone: 'dim' as const })) }],
+  };
+};
 const PARKED: Rule = { all: [{ signal: 'control.power.main', is: 'OFF' }, { signal: 'ship.fuel.hydrogen', below: 0.01 }] };
 /** The reserves as `style`; parked, hydrogen at 0 is muted. */
 const reserveLevels = (style: LevelsEl['style'], more: LevelsEl['items'] = []): StackEl => {
@@ -55,7 +73,8 @@ const gearKeys: Element[] = [
     enabled: inSeat,
   },
   { kind: 'toggle', at: [8, 0, 8, 24], when: { signal: 'control.lights', is: 'ON' }, on: 'v_lights_on', off: 'v_lights_off', label: 'Lights', enabled: inSeat },
-  { kind: 'button', at: [16, 0, 8, 24], action: 'v_toggle_all_doors', label: 'Doors', icon: 'door-open', state: 'control.doors', enabled: inSeat },
+  // The game does not report doors reliably (control.doors is unverified, as on Doors): the key toggles and shows no state.
+  { kind: 'button', at: [16, 0, 8, 24], action: 'v_toggle_all_doors', label: 'Doors', icon: 'door-open', enabled: inSeat },
 ];
 
 const powerKeys: Element[] = [
@@ -120,8 +139,8 @@ export default panels({
       title: 'Jump',
       size: { default: [6, 6], min: [6, 3], max: [14, 12] },
       needs: inShip,
-      elements: [{ kind: 'progress', at: [0, 0, 24, 24], signal: 'ship.quantum.progress', time: 'ship.quantum.eta', label: 'Jump done', done_text: 'Arrived' }],
-      shapes: { strip: { elements: [{ kind: 'progress', at: [0, 0, 24, 24], signal: 'ship.quantum.progress', time: 'ship.quantum.eta', label: 'Jump done', done_text: 'Arrived', style: 'bar' }] } },
+      elements: [jumpProgress()],
+      shapes: { strip: { elements: [jumpProgress('bar')] } },
     },
     'builtin-objectives': {
       name: 'Objectives done',

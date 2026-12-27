@@ -28,6 +28,23 @@ test('the jump phases light in their order, spooling while idle or while alignin
   assert.equal(lit(drive('aligning', 0, 0)), 'Spool');
   assert.equal(lit(drive('traveling', 1, 1)), 'Jump');
   assert.equal(lit(drive('cooldown', 0, 0)), 'Cool');
+  // A drive that is off is in no phase of a jump: its own step, never Idle.
+  assert.equal(lit(drive('off', 0, 0)), 'Off');
+});
+
+test('the Jump panel: a drive that is off says so; under the floor no Jump ready, and no warning at rest', () => {
+  const jump = (v: RuleValues) => banner('builtin-jump-large', v);
+  assert.equal(jump(drive('off', 0, 0)), 'Drive off');
+  const low = { 'ship.quantum.floor': 'low' };
+  for (const state of ['idle', 'aligning']) {
+    // Spooled and calibrated under the floor: the jump is refused, so not green.
+    assert.equal(jump(drive(state, 1, 1, low)), 'Too low: climb', state);
+    assert.equal(jump(drive(state, 1, 1, { 'ship.quantum.floor': 'clear' })), 'Jump ready', state);
+  }
+  // Low over a moon with the drive at rest: nothing to climb for, until the quantum mode is on.
+  assert.equal(jump(drive('idle', 0, 0, low)), 'Drive idle');
+  assert.equal(jump(drive('idle', 0, 0, { ...low, 'control.operator_mode': 'QUANTUM' })), 'Too low: climb');
+  assert.equal(jump(drive('cooldown', 0, 0, low)), 'Drive cooling down');
 });
 
 test('a spooled and aligned drive reads Jump ready, with no alert needed; before it, the next thing to do', () => {

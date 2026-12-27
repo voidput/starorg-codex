@@ -74,6 +74,19 @@ const keys = (columns: 1 | 2 | 4, [x, y, w, h]: Rect): ButtonEl[] => {
 // ---- On foot: how the game runs, who is near, and a drink too many.
 const fps = { kind: 'readout', signal: 'game.perf.fps', label: 'Frame rate', format: 'int', tones: [{ below: 30, tone: 'warn' }] } satisfies Omit<ReadoutEl, 'at'>;
 const ping = { kind: 'readout', signal: 'game.net.ping', label: 'Ping', format: 'int', tones: [{ above: 199, tone: 'warn' }] } satisfies Omit<ReadoutEl, 'at'>;
+/**
+ * Ping comes only while the game's own debug display is on (as on Performance): then the figure,
+ * with the game running and none, one short line says why in place of an empty figure.
+ */
+const pingOr = (at: Rect): StackEl => ({
+  kind: 'stack',
+  at,
+  cases: [
+    { when: { signal: 'game.net.ping', above: -1 }, elements: [{ ...ping, at }] },
+    { when: { signal: 'game.running', is: true }, elements: [{ kind: 'text', at, role: 'note', text: 'Ping: debug display off' }] },
+  ],
+  else: [{ ...ping, at }],
+});
 const DRUNK: Rule = { signal: 'actor.intoxication', above: 0 };
 const nearby = (at: Rect): StackEl => ({
   kind: 'stack',
@@ -89,7 +102,7 @@ const thirds = (a: (at: Rect) => Element, b: (at: Rect) => Element, c: (at: Rect
 const at = <T extends object>(e: T) => (r: Rect) => ({ ...e, at: r }) as unknown as Element;
 const you = thirds(at(health), at(oxygen), at(pulse));
 const contract = thirds(steps, time, cooldown);
-const more = thirds(at(fps), at(ping), nearby);
+const more = thirds(at(fps), pingOr, nearby);
 
 export default panels({
   id: 'dash',
