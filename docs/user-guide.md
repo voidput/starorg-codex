@@ -3392,7 +3392,11 @@ telemetry**, the **Telemetry bridge**, the **Local MCP server**, **Virpil LEDs**
 lights, [Devices](#devices-experimental); "Not in this version" in a build without device
 support), the **Telemetry relay** ([set it up](#set-up-the-relay)), **Joystick slots**
 ([Joysticks](#joysticks-experimental)), **Navigation**, **Developer tools**
-([below](#developer-tools)) and **Dumper's Repo** ([upload](#upload-to-dumpers-repo)). All of them are part of the app ("Built-in"); nothing is downloaded. The switches are saved in the same place as
+([below](#developer-tools)) and **Dumper's Repo** ([upload](#upload-to-dumpers-repo)). All of them are part of the app ("Built-in"); nothing is downloaded.
+The list has two groups: **StarOrg**, the app's own (they use the game's files, this PC or
+StarOrg's own services), and **Other services and makers**, the ones that work with a service or
+hardware StarOrg does not run (Dumper's Repo, Virpil LEDs). Each group says how many of its
+plugins are on. The switches are saved in the same place as
 before (`config.toml`: `[experimental] telemetry`, `[bridge] enabled`; `app.json`: Developer
 mode and Dumper's Repo's `network.dumpers`; the MCP server's switch is never saved: it is off at every start). Turning on the MCP
 server or Developer tools first notes the memory their workers use.

@@ -33,7 +33,7 @@ is for their own dumper and gates on its version.
 
 ## Behaviour
 
-- A built-in plugin, **Dumper's Repo** (`tools.starorg.dumpers`), off by default,
+- A built-in plugin, **Dumper's Repo** (`tools.starorg.dumpers`, third party), off by default,
   then the sync key (keyring or private file).
 - "Sync now": read the account's list, send what is missing (also what was removed on
   the site since), retry names not placed before.
@@ -52,7 +52,7 @@ is for their own dumper and gates on its version.
 The owner looked for "the dumpers plugin" under Add-ons and asked for a full plugin there
 (2026-12-26). As built:
 
-- Manifest `app/src-tauri/src/plugins/dumpers/plugin.toml`: `net` = the one
+- Manifest `app/src-tauri/src/plugins/dumpers/plugin.toml`: `party = "third"`, `net` = the one
   host `dcyugmcvlmhlfmillzma.supabase.co`, `trusted` = `game-log` (new unlocks), `app-data`
   (owned blueprints, `dumpers.json`, the key) and `game-data` (record keys). No signal, key
   press or `USER.cfg`.

@@ -84,6 +84,7 @@ kind = ["sink"]                  # one or more, see below
 experimental = true              # optional, default false: the row carries the badge
 session_only = false             # optional, default false: true = the switch is never saved
 min_app = "2.0.0"                # optional: older apps say "needs a newer app"
+party = "third"                  # optional (2.2): "first" or "third", the Plugins list's group; not built in = third
 
 [depends]
 requires = ["tools.starorg.telemetry"]   # plugin ids; cannot run without them
@@ -597,6 +598,13 @@ relay's holds its controls.
 
 Since 2.0's Settings tree every plugin has its own page under Plugins and the list is short and
 nested; see [settings-tree](settings-tree.md), "Built so far". What follows is the first version.
+
+Since 2.2 the list (and the rail under it) has two groups, **StarOrg** and **Other services and
+makers**, each with its own "n of m plugins on". The group is data: `[plugin] party = "first" |
+"third"` in the manifest (optional, rule `Party`), served as `PluginInfo.party`. The host decides:
+a built-in is what its manifest says (first when silent), anything not built in is third party
+whatever it claims (`PluginOrigin::party`). Built-ins: Virpil LEDs and Dumper's Repo are third
+party, the rest first.
 
 One row per plugin, in start order:
 
