@@ -6,6 +6,7 @@
    * No sparkline: the projection carries no history, and none is added for a picture.
    */
   import { overlaySessionItems } from '@/lib/overlay/items';
+  import { part } from '@/lib/overlay/motion';
   import type { SessionData } from '@/lib/overlay/types';
 
   let { session, plate, graphic = false, pos = 'right' }: { session: SessionData | null; plate: boolean; graphic?: boolean; pos?: 'left' | 'center' | 'right' } = $props();
@@ -18,7 +19,7 @@
 </script>
 
 {#if rows.length > 0 && graphic}
-  <div class="ov-w ovg-frame ovg-session" data-maker-pos={pos} data-widget="session">
+  <div class="ov-w ovg-frame ovg-session" data-maker-pos={pos} data-widget="session" transition:part>
     <div class="ov-label">Session</div>
     <div class="ovg-tiles">
       {#each rows as r (r.id)}
@@ -30,7 +31,7 @@
     </div>
   </div>
 {:else if rows.length > 0}
-  <div class="ov-w ov-block" data-plate={plate ? '' : undefined} data-widget="session">
+  <div class="ov-w ov-block" data-plate={plate ? '' : undefined} data-widget="session" transition:part>
     <div class="ov-label">Session</div>
     <dl class="ov-rows" style="margin:0">
       {#each rows as r (r.id)}

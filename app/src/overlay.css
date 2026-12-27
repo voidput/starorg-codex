@@ -3,7 +3,10 @@
  * the app's theme, tokens or Tailwind. Transparent everywhere outside a widget; legible over
  * game footage (a 1 px dark outline with no plate, a plate at `bg` opacity otherwise). No
  * filter, backdrop-filter, blur, infinite animation or width/height transition; transitions only
- * on opacity and transform, 150 ms.
+ * on opacity, transform and an arc's dash, `--ov-move` (180 ms) with one easing, so a value that
+ * arrives several times a second eases to its new reading and is never queued behind the last
+ * (a transition restarts from where it is). Numbers do not count up: they change at once, in
+ * tabular figures. Parts and alert cards come and go with lib/overlay/motion.ts.
  */
 @font-face {
   font-family: 'Overlay Inter';
@@ -36,6 +39,9 @@ body {
   --ov-plate-rgb: 6, 14, 24;
   --ov-edge: rgba(82, 214, 255, 0.55);
   --ov-outline: 0 0 1px #000, 0 1px 1px #000, 1px 0 1px #000, -1px 0 1px #000, 0 -1px 1px #000;
+  /* One duration and easing for every value that moves (fills, arcs, step cells). */
+  --ov-move: 180ms;
+  --ov-ease: cubic-bezier(0.2, 0.7, 0.3, 1);
   position: absolute;
   top: 0;
   left: 0;
@@ -175,6 +181,8 @@ body {
 .ov-fill {
   height: 100%;
   background: var(--ov-accent);
+  transform-origin: left center;
+  transition: transform var(--ov-move) var(--ov-ease);
 }
 .ov-low .ov-fill { background: var(--ov-danger); }
 
@@ -210,6 +218,8 @@ body {
 
 /* Alert cards. */
 .ov-alerts {
+  /* A leaving card is taken out of the flow (absolute) while it fades; the others move up. */
+  position: relative;
   display: flex;
   flex-direction: column;
   gap: calc(6px * var(--ov-k));
@@ -232,6 +242,10 @@ body {
 .ov-card[data-sev='warn'] { --ov-tone: var(--ov-warn); }
 .ov-card[data-sev='info'] { --ov-tone: var(--ov-accent); }
 .ov-icon { width: calc(20px * var(--ov-k)); height: calc(20px * var(--ov-k)); color: var(--ov-tone); }
+/* A critical card: its badge breathes slowly for a few beats, then holds (the one pulse the
+   overlay allows; opacity only, never endless, off with anim=off and reduced motion). */
+.ov-card[data-sev='critical'] .ov-badge { animation: ov-crit 1400ms ease-in-out 3; }
+@keyframes ov-crit { 50% { opacity: 0.5; } }
 .ov-card-text { font-size: calc(14px * var(--ov-k)); color: var(--ov-dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ov-times { font-size: calc(14px * var(--ov-k)); font-weight: 700; color: var(--ov-tone); }
 
@@ -367,7 +381,7 @@ body {
 .ovg-arc,
 .ovg-mfill,
 .ovg-gfill,
-.ovg-step[data-on],
+.ovg-step,
 .ovg-step-fill { --t: var(--ov-accent); }
 [data-tone='warn'] > .ovg-arc, .ovg-arc[data-tone='warn'], [data-tone='warn'] .ovg-mfill, [data-tone='warn'] .ovg-gfill { --t: var(--ov-warn); }
 .ovg-arc[data-tone='danger'], [data-tone='danger'] .ovg-mfill { --t: var(--ov-danger); }
@@ -380,7 +394,7 @@ body {
 .ovg-arc-track { stroke: var(--ovg-track); }
 /* A face under its low mark: its whole track turns red (dimmed), so a dropped face is seen. */
 .ovg-arc-track[data-tone='danger'] { stroke: color-mix(in srgb, var(--ov-danger) 45%, transparent); }
-.ovg-arc { stroke: var(--t); }
+.ovg-arc { stroke: var(--t); transition: stroke-dasharray var(--ov-move) var(--ov-ease); }
 .ovg-hit { stroke: #fff; stroke-width: 11; opacity: 0; animation: ovg-flash 450ms ease-out 1; }
 .ovg-ship-shape { fill: rgba(var(--ov-plate-rgb), 0.5); stroke: var(--ov-text); stroke-width: 1.4; stroke-linejoin: round; opacity: 0.85; }
 /* Room for the total under the ship on the card and the big diagram. */
@@ -457,7 +471,7 @@ body {
   inset: 0;
   background: var(--t);
   transform-origin: left center;
-  transition: transform 150ms ease-out;
+  transition: transform var(--ov-move) var(--ov-ease);
 }
 .ovg-tick { position: absolute; bottom: 0; width: 1px; height: calc(2px * var(--ov-k)); background: var(--ov-dim); }
 /* The low mark (only near it): a notch through the bar's lower edge, under the fill. It stays
@@ -485,7 +499,7 @@ body {
 .ovg-g { display: flex; align-items: flex-end; gap: calc(5px * var(--ov-k)); }
 .ovg-gbar { position: relative; overflow: hidden; width: calc(7px * var(--ov-k)); height: calc(40px * var(--ov-k)); background: var(--ovg-track); border-radius: 2px; }
 .ovg-speed[data-size='big'] .ovg-gbar { width: calc(9px * var(--ov-k)); height: calc(96px * var(--ov-k)); }
-.ovg-gfill { position: absolute; inset: 0; background: var(--t); transform-origin: center bottom; transition: transform 150ms ease-out; }
+.ovg-gfill { position: absolute; inset: 0; background: var(--t); transform-origin: center bottom; transition: transform var(--ov-move) var(--ov-ease); }
 .ovg-gtext { display: flex; flex-direction: column; line-height: 1.1; }
 
 /* Quantum ring. */
@@ -599,10 +613,12 @@ body {
   gap: calc(3px * var(--ov-k));
   height: calc(9px * var(--ov-k));
 }
-.ovg-step { background: var(--ovg-track); }
-.ovg-step[data-on] { background: var(--t); }
+.ovg-step { position: relative; background: var(--ovg-track); }
+/* A cell done lights up (opacity, so the cell's box never changes). */
+.ovg-step::after { content: ''; position: absolute; inset: 0; background: var(--t); opacity: 0; transition: opacity var(--ov-move) var(--ov-ease); }
+.ovg-step[data-on]::after { opacity: 1; }
 .ovg-steps-bar[data-many] { display: block; overflow: hidden; background: var(--ovg-track); }
-.ovg-step-fill { position: absolute; inset: 0; background: var(--t); transform-origin: left center; }
+.ovg-step-fill { position: absolute; inset: 0; background: var(--t); transform-origin: left center; transition: transform var(--ov-move) var(--ov-ease); }
 
 /* Session: tiles. */
 .ovg-session {

@@ -7,7 +7,9 @@
    *   hull and both fuels, the system chips below.
    * - `shields`, `hull_fuel`, `speed`: one element alone (its own preset and URL).
    * On foot: hidden, or (whole bar only, `foot=show`) health and oxygen. Values only from the
-   * projected `bar`.
+   * projected `bar`. Boarding or leaving the ship fades the new frame in once the overlay has
+   * settled (lib/overlay/motion.ts; never when the page opens). The old one goes at once, so the
+   * two never stand side by side.
    */
   import OverlayMeter from './OverlayMeter.svelte';
   import OverlayQtRing from './OverlayQtRing.svelte';
@@ -16,6 +18,7 @@
   import OverlaySystems from './OverlaySystems.svelte';
   import { LOW, overlayBarExtras, overlayBarTitle, type BarPart } from '@/lib/overlay/items';
   import { qtRing } from '@/lib/overlay/graphic';
+  import { part as appear } from '@/lib/overlay/motion';
   import { fixed } from '@/lib/telemetry';
   import type { BarData } from '@/lib/overlay/types';
 
@@ -30,7 +33,7 @@
 </script>
 
 {#if bar && inShip}
-  <div class="ov-w ovg-frame ovg-ship" data-part={part} data-shape={shape} data-maker-pos={pos} data-widget={part === 'all' ? 'bar' : part}>
+  <div class="ov-w ovg-frame ovg-ship" data-part={part} data-shape={shape} data-maker-pos={pos} data-widget={part === 'all' ? 'bar' : part} in:appear>
     {#if part === 'shields'}
       <OverlayShieldDiagram {bar} {hits} size="big" />
     {:else if part === 'hull_fuel'}
@@ -85,7 +88,7 @@
     {/if}
   </div>
 {:else if bar && foot}
-  <div class="ov-w ovg-frame ovg-ship" data-part="foot" data-shape={shape} data-maker-pos={pos} data-widget="bar">
+  <div class="ov-w ovg-frame ovg-ship" data-part="foot" data-shape={shape} data-maker-pos={pos} data-widget="bar" in:appear>
     <div class="ovg-meters ovg-foot">
       <OverlayMeter label="Health" value={bar.health} low={LOW.health} kind="hull" />
       <OverlayMeter label="Oxygen" value={bar.oxygen} low={LOW.oxygen} kind="tank" />
