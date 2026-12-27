@@ -652,4 +652,28 @@ fn deckmap_cuts_a_glb_into_decks_and_refuses_what_is_no_ship() {
     );
     assert!(String::from_utf8_lossy(&o.stderr).contains("not an entity"));
     assert!(!none.exists());
+    // A name with no record says where renamed ships went.
+    let o = run(
+        t.path(),
+        &[
+            "dev",
+            "deckmap",
+            "RSI_Constellation_Andromeda",
+            "--out",
+            none.to_str().unwrap(),
+            "--test-p4k",
+            &a,
+        ],
+    );
+    assert_eq!(
+        o.status.code(),
+        Some(4),
+        "{}",
+        String::from_utf8_lossy(&o.stderr)
+    );
+    assert!(
+        String::from_utf8_lossy(&o.stderr).contains("try RSI_Constellation_Andromeda_GS"),
+        "{}",
+        String::from_utf8_lossy(&o.stderr)
+    );
 }

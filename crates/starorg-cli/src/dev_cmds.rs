@@ -363,9 +363,10 @@ fn deckmap(g: &GlobalOpts, d: &DeckmapRun, s: &Settings) -> ExitCode {
             Ok(p) => p,
             Err(c) => return c,
         };
-        // No measurement yet (the trial takes one): about three Print shells, as the
-        // interiors and attached items come on top of the hull.
-        let need = 3 * memlimit::model_estimate(false, d.lod, &d.what);
+        // Measured: the Carrack at LOD 1 peaked at 1.42 GB (2026-12-27), as its Print shell
+        // export (1.41-1.43 GB): the interiors come without materials. One Print shell and
+        // a quarter for the cutting and other ships (Carrack: 2.0 GB).
+        let need = memlimit::model_estimate(false, d.lod, &d.what) * 5 / 4;
         match memlimit::check(
             need,
             crate::mem_opts::current(),
@@ -400,7 +401,16 @@ fn deckmap(g: &GlobalOpts, d: &DeckmapRun, s: &Settings) -> ExitCode {
         drop(a);
         match r {
             Ok(x) => (x.glb, x.name, Some(x.record), Some(x.lod), "p4k", out_dir),
-            Err(e) => return asset_fail(g, &e),
+            Err(mut e) => {
+                // The owner's first Constellation run: its records were renamed.
+                let what = d.what.trim();
+                if e.code == "not-found" && !what.to_ascii_lowercase().ends_with("_gs") {
+                    e.message.push_str(&format!(
+                        "; ships renamed in 4.10.197 end in _GS (try {what}_GS); `dev record <name>` finds records"
+                    ));
+                }
+                return asset_fail(g, &e);
+            }
         }
     };
     let export_ms = started.elapsed().as_millis() as u64;
@@ -480,11 +490,13 @@ fn deckmap(g: &GlobalOpts, d: &DeckmapRun, s: &Settings) -> ExitCode {
         let st = &map.stats;
         let _ = writeln!(
             out,
-            "starorg-codex: {name}: {} triangles ({} interior, floor from {}), {:.0} m² floor, {:.0} m² ramps, {:.0} m² in no deck",
+            "starorg-codex: {name}: {} triangles ({} interior, floor from {}), {:.0} m² floor faces, {:.0} m² floor seen from above, {:.0} m² walkable, {:.0} m² ramps, {:.0} m² walkable in no deck",
             st.triangles,
             st.interior_triangles,
             st.used,
             st.floor_area,
+            st.floor_surface_area,
+            st.walkable_area,
             st.ramp_area,
             st.loose_floor_area
         );
@@ -494,9 +506,15 @@ fn deckmap(g: &GlobalOpts, d: &DeckmapRun, s: &Settings) -> ExitCode {
                 .iter()
                 .filter(|m| m.deck == Some(deck.index))
                 .count();
+            let subs = if deck.sublevels.is_empty() {
+                String::new()
+            } else {
+                let s: Vec<String> = deck.sublevels.iter().map(|h| format!("{h:.2}")).collect();
+                format!(" and {} m", s.join(", "))
+            };
             let _ = writeln!(
                 out,
-                "starorg-codex:   {}: level {:.2} m ({:.2} to {:.2}), {:.0} m² floor, {} outline ring(s), {n} markers",
+                "starorg-codex:   {}: level {:.2} m{subs} ({:.2} to {:.2}), {:.0} m² floor, {} outline ring(s), {n} markers",
                 deck.name,
                 deck.level,
                 deck.min,
