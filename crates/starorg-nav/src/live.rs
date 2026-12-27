@@ -16,9 +16,10 @@ use serde::{Deserialize, Serialize};
 /// Places nearby in a [`View`].
 pub const NEAR: usize = 6;
 
-/// Nearer than this along the ground counts as there. The turn clock alone can be off by more, so
-/// this is no landing aid.
-pub const ARRIVED_M: f64 = 500.0;
+/// Nearer than this in a straight line (height included) counts as there, unless the player chose
+/// another distance ([`Live::set_stop`]). The turn clock alone can be off by more, so this is no
+/// landing aid.
+pub const ARRIVED_M: f64 = 2_000.0;
 
 /// Without a telemetry reading for this long nobody knows whether the pilot still is at the fix.
 pub const UNSEEN_MS: i64 = 60_000;
@@ -130,6 +131,13 @@ pub struct Way {
     pub climb: f64,
 }
 
+impl Way {
+    /// In a straight line, height included, metres.
+    pub fn straight(&self) -> f64 {
+        self.distance.hypot(self.climb)
+    }
+}
+
 /// A place around the pilot.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Near {
@@ -143,6 +151,8 @@ pub struct Near {
 #[derive(Debug, Clone, PartialEq)]
 pub struct View {
     pub dest: Option<Destination>,
+    /// The place guidance ended at by itself, until the next destination or "End guidance".
+    pub arrived: Option<String>,
     pub you: Option<You>,
     pub lost: Option<Lost>,
     pub way: Option<Way>,
@@ -166,7 +176,7 @@ struct Fix {
 }
 
 /// See the module's text.
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone)]
 pub struct Live {
     clock: Clock,
     dest: Option<Destination>,
@@ -174,6 +184,28 @@ pub struct Live {
     lost: Option<Lost>,
     /// The newest telemetry reading and its time.
     seen: Option<(i64, Reading)>,
+    /// Guidance ends by itself within this many metres ([`Self::set_stop`]); `None`: never.
+    stop: Option<f64>,
+    /// The way was seen longer than the stop distance on a real position since the destination was
+    /// picked: only then does coming within it end guidance.
+    armed: bool,
+    /// Where guidance last ended by itself; gone with the next destination or "End guidance".
+    arrived: Option<String>,
+}
+
+impl Default for Live {
+    fn default() -> Self {
+        Self {
+            clock: Clock::default(),
+            dest: None,
+            fix: None,
+            lost: None,
+            seen: None,
+            stop: Some(ARRIVED_M),
+            armed: false,
+            arrived: None,
+        }
+    }
 }
 
 impl Live {
@@ -202,8 +234,20 @@ impl Live {
         });
         if ok {
             self.dest = dest;
+            self.armed = false;
+            self.arrived = None;
         }
         ok
+    }
+
+    /// How near ends guidance by itself, metres; `None`: never (it then says "arrived" within
+    /// [`ARRIVED_M`] and goes on). Takes effect at the next [`Self::view`].
+    pub fn set_stop(&mut self, metres: Option<f64>) {
+        self.stop = metres.filter(|m| m.is_finite() && *m > 0.0);
+    }
+
+    pub fn stop(&self) -> Option<f64> {
+        self.stop
     }
 
     /// A `/showlocation` position read at `at_ms`. The line does not name its star system, so every
@@ -339,8 +383,30 @@ impl Live {
         })
     }
 
-    /// Everything a card shows at `now_ms`.
+    /// Everything a card shows at `now_ms`. Coming within the stop distance ends guidance, as "End
+    /// guidance" does, and says where ([`View::arrived`]): only on a real position (a fix, or an
+    /// estimate from it that is still good; never a poor one), and only after the way was seen
+    /// longer than that distance since the destination was picked. A destination picked from
+    /// within it is shown as arrived and stays until the player ends it.
     pub fn view(&mut self, now_ms: i64) -> View {
+        let v = self.look(now_ms);
+        let real = v.you.as_ref().is_some_and(|y| y.quality != Quality::Poor);
+        let (Some(w), Some(stop), true) = (v.way, self.stop, real) else {
+            return v;
+        };
+        if w.straight() > stop {
+            self.armed = true;
+            return v;
+        }
+        if !self.armed {
+            return v;
+        }
+        self.arrived = self.dest.take().map(|d| d.name);
+        self.armed = false;
+        self.look(now_ms)
+    }
+
+    fn look(&mut self, now_ms: i64) -> View {
         self.notice(now_ms);
         let you = self
             .fix
@@ -375,7 +441,7 @@ impl Live {
             (_, None, _) => Step::Locate,
             (_, Some(_), None) => Step::Travel,
             (_, Some(y), _) if y.quality == Quality::Poor => Step::Again,
-            (.., Some(w)) if w.distance < ARRIVED_M => Step::Arrived,
+            (.., Some(w)) if w.straight() <= self.stop.unwrap_or(ARRIVED_M) => Step::Arrived,
             _ => Step::Fly,
         };
         let near = you
@@ -384,6 +450,7 @@ impl Live {
             .unwrap_or_default();
         View {
             dest: self.dest.clone(),
+            arrived: self.arrived.clone(),
             you,
             lost: self.lost,
             way,
@@ -477,7 +544,17 @@ mod tests {
         l.fix(south(100_000.0, T), T, None).unwrap();
         assert_eq!(l.view(T).step, Step::Fly);
         l.fix(south(200.0, T), T, None).unwrap();
+        // Seen 100 km off, now within 2 km: guidance ends by itself.
+        let v = l.view(T);
+        assert_eq!(
+            (v.step, v.dest, v.arrived),
+            (Step::Pick, None, Some(dest().name))
+        );
+        l.set_dest(Some(dest()));
+        assert_eq!(l.view(T).arrived, None, "a new destination forgets it");
+        // Picked from within 2 km: shown as arrived, and it stays.
         assert_eq!(l.view(T).step, Step::Arrived);
+        assert_eq!(l.view(T + 1_000).dest, Some(dest()));
         let arial = atlas().body("Stanton1a").unwrap();
         l.set_dest(Some(Destination {
             body: arial.id.clone(),
@@ -486,6 +563,69 @@ mod tests {
         }));
         let v = l.view(T);
         assert_eq!((v.step, v.way), (Step::Travel, None));
+    }
+
+    /// The fix's height is 1 km over the place: `south(m)` is `hypot(m, 1000)` away in a line.
+    fn arrives(l: &mut Live, metres: f64, at: i64) -> bool {
+        l.fix(south(metres, at), at, None).unwrap();
+        l.view(at).arrived.is_some()
+    }
+
+    #[test]
+    fn guidance_stops_by_itself_within_the_stop_distance_in_a_straight_line() {
+        assert_eq!(Live::default().stop(), Some(ARRIVED_M));
+        assert_eq!(ARRIVED_M, 2_000.0);
+        let mut l = started();
+        l.view(T);
+        // 1.8 km along the ground and 1 km down: 2.06 km in a line, not yet.
+        assert!(!arrives(&mut l, 1_800.0, T));
+        assert!(arrives(&mut l, 1_600.0, T), "1.89 km in a line");
+        assert_eq!(l.dest(), None);
+        // Another distance, live; Off never stops and says arrived within 2 km.
+        for (stop, metres, ends) in [
+            (Some(5_000.0), 4_000.0, true),
+            (Some(500.0), 1_000.0, false),
+            (None, 100.0, false),
+        ] {
+            let mut l = started();
+            l.set_stop(stop);
+            l.view(T);
+            assert_eq!(arrives(&mut l, metres, T), ends, "{stop:?} at {metres}");
+            if stop.is_none() {
+                assert_eq!(l.view(T).step, Step::Arrived);
+            }
+        }
+        let mut l = started();
+        l.set_stop(Some(f64::NAN));
+        assert_eq!(l.stop(), None, "nonsense is Off");
+    }
+
+    #[test]
+    fn a_poor_position_never_arrives() {
+        let mut l = started();
+        l.view(T);
+        l.fix(south(500.0, T), T, None).unwrap();
+        // Telemetry away for over a minute: the fix is poor, whatever it says.
+        let late = T + UNSEEN_MS + 1_000;
+        let v = l.view(late);
+        assert_eq!((v.step, v.arrived.is_some()), (Step::Again, false));
+        assert!(l.dest().is_some());
+        // A new fix there: real again, and it arrives.
+        assert!(arrives(&mut l, 500.0, late));
+    }
+
+    #[test]
+    fn a_destination_picked_close_by_stays_until_seen_farther_once() {
+        let mut l = Live::default();
+        l.set_dest(Some(dest()));
+        assert!(!arrives(&mut l, 300.0, T));
+        assert_eq!(
+            l.view(T + 10_000).step,
+            Step::Arrived,
+            "shown as arrived, not gone"
+        );
+        assert!(!arrives(&mut l, 3_000.0, T + 20_000), "farther: armed");
+        assert!(arrives(&mut l, 300.0, T + 30_000));
     }
 
     #[test]
@@ -560,6 +700,8 @@ mod tests {
         let mut l = Live::default();
         let d = dest();
         l.set_dest(Some(d.clone()));
+        // Kept on to see the way after the correction (with a stop distance it would end there).
+        l.set_stop(None);
         assert_eq!(l.here(&d, T), Err(HereError::NoFix));
         // The planet has turned 0.2 degrees farther than the clock says.
         let real = d.loc.rotate_z(0.2);

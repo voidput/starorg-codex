@@ -102,7 +102,13 @@ As built (`crates/starorg-nav/src/live.rs`):
 
 - The estimate runs only on frames of the running game, never a replay. With none for 60 seconds the
   position counts as poor. On foot nothing moves it.
-- Within 500 m of the destination the card says "You are there".
+- **Arrival** (`ARRIVED_M` = 2 km, the plugin's choice `arrive`: Off, 500 m, 1 km, 2 km, 5 km; read every
+  turn of the guidance thread, so a change counts at once): within it, in a straight line with the height
+  (`Way::straight`), guidance ends as "End guidance" does and `View::arrived` (the page's "Arrived at
+  <place>") holds the name until the next destination. Only on a real position (fix or estimate, never
+  poor) and only once the way was seen longer than the distance since the destination was picked
+  (`armed`): a place picked from within it shows "You are there" and stays. Off: "You are there" within
+  2 km, no end. Over the game the way parts then draw nothing (no destination).
 - Joining or leaving a server drops the fix as well. A change of system is seen only through a jump, a
   spawn or the next fix: nothing the app reads names the system.
 - **I am here** needs a fix that has not moved since, within 4 km of the place. It keeps the correction in
@@ -298,7 +304,8 @@ overlay](game-overlay.md) like any other.
   the truth about what the window will show.
 - **States** (`nav.ts` `stripOf`, the same for both strips): no fix: "Type /showlocation", "No fix yet: type
   it in the game's chat"; a fix too old to follow: "Type /showlocation again" with the last distance (≈);
-  on the way: turn, distance, time; within 500 m: "You are there"; not allowed here: "Position is hidden".
+  on the way: turn, distance, time; within the stop distance (picked there, or Off): "You are there"; not
+  allowed here: "Position is hidden".
 - **Ready-made overlay** "Navigation": the strip at the top, the radar at the lower right. Its text says it
   is for the game overlay; a stream leaves both parts out.
 

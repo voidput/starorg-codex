@@ -314,6 +314,7 @@ fn also_copies_to_the_picked_folder() {
             id: ID.into(),
             key: "copy_to_folder".into(),
             on: true,
+            value: None,
         })
         .unwrap();
     assert!(!f.now("PTU").folder_failed);

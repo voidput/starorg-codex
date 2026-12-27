@@ -467,6 +467,38 @@ impl Host {
         Ok(self.list())
     }
 
+    /// The value of one of a plugin's choices (an `enum` field of its `[settings]`); `None` for an
+    /// unknown plugin or a key that is not one of its choices.
+    pub fn choice(&self, id: &str, key: &str) -> Option<String> {
+        let idx = *self.shared.index.get(&PluginId::parse(id).ok()?)?;
+        crate::options::choice(&self.shared, idx, key)
+    }
+
+    /// The user picks one of a plugin's choices. Refused for an unknown plugin, key or value, and
+    /// when the host has no store. Never starts or stops anything; runs a pass so the list shows it.
+    pub fn set_choice(&self, id: &str, key: &str, value: &str) -> Result<PluginList, String> {
+        let pid = PluginId::parse(id).map_err(|_| format!("{id} is not a plugin"))?;
+        let idx = *self
+            .shared
+            .index
+            .get(&pid)
+            .ok_or_else(|| format!("{id} is not a plugin"))?;
+        let Some(values) = crate::options::choices(&self.shared, idx, key) else {
+            return Err(format!("{key} is not a choice of {id}"));
+        };
+        if !values.iter().any(|v| v == value) {
+            return Err(format!("{value} is not one of the choices of {key}"));
+        }
+        let store = self
+            .shared
+            .options
+            .clone()
+            .ok_or_else(|| "this app keeps no plugin options".to_string())?;
+        store.set_choice(id, key, value)?;
+        self.refresh();
+        Ok(self.list())
+    }
+
     /// "Try again" on a failed plugin: forgets the failure and runs a pass.
     pub fn retry(&self, id: &str) -> PluginList {
         let id = id.to_string();

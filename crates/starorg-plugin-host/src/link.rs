@@ -197,6 +197,10 @@ impl CtxBackend for CtxLink {
         crate::options::value(&self.shared, self.idx, key)
     }
 
+    fn choice(&self, key: &str) -> Option<String> {
+        crate::options::choice(&self.shared, self.idx, key)
+    }
+
     fn storage(&self) -> Result<Storage, Denied> {
         if !self.live() {
             return Err(self.deny("storage", "the plugin is not running"));

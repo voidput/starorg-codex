@@ -456,8 +456,37 @@ pub fn plugin_options(cfg: &Config, id: &str) -> Option<BTreeMap<String, bool>> 
     )
 }
 
+/// The saved choices of plugin `id` (its text values); empty when it has none.
+pub fn plugin_choices(cfg: &Config, id: &str) -> BTreeMap<String, String> {
+    let Some(t) = cfg
+        .extra
+        .get(PLUGINS)
+        .and_then(toml::Value::as_table)
+        .and_then(|all| all.get(id))
+        .and_then(toml::Value::as_table)
+    else {
+        return BTreeMap::new();
+    };
+    t.iter()
+        .filter_map(|(k, v)| Some((k.clone(), v.as_str()?.to_owned())))
+        .collect()
+}
+
+/// Save one choice of plugin `id`; its other keys and other plugins' tables stay.
+pub fn set_plugin_choice(cfg: &mut Config, id: &str, key: &str, value: &str) {
+    plugin_table(cfg, id).insert(key.into(), toml::Value::String(value.into()));
+}
+
 /// Save options of plugin `id`; its other keys and other plugins' tables stay.
 pub fn set_plugin_options(cfg: &mut Config, id: &str, values: &[(&str, bool)]) {
+    let t = plugin_table(cfg, id);
+    for (k, on) in values {
+        t.insert((*k).into(), toml::Value::Boolean(*on));
+    }
+}
+
+/// Plugin `id`'s table, made when missing (or not a table).
+fn plugin_table<'a>(cfg: &'a mut Config, id: &str) -> &'a mut toml::Table {
     let all = cfg
         .extra
         .entry(PLUGINS)
@@ -472,10 +501,7 @@ pub fn set_plugin_options(cfg: &mut Config, id: &str, values: &[(&str, bool)]) {
     if !t.is_table() {
         *t = toml::Value::Table(toml::Table::new());
     }
-    let t = t.as_table_mut().expect("table");
-    for (k, on) in values {
-        t.insert((*k).into(), toml::Value::Boolean(*on));
-    }
+    t.as_table_mut().expect("table")
 }
 
 /// The data groups of `[relay.groups]`, every one off unless set to true. Plain switches: what
@@ -2034,5 +2060,15 @@ mod plugin_options_tests {
             plugin_options(&back, "com.example.other").unwrap().get("x"),
             Some(&true)
         );
+        // A choice is text in the same table; options and choices keep each other.
+        let mut cfg = back;
+        set_plugin_choice(&mut cfg, "tools.starorg.devtools", "near", "1 km");
+        let back: Config = toml::from_str(&toml::to_string_pretty(&cfg).unwrap()).unwrap();
+        let c = plugin_choices(&back, "tools.starorg.devtools");
+        assert_eq!(c.get("near").map(String::as_str), Some("1 km"));
+        assert_eq!(c.get("note").map(String::as_str), Some("kept"));
+        let o = plugin_options(&back, "tools.starorg.devtools").unwrap();
+        assert_eq!((o.get("model_exports"), o.get("near")), (Some(&true), None));
+        assert!(plugin_choices(&back, "com.example.none").is_empty());
     }
 }

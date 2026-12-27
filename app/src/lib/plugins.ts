@@ -17,7 +17,9 @@ export const MCP_PLUGIN = 'tools.starorg.mcp';
 export const MCP_ROW = 'mcp-server';
 
 /** The Options section's line while it is closed: how many of a plugin's options are on. */
-export function optionsSummary(options: readonly { on: boolean }[]): string {
+export function optionsSummary(all: readonly { on: boolean; choices?: readonly string[] }[]): string {
+  // The switches only: a choice is neither on nor off.
+  const options = all.filter((o) => !o.choices?.length);
   const n = options.filter((o) => o.on).length;
   return n === 0 ? 'All off' : n === options.length ? (n === 1 ? 'On' : 'All on') : `${n} of ${options.length} on`;
 }

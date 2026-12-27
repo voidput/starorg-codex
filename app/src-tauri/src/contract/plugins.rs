@@ -199,13 +199,21 @@ impl From<&host::Grant> for PluginGrant {
     }
 }
 
-/// One of a plugin's options: an extra switch under its main one, shown on its Settings page.
+/// One of a plugin's options: an extra switch under its main one, or a choice of a few values,
+/// shown on its Settings page.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PluginOption {
     pub key: String,
     pub label: String,
     pub help: Option<String>,
+    /// A switch's value; false for a choice.
     pub on: bool,
+    /// A choice's values, in order; none for a switch.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub choices: Vec<String>,
+    /// A choice's value; none for a switch.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub value: Option<String>,
 }
 
 impl From<&host::OptionStatus> for PluginOption {
@@ -215,6 +223,8 @@ impl From<&host::OptionStatus> for PluginOption {
             label: o.label.clone(),
             help: o.help.clone(),
             on: o.on,
+            choices: o.choices.clone(),
+            value: o.value.clone(),
         }
     }
 }
@@ -323,7 +333,11 @@ pub struct PluginSetRequest {
 pub struct PluginOptionRequest {
     pub id: String,
     pub key: String,
+    /// A switch's new value (ignored with `value`).
     pub on: bool,
+    /// A choice's new value: one of its `choices`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub value: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -444,10 +458,13 @@ pub trait PluginBackend {
     /// "Try again" on a stopped plugin.
     /// One of a plugin's options; never starts or stops it.
     fn plugin_set_option(&self, req: PluginOptionRequest) -> CmdResult<PluginList> {
-        self.plugins_host()
-            .set_option(&req.id, &req.key, req.on)
-            .map(|l| (&l).into())
-            .map_err(|m| AppError::new(ErrorCode::Invalid, m))
+        let host = self.plugins_host();
+        match &req.value {
+            Some(v) => host.set_choice(&req.id, &req.key, v),
+            None => host.set_option(&req.id, &req.key, req.on),
+        }
+        .map(|l| (&l).into())
+        .map_err(|m| AppError::new(ErrorCode::Invalid, m))
     }
 
     fn plugin_retry(&self, req: PluginIdRequest) -> CmdResult<PluginList> {

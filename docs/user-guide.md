@@ -3121,6 +3121,13 @@ opens on Nyx I.
    tell whether you moved since, so after that it asks for `/showlocation` again (with Live telemetry
    too, when no reading comes for a minute).
 4. A quantum jump, a respawn or another server ends the position: type `/showlocation` again.
+5. Near the place guidance stops by itself, as **End guidance** does, and the page says **Arrived at**
+   the place: within 2 km in a straight line (height included) by default. Pick another distance, or
+   **Off**, under **Stop guiding when this close** in Settings > Add-ons > Plugins > Navigation; a change
+   counts at once. It stops only on a real position (a line you read, or the estimate from it while it
+   is good, never one the app asks you to renew), and only after you were farther away once: a place
+   you pick while already that close shows "You are there" and stays until you end it. With **Off** it
+   says "You are there" within 2 km and goes on.
 
 **If it leads you to the side of the place:** the app's clock of how far the planet has turned can be some
 km off. Stand at the place, type `/showlocation`, then press **I am here** (without Live telemetry, within
