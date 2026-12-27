@@ -1,0 +1,132 @@
+#!/usr/bin/env python3
+"""Bake StarOrg Lab's surface sites and their loot into crates/starorg-mcp/data/lab-sites.json (the `site` tool).
+
+    python3 scripts/build_mcp_sites.py --lab <starorg-lab checkout> [--ref origin/main]
+
+Reads the committed files of `--ref` with `git show`, so the checkout's branch and uncommitted work do not matter:
+public/map-sites.json (sites, regions, clusters, tile kinds), public/map-site-loot.json (loot slots, who holds a
+site, contracts that can pick it; Nyx I only) and public/map.json (body names, systems, radii). Records the ref, its
+commit and each file's build, so the tool can say how old the data is.
+
+Kept as the map keeps it (src/map/sites.ts `withSites`, src/map/loot.ts `parseLoot`): sites on bodies the map lists as
+a planet or moon, with a valid id, name, category and position; tiles only when the whole list is valid; loot slots whose
+config has a name and a count over 0; a holder with a name; contracts that exist. Tile positions are not kept: the tool
+counts tiles, it draws no plan. Decoding (lat / long, odds, groups) is the tool's (crates/starorg-mcp/src/sites.rs).
+"""
+
+import argparse
+import json
+import math
+import re
+import subprocess
+from pathlib import Path
+
+OUT = Path(__file__).resolve().parent.parent / "crates/starorg-mcp/data/lab-sites.json"
+SITE_ID = re.compile(r"^s:[A-Za-z0-9_]+:[0-9a-f]{6,32}$")
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    ap.add_argument("--lab", required=True, type=Path)
+    ap.add_argument("--ref", default="origin/main")
+    a = ap.parse_args()
+
+    def git(*args: str) -> str:
+        return subprocess.run(["git", "-C", a.lab, *args], capture_output=True, text=True, check=True).stdout
+
+    def lab(path: str):
+        return json.loads(git("show", f"{a.ref}:{path}"))
+
+    commit = git("rev-parse", a.ref).strip()
+    date = git("show", "-s", "--format=%cs", a.ref).strip()
+    stars, sites, loot = lab("public/map.json"), lab("public/map-sites.json"), lab("public/map-site-loot.json")
+    by_id = {l["id"]: l for l in stars["locations"]}
+
+    def num(v) -> bool:
+        return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+    def vec(v) -> bool:
+        return isinstance(v, list) and len(v) == 3 and all(num(x) for x in v)
+
+    def text(v) -> str:
+        return v if isinstance(v, str) else ""
+
+    bodies, counts = [], {"sites": 0, "with loot": 0}
+    for bid, v in sites["bodies"].items():
+        body = by_id.get(bid)
+        if not body or body.get("k") not in ("planet", "moon") or not isinstance(v, dict):
+            continue
+        regions = [[r["n"], text(r.get("b"))] for r in v.get("regions", []) if isinstance(r.get("n"), str) and vec(r.get("loc"))]
+        # clusters are referred to by index: keep the slots, blank the bad ones
+        clusters = [[text(c.get("n")), c["r"] if isinstance(c.get("r"), int) and 0 <= c["r"] < len(regions) else None]
+                    if isinstance(c, dict) and vec(c.get("loc")) else ["", None] for c in v.get("clusters", [])]
+        tiles = [t[:2] for t in v.get("tiles", []) if isinstance(t, list) and isinstance(t[0], str) and num(t[1])]
+        lb = loot["bodies"].get(bid) if isinstance(loot.get("bodies"), dict) else None
+        out_sites, seen = [], set()
+        for s in v.get("sites", []):
+            if not isinstance(s, dict) or not all(isinstance(s.get(k), str) for k in ("id", "n", "c")) or not vec(s.get("loc")):
+                continue
+            if not SITE_ID.match(f"s:{bid}:{s['id']}") or s["id"] in seen or f"s:{bid}:{s['id']}" in by_id:
+                continue
+            seen.add(s["id"])
+            o = {"id": s["id"], "n": s["n"], "c": s["c"], "loc": s["loc"]}
+            if isinstance(s.get("cl"), int) and 0 <= s["cl"] < len(clusters):
+                o["cl"] = s["cl"]
+            for k in ("hub", "az", "g"):
+                if s.get(k):
+                    o[k] = 1
+            for k in ("gh", "pad"):
+                if num(s.get(k)) and s[k] > 0:
+                    o[k] = s[k]
+            for k in ("sz", "fac"):
+                if isinstance(s.get(k), str):
+                    o[k] = s[k]
+            t = s.get("t")
+            if isinstance(t, list) and t and len(t) % 4 == 0 and all(num(x) for x in t) \
+                    and all(isinstance(t[i], int) and 0 <= t[i] < len(tiles) for i in range(0, len(t), 4)):
+                n: dict[int, int] = {}
+                for i in range(0, len(t), 4):
+                    n[t[i]] = n.get(t[i], 0) + 1
+                o["t"] = [[k, c] for k, c in sorted(n.items())]
+            if lb and isinstance(e := lb["sites"].get(s["id"]), dict):
+                l = e.get("l") if isinstance(e.get("l"), list) else []
+                o["l"] = [x for i in range(0, len(l) - 1, 2)
+                          if isinstance(l[i], int) and 0 <= l[i] < len(lb["configs"]) and lb["configs"][l[i]].get("n") and num(l[i + 1]) and l[i + 1] > 0
+                          for x in (l[i], l[i + 1])]
+                if isinstance(e.get("f"), int) and 0 <= e["f"] < len(lb["factions"]) and lb["factions"][e["f"]].get("n"):
+                    o["f"] = e["f"]
+                if isinstance(e.get("m"), int) and 0 <= e["m"] < len(lb["lists"]):
+                    o["m"] = e["m"]
+                counts["with loot"] += 1
+            out_sites.append(o)
+        counts["sites"] += len(out_sites)
+        b = {"id": bid, "name": body["n"], "system": body["s"], "radius": (body.get("body") or {}).get("radius", body.get("r")),
+             "regions": regions, "clusters": clusters, "tiles": tiles, "sites": out_sites}
+        if lb:
+            contracts = [[text(x) for x in c[:4]] for c in lb.get("contracts", []) if isinstance(c, list)]
+            b["loot"] = {
+                "factions": [{"n": text(f.get("n")), **({"h": f["h"]} if isinstance(f.get("h"), str) and f["h"] else {})} for f in lb.get("factions", [])],
+                "configs": lb.get("configs", []),
+                "contracts": contracts,
+                "lists": [[i for i in l if isinstance(i, int) and 0 <= i < len(contracts) and contracts[i][0]] for l in lb.get("lists", [])],
+            }
+        bodies.append(b)
+
+    head = {"lab": {"ref": a.ref, "commit": commit, "date": date}, "channel": sites.get("channel", ""),
+            "sitesBuild": sites.get("build", ""), "sitesExtracted": sites.get("extracted", ""),
+            "lootBuild": loot.get("build", ""), "lootChannel": loot.get("channel", ""), "mapBuild": stars.get("build", "")}
+    # One line per site: diffs stay readable.
+    parts = [json.dumps(head, ensure_ascii=False, separators=(",", ":"))[:-1] + ',\n"bodies":[']
+    for i, b in enumerate(bodies):
+        rows = ",\n".join(json.dumps(s, ensure_ascii=False, separators=(",", ":")) for s in b.pop("sites"))
+        lb = b.pop("loot", None)
+        parts.append(("," if i else "") + "\n" + json.dumps(b, ensure_ascii=False, separators=(",", ":"))[:-1]
+                     + (',\n"loot":' + json.dumps(lb, ensure_ascii=False, separators=(",", ":")) if lb else "")
+                     + ',\n"sites":[\n' + rows + "\n]}")
+    OUT.write_text("".join(parts) + "\n]}\n")
+    print(f"{len(bodies)} bodies, {counts['sites']} sites ({counts['with loot']} with loot); "
+          f"{OUT.name}: {OUT.stat().st_size // 1024} KB from {a.ref} {commit[:10]}")
+
+
+if __name__ == "__main__":
+    main()
