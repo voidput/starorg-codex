@@ -101,7 +101,8 @@ const thirds = (a: (at: Rect) => Element, b: (at: Rect) => Element, c: (at: Rect
 });
 const at = <T extends object>(e: T) => (r: Rect) => ({ ...e, at: r }) as unknown as Element;
 const you = thirds(at(health), at(oxygen), at(pulse));
-const contract = thirds(steps, time, cooldown);
+/** Cooldown, the longest of the three names, a column wider than in the other rows: whole at 11 px in a 9-column row. */
+const contract = { ...thirds(steps, time, cooldown), elements: [steps([0, 0, 8, 24]), time([9, 0, 7, 24]), cooldown([17, 0, 7, 24])] };
 const more = thirds(at(fps), pingOr, nearby);
 
 export default panels({
