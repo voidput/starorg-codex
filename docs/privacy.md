@@ -763,7 +763,11 @@ game ([details](user-guide.md#game-overlay-experimental)). It is off until you t
 - **A capture of the whole monitor shows this window**, with teammates, and CrimeStat if you turned it
   on: a screen share, or Display Capture in OBS. A capture of the game alone does not.
 - It looks at the list of running programs to know whether the game runs, as Live telemetry
-  does, and on Windows at which window is in front.
+  does, and, with **Only while the game is in front** on, at which window is in front: Windows
+  says; on KDE Plasma (Wayland) a small script the app loads into KWin while the game runs (and
+  removes after) tells the app, and only the app, the process id, class and app id of the window
+  that gets the focus; elsewhere on Linux the X server says. The app keeps only "the game", "the
+  overlay" or "another window": no window title, nothing saved or logged.
 - Its settings (on or off, which overlay, monitor, size, opacity) are saved in `config.toml`
   (`[game_overlay]`). Activity and the logs get no value and no teammate.
 - On KDE without gtk-layer-shell it can add one rule to your KWin window rules, only when you press

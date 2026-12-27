@@ -66,7 +66,7 @@ Each round it reads the inputs, asks the pure `plan(&Inputs) -> Want`, and makes
 | Settings | `[game_overlay]` | on change |
 | What this desktop can do | `supported()` | at start, on a monitor change, after the rule button |
 | Game runs; its process id | `starorg_core::running::scan()`, any `Exe::Game` | every 3 s while the switch is on |
-| Game in front | Windows: the foreground window's process id; Linux: the X window the window manager names active ([Game in front on Linux](#game-in-front-on-linux)); the overlay's own window counts as the program before it | every 250 ms while the game runs and the switch is on |
+| Game in front | Windows: the foreground window's process id; Linux: the window KWin reports active (KDE Plasma, Wayland), else the X window the window manager names active ([Game in front on Linux](#game-in-front-on-linux)); the overlay's own window counts as the program before it | every 250 ms while the game runs and the switch is on |
 | Monitors, and which is the main one | `main_monitor::now` ([below](#the-main-monitor)) | every 3 s while the switch is on |
 | The design, the view, values | the feed (below) | at most every 250 ms |
 | Hidden by the player | the flag or the page's button; not saved | on change |
@@ -102,39 +102,72 @@ hidden with `SetWindowPos` and `SWP_NOACTIVATE`: tao's own way may take the focu
 
 Owner ask (2.2): "only work over the game, not if I have another window over the game".
 
-- **Source.** The game runs under Proton, so its window is an X window, on a Wayland desktop an
+- **KDE Plasma (Wayland) first: KWin's script.** On the owner's desktop the game runs under a
+  Wayland Wine (`lug-wine-tkg-wayland`): a native Wayland window the X server never sees
+  (`_NET_CLIENT_LIST` lists only XWayland clients; `_NET_ACTIVE_WINDOW` names KWin's stand-in
+  0x200000, a window with no pid and no class). So with `WAYLAND_DISPLAY` set and `org.kde.KWin` on
+  the session bus, `front/kwin.rs` loads a script into KWin over D-Bus while the game runs and the
+  switch is on (`org.kde.kwin.Scripting.loadScript(file, "starorg-codex-front")`, then
+  `/Scripting/Script<id>` `org.kde.kwin.Script.run`; names read off KWin 6.8's introspection). On
+  `workspace.windowActivated` and once at load it calls the app's own unique bus name
+  (`tools.starorg.codex.Front.Active`) with the window's `pid`, `resourceClass`, `resourceName`,
+  `desktopFileName`, and whether it is the overlay's own window (the app's pid and the overlay's
+  title; the title itself is never sent). The `dbus` crate the app already links (libdbus) carries
+  it: no new crate. The script file is `$XDG_RUNTIME_DIR/starorg-codex-front-<pid>.js` (outside an
+  AppImage's mount, readable by KWin); nothing goes into KWin's scripts folder, `kwinrc` or
+  `kwinrulesrc`, and there is no prompt. It is unloaded and its file removed when the watch ends
+  (the game ended, the switch off, the app quit). A killed app leaves it loaded but harmless (unique
+  bus names are never given again, so its calls go nowhere); the next start unloads it, off the
+  start-up path, and before loading its own. No KWin, D-Bus refused, a failed load, or no report
+  within 1 s: the X server is read instead (below), and KWin is tried again after 10 s.
+- **Elsewhere: the X server.** The game under Proton is an X window, on a Wayland desktop an
   XWayland one. The window manager names the X window with the focus in `_NET_ACTIVE_WINDOW` on the
-  root (EWMH); KWin names none (0) while a Wayland window has the focus. `front/x11.rs` speaks that
-  much of the X protocol itself over the local socket (`DISPLAY`, the `MIT-MAGIC-COOKIE-1` of
-  `XAUTHORITY`): no new crate, no Xlib (its error handler is process wide), no D-Bus, no KWin script,
-  no helper. Every read has a 300 ms deadline. It subscribes to the root's property changes and reads
-  the window again only after `_NET_ACTIVE_WINDOW` changed; otherwise a look is one non-blocking read.
-  The connection is open only while the game runs and the switch is on; a lost or refused one is tried
-  again after 10 s.
+  root (EWMH); KWin names none (0, or its stand-in without pid or class) while a Wayland window has
+  the focus. `front/x11.rs` speaks that much of the X protocol itself over the local socket
+  (`DISPLAY`, the `MIT-MAGIC-COOKIE-1` of `XAUTHORITY`): no new crate, no Xlib (its error handler is
+  process wide). Every read has a 300 ms deadline. It subscribes to the root's property changes and
+  reads the window again only after `_NET_ACTIVE_WINDOW` changed; otherwise a look is one
+  non-blocking read. The connection is open only while the game runs and the switch is on; a lost or
+  refused one is tried again after 10 s. `STARORG_FRONT_ROUTE=x11` skips KWin (the nested proof).
 - **The game's window.** `_NET_WM_PID` is the pid of the Wine process of `StarCitizen.exe`, which
   `starorg_core::running::scan` finds by its command line; or, where pids do not match (a sandboxed
   Steam in its own pid namespace), `WM_CLASS` is `starcitizen.exe` (what Wine names a window of that
-  exe; any case). The RSI Launcher (`rsi launcher.exe`), a browser, Steam: other windows. A window of
-  the app's own process (the overlay on an X desktop) counts as the window before it. No X window
-  active: a Wayland window has the focus, so another window. The overlay on a Wayland desktop
+  exe; any case). From KWin: the pid, or `resourceClass`/`resourceName`/`desktopFileName` is
+  `starcitizen.exe` or `starcitizen` (a Wayland Wine's app id; any case). Not yet seen on the
+  owner's desktop what that Wine reports: the pid match covers it either way, since KWin takes it
+  from the Wayland socket. The RSI Launcher (`rsi launcher.exe`), a browser, Steam: other windows.
+  The overlay's own window counts as the window before it (KWin: the app's pid with the overlay's
+  title; X: any window of the app's process); KWin also tells the app's main window apart, which is
+  another window. No X window active, or KWin's stand-in: a Wayland window has the focus, so
+  another window. The overlay on a Wayland desktop
   (layer shell or the KWin rule) is a Wayland surface that never takes the focus outside Arrange on
   screen, and Arrange returns before this is looked at.
-- **When it cannot be told.** No `DISPLAY`, no EWMH window manager, the connection refused:
+- **When it cannot be told.** No KWin route, and no `DISPLAY`, no EWMH window manager, the
+  connection refused:
   `can_front` is false, the switch is not offered and the page says "Cannot tell on this desktop
   which window is in front; the overlay stays visible while the game runs". A game whose window is
-  never seen in front (a native Wayland game, gamescope, a desktop that does not name XWayland's
-  focus) never hides the overlay: it hides only after the game was seen in front once in this run.
+  never seen in front (a native Wayland game off KDE, gamescope, a desktop that does not name
+  XWayland's focus) never hides the overlay: it hides only after the game was seen in front once in this run.
 - **Hold.** 250 ms of another window in front before it goes (`FRONT_HOLD_MS`, both systems): focus
   that passes through a notification, the Steam overlay or the game's splash does not make it
   flicker. Back in front shows it at the next look.
-- **Other monitors.** Not told apart: a focused window on another monitor hides it too. The X window's
-  place could be read, but a Wayland window's cannot, and XWayland's coordinates under scaling are
-  not the monitors' own; a second setting would do what the switch does. The switch (default on) is
-  the way out.
+- **Other monitors.** Not told apart: a focused window on another monitor hides it too. KWin's
+  script could send the window's output, but the overlay's monitor is known by tao's monitor name,
+  which is not KWin's output name, and the layer-shell overlay is never activated, so its output
+  would have to be looked up in KWin as well; off KDE a Wayland window's place cannot be read at all.
+  Not done; the script sends no output. A second setting would do what the switch does. The switch
+  (default on) is the way out.
+- **Privacy.** The script sends only to the app's own bus name, and the app keeps only game /
+  its overlay / other: no title, no class, no pid is stored or logged.
 - **Tried.** The X protocol client is tested against a stand-in server (setup, atoms, events,
-  a refused read, a silent server). `scripts/game-overlay-proof.py front` proves it in a nested KWin
-  with XWayland (an X stand-in with Wine's class, a Wayland and an X window over it, a moment's
-  focus, the switch off) and prints what the X root reports; it needs the game not running.
+  a refused read, a silent server, KWin's stand-in window). The KWin route is tested against a
+  stand-in KWin on a private `dbus-daemon` (load, run, reports, a stale one unloaded first, ours
+  unloaded with the watch, no KWin, a KWin that never reports). `scripts/game-overlay-proof.py front`
+  proves both in a nested KWin with XWayland (a native Wayland stand-in with the app id
+  `starcitizen.exe` and an X one with Wine's class; KWin's script, and the X server alone; a Wayland
+  and an X window over it, a moment's focus, the switch off, no script or file left after quit) and
+  prints what the X root reports; it needs the game not running. Not run yet (the game was
+  running).
 
 The stream: while the plan's only missing thing is the game (or it shows), the host counts as a
 background reader in `background_wanted`, like the Stream overlay, and calls
