@@ -25,6 +25,8 @@ export interface Spec {
   quiet?: boolean;
   performance?: boolean;
   input?: InputKind;
+  /** Drawn with its keys (CustomPanel), so a wheel, a switch or a button is there to press. */
+  controls?: boolean;
   /** The overlay's anim=off. */
   anim?: 'on' | 'off';
 }

@@ -5,11 +5,13 @@
  * overlay's meters, shield and alert cards) in headless Chromium, pushes signal values into it on a
  * timeline (a whole quantum trip, levels stepping across their limits, alerts coming and going),
  * films it (the DevTools screencast) into contact sheets, and measures every frame in the page
+ * (a scenario's `pointer` steps are a real mouse, moved and pressed over the DevTools port: a press
+ * that only a real pointer shows, `:active`, is filmed too)
  * (scripts/render/motion.ts): each fill's leading edge and its cap, a gauge's pip against its arc,
  * a dial's needle, the jump view's phase and drawing, the running animations, and every
  * requestAnimationFrame callback of the app with what it cost.
  *
- *   node scripts/render-motion.cjs --out <folder> [--only jump,levels,team,alerts,overlay,jump-drake,jump-greys]
+ *   node scripts/render-motion.cjs --out <folder> [--only jump,levels,team,alerts,overlay,wheel,jump-drake,jump-greys]
  *        [--modes on,reduced,look,still] [--every 80]
  *
  * Modes: `on` motion on; `reduced` the system's reduced motion; `look` a look with motion none
@@ -148,6 +150,32 @@ const ALERTS = panelOf([
   { kind: 'shield', at: [14, 6, 10, 18], signal: 'ship.shield.faces', total: true },
   { kind: 'banner', at: [0, 14, 14, 10], calm: 'Quiet', items: [{ when: { signal: 'alert.noise_empty', is: true }, text: 'Noise empty', tone: 'warn' }, { when: { signal: 'alert.missile_incoming', is: true }, text: 'Evade', tone: 'danger' }] },
 ]);
+// The radial wheel: a ship wheel whose keys light by state, pointed at, pressed and lit from the game.
+const op = (is) => ({ signal: 'control.operator_mode', is });
+const WHEEL = panelOf([{ kind: 'wheel', at: [0, 0, 24, 24], label: 'Ship', items: [
+  { label: 'Flight', action: 'v_set_flight_mode', when: op('FLIGHT') },
+  { label: 'Guns', action: 'v_set_guns_mode', when: op('GUNS') },
+  { label: 'Scan', action: 'v_set_scan_mode', when: op('SCAN') },
+  { label: 'Quantum', action: 'v_set_quantum_mode', when: op('QUANTUM') },
+  { label: 'Mining', action: 'v_set_mining_mode', when: op('MINING') },
+  { label: 'Lights', action: 'v_lights', when: { signal: 'control.lights', is: 'ON' } },
+  { label: 'Gear', action: 'v_toggle_landing_system', when: { signal: 'control.gear', is: 'DOWN' } },
+  { label: 'Shields', action: 'v_power_toggle_shields', when: { signal: 'control.power.shields', is: 'ON' } },
+] }], 'Ship');
+const key = (i) => `.cp-wheel-slot[data-i="${i}"] .cp-kf`;
+function wheelSteps() {
+  const s = [
+    { at: 600, set: { 'control.lights': st('OFF') }, mark: 'idle' },
+    { at: 1200, pointer: { move: key(5) }, mark: 'point' },
+    { at: 2400, pointer: { down: key(5) }, mark: 'press' },
+    { at: 2650, pointer: { up: key(5) }, mark: 'release' },
+    { at: 3400, set: { 'control.lights': st('ON') }, mark: 'lit' },
+    { at: 4200, pointer: { move: key(2) }, mark: 'point-2' },
+    { at: 5200, pointer: { move: null }, mark: 'leave' },
+  ];
+  return { steps: s, until: 10000 };
+}
+
 const alertOn = (id, on) => ({ [`alert.${id}`]: { active: on, value: null } });
 const lamp = (key) => ({ key, on: null, pending: false, caution: false });
 function alertSteps() {
@@ -182,6 +210,7 @@ const SCENARIOS = {
   rows: { spec: { kind: 'panel', panel: ROWS, look: 'hud', w: 300, h: 160 }, sample: 'ship', make: () => levelSteps('ship.hull', (x) => ({ 'ship.fuel.hydrogen': 1 - x, 'ship.fuel.quantum': x / 2 })), windows: [['steps', 1200, 5400, 100]] },
   team: { spec: { kind: 'panel', panel: panelOf([{ kind: 'party', at: [0, 0, 24, 24], size: 'full' }]), look: 'hud', w: 520, h: 520 }, sample: 'ship', team: true, make: () => { const l = levelSteps('x'); return { steps: l.steps.map((s) => ({ at: s.at, member: ['Test Pilot', { hull: s.set.x, health: s.set.x, shield: 1 - s.set.x }], mark: s.mark })), until: l.until }; }, windows: [['steps', 1200, 5400, 100], ['quick', 7000, 10200, 60]] },
   alerts: { spec: { kind: 'panel', panel: ALERTS, look: 'hud', w: 720, h: 420 }, sample: 'combat', patch: calm, make: alertSteps, windows: [['swap', 700, 2700, 80], ['pulse', 2700, 7600, 250], ['settle', 7500, 12000, 250]] },
+  wheel: { spec: { kind: 'panel', panel: WHEEL, look: 'starorg', w: 440, h: 460, controls: true, input: 'pointer' }, sample: 'ship', make: wheelSteps, windows: [['point', 1100, 2000, 40], ['press', 2350, 3100, 25], ['lit', 3300, 4000, 40], ['hub', 4100, 7400, 150]] },
   overlay: { spec: { kind: 'overlay', w: 720, h: 420 }, sample: null, extra: { meters: [{ label: 'Hull', value: 0.5, low: 0.25, kind: 'hull' }, { label: 'Hydrogen', value: 0.5, low: 0.15, kind: 'tank' }, { label: 'Quantum', value: 0.5, low: 0.15, kind: 'tank' }], faces: [0.8, 0.6, 0.6, 0.7] }, make: overlaySteps, windows: [['in', 800, 3200, 80], ['meters', 3200, 5600, 80], ['leave', 5600, 10400, 250]] },
 };
 
@@ -386,7 +415,18 @@ async function sheet(browserWs, file, title, shots, crop) {
         });
         await page.send('Page.startScreencast', { format: 'jpeg', quality: 88, maxWidth: size.w, maxHeight: size.h, everyNthFrame: 1 });
         const { steps, until } = sc.make();
-        const r = await page.run(`window.runTimeline(${JSON.stringify(steps)}, ${until})`);
+        // A real pointer: moved and pressed from here, at its step's time (the page plays the rest).
+        const where = async (sel) => (sel ? await page.run(`(() => { const r = document.querySelector(${JSON.stringify(sel)}).getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; })()`) : [spec.w + 12, spec.h + 12]);
+        const mouse = [];
+        for (const st of steps.filter((x) => x.pointer)) {
+          const p = st.pointer;
+          const [x, y] = await where(p.move !== undefined ? p.move : (p.down ?? p.up));
+          const type = p.down ? 'mousePressed' : p.up ? 'mouseReleased' : 'mouseMoved';
+          mouse.push({ at: st.at, params: { type, x, y, button: type === 'mouseMoved' ? 'none' : 'left', buttons: type === 'mousePressed' ? 1 : 0, clickCount: type === 'mouseMoved' ? 0 : 1 } });
+        }
+        const timers = mouse.map((m) => setTimeout(() => page.send('Input.dispatchMouseEvent', m.params), m.at));
+        const r = await page.run(`window.runTimeline(${JSON.stringify(steps.map(({ pointer: _p, ...x }) => x))}, ${until})`);
+        timers.forEach(clearTimeout);
         await page.send('Page.stopScreencast');
         const dir = join(out, `${n}-${mode}`);
         mkdirSync(dir, { recursive: true });
