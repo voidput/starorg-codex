@@ -7,7 +7,7 @@
    */
   import { getContext } from 'svelte';
   import type { PageEl, SelectorEl, StepperEl, ToggleEl, WheelEl } from '@/lib/designer/panel';
-  import { wheelForm, wheelStep } from '@/lib/designer/wheel';
+  import { WHEEL_CORNERS, wheelForm, wheelStep, wheelWord, type WheelSector } from '@/lib/designer/wheel';
   import { aboutAction, blockedBy, gridFor, keyName, pageTarget, unreadable, type KeyFaceView, type PageNav } from '@/lib/designer/keys';
   import { evalRule, type RuleValues } from '@/lib/designer/rules';
   import { signalDef } from '@/lib/designer/signals';
@@ -51,11 +51,77 @@
   const last = $derived(el.kind === 'selector' ? el.items.length - grid.cols * (grid.rows - 1) : 1);
   const spanOf = (i: number) => (i < grid.cols * (grid.rows - 1) ? last : grid.cols);
 
-  // wheel: keys on a ring round the hub, the first at the top; in a grid, in the same order, where
-  // the ring has no room for the names (lib/designer/wheel.ts wheelForm)
-  const form = $derived(el.kind === 'wheel' ? wheelForm(el.items, w, h, wide) : null);
-  const ring = $derived(form?.form === 'ring' ? form.ring : null);
-  const cells = $derived(form?.form === 'grid' ? form : null);
+  // wheel: keys as sectors of a ring round the hub, the first at the top; unrolled into a grid of
+  // flat segments, in the same order, where the ring has no room (lib/designer/wheel.ts wheelForm).
+  const slices = $derived(el.kind === 'wheel' ? el.items : []);
+  const form = $derived(el.kind === 'wheel' && w > 0 && h > 0 ? wheelForm(slices.map((c) => ({ label: c.label, when: c.when, icon: c.icon ?? aboutAction(c.action).icon })), w, h, wide, !!el.label) : null);
+  const ring = $derived(form?.form === 'ring' ? form : null);
+  /** Each slice's face and what the hub says of it. */
+  const wheelKeys = $derived(
+    slices.map((c) => {
+      const lit = !lost && !!c.when && evalRule(c.when, rule);
+      const face: KeyFaceView = { look: lost ? (gone ? 'unknown' : 'plain') : lit ? 'on' : c.when ? 'off' : 'plain', tone: null, label: form?.names === false ? '' : c.label, word: lit ? wheelWord(form?.names !== false) : '', icon: c.icon ?? aboutAction(c.action).icon };
+      const state = lost && c.when ? keyWord(lost) : lit ? 'ACTIVE' : c.when ? 'OFF' : '';
+      return { c, face, lit, state, name: form?.names === false ? [c.label, lit ? 'ACTIVE' : ''].filter(Boolean).join(' ') : null };
+    }),
+  );
+  const lits = $derived(wheelKeys.filter((k) => k.lit).length);
+  /** The longest name: every key's name is sized as if it were this one, so a wheel's names are one size. */
+  const longest = $derived(form?.names === false ? undefined : slices.reduce((a, c) => (c.label.length > a.length ? c.label : a), ''));
+  const stateful = $derived(slices.some((c) => !!c.when));
+  /** The key the hub speaks of: the one under the pointer, else the focused one, else the last pressed. */
+  let pointed = $state<number | null>(null);
+  let focused = $state<number | null>(null);
+  let pressed = $state<number | null>(null);
+  let pressTimer: ReturnType<typeof setTimeout> | null = null;
+  $effect(() => () => {
+    if (pressTimer) clearTimeout(pressTimer);
+  });
+  const told = $derived.by(() => {
+    const i = pointed ?? focused ?? pressed;
+    return i !== null && i < wheelKeys.length ? i : null;
+  });
+  const keyOf = (e: Event): number | null => {
+    const s = e.target instanceof Element ? e.target.closest<HTMLElement>('[data-wheel-key]') : null;
+    return s ? Number(s.dataset.i) : null;
+  };
+  function wheelPress(e: Event) {
+    const i = keyOf(e);
+    if (i === null) return;
+    pressed = i;
+    if (pressTimer) clearTimeout(pressTimer);
+    pressTimer = setTimeout(() => (pressed = null), 4000);
+  }
+  /** The hub's words: the wheel's name, then the key it speaks of (name and state) or how many are lit. */
+  const hub = $derived.by(() => {
+    const k = told !== null ? wheelKeys[told] : null;
+    if (k) return { key: `k${told}`, main: k.c.label, word: k.state, lit: k.lit };
+    if (lost && stateful) return { key: 'lost', main: '', word: keyWord(lost), lit: false };
+    if (stateful) return { key: `n${lits}`, main: String(lits), word: 'ACTIVE', lit: lits > 0 };
+    return { key: 'name', main: '', word: '', lit: false };
+  });
+  /** The hub's type: what fits a square inside its circle, 11 px at least (or left out). */
+  const hubType = $derived.by(() => {
+    const side = ring ? ring.hub * Math.SQRT2 - 6 : 0;
+    /** `want` px, less where `n` characters would not fit across. */
+    const fitTo = (n: number, want: number, em: number) => (n ? Math.min(want, side / (n * em * wide)) : 0);
+    const small = Math.max(11, Math.min(px * 0.9, side * 0.15));
+    const main = fitTo(hub.main.length, Math.max(11, Math.min(px * 1.6, side * (hub.main.length <= 3 ? 0.42 : 0.24))), 0.66);
+    const word = fitTo(hub.word.length, small, 0.8);
+    const label = el.label ? fitTo(el.label.length, hub.main || hub.word ? small : Math.max(11, Math.min(px * 1.3, side * 0.24)), 0.75) : 0;
+    // 11 px at least, else left out; and no more lines than the hub holds.
+    const ok = (v: number) => (v >= 11 ? v : 0);
+    const out = { side, label: ok(label), main: ok(main), word: ok(word) };
+    if (out.label * 1.2 + out.main * 1.2 + out.word * 1.2 > side) out.label = 0;
+    return out;
+  });
+  /** A key's place, its outline per corner treatment (the look picks one, controls.css) and its face's room. */
+  function slotStyle(s: WheelSector): string {
+    const p = (d: string) => `path('${d}')`;
+    const v = [`left:${s.box.x}px`, `top:${s.box.y}px`, `width:${s.box.w}px`, `height:${s.box.h}px`, `--ox:${s.ox}px`, `--oy:${s.oy}px`, `--ri:${s.ri}px`, `--ro:${s.ro}px`, `--tx:${s.room.x}px`, `--ty:${s.room.y}px`, `--tw:${s.room.w}px`, `--th:${s.room.h}px`];
+    for (const c of WHEEL_CORNERS) v.push(`--wk-${c}:${p(s.shape[c])}`, `--wf-${c}:${p(s.fill[c])}`);
+    return v.join(';');
+  }
   let wheelBox = $state<HTMLDivElement | null>(null);
   /** Arrow keys go round the wheel; Tab still leaves it. */
   function wheelKey(e: KeyboardEvent) {
@@ -88,11 +154,11 @@
   const ICON = { next: 'chevron-right', previous: 'chevron-left', follow: 'locate-fixed', named: undefined } as const;
 </script>
 
-{#snippet key(action: string, face: KeyFaceView, name: string | null, knob: 'on' | 'off' | null = null, blocked: string | null = null, why = true)}
+{#snippet key(action: string, face: KeyFaceView, name: string | null, knob: 'on' | 'off' | null = null, blocked: string | null = null, why = true, like: string | undefined = undefined)}
   {#if live}
-    <ControlKey {action} {face} {why} reason={shut ?? blocked} {knob} {name} {px} {wide} />
+    <ControlKey {action} {face} {why} reason={shut ?? blocked} {knob} {name} {like} {px} {wide} />
   {:else}
-    <KeyStill {face} {why} reason={shut ?? blocked} {knob} {px} {wide} words="{name ?? ''} {humanName(action)}, {preview ? 'preview' : 'view only'}" />
+    <KeyStill {face} {why} reason={shut ?? blocked} {knob} {like} {px} {wide} words="{name ?? ''} {humanName(action)}, {preview ? 'preview' : 'view only'}" />
   {/if}
 {/snippet}
 
@@ -109,29 +175,41 @@
     </div>
   </div>
 {:else if el.kind === 'wheel'}
-  <div class="cp-wheel" role="group" aria-label={el.label ?? 'Wheel'} bind:this={wheelBox} bind:clientWidth={w} bind:clientHeight={h} onkeydown={wheelKey}>
-    {#if ring && ring.r > 0}
-      <svg class="cp-wheel-ring" width={w} height={h} aria-hidden="true">
-        <circle cx={ring.cx} cy={ring.cy} r={ring.r - 1} />
-        <circle class="cp-wheel-hub" cx={ring.cx} cy={ring.cy} r={ring.hub} />
-        {#each el.items as _, i (i)}
-          {@const a = (2 * Math.PI * (i + 0.5)) / el.items.length}
-          <line x1={ring.cx + ring.hub * Math.sin(a)} y1={ring.cy - ring.hub * Math.cos(a)} x2={ring.cx + (ring.r - 1) * Math.sin(a)} y2={ring.cy - (ring.r - 1) * Math.cos(a)} />
-        {/each}
+  <!-- svelte-ignore a11y_no_noninteractive_element_interactions: the keys inside are the controls; the group only follows them for the hub. -->
+  <div class="cp-wheel" data-form={form?.form} role="group" aria-label={el.label ?? 'Wheel'} bind:this={wheelBox} bind:clientWidth={w} bind:clientHeight={h} onkeydown={wheelKey} onpointerover={(e) => (pointed = keyOf(e))} onpointerleave={() => (pointed = null)} onfocusin={(e) => (focused = keyOf(e))} onfocusout={() => (focused = null)} onclickcapture={wheelPress}>
+    {#if ring}
+      <svg class="cp-wheel-back" width={w} height={h} aria-hidden="true">
+        <circle class="cp-wheel-well" cx={ring.cx} cy={ring.cy} r={ring.r} />
+        <circle class="cp-wheel-hubdisc" cx={ring.cx} cy={ring.cy} r={ring.hub} />
       </svg>
-      {#if el.label && ring.hub > px * 1.6}<span class="cp-label cp-wheel-label" style:left="{ring.cx}px" style:top="{ring.cy}px" style:max-width="{ring.hub * 1.6}px" style:font-size="{Math.min(px, ring.hub * 0.4)}px" aria-hidden="true">{el.label}</span>{/if}
-      {#each el.items as c, i (i)}
-        {@const lit = !lost && !!c.when && evalRule(c.when, rule)}
-        {@const k = ring.keys[i]}
-        <span class="cp-wheel-slot" data-wheel-key style:left="{k.x - ring.key / 2}px" style:top="{k.y - ring.key / 2}px" style:width="{ring.key}px" style:height="{ring.key}px">{@render key(c.action, { look: lost ? (gone ? 'unknown' : 'plain') : lit ? 'on' : c.when ? 'off' : 'plain', tone: null, label: c.label, word: lit ? 'ACTIVE' : '', icon: c.icon ?? aboutAction(c.action).icon }, null, null, gone ? lostWords : null, false)}</span>
-      {/each}
-    {:else if cells}
-      <div class="cp-wheel-grid" style:--cols={cells.cols} style:--rows={cells.rows}>
-        {#each el.items as c, i (i)}
-          {@const lit = !lost && !!c.when && evalRule(c.when, rule)}
-          <span class="cp-wheel-cell" data-wheel-key>{@render key(c.action, { look: lost ? (gone ? 'unknown' : 'plain') : lit ? 'on' : c.when ? 'off' : 'plain', tone: null, label: c.label, word: lit ? 'ACTIVE' : '', icon: c.icon ?? aboutAction(c.action).icon }, null, null, gone ? lostWords : null, false)}</span>
-        {/each}
+      <div class="cp-wheel-hub" style:left="{ring.cx}px" style:top="{ring.cy}px" style:width="{hubType.side}px" style:height="{hubType.side}px" aria-hidden="true">
+        {#if hubType.label}<span class="cp-wheel-hub-name" style:font-size="{hubType.label}px">{el.label}</span>{/if}
+        {#key hub.key}
+          <span class="cp-wheel-hub-now" data-lit={hub.lit || undefined}>
+            {#if hubType.main && hub.main}<span class="cp-wheel-hub-main" style:font-size="{hubType.main}px">{hub.main}</span>{/if}
+            {#if hubType.word && hub.word}<span class="cp-wheel-hub-word" style:font-size="{hubType.word}px">{hub.word}</span>{/if}
+          </span>
+        {/key}
       </div>
+    {:else if form?.form === 'unrolled' && form.head}
+      <div class="cp-wheel-head" style:height="{form.head}px" aria-hidden="true">
+        <span class="cp-wheel-hub-name">{el.label}</span>
+        {#key hub.key}
+          <span class="cp-wheel-hub-now" data-lit={hub.lit || undefined}>{[hub.main, hub.word].filter(Boolean).join(' ')}</span>
+        {/key}
+      </div>
+    {/if}
+    {#if form}
+      {#each wheelKeys as k, i (i)}
+        {#if form.sectors[i]}
+          <span class="cp-wheel-slot" data-wheel-key data-i={i} style={slotStyle(form.sectors[i])}>
+            {@render key(k.c.action, k.face, k.name, null, gone ? lostWords : null, false, longest)}
+            <svg class="cp-wheel-mark" width={form.sectors[i].box.w} height={form.sectors[i].box.h} aria-hidden="true">
+              {#each WHEEL_CORNERS as c (c)}<path data-corner={c} d={form.sectors[i].shape[c]} />{/each}
+            </svg>
+          </span>
+        {/if}
+      {/each}
     {/if}
   </div>
 {:else if el.kind === 'stepper'}
