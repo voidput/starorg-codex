@@ -51,6 +51,10 @@ test('a copy says when it is not whole', () => {
   assert.ok(copies.some((c) => copyNotes(c).some((n) => n.startsWith('Incomplete'))));
   assert.ok(copies.some((c) => copyNotes(c).includes(TEXT.whileWriting)));
   for (const c of copies) assert.ok(REASON[c.reason]);
+  // A copy from before a restore into channels that share user/ says it changes them all.
+  const before = { ...copies[0]!, reason: 'before_restore' as const };
+  assert.ok(!copyNotes({ ...before, channels: ['LIVE'] }).some((n) => n.includes('PTU')));
+  assert.ok(copyNotes({ ...before, channels: ['LIVE', 'PTU'] }).includes('Putting it back changes LIVE and PTU: they share one user folder'));
   assert.equal(madeText({ made: 0, same: 1, failed: 0, left_out: 0, folder_failed: false }).title, 'Nothing changed since the newest copy');
   assert.equal(madeText({ made: 1, same: 0, failed: 1, left_out: 0, folder_failed: false }).tone, 'error');
   assert.equal(madeText({ made: 1, same: 0, failed: 0, left_out: 0, folder_failed: true }).tone, 'warning');

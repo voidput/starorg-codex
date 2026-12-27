@@ -1030,6 +1030,28 @@ fn with_life(frame: Arc<Value>, life: &LifeTracker, now: f64, team: bool) -> Arc
     Arc::new(f)
 }
 
+/// Why Need help cannot call now; `None`: it can. `wanted`: sharing is switched on (read only
+/// when nothing shares).
+fn help_off(run: Option<&Run>, wanted: impl FnOnce() -> bool) -> Option<HelpOff> {
+    let Some(r) = run.filter(|r| r.key.mode.sends()) else {
+        return Some(if wanted() {
+            HelpOff::Blocked
+        } else {
+            HelpOff::NotSharing
+        });
+    };
+    if r.port.help_ready() {
+        return None;
+    }
+    Some(match r.port.status() {
+        Status::Connected { .. } => HelpOff::Unsupported,
+        Status::NeedsSignIn => HelpOff::SignIn,
+        Status::Replaced => HelpOff::Replaced,
+        Status::Refused { .. } => HelpOff::Refused,
+        _ => HelpOff::NotConnected,
+    })
+}
+
 /// See my team in the status: no count, no name.
 fn team_status(run: Option<&Run>, on: bool) -> RelayTeamStatus {
     let run = run.filter(|r| r.key.mode.receives());
@@ -2795,6 +2817,7 @@ impl RelayHost {
                 left_s: left,
                 place: call.place().map(str::to_string),
                 system: call.system().map(str::to_string),
+                why_off: help_off(run, || self.load_prefs().enabled),
             },
         }
     }
@@ -2807,10 +2830,9 @@ impl RelayHost {
         {
             let mut s = self.state();
             let now = Instant::now();
-            let ready = s.run.as_ref().is_some_and(|r| r.port.help_ready());
             if on {
-                if !ready {
-                    return Err(err(ErrorCode::Invalid, "Start sharing to call for help."));
+                if let Some(off) = help_off(s.run.as_ref(), || self.load_prefs().enabled) {
+                    return Err(err(ErrorCode::Invalid, off.words()));
                 }
                 if s.called_at.is_some_and(|t| now - t < HELP_EVERY) {
                     return Err(err(
@@ -3446,6 +3468,8 @@ pub mod fake {
         pub team_changed: bool,
         pub pulses: Pulses,
         pub helps: Vec<Option<HelpCall>>,
+        /// The relay carries no calls for help.
+        pub no_help: bool,
         /// The room id each publisher's hello would carry.
         pub room_ids: Vec<Option<String>>,
         /// What the welcome says about the room's id (`None`: no welcome read yet).
@@ -3512,7 +3536,9 @@ pub mod fake {
             lock(&self.seen).helps.push(call);
         }
         fn help_ready(&self) -> bool {
-            self.mode.sends() && matches!(self.status(), Status::Connected { .. })
+            !lock(&self.seen).no_help
+                && self.mode.sends()
+                && matches!(self.status(), Status::Connected { .. })
         }
     }
 

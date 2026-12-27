@@ -134,7 +134,7 @@ fn differ(old: &[File], new: &[File]) -> Vec<String> {
     out
 }
 
-fn view(copies: &[MockCopy], i: usize) -> SettingsCopy {
+fn view(channel: &str, copies: &[MockCopy], i: usize) -> SettingsCopy {
     let c = &copies[i];
     SettingsCopy {
         id: c.id.clone(),
@@ -155,6 +155,7 @@ fn view(copies: &[MockCopy], i: usize) -> SettingsCopy {
             .unwrap_or_default(),
         left_out: c.left_out,
         while_writing: c.while_writing,
+        channels: vec![channel.into()],
     }
 }
 
@@ -263,7 +264,7 @@ impl SettingsBackupBackend for MockBackend {
             .map(|all| SettingsSet {
                 key: ch.clone(),
                 channels: vec![ch.clone()],
-                copies: (0..all.len()).rev().map(|i| view(all, i)).collect(),
+                copies: (0..all.len()).rev().map(|i| view(ch, all, i)).collect(),
             })
             .into_iter()
             .collect();
@@ -330,7 +331,7 @@ impl SettingsBackupBackend for MockBackend {
             })
             .collect();
         Ok(SettingsComparison {
-            copy: view(all, i),
+            copy: view(&req.from.channel.channel, all, i),
             extra: now
                 .iter()
                 .filter(|n| !all[i].files.iter().any(|f| f.path == n.path))

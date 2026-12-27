@@ -82,6 +82,9 @@ pub struct SettingsCopy {
     pub left_out: u32,
     /// The game wrote while the files were read.
     pub while_writing: bool,
+    /// The channels whose files it holds. A copy taken before a restore names every channel that
+    /// shares the `user/` folder: putting it back changes them all.
+    pub channels: Vec<String>,
 }
 
 /// The copies of one set of files.
@@ -220,6 +223,7 @@ pub fn copy_view(c: &Copy, before: Option<&Copy>) -> SettingsCopy {
         changed: store::changed(before, c),
         left_out: m.left_out,
         while_writing: m.while_writing,
+        channels: m.channels.clone(),
     }
 }
 

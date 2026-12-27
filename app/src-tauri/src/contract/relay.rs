@@ -470,7 +470,7 @@ pub struct RelayTeam {
 }
 
 /// What a press of Need help would do.
-#[derive(Clone, PartialEq, Eq, Default, Serialize)]
+#[derive(Clone, PartialEq, Eq, Serialize)]
 pub struct RelayHelpKey {
     /// A connection that shares is up, on a relay that takes the call.
     pub ready: bool,
@@ -479,6 +479,61 @@ pub struct RelayHelpKey {
     /// The names the call would carry (none known: it carries none).
     pub place: Option<String>,
     pub system: Option<String>,
+    /// Why a press would not call now; `None` while it would.
+    pub why_off: Option<HelpOff>,
+}
+
+/// Nothing shares: a press would not call.
+impl Default for RelayHelpKey {
+    fn default() -> Self {
+        Self {
+            ready: false,
+            left_s: None,
+            place: None,
+            system: None,
+            why_off: Some(HelpOff::NotSharing),
+        }
+    }
+}
+
+/// Why Need help cannot call now.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum HelpOff {
+    /// Sharing is not switched on (or the plugin is off).
+    NotSharing,
+    /// Sharing is on but sends nothing now (the game is not streaming, Live telemetry is off,
+    /// signed out...): the relay settings say why.
+    Blocked,
+    /// Sharing, but not in the room now: connecting, in its lobby, or trying again.
+    NotConnected,
+    /// The relay needs a new sign-in.
+    SignIn,
+    /// Another connection with the account and name took over.
+    Replaced,
+    /// The relay refused the connection.
+    Refused,
+    /// In the room, on a relay that does not carry calls for help.
+    Unsupported,
+}
+
+impl HelpOff {
+    /// The refusal of a press, in words (team.ts `HELP_OFF` without the full stop).
+    pub fn words(self) -> &'static str {
+        match self {
+            HelpOff::NotSharing => "Start sharing to call for help.",
+            HelpOff::Blocked => "Sharing is on but sends nothing now. The relay settings say why.",
+            HelpOff::NotConnected => "Not connected to your room: try again once it is.",
+            HelpOff::SignIn => "Sign in to the relay again to call for help.",
+            HelpOff::Replaced => {
+                "Another connection with your account took over. Retry sharing to call for help."
+            }
+            HelpOff::Refused => {
+                "The relay refused the connection. Check the room and its password."
+            }
+            HelpOff::Unsupported => "This relay does not carry calls for help.",
+        }
+    }
 }
 
 /// Never the place.

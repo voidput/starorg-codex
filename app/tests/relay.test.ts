@@ -230,7 +230,7 @@ test('See my team: off by default, made-up teammates while on, help only by a pr
   const stop = m.onRelayTeam(() => told++);
   const h = m.handlers;
   assert.deepEqual(await h.relay_team(none), samples.relay_team_off);
-  assert.throws(() => h.relay_need_help({ req: { on: true } }), Fail);
+  assert.throws(() => h.relay_need_help({ req: { on: true } }), /Start sharing to call for help\./);
   const settings = { enabled: false, address: 'wss://relay.example.org', room: 'bravo', member_name: null, groups: groups([]) };
   const s = (await h.set_relay_settings({ req: { settings: { ...settings, team: true }, password: PASSWORD } })) as RelayStatus;
   assert.equal(s.settings.team && s.team.on, true);
