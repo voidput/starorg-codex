@@ -60,7 +60,7 @@ export const PALETTE_GROUPS: readonly { label: string; kinds: readonly ElementKi
   { label: 'Values', kinds: ['readout', 'bar', 'gauge', 'tape', 'compass', 'lamp', 'lamps', 'timer', 'list', 'guns'] },
   { label: 'Instruments', kinds: ['levels', 'dial', 'steps', 'progress', 'chart', 'spark', 'banner', 'ship', 'shield', 'clock'] },
   { label: 'Controls', kinds: ['button', 'toggle', 'selector', 'stepper', 'wheel', 'page', 'sounds', 'map'] },
-  { label: 'Team', kinds: ['party', 'fleet', 'target', 'help'] },
+  { label: 'Team', kinds: ['party', 'squad', 'fleet', 'target', 'help'] },
   { label: 'Words and logic', kinds: ['text', 'frame', 'stack'] },
 ];
 export const PALETTE: readonly ElementKind[] = PALETTE_GROUPS.flatMap((g) => g.kinds);
@@ -101,6 +101,7 @@ export const KIND_LABEL: Readonly<Record<ElementKind | 'placeholder', string>> =
   fleet: 'Fleet list',
   target: 'Called target',
   help: 'Need help',
+  squad: 'My squad',
   placeholder: 'Newer element',
 };
 
@@ -140,6 +141,7 @@ export const KIND_HINT: Readonly<Record<ElementKind, string>> = {
   fleet: 'Your room\'s ships, the worst hull first',
   target: 'The target someone in your room called',
   help: 'Who called for help, and the key that calls',
+  squad: 'Your squad in the room: its type, who it reports to, members up and down',
 };
 
 /** Size a new element takes on the inner grid, `[w, h]`. */
@@ -173,7 +175,7 @@ export const DEFAULT_SIZE: Readonly<Record<ElementKind, [number, number]>> = {
   stepper: [16, 7],
   page: [8, 6], sounds: [24, 8], map: [12, 8],
   wheel: [12, 24],
-  party: [24, 24], fleet: [24, 16], target: [24, 6], help: [24, 8],
+  party: [24, 24], fleet: [24, 16], target: [24, 6], help: [24, 8], squad: [24, 8],
 };
 
 /** Kinds that need a signal (`signal`) to be kept on save. */
@@ -313,6 +315,7 @@ export function newElement(kind: ElementKind, at: Rect, signal?: string): Elemen
     case 'fleet':
     case 'target':
     case 'help':
+    case 'squad':
       return { kind, at };
     case 'wheel':
       return structuredClone({ ...TEMPLATES.wheel.element, at }) as unknown as Element;
@@ -575,7 +578,7 @@ export function elementName(el: Element): string {
   if (el.kind === 'levels' || el.kind === 'chart') return `${kind}: ${el.items.map((i) => i.label ?? i.signal).join(', ')}`;
   if (el.kind === 'selector' || el.kind === 'wheel') return `${kind}: ${el.label ?? el.items.map((i) => i.label).join(', ')}`;
   if (el.kind === 'banner') return `${kind}: ${el.items[0]?.text ?? ''}`;
-  if (el.kind === 'toggle' || el.kind === 'stepper' || el.kind === 'page' || el.kind === 'sounds' || el.kind === 'map' || el.kind === 'clock' || el.kind === 'party' || el.kind === 'fleet' || el.kind === 'target' || el.kind === 'help') return el.label ? `${kind}: ${el.label}` : kind;
+  if (el.kind === 'toggle' || el.kind === 'stepper' || el.kind === 'page' || el.kind === 'sounds' || el.kind === 'map' || el.kind === 'clock' || el.kind === 'party' || el.kind === 'fleet' || el.kind === 'target' || el.kind === 'help' || el.kind === 'squad') return el.label ? `${kind}: ${el.label}` : kind;
   if (el.kind === 'placeholder') return `${kind}: ${el.wanted}`;
   if ('signal' in el) return `${kind}: ${('label' in el && el.label) || el.signal || 'no signal'}`;
   return kind;

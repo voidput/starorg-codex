@@ -9,13 +9,13 @@ import { PALETTE_GROUPS, newElement } from '../src/lib/designer/editor.ts';
 import { BUILTIN_LOOKS, BUILTIN_LOOK_IDS, LARGE_PX, contrastRatio, lookToCssVars } from '../src/lib/designer/look.ts';
 import { TEAM_KINDS, isBare, parsePanel, signalsOf, toStored } from '../src/lib/designer/panel.ts';
 import { surfaceReport } from '../src/lib/designer/surfaces.ts';
-import { NO_TEAM, SAMPLE_TEAM, countText, emptyText, fleetRows, helpKey, helpRows, linkView, listedRows, partyRows, percent, sinceText, targetView, teamFit, teamRow, toneOf } from '../src/lib/designer/team.ts';
+import { NO_TEAM, SAMPLE_TEAM, SQUAD_TOKEN, countText, emptyText, fitGroups, fleetRows, groupLine, helpKey, helpRows, linkView, listedRows, mySquadView, partyGroups, partyRows, percent, sinceText, squadCount, squadsOf, stripRows, targetView, teamFit, teamRow, toneOf } from '../src/lib/designer/team.ts';
 
 const samples = JSON.parse(readFileSync(new URL('../src/lib/contract/samples.gen.json', import.meta.url), 'utf8')) as { relay_team: RelayTeam; relay_team_off: RelayTeam };
 const real = samples.relay_team;
 const of = (x: Partial<RelayTeamMember>): RelayTeamMember => ({ ...real.members.find((m) => m.name === 'Juno')!, host: false, ...x });
 const src = (p: string) => readFileSync(new URL(`../src/components/designer/${p}`, import.meta.url), 'utf8');
-const TEAM_FILES = ['TeamLamp', 'TeamBar', 'TeamMember', 'TeamHead', 'PartyElement', 'TargetElement', 'HelpElement'].map((f) => src(`elements/${f}.svelte`)).join('\n');
+const TEAM_FILES = ['TeamLamp', 'TeamBar', 'TeamMember', 'TeamHead', 'PartyElement', 'TargetElement', 'HelpElement', 'SquadElement'].map((f) => src(`elements/${f}.svelte`)).join('\n');
 
 test('every state of a row in words', () => {
   const rows = Object.fromEntries(partyRows(real).map((r) => [r.name, r]));
@@ -84,7 +84,7 @@ test('broken answers draw nothing and throw nothing', () => {
 });
 
 test('calls for help run out, and the key says what it sends', () => {
-  assert.deepEqual(helpRows(real).map((r) => [r.name, r.place, r.left]), [['Mara', 'Daymar', '1:40']]);
+  assert.deepEqual(helpRows(real).map((r) => [r.name, r.place, r.left]), [['Mara · Bravo', 'Daymar', '1:40']], 'the squad beside the name');
   assert.deepEqual(helpRows(real, 100), []);
   assert.deepEqual([helpKey(real).state, helpKey(real).sub], ['ready', 'Hold: sends your place, Area18']);
   assert.deepEqual([helpKey({ ...real, help: { ...real.help, left_s: 90 } }, 5).state, helpKey({ ...real, help: { ...real.help, left_s: 90 } }, 5).sub], ['calling', '1:25 left']);
@@ -124,8 +124,9 @@ test('the four kinds: fields kept, wrong ones dropped, no signal bound', () => {
   assert.deepEqual(PALETTE_GROUPS.find((g) => g.label === 'Team')!.kinds, TEAM_KINDS);
   const doc = (elements: object[]) => ({ format: 'starorg-codex-panel', version: 1, name: 'T', size: { default: [8, 6], min: [4, 3], max: [24, 12] }, elements });
   const good = [
-    { kind: 'party', at: [0, 0, 12, 24], size: 'strip', max: 5, hide_empty: true, hide_me: true, label: 'Wing' },
-    { kind: 'fleet', at: [12, 0, 12, 12], size: 'compact' },
+    { kind: 'party', at: [0, 0, 12, 24], size: 'strip', max: 5, hide_empty: true, hide_me: true, squads: false, my_squad_first: false, my_squad_only: true, label: 'Wing' },
+    { kind: 'fleet', at: [12, 0, 12, 6], size: 'compact' },
+    { kind: 'squad', at: [12, 6, 12, 6], hide_empty: true, label: 'Mine' },
     { kind: 'target', at: [12, 12, 12, 6], hide_empty: false },
     { kind: 'help', at: [12, 18, 12, 6], max: 2 },
   ];
@@ -136,8 +137,8 @@ test('the four kinds: fields kept, wrong ones dropped, no signal bound', () => {
   assert.deepEqual(signalsOf(p.panel), []);
   assert.ok(isBare(p.panel) && !isBare({ ...p.panel, title: 'Team' }));
   // "Leave me out" is a party's only; a fleet drops it.
-  const fleetMe = parsePanel(doc([{ kind: 'fleet', at: [0, 0, 24, 24], hide_me: true }]));
-  assert.ok(fleetMe.ok && !('hide_me' in fleetMe.panel.elements[0]!));
+  const fleetMe = parsePanel(doc([{ kind: 'fleet', at: [0, 0, 24, 24], hide_me: true, squads: false, my_squad_only: true }]));
+  assert.ok(fleetMe.ok && Object.keys(fleetMe.panel.elements[0]!).join() === 'kind,at', 'the squad options are a party\'s too');
   const bad = parsePanel(doc([{ kind: 'party', at: [0, 0, 24, 24], size: 'xl', max: 99, hide_empty: 'yes', hide_me: 'yes', members: [1] }]));
   assert.ok(bad.ok);
   assert.deepEqual(Object.keys(bad.panel.elements[0]!).filter((k) => k !== 'max').sort(), ['at', 'kind']);
@@ -175,7 +176,7 @@ test('names are text, never markup; the parts reach nothing by themselves', () =
   assert.doesNotMatch(TEAM_FILES, /\{@html|innerHTML|setInterval|localStorage|console\./);
   assert.doesNotMatch(TEAM_FILES, /contract\/client|relayApi|stores\//);
   // The only key is Need help's: an overlay lets clicks through.
-  for (const f of ['PartyElement', 'TargetElement', 'TeamMember']) assert.doesNotMatch(src(`elements/${f}.svelte`), /<button|onclick/, f);
+  for (const f of ['PartyElement', 'TargetElement', 'TeamMember', 'SquadElement']) assert.doesNotMatch(src(`elements/${f}.svelte`), /<button|onclick/, f);
   // The store reads for whoever holds it and empties when the last one lets go.
   const store = readFileSync(new URL('../src/lib/stores/team.svelte.ts', import.meta.url), 'utf8');
   assert.match(store, /#stop\(\): void \{[\s\S]*this\.feed = NO_TEAM;/);
@@ -205,4 +206,88 @@ test('every built-in look: the words of the parts read on their plate, over a wh
       for (const t of ['ok', 'warn', 'danger', 'accent']) assert.ok(contrastRatio(v[`--look-${t}`]!, plate) >= (look.type.value_size >= LARGE_PX || t === 'accent' ? 3 : 4.5), `${id} ${t} over ${base}: ${contrastRatio(v[`--look-${t}`]!, plate).toFixed(2)}`);
     }
   }
+});
+
+// ---- Squads (docs/plans/specs/relay-squads.md) ----------------------------------------------------
+
+const feed = (team: RelayTeam) => ({ state: 'ok' as const, team, at: 0 });
+
+test('squads: the relay\'s order, a type word and a look colour each, who you report to', () => {
+  const q = squadsOf(SAMPLE_TEAM);
+  assert.deepEqual(q.map((s) => [s.name, s.word, s.parent]), [['Alpha', 'command', null], ['Bravo', 'flight', 'Alpha'], ['Charlie', 'ground', null]]);
+  assert.deepEqual(q.map((s) => s.colour), ['var(--look-warn)', 'var(--look-accent)', 'var(--look-ok)']);
+  assert.deepEqual(Object.keys(SQUAD_TOKEN).sort(), ['command', 'flight', 'ground', 'logistics', 'support']);
+  // Broken: no name, not an object, an unknown type (flight), a parent that is not there.
+  const odd = { ...SAMPLE_TEAM, squads: [null, { id: 'x' }, { id: 'y', name: 'Y', type: 'navy', parent: 'gone', depth: 0 }] } as unknown as RelayTeam;
+  assert.deepEqual(squadsOf(odd).map((s) => [s.id, s.type, s.parent]), [['y', 'flight', null]]);
+  for (const t of [null, { ...SAMPLE_TEAM, squads: 'x' }, { ...SAMPLE_TEAM, squads: undefined }] as unknown as RelayTeam[]) assert.deepEqual(squadsOf(t), []);
+  // A row knows its squad, in words too.
+  const mara = partyRows(SAMPLE_TEAM).find((r) => r.name === 'Mara')!;
+  assert.deepEqual([mara.squad?.name, mara.lead], ['Bravo', true]);
+  assert.match(mara.say, /^Mara, Bravo flight lead, called for help:/);
+});
+
+test('the party by squad: yours first, "No squad" last, counts with you in them', () => {
+  const all = partyRows(SAMPLE_TEAM);
+  const g = partyGroups(all, SAMPLE_TEAM, {})!;
+  assert.deepEqual(g.map((x) => [x.squad?.name ?? 'No squad', x.count, x.mine]), [['Alpha', 4, true], ['Bravo', 3, false], ['Charlie', 1, false], ['No squad', 1, false]]);
+  assert.deepEqual(g.flatMap((x) => x.rows).length, all.length);
+  // Off, or a room without squads: flat, as before.
+  assert.equal(partyGroups(all, SAMPLE_TEAM, { squads: false }), null);
+  assert.equal(partyGroups(partyRows(real), { ...real, squads: [] }, {}), null);
+  // In the relay's order; only yours; leave me out.
+  assert.deepEqual(partyGroups(all, SAMPLE_TEAM, { my_squad_first: false })!.map((x) => x.key), ['alpha', 'bravo', 'charlie', '-']);
+  const other = { ...SAMPLE_TEAM, my_squad: 'charlie' };
+  assert.deepEqual(partyGroups(partyRows(other), other, {})!.map((x) => x.key), ['charlie', 'alpha', 'bravo', '-']);
+  assert.deepEqual(partyGroups(partyRows(other), other, { my_squad_first: false })!.map((x) => x.key), ['alpha', 'bravo', 'charlie', '-']);
+  assert.deepEqual(partyGroups(all, SAMPLE_TEAM, { my_squad_only: true })!.map((x) => x.rows.map((r) => r.name)), [['Test Pilot', 'Juno', 'Pax', 'Quill']]);
+  const me = partyGroups(all, SAMPLE_TEAM, { hide_me: true })!;
+  assert.deepEqual([me[0]!.count, me[0]!.rows.length], [4, 3], 'the heading still counts you');
+  const none = { ...SAMPLE_TEAM, my_squad: null };
+  assert.deepEqual(partyGroups(partyRows(none), none, { my_squad_only: true }), []);
+  // The head: the room, then yours.
+  assert.equal(squadCount('9', SAMPLE_TEAM, all), '9 · ALPHA 4');
+  assert.equal(squadCount('9', none, all), '9');
+  // A strip: by squad, no headings.
+  assert.deepEqual(stripRows(all, SAMPLE_TEAM, {}).map((r) => r.name), ['Test Pilot', 'Juno', 'Pax', 'Quill', 'Mara', 'Ibis', 'Orin', 'Sable', 'Vesper']);
+  assert.deepEqual(stripRows(all, SAMPLE_TEAM, { my_squad_only: true, hide_me: true }).map((r) => r.name), ['Juno', 'Pax', 'Quill']);
+});
+
+test('what fits with headings: the others fold to a line; who is down stays longest', () => {
+  const g = partyGroups(partyRows(SAMPLE_TEAM), SAMPLE_TEAM, {})!;
+  const m = { headH: 20, rowH: 30, lineH: 20, gap: 0 };
+  // Roomy: all of it.
+  const roomy = fitGroups(g, { ...m, h: 4 * 20 + 9 * 30 });
+  assert.deepEqual([roomy.more, roomy.groups.every((x) => !x.folded)], [0, true]);
+  // Tight: the others fold from the last; Bravo keeps its three down rows.
+  const tight = fitGroups(g, { ...m, h: 4 * 20 + 7 * 30 });
+  assert.deepEqual(tight.groups.map((x) => [x.group.key, x.folded, x.rows.length]), [['alpha', false, 4], ['bravo', false, 3], ['charlie', true, 0], ['-', true, 0]]);
+  assert.equal(tight.more, 0, 'a folded squad is said by its line');
+  assert.equal(groupLine(tight.groups[2]!.group), 'Charlie · ground 1');
+  assert.equal(groupLine(g[1]!), 'Bravo · flight 3: 2 down, 1 dead');
+  // Tighter: rows that are well go from the end before anyone down does; "+N more" counts them.
+  const tighter = fitGroups(g, { ...m, h: 4 * 20 + 5 * 30 + 20 });
+  const rows = (k: string) => tighter.groups.find((x) => x.group.key === k)?.rows.map((r) => r.name);
+  assert.deepEqual(rows('alpha'), ['Test Pilot', 'Juno']);
+  assert.deepEqual(rows('bravo'), ['Mara', 'Ibis', 'Orin']);
+  assert.ok(tighter.groups.find((x) => x.group.key === 'bravo')!.folded);
+  assert.equal(tighter.more, 2);
+  assert.equal(tighter.more + tighter.groups.reduce((n, x) => n + x.rows.length, 0) + tighter.groups.filter((x) => x.folded).reduce((n, x) => n + x.group.rows.length - x.rows.length, 0), 9);
+  // At most `max` rows.
+  const capped = fitGroups(g, { ...m, h: 2000, max: 3 });
+  assert.ok(capped.groups.reduce((n, x) => n + x.rows.length, 0) <= 3);
+  assert.deepEqual(capped.groups.flatMap((x) => x.rows.map((r) => r.name)), ['Mara', 'Ibis', 'Orin'], 'who is down before who is well');
+});
+
+test('the fleet goes by squad; My squad says what it is, or why not', () => {
+  assert.deepEqual(fleetRows(SAMPLE_TEAM).map((r) => [r.name, r.squad?.name]), [['Juno', 'Alpha'], ['Test Pilot', 'Alpha']]);
+  const v = mySquadView(SAMPLE_TEAM)!;
+  assert.deepEqual([v.squad.name, v.squad.parent, v.lead, v.up, v.down, v.members], ['Alpha', null, 'Juno', 4, 0, 4]);
+  const bravo = mySquadView({ ...SAMPLE_TEAM, my_squad: 'bravo' })!;
+  assert.deepEqual([bravo.squad.parent, bravo.lead, bravo.up, bravo.down], ['Alpha', 'Mara', 0, 3]);
+  assert.equal(emptyText('squad', feed(SAMPLE_TEAM), 1), null);
+  assert.equal(emptyText('squad', feed({ ...SAMPLE_TEAM, my_squad: null }), 0), 'You are in no squad');
+  assert.equal(emptyText('squad', feed({ ...SAMPLE_TEAM, squads: [] }), 0), 'This room has no squads');
+  assert.equal(emptyText('squad', feed({ ...SAMPLE_TEAM, squads: undefined }), 0), 'Not shown on a stream');
+  assert.equal(emptyText('squad', NO_TEAM, 0), 'Not connected to your team');
 });

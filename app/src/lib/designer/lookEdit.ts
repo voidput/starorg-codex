@@ -192,8 +192,9 @@ export const LOOK_SAMPLE_PANELS: readonly { panel: Panel; at: [number, number, n
     panel: panel('Team', [24, 5], [
       { kind: 'party', at: [0, 0, 12, 24], size: 'compact' },
       { kind: 'fleet', at: [12, 0, 6, 24], size: 'strip' },
-      { kind: 'target', at: [18, 0, 6, 10] },
-      { kind: 'help', at: [18, 10, 6, 14] },
+      { kind: 'target', at: [18, 0, 6, 8] },
+      { kind: 'squad', at: [18, 8, 6, 8] },
+      { kind: 'help', at: [18, 16, 6, 8] },
     ]),
   },
 ];

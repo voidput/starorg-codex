@@ -233,7 +233,7 @@ fn the_guide_is_complete_and_each_answer_small() {
         topic("overview")
     );
     let kinds = topic("elements")["kinds"].as_object().unwrap().clone();
-    assert_eq!(kinds.len(), 35);
+    assert_eq!(kinds.len(), 36);
     for k in kinds.keys() {
         let v = call(
             &ask,
@@ -1519,6 +1519,8 @@ fn the_guide_tells_both_uses_of_an_overlay_and_the_tools_say_so() {
         "Six parts",
         "builtin-party",
         "hide_me",
+        "builtin-my-squad",
+        "my_squad_only",
         "CrimeStat",
         "design_picture",
     ] {

@@ -84,11 +84,12 @@ const EVERY_KIND = [
   { kind: 'party', at: [0, 20, 4, 4], size: 'strip', max: 5, hide_empty: true, label: 'Wing' },
   { kind: 'fleet', at: [4, 20, 4, 4], size: 'compact', max: 12 },
   { kind: 'target', at: [8, 20, 4, 4], label: 'Called' },
-  { kind: 'help', at: [12, 20, 4, 4], max: 3, hide_empty: true },
+  { kind: 'help', at: [12, 20, 2, 4], max: 3, hide_empty: true },
+  { kind: 'squad', at: [14, 20, 2, 4], hide_empty: true, label: 'Mine' },
 ];
 
-test('all 35 element kinds parse with all their own fields kept and nothing to report', () => {
-  assert.equal(ELEMENT_KINDS.length, 35);
+test('all 36 element kinds parse with all their own fields kept and nothing to report', () => {
+  assert.equal(ELEMENT_KINDS.length, 36);
   const r = ok(parsePanel(doc(EVERY_KIND)));
   assert.deepEqual(r.issues, []);
   assert.deepEqual(r.panel.elements, EVERY_KIND);

@@ -199,7 +199,7 @@ fn doc() -> CockpitDoc {
     let mut els: Vec<Json> = TEAM_KINDS
         .iter()
         .enumerate()
-        .map(|(i, k)| json!({"kind": k, "at": [i * 6, 0, 6, 6], "label": "Team"}))
+        .map(|(i, k)| json!({"kind": k, "at": [i * 4, 0, 4, 6], "label": "Team"}))
         .collect();
     els.push(
         json!({"kind": "button", "at": [0, 12, 6, 6], "action": "v_lights",

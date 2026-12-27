@@ -542,6 +542,12 @@ pub(super) fn screens(core: &Core, req: &Request) -> Reply {
 /// and are not in [`FIELDS`] on purpose.
 #[cfg(test)]
 pub(super) fn known_field(k: &str) -> bool {
-    const TEAM_ONLY: &[&str] = &["hide_empty", "hide_me"];
+    const TEAM_ONLY: &[&str] = &[
+        "hide_empty",
+        "hide_me",
+        "squads",
+        "my_squad_first",
+        "my_squad_only",
+    ];
     FIELDS.contains(&k) || TEAM_ONLY.contains(&k)
 }

@@ -290,16 +290,25 @@
             <Button size="sm" variant="outline" onclick={() => onenter('else')}><Layers aria-hidden="true" /> Edit "otherwise" ({el.else?.length ?? 0})</Button>
           </div>
         </fieldset>
-      {:else if el.kind === 'party' || el.kind === 'fleet' || el.kind === 'target' || el.kind === 'help'}
+      {:else if el.kind === 'party' || el.kind === 'fleet' || el.kind === 'target' || el.kind === 'help' || el.kind === 'squad'}
         {@render textInput('label', 'Label', el.label, MAX_LABEL)}
         {#if el.kind === 'party' || el.kind === 'fleet'}{@render pickSelect('size', 'Size', el.size, TEAM_SIZES, { full: 'Full: two lines each', compact: 'Compact: one line each', strip: 'Strip: a chip each' })}{/if}
-        {#if el.kind !== 'target'}<div class="grid gap-1">{@render field(`${uid}-max`, 'At most', `1 to ${MAX_TEAM_ROWS}, empty: as many as fit`)}<Input id="{uid}-max" type="number" min="1" max={MAX_TEAM_ROWS} disabled={readonly} value={el.max ?? ''} onchange={(e) => onpatch({ max: e.currentTarget.value === '' ? undefined : int(e.currentTarget.value, 1, MAX_TEAM_ROWS, 5) })} /></div>{/if}
+        {#if el.kind !== 'target' && el.kind !== 'squad'}<div class="grid gap-1">{@render field(`${uid}-max`, 'At most', `1 to ${MAX_TEAM_ROWS}, empty: as many as fit`)}<Input id="{uid}-max" type="number" min="1" max={MAX_TEAM_ROWS} disabled={readonly} value={el.max ?? ''} onchange={(e) => onpatch({ max: e.currentTarget.value === '' ? undefined : int(e.currentTarget.value, 1, MAX_TEAM_ROWS, 5) })} /></div>{/if}
         <label class="flex items-center gap-2 text-[12.5px]"><input type="checkbox" disabled={readonly} checked={el.hide_empty === true} onchange={(e) => onpatch({ hide_empty: e.currentTarget.checked || undefined })} /> Draw nothing while there is nothing to show</label>
         {#if el.kind === 'party'}
           <div class="grid gap-0.5">
             <label class="flex items-center gap-2 text-[12.5px]"><input type="checkbox" disabled={readonly} checked={el.hide_me === true} aria-describedby="{uid}-hide-me" onchange={(e) => onpatch({ hide_me: e.currentTarget.checked || undefined })} /> Leave me out of the list</label>
             <p id="{uid}-hide-me" class="text-muted-foreground pl-6 text-[11.5px]">You are not listed; only your teammates.</p>
           </div>
+          <fieldset class="grid gap-1.5" aria-describedby="{uid}-squads">
+            <legend class="text-[12.5px] font-medium">Squads</legend>
+            <p id="{uid}-squads" class="text-muted-foreground text-[11.5px]">When the room has squads (set on the relay's page). A strip has no headings: its chips go by squad.</p>
+            <label class="flex items-center gap-2 text-[12.5px]"><input type="checkbox" disabled={readonly} checked={el.squads !== false} onchange={(e) => onpatch({ squads: e.currentTarget.checked ? undefined : false })} /> Group by squad</label>
+            <label class="flex items-center gap-2 text-[12.5px]"><input type="checkbox" disabled={readonly || el.squads === false || el.my_squad_only === true} checked={el.my_squad_first !== false} aria-describedby="{uid}-mine-first" onchange={(e) => onpatch({ my_squad_first: e.currentTarget.checked ? undefined : false })} /> My squad first</label>
+            <p id="{uid}-mine-first" class="text-muted-foreground pl-6 text-[11.5px]">Your squad at the top; when rows run short, the other squads fold to one line each.</p>
+            <label class="flex items-center gap-2 text-[12.5px]"><input type="checkbox" disabled={readonly || el.squads === false} checked={el.my_squad_only === true} aria-describedby="{uid}-mine-only" onchange={(e) => onpatch({ my_squad_only: e.currentTarget.checked || undefined })} /> My squad only</label>
+            <p id="{uid}-mine-only" class="text-muted-foreground pl-6 text-[11.5px]">Only your squad's members. In no squad, the part says so.</p>
+          </fieldset>
         {/if}
         <p class="text-muted-foreground text-[11.5px]">Shows your room while "See my team" is on (Live telemetry, Relay settings). Never on a paired device; on a stream only with that source's Teammates switch on.{#if el.kind === 'help'} The key sends the name of your place to the room, only when you press it.{/if}</p>
       {:else if el.kind !== 'frame' && el.kind !== 'compass'}

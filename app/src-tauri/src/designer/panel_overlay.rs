@@ -378,7 +378,7 @@ const SIZES: [&str; 3] = ["m", "l", "xl"];
 /// The parts that show a relay's teammates (docs/plans/specs/relay-party-fleet.md): other
 /// people's data. A paired device never gets them, a stream overlay only with its source's
 /// Teammates switch on ([`project_panel_with`]).
-pub const TEAM_KINDS: [&str; 4] = ["party", "fleet", "target", "help"];
+pub const TEAM_KINDS: [&str; 5] = ["party", "squad", "fleet", "target", "help"];
 
 /// How much of a teammate a part shows, and its rows at most (panel.ts `TEAM_SIZES`,
 /// `MAX_TEAM_ROWS`).
@@ -406,15 +406,19 @@ fn team_part(
     {
         out.insert("size".into(), v);
     }
-    if kind != "target"
+    if !matches!(kind, "target" | "squad")
         && let Some(v) = num_in(o, "max", 1.0, MAX_TEAM_ROWS, true)
     {
         out.insert("max".into(), v);
     }
     flag(o, "hide_empty", &mut out);
     // "Leave me out of the list": the party's own row only.
+    // "Leave me out of the list" and the squad options (docs/plans/specs/relay-squads.md): the
+    // party's own. A stream gets no squads (overlay/panels.rs `stream_team`): there it draws flat.
     if kind == "party" {
-        flag(o, "hide_me", &mut out);
+        for k in ["hide_me", "squads", "my_squad_first", "my_squad_only"] {
+            flag(o, k, &mut out);
+        }
     }
     text_field(o, "label", 24, &mut out);
     cx.team = true;
@@ -1405,7 +1409,7 @@ mod tests {
         let mut els: Vec<Json> = TEAM_KINDS
             .iter()
             .enumerate()
-            .map(|(i, k)| json!({"kind": k, "at": [i * 6, 0, 6, 6], "label": "CANARY"}))
+            .map(|(i, k)| json!({"kind": k, "at": [i * 4, 0, 4, 6], "label": "CANARY"}))
             .collect();
         els.push(json!({"kind": "stack", "at": [0, 6, 12, 12],
             "cases": [{"when": {"signal": "control.gear", "is": "DOWN"}, "elements": [
@@ -1427,10 +1431,11 @@ mod tests {
     #[test]
     fn team_parts_wait_for_their_switch() {
         let v = panel(json!([
-            {"kind": "party", "at": [0, 0, 12, 12], "size": "strip", "max": 5, "hide_empty": true, "hide_me": true, "label": "Wing", "script": "x"},
-            {"kind": "fleet", "at": [12, 0, 12, 12], "size": "huge", "max": 99, "hide_me": true},
+            {"kind": "party", "at": [0, 0, 12, 12], "size": "strip", "max": 5, "hide_empty": true, "hide_me": true, "squads": false, "my_squad_first": false, "my_squad_only": "yes", "label": "Wing", "script": "x"},
+            {"kind": "fleet", "at": [12, 0, 12, 12], "size": "huge", "max": 99, "hide_me": true, "squads": false},
+            {"kind": "squad", "at": [12, 12, 6, 6], "max": 3, "my_squad_only": true, "hide_empty": true},
             {"kind": "target", "at": [0, 12, 12, 12]},
-            {"kind": "help", "at": [12, 12, 12, 12], "show": {"signal": "no", "above": "x"}},
+            {"kind": "help", "at": [18, 12, 6, 12], "show": {"signal": "no", "above": "x"}},
         ]));
         let off = project_panel(&v).unwrap();
         assert!(!off.team);
@@ -1440,11 +1445,12 @@ mod tests {
         assert_eq!(
             on.panel["elements"],
             json!([
-                {"kind": "party", "at": [0, 0, 12, 12], "size": "strip", "max": 5.0, "hide_empty": true, "hide_me": true, "label": "Wing"},
+                {"kind": "party", "at": [0, 0, 12, 12], "size": "strip", "max": 5.0, "hide_empty": true, "hide_me": true, "squads": false, "my_squad_first": false, "label": "Wing"},
                 {"kind": "fleet", "at": [12, 0, 12, 12]},
+                {"kind": "squad", "at": [12, 12, 6, 6], "hide_empty": true},
                 {"kind": "target", "at": [0, 12, 12, 12]},
             ]),
-            "named fields only (hide_me: a party's only); a part whose rule fails is left out"
+            "named fields only (hide_me and the squad options: a party's only); a part whose rule fails is left out"
         );
         let src = |t: Json| {
             let o = json!({"panel": "p-1", "teammates": t});

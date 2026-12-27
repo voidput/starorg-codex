@@ -209,7 +209,7 @@ fn teammates_are_in_no_design() {
     let mut els: Vec<Json> = team
         .iter()
         .enumerate()
-        .map(|(i, k)| json!({"kind": k, "at": [i * 6, 0, 6, 6], "label": "CANARY"}))
+        .map(|(i, k)| json!({"kind": k, "at": [i * 4, 0, 4, 6], "label": "CANARY"}))
         .collect();
     els.push(json!({"kind": "text", "at": [0, 6, 6, 6], "text": "Kept"}));
     let s = serve(
