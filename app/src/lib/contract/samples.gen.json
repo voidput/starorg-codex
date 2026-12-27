@@ -67945,6 +67945,7 @@
         "own": false
       }
     ],
+    "damaged": false,
     "hangar": {
       "changes_at_ms": 1789589405762,
       "light_changes_at_ms": [
@@ -68139,6 +68140,7 @@
         "own": false
       }
     ],
+    "damaged": false,
     "hangar": {
       "changes_at_ms": 1789589405762,
       "light_changes_at_ms": [

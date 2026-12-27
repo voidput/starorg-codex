@@ -1081,7 +1081,9 @@ Pitbull) from Wikelo's contract list; both are listed alike.
 **Timers** (Game data group) counts down the executive hangars, countdowns you start by hand and
 the vault door. Everything is worked out on this computer from its clock: nothing is sent or
 fetched, no game data is read, and Live telemetry can stay off. What you set is kept in
-`timers.json` beside `app.json` in the app's config folder.
+`timers.json` beside `app.json` in the app's config folder. A file that cannot be read (damaged,
+or a value out of range such as an offset past half a cycle) starts from the built-in timing with
+nothing running, and the page says so; your next change keeps the old file aside.
 
 - **Executive hangars:** open about 65 minutes, then closed about 120, over and over. The card
   says whether the doors are open and how long until they open or close, and shows the five
