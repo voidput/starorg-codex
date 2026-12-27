@@ -484,6 +484,11 @@ fn signals(v: &View, at_ms: i64) -> Vec<(SignalId, Value)> {
         n.filter(|n| n.is_finite())
             .map_or(Value::NotAvailable, |n| Value::Number(n.round() + 0.0))
     };
+    // A compass angle, 0 to 359: 359.5 and up round to 360, which is 0.
+    let angle = |n: Option<f64>| match number(n) {
+        Value::Number(n) => Value::Number(n.rem_euclid(360.0) + 0.0),
+        other => other,
+    };
     let text = |t: Option<&str>| t.map_or(Value::NotAvailable, |t| Value::Text(t.into()));
     set(
         "nav.quality",
@@ -500,20 +505,20 @@ fn signals(v: &View, at_ms: i64) -> Vec<(SignalId, Value)> {
     set("nav.dest.body", text(body.map(|b| b.name.as_str())));
     let w = v.way.as_ref();
     set("nav.distance", number(w.map(|w| w.distance)));
-    set("nav.bearing", number(w.and_then(|w| w.bearing)));
+    set("nav.bearing", angle(w.and_then(|w| w.bearing)));
     set("nav.turn", number(w.and_then(|w| w.turn)));
     set("nav.eta", number(w.and_then(|w| w.eta)));
     set("nav.altitude_diff", number(w.map(|w| w.climb)));
     let age = v.you.as_ref().map(|y| (at_ms - y.fix_ms) as f64 / 1000.0);
     set("nav.fix_age", number(age));
-    set("nav.heading", number(v.heading));
+    set("nav.heading", angle(v.heading));
     set("nav.speed", number(v.speed));
     for n in 0..NEAR {
         let p = v.near.get(n);
         let id = |field: &str| format!("nav.near{}.{field}", n + 1);
         set(&id("name"), text(p.map(|p| p.name)));
         set(&id("distance"), number(p.map(|p| p.distance)));
-        set(&id("bearing"), number(p.map(|p| p.bearing)));
+        set(&id("bearing"), angle(p.map(|p| p.bearing)));
     }
     out
 }
