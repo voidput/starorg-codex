@@ -100,6 +100,21 @@ pub const NEEDS_REVIEW: &str = "not reviewed yet: it applies once you accept its
 // Addresses and keys
 // ---------------------------------------------------------------------------------------
 
+/// A part of an address as an error quotes it; a part that looks like a GitHub token (pasted
+/// into the wrong field) is never repeated.
+fn quoted(part: &str) -> String {
+    const TOKEN_PREFIXES: [&str; 6] = ["github_pat_", "ghp_", "gho_", "ghu_", "ghs_", "ghr_"];
+    if TOKEN_PREFIXES.iter().any(|p| {
+        part.get(..p.len())
+            .is_some_and(|h| h.eq_ignore_ascii_case(p))
+    }) {
+        "That part of the address (it looks like an access token, which goes in its own field)"
+            .into()
+    } else {
+        format!("{part:?}")
+    }
+}
+
 /// A GitHub repository, lower-cased.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize)]
 pub struct RepoAddr {
@@ -124,7 +139,8 @@ impl RepoAddr {
         // and read back as `x`, another repository.
         if strip_git(name).is_some() {
             return Err(format!(
-                "{name:?} is not a GitHub repository name (it may not end in .git)"
+                "{} is not a GitHub repository name (it may not end in .git)",
+                quoted(name)
             ));
         }
         if owner.is_empty()
@@ -134,7 +150,8 @@ impl RepoAddr {
                 .all(|b| b.is_ascii_alphanumeric() || b == b'-')
         {
             return Err(format!(
-                "{owner:?} is not a GitHub owner name (1 to 39 letters, digits and -)"
+                "{} is not a GitHub owner name (1 to 39 letters, digits and -)",
+                quoted(owner)
             ));
         }
         if name.is_empty()
@@ -146,7 +163,8 @@ impl RepoAddr {
                 .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.'))
         {
             return Err(format!(
-                "{name:?} is not a GitHub repository name (1 to 100 letters, digits, -, _ and .)"
+                "{} is not a GitHub repository name (1 to 100 letters, digits, -, _ and .)",
+                quoted(name)
             ));
         }
         Ok(Self {
@@ -2297,6 +2315,28 @@ mod tests {
         assert!(parse_manifest("schema = 1\nname = \"a\\u0007b\"\n").is_err());
         let ids: Vec<String> = (0..501).map(|i| format!("p{i}")).collect();
         assert!(parse_manifest(&format!("schema = 1\nopt_in = {ids:?}\n")).is_err());
+    }
+
+    /// Review fix (6): a token pasted into the address field is never repeated in the error.
+    #[test]
+    fn an_address_error_never_repeats_a_token() {
+        let pat = format!("github_pat_{}", "Tk9_".repeat(20));
+        let classic = format!("ghp_{}", "Tk9x".repeat(30));
+        for url in [
+            format!("https://github.com/{pat}/x"),
+            format!("https://github.com/someorg/{classic}"),
+            format!("https://github.com/someorg/{pat}.git.git"),
+            format!("https://github.com/{pat}"),
+        ] {
+            let e = RepoAddr::parse(&url).unwrap_err();
+            assert!(!e.contains("Tk9"), "{e}");
+        }
+        // Other names are still quoted, so the person sees what was wrong.
+        assert!(
+            RepoAddr::parse("https://github.com/a_b/c")
+                .unwrap_err()
+                .contains("a_b")
+        );
     }
 
     #[test]
