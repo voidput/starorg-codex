@@ -102,7 +102,7 @@
   <span class={cn('gauge-value mono inline-block min-w-[4ch] leading-none font-semibold break-words', size === 'xl' ? 'gauge-xl text-[32px]' : 'text-[28px]')}>{text}</span>
   <div class="relative">
     <div bind:this={barEl} class="gauge-bar bg-muted/80 relative h-2.5 overflow-hidden rounded-sm shadow-[inset_0_1px_2px_rgba(0,0,0,0.45)]" data-critical={critical || undefined} role="meter" aria-label={label} aria-valuemin={0} aria-valuemax={100} aria-valuenow={now} aria-valuetext={isLowNow ? `${text}, low` : text}>
-      <div class={cn('meter-fill shadow-[inset_-2px_0_0_rgba(255,255,255,0.85)]', critical ? 'bg-destructive' : bar[hue])} style="transform: scaleX({barScale(value)})"></div>
+      <div class={cn('meter-fill', critical ? 'bg-destructive' : bar[hue])} style="transform: scaleX({barScale(value)})"></div>
       {#if lossShown}
         {#key lossN}<div class="gauge-lost bg-destructive absolute inset-y-0" style="left: min({lossShown.to * 100}%, 100% - 6px); width: max({(lossShown.from - lossShown.to) * 100}%, 6px)" aria-hidden="true" data-lost></div>{/key}
       {/if}
