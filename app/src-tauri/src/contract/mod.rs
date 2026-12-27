@@ -366,6 +366,9 @@ pub trait Backend:
     fn open_lab(&self, req: LabRequest) -> CmdResult<()>;
     /// Ctrl+K: ships, missions, blueprints and items by name, from cached data only.
     fn palette_search(&self, req: PaletteSearchRequest) -> CmdResult<PaletteSearch>;
+    /// Home's "What changed this patch": the player's ships and blueprints in the channel's
+    /// current build against the one read before it. Cached data only; nothing is sent.
+    fn patch_news(&self, req: ChannelRef) -> CmdResult<PatchNews>;
     /// The Lab page of an item or of what a blueprint makes; `None` when it has none, or while
     /// the build's game data was not read. Cached data only.
     fn lab_item(&self, req: LabItemRequest) -> CmdResult<Option<LabTarget>>;
@@ -550,6 +553,7 @@ commands! {
     open_lab(req: LabRequest) -> ();
     lab_item(req: LabItemRequest) -> Option<LabTarget>;
     palette_search(req: PaletteSearchRequest) -> PaletteSearch;
+    patch_news(req: ChannelRef) -> PatchNews;
     mcp_status() -> McpStatus;
     set_mcp_enabled(req: McpToggle) -> McpStatus;
     set_mcp_design_drafts(req: McpToggle) -> McpStatus;
@@ -707,6 +711,7 @@ macro_rules! contract_handler {
             $crate::contract::open_lab,
             $crate::contract::lab_item,
             $crate::contract::palette_search,
+            $crate::contract::patch_news,
             $crate::contract::dev::dev_status,
             $crate::contract::dev::dev_open,
             $crate::contract::dev::dev_close,
@@ -1038,6 +1043,7 @@ pub const COMMAND_NAMES: &[&str] = &[
     "open_lab",
     "lab_item",
     "palette_search",
+    "patch_news",
     "dev_status",
     "dev_open",
     "dev_close",

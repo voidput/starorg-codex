@@ -5088,3 +5088,35 @@ fn palette_search_reads_nothing_and_hides_records_without_developer_tools() {
     assert_eq!(kinds(&ask("LIVE", "kestrel")), [HitKind::Blueprint]);
     assert_eq!(n(), read);
 }
+
+/// "What changed this patch": asking never reads the game data; reading it keeps a summary of
+/// the build, and the first build read has nothing to compare with.
+#[test]
+fn patch_news_notes_each_build_read_and_reads_nothing_itself() {
+    let sources = TestSources(0, Default::default(), None, true);
+    let loads = sources.1.clone();
+    let f = Fake::with("http://127.0.0.1:9", sources);
+    let n = || loads.load(std::sync::atomic::Ordering::SeqCst);
+    let ask = || f.backend.patch_news(f.live()).unwrap();
+    let kept = AppDirs::under(&f.base.join("app")).data.join("patch-news");
+    assert_eq!(ask().state, PatchNewsState::NotRead, "not set up");
+    f.setup_live();
+    let before = n();
+    assert_eq!(ask().state, PatchNewsState::NotRead);
+    assert_eq!(n(), before, "asking read the game data");
+    assert!(!kept.exists());
+
+    f.backend
+        .read_game_data(ReadGameDataRequest { target: f.live() })
+        .unwrap();
+    let r = ask();
+    assert_eq!(r.state, PatchNewsState::NoEarlier);
+    assert!(r.build.is_some() && r.from.is_none() && r.rows.is_empty());
+    let files: Vec<String> = std::fs::read_dir(&kept)
+        .unwrap()
+        .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+        .collect();
+    assert_eq!(files.len(), 1);
+    assert!(files[0].ends_with("-LIVE.json.gz"), "{files:?}");
+    assert_eq!(ask(), r, "asked again: the same answer");
+}

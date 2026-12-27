@@ -1582,6 +1582,91 @@ fn mock_fleet_view(c: &MockChannel, s: &MockState) -> FleetView {
     })
 }
 
+/// "What changed this patch" on mock LIVE: one ship, two blueprints (made-up names).
+fn mock_patch_report(build: &str) -> starorg_core::patch_news::Report {
+    let change = |part, label: &str, old: Option<&str>, new: Option<&str>, percent| PatchChange {
+        part,
+        label: label.into(),
+        old: old.map(str::to_string),
+        new: new.map(str::to_string),
+        percent,
+    };
+    let row = |what, id: &str, name: &str, state, changes| PatchRow {
+        what,
+        id: id.into(),
+        name: name.into(),
+        state,
+        changes,
+    };
+    starorg_core::patch_news::Report {
+        from: old_live_build().version.unwrap_or_default(),
+        to: build.to_string(),
+        rows: vec![
+            row(
+                PatchWhat::Ship,
+                "syn_alpha",
+                "Synthetic Alpha",
+                PatchRowState::Changed,
+                vec![
+                    change(
+                        PatchPart::Stats,
+                        "SCM speed",
+                        Some("200 m/s"),
+                        Some("210 m/s"),
+                        Some(5.0),
+                    ),
+                    change(
+                        PatchPart::Loadout,
+                        "Filler Shield",
+                        Some("2x"),
+                        Some("1x"),
+                        None,
+                    ),
+                ],
+            ),
+            row(
+                PatchWhat::Blueprint,
+                "bp-1",
+                "Filler Shield",
+                PatchRowState::Changed,
+                vec![
+                    change(
+                        PatchPart::Stats,
+                        "Shield health",
+                        Some("5,000 HP"),
+                        Some("5,500 HP"),
+                        Some(10.0),
+                    ),
+                    change(
+                        PatchPart::Recipe,
+                        "Craft time",
+                        Some("1 min 30 s"),
+                        Some("2 min 30 s"),
+                        Some(66.7),
+                    ),
+                    change(
+                        PatchPart::Sources,
+                        "Filler Escort",
+                        None,
+                        Some("Guaranteed"),
+                        None,
+                    ),
+                ],
+            ),
+            row(
+                PatchWhat::Blueprint,
+                "bp-9",
+                "Filler Visor",
+                PatchRowState::Removed,
+                Vec::new(),
+            ),
+        ],
+        ships: 3,
+        blueprints: 12,
+        not_compared: vec![PatchPart::Price],
+    }
+}
+
 impl Backend for MockBackend {
     fn overview(&self) -> CmdResult<Overview> {
         let s = self.lock();
@@ -3805,6 +3890,26 @@ impl Backend for MockBackend {
             &format!("Opened the {} link ({})", link.label(), link.url()),
         );
         Ok(())
+    }
+
+    /// Once the channel's game data was read: LIVE compares with the older LIVE build, every
+    /// other channel has no earlier build. Made-up ships and blueprints.
+    fn patch_news(&self, req: ChannelRef) -> CmdResult<PatchNews> {
+        let (_, read) = self.shop_state(Some(&req));
+        let build = {
+            let s = self.lock();
+            s.channels
+                .get(&(req.install.clone(), req.channel.clone()))
+                .filter(|c| c.summary.set_up)
+                .and_then(|c| c.summary.build.version.clone())
+        };
+        let Some(build) = build.filter(|_| read) else {
+            return Ok(PatchNews::not_read());
+        };
+        if req.channel != "LIVE" {
+            return Ok(PatchNews::of(&build, None));
+        }
+        Ok(PatchNews::of(&build, Some(mock_patch_report(&build))))
     }
 
     /// The mock screens' own synthetic ships, missions, blueprints and items.

@@ -345,10 +345,13 @@ fn samples() -> Value {
     v["obtain_status"] = json!(b.obtain_status().unwrap());
     let r = MockBackend::default();
     set_up(&r);
+    v["patch_news_not_read"] = json!(r.patch_news(live()).unwrap());
     v["read_game_data"] = json!(
         r.read_game_data(ReadGameDataRequest { target: live() })
             .unwrap()
     );
+    v["patch_news"] = json!(r.patch_news(live()).unwrap());
+    v["patch_news_no_earlier"] = json!(PatchNews::of("5.0.0.60112", None));
     let (token_off, token_on, fetched) = uex_samples();
     v["uex_token_status"] = json!(token_off);
     v["set_uex_token"] = json!(token_on);
@@ -1574,6 +1577,34 @@ fn ts_unions_list_every_variant() {
         (
             "NoteKind",
             names(&[NoteKind::Heading, NoteKind::Item, NoteKind::Text]),
+        ),
+        (
+            "PatchNewsState",
+            names(&[
+                PatchNewsState::NotRead,
+                PatchNewsState::NoEarlier,
+                PatchNewsState::Ready,
+            ]),
+        ),
+        ("PatchWhat", names(&[PatchWhat::Ship, PatchWhat::Blueprint])),
+        (
+            "PatchRowState",
+            names(&[
+                PatchRowState::Changed,
+                PatchRowState::Added,
+                PatchRowState::Removed,
+            ]),
+        ),
+        (
+            "PatchPart",
+            names(&[
+                PatchPart::Name,
+                PatchPart::Stats,
+                PatchPart::Loadout,
+                PatchPart::Recipe,
+                PatchPart::Sources,
+                PatchPart::Price,
+            ]),
         ),
     ];
     for (name, want) in cases {
@@ -3823,6 +3854,29 @@ fn open_lab_builds_the_address_in_rust() {
     ] {
         assert!(open(bad.clone()).is_err(), "{bad}");
     }
+}
+
+#[test]
+fn patch_news_waits_for_the_game_data_and_compares_live_only() {
+    let b = MockBackend::default();
+    set_up(&b);
+    assert_eq!(b.patch_news(live()).unwrap(), PatchNews::not_read());
+    for t in [live(), hotfix()] {
+        if b.read_game_data(ReadGameDataRequest { target: t }).is_err() {
+            continue;
+        }
+    }
+    let r = b.patch_news(live()).unwrap();
+    assert_eq!(r.state, PatchNewsState::Ready);
+    assert_eq!(r.build.as_deref(), Some("4.10.200.58746"));
+    assert_eq!(r.from.as_deref(), Some("4.9.141.51240"));
+    assert_eq!(r.rows[0].what, PatchWhat::Ship);
+    let other = b.patch_news(hotfix()).unwrap();
+    assert!(matches!(
+        other.state,
+        PatchNewsState::NoEarlier | PatchNewsState::NotRead
+    ));
+    assert!(other.rows.is_empty());
 }
 
 #[test]
