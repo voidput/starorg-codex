@@ -8,8 +8,8 @@
   import ToneBadge from '@/components/common/ToneBadge.svelte';
   import ConfirmButton from '@/components/common/ConfirmButton.svelte';
   import { api, toContractError } from '@/lib/contract/client';
-  import type { HookState, HooksStatus } from '@/lib/contract/types';
-  import type { StatusTone } from '@/lib/format';
+  import type { HooksStatus } from '@/lib/contract/types';
+  import { hookActions, hookView, hooksChanged, hooksFailure } from '@/lib/hooksview';
   import { toast } from '@/lib/stores/toast.svelte';
   import { app } from '@/lib/stores/app.svelte';
   import DetailsToggle from '@/components/settings/DetailsToggle.svelte';
@@ -31,27 +31,21 @@
     return () => (stale = true);
   });
 
-  const view = (s: HookState): { tone: StatusTone; label: string; hint: string } =>
-    ({
-      absent: { tone: 'muted', label: 'Not installed', hint: 'The script exists; our block is not in it.' },
-      current: { tone: 'success', label: 'Installed', hint: 'Our block is in the script and up to date.' },
-      outdated: { tone: 'warning', label: 'Outdated', hint: 'Our block is from an older version. Update it.' },
-      // A block from before 0.3 (starorg_core::hooks::OLD_BLOCK) may still run: not Broken.
-      broken: s.state === 'broken' && s.why.startsWith('written before version 0.3') ? { tone: 'warning', label: 'Old block', hint: s.why } : { tone: 'destructive', label: 'Broken', hint: s.state === 'broken' ? s.why : '' },
-      missing: { tone: 'muted', label: 'No script', hint: 'The LUG Helper script does not exist yet; installing creates it.' },
-    })[s.state] as { tone: StatusTone; label: string; hint: string };
-
-  // A broken block counts: one from before version 0.3 can only be removed.
-  const installed = $derived(hs?.scripts.some((s) => ['current', 'outdated', 'broken'].includes(s.status.state)) ?? false);
-  const needsUpdate = $derived(hs?.scripts.some((s) => s.status.state !== 'current') ?? true);
+  const act = $derived(hookActions(hs));
 
   async function run(f: () => Promise<HooksStatus>, ok: string) {
     busy = true;
+    const before = hs;
     try {
       hs = await f();
       toast('success', ok, 'A backup of each script was kept.');
     } catch (e) {
-      toast('error', 'Launch hooks not changed', toContractError(e).message);
+      // hooks_edit writes the scripts it can and fails for the rest: read the state again.
+      const err = toContractError(e);
+      const after = await api.hooksStatus().catch(() => null);
+      if (after) hs = after;
+      const t = hooksFailure(hooksChanged(before, after), err.message, err.detail);
+      toast('error', t.title, t.detail);
     } finally {
       busy = false;
     }
@@ -71,12 +65,12 @@
     {:else}
       <ul class="grid grid-cols-[max-content_max-content_minmax(0,1fr)] items-center gap-x-3 gap-y-1.5 rounded-md border px-3 py-2">
         {#each hs.scripts as s (s.kind)}
-          {@const v = view(s.status)}
+          {@const v = hookView(s.status)}
           <li class="col-span-full grid grid-cols-subgrid items-center">
             <span class="font-medium">{s.kind === 'prelaunch' ? 'Before launch' : 'After exit'}</span>
             <span class="justify-self-start"><ToneBadge tone={v.tone} label={v.label} hint={v.hint} /></span>
             {#if internal}
-              <span class="mono text-muted-foreground min-w-0 truncate text-[12px] [direction:rtl] text-left" title={s.path ?? ''}><bdi>{s.path ?? 'will be created next to the LUG Helper launch script'}{s.is_link ? ' (link)' : ''}</bdi></span>
+              <span class="mono text-muted-foreground min-w-0 truncate text-[12px] [direction:rtl] text-left" title={s.path ?? ''}><bdi>{s.path ?? 'none yet; the LUG Helper makes this script'}{s.is_link ? ' (link)' : ''}</bdi></span>
             {:else}
               <span class="text-muted-foreground min-w-0 text-xs">{v.hint}</span>
             {/if}
@@ -85,12 +79,14 @@
       </ul>
       {#if !hs.cli_on_path && internal}<p class="text-warning text-[12px]">The starorg-codex command is not on PATH; the hooks call it by full path.</p>{/if}
       <div class="flex flex-wrap items-center gap-2">
-        {#if needsUpdate}
-          <Button variant={installed ? 'outline' : 'default'} size="sm" disabled={busy} onclick={() => run(() => api.hooksInstall(), installed ? 'Launch hooks updated' : 'Launch hooks installed')}><Plug aria-hidden="true" /> {installed ? 'Update hooks' : 'Install hooks'}</Button>
+        {#if act.removeFirst}
+          <span class="text-muted-foreground text-[12px]">These hooks are from an old version. Remove hooks, then install again.</span>
+        {:else if act.primary}
+          <Button variant={act.installed ? 'outline' : 'default'} size="sm" disabled={busy} onclick={() => run(() => api.hooksInstall(), act.installed ? 'Launch hooks updated' : 'Launch hooks installed')}><Plug aria-hidden="true" /> {act.primary === 'update' ? 'Update hooks' : 'Install hooks'}</Button>
         {:else}
           <span class="text-muted-foreground text-[12px]">The hooks are up to date.</span>
         {/if}
-        {#if installed}
+        {#if act.installed}
           <ConfirmButton variant="outline" size="sm" confirmLabel="Remove? Click again" onconfirm={() => run(() => api.hooksUninstall(), 'Launch hooks removed')}><Unplug aria-hidden="true" /> Remove hooks</ConfirmButton>
         {/if}
         <DetailsToggle controls="hooks-how" label="How hooks work" bind:open={how} />

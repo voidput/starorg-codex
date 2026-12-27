@@ -212,10 +212,10 @@
             <Button size="sm" variant="outline" class="pointer-coarse:min-h-11" disabled={busy || offset === null || !view.readable} onclick={() => void setOffset()}>Set</Button>
           </span>
           {#if view.hangar.timing.source !== 'built_in'}
-            <Button size="sm" variant="ghost" class="pointer-coarse:min-h-11" disabled={busy} onclick={() => void change({ do: 'built_in' }, 'Back to the built-in timing')}><RotateCcw aria-hidden="true" /> Built-in timing</Button>
+            <Button size="sm" variant="ghost" class="pointer-coarse:min-h-11" disabled={busy || !view.readable} onclick={() => void change({ do: 'built_in' }, 'Back to the built-in timing')}><RotateCcw aria-hidden="true" /> Built-in timing</Button>
           {/if}
         </div>
-        <p id="timer-offset-hint" class="text-muted-foreground text-[12px]">Seconds the doors are ahead of this page (+) or behind it (-), up to {MAX_OFFSET_S}.</p>
+        <p id="timer-offset-hint" class="text-muted-foreground text-[12px]">Seconds the doors are ahead of the built-in timing (+) or behind it (-), up to {MAX_OFFSET_S}. Setting it replaces a Just opened or Just closed fix.</p>
       </Card.Content>
     </Card.Root>
 
@@ -236,10 +236,10 @@
                   {#if st === 'idle'}<Play aria-hidden="true" /> Start{:else}<RotateCcw aria-hidden="true" /> Again{/if}
                 </Button>
                 {#if st !== 'idle'}
-                  <Button size="sm" variant="ghost" class="pointer-coarse:min-h-11" disabled={busy} onclick={() => void change({ do: 'stop', id: c.id })} aria-label="Stop: {c.name}"><Square aria-hidden="true" /> Stop</Button>
+                  <Button size="sm" variant="ghost" class="pointer-coarse:min-h-11" disabled={busy || !view.readable} onclick={() => void change({ do: 'stop', id: c.id })} aria-label="Stop: {c.name}"><Square aria-hidden="true" /> Stop</Button>
                 {/if}
                 {#if c.own}
-                  <ConfirmButton size="sm" variant="ghost" class="pointer-coarse:min-h-11" confirmLabel="Remove" disabled={busy} onconfirm={() => void change({ do: 'remove', id: c.id })} aria-label="Remove: {c.name}"><Trash aria-hidden="true" /></ConfirmButton>
+                  <ConfirmButton size="sm" variant="ghost" class="pointer-coarse:min-h-11" confirmLabel="Remove" disabled={busy || !view.readable} onconfirm={() => void change({ do: 'remove', id: c.id })} aria-label="Remove: {c.name}"><Trash aria-hidden="true" /></ConfirmButton>
                 {/if}
               </span>
             </li>
@@ -274,7 +274,7 @@
         {/if}
         <Button size="sm" variant="outline" class="pointer-coarse:min-h-11" disabled={busy || !view.readable} onclick={() => void change({ do: 'vault_opened' })}>It opened just now</Button>
         {#if view.vault.opened_ms !== null}
-          <Button size="sm" variant="ghost" class="pointer-coarse:min-h-11" disabled={busy} onclick={() => void change({ do: 'vault_clear' })}>Clear</Button>
+          <Button size="sm" variant="ghost" class="pointer-coarse:min-h-11" disabled={busy || !view.readable} onclick={() => void change({ do: 'vault_clear' })}>Clear</Button>
         {/if}
       </Card.Content>
     </Card.Root>
@@ -293,12 +293,12 @@
             <div class="flex flex-wrap items-center gap-x-4 gap-y-2 pl-[42px] text-[12.5px]">
               <span class="inline-flex items-center gap-2">
                 <label for="timer-lead-open">Warn before the doors open</label>
-                <Input id="timer-lead-open" class="h-7 w-16 font-mono text-[12px]" inputmode="numeric" value={String(switches.opening_lead_min)} disabled={busy} onchange={(e: Event) => setLead('opening_lead_min', (e.currentTarget as HTMLInputElement).value, OPENING_LEAD_MAX)} />
+                <Input id="timer-lead-open" class="h-7 w-16 font-mono text-[12px]" inputmode="numeric" value={String(switches.opening_lead_min)} disabled={busy || !view.readable} onchange={(e: Event) => setLead('opening_lead_min', (e.currentTarget as HTMLInputElement).value, OPENING_LEAD_MAX)} />
                 <span class="text-muted-foreground">min</span>
               </span>
               <span class="inline-flex items-center gap-2">
                 <label for="timer-lead-close">Warn before they close</label>
-                <Input id="timer-lead-close" class="h-7 w-16 font-mono text-[12px]" inputmode="numeric" value={String(switches.closing_lead_min)} disabled={busy} onchange={(e: Event) => setLead('closing_lead_min', (e.currentTarget as HTMLInputElement).value, CLOSING_LEAD_MAX)} />
+                <Input id="timer-lead-close" class="h-7 w-16 font-mono text-[12px]" inputmode="numeric" value={String(switches.closing_lead_min)} disabled={busy || !view.readable} onchange={(e: Event) => setLead('closing_lead_min', (e.currentTarget as HTMLInputElement).value, CLOSING_LEAD_MAX)} />
                 <span class="text-muted-foreground">min</span>
               </span>
             </div>

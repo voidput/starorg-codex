@@ -294,10 +294,12 @@ export const groupOfKey = (key: string): GroupId | null => GROUP_IDS.find((g) =>
 /**
  * The headings and items the sidebar shows, top to bottom, for its keys (lib/navTree.ts): a heading
  * holds its pages as a branch does. `rail`: every top page, no heading and nothing folded.
+ * `headings: false` (the scoped sidebar, whose group's name is the bar above it): no heading key,
+ * so the keys never move the focus to a heading that is not drawn.
  */
-export function shownItems(groups: readonly NavGroup[], open: readonly ScreenId[], rail = false, folded: readonly GroupId[] = []): TreeItem[] {
+export function shownItems(groups: readonly NavGroup[], open: readonly ScreenId[], rail = false, folded: readonly GroupId[] = [], headings = true): TreeItem[] {
   return groups.flatMap((g) => {
-    const head = rail || g.id === null ? null : groupKey(g.id);
+    const head = rail || !headings || g.id === null ? null : groupKey(g.id);
     const items = g.items.flatMap((i) => {
       const kids = !rail && !!i.children?.length;
       return [{ key: i.id, parent: head, kids }, ...(kids && open.includes(i.id) ? i.children!.map((c) => ({ key: c.id, parent: i.id, kids: false })) : [])];
