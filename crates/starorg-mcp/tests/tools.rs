@@ -2458,7 +2458,6 @@ fn obtain_hints_share_one_deadline_and_stop_a_slow_worker() {
 }
 
 /// Every file below `dir`.
-#[cfg(unix)]
 fn walk(dir: &Path) -> Vec<PathBuf> {
     let mut out = Vec::new();
     for e in std::fs::read_dir(dir).into_iter().flatten().flatten() {
