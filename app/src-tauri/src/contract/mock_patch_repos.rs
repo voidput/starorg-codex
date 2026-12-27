@@ -5,7 +5,7 @@
 //! commits and text are invented.
 
 use super::types::*;
-use starorg_core::source::patch_repo::{MAX_ADDED_REPOS, OFFICIAL_KEY, RepoAddr};
+use starorg_core::source::patch_repo::{MAX_ADDED_REPOS, OFFICIAL_KEY, RepoAddr, RepoToken};
 
 /// The official repo's heading (as the real backend has it).
 pub const OFFICIAL_HEADING: &str = "Official StarOrg Codex patches";
@@ -34,8 +34,8 @@ pub(crate) struct MockRepo {
 #[derive(Debug, Clone)]
 pub(crate) struct RepoMock {
     pub repos: Vec<MockRepo>,
-    /// Fetched in the Add dialog, not added yet.
-    pub previews: Vec<(RepoReview, Vec<PatchView>)>,
+    /// Fetched in the Add dialog, not added yet; `true`: with an access token.
+    pub previews: Vec<(RepoReview, Vec<PatchView>, bool)>,
 }
 
 fn pin(commit: &str, date: &str) -> RepoPinView {
@@ -104,6 +104,7 @@ fn repo_view(key: &str, heading: &str, url: &str, enabled: bool) -> PatchRepoVie
         declared_name: None,
         description: String::new(),
         enabled,
+        private: false,
         published: true,
         pin: None,
         candidate: None,
@@ -273,6 +274,14 @@ fn invalid(m: impl Into<String>) -> AppError {
     AppError::new(ErrorCode::Invalid, m)
 }
 
+/// Whether a token was given, with the real backend's check of its shape.
+fn given_token(token: Option<&str>) -> CmdResult<bool> {
+    match token.filter(|t| !t.trim().is_empty()) {
+        None => Ok(false),
+        Some(t) => RepoToken::parse(t).map(|_| true).map_err(invalid),
+    }
+}
+
 impl RepoMock {
     pub fn view(&self, download: bool) -> PatchReposView {
         PatchReposView {
@@ -338,7 +347,18 @@ impl RepoMock {
         }
     }
 
-    pub fn preview(&mut self, url: &str) -> CmdResult<RepoReview> {
+    /// Saves nothing: the mock only keeps whether there is a token.
+    pub fn set_token(&mut self, key: &str, token: Option<&str>) -> CmdResult<()> {
+        if key == OFFICIAL_KEY {
+            return Err(invalid("The official repository is public."));
+        }
+        let private = given_token(token)?;
+        self.get(key)?.view.private = private;
+        Ok(())
+    }
+
+    pub fn preview(&mut self, url: &str, token: Option<&str>) -> CmdResult<RepoReview> {
+        let private = given_token(token)?;
         let addr = RepoAddr::parse(url.trim()).map_err(invalid)?;
         if addr.is_official() {
             return Err(invalid("It is already there as the official repository."));
@@ -386,13 +406,13 @@ impl RepoMock {
             "Org-specific labels (synthetic).",
             true,
         )];
-        self.previews.retain(|(r, _)| r.key != key);
-        self.previews.push((review.clone(), patches));
+        self.previews.retain(|(r, ..)| r.key != key);
+        self.previews.push((review.clone(), patches, private));
         Ok(review)
     }
 
     pub fn cancel(&mut self, key: &str) {
-        self.previews.retain(|(r, _)| r.key != key);
+        self.previews.retain(|(r, ..)| r.key != key);
         if let Ok(r) = self.get(key) {
             r.next = None;
             r.view.candidate = None;
@@ -403,19 +423,20 @@ impl RepoMock {
         let i = self
             .previews
             .iter()
-            .position(|(r, _)| r.key == key && r.commit == commit)
+            .position(|(r, ..)| r.key == key && r.commit == commit)
             .ok_or_else(|| {
                 AppError::new(
                     ErrorCode::Stale,
                     "The repository changed since you looked at it.",
                 )
             })?;
-        let (review, patches) = self.previews.remove(i);
+        let (review, patches, private) = self.previews.remove(i);
         let mut view = repo_view(key, key, &review.url, false);
         view.declared_name = review.declared_name.clone();
         view.description = review.description.clone();
         view.pin = Some(pin(&review.commit, &review.date));
         view.patches = patches.len() as u32;
+        view.private = private;
         self.repos.push(MockRepo {
             view,
             patches,

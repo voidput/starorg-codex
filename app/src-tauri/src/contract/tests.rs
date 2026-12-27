@@ -427,6 +427,7 @@ fn patch_repo_samples() -> Vec<(&'static str, Value)> {
     let preview = b
         .preview_patch_repo(RepoUrlRequest {
             url: "https://github.com/OtherOrg/org-names.git".into(),
+            token: None,
         })
         .unwrap();
     let added = b
@@ -523,11 +524,13 @@ fn mock_patch_repos_add_review_accept_remove() {
     let pre = b
         .preview_patch_repo(RepoUrlRequest {
             url: "https://github.com/a/b".into(),
+            token: None,
         })
         .unwrap();
     assert_eq!(
         b.preview_patch_repo(RepoUrlRequest {
             url: "https://github.com/voidput/starorg-codex-patches".into(),
+            token: None,
         })
         .unwrap_err()
         .code,
@@ -540,6 +543,25 @@ fn mock_patch_repos_add_review_accept_remove() {
         })
         .unwrap();
     assert!(!v.repos.iter().find(|r| r.key == "a/b").unwrap().enabled);
+    // An access token makes a listed repo private; it is in no view and no debug text.
+    let token = format!("github_pat_{}", "Zq7_".repeat(20));
+    let req = RepoTokenRequest {
+        key: "a/b".into(),
+        token: Some(token.clone()),
+    };
+    assert!(!format!("{req:?}").contains(&token));
+    let v = b.set_patch_repo_token(req).unwrap();
+    assert!(v.repos.iter().find(|r| r.key == "a/b").unwrap().private);
+    assert!(!json!(v).to_string().contains(&token));
+    for (key, token) in [("a/b", "ghp_x"), ("official", token.as_str())] {
+        assert!(
+            b.set_patch_repo_token(RepoTokenRequest {
+                key: key.into(),
+                token: Some(token.into()),
+            })
+            .is_err()
+        );
+    }
     // Remove drops the repo and its switches; the official one cannot be removed.
     b.set_patch_enabled(PatchToggle {
         target: live(),
@@ -568,6 +590,7 @@ fn mock_patch_repos_add_review_accept_remove() {
     assert_eq!(
         b.preview_patch_repo(RepoUrlRequest {
             url: "https://github.com/c/d".into(),
+            token: None,
         })
         .unwrap_err()
         .code,

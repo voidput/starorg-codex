@@ -1618,6 +1618,8 @@ pub struct PatchRepoView {
     pub declared_name: Option<String>,
     pub description: String,
     pub enabled: bool,
+    /// Read with an access token (kept in the system keyring, never sent to the window).
+    pub private: bool,
     /// False for the official repo while the app has no id for it ("not published yet"):
     /// it is never requested.
     pub published: bool,
@@ -1681,10 +1683,40 @@ pub struct RepoCheckRequest {
     pub reason: RepoCheckReason,
 }
 
-/// The Add dialog's Fetch: the address as typed.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+/// The Add dialog's Fetch: the address as typed, and a private repository's access token (held
+/// in memory until Add stores it in the keyring).
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct RepoUrlRequest {
     pub url: String,
+    #[serde(default)]
+    pub token: Option<String>,
+}
+
+/// Never prints the token.
+impl std::fmt::Debug for RepoUrlRequest {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("RepoUrlRequest")
+            .field("url", &self.url)
+            .field("token", &self.token.as_ref().map(|_| "[redacted]"))
+            .finish()
+    }
+}
+
+/// Save (`token`) or delete (`null` or empty) the access token of a listed repository.
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RepoTokenRequest {
+    pub key: String,
+    pub token: Option<String>,
+}
+
+/// Never prints the token.
+impl std::fmt::Debug for RepoTokenRequest {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("RepoTokenRequest")
+            .field("key", &self.key)
+            .field("token", &self.token.as_ref().map(|_| "[redacted]"))
+            .finish()
+    }
 }
 
 /// Add or Accept update: the commit the review showed.

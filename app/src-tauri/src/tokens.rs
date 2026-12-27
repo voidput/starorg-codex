@@ -2,13 +2,15 @@
 //! environment), the user's UEX API token, the telemetry relay's client token and room
 //! password or invite (crate::relay), the game's telemetry passphrase when the user turned
 //! on "Remember passphrase on this PC" (crate::telemetry_dial::remember), and OBS's WebSocket
-//! password when the user ticked "Remember the password on this PC" (crate::overlay::obs).
+//! password when the user ticked "Remember the password on this PC" (crate::overlay::obs), and
+//! the access token of each private patch repository.
 //! The OS keyring (Windows Credential Manager,
 //! the Secret Service on Linux), or, when there is none, an owner-only file in the app's
 //! config folder. Never in `app.json`, `config.toml`, the log or diagnostics, and never
 //! returned to the webview.
 
 use crate::contract::types::{StarOrgEnv, TokenStoreKind};
+use std::borrow::Cow;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
@@ -39,6 +41,8 @@ pub enum Slot {
     /// The password of OBS's WebSocket server, when the user ticked "Remember the password on
     /// this PC" on the stream overlay's Add to OBS (opt-in; crate::overlay::obs).
     ObsWebSocket,
+    /// The access token of one private patch repository ([`Slot::patch_repo`]).
+    PatchRepo(u128),
 }
 
 impl From<StarOrgEnv> for Slot {
@@ -48,9 +52,17 @@ impl From<StarOrgEnv> for Slot {
 }
 
 impl Slot {
+    /// The slot of the patch repository `key` (`<owner>/<name>`): 128 bits of the key's
+    /// SHA-256, as its store folder, so no text of an address becomes a file name.
+    pub fn patch_repo(key: &str) -> Self {
+        let hash = starorg_core::fsutil::sha256_hex(key.as_bytes());
+        Self::PatchRepo(u128::from_str_radix(&hash[..32], 16).expect("32 hex digits"))
+    }
+
     /// File name stem: `production`, `dev`, `uex`.
-    fn name(self) -> &'static str {
-        match self {
+    fn name(self) -> Cow<'static, str> {
+        let fixed = match self {
+            Self::PatchRepo(id) => return format!("patch-repo-{id:032x}").into(),
             Self::StarOrg(StarOrgEnv::Production) => "production",
             Self::StarOrg(StarOrgEnv::Dev) => "dev",
             Self::Uex => "uex",
@@ -60,7 +72,8 @@ impl Slot {
             Self::TelemetryPassphrase => "telemetry-passphrase",
             Self::LanMaster => "lan-master",
             Self::ObsWebSocket => "obs-websocket",
-        }
+        };
+        fixed.into()
     }
 
     /// A value read back exactly as stored, never trimmed (a password may start or end with a
@@ -79,6 +92,7 @@ impl Slot {
             Self::TelemetryPassphrase => "telemetry-passphrase".into(),
             Self::LanMaster => "lan-master".into(),
             Self::ObsWebSocket => "obs-websocket".into(),
+            Self::PatchRepo(_) => self.name().into_owned(),
         }
     }
 }
@@ -631,6 +645,22 @@ mod tests {
         s.delete(Slot::Uex).unwrap();
         assert_eq!(s.get(Slot::Uex).unwrap(), None);
         assert_eq!(s.get(PROD).unwrap().unwrap().0, "p");
+    }
+
+    #[test]
+    fn each_patch_repo_has_its_own_file_and_keyring_entry() {
+        let (a, b) = (Slot::patch_repo("a-b/c"), Slot::patch_repo("a/b-c"));
+        assert_ne!(a, b);
+        assert_ne!(a.keyring_user(), b.keyring_user());
+        assert!(a.keyring_user().starts_with("patch-repo-"));
+        assert_eq!(a.name().len(), "patch-repo-".len() + 32);
+        let d = tempfile::tempdir().unwrap();
+        let s = FileStore::new(d.path());
+        s.set(a, "one").unwrap();
+        s.set(b, "two").unwrap();
+        s.delete(a).unwrap();
+        assert_eq!(s.get(a).unwrap(), None);
+        assert_eq!(s.get(b).unwrap().unwrap().0, "two");
     }
 
     #[test]

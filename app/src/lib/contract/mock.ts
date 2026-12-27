@@ -1877,7 +1877,7 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
     },
     preview_patch_repo: ({ req }) => {
       if (!settings.patch_repos.download) fail('network-off', 'Turn on "Download text fixes from patch repositories" under Settings > Online and privacy first.');
-      return repoMock.preview(req.url);
+      return repoMock.preview(req.url, req.token ?? null);
     },
     cancel_patch_repo_preview: ({ req }) => {
       repoMock.cancel(req.key);
@@ -1892,6 +1892,10 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
     accept_patch_repo: ({ req }) => {
       repoMock.accept(req.key, req.commit);
       addLog('info', null, null, `Accepted the update of ${req.key} (${req.commit.slice(0, 7)})`);
+      return reposView();
+    },
+    set_patch_repo_token: ({ req }) => {
+      repoMock.setToken(req.key, req.token);
       return reposView();
     },
     remove_patch_repo: ({ req }) => {
