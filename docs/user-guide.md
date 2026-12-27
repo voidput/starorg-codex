@@ -2738,8 +2738,12 @@ On the page you also choose:
   to the screen's edge, and those in the middle stay in the middle. Nothing is stretched. When the
   overlay already has the monitor's shape, the page says so and there is nothing to pick;
 - **CrimeStat**, off by default. This switch counts here, not the overlay's own, which is for your stream;
-- on Windows, **Only while the game is in front**. On Linux it shows while the game runs, also over
-  other windows on that monitor.
+- **Only while the game is in front** (on by default): the overlay goes a moment after another
+  window gets the focus, a browser over the game or a window on another monitor, and comes back with
+  the game. On Linux this works when the game runs under Proton or Wine (its window is an X window;
+  KDE Plasma and other desktops with XWayland say which one has the focus). Where the desktop
+  cannot tell (a native Wayland game, gamescope), the page says so and the overlay stays visible
+  while the game runs.
 
 Party, called target, fleet and need help parts show your teammates here, which they never do in OBS.
 Need help shows the calls of others; it has no button. Buttons on a panel are lamps, and an

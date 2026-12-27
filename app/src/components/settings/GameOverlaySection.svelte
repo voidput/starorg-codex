@@ -277,9 +277,9 @@
     <Card.Content class="grid gap-2 text-[12.5px]">
       <SwitchRow id="game-overlay-crimestat" label="CrimeStat" hint="Off by default. This switch counts here, not the one of the overlay, which is for your stream." checked={p.crime_stat} onchange={(on) => void gameOverlay.set({ crime_stat: on })} />
       {#if s.can_front}
-        <SwitchRow id="game-overlay-front" label="Only while the game is in front" hint="It goes when you switch to another window, and comes back with the game." checked={p.front_only} onchange={(on) => void gameOverlay.set({ front_only: on })} />
+        <SwitchRow id="game-overlay-front" label="Only while the game is in front" hint="It goes a moment after you switch to another window, on any monitor, and comes back with the game." checked={p.front_only} onchange={(on) => void gameOverlay.set({ front_only: on })} />
       {:else}
-        <p class="text-muted-foreground">It shows while the game runs, also over other windows on that monitor: this system does not tell the app which window is in front.</p>
+        <p class="text-muted-foreground">Cannot tell on this desktop which window is in front; the overlay stays visible while the game runs.</p>
       {/if}
       <p class="text-muted-foreground">Party, fleet, target and help parts show your teammates here, as this is your own screen. They never go to OBS, a phone or a file from this window.</p>
     </Card.Content>

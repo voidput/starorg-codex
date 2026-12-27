@@ -22529,7 +22529,7 @@
     "off": {
       "arrange": null,
       "arrange_draft": null,
-      "can_front": false,
+      "can_front": true,
       "command": "starorg-codex-app --overlay toggle",
       "error": null,
       "monitor_missing": false,
@@ -22712,7 +22712,7 @@
   "game_overlay_set": {
     "arrange": null,
     "arrange_draft": null,
-    "can_front": false,
+    "can_front": true,
     "command": "starorg-codex-app --overlay toggle",
     "error": null,
     "monitor_missing": false,
@@ -22738,7 +22738,7 @@
   "game_overlay_status": {
     "arrange": null,
     "arrange_draft": null,
-    "can_front": false,
+    "can_front": true,
     "command": "starorg-codex-app --overlay toggle",
     "error": null,
     "monitor_missing": false,

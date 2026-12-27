@@ -88,7 +88,7 @@ through the empty parts.
 5. Exit Star Citizen.
 6. Start the game again, wait for the overlay, then quit StarOrg Codex.
 
-**Expect:** the overlay hides while another program is in front and comes back with the game. It is not in the
+**Expect:** the overlay hides about a quarter to half a second after another program is in front (a quick Alt+Tab through a window does not make it blink) and comes back with the game. It is not in the
 Alt+Tab list or on the taskbar. It goes away when the game closes, and when StarOrg Codex closes.
 
 **Fail if:** it covers other programs, does not come back, or is left on the screen after either one closes.

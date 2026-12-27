@@ -31,6 +31,15 @@ bar, and what the app saved is read back.
     (cd app && npm run build)
     python3 scripts/game-overlay-proof.py arrange-page --lib DIR
 
+`front` is "Only while the game is in front" on Linux: KWin with XWayland, the stand-in game an X
+window with Wine's class (starcitizen.exe), then another window focused over it, a Wayland one and
+an X one: the overlay goes, and comes back with the focus on the game. Also says what the X root
+reports in each case (`_NET_ACTIVE_WINDOW`, `_NET_WM_PID`, `WM_CLASS`, read with xprop). With
+--lib by the layer shell, without by the KWin rule.
+
+    python3 scripts/game-overlay-proof.py front --lib DIR
+    python3 scripts/game-overlay-proof.py front
+
 `pictures` runs the app's own built pages in it (app/dist) with a design that holds the party
 panel, clicks through a part, kills the overlay's page beside the open app window, and saves
 PREFIX-settings-page.png and PREFIX-SIZE.png:
@@ -125,14 +134,19 @@ def paint_game(cr, width, height):
     cr.show_text("fullscreen window under the overlay")
 
 
-def game():
+def game(x11=False, other=False):
+    if x11 or other == "x11":
+        os.environ["GDK_BACKEND"] = "x11"
     import gi
 
     gi.require_version("Gdk", "3.0")
     gi.require_version("Gtk", "3.0")
     from gi.repository import Gdk, Gtk
 
-    w = Gtk.Window(title=GAME)
+    w = Gtk.Window(title="another window" if other else GAME)
+    if x11 and not other:
+        # What Wine names a window of StarCitizen.exe.
+        w.set_wmclass("starcitizen.exe", "starcitizen.exe")
     say = lambda *a: print(*a, flush=True)  # noqa: E731
     area = Gtk.DrawingArea()
 
@@ -148,7 +162,11 @@ def game():
     w.connect("focus-in-event", lambda *_: say("focus-in"))
     w.connect("focus-out-event", lambda *_: say("focus-out"))
     w.connect("destroy", Gtk.main_quit)
-    w.fullscreen()
+    if other:
+        w.set_default_size(500, 400)
+        w.move(100, 100)
+    else:
+        w.fullscreen()
     w.show_all()
     Gtk.main()
 
@@ -420,10 +438,11 @@ def input_regions(log):
 def inner(args):
     runtime = Path(os.environ["XDG_RUNTIME_DIR"])
     kwin_log = open(runtime / "kwin.log", "w")
+    locks = set(Path("/tmp").glob(".X*-lock"))
     kwin_p = subprocess.Popen(
         ["kwin_wayland", "--virtual", "--socket", SOCKET, "--width", str(args.pixels[0]), "--height", str(args.pixels[1]),
          "--output-count", "2", "--no-lockscreen",
-         "--no-global-shortcuts"],
+         "--no-global-shortcuts", *(["--xwayland"] if args.route == "front" else [])],
         stdout=kwin_log, stderr=kwin_log,
     )  # fmt: skip
     started = [kwin_p]
@@ -433,7 +452,24 @@ def inner(args):
                 break
             time.sleep(0.1)
         os.environ.update(WAYLAND_DISPLAY=SOCKET, GDK_BACKEND="wayland")
+        os.environ.pop("DISPLAY", None)
+        os.environ.pop("XAUTHORITY", None)
         time.sleep(2)
+        if args.route == "front":
+            # The nested XWayland: its display is the lock that is new, its cookie in our runtime folder.
+            for _ in range(50):
+                new = set(Path("/tmp").glob(".X*-lock")) - locks
+                if new:
+                    break
+                time.sleep(0.2)
+            new = sorted(new)
+            if not new:
+                raise SystemExit("KWin started no XWayland")
+            os.environ["DISPLAY"] = ":" + new[0].name[2:-5]
+            auth = sorted(runtime.glob("xauth_*"))
+            if auth:
+                os.environ["XAUTHORITY"] = str(auth[0])
+            print(f"      nested X display {os.environ['DISPLAY']}", flush=True)
         if args.scale != 1:
             # KWin's own --scale only makes a virtual screen larger.
             subprocess.run(
@@ -444,7 +480,7 @@ def inner(args):
                 stdout=kwin_log, stderr=kwin_log,
             )  # fmt: skip
             time.sleep(1)
-        {"host": prove_host, "arrange": prove_arrange, "arrange-page": prove_arrange_page, "pictures": prove_pictures}.get(args.route, prove)(args, runtime, started)
+        {"host": prove_host, "front": prove_front, "arrange": prove_arrange, "arrange-page": prove_arrange_page, "pictures": prove_pictures}.get(args.route, prove)(args, runtime, started)
     finally:
         for p in reversed(started):
             p.stop() if isinstance(p, Process) else p.terminate()
@@ -807,6 +843,106 @@ def prove_host(args, runtime, started):
     except subprocess.TimeoutExpired:
         code = "hangs"
     check("it ends by itself", code == 0, code)
+
+
+def x_root():
+    """What the nested X root says of the window in front, as xprop reads it."""
+
+    def prop(*a):
+        r = subprocess.run(["xprop", *a], capture_output=True, text=True, timeout=5)
+        return r.stdout.strip() or r.stderr.strip()
+
+    active = prop("-root", "_NET_ACTIVE_WINDOW")
+    m = re.search(r"window id # (0x[0-9a-f]+)", active)
+    if not m or int(m.group(1), 16) == 0:
+        return active, None
+    return active, prop("-id", m.group(1), "_NET_WM_PID", "WM_CLASS")
+
+
+def prove_front(args, runtime, started):
+    kwin, fake = Kwin(), FakeInput(str(runtime / SOCKET))
+    under = Process([sys.executable, __file__, "--game", "x11"])
+    started.append(under)
+    time.sleep(3)
+    fake.click(800, 600)
+    check("the X stand-in for the game is focused", kwin.active() == GAME, kwin.active())
+    root, window = x_root()
+    print(f"      X root, the game in front: {root} | {window}")
+    check("the X root names the game's window, with Wine's class", window and "starcitizen.exe" in window, window)
+
+    env = {"LD_LIBRARY_PATH": args.lib} if args.lib else {}
+    app = Process([args.example], env, open(runtime / "overlay.log", "w"))
+    started.append(app)
+
+    def ask(command):
+        got = app.tell(command, 60)
+        return json.loads(got[3:]) if got.startswith("ok ") else {"refused": got}
+
+    def until(what, test, wait=12):
+        start = time.time()
+        while time.time() < start + wait:
+            if test():
+                check(what, True, f"{round(time.time() - start, 2)} s")
+                return True
+            time.sleep(0.05)
+        check(what, False, ask("status"))
+        return False
+
+    def state():
+        st = ask("status")
+        return st.get("state"), st.get("reason")
+
+    def focus(caption):
+        kwin.ask(f"(() => {{ const w = workspace.windowList().find(w => w.caption == {json.dumps(caption)});"
+                 " if (w) workspace.activeWindow = w; return !!w; }})()")  # fmt: skip
+
+    st = ask('set {"enabled": true, "design": "overlay-1"}')
+    if not args.lib:
+        ask("rule on")
+        time.sleep(1)
+    check("this desktop can tell", ask("status").get("can_front") is True, ask("status"))
+    ask("game on")
+    until("the game in front: it shows", lambda: state() == ("shown", None), 20)
+    for kind in ("wayland", "x11"):
+        other = Process([sys.executable, __file__, "--other", kind])
+        started.append(other)
+        time.sleep(2)
+        focus("another window")
+        check(f"a {kind} window has the focus", kwin.active() == "another window", kwin.active())
+        root, window = x_root()
+        print(f"      X root, a {kind} window in front: {root} | {window}")
+        if kind == "wayland":
+            check("the X root names no window while a Wayland one has the focus", window is None, root)
+        until(f"another {kind} window over the game: it goes", lambda: state() == ("waiting", "game-not-in-front"), 3)
+        focus(GAME)
+        check("the game has the focus again", kwin.active() == GAME, kwin.active())
+        until("the game back in front: it comes back", lambda: state() == ("shown", None), 3)
+        other.stop()
+    # Focus through another window for a moment: no flicker.
+    other = Process([sys.executable, __file__, "--other", "wayland"])
+    started.append(other)
+    time.sleep(2)
+    focus(GAME)
+    until("the game in front again", lambda: state() == ("shown", None), 3)
+    focus("another window")
+    time.sleep(0.1)
+    focus(GAME)
+    seen = set()
+    end = time.time() + 1
+    while time.time() < end:
+        seen.add(state())
+        time.sleep(0.03)
+    check("a window that took the focus for a moment hid nothing", seen == {("shown", None)}, seen)
+    other.stop()
+    ask('set {"front_only": false}')
+    other = Process([sys.executable, __file__, "--other", "wayland"])
+    started.append(other)
+    time.sleep(2)
+    focus("another window")
+    time.sleep(1.5)
+    check("the switch off: it stays over other windows", state() == ("shown", None), state())
+    other.stop()
+    ask("quit")
 
 
 def prove_arrange(args, runtime, started):
@@ -1402,9 +1538,13 @@ def outer(args):
 def main():
     if sys.argv[1:] == ["--game"]:
         return game()
+    if sys.argv[1:] == ["--game", "x11"]:
+        return game(x11=True)
+    if sys.argv[1:2] == ["--other"]:
+        return game(other=sys.argv[2])
     p = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     p.add_argument("--inner", action="store_true", help=argparse.SUPPRESS)
-    p.add_argument("route", choices=["layer-shell", "kwin-rule", "host", "arrange", "arrange-page", "pictures"])
+    p.add_argument("route", choices=["layer-shell", "kwin-rule", "host", "front", "arrange", "arrange-page", "pictures"])
     p.add_argument("--lib", help="folder with libgtk-layer-shell.so.0")
     p.add_argument("--shot", help="save a picture of the nested screens here")
     p.add_argument("--cycles", type=int, default=10)
@@ -1413,7 +1553,7 @@ def main():
     p.add_argument("--keep-logs", help="copy the logs to this folder")
     p.add_argument("--example", help="the built example, when it is not in target/debug/examples")
     args = p.parse_args()
-    name = "game-overlay-host-proof" if args.route in ("host", "arrange", "arrange-page", "pictures") else "game-overlay-proof"
+    name = "game-overlay-host-proof" if args.route in ("host", "front", "arrange", "arrange-page", "pictures") else "game-overlay-proof"
     args.example = args.example or str(REPO / "target/debug/examples" / name)
     global SIZE
     args.pixels = [round(n * args.scale) for n in SIZE]

@@ -66,7 +66,7 @@ Each round it reads the inputs, asks the pure `plan(&Inputs) -> Want`, and makes
 | Settings | `[game_overlay]` | on change |
 | What this desktop can do | `supported()` | at start, on a monitor change, after the rule button |
 | Game runs; its process id | `starorg_core::running::scan()`, any `Exe::Game` | every 3 s while the switch is on |
-| Game in front | Windows only: the foreground window's process id; the overlay's own window counts as the program before it | every 250 ms while the game runs |
+| Game in front | Windows: the foreground window's process id; Linux: the X window the window manager names active ([Game in front on Linux](#game-in-front-on-linux)); the overlay's own window counts as the program before it | every 250 ms while the game runs and the switch is on |
 | Monitors, and which is the main one | `main_monitor::now` ([below](#the-main-monitor)) | every 3 s while the switch is on |
 | The design, the view, values | the feed (below) | at most every 250 ms |
 | Hidden by the player | the flag or the page's button; not saved | on change |
@@ -78,7 +78,7 @@ Each round it reads the inputs, asks the pure `plan(&Inputs) -> Want`, and makes
 | Switch on, game not running | No window. The stream is asked for (below) |
 | Game starts | Window built hidden, page loads, shown once the page said `ready` and a part shows |
 | Nothing to show (no part by rule, no live alert card) | Hidden 400 ms later, so a fade can end. No surface while hidden |
-| Game not in front (Windows) | Hidden at once; shown again when it is |
+| Game not in front | Hidden once another window was in front for 250 ms (`FRONT_HOLD_MS`; the next look, so 250 to 500 ms); shown again at the next look when the game is. Only after the game's own window was once seen in front in this run |
 | `--overlay hide` / `toggle`, or **Hide now** | Hidden; the status says so. Cleared when the game stops and when the switch is turned on. Does nothing while the game is not running; during a Preview, `hide` and `toggle` end it |
 | Game stops | Window closed (its web process ends). Hidden-by-player cleared |
 | **Preview** | As if the game ran for 20 s, with the made-up values (`sample_values`), then as before. Hidden-by-player and "in front" do not count |
@@ -97,6 +97,44 @@ Each round it reads the inputs, asks the pure `plan(&Inputs) -> Want`, and makes
 Built on the host's thread, never in a synchronous command (Windows deadlocks there). The builder
 takes `display::WEBVIEW_BROWSER_ARGS`, as every window must on Windows. There the window is shown and
 hidden with `SetWindowPos` and `SWP_NOACTIVATE`: tao's own way may take the focus. Not tried yet.
+
+### Game in front on Linux
+
+Owner ask (2.2): "only work over the game, not if I have another window over the game".
+
+- **Source.** The game runs under Proton, so its window is an X window, on a Wayland desktop an
+  XWayland one. The window manager names the X window with the focus in `_NET_ACTIVE_WINDOW` on the
+  root (EWMH); KWin names none (0) while a Wayland window has the focus. `front/x11.rs` speaks that
+  much of the X protocol itself over the local socket (`DISPLAY`, the `MIT-MAGIC-COOKIE-1` of
+  `XAUTHORITY`): no new crate, no Xlib (its error handler is process wide), no D-Bus, no KWin script,
+  no helper. Every read has a 300 ms deadline. It subscribes to the root's property changes and reads
+  the window again only after `_NET_ACTIVE_WINDOW` changed; otherwise a look is one non-blocking read.
+  The connection is open only while the game runs and the switch is on; a lost or refused one is tried
+  again after 10 s.
+- **The game's window.** `_NET_WM_PID` is the pid of the Wine process of `StarCitizen.exe`, which
+  `starorg_core::running::scan` finds by its command line; or, where pids do not match (a sandboxed
+  Steam in its own pid namespace), `WM_CLASS` is `starcitizen.exe` (what Wine names a window of that
+  exe; any case). The RSI Launcher (`rsi launcher.exe`), a browser, Steam: other windows. A window of
+  the app's own process (the overlay on an X desktop) counts as the window before it. No X window
+  active: a Wayland window has the focus, so another window. The overlay on a Wayland desktop
+  (layer shell or the KWin rule) is a Wayland surface that never takes the focus outside Arrange on
+  screen, and Arrange returns before this is looked at.
+- **When it cannot be told.** No `DISPLAY`, no EWMH window manager, the connection refused:
+  `can_front` is false, the switch is not offered and the page says "Cannot tell on this desktop
+  which window is in front; the overlay stays visible while the game runs". A game whose window is
+  never seen in front (a native Wayland game, gamescope, a desktop that does not name XWayland's
+  focus) never hides the overlay: it hides only after the game was seen in front once in this run.
+- **Hold.** 250 ms of another window in front before it goes (`FRONT_HOLD_MS`, both systems): focus
+  that passes through a notification, the Steam overlay or the game's splash does not make it
+  flicker. Back in front shows it at the next look.
+- **Other monitors.** Not told apart: a focused window on another monitor hides it too. The X window's
+  place could be read, but a Wayland window's cannot, and XWayland's coordinates under scaling are
+  not the monitors' own; a second setting would do what the switch does. The switch (default on) is
+  the way out.
+- **Tried.** The X protocol client is tested against a stand-in server (setup, atoms, events,
+  a refused read, a silent server). `scripts/game-overlay-proof.py front` proves it in a nested KWin
+  with XWayland (an X stand-in with Wine's class, a Wayland and an X window over it, a moment's
+  focus, the switch off) and prints what the X root reports; it needs the game not running.
 
 The stream: while the plan's only missing thing is the game (or it shows), the host counts as a
 background reader in `background_wanted`, like the Stream overlay, and calls
@@ -282,7 +320,7 @@ The page, top to bottom: the switch **Show over the game** with the status line;
 one"); monitor; size; opacity; "On a wider or taller screen" (a picture of the monitor with the
 overlay in it, Keep the overlay's shape / Spread to the screen's edges, the place clicked in the
 picture; one line instead when the canvas has the monitor's shape); CrimeStat;
-"Only while the game is in front" (Windows; elsewhere a line that it shows while the game runs);
+"Only while the game is in front" (where it can be told; elsewhere "Cannot tell on this desktop which window is in front; the overlay stays visible while the game runs");
 the command to bind; on Linux, what this desktop does.
 
 Under the switch, always: "A screen capture of this monitor shows this window, teammates and
@@ -300,7 +338,7 @@ CrimeStat included. A game capture does not."
 | `library-too-old`, not KDE | gtk-layer-shell is older than 0.6. Update it. |
 | `desktop-cannot` | This desktop cannot put a window over a fullscreen game. Use a phone, a second screen or OBS. |
 | `game-not-running` | Waiting for the game. Preview shows it now. |
-| `game-not-in-front` | The game is not in front. |
+| `game-not-in-front` | Another window is in front of the game. It comes back with the game. |
 | `opening` | Opening. |
 | `hidden` | Hidden by you. Show again, or run the command. |
 | `nothing-to-show` | On. No part of this overlay shows right now. |
