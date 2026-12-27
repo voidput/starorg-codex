@@ -808,8 +808,24 @@
       grid-row: 2;
     }
     .ck-strip :global(.gauge-value) {
-      font-size: 24px;
+      font-size: clamp(24px, 5vh, 44px);
     }
+    /* Read at arm's length: the strip's type grows with the window's height (the display's own
+       zoom keeps it near 480 CSS px, so there the sizes are as before; a tall browser window on a
+       tablet or a second monitor gets larger figures), and the card fills the page's height. */
+    .ck-strip .ck-speed {
+      font-size: clamp(44px, 9.2vh, 80px);
+    }
+    .ck-strip .ck-rv {
+      font-size: clamp(16px, 3.4vh, 26px);
+    }
+    .ck-strip .ck-lab,
+    .ck-strip :global(.gauge-label) {
+      font-size: clamp(11.5px, 2.4vh, 16px);
+    }
+  }
+  :global(.td-page) > .ck-strip:first-child {
+    min-height: 100%;
   }
 
   /*
@@ -844,6 +860,15 @@
   .ck-stale :global(.lens) {
     background: transparent;
     border-color: var(--border);
+  }
+  /* Status words and chips too (ON, OK, LANDED, a warning's tint): an old state never reads as a
+     live green or red. The "Link stale" line itself keeps its mark: it says so in words. */
+  .ck-stale :global(:is(.text-success, .text-warning, .text-destructive, .text-info):not(.ck-why, .ck-why *)) {
+    color: var(--muted-foreground);
+  }
+  .ck-stale :global(:is(li, [role='status'] > span, [role='status'] > span > span)) {
+    border-color: var(--border);
+    background-color: transparent;
   }
   .ck-stale :global(:is([role='meter'], .lamp-hatch)) {
     opacity: 0.55;

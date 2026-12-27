@@ -6,7 +6,7 @@
    * the player turns on "Sound on this device" (kept on this device, lib/remote/sound.ts); then
    * the button here is a quick Mute. Volumes and the rest are under "This device".
    * Severity as an icon and a word (as AlertNow), never colour alone. A banner drops in and fades,
-   * one closed fades out and the rest move up to their places (transform; lib/motion.ts), none of
+   * one closed fades out (180 ms) and the rest move up to their places (transform; lib/motion.ts), none of
    * it under reduce motion.
    */
   import CircleAlert from '@lucide/svelte/icons/circle-alert';
@@ -19,7 +19,7 @@
   import type { AlertBanner } from '@/lib/remote/view';
   import { cn } from '@/lib/utils';
   import { flip } from 'svelte/animate';
-  import { MOTION, easeOut, motionMs, reducedMotion, slide } from '@/lib/motion';
+  import { MOTION, easeOut, leave, motionMs, reducedMotion, slide } from '@/lib/motion';
 
   let { banners, sound, ondismiss, onsound }: { banners: AlertBanner[]; sound: SoundPrefs; ondismiss: (rule: string) => void; onsound: (p: SoundPrefs) => void } = $props();
 
@@ -37,9 +37,9 @@
 {#if banners.length}
   <div class="grid gap-2 px-2 pt-2" role="status" aria-live="polite" aria-label="Alerts">
     {#each banners as b (b.rule)}
-      {@const Icon = ICON[b.severity]}
+      {const Icon = $derived(ICON[b.severity])}
       <!-- global: the first banner comes with the list itself (alerts arrive after the page is open). -->
-      <div class={cn('flex items-center gap-2 rounded-lg border py-1 pr-1 pl-3 text-[15px]', tone[b.severity])} transition:slide|global={{ y: -8 }} animate:flip={{ duration: moveMs, easing: easeOut }}>
+      <div class={cn('flex items-center gap-2 rounded-lg border py-1 pr-1 pl-3 text-[15px]', tone[b.severity])} in:slide|global={{ y: -8 }} out:leave|global animate:flip={{ duration: moveMs, easing: easeOut }}>
         <Icon class={cn('size-5 shrink-0', INK[b.severity])} aria-hidden="true" />
         <span class="min-w-0 flex-1"><span class="font-semibold">{label[b.severity]}:</span> {b.text}</span>
         <button type="button" class="press focus-visible:ring-ring/60 inline-flex size-11 shrink-0 items-center justify-center rounded-lg outline-none focus-visible:ring-2" aria-label="Close this alert" onclick={() => ondismiss(b.rule)}>

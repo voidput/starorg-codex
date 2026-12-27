@@ -49,7 +49,7 @@
   import LoaderCircle from '@lucide/svelte/icons/loader-circle';
   import Unlink from '@lucide/svelte/icons/unlink';
   import WifiOff from '@lucide/svelte/icons/wifi-off';
-  import { rise, slide } from '@/lib/motion';
+  import { leave, rise, slide } from '@/lib/motion';
   import DisplayShell, { type ShellBar } from '@/components/telemetry/display/DisplayShell.svelte';
   import ActionsPad from '@/components/telemetry/display/ActionsPad.svelte';
   import RemoteAlerts from '@/components/remote/RemoteAlerts.svelte';
@@ -493,7 +493,7 @@
   <RemoteBar page={extra ?? page} {showActions} showScreens={screensOn === true} bar={lost ? { ...b, link: { tone: 'warning', label: 'Reconnecting' } } : b} onpage={selectTab} ondevice={() => (extra = extra === 'device' ? null : 'device')} />
   {#if lost}
     <!-- Drops in under the bar when the PC goes, fades when it is back (lib/motion.ts). -->
-    <div class="bg-warning/15 border-warning/40 flex flex-wrap items-center gap-x-4 gap-y-1 border-b px-4 py-2" transition:slide={{ y: -8 }}>
+    <div class="bg-warning/15 border-warning/40 flex flex-wrap items-center gap-x-4 gap-y-1 border-b px-4 py-2" in:slide={{ y: -8 }} out:leave={{ y: -8 }}>
       <p class="text-foreground flex min-w-0 flex-1 basis-[24ch] items-start gap-2 text-[14px]" role="status"><WifiOff class="text-warning mt-0.5 size-4 shrink-0" aria-hidden="true" /><span>Lost the connection to your PC. Trying again… What is shown is from before.</span></p>
       {#if LINK_DIAGRAM.pc_lost}<LinkDiagram view={LINK_DIAGRAM.pc_lost} compact />{/if}
     </div>

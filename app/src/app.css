@@ -64,6 +64,7 @@
   --motion-fast: 120ms;
   --motion-base: 200ms;
   --motion-slow: 240ms;
+  --motion-leave: 180ms;
   --motion-ease: cubic-bezier(0.2, 0, 0, 1);
 }
 @media (prefers-reduced-motion: reduce) {
@@ -71,6 +72,7 @@
     --motion-fast: 0ms;
     --motion-base: 0ms;
     --motion-slow: 0ms;
+    --motion-leave: 0ms;
   }
 }
 

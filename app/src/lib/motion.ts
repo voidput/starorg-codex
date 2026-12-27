@@ -13,8 +13,9 @@
  */
 import type { TransitionConfig } from 'svelte/transition';
 
-/** A press (120), a state changing (200), a drawer or a message (240) in ms; 250 ms at most. */
-export const MOTION = { fast: 120, base: 200, slow: 240 } as const;
+/** A press or a tone (120), a streamed level or a state (200), a drawer or a message coming
+ *  (240), anything leaving (180) in ms; 250 ms at most. The panels' vocabulary (`--panel-*`). */
+export const MOTION = { fast: 120, base: 200, slow: 240, leave: 180 } as const;
 /** The one curve: quick out, soft landing. The same as `--motion-ease` and `--panel-ease`. */
 export const EASE_OUT = 'cubic-bezier(0.2, 0, 0, 1)';
 const MAX_MS = 250;
@@ -104,6 +105,11 @@ export function swapIn(el: Element | null, dir: -1 | 0 | 1 = 0, still = reducedM
   for (const a of el.getAnimations()) if (a.id === 'shell-swap') a.cancel();
   const run = (el as HTMLElement).animate(swapFrames(dir * 12), { duration: MOTION.base, easing: EASE_OUT });
   run.id = 'shell-swap';
+}
+
+/** Anything going: back to its edge by `x` / `y` px (none: in place) while it fades, 180 ms. */
+export function leave(_node: Element, o: Move = {}): TransitionConfig {
+  return move(o, o.x ?? 0, o.y ?? 0, MOTION.leave);
 }
 
 /** A drawer, a bar or a banner: slides in from its edge by `x` / `y` px and fades. */

@@ -17,7 +17,7 @@
   import X from '@lucide/svelte/icons/x';
   import { Button } from '@/components/ui/button';
   import { DRAWER_WIDTH, drawerMode } from '@/lib/relay';
-  import { MOTION, rise, slide } from '@/lib/motion';
+  import { MOTION, leave, rise, slide } from '@/lib/motion';
 
   let {
     id,
@@ -108,7 +108,7 @@
 
 {#if open}
   {#if mode === 'overlay'}
-    <div class="bg-background/55 fixed z-30" transition:rise={{ y: 0, duration: MOTION.base }} style="top: {box.top}px; right: {box.right}px; bottom: {box.bottom}px; width: {box.width}px" aria-hidden="true" onclick={onclose}></div>
+    <div class="bg-background/55 fixed z-30" in:rise={{ y: 0, duration: MOTION.base }} out:leave style="top: {box.top}px; right: {box.right}px; bottom: {box.bottom}px; width: {box.width}px" aria-hidden="true" onclick={onclose}></div>
   {/if}
   <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
   <aside
@@ -118,7 +118,8 @@
     aria-modal={mode === 'overlay' ? 'true' : undefined}
     aria-labelledby="{id}-title"
     class="bg-popover fixed z-40 flex flex-col border-l shadow-[-18px_0_40px_rgb(0_0_0/0.35)]"
-    transition:slide={{ x: 32 }}
+    in:slide={{ x: 32 }}
+    out:leave={{ x: 32 }}
     style="top: {box.top}px; right: {box.right}px; bottom: {box.bottom}px; width: {width}px"
     onkeydown={keydown}
   >

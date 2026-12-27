@@ -5,12 +5,12 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { EASE_OUT, MOTION, bezier, easeOut, motionMs, rise, slide, swapFrames, swapIn } from '../src/lib/motion.ts';
+import { EASE_OUT, MOTION, bezier, easeOut, leave, motionMs, rise, slide, swapFrames, swapIn } from '../src/lib/motion.ts';
 
 const css = readFileSync(new URL('../src/app.css', import.meta.url), 'utf8');
 
 test('motion: the timings are the panels\' and app.css\'s, 250 ms at most', () => {
-  assert.deepEqual(MOTION, { fast: 120, base: 200, slow: 240 });
+  assert.deepEqual(MOTION, { fast: 120, base: 200, slow: 240, leave: 180 });
   for (const [k, v] of Object.entries(MOTION)) {
     assert.ok(v >= 120 && v <= 250, k);
     assert.match(css, new RegExp(`--motion-${k}: ${v}ms;`), `app.css --motion-${k}`);
@@ -75,7 +75,7 @@ test('motion: a swap fades up and slides from its side, opacity and transform on
 
 test('motion: rise and slide write opacity and transform only, and nothing when still', () => {
   const node = {} as Element;
-  for (const cfg of [rise(node, {}), rise(node, { y: -6 }), slide(node, { x: 24 }), slide(node, { y: -12 })]) {
+  for (const cfg of [rise(node, {}), rise(node, { y: -6 }), slide(node, { x: 24 }), slide(node, { y: -12 }), leave(node, { y: -8 })]) {
     assert.ok(cfg.duration && cfg.duration > 0 && cfg.duration <= 250);
     const mid = cfg.css!(0.5, 0.5);
     const props = mid
@@ -87,4 +87,5 @@ test('motion: rise and slide write opacity and transform only, and nothing when 
   }
   assert.equal(rise(node, { still: true }).duration, 0);
   assert.equal(slide(node, { x: 10, still: true }).duration, 0);
+  assert.equal(leave(node, {}).duration, 180);
 });

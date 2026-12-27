@@ -21,7 +21,7 @@
   import { cockpitPress } from '@/lib/cockpit/cockpitPress.svelte';
   import { sortWarnings, type Annunciator } from '@/lib/telemetry';
   import { cn } from '@/lib/utils';
-  import { MOTION, rise } from '@/lib/motion';
+  import { MOTION, leave, rise } from '@/lib/motion';
 
   let { items, noLamps = false }: { items: Annunciator[]; noLamps?: boolean } = $props();
 
@@ -49,21 +49,21 @@
     {#each list as w (w.id)}
       {@const t = TURN_ON[w.id]}
       {#if t && cp.shows(t.control)}
-        <span class="inline-flex items-center gap-1.5" transition:rise={{ duration: MOTION.fast }}>
+        <span class="inline-flex items-center gap-1.5" in:rise={{ duration: MOTION.fast }} out:leave>
           {@render chip(w, true)}
           <CockpitButton control={t.control} look="inline" label="Turn on {t.what}" tapOnly>
             {#snippet face(badge)}<span>Turn on</span><span class="sr-only"> {t.what}</span>{@render badge()}{/snippet}
           </CockpitButton>
         </span>
       {:else}
-        <span class="inline-flex" transition:rise={{ duration: MOTION.fast }}>{@render chip(w, true)}</span>
+        <span class="inline-flex" in:rise={{ duration: MOTION.fast }} out:leave>{@render chip(w, true)}</span>
       {/if}
     {/each}
   </div>
 {:else}
   <div class="flex min-h-9 flex-wrap items-center gap-1.5" role="status">
     {#each list as w (w.id)}
-      <span class="inline-flex" transition:rise={{ duration: MOTION.fast }}>{@render chip(w, false)}</span>
+      <span class="inline-flex" in:rise={{ duration: MOTION.fast }} out:leave>{@render chip(w, false)}</span>
     {/each}
     {#if !list.length}
       <span class="text-muted-foreground inline-flex items-center gap-1.5 text-[13px]"><CircleCheck class="size-4 shrink-0" aria-hidden="true" />All clear.</span>
