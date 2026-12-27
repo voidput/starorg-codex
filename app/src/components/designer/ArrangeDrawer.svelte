@@ -235,6 +235,7 @@
   }
   .offer {
     touch-action: pan-y;
+    -webkit-user-select: none;
     user-select: none;
   }
   .offer .nm {

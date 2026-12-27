@@ -9147,7 +9147,7 @@ Used by:
 - ordered-stream 0.2.0
 - parking 2.2.1
 - pin-project-internal 1.2.0
-- pin-project-lite 0.2.17
+- pin-project-lite 0.2.19
 - pin-project 1.2.0
 - piper 0.2.5
 - polling 3.11.0

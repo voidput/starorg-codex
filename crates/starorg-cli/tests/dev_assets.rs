@@ -275,7 +275,7 @@ fn a_cache_folder_in_the_game_folder_or_prefix_is_refused_at_use() {
             t.path()
                 .join("appdata")
                 .join("StarOrg Tools")
-                .join("Strings")
+                .join("Codex")
                 .join("config"),
             p.parent().unwrap().join("x"),
         )

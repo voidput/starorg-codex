@@ -9,7 +9,8 @@
 const { chromium } = require(process.env.PLAYWRIGHT_CORE || 'playwright-core');
 const OUT = (process.env.RENDER_DIR || require('path').resolve(__dirname, '../../.tmp/renders')) + '/relay-ask';
 const BASE = (process.env.BASE_URL || 'http://127.0.0.1:4317/') + '';
-const only = process.argv[2] ? new RegExp(process.argv[2]) : null;
+// A name filter: plain text, part of a state's name.
+const only = process.argv[2] || null;
 require('fs').mkdirSync(OUT, { recursive: true });
 
 const ask = (p) => p.locator('[data-relay-ask]').first();
@@ -67,7 +68,7 @@ const shots = [
     for (const theme of ['dark', 'light']) {
       const ctx = await browser.newContext({ viewport: { width: w, height: h }, colorScheme: theme, reducedMotion: 'reduce' });
       for (const [name, prep, extra] of shots) {
-        if (only && !only.test(name)) continue;
+        if (only && !name.includes(only)) continue;
         const page = await ctx.newPage();
         page.setDefaultTimeout(8000);
         const tag = `${name}-${theme}-${w}x${h}`;

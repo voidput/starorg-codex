@@ -163,9 +163,15 @@ pub enum Earlier {
 /// The entry of the newest build older than `change` in `channel_cache` (one channel of one
 /// install), other than `current_key`. Ranked by the change number each entry's `meta.json`
 /// was keyed with (`Data.RequestedP4ChangeNum`, one counter across branches), never by file
-/// time. Entries of the same or a newer build are passed over; a folder that is no readable
-/// entry is not looked at. Changes nothing on disk.
-pub fn earlier_entry(channel_cache: &Path, current_key: &str, change: u64) -> Earlier {
+/// time. Entries of the same or a newer build are passed over, and so is one whose
+/// `GameData` schema is outside `schemas`; a folder that is no readable entry is not looked at. Changes
+/// nothing on disk.
+pub fn earlier_entry(
+    channel_cache: &Path,
+    current_key: &str,
+    change: u64,
+    schemas: std::ops::RangeInclusive<u32>,
+) -> Earlier {
     let Ok(rd) = std::fs::read_dir(channel_cache) else {
         return Earlier::None;
     };
@@ -179,6 +185,11 @@ pub fn earlier_entry(channel_cache: &Path, current_key: &str, change: u64) -> Ea
             continue;
         };
         if meta.inputs.key() != name {
+            continue;
+        }
+        // Game data extracted in a form the caller cannot compare with the current build's
+        // is no "build before".
+        if !schemas.contains(&meta.inputs.schema) {
             continue;
         }
         match meta.inputs.change {
@@ -424,7 +435,8 @@ mod tests {
         let t = tempfile::tempdir().unwrap();
         let (live, ptu) = (t.path().join("LIVE"), t.path().join("PTU"));
         let current = of_change(Some(100), "c");
-        let pick = |dir: &Path| earlier_entry(dir, &current.key(), 100);
+        let same = GAMEDATA_SCHEMA..=GAMEDATA_SCHEMA;
+        let pick = |dir: &Path| earlier_entry(dir, &current.key(), 100, same.clone());
         // Nothing cached, then only the current key.
         assert_eq!(pick(&live), Earlier::None);
         put(&live, &current);
@@ -450,6 +462,20 @@ mod tests {
             .unwrap();
         std::fs::create_dir_all(live.join("notes")).unwrap();
         assert_eq!(pick(&live), Earlier::Entry(older.clone()));
+        // A newer older build in another schema is passed over, not picked and not a tie.
+        let mut other_form = of_change(Some(95), "c");
+        other_form.schema += 1;
+        put(&live, &other_form);
+        let mut same_build = older.clone();
+        same_build.schema += 1;
+        put(&live, &same_build);
+        assert_eq!(pick(&live), Earlier::Entry(older.clone()));
+        // A caller that can compare that other schema gets its newer build.
+        let wide = GAMEDATA_SCHEMA..=GAMEDATA_SCHEMA + 1;
+        assert_eq!(
+            earlier_entry(&live, &current.key(), 100, wide),
+            Earlier::Entry(other_form.clone())
+        );
         // Two entries of that build: which one is meant cannot be told.
         put(&live, &of_change(Some(90), "other commit"));
         assert_eq!(pick(&live), Earlier::Ambiguous);
@@ -457,7 +483,7 @@ mod tests {
         let t2 = tempfile::tempdir().unwrap();
         put(t2.path(), &of_change(None, "c"));
         assert_eq!(
-            earlier_entry(t2.path(), &current.key(), 100),
+            earlier_entry(t2.path(), &current.key(), 100, same.clone()),
             Earlier::Ambiguous
         );
         // A broken entry is not used, and peeking leaves it where it is.
