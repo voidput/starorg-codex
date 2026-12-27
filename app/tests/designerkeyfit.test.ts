@@ -35,10 +35,14 @@ const GAP = 8;
  * A key face's own inset and the key's 1 px edge (controls.css `.cp-kf-in`): 5 px by 8 px, and 2 by
  * 4 on a key 44 px high or less, 4 px each side on one 80 px wide or less.
  */
-const face = (cw: number, ch: number) => {
+const face = (cw: number, ch: number, keycap = false) => {
   // The gap between the panel's elements (the look's, 8 px at most) comes off each key first.
   const [w, h] = [cw - 8, ch - 8];
-  return { w: w - 2 - (w - 2 <= 80 || h - 2 <= 44 ? 8 : 16), h: h - 2 - (h - 2 <= 44 ? 4 : 10) };
+  const small = w - 2 <= 80 || h - 2 <= 44;
+  // A keycap's face is 2 px in (controls.css `[data-button='keycap']`): the words keep a flat key's
+  // margin, but on a key 44 px high or less they come 3 px from the top and bottom instead of 2.
+  if (keycap) return { w: w - 2 - (small ? 8 : 16), h: h - 2 - (h - 2 <= 44 ? 6 : 10) };
+  return { w: w - 2 - (small ? 8 : 16), h: h - 2 - (h - 2 <= 44 ? 4 : 10) };
 };
 /** Room a bold word of `n` characters takes at 1 px (keys.ts `run`); a state word is in capitals. */
 const run = (n: number, wide: number, em = 0.7) => n * em * wide;
@@ -90,9 +94,19 @@ test('the key-face model matches what the browser draws (Live page, Full dashboa
 /** Known and still open, each with why; none now. Take one out once fixed. */
 const OPEN: readonly RegExp[] = [];
 
-for (const b of BUILTIN_DESIGNS) {
+/**
+ * Each design twice: with flat keys, and with keycaps (`button: keycap`, StarOrg Instrument's): a
+ * low keycap's words have 2 px less height, and the names must still fit at the shipped type. Both
+ * in the design's own look (its face width), so this measures the keycap's inset alone; a wider
+ * face (Orbitron) is a matter of its own.
+ */
+test('a built-in look wears keycaps, so their face is the one checked here', () => {
+  assert.ok(Object.values(BUILTIN_LOOKS).some((l) => l.variants.button === 'keycap'));
+});
+
+for (const b of BUILTIN_DESIGNS) for (const keycap of [false, true]) {
   const d = b.design;
-  test(`design ${d.id}: every key name whole, 11 px or more, at the shipped sizes`, () => {
+  test(`design ${d.id}${keycap ? ' with keycaps' : ''}: every key name whole, 11 px or more, at the shipped sizes`, () => {
     const look = BUILTIN_LOOKS[d.look ?? 'clean'];
     const wide = FACE_WIDTH[look?.type?.face ?? 'inter'] ?? 1;
     const bad: string[] = [];
@@ -109,7 +123,7 @@ for (const b of BUILTIN_DESIGNS) {
             // A display window or a phone is for touch: its keys are drawn 44 px high at least
             // (controls.css), and a cell lower than that cuts the key off at the panel's edge.
             if (!frame.startsWith('live') && k.h < 44 - 0.5 && k.el.kind !== 'wheel') bad.push(`${frame} ${p.id} ${shape} ${it.p} ${k.path}: a key cell ${Math.round(k.h)} px high`);
-            const f = face(k.w, k.h);
+            const f = face(k.w, k.h, keycap);
             for (const n of namesOf(k.el as Element)) {
               const why = cut(n, f.w, f.h, wide);
               if (why) bad.push(`${frame} ${p.id} ${shape} ${it.p} "${n.label}": ${why}`);
