@@ -155,15 +155,6 @@ pub trait SourceFactory: Send + Sync {
     ) -> Option<Arc<dyn starorg_core::source::patch_repo::PatchRepoTransport + Send + Sync>> {
         None
     }
-    /// The same for the private repo `addr`, read with its access token.
-    fn private_patch_repo_transport(
-        &self,
-        addr: starorg_core::source::patch_repo::RepoAddr,
-        token: starorg_core::source::patch_repo::RepoToken,
-    ) -> Option<Arc<dyn starorg_core::source::patch_repo::PatchRepoTransport + Send + Sync>> {
-        let _ = (addr, token);
-        None
-    }
     /// How the first-seen index ("Added in", spec first-seen-version) is downloaded while
     /// the prebuilt game data switch is on: GitHub for the real worker, nothing for a test
     /// source.
@@ -206,16 +197,6 @@ impl SourceFactory for WorkerSource {
         &self,
     ) -> Option<Arc<dyn starorg_core::source::patch_repo::PatchRepoTransport + Send + Sync>> {
         Some(Arc::new(starorg_net::patch_repos::GitHubPatchRepos::new()))
-    }
-
-    fn private_patch_repo_transport(
-        &self,
-        addr: starorg_core::source::patch_repo::RepoAddr,
-        token: starorg_core::source::patch_repo::RepoToken,
-    ) -> Option<Arc<dyn starorg_core::source::patch_repo::PatchRepoTransport + Send + Sync>> {
-        Some(Arc::new(
-            starorg_net::patch_repos::GitHubPatchRepos::with_token(addr, token),
-        ))
     }
 
     fn first_seen_transport(
@@ -641,8 +622,6 @@ pub struct RealBackend {
     repo_check_budget: std::time::Duration,
     /// The official patch repo's GitHub id; `None`: the official repo is never requested.
     official_repo_id: Option<u64>,
-    /// The access tokens of private patch repos (real/patch_repos.rs).
-    repo_tokens: patch_repos::RepoTokens,
     /// The tray icon (Settings -> Look and window), once the app's window exists.
     tray: crate::tray::TraySlot,
     /// The telemetry relay (real/relay.rs), fed by `telemetry`'s live game streams.
@@ -837,9 +816,6 @@ impl RealBackend {
                 cfg.ctx.dirs.config.join("starorg-tokens"),
             )),
         );
-        let repo_tokens = patch_repos::RepoTokens::new(Arc::new(crate::tokens::KeyringOrFile::new(
-            cfg.ctx.dirs.config.join("starorg-tokens"),
-        )));
         let devices = devices::runtime(&telemetry);
         let config_writes = Arc::new(Mutex::new(()));
         let developer_mode = fsutil::read_json::<AppFile>(&cfg.ctx.dirs.config.join(APP_JSON))
@@ -869,7 +845,6 @@ impl RealBackend {
             feed: Arc::default(),
             repo_check_budget: patch_repos::CHECK_BUDGET,
             official_repo_id: starorg_core::source::patch_repo::OFFICIAL_REPO_ID,
-            repo_tokens,
             tray: crate::tray::TraySlot::default(),
             relay,
             nav: Arc::default(),
@@ -891,12 +866,6 @@ impl RealBackend {
     /// a short budget, so the stop can be seen).
     pub fn with_repo_check_budget(mut self, budget: std::time::Duration) -> Self {
         self.repo_check_budget = budget;
-        self
-    }
-
-    /// Where private patch repos' access tokens are kept (tests: in memory).
-    pub fn with_patch_repo_tokens(mut self, store: Arc<dyn crate::tokens::TokenStore>) -> Self {
-        self.repo_tokens = patch_repos::RepoTokens::new(store);
         self
     }
 
@@ -3857,10 +3826,6 @@ impl Backend for RealBackend {
 
     fn remove_patch_repo(&self, req: RepoKeyRequest) -> CmdResult<PatchReposView> {
         self.remove_repo(req)
-    }
-
-    fn set_patch_repo_token(&self, req: RepoTokenRequest) -> CmdResult<PatchReposView> {
-        self.set_repo_token(req)
     }
 
     fn copy_patch_to_own(&self, req: PatchRef) -> CmdResult<PatchView> {

@@ -11,7 +11,7 @@
 import { ContractError } from './client';
 import samples from './samples.gen.json';
 import type * as T from './types';
-import { OFFICIAL_REPO, addressProblem, canonicalAddress, tokenProblem } from '../patchrepos';
+import { OFFICIAL_REPO, addressProblem, canonicalAddress } from '../patchrepos';
 
 const S = samples as unknown as {
   list_patch_repos: T.PatchReposView;
@@ -64,13 +64,6 @@ export function createRepoMock(params: URLSearchParams) {
   if (params.get('repos') === 'unpublished') pinned.delete(OFFICIAL);
   const waiting = new Map<string, T.RepoReview>([[S.review_patch_repo.key, clone(S.review_patch_repo)]]);
   const previews = new Map<string, T.RepoReview>();
-  const withToken = new Set<string>();
-  /** Whether a token was given (its shape checked as in Rust); the mock keeps no token. */
-  const given = (token: string | null): boolean => {
-    if (!token?.trim()) return false;
-    const problem = tokenProblem(token);
-    return problem ? fail('invalid', problem) : true;
-  };
   const limited = params.get('repos') === 'limited' ? '2026-11-14T22:14:00Z' : null;
   const get = (key: string) => repos.find((r) => r.key === key) ?? fail('not-found', `${key} is not in the list.`);
   const view = (download: boolean): T.PatchReposView => ({ download, repos: clone(repos), rate_limited_until: limited });
@@ -103,12 +96,7 @@ export function createRepoMock(params: URLSearchParams) {
     check: (key: string | null) => {
       for (const r of repos) if (r.enabled && (key === null || key === r.key)) Object.assign(r, { checked_at: CHECKED, error: null });
     },
-    setToken: (key: string, token: string | null) => {
-      if (key === OFFICIAL) fail('invalid', 'The official repository is public.');
-      get(key).private = given(token);
-    },
-    preview: (url: string, token: string | null): T.RepoReview => {
-      const priv = given(token);
+    preview: (url: string): T.RepoReview => {
       const key = repoKey(url);
       if (key === OFFICIAL) fail('invalid', 'It is already there as the official repository.');
       if (repos.some((r) => r.key === key)) fail('invalid', `${key} is already in the list.`);
@@ -116,8 +104,6 @@ export function createRepoMock(params: URLSearchParams) {
       const t = S.preview_patch_repo;
       const r: T.RepoReview = { ...clone(t), key, url: `https://github.com/${key}` };
       previews.set(key, r);
-      if (priv) withToken.add(key);
-      else withToken.delete(key);
       return clone(r);
     },
     cancel: (key: string) => {
@@ -133,7 +119,7 @@ export function createRepoMock(params: URLSearchParams) {
       previews.delete(key);
       const list = patchesOf(p!);
       pinned.set(key, list);
-      repos.push({ key, official: false, heading: key, url: p!.url, declared_name: p!.declared_name, description: p!.description, enabled: false, private: withToken.has(key), published: true, pin: { commit: p!.commit, date: p!.date }, candidate: null, checked_at: CHECKED, error: null, load_error: null, skipped: [], patches: list.length, config_error: null });
+      repos.push({ key, official: false, heading: key, url: p!.url, declared_name: p!.declared_name, description: p!.description, enabled: false, published: true, pin: { commit: p!.commit, date: p!.date }, candidate: null, checked_at: CHECKED, error: null, load_error: null, skipped: [], patches: list.length, config_error: null });
     },
     review: (key: string): T.RepoReview => {
       if (key === OFFICIAL) fail('invalid', 'The official repository is always there; it can only be switched off.');

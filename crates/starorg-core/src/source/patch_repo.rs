@@ -392,56 +392,8 @@ pub struct TreeListing {
     pub truncated: bool,
 }
 
-/// A read-only GitHub access token for one private repo. `Debug` never shows it, and it has no
-/// `Serialize`: it lives in the system keyring and in the one header that carries it.
-#[derive(Clone, PartialEq, Eq)]
-pub struct RepoToken(String);
-
-impl RepoToken {
-    /// Longest token accepted (GitHub's are 93 characters).
-    const MAX: usize = 255;
-
-    /// A fine-grained personal access token (`github_pat_...`), the only kind of GitHub token
-    /// that can be limited to reading one repository. The error never holds the text given.
-    pub fn parse(s: &str) -> Result<Self, String> {
-        const PREFIX: &str = "github_pat_";
-        let t = s.trim();
-        if t.is_empty() {
-            return Err("paste the access token".into());
-        }
-        if t.contains("PRIVATE KEY") || t.starts_with("ssh-") {
-            return Err(
-                "that is an SSH key; GitHub's download addresses take only an access token".into(),
-            );
-        }
-        let ok = t.len() <= Self::MAX
-            && t.strip_prefix(PREFIX).is_some_and(|r| {
-                r.len() >= 20 && r.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_')
-            });
-        if ok {
-            Ok(Self(t.to_string()))
-        } else {
-            Err(format!(
-                "only a fine-grained access token is accepted (it starts with {PREFIX}); other \
-                 tokens can do more than read one repository"
-            ))
-        }
-    }
-
-    /// The token itself: for the keyring and the request header only.
-    pub fn reveal(&self) -> &str {
-        &self.0
-    }
-}
-
-impl std::fmt::Debug for RepoToken {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str("RepoToken([redacted])")
-    }
-}
-
 /// How a patch repo is reached. Implemented over HTTPS in `starorg-net` (no redirect
-/// followed; unauthenticated, or with one repo's [`RepoToken`]); tests use [`MemTransport`].
+/// followed, unauthenticated); tests use [`MemTransport`].
 pub trait PatchRepoTransport {
     fn repo(&self, a: &RepoAddr) -> Result<RepoInfo, RepoError>;
     fn head_commit(&self, a: &RepoAddr) -> Result<CommitInfo, RepoError>;
@@ -1290,14 +1242,6 @@ fn io_err(m: String) -> RepoError {
     RepoError::Io(std::io::Error::other(m))
 }
 
-/// Record a check of `key` that failed before any request (a private repo without its token).
-pub fn record_failure(dirs: &AppDirs, key: &str, now: u64, e: &RepoError) -> Result<(), String> {
-    update_state(dirs, |st| {
-        record_err(st.repos.entry(key.into()).or_default(), now, e);
-        Ok(())
-    })
-}
-
 /// Check one repo now (the caller decides whether it is due; [`pick_due`]). Records the
 /// result in `patch-repos.json`. `official_id` is [`OFFICIAL_REPO_ID`] (tests pass their own).
 pub fn check_one(
@@ -2114,28 +2058,6 @@ impl PatchRepoTransport for MemTransport {
 
 #[cfg(test)]
 mod tests {
-    #[test]
-    fn tokens_are_fine_grained_and_never_shown() {
-        use super::RepoToken;
-        let good = format!("github_pat_{}", "a1B_".repeat(20));
-        let t = RepoToken::parse(&format!("  {good}\n")).unwrap();
-        assert_eq!(t.reveal(), good);
-        assert!(!format!("{t:?}").contains("a1B_"));
-        for bad in [
-            "",
-            "ghp_0123456789012345678901234567890123456789",
-            "github_pat_short",
-            "github_pat_0123456789012345678901234\r\nX-Evil: 1",
-            "-----BEGIN OPENSSH PRIVATE KEY-----\nabc",
-            "ssh-ed25519 AAAA",
-        ] {
-            let e = RepoToken::parse(bad).unwrap_err();
-            assert!(bad.is_empty() || !e.contains(bad), "{e}");
-        }
-        assert!(RepoToken::parse("ssh-ed25519 AAAA").unwrap_err().contains("SSH"));
-        assert!(RepoToken::parse(&format!("github_pat_{}", "a".repeat(300))).is_err());
-    }
-
     use super::*;
     use crate::config::{Config, RepoEntry};
     use crate::patch::{self, EntryState, LoadedPatch, PatchOrigin, PatchSwitches};
@@ -2212,7 +2134,6 @@ mod tests {
                 None => r.repo.push(RepoEntry {
                     url: url.into(),
                     enabled,
-                    private: false,
                     extra: toml::Table::new(),
                 }),
             }

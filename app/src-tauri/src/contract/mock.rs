@@ -2812,7 +2812,7 @@ impl Backend for MockBackend {
         if !s.settings.patch_repos.download {
             return Err(AppError::new(ErrorCode::NetworkOff, PATCH_REPOS_OFF));
         }
-        s.repos.preview(&req.url, req.token.as_deref())
+        s.repos.preview(&req.url)
     }
 
     fn cancel_patch_repo_preview(&self, req: RepoKeyRequest) -> CmdResult<()> {
@@ -2833,12 +2833,6 @@ impl Backend for MockBackend {
     fn accept_patch_repo(&self, req: RepoCommitRequest) -> CmdResult<PatchReposView> {
         let mut s = self.lock();
         s.repos.accept(&req.key, &req.commit)?;
-        Ok(s.repos.view(s.settings.patch_repos.download))
-    }
-
-    fn set_patch_repo_token(&self, req: RepoTokenRequest) -> CmdResult<PatchReposView> {
-        let mut s = self.lock();
-        s.repos.set_token(&req.key, req.token.as_deref())?;
         Ok(s.repos.view(s.settings.patch_repos.download))
     }
 

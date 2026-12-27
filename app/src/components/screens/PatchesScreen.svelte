@@ -32,7 +32,6 @@
   import PatchTable from '@/components/patches/PatchTable.svelte';
   import RepoHeader from '@/components/patches/RepoHeader.svelte';
   import RepoAddDialog from '@/components/patches/RepoAddDialog.svelte';
-  import RepoTokenDialog from '@/components/patches/RepoTokenDialog.svelte';
   import RepoReviewDialog from '@/components/patches/RepoReviewDialog.svelte';
   import { api, toContractError, type ContractError } from '@/lib/contract/client';
   import type { PatchDetail, PatchView } from '@/lib/contract/types';
@@ -118,7 +117,6 @@
   let addingRepo = $state(false);
   let reviewing = $state<{ key: string; url: string } | null>(null);
   let updateOf = $state<string | null>(null);
-  let tokenOf = $state<PatchRepoView | null>(null);
 
   async function repoAction(r: PatchRepoView, run: () => Promise<PatchReposView>, done?: string) {
     repoBusy = r.key;
@@ -318,7 +316,6 @@
               ontoggle={(on) => toggleRepo(r, on)}
               oncheck={() => checkRepo(r)}
               onreview={() => reviewRepo(r)}
-              ontoken={() => (tokenOf = r)}
               onremove={() => removeRepo(r)}
             />
           {:else}
@@ -443,4 +440,3 @@
 <RepoAddDialog bind:open={addingRepo} download={repos?.download ?? true} ondone={takeRepos} />
 <RepoAddDialog bind:open={() => !!reviewing, (v) => { if (!v) reviewing = null; }} download={repos?.download ?? true} repo={reviewing} ondone={takeRepos} />
 <RepoReviewDialog bind:repoKey={updateOf} ondone={takeRepos} />
-<RepoTokenDialog bind:repo={tokenOf} ondone={takeRepos} />

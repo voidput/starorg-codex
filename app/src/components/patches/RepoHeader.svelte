@@ -29,7 +29,6 @@
     ontoggle,
     oncheck,
     onreview,
-    ontoken,
     onremove,
   }: {
     repo: PatchRepoView;
@@ -45,8 +44,6 @@
     oncheck: () => void;
     /** Review update (a candidate waits) or Review (added, nothing reviewed yet). */
     onreview: () => void;
-    /** Access token: set, change or delete a private repo's (never shown). */
-    ontoken: () => void;
     onremove: () => void;
   } = $props();
 
@@ -62,7 +59,6 @@
 <div class="grid gap-1.5">
   <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
     <h2 id={headingId} class="text-[14px] font-semibold break-all">{repo.heading}</h2>
-    {#if repo.private}<ToneBadge tone="muted" label="Private" />{/if}
     {#if repo.candidate}<ToneBadge tone="info" label="Update waiting" />{/if}
     <span class="text-muted-foreground text-[12px]">{status}</span>
     <div class="ml-auto flex flex-wrap items-center gap-1">
@@ -77,7 +73,6 @@
       {/if}
       <Button variant="ghost" size="sm" disabled={busy || !!checkOff} title={checkOff ?? undefined} aria-label={`Check ${repo.heading} now`} aria-describedby={checkOff ? reasonId : undefined} onclick={oncheck}><RefreshCw aria-hidden="true" class={busy || inCheck ? 'animate-spin' : ''} /> Check now</Button>
       {#if !repo.official}
-        <Button variant="ghost" size="sm" disabled={busy} aria-label={`Access token of ${repo.heading}`} onclick={ontoken}>Access token</Button>
         <ConfirmButton variant="ghost" size="sm" confirmLabel="Remove? Press again" aria-label={`Remove ${repo.heading}`} disabled={busy} onconfirm={onremove}>Remove</ConfirmButton>
       {/if}
     </div>

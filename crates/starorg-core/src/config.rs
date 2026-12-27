@@ -150,23 +150,11 @@ pub struct RepoEntry {
     pub url: String,
     #[serde(default)]
     pub enabled: bool,
-    /// A private repo: the app reads it with the access token it keeps in the system keyring.
-    /// Only this flag is stored here, never the token.
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub private: bool,
     #[serde(flatten)]
     pub extra: toml::Table,
 }
 
 impl PatchRepos {
-    /// Whether the added repo `addr` is read with an access token.
-    pub fn is_private(&self, addr: &crate::source::patch_repo::RepoAddr) -> bool {
-        use crate::source::patch_repo::RepoAddr;
-        self.repo
-            .iter()
-            .any(|e| e.private && RepoAddr::parse(&e.url).is_ok_and(|a| a == *addr))
-    }
-
     pub fn is_default(&self) -> bool {
         *self == Self::default()
     }
@@ -1760,7 +1748,6 @@ mod tests {
             p.repo.push(RepoEntry {
                 url: "https://github.com/someorg/their-patches".into(),
                 enabled: false,
-                private: false,
                 extra: toml::Table::new(),
             });
             Ok(())
@@ -1896,7 +1883,6 @@ mod tests {
         c.patch_repos.repo.push(RepoEntry {
             url: "https://github.com/someorg/their-patches".into(),
             enabled: false,
-            private: false,
             extra: toml::Table::new(),
         });
         let text = toml::to_string(&c).unwrap();
@@ -1926,7 +1912,6 @@ mod tests {
         let entry = |url: &str| RepoEntry {
             url: url.into(),
             enabled: true,
-            private: false,
             extra: toml::Table::new(),
         };
         let mut r = PatchRepos::default();

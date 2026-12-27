@@ -10,11 +10,6 @@
 //!   [`patch_repo::pick_due`]), and on Check now (`manual`: no wait, but never while
 //!   GitHub's request limit is used up). Switching a repo on checks it; the Add dialog's
 //!   Fetch and a first review download one. The command-line tool never connects.
-//! - **Private repos.** One access token per repo, in the token store ([`Slot::patch_repo`]);
-//!   `config.toml` holds only `private = true`. A token reaches one transport, made for that
-//!   repo's address, and nothing else: no log line, view or error holds it. The Add dialog's
-//!   token waits in memory ([`RepoTokens`]) until Add stores it. Without its token a private
-//!   repo is not requested at all.
 //! - **Every change** (records, store, `[patch_repos]` in `config.toml`) goes through the
 //!   core functions, which hold the patch-repos lock; no request runs under it. A check stops
 //!   between requests when a switch goes off or after [`CHECK_BUDGET`] (`keep_going`; tests
@@ -29,10 +24,8 @@ use super::convert::err;
 use super::*;
 use starorg_core::source::patch_repo::{
     self as repo, CheckResult, OFFICIAL_KEY, PatchRepoTransport, PinRef, RepoAddr, RepoDiff,
-    RepoError, RepoRecord, RepoSet, RepoState, RepoStore, RepoTarget, RepoToken,
+    RepoError, RepoRecord, RepoSet, RepoState, RepoStore, RepoTarget,
 };
-use crate::tokens::{Slot, TokenStore};
-use std::collections::HashMap;
 
 /// The official repo's heading: fixed, its declared name is never shown.
 pub const OFFICIAL_HEADING: &str = "Official StarOrg Codex patches";
@@ -40,53 +33,6 @@ pub const OFFICIAL_HEADING: &str = "Official StarOrg Codex patches";
 pub const CHECK_BUDGET: std::time::Duration = std::time::Duration::from_secs(60);
 /// `preview_patch_repo` and friends while the master switch is off.
 pub const DOWNLOAD_OFF: &str = "Turn on \"Download text fixes from patch repositories\" under Settings > Online and privacy first.";
-
-/// The error of a private repo whose token is not on this PC.
-const TOKEN_MISSING: &str =
-    "its access token is not on this PC; paste it again with Change token";
-
-/// The access tokens of private repos.
-pub(super) struct RepoTokens {
-    store: Arc<dyn TokenStore>,
-    /// Given in the Add dialog, by repo key: not stored until Add.
-    waiting: Mutex<HashMap<String, RepoToken>>,
-}
-
-impl RepoTokens {
-    pub(super) fn new(store: Arc<dyn TokenStore>) -> Self {
-        Self {
-            store,
-            waiting: Mutex::default(),
-        }
-    }
-
-    fn waiting(&self) -> MutexGuard<'_, HashMap<String, RepoToken>> {
-        self.waiting.lock().unwrap_or_else(|p| p.into_inner())
-    }
-
-    fn save(&self, key: &str, token: &RepoToken) -> CmdResult<()> {
-        self.store
-            .set(Slot::patch_repo(key), token.reveal())
-            .map(|_| ())
-            .map_err(|e| internal(format!("The access token could not be saved: {e}")))
-    }
-
-    fn delete(&self, key: &str) -> CmdResult<()> {
-        self.store.delete(Slot::patch_repo(key)).map_err(|e| {
-            internal(format!(
-                "The access token could not be deleted from {}; nothing was changed. Try again.",
-                e.kept_in
-            ))
-        })
-    }
-}
-
-/// A token as typed: `None` when there is none.
-fn token_arg(t: Option<&str>) -> CmdResult<Option<RepoToken>> {
-    t.filter(|t| !t.trim().is_empty())
-        .map(|t| RepoToken::parse(t).map_err(|e| invalid(sentence(&e))))
-        .transpose()
-}
 
 fn pin_view(p: &PinRef) -> RepoPinView {
     RepoPinView {
@@ -267,31 +213,8 @@ impl RealBackend {
         std::time::Instant::now() + self.repo_check_budget
     }
 
-    /// How `addr` is reached: with its token when it is private or the Add dialog gave one,
-    /// else without. A private repo whose token is missing is an error, never a request
-    /// without it.
-    fn transport(&self, addr: &RepoAddr) -> CmdResult<Arc<dyn PatchRepoTransport + Send + Sync>> {
-        let key = addr.key();
-        let waiting = self.repo_tokens.waiting().get(&key).cloned();
-        let token = match waiting {
-            Some(t) => Some(t),
-            None if self.repo_config()?.is_private(addr) => Some(
-                self.repo_tokens
-                    .store
-                    .get(Slot::patch_repo(&key))
-                    .ok()
-                    .flatten()
-                    .and_then(|(t, _)| RepoToken::parse(&t).ok())
-                    .ok_or_else(|| invalid(sentence(TOKEN_MISSING)))?,
-            ),
-            None => None,
-        };
-        let source = &self.cfg.source;
-        match token {
-            Some(t) => source.private_patch_repo_transport(addr.clone(), t),
-            None => source.patch_repo_transport(),
-        }
-        .ok_or_else(|| {
+    fn transport(&self) -> CmdResult<Arc<dyn PatchRepoTransport + Send + Sync>> {
+        self.cfg.source.patch_repo_transport().ok_or_else(|| {
             err(
                 ErrorCode::NetworkOff,
                 "No network transport for patch repos.",
@@ -300,14 +223,7 @@ impl RealBackend {
     }
 
     /// One repo's row from its record and pinned set.
-    fn repo_row(
-        &self,
-        st: &RepoState,
-        key: &str,
-        addr: &RepoAddr,
-        enabled: bool,
-        private: bool,
-    ) -> PatchRepoView {
+    fn repo_row(&self, st: &RepoState, key: &str, addr: &RepoAddr, enabled: bool) -> PatchRepoView {
         let official = key == OFFICIAL_KEY;
         let rec = st.repos.get(key).cloned().unwrap_or_default();
         let set = rec.pin.as_ref().map(|p| {
@@ -344,7 +260,6 @@ impl RealBackend {
             declared_name,
             description,
             enabled,
-            private,
             published: !official || self.official_repo_id.is_some(),
             pin: rec.pin.as_ref().map(pin_view),
             candidate: rec.candidate.as_ref().map(pin_view),
@@ -360,10 +275,10 @@ impl RealBackend {
     pub(super) fn patch_repos_view(&self) -> CmdResult<PatchReposView> {
         let cfg = self.repo_config()?;
         let st = self.repo_state()?;
-        let mut repos = vec![self.repo_row(&st, OFFICIAL_KEY, &RepoAddr::official(), cfg.official, false)];
+        let mut repos = vec![self.repo_row(&st, OFFICIAL_KEY, &RepoAddr::official(), cfg.official)];
         let (added, bad) = cfg.added();
         for (addr, on) in &added {
-            repos.push(self.repo_row(&st, &addr.key(), addr, *on, cfg.is_private(addr)));
+            repos.push(self.repo_row(&st, &addr.key(), addr, *on));
         }
         for b in bad {
             repos.push(PatchRepoView {
@@ -374,7 +289,6 @@ impl RealBackend {
                 declared_name: None,
                 description: String::new(),
                 enabled: false,
-                private: false,
                 published: true,
                 pin: None,
                 candidate: None,
@@ -396,32 +310,15 @@ impl RealBackend {
 
     /// Check `targets` in order; failures are logged, a rate limit ends the run.
     fn run_checks(&self, targets: Vec<RepoTarget>) -> CmdResult<()> {
+        if targets.is_empty() {
+            return Ok(());
+        }
+        let transport = self.transport()?;
         for t in targets {
             let heading = if t.official {
                 OFFICIAL_HEADING.to_string()
             } else {
                 t.key.clone()
-            };
-            let transport = match self.transport(&t.addr) {
-                Ok(x) => x,
-                Err(e) if e.code == ErrorCode::NetworkOff => return Err(e),
-                // A private repo without its token: said on its row, the others go on.
-                Err(e) => {
-                    self.log(
-                        LogLevel::Warn,
-                        None,
-                        None,
-                        &format!("{heading}: {}", e.message),
-                    );
-                    repo::record_failure(
-                        self.dirs(),
-                        &t.key,
-                        fsutil::unix_now(),
-                        &RepoError::Refused(e.message),
-                    )
-                    .map_err(io)?;
-                    continue;
-                }
             };
             let old = self.pinned_set(&t.key);
             let pinned = RepoState::load(self.dirs())
@@ -636,7 +533,7 @@ impl RealBackend {
         if !self.repo_config()?.download {
             return Err(err(ErrorCode::NetworkOff, DOWNLOAD_OFF));
         }
-        let transport = self.transport(addr)?;
+        let transport = self.transport()?;
         let target = RepoTarget::added(addr.clone());
         let go = self.keep_going(None, self.check_deadline());
         repo::check_one(
@@ -672,28 +569,12 @@ impl RealBackend {
                 repo::MAX_ADDED_REPOS
             )));
         }
-        let key = addr.key();
-        let token = token_arg(req.token.as_deref())?;
-        {
-            // This Fetch's token, or none: never one from an earlier try.
-            let mut w = self.repo_tokens.waiting();
-            w.remove(&key);
-            if let Some(t) = token {
-                w.insert(key.clone(), t);
-            }
-        }
-        let got = self
-            .fetch_candidate(&addr)
-            .and_then(|rec| self.review_of(&key, &addr, &rec));
-        if got.is_err() {
-            self.repo_tokens.waiting().remove(&key);
-        }
-        got
+        let rec = self.fetch_candidate(&addr)?;
+        self.review_of(&addr.key(), &addr, &rec)
     }
 
     pub(super) fn cancel_preview(&self, req: RepoKeyRequest) -> CmdResult<()> {
         added_addr(&req.key)?;
-        self.repo_tokens.waiting().remove(&req.key);
         repo::preview_cancel(self.dirs(), &req.key).map_err(io)
     }
 
@@ -710,17 +591,6 @@ impl RealBackend {
                 "The repository changed since you looked at it.",
             ));
         }
-        // Its token goes to the keyring before the entry says there is one.
-        let token = self.repo_tokens.waiting().get(&req.key).cloned();
-        if let Some(t) = &token {
-            self.repo_tokens.save(&req.key, t)?;
-        }
-        let private = token.is_some();
-        let forget = || {
-            if private {
-                let _ = self.repo_tokens.delete(&req.key);
-            }
-        };
         // The entry first: a record with an entry is never pruned as an unfinished preview.
         let url = addr.url();
         let added = repo::update_config(self.dirs(), |p| {
@@ -737,15 +607,11 @@ impl RealBackend {
             p.repo.push(config::RepoEntry {
                 url: url.clone(),
                 enabled: false,
-                private,
                 extra: Default::default(),
             });
             Ok(true)
         })
-        .map_err(|e| {
-            forget();
-            invalid(e)
-        })?;
+        .map_err(invalid)?;
         if let Err(e) = repo::accept(self.dirs(), &req.key, &req.commit) {
             if added {
                 let _ = repo::update_config(self.dirs(), |p| {
@@ -753,11 +619,9 @@ impl RealBackend {
                         .retain(|e| RepoAddr::parse(&e.url).map_or(true, |a| a != addr));
                     Ok(())
                 });
-                forget();
             }
             return Err(accept_err(e));
         }
-        self.repo_tokens.waiting().remove(&req.key);
         self.log(
             LogLevel::Info,
             None,
@@ -822,60 +686,13 @@ impl RealBackend {
     }
 
     pub(super) fn remove_repo(&self, req: RepoKeyRequest) -> CmdResult<PatchReposView> {
-        let addr = added_addr(&req.key)?;
-        // The token first: a failed delete must not leave one behind that nothing names.
-        if self.repo_config()?.is_private(&addr) {
-            self.repo_tokens.delete(&req.key)?;
-        }
+        added_addr(&req.key)?;
         repo::remove(self.dirs(), &req.key).map_err(invalid)?;
         self.log(
             LogLevel::Info,
             None,
             None,
             &format!("Removed patch repository {}", req.key),
-        );
-        self.patch_repos_view()
-    }
-
-    /// Save a listed repo's token (it is private from then on), or delete it.
-    pub(super) fn set_repo_token(&self, req: RepoTokenRequest) -> CmdResult<PatchReposView> {
-        let addr = added_addr(&req.key)?;
-        let token = token_arg(req.token.as_deref())?;
-        let cfg = self.repo_config()?;
-        if !cfg.added().0.iter().any(|(a, _)| *a == addr) {
-            return Err(err(
-                ErrorCode::NotFound,
-                format!("{} is not in the list.", req.key),
-            ));
-        }
-        match &token {
-            Some(t) => self.repo_tokens.save(&req.key, t)?,
-            None => self.repo_tokens.delete(&req.key)?,
-        }
-        let private = token.is_some();
-        let set = repo::update_config(self.dirs(), |p| {
-            for e in &mut p.repo {
-                if RepoAddr::parse(&e.url).is_ok_and(|a| a == addr) {
-                    e.private = private;
-                }
-            }
-            Ok(())
-        });
-        if let Err(e) = set {
-            if private && !cfg.is_private(&addr) {
-                let _ = self.repo_tokens.delete(&req.key);
-            }
-            return Err(io(e));
-        }
-        self.log(
-            LogLevel::Info,
-            None,
-            None,
-            &format!(
-                "{}: access token {}",
-                req.key,
-                if private { "saved" } else { "deleted" }
-            ),
         );
         self.patch_repos_view()
     }

@@ -8,7 +8,6 @@ use starorg_codex_app::contract::real::{
     DialogSlot, RealBackend, RealConfig, SourceFactory, StarOrgDeps, UPDATE_JSON,
 };
 use starorg_codex_app::contract::types::*;
-use starorg_codex_app::tokens::{MemoryStore, Slot, TokenStore};
 use starorg_codex_app::update::{ReleaseFetch, Updater};
 use starorg_core::appdirs::AppDirs;
 use starorg_core::apply::Ctx;
@@ -90,11 +89,8 @@ impl PatchRepoTransport for Hooked {
     }
 }
 
-/// The test source, with patch repos at `MemTransport` (through [`Hooked`]), and what asked
-/// for a private one: the repo key and its token.
-struct Sources(Arc<Hooked>, Asked);
-
-type Asked = Arc<std::sync::Mutex<Vec<(String, String)>>>;
+/// The test source, with patch repos at `MemTransport` (through [`Hooked`]).
+struct Sources(Arc<Hooked>);
 
 impl SourceFactory for Sources {
     fn source(&self, _: &AppDirs) -> Result<Box<dyn GameSource>, String> {
@@ -102,18 +98,6 @@ impl SourceFactory for Sources {
     }
 
     fn patch_repo_transport(&self) -> Option<Arc<dyn PatchRepoTransport + Send + Sync>> {
-        Some(self.0.clone())
-    }
-
-    fn private_patch_repo_transport(
-        &self,
-        addr: RepoAddr,
-        token: repo::RepoToken,
-    ) -> Option<Arc<dyn PatchRepoTransport + Send + Sync>> {
-        self.1
-            .lock()
-            .unwrap()
-            .push((addr.key(), token.reveal().to_string()));
         Some(self.0.clone())
     }
 }
@@ -132,9 +116,6 @@ struct Fake {
     dirs: AppDirs,
     net: Arc<MemTransport>,
     hooked: Arc<Hooked>,
-    /// Private transports made: repo key and token.
-    asked: Asked,
-    tokens: Arc<MemoryStore>,
     b: RealBackend,
 }
 
@@ -196,8 +177,6 @@ impl Fake {
             inner: net.clone(),
             ..Default::default()
         });
-        let asked = Asked::default();
-        let tokens = Arc::new(MemoryStore::default());
         let mut b = RealBackend::new(RealConfig {
             ctx,
             discovery: DiscoveryRequest {
@@ -205,7 +184,7 @@ impl Fake {
                 prefix: None,
             },
             env: DiscoveryEnv::from_process(),
-            source: Arc::new(Sources(hooked.clone(), asked.clone())),
+            source: Arc::new(Sources(hooked.clone())),
             dialogs: DialogSlot::default(),
         })
         .with_updater(Updater::with_fetch(
@@ -216,9 +195,7 @@ impl Fake {
             "http://127.0.0.1:9",
             Arc::new(starorg_net::starorg::mock::fake_browser),
         ));
-        b = b
-            .with_official_repo_id(official)
-            .with_patch_repo_tokens(tokens.clone());
+        b = b.with_official_repo_id(official);
         if let Some(budget) = budget {
             b = b.with_repo_check_budget(budget);
         }
@@ -227,8 +204,6 @@ impl Fake {
             dirs,
             net,
             hooked,
-            asked,
-            tokens,
             b,
         };
         let install = f.b.overview().unwrap().installs[0].id.clone();
@@ -283,7 +258,7 @@ impl Fake {
     fn add(&self) -> RepoReview {
         let r = self
             .b
-            .preview_patch_repo(RepoUrlRequest { url: URL.into(), token: None })
+            .preview_patch_repo(RepoUrlRequest { url: URL.into() })
             .unwrap();
         self.b
             .add_patch_repo(RepoCommitRequest {
@@ -387,7 +362,7 @@ fn first_add_fetches_reviews_and_stays_off_and_cancel_deletes() {
     let f = Fake::new();
     f.push_added("Alpha fixed");
     let r =
-        f.b.preview_patch_repo(RepoUrlRequest { url: URL.into(), token: None })
+        f.b.preview_patch_repo(RepoUrlRequest { url: URL.into() })
             .unwrap();
     assert_eq!(r.key, ADDED);
     assert_eq!(r.url, "https://github.com/someorg/their-patches");
@@ -441,14 +416,13 @@ fn first_add_fetches_reviews_and_stays_off_and_cancel_deletes() {
     // Adding it again is refused; so is the official address.
     for url in [URL, "https://github.com/voidput/starorg-codex-patches"] {
         let e =
-            f.b.preview_patch_repo(RepoUrlRequest { url: url.into(), token: None })
+            f.b.preview_patch_repo(RepoUrlRequest { url: url.into() })
                 .unwrap_err();
         assert_eq!(e.code, ErrorCode::Invalid, "{url}");
     }
     let e =
         f.b.preview_patch_repo(RepoUrlRequest {
             url: "https://gitlab.com/a/b".into(),
-            token: None,
         })
         .unwrap_err();
     assert_eq!(e.code, ErrorCode::Invalid);
@@ -464,7 +438,7 @@ fn first_add_fetches_reviews_and_stays_off_and_cancel_deletes() {
     let other = "https://github.com/someorg/other";
     f.net
         .push("someorg/other", 9, &[("patch-repo.toml", MANIFEST)]);
-    f.b.preview_patch_repo(RepoUrlRequest { url: other.into(), token: None })
+    f.b.preview_patch_repo(RepoUrlRequest { url: other.into() })
         .unwrap();
     f.b.patch_repo_housekeeping();
     let st = RepoState::load(&f.dirs).unwrap();
@@ -619,7 +593,6 @@ fn master_switch_off_makes_no_request_and_pins_keep_applying() {
     let e =
         f.b.preview_patch_repo(RepoUrlRequest {
             url: "https://github.com/a/b".into(),
-            token: None,
         })
         .unwrap_err();
     assert_eq!(e.code, ErrorCode::NetworkOff);
@@ -663,7 +636,6 @@ fn a_repo_switched_off_is_not_requested_or_applied() {
         p.repo.push(starorg_core::config::RepoEntry {
             url: "https://github.com/cli/added".into(),
             enabled: false,
-            private: false,
             extra: Default::default(),
         });
         Ok(())
@@ -944,7 +916,6 @@ fn a_rate_limit_stops_every_later_request_until_its_reset() {
     let e =
         f.b.preview_patch_repo(RepoUrlRequest {
             url: "https://github.com/a/b".into(),
-            token: None,
         })
         .unwrap_err();
     assert_eq!(e.code, ErrorCode::Busy);
@@ -1027,7 +998,7 @@ fn a_switch_going_off_mid_check_stops_it_and_leaves_no_candidate() {
     f.push_added("Alpha fixed");
     switch_off_after(&f, "repo", None);
     let e =
-        f.b.preview_patch_repo(RepoUrlRequest { url: URL.into(), token: None })
+        f.b.preview_patch_repo(RepoUrlRequest { url: URL.into() })
             .unwrap_err();
     assert_eq!(e.code, ErrorCode::Cancelled, "{e:?}");
     assert!(e.message.contains("switched off"), "{}", e.message);
@@ -1053,7 +1024,7 @@ fn a_check_that_runs_out_of_time_stops_between_requests() {
     f.push_added("Alpha fixed");
     *f.hooked.delay.lock().unwrap() = std::time::Duration::from_millis(100);
     let e =
-        f.b.preview_patch_repo(RepoUrlRequest { url: URL.into(), token: None })
+        f.b.preview_patch_repo(RepoUrlRequest { url: URL.into() })
             .unwrap_err();
     assert_eq!(e.code, ErrorCode::Cancelled, "{e:?}");
     assert!(e.message.contains("took longer than"), "{}", e.message);
@@ -1069,7 +1040,7 @@ fn a_check_that_runs_out_of_time_stops_between_requests() {
     let f = Fake::new();
     f.push_added("Alpha fixed");
     let r =
-        f.b.preview_patch_repo(RepoUrlRequest { url: URL.into(), token: None })
+        f.b.preview_patch_repo(RepoUrlRequest { url: URL.into() })
             .unwrap();
     assert_eq!(r.key, ADDED);
 }
@@ -1079,7 +1050,7 @@ fn add_and_accept_of_a_commit_no_longer_waiting_are_stale() {
     let f = Fake::new();
     f.push_added("Alpha fixed");
     let r =
-        f.b.preview_patch_repo(RepoUrlRequest { url: URL.into(), token: None })
+        f.b.preview_patch_repo(RepoUrlRequest { url: URL.into() })
             .unwrap();
     let e =
         f.b.add_patch_repo(RepoCommitRequest {
@@ -1140,7 +1111,7 @@ fn a_bad_address_reads_as_the_add_dialog_says_it() {
     // The words of `ADDRESS_SHAPE` in app/src/lib/patchrepos.ts.
     for url in ["https://gitlab.com/a/b", "https://github.com/a/x.git.git"] {
         let e =
-            f.b.preview_patch_repo(RepoUrlRequest { url: url.into(), token: None })
+            f.b.preview_patch_repo(RepoUrlRequest { url: url.into() })
                 .unwrap_err();
         assert_eq!(e.code, ErrorCode::Invalid);
         if url.contains("gitlab") {
@@ -1157,103 +1128,4 @@ fn a_bad_address_reads_as_the_add_dialog_says_it() {
         }
     }
     assert!(f.net.requests().is_empty());
-}
-
-/// Every file under `dir` that holds `needle`.
-fn files_with(dir: &std::path::Path, needle: &str) -> Vec<std::path::PathBuf> {
-    let mut out = Vec::new();
-    for e in std::fs::read_dir(dir).into_iter().flatten().flatten() {
-        let p = e.path();
-        if p.is_dir() {
-            out.extend(files_with(&p, needle));
-        } else if std::fs::read(&p)
-            .is_ok_and(|b| b.windows(needle.len()).any(|w| w == needle.as_bytes()))
-        {
-            out.push(p);
-        }
-    }
-    out
-}
-
-/// A private repo: the token waits in memory until Add stores it, is used for that repo only,
-/// is in no file, view or log, and goes with the repo. Without it nothing is requested.
-#[test]
-fn a_private_repo_keeps_its_token_in_the_token_store_only() {
-    let f = Fake::new();
-    f.push_added("Fixed A");
-    let secret = format!("github_pat_{}", "Zq7_".repeat(20));
-    let slot = Slot::patch_repo(ADDED);
-    let preview = |token: Option<&str>| {
-        f.b.preview_patch_repo(RepoUrlRequest {
-            url: URL.into(),
-            token: token.map(str::to_string),
-        })
-    };
-    let key = || RepoKeyRequest { key: ADDED.into() };
-
-    // A classic token is refused before any request, and the error does not repeat it.
-    let classic = format!("ghp_{}", "a".repeat(36));
-    let e = preview(Some(&classic)).unwrap_err();
-    assert_eq!(e.code, ErrorCode::Invalid);
-    assert!(!e.message.contains(&classic));
-    assert!(f.asked.lock().unwrap().is_empty());
-
-    // Cancel forgets it: the next Fetch without a token is an unauthenticated one.
-    preview(Some(&secret)).unwrap();
-    assert_eq!(f.asked.lock().unwrap().len(), 1);
-    assert_eq!(f.tokens.get(slot).unwrap(), None, "not stored before Add");
-    f.b.cancel_patch_repo_preview(key()).unwrap();
-    preview(None).unwrap();
-    assert_eq!(f.asked.lock().unwrap().len(), 1);
-
-    let r = preview(Some(&secret)).unwrap();
-    let v =
-        f.b.add_patch_repo(RepoCommitRequest {
-            key: r.key,
-            commit: r.commit,
-        })
-        .unwrap();
-    assert!(v.repos.iter().find(|r| r.key == ADDED).unwrap().private);
-    assert_eq!(f.tokens.get(slot).unwrap().unwrap().0, secret);
-    f.enable(ADDED, true);
-    f.check_now();
-    let asked = f.asked.lock().unwrap().clone();
-    assert!(asked.iter().all(|a| *a == (ADDED.to_string(), secret.clone())));
-    let used = asked.len();
-    assert!(used >= 3, "the check used it too");
-    assert_eq!(files_with(&f.dirs.config, &secret), [] as [std::path::PathBuf; 0]);
-    assert_eq!(files_with(&f.dirs.data, &secret), [] as [std::path::PathBuf; 0]);
-    assert!(!format!("{v:?}").contains(&secret));
-    assert!(Config::load(&f.dirs).unwrap().patch_repos.repo[0].private);
-
-    // The token gone from this PC: said on the row, nothing requested without it.
-    f.tokens.delete(slot).unwrap();
-    let hits = Arc::new(std::sync::atomic::AtomicUsize::new(0));
-    let n = hits.clone();
-    *f.hooked.hook.lock().unwrap() = Some(Box::new(move |_| {
-        n.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
-    }));
-    let v = f.check_now();
-    let row = v.repos.iter().find(|r| r.key == ADDED).unwrap();
-    assert!(row.error.as_ref().unwrap().contains("access token"), "{row:?}");
-    assert_eq!(hits.load(std::sync::atomic::Ordering::SeqCst), 0);
-    assert_eq!(f.asked.lock().unwrap().len(), used);
-
-    // A new one, then Remove deletes it.
-    let set = |token: Option<&str>| {
-        f.b.set_patch_repo_token(RepoTokenRequest {
-            key: ADDED.into(),
-            token: token.map(str::to_string),
-        })
-    };
-    set(Some(&secret)).unwrap();
-    assert!(f.tokens.get(slot).unwrap().is_some());
-    let v = set(None).unwrap();
-    assert!(!v.repos.iter().find(|r| r.key == ADDED).unwrap().private);
-    assert_eq!(f.tokens.get(slot).unwrap(), None);
-    set(Some(&secret)).unwrap();
-    f.b.remove_patch_repo(key()).unwrap();
-    assert_eq!(f.tokens.get(slot).unwrap(), None);
-    assert_eq!(set(Some(&secret)).unwrap_err().code, ErrorCode::NotFound);
-    assert_eq!(f.tokens.get(slot).unwrap(), None);
 }

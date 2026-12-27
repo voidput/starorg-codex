@@ -172,7 +172,7 @@ export function domId(prefix: string, id: string): string {
 
 /** The commands the Add dialog uses (the contract client, or a fake in tests). */
 export interface AddApi {
-  previewPatchRepo: (req: { url: string; token: string | null }) => Promise<RepoReview>;
+  previewPatchRepo: (req: { url: string }) => Promise<RepoReview>;
   reviewPatchRepo: (req: { key: string }) => Promise<RepoReview>;
   cancelPatchRepoPreview: (req: { key: string }) => Promise<unknown>;
   addPatchRepo: (req: { key: string; commit: string }) => Promise<PatchReposView>;
@@ -184,10 +184,6 @@ export type AddStep = 'address' | 'notice' | 'review';
 export interface AddFlow {
   step: AddStep;
   url: string;
-  /** "This repository is private": Fetch sends the token to the backend, which keeps it. */
-  private: boolean;
-  /** The access token as typed; emptied once Fetch worked or the dialog closed. */
-  token: string;
   problem: string | null;
   /** Shown above the review: why it is shown again. */
   note: string | null;
@@ -201,24 +197,16 @@ export interface AddFlow {
 
 /** A new flow: at the address, or at the notice for a listed repo that was never reviewed. */
 export function addFlow(reviewOnly: boolean): AddFlow {
-  return { step: reviewOnly ? 'notice' : 'address', url: '', private: false, token: '', problem: null, note: null, busy: false, review: null, fetched: null, closed: false };
+  return { step: reviewOnly ? 'notice' : 'address', url: '', problem: null, note: null, busy: false, review: null, fetched: null, closed: false };
 }
 
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 /** The backend's own signal that what was shown changed meanwhile (`ErrorCode::Stale`). */
 export const isStale = (e: unknown): boolean => !!e && typeof e === 'object' && (e as { code?: unknown }).code === 'stale';
 
-/** Why a typed access token cannot be used, as the backend checks it (`RepoToken::parse`), or null. */
-export function tokenProblem(token: string): string | null {
-  const t = token.trim();
-  if (!t) return 'Paste the access token.';
-  if (t.startsWith('ssh-') || t.includes('PRIVATE KEY')) return "That is an SSH key. GitHub's download addresses take only an access token.";
-  return /^github_pat_[A-Za-z0-9_]{20,244}$/.test(t) ? null : 'Only a fine-grained access token is accepted (it starts with github_pat_). Other tokens can do more than read one repository.';
-}
-
 /** Step 1 -> 2: the address is checked here; nothing is requested. */
 export function addNext(f: AddFlow): void {
-  f.problem = addressProblem(f.url) ?? (f.private ? tokenProblem(f.token) : null);
+  f.problem = addressProblem(f.url);
   if (!f.problem) f.step = 'notice';
 }
 
@@ -227,13 +215,12 @@ export async function addFetch(f: AddFlow, api: AddApi, key: string | null): Pro
   f.busy = true;
   f.problem = null;
   try {
-    const r = key ? await api.reviewPatchRepo({ key }) : await api.previewPatchRepo({ url: f.url.trim(), token: f.private ? f.token.trim() : null });
+    const r = key ? await api.reviewPatchRepo({ key }) : await api.previewPatchRepo({ url: f.url.trim() });
     if (f.closed) {
       // Closed while it ran: what it fetched is not wanted.
       await api.cancelPatchRepoPreview({ key: r.key });
       return;
     }
-    f.token = '';
     f.review = r;
     f.fetched = r.key;
     f.step = 'review';
@@ -264,8 +251,7 @@ export async function addConfirm(f: AddFlow, api: AddApi): Promise<PatchReposVie
       } catch (e2) {
         // Nothing to review any more: back to the notice, where Fetch asks again.
         f.fetched = null;
-        // A private one needs its token again, which is typed at the address.
-        f.step = f.private ? 'address' : 'notice';
+        f.step = 'notice';
         f.problem = message(e2);
       }
     } else {
@@ -280,7 +266,6 @@ export async function addConfirm(f: AddFlow, api: AddApi): Promise<PatchReposVie
 /** Cancel, or the dialog closed: what was fetched and not added is deleted (also when Fetch is still running). */
 export async function addCancel(f: AddFlow, api: AddApi): Promise<void> {
   f.closed = true;
-  f.token = '';
   const key = f.fetched;
   f.fetched = null;
   if (key) await api.cancelPatchRepoPreview({ key });
