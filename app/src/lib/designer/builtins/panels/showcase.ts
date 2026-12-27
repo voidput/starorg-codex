@@ -5,7 +5,7 @@
  */
 import type { Choice, Element, Enabled, LevelsEl, ProgressEl, StackEl } from '../../panel.ts';
 import type { Rule } from '../../rules.ts';
-import { JUMP_STEPS, MISSILE_LAMP, inShip, panels } from '../_panels.ts';
+import { JUMP_STEPS, MISSILE_LAMP, inShip, panels, pilotSeat } from '../_panels.ts';
 
 const inSeat: Enabled = { when: { signal: 'game.in_ship', is: true }, reason: 'Only in a ship' };
 /**
@@ -117,14 +117,14 @@ export default panels({
       name: 'Speed dial',
       title: 'Speed',
       size: { default: [6, 6], min: [6, 4], max: [12, 12] },
-      needs: inShip,
+      needs: pilotSeat,
       elements: [{ kind: 'dial', at: [0, 0, 24, 24], signal: 'ship.speed', label: 'Speed', format: 'int', min: 0, max: 1200, marks: [{ at: 220 }] }],
     },
     'builtin-g-dial': {
       name: 'G dial',
       title: 'G load',
       size: { default: [6, 6], min: [6, 4], max: [12, 12] },
-      needs: inShip,
+      needs: pilotSeat,
       elements: [{ kind: 'dial', at: [0, 0, 24, 24], signal: 'ship.g', label: 'Now', format: '1dp', min: -2, max: 12, peak: 'ship.g_peak', tones: [{ above: 8.95, tone: 'danger' }, { above: 6, tone: 'warn' }] }],
     },
     'builtin-jump-steps': {
@@ -214,7 +214,7 @@ export default panels({
       name: 'Gear, lights and doors',
       title: 'Ship keys',
       size: { default: [10, 4], min: [9, 3], max: [24, 8] },
-      needs: inShip,
+      needs: pilotSeat,
       elements: gearKeys,
       shapes: under(gearKeys, [8, 8, 8]),
     },
@@ -222,7 +222,7 @@ export default panels({
       name: 'Power switches',
       title: 'Power',
       size: { default: [8, 4], min: [8, 3], max: [20, 8] },
-      needs: inShip,
+      needs: pilotSeat,
       elements: powerKeys,
       shapes: under(powerKeys, [12, 12]),
     },
@@ -230,7 +230,7 @@ export default panels({
       name: 'Flight mode key',
       title: 'Flight mode',
       size: { default: [6, 4], min: [6, 3], max: [14, 8] },
-      needs: inShip,
+      needs: pilotSeat,
       elements: [
         {
           kind: 'button',
@@ -250,7 +250,7 @@ export default panels({
       name: 'Operator mode selector',
       title: 'Operator mode',
       size: { default: [12, 5], min: [10, 4], max: [24, 10] },
-      needs: inShip,
+      needs: pilotSeat,
       elements: [
         {
           kind: 'selector',
@@ -272,7 +272,7 @@ export default panels({
       name: 'Scan and focus',
       title: 'Scanner',
       size: { default: [10, 3], min: [10, 3], max: [24, 6] },
-      needs: inShip,
+      needs: pilotSeat,
       elements: scanKeys,
       shapes: under(scanKeys, [7, 7, 10]),
     },

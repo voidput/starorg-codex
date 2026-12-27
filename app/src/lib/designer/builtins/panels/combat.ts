@@ -6,7 +6,7 @@
  */
 import type { BannerEl, ButtonEl, Element, ReadoutEl, Rect, ShieldEl, ShipEl, StackEl, TextSize, ToneRule } from '../../panel.ts';
 import type { Rule } from '../../rules.ts';
-import { MISSILE_LAMP, inShip, panels } from '../_panels.ts';
+import { MISSILE_LAMP, gunSeat, inShip, panels, pilotSeat } from '../_panels.ts';
 
 // The limits of the alert rules (alerts.default.json); under 10 % the shield diagram's own red. The
 // rules say "at or below" and a tone says "below"; levels move in steps of 0.01, so one step above.
@@ -177,7 +177,7 @@ export default panels({
       name: 'Guns',
       title: 'Guns',
       size: { default: [10, 4], min: [7, 3], max: [16, 5] },
-      needs: inShip,
+      needs: gunSeat,
       elements: [gunsReady([0, 0, 24, 14], [0, 0, 14, 14], [14, 0, 10, 14]), ...gunState([0, 14, 24, 10], 4)],
       shapes: {
         strip: { elements: [gunsReady([0, 0, 11, 24], [0, 0, 6, 24], [6, 0, 5, 24]), { ...WEAPONS, at: [11, 0, 7, 24] }, { ...GIMBALS, at: [18, 0, 6, 24] }] },
@@ -191,7 +191,7 @@ export default panels({
       name: 'Guns by name',
       title: 'Guns by name',
       size: { default: [10, 4], min: [7, 2], max: [24, 8] },
-      needs: inShip,
+      needs: gunSeat,
       elements: [{ kind: 'guns', at: [0, 0, 24, 24] }],
     },
     'builtin-countermeasures': {
@@ -210,7 +210,7 @@ export default panels({
       name: 'Combat actions',
       title: 'Actions',
       size: { default: [12, 5], min: [12, 4], max: [24, 6] },
-      needs: inShip,
+      needs: pilotSeat,
       elements: grid(PILOT_KEYS, 2),
       shapes: { strip: { elements: grid(PILOT_KEYS, 3) }, wide: { elements: grid(PILOT_KEYS, 3) }, tall: { elements: stacked(PILOT_KEYS) }, column: { elements: stacked(PILOT_KEYS) } },
     },
@@ -218,7 +218,7 @@ export default panels({
       name: 'Gunner actions',
       title: 'Actions',
       size: { default: [12, 5], min: [12, 4], max: [24, 6] },
-      needs: inShip,
+      needs: gunSeat,
       elements: grid(GUNNER_KEYS, 2),
       shapes: { strip: { elements: grid(GUNNER_KEYS, 3) }, wide: { elements: grid(GUNNER_KEYS, 3) }, tall: { elements: stacked(GUNNER_KEYS) }, column: { elements: stacked(GUNNER_KEYS) } },
     },

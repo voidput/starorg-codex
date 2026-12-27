@@ -41,7 +41,9 @@
                 "mining",
                 "salvage"
               ],
-              "empty": "No ship"
+              "seat": [
+                "pilot"
+              ]
             },
             "elements": [
               {
@@ -254,7 +256,9 @@
               "mining",
               "salvage"
             ],
-            "empty": "No ship"
+            "seat": [
+              "pilot"
+            ]
           },
           "elements": [
             {

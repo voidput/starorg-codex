@@ -6,7 +6,7 @@
  */
 import type { BannerEl, BarEl, ButtonEl, Element, ReadoutEl, Rect, StackEl, TimerEl } from '../../panel.ts';
 import type { Rule } from '../../rules.ts';
-import { inShip, panels, warnings } from '../_panels.ts';
+import { inShip, panels, pilotSeat, warnings } from '../_panels.ts';
 
 /** One thin row over a page: small quiet words while all is well; an alert by name, with what to do. */
 const line = warnings([0, 0, 24, 24]);
@@ -144,7 +144,7 @@ export default panels({
       name: 'Mode and calls',
       title: 'Mode',
       size: { default: [8, 4], min: [8, 3], max: [24, 8] },
-      needs: inShip,
+      needs: pilotSeat,
       // The lit key says which mode it is.
       elements: keys(2, [0, 0, 24, 24]),
       shapes: { strip: { elements: keys(4, [0, 0, 24, 24]) }, tall: { elements: keys(1, [0, 0, 24, 24]) }, column: { elements: keys(1, [0, 0, 24, 24]) } },
