@@ -177,6 +177,8 @@ pub struct MockBackend {
     pub(crate) devices: super::mock_devices::MockDevices,
     /// Joystick slots over made-up files (mock_joysticks.rs).
     pub(crate) joysticks: super::mock_joysticks::MockJoysticks,
+    /// Settings backup's made-up copies (mock_settings_backup.rs).
+    pub(crate) settings_backup: super::mock_settings_backup::MockSettingsBackup,
     /// Navigation's switch (contract/nav.rs).
     pub(crate) nav_on: std::sync::atomic::AtomicBool,
     pub(crate) nav: std::sync::Arc<crate::navlive::NavHost>,
@@ -566,6 +568,7 @@ impl MockBackend {
             plugins: super::mock_plugins::scripted_runtime(),
             devices: Default::default(),
             joysticks: Default::default(),
+            settings_backup: Default::default(),
             nav_on: Default::default(),
             nav: Default::default(),
             packs: super::mock_packs::PacksMock::new(),

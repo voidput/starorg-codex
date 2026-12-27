@@ -52,6 +52,8 @@ pub mod mock_plugins;
 #[cfg(any(test, feature = "mock-backend"))]
 pub mod mock_relay;
 #[cfg(any(test, feature = "mock-backend"))]
+pub mod mock_settings_backup;
+#[cfg(any(test, feature = "mock-backend"))]
 pub mod mock_shops;
 #[cfg(any(test, feature = "mock-backend"))]
 pub mod mock_telemetry;
@@ -64,6 +66,7 @@ pub mod real;
 pub mod refinery;
 pub mod relay;
 pub mod schema;
+pub mod settings_backup;
 pub mod signals;
 pub mod strings_query;
 pub mod telemetry;
@@ -96,7 +99,8 @@ pub const DUMPERS_OFF: &str =
 /// LAN view the [`lan::LanBackend`] half; the stream overlay the [`overlay::OverlayBackend`]
 /// half; the game overlay the [`game_overlay::GameOverlayBackend`] half; the Plugins list the [`plugins::PluginBackend`] half; device lights the
 /// [`devices::DeviceBackend`] half; joystick slots the [`joysticks::JoystickBackend`] half; Navigation the
-/// [`nav::NavBackend`] half; content packs the
+/// [`nav::NavBackend`] half; Settings backup the [`settings_backup::SettingsBackupBackend`] half;
+/// content packs the
 /// [`packs::PacksBackend`] half;
 /// the cockpit layouts file the [`cockpit::CockpitBackend`] half; an assistant's drafts the
 /// [`design_drafts::DesignDraftsBackend`] half; the refinery orders file the
@@ -113,6 +117,7 @@ pub trait Backend:
     + devices::DeviceBackend
     + joysticks::JoystickBackend
     + nav::NavBackend
+    + settings_backup::SettingsBackupBackend
     + packs::PacksBackend
     + cockpit::CockpitBackend
     + design_drafts::DesignDraftsBackend
@@ -914,6 +919,16 @@ macro_rules! contract_handler {
             $crate::contract::nav::nav_fix,
             $crate::contract::nav::nav_here,
             $crate::contract::nav::nav_forget,
+            $crate::contract::settings_backup::settings_backup_overview,
+            $crate::contract::settings_backup::settings_backup_list,
+            $crate::contract::settings_backup::settings_backup_now,
+            $crate::contract::settings_backup::settings_backup_compare,
+            $crate::contract::settings_backup::settings_backup_restore,
+            $crate::contract::settings_backup::settings_backup_delete,
+            $crate::contract::settings_backup::settings_backup_open,
+            $crate::contract::settings_backup::settings_backup_pick_folder,
+            $crate::contract::settings_backup::settings_backup_forget_folder,
+            $crate::contract::settings_backup::settings_backup_joysticks,
             $crate::contract::overlay::overlay_obs_info,
             $crate::contract::overlay::overlay_obs_add,
             $crate::contract::overlay::overlay_obs_forget,
@@ -1248,6 +1263,16 @@ pub const COMMAND_NAMES: &[&str] = &[
     "nav_fix",
     "nav_here",
     "nav_forget",
+    "settings_backup_overview",
+    "settings_backup_list",
+    "settings_backup_now",
+    "settings_backup_compare",
+    "settings_backup_restore",
+    "settings_backup_delete",
+    "settings_backup_open",
+    "settings_backup_pick_folder",
+    "settings_backup_forget_folder",
+    "settings_backup_joysticks",
     "overlay_obs_info",
     "overlay_obs_add",
     "overlay_obs_forget",
@@ -1313,5 +1338,7 @@ mod tests_packs;
 mod tests_plugins;
 #[cfg(test)]
 mod tests_relay;
+#[cfg(test)]
+mod tests_settings_backup;
 #[cfg(test)]
 mod tests_telemetry;

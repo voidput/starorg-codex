@@ -39,6 +39,7 @@ mod patch_repos;
 mod plugins;
 mod refinery;
 mod relay;
+mod settings_backup;
 mod starorg;
 mod storage;
 mod table;
@@ -641,6 +642,8 @@ pub struct RealBackend {
     plugins: crate::plugins::PluginRuntime,
     /// Device lights (real/devices.rs): the registry and the binding engine, on the same bus.
     devices: crate::devices::DevicesRuntime,
+    /// Settings backup (real/settings_backup.rs): its lock.
+    settings_backup: settings_backup::SettingsBackupHost,
 }
 
 /// Longest header line accepted (the core has no limit; the line goes into every block).
@@ -857,6 +860,7 @@ impl RealBackend {
             store_notes: Arc::default(),
             plugins,
             devices,
+            settings_backup: Default::default(),
         };
         // LAN view names the ship's maker in its events while Appearance > Ship maker is Auto.
         let auto = b

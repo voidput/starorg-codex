@@ -8,7 +8,7 @@
  * Pure: no Svelte, no contract client, so node tests import it directly.
  */
 
-import { BRIDGE_PLUGIN, DEVTOOLS_PLUGIN, DUMPERS_PLUGIN, MCP_PLUGIN, MODEL_EXPORTS, RELAY_PLUGIN, SOUND_EXPORTS, TELEMETRY_PLUGIN, pluginAnchor, pluginOfAnchor, type PluginNode } from './plugins.ts';
+import { BRIDGE_PLUGIN, DEVTOOLS_PLUGIN, DUMPERS_PLUGIN, MCP_PLUGIN, MODEL_EXPORTS, RELAY_PLUGIN, SETTINGS_BACKUP_PLUGIN, SOUND_EXPORTS, TELEMETRY_PLUGIN, pluginAnchor, pluginOfAnchor, type PluginNode } from './plugins.ts';
 import type { TreeItem } from './navTree.ts';
 
 export type SettingsCat = 'game' | 'telemetry' | 'look' | 'online' | 'addons' | 'storage' | 'advanced';
@@ -210,6 +210,7 @@ export const SETTINGS_INDEX: readonly SettingEntry[] = [
   { id: 'sync-auto', cat: 'online', sec: 'StarOrg Tools', label: 'Sync automatically after the game closes', one: 'Runs the sync switches when you quit the game.', words: 'auto exit', anchor: 'sync-auto', fallback: 'starorg' },
   { id: 'sync-chars', cat: 'online', sec: 'StarOrg Tools', label: 'Characters to push', one: 'Which characters a push covers.', words: 'character', anchor: 'sync-chars', fallback: 'starorg' },
   // Add-ons
+  { id: 'settings-backup', cat: 'addons', sec: 'Settings backup', plugin: SETTINGS_BACKUP_PLUGIN, label: 'Settings backup', one: 'Keeps copies of your game settings, keybinds and characters, and puts them back.', words: 'actionmaps user.cfg controls copy restore folder profile characters presets', anchor: pluginAnchor(SETTINGS_BACKUP_PLUGIN) },
   { id: 'packs', cat: 'addons', sec: 'Packs', label: 'Packs', one: 'Add, preview, switch and remove packs of sounds, looks and panels.', words: 'addon add-on pack codexpack sounds tones voice look theme panel install remove folder dev', anchor: 'packs' },
   { id: 'pack-export', cat: 'addons', sec: 'Export a pack', label: 'Export a pack', one: 'Saves your own alert sounds as a .codexpack to share.', words: 'share export codexpack sounds', anchor: 'pack-export' },
   // Storage and help

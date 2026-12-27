@@ -54,6 +54,7 @@ export const VIRPIL_PLUGIN = 'tools.starorg.virpil';
 
 /** Joystick slots' plugin id. */
 export const JOYSTICKS_PLUGIN = 'tools.starorg.joysticks';
+export const SETTINGS_BACKUP_PLUGIN = 'tools.starorg.settingsbackup';
 
 /** Navigation's plugin id. */
 export const NAV_PLUGIN = 'tools.starorg.nav';
@@ -315,6 +316,8 @@ export function offProvider(p: PluginInfo, list: PluginList): PluginInfo | null 
 const TRUSTED: Record<string, string> = {
   install: 'reads the game install folder',
   'user-cfg': "adds and removes its own lines in a channel's USER.cfg",
+  'user-folder': "writes the game's user folder and USER.cfg of a channel, only when you put a copy back",
+  'pick-folder': 'writes into the one folder you pick',
   'game-log': 'reads Game.log and the logbackups folder',
   'game-exe': "reads the game's data layout from StarCitizen.exe",
   'game-port': "connects to the game's own service on this PC",

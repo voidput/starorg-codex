@@ -61,7 +61,7 @@ const FIRST: NavGroup[] = [
       { id: 'enhancements', label: 'Enhancements', description: 'Stats and tags added to item names and descriptions', key: '2' },
       { id: 'strings', label: 'Strings', description: 'Every text in the game, what it says now and what it said before', key: '3' },
       { id: 'patches', label: 'Patches', description: 'Fixes for known text bugs', key: '4' },
-      { id: 'backups', label: 'Backups', description: 'What changed the game text on this channel, with a backup to go back to', key: '7' },
+      { id: 'backups', label: 'Backups', description: 'Earlier game text and game settings of this channel, to go back to', key: '7' },
     ],
   },
   {

@@ -19,7 +19,8 @@
   import JoysticksPluginPage from './JoysticksPluginPage.svelte';
   import NavPluginPage from './NavPluginPage.svelte';
   import DumpersPluginPage from './DumpersPluginPage.svelte';
-  import { BRIDGE_PLUGIN, DEVTOOLS_PLUGIN, DUMPERS_PLUGIN, JOYSTICKS_PLUGIN, MCP_PLUGIN, NAV_PLUGIN, RELAY_PLUGIN, TELEMETRY_PLUGIN, VIRPIL_PLUGIN, grantText, holdsText, optionsSummary, refsText } from '@/lib/plugins';
+  import SettingsBackupPluginPage from './SettingsBackupPluginPage.svelte';
+  import { BRIDGE_PLUGIN, DEVTOOLS_PLUGIN, DUMPERS_PLUGIN, JOYSTICKS_PLUGIN, MCP_PLUGIN, NAV_PLUGIN, RELAY_PLUGIN, SETTINGS_BACKUP_PLUGIN, TELEMETRY_PLUGIN, VIRPIL_PLUGIN, grantText, holdsText, optionsSummary, refsText } from '@/lib/plugins';
   import { plugins } from '@/lib/stores/plugins.svelte';
   import { pluginSwitch } from '@/lib/stores/pluginSwitch.svelte';
 
@@ -53,6 +54,7 @@
       {:else if id === VIRPIL_PLUGIN}<VirpilPluginPage />
       {:else if id === JOYSTICKS_PLUGIN}<JoysticksPluginPage />
       {:else if id === NAV_PLUGIN}<NavPluginPage />
+      {:else if id === SETTINGS_BACKUP_PLUGIN}<SettingsBackupPluginPage />
       {:else if id === DEVTOOLS_PLUGIN}<DevtoolsPluginPage />
       {:else if id === DUMPERS_PLUGIN}<DumpersPluginPage />{/if}
       {#if on && Array.isArray(p.options) && p.options.length}

@@ -403,6 +403,13 @@ interface Samples {
   nav_read_here: T.NavSpot;
   nav_way: T.NavWay;
   nav_live: T.NavLive;
+  settings_backup_overview: T.SettingsBackupOverview;
+  settings_backup_list: T.SettingsBackupList;
+  settings_backup_lists: Record<string, T.SettingsBackupList>;
+  settings_backup_compare: T.SettingsComparison;
+  settings_backup_joysticks: T.SettingsJoystickCopy | null;
+  settings_backup_restore: T.SettingsRestored;
+  settings_backup_now: T.SettingsBackupMade;
   refinery_orders_get: RefineryView;
   refinery_orders_save: null;
   timers_get: TimersView;

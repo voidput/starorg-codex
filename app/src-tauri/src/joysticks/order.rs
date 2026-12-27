@@ -517,6 +517,16 @@ pub fn stamp(f: &Facts) -> String {
     format!("{:08x}", super::mark(&parts))
 }
 
+/// Whether a copy of the controls file (Settings backup) is from the good order: the saved sticks
+/// are in their saved slots, and no stick's binds are on another slot.
+pub fn good_copy(saved: &Saved, copy: &Table) -> bool {
+    copy.sticks == saved.sticks()
+        && Places::find(saved, copy)
+            .found
+            .iter()
+            .all(|(slot, at)| slot == at)
+}
+
 /// The order as it is now, to save as good. `None` unless [`Report::can_save`].
 pub fn save(f: &Facts, now_s: u64) -> Option<Saved> {
     if !report(f).can_save {

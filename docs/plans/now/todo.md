@@ -22,6 +22,8 @@ Release 2.2
 
 - [ ] Injuries from Game.log ([[specs/telemetry-injuries]], [plain](../specs/telemetry-injuries.md)): built on `feat/injury-from-gamelog`; owner: with Read Game.log events on, get hurt in LIVE, check the Vitals panel and the cockpit line, the severe/moderate toast and voice, and that a respawn clears it. The `nav.*` signals of `feat/nav-live` are catalogue version 6
 
+- [ ] Settings backup ([[specs/v2-settings-backup-plugin]], [plain](../specs/v2-settings-backup-plugin.md)): built, off by default; owner checks a copy at game start and exit, a restore of `actionmaps.xml` with the game closed and its Undo, on a real install (tracking issue to be created)
+
 Release and Windows
 
 - [ ] Windows tester (Q19) ([#9](https://github.com/voidput/starorg-codex/issues/9)); the release location (Q1) is settled: the repo is public and the update check's default works ([updates](../../updates.md#release-location-spec-q1))

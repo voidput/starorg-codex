@@ -18,6 +18,7 @@ import type { DeviceCommandMap } from './devices';
 import type { GameOverlayArrangeMessage, GameOverlayCommandMap, GameOverlayStatus } from './gameOverlay';
 import type { JoystickCommandMap } from './joysticks';
 import type { NavCommandMap } from './nav';
+import type { SettingsBackupCommandMap } from './settingsbackup';
 import type { RefineryCommandMap } from './refinery';
 import type { TimersCommandMap } from './timers';
 import type { PacksCommandMap } from './packs';
@@ -49,7 +50,7 @@ const LAN_EVENT = 'lan';
 const PLUGINS_EVENT = 'plugins';
 
 /** Command name -> [arguments object, result]. Argument names match the Rust parameters. */
-export interface CommandMap extends DevCommandMap, AssetCommandMap, TelemetryCommandMap, RelayCommandMap, LanCommandMap, OverlayCommandMap, GameOverlayCommandMap, PluginCommandMap, PacksCommandMap, CockpitCommandMap, DesignDraftCommandMap, DeviceCommandMap, JoystickCommandMap, NavCommandMap, RefineryCommandMap, TimersCommandMap, OpenCommandMap {
+export interface CommandMap extends DevCommandMap, AssetCommandMap, TelemetryCommandMap, RelayCommandMap, LanCommandMap, OverlayCommandMap, GameOverlayCommandMap, PluginCommandMap, PacksCommandMap, CockpitCommandMap, DesignDraftCommandMap, DeviceCommandMap, JoystickCommandMap, NavCommandMap, RefineryCommandMap, TimersCommandMap, OpenCommandMap, SettingsBackupCommandMap {
   overview: [Record<string, never>, T.Overview];
   discover_installs: [{ deep: boolean }, T.InstallSummary[]];
   pick_install_folder: [Record<string, never>, T.InstallSummary | null];
@@ -467,6 +468,16 @@ export const COMMANDS = [
   'nav_fix',
   'nav_here',
   'nav_forget',
+  'settings_backup_overview',
+  'settings_backup_list',
+  'settings_backup_now',
+  'settings_backup_compare',
+  'settings_backup_restore',
+  'settings_backup_delete',
+  'settings_backup_open',
+  'settings_backup_pick_folder',
+  'settings_backup_forget_folder',
+  'settings_backup_joysticks',
   'overlay_obs_info',
   'overlay_obs_add',
   'overlay_obs_forget',
