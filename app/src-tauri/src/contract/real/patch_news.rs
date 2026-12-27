@@ -271,7 +271,9 @@ impl RealBackend {
             return;
         }
         let dir = self.dirs().channel_cache(install, &ch.name);
-        let cache::Earlier::Entry(inputs) = cache::earlier_entry(&dir, &key, change) else {
+        let schemas = news::EARLIER_SCHEMA_FROM..=starorg_core::model::GAMEDATA_SCHEMA;
+        let cache::Earlier::Entry(inputs) = cache::earlier_entry(&dir, &key, change, schemas)
+        else {
             return;
         };
         let Some(l) = cache::peek(&dir, &inputs, self.ctx().min_stock_keys) else {

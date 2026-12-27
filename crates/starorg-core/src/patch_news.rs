@@ -27,6 +27,12 @@ use std::path::{Path, PathBuf};
 /// changes meaning: summaries of another version (or of another [`GAMEDATA_SCHEMA`]) are
 /// dropped, so an app update never shows as a change of the game.
 pub const FACTS: u32 = 2;
+/// The oldest [`GAMEDATA_SCHEMA`] whose game data gives the same summary as today's for the
+/// same build: a cache entry from it on can stand in as the build before
+/// (`cache::earlier_entry`). Schemas 12 and 13 only added values no summary reads (a
+/// contract's ace chance; bombs, countermeasures and bomb rack figures). Raise it to the new
+/// number with any schema bump that changes a value [`Summary::of`] reads.
+pub const EARLIER_SCHEMA_FROM: u32 = 11;
 /// Builds kept per channel.
 pub const MAX_BUILDS: usize = 3;
 /// Largest file kept per channel, compressed.
