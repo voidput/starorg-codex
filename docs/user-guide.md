@@ -2787,7 +2787,7 @@ starts it.
   **Save over it**. In the overlay editor, unsaved changes are saved before arranging starts.
 
 **A key for it.** The app takes no key of its own. The page shows a command that shows and hides the
-overlay, with **Copy**: bind it to a shortcut of your desktop (KDE: System Settings > Keyboard >
+overlay, with **Copy**; *Game overlay* in the tray menu does the same. Bind the command to a shortcut of your desktop (KDE: System Settings > Keyboard >
 Shortcuts > Add New > Command), or to a Stream Deck key that runs a program. It works while the game
 runs and the switch is on. If the app is not running, the key starts it in the tray (minimized where
 there is no tray), so nothing opens over the game.
@@ -3185,7 +3185,12 @@ says how many it hides). Changes save as you make them.
   window instead of quitting), *Minimize to tray* and *Start minimized* (the app starts without
   showing its window). While one is on, the app has an icon in the system tray: click it to
   show or hide the window (on Linux any click opens its menu), or use its menu: *Show StarOrg
-  Codex* or *Quit*. Starting the app with `--minimized` (for example from an autostart entry)
+  Codex*, *Game overlay* or *Quit*. While the game overlay is on, the app also has the icon, even
+  with all three switches off; closing the window still quits then. *Game overlay* shows and
+  hides the overlay over the game, like the command on its page; it is ticked while the overlay
+  is not hidden by you, greyed as *Game overlay (waiting for the game)* while the game is not
+  running, and as *Game overlay (off in the app)* when its switch is off: the tray never turns
+  it on. Starting the app with `--minimized` (for example from an autostart entry)
   starts it that way once, whatever the switch says. Stored as `[window]` in `config.toml`
   (`close_to_tray`, `minimize_to_tray`, `start_minimized`). Linux needs
   `libayatana-appindicator3` (or `libappindicator3`) and a panel that shows tray icons; on

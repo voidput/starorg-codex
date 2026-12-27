@@ -695,7 +695,10 @@ pub fn at_setup<R: tauri::Runtime>(app: &tauri::AppHandle<R>) {
     register_scheme(app);
 }
 
-fn to_overlay<R: tauri::Runtime>(app: &tauri::AppHandle<R>, s: crate::game_overlay::Switch) {
+pub(crate) fn to_overlay<R: tauri::Runtime>(
+    app: &tauri::AppHandle<R>,
+    s: crate::game_overlay::Switch,
+) {
     use tauri::Manager;
     if let Some(b) = app.try_state::<crate::contract::BackendState>() {
         b.0.telemetry_host().game_overlay().switch(s);

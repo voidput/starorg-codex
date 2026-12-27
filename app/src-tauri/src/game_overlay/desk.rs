@@ -245,6 +245,7 @@ impl<R: Runtime> Desk for TauriDesk<R> {
 
     fn status(&mut self, s: &GameOverlayStatus) {
         let _ = self.app.emit(GAME_OVERLAY_EVENT, s);
+        crate::tray::overlay_status(&self.app, s);
     }
 }
 

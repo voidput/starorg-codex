@@ -369,6 +369,24 @@ change the monitor, the size or the overlay. **Remove** takes ours out again." S
 - The page shows the line with this install's path (the AppImage's own) and **Copy**, and how to
   bind it: a desktop shortcut that runs a command, or a Stream Deck key.
 
+### The tray menu
+
+The tray icon (`tray.rs`) also exists while the switch is on, with the three window switches
+off: then it hides nothing, closing still quits (`close_hides` and `minimize_hides` read their
+own switches). Its menu: Show StarOrg Codex, a check item **Game overlay**, Quit.
+
+- The item calls `deeplink::to_overlay(Switch::Toggle)`, the path of `--overlay toggle`.
+- Its state follows every status the host publishes (`Desk::status` → `tray::overlay_status`):
+  ticked unless hidden by the player; disabled as "Game overlay (waiting for the game)" while the
+  game is not running, and as "Game overlay (off in the app)" with the switch off. The tray never
+  turns the switch on. The switch turned on or off adds or removes the icon; a window in sight
+  stays where it is.
+- The item is changed in place (`set_text`, `set_enabled`, `set_checked`). A Linux AppIndicator
+  menu is a GTK menu sent over D-Bus: a change shows the next time it opens.
+- The stream overlay gets no item: its socket is the player's choice to share on the network,
+  made in the app, and pausing it from the tray would stop OBS in the middle of a stream with
+  nothing on screen to say so.
+
 A key of its own, later and opt-in: GameHail's `rust/crates/gamehaild/src/hotkeys.rs` reads keys
 from `/dev/input` without grabbing them (needs the `input` group). Not in this step.
 

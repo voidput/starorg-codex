@@ -86,10 +86,12 @@ through the empty parts.
 3. Do that five times, quickly.
 4. Press **Alt+Tab** once more and look at the list of windows, then look at the taskbar.
 5. Exit Star Citizen.
-6. Start the game again, wait for the overlay, then quit StarOrg Codex.
+6. Right-click the StarOrg Codex icon in the tray, click **Game overlay** twice, and look at its tick.
+7. Start the game again, wait for the overlay, then quit StarOrg Codex from the tray menu.
 
 **Expect:** the overlay hides about a quarter to half a second after another program is in front (a quick Alt+Tab through a window does not make it blink) and comes back with the game. It is not in the
-Alt+Tab list or on the taskbar. It goes away when the game closes, and when StarOrg Codex closes.
+Alt+Tab list or on the taskbar. The tray icon is there while the overlay is on, even with Close to tray off;
+**Game overlay** hides and shows it and its tick follows. With the game closed the item is greyed. It goes away when the game closes, and when StarOrg Codex closes.
 
 **Fail if:** it covers other programs, does not come back, or is left on the screen after either one closes.
 
