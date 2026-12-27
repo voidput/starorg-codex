@@ -48,6 +48,7 @@ updated: 2026-12-27
 - [Missing names: names for item keys stock lacks, and a raw-key guard](plans/specs/missing-names.md)
 - [Live telemetry (experimental): the game's local gRPC service in the app](plans/specs/live-telemetry.md)
 - [Patch repos: patches from git repositories, without an app update](plans/specs/patch-repos.md)
+- [Private patch repos: an org's patches in a private GitHub repository](plans/specs/private-patch-repos.md)
 - [Standalone MCP: game data from the published dumps, UEX and the wikis, no install needed](plans/specs/mcp-standalone.md)
 - [Flight model blocks: boost from the block the game uses](plans/specs/flight-model-blocks.md)
 - [Crafting data: recipes, quality and blueprint sources in the MCP server](plans/specs/crafting-data.md)

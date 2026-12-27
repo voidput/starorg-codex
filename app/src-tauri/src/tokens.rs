@@ -2,13 +2,15 @@
 //! environment), the user's UEX API token, the telemetry relay's client token and room
 //! password or invite (crate::relay), the game's telemetry passphrase when the user turned
 //! on "Remember passphrase on this PC" (crate::telemetry_dial::remember), and OBS's WebSocket
-//! password when the user ticked "Remember the password on this PC" (crate::overlay::obs).
+//! password when the user ticked "Remember the password on this PC" (crate::overlay::obs), and
+//! the access token of each private patch repository.
 //! The OS keyring (Windows Credential Manager,
 //! the Secret Service on Linux), or, when there is none, an owner-only file in the app's
 //! config folder. Never in `app.json`, `config.toml`, the log or diagnostics, and never
 //! returned to the webview.
 
 use crate::contract::types::{StarOrgEnv, TokenStoreKind};
+use std::borrow::Cow;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
@@ -39,6 +41,8 @@ pub enum Slot {
     /// The password of OBS's WebSocket server, when the user ticked "Remember the password on
     /// this PC" on the stream overlay's Add to OBS (opt-in; crate::overlay::obs).
     ObsWebSocket,
+    /// The access token of one private patch repository ([`Slot::patch_repo`]).
+    PatchRepo(u128),
 }
 
 impl From<StarOrgEnv> for Slot {
@@ -48,9 +52,17 @@ impl From<StarOrgEnv> for Slot {
 }
 
 impl Slot {
+    /// The slot of the patch repository `key` (`<owner>/<name>`): 128 bits of the key's
+    /// SHA-256, as its store folder, so no text of an address becomes a file name.
+    pub fn patch_repo(key: &str) -> Self {
+        let hash = starorg_core::fsutil::sha256_hex(key.as_bytes());
+        Self::PatchRepo(u128::from_str_radix(&hash[..32], 16).expect("32 hex digits"))
+    }
+
     /// File name stem: `production`, `dev`, `uex`.
-    fn name(self) -> &'static str {
-        match self {
+    fn name(self) -> Cow<'static, str> {
+        let fixed = match self {
+            Self::PatchRepo(id) => return format!("patch-repo-{id:032x}").into(),
             Self::StarOrg(StarOrgEnv::Production) => "production",
             Self::StarOrg(StarOrgEnv::Dev) => "dev",
             Self::Uex => "uex",
@@ -60,7 +72,8 @@ impl Slot {
             Self::TelemetryPassphrase => "telemetry-passphrase",
             Self::LanMaster => "lan-master",
             Self::ObsWebSocket => "obs-websocket",
-        }
+        };
+        fixed.into()
     }
 
     /// A value read back exactly as stored, never trimmed (a password may start or end with a
@@ -79,6 +92,7 @@ impl Slot {
             Self::TelemetryPassphrase => "telemetry-passphrase".into(),
             Self::LanMaster => "lan-master".into(),
             Self::ObsWebSocket => "obs-websocket".into(),
+            Self::PatchRepo(_) => self.name().into_owned(),
         }
     }
 }
@@ -334,6 +348,9 @@ fn session_bus() -> bool {
 pub struct KeyringOrFile {
     keyring: std::sync::Arc<dyn Keyring>,
     file: FileStore,
+    /// Windows: the fallback file gets no owner-only access list there, so a patch repo's
+    /// token is never written to it (other slots keep the fallback, as before).
+    windows: bool,
 }
 
 impl KeyringOrFile {
@@ -349,7 +366,15 @@ impl KeyringOrFile {
         Self {
             keyring,
             file: FileStore::new(file_dir),
+            windows: cfg!(windows),
         }
+    }
+
+    /// Behave as on Windows or not (tests of the Windows rule on any system).
+    #[cfg(test)]
+    pub(crate) fn acting_as_windows(mut self, windows: bool) -> Self {
+        self.windows = windows;
+        self
     }
 
     /// The owner-only file copy of `slot` (tests).
@@ -385,6 +410,13 @@ impl TokenStore for KeyringOrFile {
             return Err(
                 "keyring: it would not take the new value nor remove the older one \
                         it holds; nothing was changed"
+                    .into(),
+            );
+        }
+        if self.windows && matches!(slot, Slot::PatchRepo(_)) {
+            return Err(
+                "Windows Credential Manager did not take the access token, and on Windows it \
+                 is not written to a file instead; nothing was saved"
                     .into(),
             );
         }
@@ -634,6 +666,22 @@ mod tests {
     }
 
     #[test]
+    fn each_patch_repo_has_its_own_file_and_keyring_entry() {
+        let (a, b) = (Slot::patch_repo("a-b/c"), Slot::patch_repo("a/b-c"));
+        assert_ne!(a, b);
+        assert_ne!(a.keyring_user(), b.keyring_user());
+        assert!(a.keyring_user().starts_with("patch-repo-"));
+        assert_eq!(a.name().len(), "patch-repo-".len() + 32);
+        let d = tempfile::tempdir().unwrap();
+        let s = FileStore::new(d.path());
+        s.set(a, "one").unwrap();
+        s.set(b, "two").unwrap();
+        s.delete(a).unwrap();
+        assert_eq!(s.get(a).unwrap(), None);
+        assert_eq!(s.get(b).unwrap().unwrap().0, "two");
+    }
+
+    #[test]
     fn a_keyring_delete_counts_as_done_only_when_the_entry_is_gone() {
         use keyring::Error as K;
         let platform = || K::PlatformFailure("D-Bus: no reply".into());
@@ -697,6 +745,29 @@ mod tests {
         // at all (then nothing can hold a keyring entry for this session).
         let hung = wrapped_dbus("org.freedesktop.DBus.Error.NoReply");
         assert_eq!(no_keyring_service(&hung), !session_bus());
+    }
+
+    /// Review fix (5): on Windows the file fallback has no owner-only access list, so a
+    /// patch repo's token is not written there; the other slots keep their fallback.
+    #[test]
+    fn on_windows_a_patch_repo_token_never_falls_back_to_the_file() {
+        let t = tempfile::tempdir().unwrap();
+        let none = StandIn::new(false, false);
+        let s = KeyringOrFile::with_keyring(t.path().join("starorg-tokens"), none)
+            .acting_as_windows(true);
+        let repo = Slot::patch_repo("someorg/their-patches");
+        let e = s.set(repo, "github_pat_synthetic").unwrap_err();
+        assert!(e.contains("Credential Manager"), "{e}");
+        assert!(!e.contains("github_pat_synthetic"));
+        assert!(!s.file_path(repo).exists());
+        assert_eq!(s.set(Slot::Uex, "synthetic").unwrap(), TokenStoreKind::File);
+        // Elsewhere the file fallback (owner-only, 0600) stays for every slot.
+        let s = KeyringOrFile::with_keyring(t.path().join("other"), StandIn::new(false, false))
+            .acting_as_windows(false);
+        assert_eq!(
+            s.set(repo, "github_pat_synthetic").unwrap(),
+            TokenStoreKind::File
+        );
     }
 
     #[test]

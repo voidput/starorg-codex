@@ -272,6 +272,12 @@ pub trait Backend:
     fn accept_patch_repo(&self, req: RepoCommitRequest) -> CmdResult<PatchReposView>;
     /// An added repo's entry, record, store folder and patch switches in every channel.
     fn remove_patch_repo(&self, req: RepoKeyRequest) -> CmdResult<PatchReposView>;
+    /// A listed repo's access token: saved in the keyring (the repo is then read as private),
+    /// or deleted. No request.
+    fn set_patch_repo_token(&self, req: RepoTokenRequest) -> CmdResult<PatchReposView>;
+    /// Ask GitHub for a listed repo and its newest commit with the token given (or the saved
+    /// one when none is given): a plain sentence on success. Saves nothing.
+    fn test_patch_repo_token(&self, req: RepoTokenRequest) -> CmdResult<String>;
     /// Copy to own patches: a repo patch written as an own patch (`user-<id>`, made unique),
     /// then the repo patch switched off in this channel only.
     fn copy_patch_to_own(&self, req: PatchRef) -> CmdResult<PatchView>;
@@ -539,6 +545,8 @@ commands! {
     review_patch_repo(req: RepoKeyRequest) -> RepoReview;
     accept_patch_repo(req: RepoCommitRequest) -> PatchReposView;
     remove_patch_repo(req: RepoKeyRequest) -> PatchReposView;
+    set_patch_repo_token(req: RepoTokenRequest) -> PatchReposView;
+    test_patch_repo_token(req: RepoTokenRequest) -> String;
     copy_patch_to_own(req: PatchRef) -> PatchView;
     activity(limit: u32) -> Vec<LogEntry>;
     get_settings() -> Settings;
@@ -696,6 +704,8 @@ macro_rules! contract_handler {
             $crate::contract::review_patch_repo,
             $crate::contract::accept_patch_repo,
             $crate::contract::remove_patch_repo,
+            $crate::contract::set_patch_repo_token,
+            $crate::contract::test_patch_repo_token,
             $crate::contract::copy_patch_to_own,
             $crate::contract::activity,
             $crate::contract::get_settings,
@@ -1040,6 +1050,8 @@ pub const COMMAND_NAMES: &[&str] = &[
     "review_patch_repo",
     "accept_patch_repo",
     "remove_patch_repo",
+    "set_patch_repo_token",
+    "test_patch_repo_token",
     "copy_patch_to_own",
     "activity",
     "get_settings",

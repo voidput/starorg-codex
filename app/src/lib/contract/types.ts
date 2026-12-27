@@ -1622,6 +1622,8 @@ export interface PatchRepoView {
   declared_name: string | null;
   description: string;
   enabled: boolean;
+  /** Read with an access token (kept in the keyring, never sent here). */
+  private: boolean;
   /** False for the official repo while the app has no id for it ("not published yet"). */
   published: boolean;
   pin: RepoPinView | null;
@@ -1664,6 +1666,14 @@ export interface RepoCheckRequest {
 
 export interface RepoUrlRequest {
   url: string;
+  /** A private repository's access token; kept by the backend, never sent back. */
+  token?: string | null;
+}
+
+/** Save, or delete (null), a listed repository's access token. */
+export interface RepoTokenRequest {
+  key: string;
+  token: string | null;
 }
 
 export interface RepoCommitRequest {

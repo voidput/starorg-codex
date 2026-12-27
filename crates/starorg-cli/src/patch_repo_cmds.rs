@@ -148,11 +148,13 @@ struct RepoRow {
     /// Files of the pinned commit that were skipped, with their error.
     skipped: Vec<PatchFileError>,
     patches: usize,
+    /// Read with an access token (kept by the app, in the system keyring).
+    private: bool,
     /// The name the repo gives itself (added repos only).
     declared_name: Option<String>,
 }
 
-fn row(dirs: &AppDirs, st: &RepoState, addr: &RepoAddr, enabled: bool) -> RepoRow {
+fn row(dirs: &AppDirs, st: &RepoState, addr: &RepoAddr, enabled: bool, private: bool) -> RepoRow {
     let key = addr.key();
     let official = key == OFFICIAL_KEY;
     let rec = st.repos.get(&key).cloned().unwrap_or_default();
@@ -197,6 +199,7 @@ fn row(dirs: &AppDirs, st: &RepoState, addr: &RepoAddr, enabled: bool) -> RepoRo
         error,
         skipped,
         patches,
+        private,
         declared_name,
         key,
     }
@@ -214,8 +217,12 @@ fn list(g: &GlobalOpts, dirs: &AppDirs) -> ExitCode {
         Err(e) => return e,
     };
     let (added, ignored) = cfg.added();
-    let mut rows = vec![row(dirs, &st, &RepoAddr::official(), cfg.official)];
-    rows.extend(added.iter().map(|(a, on)| row(dirs, &st, a, *on)));
+    let mut rows = vec![row(dirs, &st, &RepoAddr::official(), cfg.official, false)];
+    rows.extend(
+        added
+            .iter()
+            .map(|(a, on)| row(dirs, &st, a, *on, cfg.is_private(a))),
+    );
     let limited = repo::rate_limited_until(&st, fsutil::unix_now()).map(fsutil::rfc3339);
     if g.json {
         println!(
@@ -266,7 +273,7 @@ fn list(g: &GlobalOpts, dirs: &AppDirs) -> ExitCode {
             "{name:<40} {:<3} {state}",
             if r.enabled { "on" } else { "off" }
         );
-        println!("    {}", r.url);
+        println!("    {}{}", r.url, if r.private { " (private)" } else { "" });
         if let Some(n) = &r.declared_name {
             println!("    calls itself {}", q(n));
         }
@@ -321,6 +328,7 @@ fn add(g: &GlobalOpts, dirs: &AppDirs, url: &str) -> ExitCode {
         p.repo.push(RepoEntry {
             url: canonical.clone(),
             enabled: false,
+            private: false,
             extra: Default::default(),
         });
         Ok(())
@@ -378,8 +386,21 @@ fn remove(g: &GlobalOpts, dirs: &AppDirs, url: &str) -> ExitCode {
             &format!("{key} is not in the list of patch repositories"),
         );
     }
-    if let Err(e) = repo::remove(dirs, &key) {
-        return fail(g, exit::ERROR, "io", &plain(&e));
+    // The access token is in the system keyring, which only the app opens: a private repo is
+    // refused, decided under the lock the removal holds.
+    match repo::remove_public(dirs, &key) {
+        Ok(()) => {}
+        Err(e) if e == repo::PRIVATE_REMOVE_IN_APP => {
+            return fail(
+                g,
+                exit::ERROR,
+                "invalid",
+                &format!(
+                    "{key} is private; remove it in the app (Patches), which also deletes its access token"
+                ),
+            );
+        }
+        Err(e) => return fail(g, exit::ERROR, "io", &plain(&e)),
     }
     if g.json {
         println!(

@@ -257,6 +257,14 @@ Needs OBS Studio on the same PC.
         switch on shows "Updates come from the Microsoft Store." and nothing else; the app does
         not crash; Activity says "Update check: the Microsoft Store could not tell", followed by
         a Windows error code such as "(Windows error 0x80073D54)" (no package identity).
+- [ ] Private patch repository (2.3; skip without a private GitHub repo of patches): Patches > Add
+      repository, tick "This repository is private", paste a fine-grained token (Contents:
+      Read-only, that repository only), Fetch, Add. The header shows *Private*. **Access token >
+      Test** names the newest commit. Windows Credential Manager (Control Panel > Credential
+      Manager > Windows Credentials) lists a `starorg-codex` entry for `patch-repo-...`;
+      `%APPDATA%\StarOrg Tools\Codex\config\config.toml` (the Store build: the redirected package folder) has
+      `private = true` and no token. **Remove** the repository: the Credential Manager entry is
+      gone. Do this in the Store build too if you have it.
 - [ ] Activity > Diagnostics: export a report. Open it: your Windows user name does not appear.
 - [ ] Touch panel, game running and in control of the mouse: open the cockpit display on the panel,
       click into the game, then tap buttons and tabs on the display. The taps work, the cursor does

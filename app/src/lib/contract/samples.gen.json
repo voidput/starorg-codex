@@ -62,6 +62,7 @@
           "commit": "1111111111111111111111111111111111111111",
           "date": "2026-11-12T10:00:00Z"
         },
+        "private": false,
         "published": true,
         "skipped": [],
         "url": "https://github.com/voidput/starorg-codex-patches"
@@ -86,6 +87,7 @@
           "commit": "2222222222222222222222222222222222222222",
           "date": "2026-11-05T09:00:00Z"
         },
+        "private": false,
         "published": true,
         "skipped": [
           {
@@ -112,6 +114,7 @@
           "commit": "4444444444444444444444444444444444444444",
           "date": "2026-11-14T08:00:00Z"
         },
+        "private": false,
         "published": true,
         "skipped": [],
         "url": "https://github.com/otherorg/org-names"
@@ -25474,6 +25477,7 @@
           "commit": "1111111111111111111111111111111111111111",
           "date": "2026-11-12T10:00:00Z"
         },
+        "private": false,
         "published": true,
         "skipped": [],
         "url": "https://github.com/voidput/starorg-codex-patches"
@@ -25498,6 +25502,7 @@
           "commit": "2222222222222222222222222222222222222222",
           "date": "2026-11-05T09:00:00Z"
         },
+        "private": false,
         "published": true,
         "skipped": [
           {

@@ -13,13 +13,15 @@
   import * as Dialog from '@/components/ui/dialog';
   import * as Alert from '@/components/ui/alert';
   import { Button } from '@/components/ui/button';
+  import { Checkbox } from '@/components/ui/checkbox';
   import { Input } from '@/components/ui/input';
   import { Label } from '@/components/ui/label';
   import TriangleAlert from '@lucide/svelte/icons/triangle-alert';
+  import RepoTokenHelp from './RepoTokenHelp.svelte';
   import RepoReviewBody from './RepoReviewBody.svelte';
   import { api, toContractError } from '@/lib/contract/client';
   import type { PatchReposView } from '@/lib/contract/types';
-  import { addCancel, addConfirm, addFetch, addFlow, addNext, canonicalAddress } from '@/lib/patchrepos';
+  import { addCancel, addConfirm, addFetch, addFlow, addNext, addressProblem, canonicalAddress } from '@/lib/patchrepos';
   import { app } from '@/lib/stores/app.svelte';
   import { toast } from '@/lib/stores/toast.svelte';
 
@@ -38,6 +40,8 @@
   } = $props();
 
   let f = $state(addFlow(false));
+  /** The problem shown is the token's (the address itself is fine): mark the token field, not the address. */
+  const tokenAtFault = $derived(!!f.problem && f.private && f.step === 'address' && !addressProblem(f.url));
   const address = $derived(repo ? repo.url : canonicalAddress(f.url));
 
   $effect(() => {
@@ -70,15 +74,26 @@
     <Dialog.Header>
       <Dialog.Title>{repo ? `Review ${repo.key}` : 'Add a patch repository'}</Dialog.Title>
       <Dialog.Description>
-        {#if f.step === 'address'}A public GitHub repository with patches for the game's text.{:else if f.step === 'notice'}Nothing is downloaded until you press Fetch.{:else}Every patch and entry it brings. Nothing applies until you add it and switch it on.{/if}
+        {#if f.step === 'address'}A GitHub repository with patches for the game's text.{:else if f.step === 'notice'}Nothing is downloaded until you press Fetch.{:else}Every patch and entry it brings. Nothing applies until you add it and switch it on.{/if}
       </Dialog.Description>
     </Dialog.Header>
     {#if f.step === 'address'}
       <form class="grid gap-3" onsubmit={(e) => { e.preventDefault(); addNext(f); }}>
         <div class="grid gap-1">
           <Label for="repo-url">Address</Label>
-          <Input id="repo-url" class="mono" bind:value={f.url} required placeholder="https://github.com/owner/name" autocomplete="off" spellcheck={false} aria-invalid={!!f.problem} aria-describedby={f.problem ? 'repo-url-problem' : undefined} />
+          <Input id="repo-url" class="mono" bind:value={f.url} required placeholder="https://github.com/owner/name" autocomplete="off" spellcheck={false} aria-invalid={!!f.problem && !tokenAtFault} aria-describedby={f.problem && !tokenAtFault ? 'repo-url-problem' : undefined} />
         </div>
+        <Label class="flex items-center gap-2 font-normal">
+          <Checkbox checked={f.private} onCheckedChange={(v) => { f.private = v === true; f.token = ''; f.problem = null; }} />
+          This repository is private
+        </Label>
+        {#if f.private}
+          <div class="grid gap-1">
+            <Label for="repo-token">Access token</Label>
+            <Input id="repo-token" type="password" class="mono" bind:value={f.token} placeholder="github_pat_…" autocomplete="off" spellcheck={false} aria-invalid={tokenAtFault} aria-describedby={tokenAtFault ? 'repo-token-hint repo-url-problem' : 'repo-token-hint'} />
+            <RepoTokenHelp id="repo-token-hint" />
+          </div>
+        {/if}
         {#if f.problem}<p id="repo-url-problem" role="alert" class="text-destructive text-[12.5px]">{f.problem}</p>{/if}
         <Dialog.Footer>
           <Button variant="ghost" type="button" onclick={() => setOpen(false)}>Cancel</Button>
@@ -96,6 +111,7 @@
           <span class="text-muted-foreground text-[12px]">Address</span>
           <span class="mono break-all">{address}</span>
         </div>
+        {#if f.private}<p class="text-[12.5px]">Private: it is read with your access token, which is sent to GitHub only.</p>{/if}
         {#if !download}
           <p class="text-[12.5px]">
             Turn on “Download text fixes from patch repositories” under

@@ -37,7 +37,8 @@ the same guards (`expect_sha256`, `builds`). Two things do change, and both are 
 ## Not goals
 
 - A patch editor for repositories, or publishing from the app. Contributing is a pull request.
-- Private repositories (no tokens are stored for this).
+- Private repositories (no tokens are stored for this). Lifted in 2.3 by
+  [private patch repos](private-patch-repos.md), which changes nothing else here.
 - Hosts other than GitHub (see Decisions).
 - Removing built-in patches. They stay as the floor for a first run without network.
 
