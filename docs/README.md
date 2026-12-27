@@ -58,6 +58,7 @@ updated: 2026-12-23
 - [Interactive cockpit: stateful controls, panels, layouts, windows and sharing](plans/specs/telemetry-interactive-cockpit.md)
 - [Stream overlay: a local-only OBS view of Live telemetry](plans/specs/obs-overlay.md)
 - [Live telemetry: refinery done, ATC place hint, missile lamp and quantum fuel checks](plans/specs/telemetry-refinery-atc.md)
+- [Live telemetry: injuries from Game.log](plans/specs/telemetry-injuries.md)
 - [Added in: the game version that added a blueprint or mission](plans/specs/first-seen-version.md)
 - [Live telemetry: the displayinfo line and this PC's fps](plans/specs/telemetry-displayinfo.md)
 - [Mission reputation: every faction a contract changes](plans/specs/mission-rep-all-factions.md)

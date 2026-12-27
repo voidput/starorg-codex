@@ -20,6 +20,8 @@ Release 2.2
 
 - [ ] Sidebar groups by task ([[specs/cockpit-group]], [plain](../specs/cockpit-group.md)): built on `feat/sidebar-groups`; owner: fold a few groups, restart, and look at it at the default window size with everything on
 
+- [ ] Injuries from Game.log ([[specs/telemetry-injuries]], [plain](../specs/telemetry-injuries.md)): built on `feat/injury-from-gamelog`; owner: with Read Game.log events on, get hurt in LIVE, check the Vitals panel and the cockpit line, the severe/moderate toast and voice, and that a respawn clears it. Catalogue version 5 is also taken by `feat/nav-live`: the second to merge renumbers
+
 Release and Windows
 
 - [ ] Windows tester (Q19) ([#9](https://github.com/voidput/starorg-codex/issues/9)); the release location (Q1) is settled: the repo is public and the update check's default works ([updates](../../updates.md#release-location-spec-q1))

@@ -410,6 +410,20 @@ first eight guns in the game's order, `weapons.weapons[]`.
   plain. A paired device gets them as other ship data, and its raw frame without that number too;
   the bridge's raw frame keeps the game's own names; the relay gets neither.
 
+**Version 5** (`CATALOGUE_VERSION` 5, 6 signals, all plain, appended): injuries from Game.log's
+HUD notices ([telemetry-injuries](telemetry-injuries.md)).
+
+| Signals | Kind | Source |
+|---|---|---|
+| `alert.injury_severe`, `alert.injury_moderate`, `alert.injury_minor` | AlertPulse | the rules of the same names ([telemetry-alerts](../../telemetry-alerts.md)) |
+| `game.log.injuries` | Text 64 | the parts and tiers shown, worst first: `TORSO T1 · L ARM T3`; words from a fixed list (a part the app does not know reads `OTHER`), so plain; `N/A` when none |
+| `game.log.injuries.count` | Count | the parts shown |
+| `game.log.injuries.worst` | State `none`, `minor`, `other`, `moderate`, `severe` | the worst severity shown |
+
+- The player's own body, like the vitals: a paired device gets them. A part is no longer shown 30
+  minutes after its last notice; respawn, death, the menu and a new log clear them. With the
+  game closed they read `N/A`.
+
 ### 5. The bus
 
 One `Bus` per app process. It keeps the latest `Sample` of every catalogue id and tells

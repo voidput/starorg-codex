@@ -1215,7 +1215,7 @@ Each tab lists its own **Not active** rows. What the panels show:
   Stats** (while the setup steps have something for you to do, such as a missing USER.cfg
   line or a build it cannot read, those stay instead); in an Arena Commander match it names
   the mode and map with this match's deaths and ships lost. On foot it also shows **Food**
-  and **Drink** when the game sends them. In a ship:
+  and **Drink** when the game sends them, and, with Game.log events on, **Injuries** (below). In a ship:
   - a header: the ship's name (its class with **Show internal names** on), your seat and operator mode
     (pilot, gunner, crew; guns, missiles...), the vehicle type and since when, and where you
     are from the frame's place (the system down to the station), with an **Armistice zone**
@@ -1542,7 +1542,18 @@ environment variables set, no schema), as long as the screen is open:
   there is no countdown, and the game often shows the notice only when you log in. With
   Notifications on, the **refinery_done** rule toasts it (on by default). For a countdown, type
   your orders into **Refinery orders** on the Mining tab: the notice marks that station's
-  orders READY there.
+  orders READY there;
+- injuries: the game's HUD notice ("Severe Injury Detected - Torso - Tier 1 Treatment
+  Required") names the body part, how bad it is and the treatment tier. The cockpit (on foot)
+  and the **Vitals** panel show one line per body part, worst first, with the severity as a
+  word as well as a colour, and when it was last reported. A new notice for the same part
+  replaces it. The line goes when you respawn or die, at the main menu, when the game closes, when
+  a med bed's surgery line names the part (older builds only), and 30 minutes after the
+  part's last notice: the game logs nothing when a med pen or, in current builds, a med bed
+  treats you, so the line can stay after you are healed. Not every game build writes the notice:
+  no line does not mean you are unhurt. With Notifications on, **injury_severe** (critical) and
+  **injury_moderate** (warning) toast and speak ("Severe injury, torso"); **injury_minor** is
+  off by default. Phones and tablets in LAN view can show it like the vitals; your team never gets it.
 
 These are the game's unofficial debug lines: a patch can change or drop them. The app reads
 only what the game added since the last read, twice a second, and keeps the newest 200 events.
@@ -2741,6 +2752,10 @@ The ready-made **Vitals** panel shows food and water too, small, beside health, 
 body temperature ("FOOD 82%", "WATER 64%"; a dash while the game has not said). They turn amber under
 25 % and red under 10 %, with the Food low and Drink low alerts. (**Vitals, large** has them as
 bars.) Anywhere, a readout in a low, wide row puts its name beside the number instead of above it.
+With **Read Game.log events** on, **Vitals** also shows your injuries when the game reports one:
+the worst as a word (**Severe** in red, **Moderate** in amber, **Minor** plain) and the body parts
+with their treatment tier, worst first ("TORSO T1 · L ARM T3"). With none, the gauges keep their
+whole height.
 
 #### Arrange on screen
 
