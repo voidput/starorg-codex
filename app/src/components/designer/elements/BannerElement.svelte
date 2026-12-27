@@ -3,7 +3,10 @@
    * `banner`: one large message while its rule holds, the first of the list that does; otherwise its
    * calm words, or nothing. Values nobody has are not calm: they say so. A warning breathes once a
    * second (never a blink; still under reduced motion and in looks without motion).
+   * In a replay (context `cockpit-replay`, set by the Live telemetry page) a value with no data is
+   * one the recording lacks (alerts are never recorded), not a game that sends nothing.
    */
+  import { getContext } from 'svelte';
   import Alert from '@lucide/svelte/icons/triangle-alert';
   import type { BannerEl } from '@/lib/designer/panel';
   import type { RuleValues } from '@/lib/designer/rules';
@@ -17,7 +20,8 @@
   let h = $state(0);
   const b = $derived(bannerOf(el.items, rule, values));
   /** Nothing read is said in the banner's own place: it has the room, and may have no title beside it. */
-  const why = $derived(b.t === 'missing' && !['unknown_signal', 'identity', 'bad'].includes(b.r.t) ? whyMissing(b.r) : null);
+  const replaying = getContext<(() => boolean) | undefined>('cockpit-replay');
+  const why = $derived(b.t === 'missing' && !['unknown_signal', 'identity', 'bad'].includes(b.r.t) ? (b.r.t === 'no_data' && replaying?.() ? 'Not in this recording' : whyMissing(b.r)) : null);
   const text = $derived(b.t === 'on' ? b.item.text : b.t === 'partly' && el.calm ? PARTLY_WORDS : (why ?? el.calm ?? ''));
   const tone = $derived(b.t === 'on' ? (b.item.tone ?? 'warn') : null);
   const icon = $derived(tone === 'danger' || tone === 'warn');

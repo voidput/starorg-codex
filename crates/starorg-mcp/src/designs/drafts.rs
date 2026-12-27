@@ -6,7 +6,9 @@
 //! - `<id>.result.json`: a [`DraftResult`], what the app made of it. It stays (14 days) after the
 //!   draft is saved or discarded, so the assistant can ask;
 //! - `picture-<hex>.request.json` and `.answer.json`: a drawing asked for and given
-//!   ([`super::pictures`]), there for seconds.
+//!   ([`super::pictures`]), there for seconds;
+//! - `monitor.json`: a [`MonitorSize`], the pixels of the monitor the game overlay shows on, as the
+//!   app last saw them (no name, no place), for an assistant that drafts an overlay over the game.
 //!
 //! For the app: [`Drafts::list`] and [`Drafts::read`], [`Drafts::write_result`] (saved and
 //! discarded also take the draft away), [`Drafts::remove`], [`Drafts::clean_up`]; for its watcher
@@ -53,24 +55,27 @@ const MAX_RESULTS: usize = 64;
 const MAX_PARTS: usize = 100;
 const MAX_TEXT: usize = 200;
 
-/// What a draft is. A later kind (an overlay) joins here and in the Share format.
+/// What a draft is. A later kind joins here and in the Share format.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Kind {
     Design,
     Panel,
     Look,
+    /// A whole stream overlay.
+    Overlay,
 }
 
 impl Kind {
-    pub const ALL: [Self; 3] = [Self::Design, Self::Panel, Self::Look];
-    pub const NAMES: [&str; 3] = ["design", "panel", "look"];
+    pub const ALL: [Self; 4] = [Self::Design, Self::Panel, Self::Look, Self::Overlay];
+    pub const NAMES: [&str; 4] = ["design", "panel", "look", "overlay"];
 
     pub fn name(self) -> &'static str {
         match self {
             Self::Design => "design",
             Self::Panel => "panel",
             Self::Look => "look",
+            Self::Overlay => "overlay",
         }
     }
 
@@ -79,6 +84,7 @@ impl Kind {
             Self::Design => "designs",
             Self::Panel => "panels",
             Self::Look => "looks",
+            Self::Overlay => "overlays",
         }
     }
 
@@ -88,7 +94,13 @@ impl Kind {
             Self::Design => 'd',
             Self::Panel => 'u',
             Self::Look => 'l',
+            Self::Overlay => 'o',
         }
+    }
+
+    /// It has pages that use panels and looks, which its file carries.
+    pub(super) fn whole(self) -> bool {
+        matches!(self, Self::Design | Self::Overlay)
     }
 
     /// `kind` in a Share file.
@@ -231,6 +243,20 @@ pub(super) fn hex16(h: &str) -> bool {
             .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
 }
 
+/// The monitor's file, written by the app ([`Drafts::put_monitor`]).
+pub const MONITOR_FILE: &str = "monitor.json";
+/// The largest side a monitor's file may name; larger is read as no file.
+const MONITOR_MAX: u32 = 16384;
+
+/// The pixels of the monitor the game overlay shows on: the one the player chose on the Game
+/// overlay page (`chosen`), else the desktop's main one. Nothing that names or places it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct MonitorSize {
+    pub w: u32,
+    pub h: u32,
+    pub chosen: bool,
+}
+
 /// The drafts folder of one app data folder.
 pub struct Drafts {
     pub(super) dir: PathBuf,
@@ -363,6 +389,35 @@ impl Drafts {
             _ => return tool_err("that draft cannot be read"),
         }
         fsutil::read_limited(path, cap).map_err(|_| ToolError("that draft cannot be read".into()))
+    }
+
+    /// Writes the monitor's pixels when they changed; makes the folder when it is not there. For
+    /// the app, while the player's switch is on.
+    pub fn put_monitor(&self, m: MonitorSize) -> ToolResult<()> {
+        if !(1..=MONITOR_MAX).contains(&m.w) || !(1..=MONITOR_MAX).contains(&m.h) {
+            return tool_err("not a monitor's size");
+        }
+        if self.monitor() == Some(m) {
+            return Ok(());
+        }
+        let _lock = self.locked()?;
+        if !self.there()? {
+            std::fs::create_dir_all(&self.dir).map_err(|e| {
+                ToolError(format!("the drafts folder cannot be made ({})", e.kind()))
+            })?;
+        }
+        self.write(&self.dir.join(MONITOR_FILE), &m, 256)
+    }
+
+    /// The monitor the app last wrote; `None` when there is none or it cannot be read.
+    pub fn monitor(&self) -> Option<MonitorSize> {
+        if !self.there().ok()? {
+            return None;
+        }
+        let b = Self::bytes(&self.dir.join(MONITOR_FILE), 256).ok()??;
+        serde_json::from_slice::<MonitorSize>(&b)
+            .ok()
+            .filter(|m| (1..=MONITOR_MAX).contains(&m.w) && (1..=MONITOR_MAX).contains(&m.h))
     }
 
     /// The drafts that wait, newest first (at most [`MAX_WAITING`]). Damaged files are left out and

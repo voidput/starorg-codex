@@ -138,12 +138,15 @@ pub(super) fn envelope(d: &Map<String, Value>) -> ToolResult<(Kind, String)> {
     }
     let given = d.get("kind").and_then(Value::as_str).unwrap_or("");
     let Some(kind) = Kind::ALL.into_iter().find(|k| k.share_name() == given) else {
-        return tool_err("document's kind is mfd (a design), panel or look in this version");
+        return tool_err(
+            "document's kind is mfd (a design), panel, look or overlay in this version",
+        );
     };
     let key = match kind {
         Kind::Design => "layouts",
         Kind::Panel => "panels",
         Kind::Look => "looks",
+        Kind::Overlay => "overlays",
     };
     let items = d.get(key).and_then(Value::as_array);
     if items.is_none_or(|a| a.len() != 1 || !a[0].is_object()) {
@@ -209,7 +212,15 @@ pub(super) fn check(kind: Kind, d: &Map<String, Value>, kept: &[String]) -> Vec<
     for k in d.keys() {
         if !matches!(
             k.as_str(),
-            "format" | "version" | "kind" | "name" | "app" | "panels" | "looks" | "layouts"
+            "format"
+                | "version"
+                | "kind"
+                | "name"
+                | "app"
+                | "panels"
+                | "looks"
+                | "layouts"
+                | "overlays"
         ) {
             c.unknown("", k);
         }
@@ -235,6 +246,12 @@ pub(super) fn check(kind: Kind, d: &Map<String, Value>, kept: &[String]) -> Vec<
             &topics["screens"]["design"],
             &Value::Null,
         ),
+        (
+            "overlays",
+            Kind::Overlay,
+            &topics["overlays"]["overlay"],
+            &Value::Null,
+        ),
     ];
     for (key, of, fields, cap) in lists {
         let Some(v) = d.get(key) else { continue };
@@ -242,13 +259,9 @@ pub(super) fn check(kind: Kind, d: &Map<String, Value>, kept: &[String]) -> Vec<
             c.say(key, "bad_value", "a list");
             continue;
         };
-        if kind != Kind::Design && kind != of {
+        if kind != of && !(kind.whole() && !of.whole()) {
             if !items.is_empty() {
-                c.say(
-                    key,
-                    "not_read",
-                    "a file of this kind holds only its own item",
-                );
+                c.say(key, "not_read", "a file of this kind does not hold these");
             }
             continue;
         }
@@ -265,6 +278,9 @@ pub(super) fn check(kind: Kind, d: &Map<String, Value>, kept: &[String]) -> Vec<
     }
     if kind == Kind::Design {
         c.refs(d.get("layouts").map_or(&Value::Null, |l| &l[0]));
+    }
+    if kind == Kind::Overlay {
+        c.overlay(d.get("overlays").map_or(&Value::Null, |l| &l[0]));
     }
     let Check {
         mut found, more, ..
@@ -293,7 +309,13 @@ impl Check<'_> {
 
     fn unknown(&mut self, path: &str, key: &str) {
         let key = if plain_word(key) { key } else { "(a field)" };
-        self.say(&join(path, key), "unknown_field", "not read");
+        // A field of an element put on the overlay's part, where it is easily looked for.
+        let detail = if key == "hide_me" && path.contains(".parts.") {
+            "not read: hide_me is a field of the party element. Give the file a panel of its own (u0) with {\"kind\": \"party\", \"hide_me\": true} and let the part name u0"
+        } else {
+            "not read"
+        };
+        self.say(&join(path, key), "unknown_field", detail);
     }
 
     fn object(&mut self, path: &str, v: &Value, fields: &'static Map<String, Value>) {
@@ -493,7 +515,11 @@ impl Check<'_> {
                     self.unknown(&path, k);
                 }
             }
-            self.fields(&path, o, common);
+            // A kind's own field stands in for the one of its name every kind has: a team part's
+            // `size` is no text size.
+            let shared = o.iter().filter(|(k, _)| !own.contains_key(*k));
+            let shared = shared.map(|(k, x)| (k.clone(), x.clone())).collect();
+            self.fields(&path, &shared, common);
             let at = o.get("at").and_then(rect);
             match at.filter(|a| inside(a, &within)) {
                 Some(a) if taken.iter().any(|t| over(t, &a)) => {
@@ -713,43 +739,15 @@ impl Check<'_> {
 
     /// The names inside a design: its panels, looks, places and pages.
     fn refs(&mut self, l: &Value) {
-        let look = |c: &mut Self, path: &str, v: &Value| {
-            if let Some(r) = v.as_str()
-                && !ready_made(Kind::Look).contains_key(r)
-                && own_ref(r, c.d) != Some(Kind::Look)
-                && !c.kept.iter().any(|k| k == r)
-            {
-                c.say(
-                    path,
-                    "unknown_look",
-                    format!("{}: the default look is used", shown(v)),
-                );
-            }
-        };
-        look(self, "layouts.0.hints.look", &l["hints"]["look"]);
+        self.look_ref("layouts.0.hints.look", &l["hints"]["look"]);
         let mut pages: Vec<&Value> = Vec::new();
         for (i, p) in l["pages"].as_array().into_iter().flatten().enumerate() {
             let path = format!("layouts.0.pages.{i}");
             pages.push(&p["id"]);
-            look(self, &format!("{path}.look"), &p["look"]);
+            self.look_ref(&format!("{path}.look"), &p["look"]);
             let panels = p["panels"].as_array().map_or(&[][..], Vec::as_slice);
             for (k, x) in panels.iter().enumerate() {
-                let Some(r) = x["panel"].as_str() else {
-                    continue;
-                };
-                if !ready_made(Kind::Panel).contains_key(r)
-                    && own_ref(r, self.d) != Some(Kind::Panel)
-                    && !self.kept.iter().any(|k| k == r)
-                {
-                    self.say(
-                        &format!("{path}.panels.{k}.panel"),
-                        "unknown_panel",
-                        format!(
-                            "{}: neither ready-made nor in this file",
-                            shown(&x["panel"])
-                        ),
-                    );
-                }
+                self.panel_ref(&format!("{path}.panels.{k}.panel"), &x["panel"]);
             }
             for (s, items) in p["forms"].as_object().into_iter().flatten() {
                 let mut taken: Vec<Rect> = Vec::new();
@@ -783,11 +781,92 @@ impl Check<'_> {
                 }
             }
         }
-        let logic = &l["logic"];
+        self.page_refs("layouts.0", &l["logic"], &pages);
+    }
+
+    fn look_ref(&mut self, path: &str, v: &Value) {
+        if let Some(r) = v.as_str()
+            && !ready_made(Kind::Look).contains_key(r)
+            && own_ref(r, self.d) != Some(Kind::Look)
+            && !self.kept.iter().any(|k| k == r)
+        {
+            self.say(
+                path,
+                "unknown_look",
+                format!("{}: the default look is used", shown(v)),
+            );
+        }
+    }
+
+    fn panel_ref(&mut self, path: &str, v: &Value) {
+        if let Some(r) = v.as_str()
+            && !ready_made(Kind::Panel).contains_key(r)
+            && own_ref(r, self.d) != Some(Kind::Panel)
+            && !self.kept.iter().any(|k| k == r)
+        {
+            self.say(
+                path,
+                "unknown_panel",
+                format!("{}: neither ready-made nor in this file", shown(v)),
+            );
+        }
+    }
+
+    /// The names and places inside a stream overlay, and the two switches that are the player's.
+    fn overlay(&mut self, d: &Value) {
+        for k in ["crime_stat", "sound"] {
+            if d[k] == true {
+                self.say(
+                    &format!("overlays.0.{k}"),
+                    "not_read",
+                    "only the player turns this on, in the app",
+                );
+            }
+        }
+        self.look_ref("overlays.0.look", &d["look"]);
+        let mut pages: Vec<&Value> = Vec::new();
+        for (i, p) in d["pages"].as_array().into_iter().flatten().enumerate() {
+            let path = format!("overlays.0.pages.{i}");
+            pages.push(&p["id"]);
+            self.look_ref(&format!("{path}.look"), &p["look"]);
+            let mut ids: Vec<&Value> = Vec::new();
+            let mut alerts = false;
+            for (k, x) in p["parts"].as_array().into_iter().flatten().enumerate() {
+                let path = format!("{path}.parts.{k}");
+                if ids.contains(&&x["id"]) {
+                    self.say(
+                        &format!("{path}.id"),
+                        "bad_value",
+                        "another part of the page has it: this one is left out",
+                    );
+                }
+                ids.push(&x["id"]);
+                self.panel_ref(&format!("{path}.panel"), &x["panel"]);
+                if x["alerts"] == true {
+                    if alerts {
+                        self.say(&path, "too_many", "one part with the alerts a page");
+                    }
+                    alerts = true;
+                }
+                let n = |k: &str| x[k].as_f64().unwrap_or(0.0);
+                if n("x") + n("w") > 1.0001 || n("y") + n("h") > 1.0001 {
+                    self.say(
+                        &path,
+                        "bad_place",
+                        "over the edge of the canvas: it is moved inside",
+                    );
+                }
+            }
+        }
+        self.page_refs("overlays.0", &d["logic"], &pages);
+    }
+
+    /// The pages page logic names.
+    fn page_refs(&mut self, at: &str, logic: &Value, pages: &[&Value]) {
         let rules = logic["rules"].as_array().into_iter().flatten().enumerate();
         let named = rules
-            .map(|(i, r)| (format!("layouts.0.logic.rules.{i}.page"), &r["page"]))
-            .chain([("layouts.0.logic.default".to_string(), &logic["default"])]);
+            .map(|(i, r)| (format!("{at}.logic.rules.{i}.page"), &r["page"]))
+            .chain([(format!("{at}.logic.default"), &logic["default"])]);
         for (path, v) in named {
             if v.is_string() && !pages.contains(&v) {
                 self.say(&path, "unknown_page", shown(v));
@@ -835,4 +914,78 @@ fn join(path: &str, key: &str) -> String {
     } else {
         format!("{path}.{key}")
     }
+}
+
+/// The most parts a page of an overlay over the game holds before the advice says "fewer".
+pub const ADVICE_PARTS: usize = 6;
+/// A part's `scale` under which its text reads badly over the game. The type grows with the
+/// canvas (a 2160 px high canvas draws it twice as large), so on a canvas of the monitor's own
+/// pixels the part's `scale` alone says how large it comes out next to a 1080 p screen.
+const SMALL_SCALE: f64 = 0.75;
+/// The screen's centre that the game needs (aim, landing, what is ahead), as fractions.
+const CENTRE: [f64; 4] = [0.35, 0.3, 0.3, 0.4];
+
+/// Advice on an overlay over the game, not errors: the draft is taken as it is. A part over the
+/// screen's centre, one within the edge margin (3 % of the shorter side, as the app's guides), a
+/// part sized down so far its text reads badly, and a page with more parts than reads at a glance.
+pub(super) fn advice_for_overlays(d: &Map<String, Value>) -> Vec<Finding> {
+    let o = d.get("overlays").map_or(&Value::Null, |l| &l[0]);
+    let (Some(w), Some(h)) = (o["w"].as_f64(), o["h"].as_f64()) else {
+        return Vec::new();
+    };
+    if w <= 0.0 || h <= 0.0 {
+        return Vec::new();
+    }
+    let margin = (w.min(h) * 0.03).round();
+    let mut out = Vec::new();
+    for (i, p) in o["pages"].as_array().into_iter().flatten().enumerate() {
+        let parts = p["parts"].as_array().map_or(&[][..], Vec::as_slice);
+        if parts.len() > ADVICE_PARTS {
+            out.push(Finding::new(
+                &format!("overlays.0.pages.{i}.parts"),
+                "many_parts",
+                format!(
+                    "{} parts on one page: over the game {ADVICE_PARTS} or fewer read at a glance; give parts that matter only at times a show rule, or a page of their own",
+                    parts.len()
+                ),
+            ));
+        }
+        for (k, x) in parts.iter().enumerate() {
+            let n = |key: &str| x[key].as_f64();
+            let (Some(px), Some(py), Some(pw), Some(ph)) = (n("x"), n("y"), n("w"), n("h")) else {
+                continue;
+            };
+            let path = format!("overlays.0.pages.{i}.parts.{k}");
+            let c = CENTRE;
+            if px < c[0] + c[2] && c[0] < px + pw && py < c[1] + c[3] && c[1] < py + ph {
+                out.push(Finding::new(
+                    &path,
+                    "over_centre",
+                    "over the middle of the screen, which the game needs (aim, landing, what is ahead): move it toward an edge",
+                ));
+            }
+            if let Some(k) = x["scale"].as_f64().filter(|k| *k < SMALL_SCALE) {
+                out.push(Finding::new(
+                    &path,
+                    "small_text",
+                    format!(
+                        "its text is drawn at {}% of the look's size: under {}% it is hard to read over a moving game picture",
+                        (k * 100.0).round(),
+                        (SMALL_SCALE * 100.0).round()
+                    ),
+                ));
+            }
+            let (l, t, r, b) = (px * w, py * h, (1.0 - px - pw) * w, (1.0 - py - ph) * h);
+            if [l, t, r, b].iter().any(|e| *e > -0.5 && *e < margin - 0.5) {
+                out.push(Finding::new(
+                    &path,
+                    "near_edge",
+                    format!(
+                        "within {margin} px of the canvas's edge: screens and capture cut there; keep it {margin} px in"
+                    ),
+                ));
+            }
+        }
+    }
+    out
 }

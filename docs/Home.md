@@ -27,9 +27,11 @@ updated: 2026-12-25
 
 ## Maintainers
 - [[release|Release process]] ([plain](release.md))
+- [[release-notes-2.1.0|Release notes 2.1.0]] ([plain](release-notes-2.1.0.md))
 - [[release-notes-2.0.0|Release notes 2.0.0 (draft)]] ([plain](release-notes-2.0.0.md))
 - [[ci|CI and security checks]] ([plain](ci.md))
 - [[windows-test-checklist|Windows real-install test checklist]] ([plain](windows-test-checklist.md))
+- [[windows-overlay-test-checklist|Windows overlay test checklist (2.2, draft)]] ([plain](windows-overlay-test-checklist.md))
 - [[store-listing|Microsoft Store listing draft]] ([plain](store-listing.md))
 
 ## Plans
@@ -48,12 +50,14 @@ updated: 2026-12-25
 - [[plans/specs/wikelo-trades|Wikelo trades: what he wants, what he gives, what changed]] ([plain](plans/specs/wikelo-trades.md))
 - [[plans/specs/sc-telemetry-port|Port sc-telemetry and its local bridge into the app]] ([plain](plans/specs/sc-telemetry-port.md))
 - [[plans/specs/telemetry-relay|Telemetry relay: share chosen live data with a team's own relay]] ([plain](plans/specs/telemetry-relay.md))
+- [[plans/specs/ui-ux-redesign|UI/UX redesign: research and proposal]] ([plain](plans/specs/ui-ux-redesign.md))
 - [[plans/specs/telemetry-xeon-port|Live telemetry page: more live info (ship, location, farm, session, long-term stats)]] ([plain](plans/specs/telemetry-xeon-port.md))
 - [[plans/specs/telemetry-display-window|Telemetry display: a second window for the Corsair Xeneon Edge]] ([plain](plans/specs/telemetry-display-window.md))
 - [[plans/specs/telemetry-lan-view|LAN view: Live telemetry on your own phone or tablet (opt-in actions per device)]] ([plain](plans/specs/telemetry-lan-view.md))
 - [[plans/specs/telemetry-interactive-cockpit|Interactive cockpit: stateful controls, panels, layouts, windows and sharing]] ([plain](plans/specs/telemetry-interactive-cockpit.md))
 - [[plans/specs/obs-overlay|Stream overlay: a local-only OBS view of Live telemetry]] ([plain](plans/specs/obs-overlay.md))
 - [[plans/specs/telemetry-refinery-atc|Live telemetry: refinery done, ATC place hint, missile lamp and quantum fuel checks]] ([plain](plans/specs/telemetry-refinery-atc.md))
+- [[plans/specs/telemetry-injuries|Live telemetry: injuries from Game.log]] ([plain](plans/specs/telemetry-injuries.md))
 - [[plans/specs/first-seen-version|Added in: the game version that added a blueprint or mission]] ([plain](plans/specs/first-seen-version.md))
 - [[plans/specs/telemetry-displayinfo|Live telemetry: the displayinfo line and this PC's fps]] ([plain](plans/specs/telemetry-displayinfo.md))
 - [[plans/specs/mission-rep-all-factions|Mission reputation: every faction a contract changes]] ([plain](plans/specs/mission-rep-all-factions.md))
@@ -78,7 +82,8 @@ updated: 2026-12-25
 - [[plans/specs/v21-timers-sounds-links|2.1 / 2.2: hangar timers, sounds, StarOrg Tools and Lab links]] ([plain](plans/specs/v21-timers-sounds-links.md))
 - [[plans/specs/mission-places|2.1 missions show their place and open the Lab map]] ([plain](plans/specs/mission-places.md))
 - [[plans/specs/v2-plugin-repo-structure|2.x plugin repo structure: built-ins, third-party repos and the plugin index]] ([plain](plans/specs/v2-plugin-repo-structure.md))
-- [[plans/specs/overlay-designer|2.1 overlay designer: whole stream overlays]] ([plain](plans/specs/overlay-designer.md))
+- [[plans/specs/overlay-designer|2.2 overlay designer: whole stream overlays]] ([plain](plans/specs/overlay-designer.md))
+- [[plans/specs/game-overlay|2.2 game overlay: one of your overlays over the running game]] ([plain](plans/specs/game-overlay.md))
 - [[plans/specs/mcp-cockpit-designs|2.1 cockpit designs over MCP]] ([plain](plans/specs/mcp-cockpit-designs.md))
 - [[plans/specs/v2-panel-designer|2.x panel designer: user-made panels, looks and overlays]] ([plain](plans/specs/v2-panel-designer.md))
 - [[plans/specs/v2-content-packs|2.x content packs: user-added sounds, looks, panels and layouts]] ([plain](plans/specs/v2-content-packs.md))
@@ -88,7 +93,8 @@ updated: 2026-12-25
 - [[plans/specs/radial-wheel|Radial wheel element and wheel pack (2.1)]] ([plain](plans/specs/radial-wheel.md))
 - [[plans/specs/on-foot-hud|On-foot HUD panel pack (already shipped as the On foot design)]] ([plain](plans/specs/on-foot-hud.md))
 - [[plans/specs/ops-calendar|Ops calendar on StarOrg (2.3)]] ([plain](plans/specs/ops-calendar.md))
-- [[plans/specs/relay-party-fleet|Party fleet on the relay (2.3)]] ([plain](plans/specs/relay-party-fleet.md))
+- [[plans/specs/relay-party-fleet|Party and fleet view on the relay (2.2)]] ([plain](plans/specs/relay-party-fleet.md))
+- [[plans/specs/relay-squads|Squads from the relay in the team parts (2.2)]] ([plain](plans/specs/relay-squads.md))
 - [[plans/specs/mining-auto-read|Mining auto-read: scanner and refinery screens (2.3 spec)]] ([plain](plans/specs/mining-auto-read.md))
 - [[plans/specs/ship-deck-map|Ship deck map opened from a key (2.2 spike, 2.3)]] ([plain](plans/specs/ship-deck-map.md))
 

@@ -2,7 +2,7 @@
 title: "2.x panel designer: user-made panels, looks and overlays"
 tags: [docs, plans, specs]
 status: draft
-updated: 2026-12-24
+updated: 2026-12-25
 ---
 
 # 2.x panel designer: user-made panels, looks and overlays
@@ -120,6 +120,8 @@ by id) and exportable alone. Field names are this app's own.
 | `timer` | a countdown or count-up | time, duration | `label`, `done_text` |
 | `list` | newest lines of a feed | alerts, events, objectives | `rows` |
 | `guns` | the seat's guns by name with their state, equal ones as one ("2× …"), as many as fit and "+3 more" | fixed: `ship.gun1` to `ship.gun8`, `ship.guns.total` | `rows` (1-8); no signal, no text |
+| `nav_strip` | which way to turn to the destination, with distance, time and height | fixed: `nav.*` (nav.ts `STRIP_SIGNALS`); hidden until the player shows their position there, never on a stream | none |
+| `nav_radar` | the destination and up to six places around the pilot | fixed: `nav.*` (`RADAR_SIGNALS`); the same | none |
 | `button` | a stateful action button | `state` optional | `action`, `label`, `icon` |
 | `stack` | the first child whose rule holds | none | `cases[] { when, elements[] }`, `else` |
 | `frame` | a border or divider | none | `edge` |
@@ -735,7 +737,10 @@ two Tauri windows, pointer drag on touch hardware, `CompressionStream` on the ol
 Branch `feat/v2-designer`, `app/src` only, no Rust.
 
 - **Elements fit small cells** (`lib/designer/fit.ts`, `designerfit.test.ts`; `customPanel.css`,
-  `ReadoutElement`, `TapeElement`): (changed in step U6) a readout drops its label first, then its tone word (its
+  `ReadoutElement`, `TapeElement`): (2026-12-26) in a low, wide cell (a label above the value
+  would be smaller than the look's label, and the cell is three times as wide as high) a readout
+  puts its label beside the value ("FOOD 82%", `readoutFit` `beside`: the label up to 70 % of the
+  line), decided by the cell alone so a missing value sits as a present one. (changed in step U6) a readout drops its label first, then its tone word (its
   colour stays; the screen reader text keeps every part), then shrinks down to the look's label
   size, last shows the value alone; a value is never cut with an ellipsis (`.cp-value` clips, and
   the fit keeps it from needing to). Widths are estimated from character counts (0.62 em a figure,

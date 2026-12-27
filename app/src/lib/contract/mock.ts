@@ -38,12 +38,13 @@
  * view turned off with paired devices: the "Pair a device" drawer's "Turn on LAN view"),
  * `&lan=unavailable` (a build without LAN view: no LAN control).
  * Stream overlay (switched off by default): `&overlay=on` (switched on and listening: the
- * Cockpit > Stream overlay card), `&overlay=unavailable` (a build without it).
+ * Overlays & screens > Stream overlay card), `&overlay=unavailable` (a build without it).
  * Plugins (Settings > Add-ons): `&plugins=none` (no plugin: the card is hidden), `&plugins=error`
  * (the host refused the compiled-in plugins: the card shows why and no rows).
  * Device lights (the Devices screen; on, with the Rust samples' made-up devices, by default):
  * `&devices=off|unavailable|store|waiting|telemetryoff|empty|live|readonly|busy|error` (mock-devices.ts).
  * Navigation (off by default): `&nav=on` (mock-nav.ts).
+ * Game overlay (off by default): `&gameoverlay=<state>` starts it in that state (mock-game-overlay.ts).
  * Joystick slots (off by default): `&joysticks=<state>` turns it on in that state (mock-joysticks.ts).
  * Content packs (none by default): `&packs=demo` (an installed pack, a local folder and one
  * that does not read: the Settings > Add-ons > Packs list).
@@ -82,12 +83,15 @@ import { createOverlayMock, overlayMockFor } from './mock-overlay';
 import { OWN_SETS, createPluginsMock, pluginsMockFor } from './mock-plugins';
 import type * as R from './relay';
 import { createDevicesMock, devicesMockFor } from './mock-devices';
+import { createGameOverlayMock } from './mock-game-overlay';
+import { mockArrangePage } from './mock-arrange';
 import { createJoysticksMock } from './mock-joysticks';
 import { createNavMock } from './mock-nav';
 import type { RefineryList } from './refinery';
 import { createPacksMock } from './mock-packs';
 import { createCockpitMock, demoCockpitDoc } from './mock-cockpit';
 import { createDraftsMock } from './mock-drafts';
+import { mockPalette } from './mock-palette';
 import { mockItemSearch, type ShopItemCatalogue } from './mock-shops';
 import { createRepoMock, REPLACED, switchPatch } from './mock-repos';
 
@@ -151,6 +155,7 @@ const SAMPLES = samples as unknown as {
   shop_items_all: T.ShopItems[];
   shop_items_all_linked: T.ShopItems[];
   shop_item_search: T.ShopItemSearch;
+  lab_items: Record<string, T.LabTarget>;
   shop_item_search_missing: T.ShopItemSearch;
   shop_item_catalogue: ShopItemCatalogue;
   shop_item_catalogue_linked: ShopItemCatalogue;
@@ -185,6 +190,7 @@ const SAMPLES = samples as unknown as {
   relay_status_sharing?: T.RelayStatus;
   /** Absent from samples written before the relay switch (a build without the relay). */
   relay_status_unavailable?: T.RelayStatus;
+  relay_team?: T.RelayTeam;
   /** Absent from samples written before LAN view. */
   lan_status_unavailable?: T.LanStatus;
   lan_status?: T.LanStatus;
@@ -209,11 +215,15 @@ const SAMPLES = samples as unknown as {
   device_outputs_unknown?: T.DeviceDetail;
   device_bindings?: T.DeviceBindings;
   joystick_slots_scenes?: Record<string, T.JoystickSlots>;
+  /** Absent from samples written before the game overlay. */
+  game_overlay_status?: T.GameOverlayStatus;
+  game_overlay_scenes?: Record<string, T.GameOverlayStatus>;
   nav_daylight?: T.NavDaylight;
   nav_daylight_places?: T.NavDaylight;
   nav_read?: T.NavSpot;
   nav_read_here?: T.NavSpot;
   nav_way?: T.NavWay;
+  nav_live?: T.NavLive;
   signals_catalogue?: T.SignalsCatalogue;
   /** Absent from samples written before content packs. */
   packs_list_empty?: T.PacksStatus;
@@ -1097,7 +1107,7 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
     return e;
   };
   const telemetry = createTelemetryMock(
-    { status: SAMPLES.telemetry_status, actions: params.get('actions') === 'full' || params.get('list') === 'full' ? { ...SAMPLES.telemetry_actions, actions: fullActionList() } : SAMPLES.telemetry_actions, frame: params.get('ship') ? shipDemo(SAMPLES.telemetry_event_frame, params.get('ship')) : shipDemo(SAMPLES.telemetry_event_frame, makerDemo ? DEMO_CLASS[makerDemo] : null, makerDemo ? DEMO_NAME[makerDemo] : undefined), maker: makerDemo ? (makerDemo === 'unknown' ? 'other' : makerDemo) : undefined, recordings: SAMPLES.telemetry_recordings, alerts: SAMPLES.telemetry_alerts, gamelog: SAMPLES.telemetry_gamelog, sessions: SAMPLES.telemetry_sessions, usage: SAMPLES.telemetry_usage, missions: SAMPLES.telemetry_missions_joined ?? SAMPLES.telemetry_missions, missionCooldowns: SAMPLES.telemetry_mission_cooldowns, controlStates: SAMPLES.telemetry_control_states, missionsNow: true, missionsDemo: missionsDemo(params.get('missions')), awayDemo: awayDemo(params.get('away')), contextDemo: contextDemo(params.get('context')), qtDemo: qtDemo(params.get('qt')), hitDemo: params.get('hit') === '1', gunsDemo: Math.min(24, Number(params.get('guns')) || 0) || undefined, holdLink: holdDemo(params.get('hold')), freezeAfterS: params.get('feed') === 'stale' ? 2 : null },
+    { status: SAMPLES.telemetry_status, actions: params.get('actions') === 'full' || params.get('list') === 'full' ? { ...SAMPLES.telemetry_actions, actions: fullActionList() } : SAMPLES.telemetry_actions, frame: params.get('ship') ? shipDemo(SAMPLES.telemetry_event_frame, params.get('ship')) : shipDemo(SAMPLES.telemetry_event_frame, makerDemo ? DEMO_CLASS[makerDemo] : null, makerDemo ? DEMO_NAME[makerDemo] : undefined), maker: makerDemo ? (makerDemo === 'unknown' ? 'other' : makerDemo) : undefined, recordings: SAMPLES.telemetry_recordings, alerts: SAMPLES.telemetry_alerts, gamelog: SAMPLES.telemetry_gamelog, sessions: SAMPLES.telemetry_sessions, usage: SAMPLES.telemetry_usage, missions: SAMPLES.telemetry_missions_joined ?? SAMPLES.telemetry_missions, missionCooldowns: SAMPLES.telemetry_mission_cooldowns, controlStates: SAMPLES.telemetry_control_states, missionsNow: true, missionsDemo: missionsDemo(params.get('missions')), awayDemo: awayDemo(params.get('away')), contextDemo: contextDemo(params.get('context')), qtDemo: qtDemo(params.get('qt')), hitDemo: params.get('hit') === '1', gunsDemo: Math.min(24, Number(params.get('guns')) || 0) || undefined, position: params.get('nav') === 'shown', holdLink: holdDemo(params.get('hold')), freezeAfterS: params.get('feed') === 'stale' ? 2 : null },
     {
       fail: (c, m) => fail(c, m),
       log: (m, ch) => addLog('info', null, ch, m),
@@ -1181,7 +1191,7 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
   // `&relay=on`: on, nothing set up.
   // `&relay=unavailable`: a build without the relay (no relay control anywhere).
   const relay = createRelayMock(
-    { status: SAMPLES.relay_status, sharing: SAMPLES.relay_status_sharing, unavailable: SAMPLES.relay_status_unavailable, demo: params.get('relay'), pluginOff: !params.get('relay') || params.get('relay') === 'off', pendingLink: params.get('relaylink') === '1' ? DEMO_JOIN_LINK : null },
+    { status: SAMPLES.relay_status, team: SAMPLES.relay_team, sharing: SAMPLES.relay_status_sharing, unavailable: SAMPLES.relay_status_unavailable, demo: params.get('relay'), pluginOff: !params.get('relay') || params.get('relay') === 'off', pendingLink: params.get('relaylink') === '1' ? DEMO_JOIN_LINK : null },
     {
       fail: (c, m) => fail(c, m),
       log: (m) => addLog('info', null, null, m),
@@ -1289,6 +1299,16 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
   // it with a demo panel, look and two-page design of the user's own (synthetic, for renders).
   const designerParam = params.get('designer');
   const cockpit = createCockpitMock((c, m) => fail(c, m), designerParam === 'demo' ? demoCockpitDoc() : null, designerParam === 'damaged' || designerParam === 'newer' ? designerParam : null);
+  const gameOverlayMock = createGameOverlayMock(SAMPLES, params.get('gameoverlay'), (c, m) => fail(c, m), (slot) => !!cockpit.handlers.cockpit_layouts_get().doc.overlay_designs?.[slot], mockArrangePage(params));
+  // For the page's own check (scripts/render-arrange.cjs): what it asked of the app.
+  if (params.has('arrange')) {
+    const asked: unknown[] = [];
+    Object.assign(globalThis, { __arrange: asked });
+    for (const k of ['game_overlay_arrange_beat', 'game_overlay_arrange_save', 'game_overlay_arrange_end'] as const) {
+      const run = gameOverlayMock.handlers[k] as (a: { req: unknown }) => null;
+      Object.assign(gameOverlayMock.handlers, { [k]: (a: { req: unknown }) => (asked.push([k, a.req]), run(a)) });
+    }
+  }
 
   // An assistant's drafts (mock-drafts.ts): `&drafts=new|change|danger|panel|unreadable|round|twice|many|crowded`.
   const designDrafts = createDraftsMock(params.get('drafts'), (req) => cockpit.handlers.cockpit_layouts_save({ req }));
@@ -1304,6 +1324,7 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
     ...relay.handlers,
     ...lan.handlers,
     ...overlayMock.handlers,
+    ...gameOverlayMock.handlers,
     ...pluginsMock.handlers,
     ...devicesMock.handlers,
     ...joysticksMock.handlers,
@@ -1544,13 +1565,13 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
     dumpers_status: () => clone(dumpers),
     set_dumpers_key: ({ req }) => {
       const k = req.key?.trim() ?? '';
-      if (k && !/^dr_[0-9a-f]{48}$/i.test(k)) fail('invalid', "A Dumper's Repo API key is dr_ followed by 48 characters.");
+      if (k && !/^tp_[0-9a-f]{48}$/i.test(k)) fail('invalid', "A Dumper's Repo sync key is tp_ followed by 48 characters.");
       dumpers = clone(k ? SAMPLES.set_dumpers_key : SAMPLES.dumpers_status);
       return clone(dumpers);
     },
     dumpers_sync: () => {
       if (!settings.network.dumpers) fail('network-off', 'Turn on "Upload blueprints to Dumper\'s Repo" under Settings -> Online and privacy first.');
-      if (!dumpers.key_set) fail('invalid', "Save your Dumper's Repo API key first.");
+      if (!dumpers.key_set) fail('invalid', "Save your Dumper's Repo sync key first.");
       dumpers = clone(SAMPLES.dumpers_sync.status);
       return { ...clone(SAMPLES.dumpers_sync), status: clone(dumpers) };
     },
@@ -2281,6 +2302,19 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
       refineryList = clone(req);
       return null;
     },
+    // Ctrl+K: the mock screens' own rows, matched as in Rust (mock-palette.ts).
+    palette_search: async ({ req }) => {
+      const t = req.target;
+      const on = t ? installs.find((i) => i.id === t.install)?.channels.find((c) => c.channel === t.channel) : undefined;
+      const state = !on?.set_up ? 'not-set-up' : fleetMode === 'nodata' ? 'missing' : 'ready';
+      const records = settings.advanced.developer_mode ? (devData as unknown as DevMockData).entries.filter((e) => e.main).map((e) => ({ name: e.name, detail: e.type, target: { to: 'record' as const, name: e.name } })) : [];
+      const finder = state === 'ready' && t ? await h.blueprint_finder({ req: { install: t.install, channels: [t.channel] } }) : SAMPLES.blueprint_finder;
+      const [shops, loot] = [await h.shop_item_search({ req: { target: t, query: req.query, key: null } }), await h.loot_list({ req: { target: t, view: 'items' } })];
+      const ships = catalog.map((s) => ({ name: s.name.trim(), detail: `${s.ground ? 'Ground vehicle' : 'Ship'}${s.maker ? `, ${s.maker.toUpperCase()}` : ''}`, target: { to: 'ship' as const, hull: s.hull } }));
+      return clone(mockPalette(state, { ships, finder, shops, loot, records }, req.query, req.limit));
+    },
+    // The synthetic loot items' pages once the channel's game data was read, as in the Rust mock.
+    lab_item: ({ req }) => (dataRead.has(id(req.target)) && ['LIVE', 'PTU'].includes(req.target.channel) ? clone(SAMPLES.lab_items[req.record.toLowerCase()] ?? null) : null),
     open_lab: () => {
       addLog('info', null, null, 'Opened StarOrg Lab');
       return null;
@@ -2504,6 +2538,12 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
     async onRelayLink(cb) {
       return relay.onRelayLink(cb);
     },
+    async onRelayTeam(cb) {
+      return relay.onRelayTeam(cb);
+    },
+    async onRelayAsk(cb) {
+      return relay.onRelayAsk(cb);
+    },
     // A link cannot reach the browser mock: no event ever (`?screen=` opens a screen instead).
     async onOpenLink() {
       return () => {};
@@ -2525,6 +2565,15 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
     },
     async onPacks(cb) {
       return packsMock.onChange(cb);
+    },
+    async onGameOverlay(cb) {
+      return gameOverlayMock.onChange(cb);
+    },
+    async onGameOverlayArrange(cb) {
+      return gameOverlayMock.onArrange(cb);
+    },
+    async onGameOverlayPage(cb) {
+      return gameOverlayMock.onPage(cb);
     },
   };
 }

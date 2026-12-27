@@ -1,7 +1,7 @@
 <script lang="ts">
   /**
    * "Pair a device" as a side drawer (SideDrawer.svelte) of the Live telemetry page and of
-   * Cockpit > Sharing (docs/plans/specs/telemetry-lan-view.md). Open while `telePanels.pairOpen`
+   * Live > Sharing (docs/plans/specs/telemetry-lan-view.md). Open while `telePanels.pairOpen`
    * (PairButton.svelte; on Sharing also the LAN view card's own "Pair a device"). Only in a build
    * with LAN view: the page mounts it when `lan.available`.
    * - LAN view off: what it does and "Turn on LAN view" (the saved address, automatic unless one

@@ -34,7 +34,7 @@
 
 {#if view.source?.panel}
   <div class="pov" style:width="{view.source.w}px" style:height="{view.source.h}px">
-    <PanelBody panel={view.source.panel} look={view.source.look} values={view.values} {rule} now={Math.floor(now / 1000) * 1000} {stale} input="view" />
+    <PanelBody panel={view.source.panel} look={view.source.look} values={view.values} {rule} now={Math.floor(now / 1000) * 1000} {stale} team={view.team} teamNow={now} input="view" />
   </div>
 {/if}
 

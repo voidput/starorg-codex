@@ -1,7 +1,7 @@
 <script lang="ts">
   /**
    * The telemetry bridge's own settings, while its plugin is on: Settings > Add-ons > Plugins >
-   * Telemetry bridge and Cockpit > Sharing > Programs on this PC (docs/telemetry-bridge.md,
+   * Telemetry bridge and Live > Sharing > Programs on this PC (docs/telemetry-bridge.md,
    * docs/plans/specs/sc-telemetry-port.md D5): a loopback HTTP server that serves the live
    * telemetry to programs on this PC (Stream Deck keys, dashboards). Its switch is
    * the plugin's (PluginHead.svelte); the port is saved here. It listens only while Live telemetry is on too, on

@@ -2,7 +2,7 @@
 title: "2.1 cockpit designs over MCP: let Claude draft and edit them"
 tags: [docs, plans, specs]
 status: active
-updated: 2026-12-25
+updated: 2026-12-26
 ---
 
 # 2.1 cockpit designs over MCP: let Claude draft and edit them
@@ -114,7 +114,7 @@ watch, `pictures`, `answer_picture`); the app does not open the files itself. Wr
 | Field | Holds |
 |---|---|
 | `format`, `version` | `starorg-codex-design-draft`, 1 |
-| `id`, `kind`, `name` | `kind`: `design`, `panel` or `look` (`overlay` later); `name` is only to show |
+| `id`, `kind`, `name` | `kind`: `design`, `panel`, `look` or `overlay`; `name` is only to show |
 | `created`, `updated` | Unix seconds |
 | `round` | 1, and one more for each iteration |
 | `replaces` | `{id, rev}`, only for a change |
@@ -151,17 +151,74 @@ The picture is the app's own drawing in a place off the screen, cloned with the 
 into an SVG and painted on a canvas (`lib/designer/picture.ts`): no new dependency, the CSP as it is, and
 nothing loaded. Every time of day in it is UTC (`lib/designer/zone.ts`), so it does not say the time zone. It needs the window to be laid out, so with the window in the tray the answer says so.
 
+`design-drafts/monitor.json`, written by the app at `design_drafts_get` while the switch is on, only
+when it changed: `{w, h, chosen}`, the real pixels (as `main_monitor` reads them, not GDK's rounded
+scale) of the monitor the game overlay shows on, found as the game overlay finds it (the chosen one by
+name and corner, or the only one of its name; else the desktop's main one). `chosen` says which. No
+name, no place. The MCP reads it (`Drafts::monitor`; a side outside 1 to 16384 or a damaged file
+counts as none) for the `monitor` line below. It is not a draft or a picture, so the watch and the
+clean-up leave it alone.
+
 The switch is `[mcp] design_drafts = true` in `config.toml` (absent: off), written by the command
 `set_mcp_design_drafts` and shown as `McpStatus.design_drafts`. Both transports read it at every
 list and call; a client that lists tools only once at its start needs a reconnect to see them (the HTTP
 server has no stream of its own to tell clients on, so the switch says to reconnect). The switch is on
 the Local MCP server's page also while that server is off, as the command line server runs without it.
 
+## Overlays over the game (2.2)
+
+Owner ask (2026-12-26): "also have the MCP to design UIs for overlays". An overlay has two uses, a
+stream and over the game on the player's monitor ([game overlay](game-overlay.md)); the guide and
+the tools said only the first. A trial as an assistant would (guide, list, read, draft a 5120 x 2160
+overlay with a party list, vitals and a scaled part, status, picture) found:
+
+- the guide's overlays topic spoke of a stream only (canvas sizes up to 3840, "everybody who watches",
+  "nothing presses"), and nothing named the team parts, `hide_me`, the game's HUD or the monitor;
+- `hide_me` put on the part, where it is easily looked for, got only "not read";
+- the draft's note sent the player to "Cockpits" and stopped there; status said "waiting" and no
+  more: nothing said how a saved overlay gets over the game;
+- the picture's team parts were empty, and a large canvas came out smaller without saying so.
+
+What it does now:
+
+1. **Guide** (generated, `gen-design-guide.ts`): `overlays.what` names both uses and says to ask which;
+   `canvas` says 7680 and the monitor's pixels; `game_advice` (the middle and the game's HUD free,
+   type grows with the canvas so `scale` 1.25 to 1.5 for what must read at a glance and not under 0.75,
+   3 % margin, six parts a page, the team parts only over the game, `hide_me`, CrimeStat and sounds the
+   player's, the advice and the picture, who saves); `game_example`, a whole 3840 x 2160 overlay
+   (teammates without the player's row, vitals, shields at 1.25 in a ship, alerts) that the generator
+   imports with `buildPreview` and a test drafts without a finding. No ready-made overlay was added:
+   ready-mades are the app's built-ins, shown in the Designer and on the Game overlay page.
+2. **Monitor**: `monitor` in `design_guide` (overview and overlays) and in `designs_list` (all, or kind
+   overlay): "the player's monitor: 5120 x 2160 (the one chosen for the game overlay). An overlay over
+   the game gets this canvas: w 5120, h 2160", from `monitor.json`; without it, to ask the player.
+3. **Check**: team panels, a party element's `hide_me`, part `scale` 0.4 to 3 and a canvas to 7680
+   were taken already, with exact errors past them; `hide_me` on a part now says it belongs to the
+   party element. For an overlay the draft's answer has `advice: {about, found}`, apart from `found`
+   and never a refusal: `over_centre` (a part over the centre 30 % across, 40 % down), `near_edge`
+   (within 3 % of the shorter side), `small_text` (part `scale` under 0.75: the type grows with the
+   canvas, so on the monitor's own pixels the scale alone says how large it reads), `many_parts`
+   (over six on a page), and with `monitor.json` `not_the_monitor` (a canvas of another shape).
+   Over the canvas's edge stays the `bad_place` finding it was.
+4. **Picture**: the overlay is drawn whole at its own pixels and made smaller to the width asked for
+   (1280 at most a side); the answer has `canvas`, `drawn_at` (the factor) and says to judge places,
+   not type, when it is under 1. Team parts are drawn with the made-up team of Arrange on screen
+   (`ARRANGE_TEAM`), never the player's.
+5. **What next**: the draft's `note` and the status's `next` (waiting, shown, and saved for an overlay)
+   give the way in the app's words: Overlays & screens > Cockpits, Save as new / Replace / Discard,
+   then Overlays & screens > Designer > Overlays, Show in game or Arrange on screen (Copy address for a
+   stream), and that the assistant can save, show, arrange or turn on nothing.
+6. **Descriptions**: the instructions and `design_guide`, `designs_list`, `design_draft`,
+   `design_picture`, `design_draft_status` say "over the game" in a few words.
+
+Teammates stay unreadable through the MCP: only made-up rows are drawn, and no answer holds a name,
+a place owned or a wallet.
+
 ## Privacy
 
 `designs_list` and `design_read` send the names and texts the player typed into their designs to the
 assistant they connected. The switch says so. No live values, no player data, no device names and
-no monitor names are in any answer.
+no monitor names are in any answer; a monitor is told by its pixels only.
 
 ## Not in 2.1
 
@@ -187,3 +244,9 @@ no monitor names are in any answer.
   signals, path-like ids, thousands of files) are refused or shown as Import shows them.
 - An edit of a design changed in between asks first.
 - Every ready-made design read with `design_read` and drafted back is unchanged.
+- Overlays over the game (`crates/starorg-mcp/tests/designs.rs`): the guide's both uses, its game
+  example drafted clean, the descriptions; the monitor line with and without `monitor.json` (and a
+  bad one); team parts, `scale`, `hide_me` and a 7680 canvas taken, the errors past them; each advice
+  code and that advice is no finding; the picture's factor at 5120 x 2160, 3840 x 1080 and 1280 x 720;
+  the next steps. The app: `the_monitor_for_an_assistant_is_the_game_overlays_with_no_name`. Pictures:
+  `render-design-drafts.cjs` `picture-game-4k`, `picture-game-21-9`, `picture-game-32-9`.

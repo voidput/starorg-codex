@@ -1,6 +1,6 @@
 <script lang="ts">
   /**
-   * One way of sharing alone (Cockpit > Sharing > it; docs/plans/specs/cockpit-group.md):
+   * One way of sharing alone (Live > Sharing > it; docs/plans/specs/cockpit-group.md):
    * - Programs on this PC: the telemetry bridge's settings (BridgeSection), a plugin.
    * - Team relay: the relay's own component (RelayPanel), a plugin; it says itself when it is off.
    * - Phone or tablet: LAN view (LanSection), with "Pair a device" and its drawer.

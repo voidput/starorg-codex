@@ -808,7 +808,7 @@ fn parse_capabilities(t: Option<&Table>) -> Result<Capabilities, ManifestError> 
                     Rule::Publish,
                     format!(
                         "{entry:?} is not a whole signal family: one of control.*, ship.*, \
-                         alert.*, mission.*, game.*, identity.*"
+                         alert.*, mission.*, game.*, identity.*, nav.*"
                     ),
                 )
             })?;

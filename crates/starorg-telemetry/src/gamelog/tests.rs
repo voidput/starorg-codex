@@ -1048,3 +1048,155 @@ fn catching_up_on_an_old_big_log_is_not_a_fresh_write() {
     t.read();
     assert!(t.log_age_s(now).unwrap() < 60.0);
 }
+
+/// The real line shape of an injury notice (4.10 and 5.0), with a fake toast id.
+fn injury(t: &str) -> String {
+    format!(
+        "[Notice] <SHUDEvent_OnNotification> Added notification \"{t} : \" [26] to queue. New queue size: 1, MissionId: [00000000-0000-0000-0000-000000000000], ObjectiveId: [] [Team_CoreGameplayFeatures][Missions][Comms]"
+    )
+}
+
+fn injuries_now(log: &GameLog) -> Vec<(String, String, Option<u8>)> {
+    log.view("game_log", true, 0)
+        .signals
+        .injuries
+        .iter()
+        .map(|i| (i.part.clone(), i.severity.clone(), i.tier))
+        .collect()
+}
+
+#[test]
+fn injury_notices_become_events_and_one_row_per_part() {
+    let mut log = GameLog::new(false);
+    log.fold_line(&at(T0, SPAWNED));
+    log.fold_line(&at(
+        T0 + 1000,
+        &injury("Minor Injury Detected - Left arm - Tier 3 Treatment Required"),
+    ));
+    log.fold_line(&at(
+        T0 + 2000,
+        &injury("Severe Injury Detected - Torso - Tier 1 Treatment Required"),
+    ));
+    // The same notice again: the row updates, no second event.
+    log.fold_line(&at(
+        T0 + 3000,
+        &injury("Minor Injury Detected - Left arm - Tier 3 Treatment Required"),
+    ));
+    use EventKind as K;
+    assert_eq!(kinds(&log), [K::Spawned, K::Injury, K::Injury]);
+    let v = log.view("game_log", true, 0);
+    assert_eq!(v.events[2].detail, "Severe injury: torso. Tier 1 treatment");
+    assert_eq!(
+        v.events[2].data,
+        Some(EventData::Injury {
+            severity: "severe".into(),
+            part: "torso".into(),
+            part_text: "torso".into(),
+            tier: Some(1),
+        })
+    );
+    assert_eq!(
+        injuries_now(&log),
+        [
+            ("torso".into(), "severe".into(), Some(1)),
+            ("left_arm".into(), "minor".into(), Some(3)),
+        ]
+    );
+    let arm = &v.signals.injuries[1];
+    assert_eq!(
+        (arm.first_ms, arm.last_ms),
+        (Some(T0 + 1000), Some(T0 + 3000))
+    );
+    let now = log.log_now();
+    assert_eq!(now.injuries.text, "TORSO T1 · L ARM T3");
+    assert_eq!(now.injuries.count, 2);
+    // A notice that is not an injury still goes to the zone reader.
+    log.fold_line(&at(
+        T0 + 4000,
+        &hud("Entering Armistice Zone - Combat Prohibited"),
+    ));
+    assert_eq!(kinds(&log).last(), Some(&K::Zone));
+    // Thirty minutes after the last notice nothing is shown.
+    log.fold_line(&at(
+        T0 + 3000 + injuries::INJURY_MAX_MS + 1,
+        &nav("ANVL_Arrow_000000000001"),
+    ));
+    assert!(injuries_now(&log).is_empty());
+    assert_eq!(log.log_now().injuries, injuries::Summary::default());
+}
+
+#[test]
+fn injuries_clear_on_death_respawn_med_bed_menu_and_a_new_launch() {
+    let hit = |log: &mut GameLog, t: i64| {
+        log.fold_line(&at(
+            t,
+            &injury("Severe Injury Detected - Head - Tier 1 Treatment Required"),
+        ));
+        log.fold_line(&at(
+            t,
+            &injury("Moderate Injury Detected - Left leg - Tier 2 Treatment Required"),
+        ));
+        assert_eq!(injuries_now(log).len(), 2);
+    };
+    let mut log = GameLog::new(false);
+    log.fold_line(&at(T0, SPAWNED));
+    // A med bed (4.10.197 and before) treats the parts it marks true; never the actor.
+    hit(&mut log, T0 + 1000);
+    log.fold_line(&at(T0 + 2000, "[Notice] <MED BED HEAL> Actor: TestPilot_Self (Non-Authoritative CLIENT: TestPilot_Self) | [CEntityComponentMedBed::HandleComponentEvent:1101] | -> Perform surgery event Success, med bed name: Bed_Mock_01, vehicle name: none, head: true torso: false leftArm: false rightArm: false leftLeg: false rightLeg: false [Team_ActorFeatures][Actor]"));
+    assert_eq!(
+        injuries_now(&log),
+        [("left_leg".into(), "moderate".into(), Some(2))]
+    );
+    // Your own death notice.
+    hit(&mut log, T0 + 3000);
+    log.fold_line(&at(
+        T0 + 4000,
+        &hud("Standby, Local Emergency Services Are En Route"),
+    ));
+    assert!(injuries_now(&log).is_empty());
+    // A respawn.
+    hit(&mut log, T0 + 5000);
+    log.fold_line(&at(T0 + 6000, SPAWNED));
+    assert!(injuries_now(&log).is_empty());
+    // A shard change keeps them: the body goes with you.
+    hit(&mut log, T0 + 7000);
+    log.fold_line(&at(
+        T0 + 8000,
+        "[Notice] <Join PU> address[203.0.113.7] port[64090] shard[ptu_use1b_1_020] locationId[7] [Login]",
+    ));
+    assert_eq!(injuries_now(&log).len(), 2);
+    // Back at the menu: gone.
+    log.fold_line(&at(
+        T0 + 9000,
+        "Loading screen for Frontend_Main : abc closed after 1.0 seconds",
+    ));
+    assert!(
+        log.view("game_log", true, 0)
+            .events
+            .iter()
+            .any(|e| e.kind == EventKind::SessionLeave)
+    );
+    assert!(injuries_now(&log).is_empty());
+    // A new launch and a new Game.log.
+    hit(&mut log, T0 + 10_000);
+    log.fold_line("Log started on Mon Nov 23 10:00:00 2026");
+    assert!(injuries_now(&log).is_empty());
+    hit(&mut log, T0 + 11_000);
+    log.reset();
+    assert!(injuries_now(&log).is_empty());
+}
+
+#[test]
+fn the_mock_session_has_its_injuries() {
+    let mut log = GameLog::new(false);
+    for l in session_lines(T0, false) {
+        log.fold_line(&l);
+    }
+    assert_eq!(
+        injuries_now(&log),
+        [
+            ("torso".into(), "severe".into(), Some(1)),
+            ("left_arm".into(), "minor".into(), Some(3)),
+        ]
+    );
+}

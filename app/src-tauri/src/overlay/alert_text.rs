@@ -201,6 +201,10 @@ pub const TABLE: &[(&str, Entry)] = &[
         "heart_rate_high",
         e("Heart rate high", Some("{value} bpm"), Int, Ship),
     ),
+    // The body part stays off the overlay: the title says enough.
+    ("injury_severe", e("Severe injury", None, Int, Ship)),
+    ("injury_moderate", e("Moderate injury", None, Int, Ship)),
+    ("injury_minor", e("Minor injury", None, Int, Ship)),
 ];
 
 pub fn entry(rule: &str) -> Option<&'static Entry> {

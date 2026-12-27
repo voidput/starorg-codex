@@ -11,6 +11,7 @@
   import { Button } from '@/components/ui/button';
   import AssistantDraft from './AssistantDraft.svelte';
   import { toContractError } from '@/lib/contract/client';
+  import type { DesignDraft } from '@/lib/contract/designDrafts';
   import { telemetryApi, type TelemetrySignals } from '@/lib/contract/telemetry';
   import { bringBack, bringBackShared, bringBackWords, parseBefore } from '@/lib/designer/drafts';
   import { designer } from '@/lib/designer/store.svelte';
@@ -18,7 +19,7 @@
   import { drafts } from '@/lib/stores/designDrafts.svelte';
   import { toast } from '@/lib/stores/toast.svelte';
 
-  let { sample, full, onedit }: { sample: TelemetrySignals; full: boolean; onedit: (id: string) => void } = $props();
+  let { sample, full, onedit }: { sample: TelemetrySignals; full: boolean; onedit: (id: string, kind: DesignDraft['kind']) => void } = $props();
 
   const waiting = $derived(drafts.view.drafts);
   const any = $derived(waiting.length > 0);

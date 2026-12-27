@@ -7,6 +7,7 @@
    */
   import Play from '@lucide/svelte/icons/play';
   import Copy from '@lucide/svelte/icons/copy';
+  import { Badge } from '@/components/ui/badge';
   import { Button } from '@/components/ui/button';
   import Segmented from '@/components/common/Segmented.svelte';
   import DesignPage from './DesignPage.svelte';
@@ -46,7 +47,8 @@
   <div class="flex flex-wrap items-end justify-between gap-2">
     <div>
       <svelte:element this={`h${level}`} id="{uid}-h" class="text-[15px] font-semibold">Ready-made <span class="text-muted-foreground text-[12.5px] font-normal">({BUILTIN_DESIGNS.length})</span></svelte:element>
-      <p class="text-muted-foreground text-[12.5px]">Open one to use it now. Duplicate one to change it. Drawn with made-up values.</p>
+      <!-- Cockpits says it once in its own intro line (`actions` given). -->
+      {#if !actions}<p class="text-muted-foreground text-[12.5px]">Open one to use it now. Duplicate one to change it. Drawn with made-up values.</p>{/if}
     </div>
     <Segmented ariaLabel="Preview on" size="sm" bind:value={shape} options={SHAPES.map((s) => ({ id: s, label: SHAPE_LABEL[s].split(' ')[0]! }))} />
   </div>
@@ -66,7 +68,14 @@
         <div class="min-w-0">
           <svelte:element this={`h${level + 1}`} class="truncate text-[13.5px] font-semibold">{d.name}</svelte:element>
           <p class="text-[12.5px]">{b.about}</p>
-          <p class="text-muted-foreground text-[11.5px]">Made for {d.made_for ?? 'pointer'} · {themeThere(theme, designer.looks) ? themeName(theme, designer.looks) : `${BUILTIN_LOOKS[d.hints.look]?.name ?? 'HUD'} look${d.hints.follow_maker ? ", follows the ship's maker" : ''}`} · {d.pages.length} {d.pages.length === 1 ? 'page' : 'pages'}{d.logic?.on ? ' that follow what you do' : ''}</p>
+          <!-- UI redesign: the facts as small chips, not one grey line. -->
+          <ul class="mt-1.5 flex flex-wrap gap-1" aria-label="About {d.name}">
+            <li><Badge variant="muted">Made for {d.made_for ?? 'pointer'}</Badge></li>
+            <li><Badge variant="muted">{themeThere(theme, designer.looks) ? themeName(theme, designer.looks) : `${BUILTIN_LOOKS[d.hints.look]?.name ?? 'HUD'} look`}</Badge></li>
+            {#if !themeThere(theme, designer.looks) && d.hints.follow_maker}<li><Badge variant="muted">Follows the ship's maker</Badge></li>{/if}
+            <li><Badge variant="muted">{d.pages.length} {d.pages.length === 1 ? 'page' : 'pages'}</Badge></li>
+            {#if d.logic?.on}<li><Badge variant="muted">Pages follow what you do</Badge></li>{/if}
+          </ul>
         </div>
         <div class="flex flex-wrap items-center gap-1 self-end">
           {#if actions}{@render actions(d)}{:else}

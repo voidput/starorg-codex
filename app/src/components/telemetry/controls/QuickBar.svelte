@@ -22,6 +22,9 @@
    * - Not ready on a touch panel: one slim line (the reason), no Edit bar.
    * - "Edit bar" opens the editor sheet (QuickBarEditor.svelte). Each surface has its own bar
    *   (`surface`); a device keeps its own in its own storage.
+   * - `brief` (the main window's Live page): not ready, the reason is the short word in one small
+   *   line (the whole sentence in its title and for screen readers, and shown by a "Why?" button
+   *   for keyboard and touch, as on foot no cockpit line says it); Edit bar is a small button.
    */
   import Pencil from '@lucide/svelte/icons/pencil';
   import ActionButton from './ActionButton.svelte';
@@ -37,7 +40,7 @@
   import { telemetry } from '@/lib/stores/telemetry.svelte';
   import { cn } from '@/lib/utils';
 
-  let { surface, touch = false, class: klass = '' }: { surface: BarSurface; touch?: boolean; class?: string } = $props();
+  let { surface, touch = false, brief = false, class: klass = '' }: { surface: BarSurface; touch?: boolean; brief?: boolean; class?: string } = $props();
 
   const live = $derived<ControlContext | null>(telemetry.replay ? null : controlContext(telemetry.context, telemetry.frame?.snapshot));
   let shown = $state<ControlContext | null>(null);
@@ -78,6 +81,11 @@
   /** A touch panel that cannot press now: one short line with the reason (the cockpit and the
    *  Actions page say the rest), no Edit bar, so the pages get the room back. */
   const slim = $derived(touch && !!why);
+  /** `brief`: the reason's short word (a replay or a stale link keep their own short line). */
+  const whyShort = $derived(brief && why && !telemetry.replay ? (readyWord(controls.ready, controls.kind) ?? why) : why);
+  const small = $derived(brief && !!why);
+  /** `brief`: the whole reason opened by its "Why?" button (keyboard and touch have no tooltip; on foot no cockpit line says it). */
+  let whyOpen = $state(false);
 
   // Poll the control states while the bar draws at least one button (not while it shows a reason).
   $effect(() => {
@@ -130,7 +138,7 @@
 
 <div
   bind:this={el}
-  class={cn('qb @container/qb bg-background/95 flex min-w-0 items-center gap-2 border-t px-2', slim ? 'qb-slim py-1' : 'py-2', touch && 'qb-touch', klass)}
+  class={cn('qb @container/qb bg-background/95 flex min-w-0 items-center gap-2 border-t px-2', slim || small ? 'qb-slim py-1' : 'py-2', touch && 'qb-touch', klass)}
   role="toolbar"
   aria-label="Quick actions"
   aria-orientation="horizontal"
@@ -141,7 +149,12 @@
   onpointerdown={touched}
   onkeydowncapture={touched}
 >
-  {#if why}
+  {#if why && small}
+    <p id="{surface}-quick-why" class={cn('text-muted-foreground min-w-0 text-[12px]', whyShort !== why ? 'flex-initial' : 'flex-1', !whyOpen && 'truncate')} role="status" title={why}><span class="text-foreground font-medium">Quick actions:</span> {#if whyOpen}{why}{:else}<span aria-hidden="true">{whyShort}</span><span class="sr-only">{why}</span>{/if}</p>
+    {#if whyShort !== why}
+      <button type="button" class="text-muted-foreground hover:text-foreground focus-visible:ring-ring/60 mr-auto shrink-0 cursor-pointer rounded-sm text-[12px] underline underline-offset-2 transition-colors duration-[120ms] outline-none focus-visible:ring-2 motion-reduce:transition-none" aria-expanded={whyOpen} aria-controls="{surface}-quick-why" onclick={() => (whyOpen = !whyOpen)}>{whyOpen ? 'Less' : 'Why?'}</button>
+    {/if}
+  {:else if why}
     <p class={cn('text-muted-foreground min-w-0 flex-1 leading-snug', slim ? 'truncate text-[13px]' : 'line-clamp-3 text-[14px]')} role="status" title={why}>{why}</p>
   {:else if controls.loadError}
     <p class="text-warning min-w-0 flex-1 truncate text-[14px]" role="status">The game's actions could not be read.</p>
@@ -165,7 +178,7 @@
     <button
       bind:this={editBtn}
       type="button"
-      class="bg-card focus-visible:ring-ring/60 inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-lg border px-3 text-[14px] font-medium outline-none focus-visible:ring-2"
+      class={cn('bg-card focus-visible:ring-ring/60 inline-flex shrink-0 items-center gap-1.5 rounded-lg border font-medium outline-none focus-visible:ring-2', small ? 'min-h-8 px-2.5 text-[12px] pointer-coarse:min-h-11' : 'min-h-11 px-3 text-[14px]')}
       onclick={() => (editOpen = true)}
     >
       <Pencil class="size-4" aria-hidden="true" /> <span class="qb-edit-text">Edit bar</span>

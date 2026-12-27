@@ -177,7 +177,7 @@
 
 {#snippet cockpitPage()}
   {#if v.replay}<p class="text-info mb-2 text-[13px]">Replaying a recording from this computer. The game is not read.</p>{/if}
-  <Cockpit layout="strip" {buttons} replay={!!v.replay} {stale} {frame} context={v.replay ? null : telemetry.context} hero={hero(v.hero)} where={v.where} starting={telemetry.starting} canStart={canStart && !!v.target} dialNotes={canStart} onstart={() => void v.startFresh()} away={v.away} arena={v.arena} {diagram} />
+  <Cockpit layout="strip" {buttons} replay={!!v.replay} {stale} {frame} context={v.replay ? null : telemetry.context} hero={hero(v.hero)} where={v.where} starting={telemetry.starting} canStart={canStart && !!v.target} dialNotes={canStart} onstart={() => void v.startFresh()} away={v.away} arena={v.arena} {diagram} injuries={v.replay ? null : (telemetry.gamelog?.signals?.injuries ?? null)} />
 {/snippet}
 
 {#snippet missionsPage()}

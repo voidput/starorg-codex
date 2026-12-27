@@ -5,7 +5,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { BLOCK_TEXT, JOIN_ONLY_FILLS, JOIN_TURNS_OFF, NOT_SENDING_YET, StatusGate, expiryText, fieldParts, groupRows, indicatorView, joinModel, previewBlocks, publisherView, setupBlock, statusSentence } from '../src/lib/relay.ts';
+import { ON_START_OPTIONS, askToastKey, askView, leaveOptions, leaveView, minutesLeft } from '../src/lib/relay.ts';
+import { BLOCK_TEXT, JOIN_ONLY_FILLS, JOIN_TURNS_OFF, NOT_SENDING_YET, StatusGate, expiryText, fieldParts, groupRows, indicatorView, joinModel, previewBlocks, publisherView, setupBlock, statusSentence, teamStatus } from '../src/lib/relay.ts';
 import { RELAY_DEMO_STATES, demoStatus } from '../src/lib/contract/mock-relay.ts';
 import type { RelayBlock, RelayGroups, RelayLinkCheck, RelayPublisher, RelayStatus } from '../src/lib/contract/relay.ts';
 
@@ -168,4 +169,125 @@ test('a poll asked before a save never puts the old settings back', () => {
   g.end();
   assert.ok(g.fresh(g.ticket()));
   assert.ok(!g.fresh(t));
+});
+
+const seeing = (publisher: RelayPublisher, team: RelayStatus['team'], enabled = false): RelayStatus => ({ ...sharing, settings: { ...sharing.settings, enabled, team: true }, publisher, team });
+
+test('seeing the team alone never reads as sharing, and says so', () => {
+  const s = seeing(PUBLISHERS[3]!, { on: true, mode: 'view', link: 'live' });
+  assert.equal(statusSentence(s).view.label, 'Not sharing');
+  assert.equal(teamStatus(s)?.tone, 'success');
+  assert.match(teamStatus(s)!.sentence, /Nothing of your game is sent/);
+  assert.equal(indicatorView(s)?.label, 'Seeing your team, not sharing');
+  // Sharing on, nothing chosen: still nothing is sent.
+  assert.equal(indicatorView({ ...s, settings: { ...s.settings, enabled: true }, blocked_by: ['no_groups'] })?.label, 'Relay: not sharing');
+  const both = seeing(PUBLISHERS[3]!, { on: true, mode: 'pub_recv', link: 'live' }, true);
+  assert.equal(statusSentence(both).view.label, 'Sharing to alpha');
+  assert.doesNotMatch(teamStatus(both)!.sentence, /Nothing/);
+});
+
+test('See my team has a sentence for every state, and names what is missing, not sharing', () => {
+  assert.equal(teamStatus(off), null);
+  for (const p of PUBLISHERS)
+    for (const link of ['off', 'connecting', 'live', 'lost', 'unsupported'] as const) {
+      const t = teamStatus(seeing(p, { on: true, mode: 'view', link }))!;
+      assert.ok(t.label && t.sentence.endsWith('.'), `${p.state} ${link}`);
+      if (['waiting', 'refused', 'unreachable', 'needs_sign_in', 'replaced'].includes(p.state)) assert.notEqual(t.tone, 'success', p.state);
+    }
+  const s = seeing({ state: 'off' }, { on: true, mode: 'off', link: 'off' });
+  assert.equal(teamStatus({ ...s, blocked_by: ['not_live', 'relay_off', 'no_groups', 'signed_out'] })?.sentence, BLOCK_TEXT.signed_out);
+  assert.equal(teamStatus({ ...s, blocked_by: ['not_live', 'no_groups'] })?.sentence, BLOCK_TEXT.not_live);
+});
+
+test('the reconnect question says only what was checked, and offers the right answers', () => {
+  const ask = demoStatus(sharing, 'ask')!;
+  assert.equal(ask.settings.enabled, false);
+  assert.equal(ask.settings.team, false);
+  const v = askView(ask.ask)!;
+  assert.equal(v.title, 'Room \u201ctest125\u201d: reconnect?');
+  assert.match(v.detail, /answers\. Whether the room is still open shows only once you join\./);
+  assert.doesNotMatch(`${v.title} ${v.detail}`, /still open\.|is open|is up/);
+  assert.deepEqual(v.actions, ['reconnect', 'not_now']);
+  assert.deepEqual(askView(demoStatus(sharing, 'ask_checking')!.ask)!.actions, ['not_now']);
+  const u = askView(demoStatus(sharing, 'ask_unreachable')!.ask)!;
+  assert.equal(u.tone, 'warning');
+  assert.match(u.title, /^Cannot reach /);
+  assert.deepEqual(u.actions, ['try_again', 'not_now']);
+  const c = askView(demoStatus(sharing, 'ask_closed')!.ask)!;
+  assert.equal(c.title, 'Room \u201ctest125\u201d has closed.');
+  assert.deepEqual(c.actions, ['dismiss']);
+  assert.match(askView(demoStatus(sharing, 'ask_game_back')!.ask)!.title, /^The game is running again\. /);
+  assert.equal(askView(null), null);
+  assert.equal(askView(undefined), null);
+  // One toast per question and check result; none while checking.
+  assert.equal(askToastKey(demoStatus(sharing, 'ask_checking')!.ask), null);
+  assert.equal(askToastKey(ask.ask), 'launch:test125:answers');
+  assert.notEqual(askToastKey(ask.ask), askToastKey(demoStatus(sharing, 'ask_unreachable')!.ask));
+});
+
+test('a relay with room ids says what it found, and never makes joining another room the default', () => {
+  const open = askView(demoStatus(sharing, 'room_open')!.ask)!;
+  assert.equal(open.title, 'Room \u201ctest125\u201d is open, 3 online. Reconnect?');
+  assert.deepEqual(open.actions, ['reconnect', 'not_now']);
+  assert.equal(open.primary, 'reconnect');
+  const other = askView(demoStatus(sharing, 'room_other')!.ask)!;
+  assert.equal(other.title, 'A different room uses the name \u201ctest125\u201d now.');
+  assert.match(other.detail, /Joining puts you in that other room/);
+  assert.equal(other.primary, null);
+  assert.equal(other.actions[0], 'not_now');
+  assert.equal(other.labels.reconnect, 'Join the new room');
+  const gone = askView(demoStatus(sharing, 'room_gone')!.ask)!;
+  assert.equal(gone.title, 'Room \u201ctest125\u201d is closed, or you are no longer in it.');
+  assert.deepEqual(gone.actions, ['dismiss']);
+  assert.ok(!gone.actions.includes('reconnect'));
+  // An older relay: today's wording, word for word.
+  assert.deepEqual(askView(demoStatus(sharing, 'room_old')!.ask), askView(demoStatus(sharing, 'ask')!.ask));
+  const refused = askView(demoStatus(sharing, 'room_refused')!.ask)!;
+  assert.equal(refused.primary, null);
+  assert.deepEqual(refused.actions, ['dismiss', 'reconnect']);
+  assert.match(refused.detail, /did not let you back in/);
+  const a = demoStatus(sharing, 'ask')!.ask!;
+  const signIn = askView({ ...a, check: 'sign_in' })!;
+  assert.equal(signIn.title, 'Room \u201ctest125\u201d: sign in again to check.');
+  assert.ok(!signIn.actions.includes('reconnect'));
+  const busy = askView({ ...a, check: 'unreachable', reason: 'the relay asks to wait before it is asked again', retry_in_s: 30 })!;
+  assert.match(busy.detail, /try again in 30 s\./);
+  assert.deepEqual(busy.actions, ['try_again', 'not_now']);
+});
+
+test('Reconnect names what comes back on', () => {
+  const a = demoStatus(sharing, 'ask')!.ask!;
+  assert.match(askView(a)!.detail, /Reconnect turns on sharing and See my team, with the same kinds of data\./);
+  assert.match(askView({ ...a, team: false })!.detail, /Reconnect turns on sharing, with the same kinds of data\./);
+  assert.match(askView({ ...a, share: false })!.detail, /Reconnect turns on See my team\./);
+  assert.match(askView({ ...a, signed_in: false })!.detail, /Sign in again first/);
+});
+
+test('the game-closed clock reads in whole minutes, rounded up', () => {
+  assert.deepEqual(leaveView({ state: 'counting', left_s: 400, after_min: 10 }), { tone: 'warning', label: 'Game closed', sentence: 'Game closed. Leaving the room in 7 min.', stay: true });
+  assert.equal(leaveView({ state: 'counting', left_s: 600, after_min: 10 })!.sentence, 'Game closed. Leaving the room in 10 min.');
+  assert.equal(leaveView({ state: 'counting', left_s: 1, after_min: 5 })!.sentence, 'Game closed. Leaving the room in 1 min.');
+  assert.equal(minutesLeft(0), 1);
+  assert.equal(leaveView({ state: 'stayed' })!.stay, false);
+  assert.equal(leaveView({ state: 'left', after_min: 10 })!.sentence, 'Left the room: the game was closed for 10 minutes.');
+  assert.equal(leaveView(null), null);
+});
+
+test('the leave choices: 5, 10, 15 minutes or never, and a hand-edited value as its own', () => {
+  assert.deepEqual(
+    leaveOptions(10).map((o) => o.id),
+    ['5', '10', '15', 'never'],
+  );
+  assert.deepEqual(
+    leaveOptions(null).map((o) => o.id),
+    ['5', '10', '15', 'never'],
+  );
+  assert.deepEqual(
+    leaveOptions(7).map((o) => o.label),
+    ['5 minutes', '7 minutes', '10 minutes', '15 minutes', 'Never'],
+  );
+  assert.deepEqual(
+    ON_START_OPTIONS.map((o) => o.label),
+    ['Ask before reconnecting to the last room', 'Reconnect by myself'],
+  );
 });

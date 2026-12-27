@@ -384,6 +384,20 @@ pub(super) fn dev_samples() -> Vec<(&'static str, Value)> {
             path: mock_dev::catalogue_geometry(1).unwrap(),
         })
         .unwrap();
+    let referenced = |what: &str, offset, limit| {
+        b.dev_referenced_by(DevReferencedByRequest {
+            target: live(),
+            what: what.into(),
+            offset,
+            limit,
+        })
+        .unwrap()
+    };
+    let referenced_by = referenced("SYN_Ship_001", 1, 2);
+    assert!(referenced_by.total > 3 && referenced_by.items.len() == 2);
+    assert!(referenced_by.items[0].pointer.is_some());
+    let referenced_by_none = referenced("SYN_cooler_004", 0, 5);
+    assert_eq!(referenced_by_none.total, 0);
     let compare = b
         .dev_compare(DevCompareRequest {
             target: live(),
@@ -422,6 +436,8 @@ pub(super) fn dev_samples() -> Vec<(&'static str, Value)> {
         ("dev_list_abbrev", json!(list_abbrev)),
         ("dev_list_filters", json!(list_filters)),
         ("dev_owner", json!(owner)),
+        ("dev_referenced_by", json!(referenced_by)),
+        ("dev_referenced_by_none", json!(referenced_by_none)),
         ("dev_compare", json!(compare)),
         ("dev_list_changed", json!(list_changed)),
         ("dev_status_compared", json!(compared_status)),
@@ -677,6 +693,15 @@ fn every_dev_command_is_refused_while_the_setting_is_off() {
             j(b.dev_owner(DevOwnerRequest {
                 target: live(),
                 path: "x.cga".into(),
+            })),
+        ),
+        (
+            "dev_referenced_by",
+            j(b.dev_referenced_by(DevReferencedByRequest {
+                target: live(),
+                what: "x".into(),
+                offset: 0,
+                limit: 5,
             })),
         ),
         (

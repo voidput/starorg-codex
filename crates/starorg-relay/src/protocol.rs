@@ -1,5 +1,7 @@
-//! sc-tel-relay protocol version 2, publisher side (`role:"pub"`, no `recv`): the app sends
-//! `hello` and `state`, and receives only `wait`, `welcome`, `error` and close frames.
+//! sc-tel-relay protocol version 2, the app's side ([`Mode`]). By default a publisher
+//! (`role:"pub"`, no `recv`): it sends `hello` and `state`, and receives only `wait`,
+//! `welcome`, `error` and close frames. What a receiving socket gets is read in
+//! [`crate::team`].
 
 use crate::secret::{ClientToken, InviteCode, Secret};
 use serde::Deserialize;
@@ -22,22 +24,47 @@ pub mod close {
     pub const ORIGIN: u16 = 4403;
 }
 
+/// What a connection is for, fixed while it lasts.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash)]
+pub enum Mode {
+    /// Send only.
+    #[default]
+    Publish,
+    /// Send, and receive the room (`recv`).
+    PublishReceive,
+    /// Receive only: no member card, no `state` ever.
+    View,
+}
+
+impl Mode {
+    pub fn sends(self) -> bool {
+        self != Mode::View
+    }
+
+    pub fn receives(self) -> bool {
+        self != Mode::Publish
+    }
+}
+
 /// A member state kind this app publishes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Kind {
     Frame,
     Signals,
     Session,
+    /// A call for help, by a press only.
+    Help,
 }
 
 impl Kind {
-    pub const ALL: [Kind; 3] = [Kind::Frame, Kind::Signals, Kind::Session];
+    pub const ALL: [Kind; 4] = [Kind::Frame, Kind::Signals, Kind::Session, Kind::Help];
 
     pub fn name(self) -> &'static str {
         match self {
             Kind::Frame => "frame",
             Kind::Signals => "signals",
             Kind::Session => "session",
+            Kind::Help => "help",
         }
     }
 }
@@ -74,18 +101,27 @@ impl Default for Limits {
 /// Smallest `msg` limit worth publishing under (a filtered frame is a few hundred bytes).
 pub const MIN_MSG: usize = 1024;
 
+/// Fewest state kinds to publish with: `frame`, `signals`, `session`. A call for help needs
+/// one more ([`Limits::has_help`]).
+const MIN_KINDS: usize = 3;
+
 impl Limits {
     /// The relay's limits as the publisher uses them, or `None` when they leave no room to
-    /// publish (a `msg` under [`MIN_MSG`], a `rate` of 0, fewer `kinds` than this app sends).
+    /// publish (a `msg` under [`MIN_MSG`], a `rate` of 0, fewer `kinds` than telemetry needs).
     /// Values above the relay's documented ones are capped to them (a relay cannot make the
     /// app send more than 64 KB a message or 60 messages a second).
     pub fn usable(self) -> Option<Limits> {
         let d = Limits::default();
-        (self.msg >= MIN_MSG && self.rate >= 1 && self.kinds >= Kind::ALL.len()).then(|| Limits {
+        (self.msg >= MIN_MSG && self.rate >= 1 && self.kinds >= MIN_KINDS).then(|| Limits {
             msg: self.msg.min(d.msg),
             rate: self.rate.min(d.rate),
             kinds: self.kinds.min(d.kinds),
         })
+    }
+
+    /// Whether there is room for the `help` kind.
+    pub fn has_help(&self) -> bool {
+        self.kinds >= Kind::ALL.len()
     }
 
     /// Whether `msg` fits.
@@ -111,6 +147,32 @@ pub struct Welcome {
     pub exp: u64,
     #[serde(default)]
     pub limits: Limits,
+    /// What the relay can do; anything but a list of names reads as nothing.
+    #[serde(default, deserialize_with = "names")]
+    pub caps: Vec<String>,
+    /// The room's id, as the relay sent it (read with [`crate::rooms::WelcomeRoom::of`]).
+    #[serde(default, deserialize_with = "text")]
+    pub room_id: String,
+}
+
+/// A string, or nothing for anything else (an odd field never costs the welcome).
+fn text<'de, D: serde::Deserializer<'de>>(d: D) -> Result<String, D::Error> {
+    Ok(match Value::deserialize(d)? {
+        Value::String(s) => s.chars().take(64).collect(),
+        _ => String::new(),
+    })
+}
+
+/// A malformed `caps` never costs the welcome.
+fn names<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Vec<String>, D::Error> {
+    Ok(match Value::deserialize(d)? {
+        Value::Array(a) => a
+            .into_iter()
+            .take(64)
+            .filter_map(|v| v.as_str().map(str::to_string))
+            .collect(),
+        _ => Vec::new(),
+    })
 }
 
 /// A message from the relay, as far as a send-only publisher cares.
@@ -149,18 +211,20 @@ pub fn parse_server(text: &str) -> ServerMsg {
 }
 
 /// The `hello` text. It holds the token and the password or invite: send it, never log it.
-/// No `recv`, so the relay sends this socket nothing but `wait`, `welcome` and errors; no
-/// `create`, so the app never makes a room.
+/// Without `recv` ([`Mode::Publish`]) the relay sends the socket nothing but `wait`, `welcome`
+/// and errors; a viewer has no member name. Never `create`: the app never makes a room.
 pub(crate) fn hello_json(
+    mode: Mode,
     token: &ClientToken,
     room: &str,
     door: &Door,
     name: Option<&str>,
+    room_id: Option<&crate::rooms::RoomId>,
 ) -> String {
     let mut hello = json!({
         "op": "hello",
         "v": PROTOCOL_VERSION,
-        "role": "pub",
+        "role": if mode.sends() { "pub" } else { "view" },
         "room": room,
         "token": token.expose_secret(),
     });
@@ -169,8 +233,15 @@ pub(crate) fn hello_json(
         Door::Password(p) => m.insert("pass".into(), p.expose_secret().into()),
         Door::Invite(i) => m.insert("invite".into(), i.expose_secret().into()),
     };
-    if let Some(n) = name {
+    if let Some(n) = name.filter(|_| mode.sends()) {
         m.insert("name".into(), n.into());
+    }
+    if mode == Mode::PublishReceive {
+        m.insert("recv".into(), true.into());
+    }
+    // The room from last time: a relay with room ids refuses another room of this name (4409).
+    if let Some(id) = room_id {
+        m.insert(crate::rooms::HELLO_FIELD.into(), id.as_str().into());
     }
     hello.to_string()
 }
@@ -190,10 +261,12 @@ mod tests {
         let token = ClientToken::parse(&fake_token("client", 2_000_000_000)).unwrap();
         let invite = InviteCode::parse("0123456789abcdef0123456789abcdef").unwrap();
         let h: Value = serde_json::from_str(&hello_json(
+            Mode::Publish,
             &token,
             "alpha",
             &Door::Invite(invite),
             Some("Zed"),
+            None,
         ))
         .unwrap();
         assert_eq!(
@@ -204,14 +277,82 @@ mod tests {
         assert!(h.get("recv").is_none() && h.get("create").is_none());
 
         let h: Value = serde_json::from_str(&hello_json(
+            Mode::Publish,
             &token,
             "alpha",
             &Door::Password(Secret::new("pw")),
+            None,
             None,
         ))
         .unwrap();
         assert_eq!(h["pass"], "pw");
         assert!(h.get("invite").is_none() && h.get("name").is_none());
+    }
+
+    #[test]
+    fn hello_by_mode() {
+        let token = ClientToken::parse(&fake_token("client", 2_000_000_000)).unwrap();
+        let hello = |mode| {
+            hello_json(
+                mode,
+                &token,
+                "alpha",
+                &Door::Password(Secret::new("pw")),
+                Some("Zed"),
+                None,
+            )
+        };
+        // Byte for byte what a send-only publisher always sent.
+        let mut before = json!({"op": "hello", "v": 2, "role": "pub", "room": "alpha",
+            "token": token.expose_secret()});
+        before["pass"] = "pw".into();
+        before["name"] = "Zed".into();
+        assert_eq!(hello(Mode::Publish), before.to_string());
+        let mut both = before.clone();
+        both["recv"] = true.into();
+        assert_eq!(hello(Mode::PublishReceive), both.to_string());
+        let view: Value = serde_json::from_str(&hello(Mode::View)).unwrap();
+        assert_eq!(
+            view,
+            json!({"op": "hello", "v": 2, "role": "view", "room": "alpha",
+                   "token": token.expose_secret(), "pass": "pw"})
+        );
+        for m in [Mode::Publish, Mode::PublishReceive, Mode::View] {
+            assert!(!hello(m).contains("create"), "{m:?}");
+        }
+        assert_eq!(Mode::default(), Mode::Publish);
+    }
+
+    #[test]
+    fn hello_names_the_room_from_last_time_only_when_known() {
+        let token = ClientToken::parse(&fake_token("client", 2_000_000_000)).unwrap();
+        let id = crate::rooms::RoomId::parse("0123456789abcdef0123456789abcdef").unwrap();
+        for mode in [Mode::Publish, Mode::PublishReceive, Mode::View] {
+            let pw = Door::Password(Secret::new("pw"));
+            let h: Value =
+                serde_json::from_str(&hello_json(mode, &token, "alpha", &pw, None, Some(&id)))
+                    .unwrap();
+            assert_eq!(h["room_id"], "0123456789abcdef0123456789abcdef");
+            assert!(h.get("create").is_none());
+            let h = hello_json(mode, &token, "alpha", &pw, None, None);
+            assert!(!h.contains("room_id"), "{h}");
+        }
+    }
+
+    #[test]
+    fn a_malformed_caps_list_never_costs_the_welcome() {
+        for (caps, want) in [
+            (r#"["state","recv",5]"#, vec!["state", "recv"]),
+            (r#""recv""#, vec![]),
+            ("7", vec![]),
+        ] {
+            let ServerMsg::Welcome(w) =
+                parse_server(&format!(r#"{{"op":"welcome","name":"Zed","caps":{caps}}}"#))
+            else {
+                panic!("{caps}")
+            };
+            assert_eq!(w.caps, want);
+        }
     }
 
     #[test]
@@ -256,7 +397,17 @@ mod tests {
         };
         assert!(l.fits("0123456789"));
         assert!(!l.fits("0123456789a"));
-        assert_eq!(Kind::ALL.map(Kind::name), ["frame", "signals", "session"]);
+        assert_eq!(
+            Kind::ALL.map(Kind::name),
+            ["frame", "signals", "session", "help"]
+        );
+        // Telemetry goes on where only the call for help has no room.
+        let three = Limits {
+            kinds: 3,
+            ..Limits::default()
+        };
+        assert!(three.usable().is_some_and(|l| !l.has_help()));
+        assert!(Limits::default().has_help());
     }
 
     #[test]

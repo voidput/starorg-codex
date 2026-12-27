@@ -7,6 +7,7 @@
  */
 import type * as T from './types';
 import type * as D from './dev';
+import { places } from '../backlinks.ts';
 import { unitOf } from '../readable.ts';
 
 export { unitOf };
@@ -1613,6 +1614,19 @@ export function createDevMock(data: DevMockData, ctx: DevMockCtx): DevMock {
           const e = i === null ? undefined : ix.entries[i];
           return e ? [{ guid: e.guid, name: e.name, type: e.type, path: e.path, main: e.main }] : [];
         });
+    },
+    dev_referenced_by: ({ req }) => {
+      const ix = explorer(req.target);
+      const to = ix.find(req.what) ?? ctx.fail('not-found', `no record "${req.what}"`);
+      const guid = ix.entries[to]!.guid;
+      const all = ix.entries
+        .flatMap((e, i) => {
+          if (!e.main || i === to) return [];
+          const p = places(values[i]!, guid);
+          return p.places ? [{ guid: e.guid, name: e.name, type: e.type, path: e.path, main: e.main, label: null, ...p }] : [];
+        })
+        .sort((a, b) => cmp(a.type.toLowerCase(), b.type.toLowerCase()) || cmp(a.name.toLowerCase(), b.name.toLowerCase()));
+      return { total: all.length, items: all.slice(req.offset, req.offset + Math.min(req.limit, 100)), partial: false };
     },
     dev_compare: ({ req }) => {
       explorer(req.target);
