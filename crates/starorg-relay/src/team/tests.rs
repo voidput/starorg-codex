@@ -648,3 +648,234 @@ fn the_link_and_what_is_kept() {
     r.book.lost();
     assert_eq!(r.team(25.0), Team::default());
 }
+
+// ---- Squads (docs/plans/specs/relay-squads.md) ------------------------------------------------
+
+fn squad(id: &str, name: &str, kind: &str, parent: &str) -> Value {
+    json!({"id": format!("s:{id}"), "exp": T0 + 600_000,
+        "data": {"kind": "squad", "name": name, "type": kind, "parent": parent}})
+}
+
+fn seat(name: &str, squad: &str, lead: bool) -> Value {
+    json!({"id": format!("m:{}", slug(name)), "exp": T0 + 600_000,
+        "data": {"kind": "member", "name": name, "squad": squad, "lead": lead}})
+}
+
+/// A room of four with the given squads topic.
+fn squad_room(entries: Value) -> Rig {
+    let mut r = Rig::new();
+    let mut members = json!({});
+    for n in ["Zed", "Mara", "Ibis", "Juno"] {
+        members[n] = kinds(&on_foot(80.0));
+    }
+    r.say(
+        0.0,
+        &json!({"op":"snap","now":T0,"room":{"owner":"9"},"members":members,
+            "topics":{"squads": entries}}),
+    );
+    r
+}
+
+fn squad_of(t: &Team, name: &str) -> Option<String> {
+    t.members
+        .iter()
+        .find(|m| m.name == name)
+        .unwrap()
+        .squad
+        .clone()
+}
+
+#[test]
+fn squads_in_the_fleet_views_order_with_their_members() {
+    let r = squad_room(json!([
+        squad("bravo", "Bravo", "flight", "alpha"),
+        squad("alpha", "Alpha", "command", ""),
+        squad("charlie", "Charlie", "ground", "alpha"),
+        squad("able", "Able", "flight", "alpha"),
+        squad("zulu", "Zulu", "logistics", ""),
+        seat("Zed", "bravo", false),
+        seat("Mara", "bravo", true),
+        seat("Ibis", "alpha", true),
+    ]));
+    let t = r.team(1.0);
+    let order: Vec<(&str, SquadType, Option<&str>, u8)> = t
+        .squads
+        .iter()
+        .map(|q| (q.name.as_str(), q.kind, q.parent.as_deref(), q.depth))
+        .collect();
+    assert_eq!(
+        order,
+        [
+            ("Alpha", SquadType::Command, None, 0),
+            ("Able", SquadType::Flight, Some("alpha"), 1),
+            ("Bravo", SquadType::Flight, Some("alpha"), 1),
+            ("Charlie", SquadType::Ground, Some("alpha"), 1),
+            ("Zulu", SquadType::Logistics, None, 0),
+        ]
+    );
+    assert_eq!(t.my_squad.as_deref(), Some("bravo"));
+    assert_eq!(squad_of(&t, "Mara").as_deref(), Some("bravo"));
+    assert_eq!(squad_of(&t, "Juno"), None);
+    let lead = |n: &str| t.members.iter().find(|m| m.name == n).unwrap().lead;
+    assert!(lead("Mara") && lead("Ibis") && !lead("Zed"));
+    // The wire form names the type `type`.
+    let text = serde_json::to_string(&t.squads[0]).unwrap();
+    assert!(text.contains(r#""type":"command""#), "{text}");
+    assert!(format!("{t:?}").contains("5 squads"));
+}
+
+#[test]
+fn broken_squad_data_puts_a_member_in_no_squad() {
+    let big = "x".repeat(SQUAD_ENTRY_MAX);
+    let r = squad_room(json!([
+        // Unknown type: flight. No name, an empty name, data not an object, too large: skipped.
+        squad("a", "  Alpha \u{202E}team\u{0007}   one  ", "navy", ""),
+        squad("noname", "", "command", ""),
+        {"id": "s:none", "data": {"type": "ground"}},
+        {"id": "s:str", "data": "Alpha"},
+        {"id": "s:big", "data": {"name": "Big", "pad": big}},
+        {"id": "s:", "data": {"name": "Empty id"}},
+        {"id": "s:bad id!", "data": {"name": "Bad id"}},
+        // Missing parent, itself, a loop: top level.
+        squad("orphan", "Orphan", "flight", "gone"),
+        squad("self", "Self", "flight", "self"),
+        squad("loop1", "Loop one", "flight", "loop2"),
+        squad("loop2", "Loop two", "flight", "loop1"),
+        // Seats: to a squad that is not there; with a wrong type; and for someone away.
+        seat("Zed", "gone", false),
+        {"id": "m:mara", "data": {"name": "Mara", "squad": 7}},
+        {"id": "m:ibis", "data": {"name": "Ibis", "squad": "a", "lead": "yes"}},
+        seat("Nobody here", "a", true),
+        // Expired by the relay clock.
+        {"id": "s:old", "exp": T0 - 1, "data": {"name": "Old"}},
+        // Own entries are not shared ones.
+        {"id": "s:own", "own": true, "data": {"name": "Own"}},
+    ]));
+    let t = r.team(1.0);
+    let names: Vec<&str> = t.squads.iter().map(|q| q.name.as_str()).collect();
+    assert_eq!(
+        names,
+        [
+            "Alpha \u{FFFD}team one",
+            "Loop one",
+            "Loop two",
+            "Orphan",
+            "Self"
+        ]
+    );
+    assert_eq!(t.squads[0].kind, SquadType::Flight);
+    assert!(t.squads.iter().all(|q| q.parent.is_none() && q.depth == 0));
+    assert_eq!(squad_of(&t, "Zed"), None);
+    assert_eq!(squad_of(&t, "Mara"), None);
+    assert_eq!(squad_of(&t, "Ibis").as_deref(), Some("a"));
+    assert!(!t.members.iter().any(|m| m.lead), "lead only from true");
+    assert_eq!(t.my_squad, None);
+    // A name cut at 40 characters.
+    let r = squad_room(json!([squad("a", &"é".repeat(60), "flight", "")]));
+    assert_eq!(r.team(0.0).squads[0].name.chars().count(), SQUAD_NAME_MAX);
+    // A topic of the wrong shape, or none: no squads, the team as ever.
+    for topic in [json!({"x": 1}), json!("squads"), json!([1, 2, null])] {
+        let r = squad_room(topic);
+        let t = r.team(0.0);
+        assert!(t.squads.is_empty() && t.members.len() == 4);
+    }
+}
+
+#[test]
+fn a_member_in_two_squads_sits_where_the_relay_page_put_them() {
+    let r = squad_room(json!([
+        squad("a", "Alpha", "flight", ""),
+        squad("b", "Bravo", "flight", ""),
+        {"id": "m:0-mara", "data": {"name": "Mara", "squad": "a"}},
+        {"id": "m:mara", "data": {"name": "Mara", "squad": "b"}},
+        {"id": "m:z-ibis", "data": {"name": "Ibis", "squad": "b"}},
+        {"id": "m:y-ibis", "data": {"name": " Ibis ", "squad": "a"}},
+        seat("Juno", "a", true),
+        seat("Zed", "a", true),
+    ]));
+    let t = r.team(0.0);
+    assert_eq!(
+        squad_of(&t, "Mara").as_deref(),
+        Some("b"),
+        "the page's own id"
+    );
+    assert_eq!(
+        squad_of(&t, "Ibis").as_deref(),
+        Some("a"),
+        "else the smallest id"
+    );
+    // One lead a squad, the first by name.
+    let leads: Vec<&str> = t
+        .members
+        .iter()
+        .filter(|m| m.lead)
+        .map(|m| m.name.as_str())
+        .collect();
+    assert_eq!(leads, ["Juno"]);
+}
+
+#[test]
+fn squads_follow_puts_dels_and_caps() {
+    let mut list: Vec<Value> = (0..40)
+        .map(|i| squad(&format!("q{i:02}"), &format!("Squad {i:02}"), "flight", ""))
+        .collect();
+    list.extend((0..200).map(|i| seat(&format!("Away {i}"), "q00", false)));
+    list.push(seat("Zed", "q20", false));
+    list.push(seat("Mara", "q01", false));
+    let mut r = squad_room(Value::Array(list));
+    let t = r.team(0.0);
+    assert_eq!(t.squads.len(), SQUADS_SHOWN);
+    assert_eq!(r.book.squads.len(), SQUADS_HELD);
+    assert_eq!(r.book.seats.len(), SEATS_HELD);
+    // Squad 20 is held but not shown; the seats past the cap were not taken.
+    assert_eq!(t.my_squad, None);
+    assert_eq!(squad_of(&t, "Mara"), None);
+    // A del frees a place; a put fills it, changes a squad whole, seats a member.
+    r.say(1.0, &json!({"op":"del","topic":"squads","id":"s:q00"}));
+    r.say(1.0, &json!({"op":"del","topic":"squads","id":"m:away-0"}));
+    r.say(
+        1.0,
+        &json!({"op":"put","topic":"squads","items":[
+            squad("new", "New", "command", ""), seat("Mara", "new", true),
+            squad("q01", "Renamed", "support", "new")]}),
+    );
+    let t = r.team(1.0);
+    assert_eq!(t.squads[0].name, "New");
+    assert_eq!(
+        (t.squads[1].name.as_str(), t.squads[1].depth),
+        ("Renamed", 1)
+    );
+    assert_eq!(squad_of(&t, "Mara").as_deref(), Some("new"));
+    // A put that cannot be read takes the old one away.
+    r.say(
+        2.0,
+        &json!({"op":"put","topic":"squads","id":"s:new","items":[{"id":"s:new","data":{"name":""}}]}),
+    );
+    let t = r.team(2.0);
+    assert!(t.squads.iter().all(|q| q.id != "new"));
+    assert_eq!(squad_of(&t, "Mara"), None);
+    // Entries run out by the relay clock.
+    assert!(r.team(700.0).squads.is_empty());
+    // Another topic's entries change nothing.
+    r.say(
+        3.0,
+        &json!({"op":"put","topic":"targets","items":[squad("x", "X", "flight", "")]}),
+    );
+    assert!(r.team(3.0).squads.iter().all(|q| q.id != "x"));
+}
+
+#[test]
+fn a_stuffed_squads_topic_keeps_only_the_allowlist() {
+    let r = squad_room(json!([
+        {"id": "s:a", "by": "CANARY-by", "name": "CANARY-author",
+            "data": {"kind": "CANARY-kind", "name": "Alpha", "type": "command", "parent": "", "note": "CANARY-note", "orders": ["CANARY-order"]}},
+        {"id": "m:zed", "data": {"name": "Zed", "squad": "a", "lead": true, "role": "CANARY-role"}},
+        {"id": "x:CANARY", "data": {"name": "CANARY-other"}},
+    ]));
+    let t = r.team(0.0);
+    let text = serde_json::to_string(&t).unwrap();
+    assert!(!text.contains("CANARY"), "{text}");
+    assert_eq!(t.my_squad.as_deref(), Some("a"));
+    let dump = format!("{t:?} {:?} {:?}", t.squads[0], r.book);
+    assert!(!dump.contains("Alpha"), "{dump}");
+}

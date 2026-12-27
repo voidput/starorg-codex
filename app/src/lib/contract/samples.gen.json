@@ -40414,6 +40414,7 @@
         "help": null,
         "host": false,
         "hull": null,
+        "lead": false,
         "life": "down",
         "life_age_s": 9,
         "me": false,
@@ -40430,6 +40431,7 @@
         "shield": null,
         "ship": null,
         "ship_class": null,
+        "squad": "bravo",
         "stale_s": null,
         "system": "Stanton"
       },
@@ -40446,6 +40448,7 @@
         },
         "host": false,
         "hull": null,
+        "lead": true,
         "life": "downed",
         "life_age_s": 42,
         "me": false,
@@ -40462,6 +40465,7 @@
         "shield": null,
         "ship": null,
         "ship_class": null,
+        "squad": "bravo",
         "stale_s": null,
         "system": "Stanton"
       },
@@ -40473,6 +40477,7 @@
         "help": null,
         "host": false,
         "hull": null,
+        "lead": false,
         "life": "dead",
         "life_age_s": 75,
         "me": false,
@@ -40489,6 +40494,7 @@
         "shield": null,
         "ship": null,
         "ship_class": null,
+        "squad": null,
         "stale_s": null,
         "system": "Stanton"
       },
@@ -40500,6 +40506,7 @@
         "help": null,
         "host": false,
         "hull": 0.8700000047683716,
+        "lead": false,
         "life": null,
         "life_age_s": null,
         "me": true,
@@ -40516,6 +40523,7 @@
         "shield": 1.0,
         "ship": "RSI Perseus",
         "ship_class": "RSI_Perseus",
+        "squad": "alpha",
         "stale_s": null,
         "system": "Stanton"
       },
@@ -40527,6 +40535,7 @@
         "help": null,
         "host": true,
         "hull": 0.2199999988079071,
+        "lead": true,
         "life": null,
         "life_age_s": null,
         "me": false,
@@ -40543,6 +40552,7 @@
         "shield": 0.0,
         "ship": "Aegis Gladius",
         "ship_class": "AEGS_Gladius",
+        "squad": "alpha",
         "stale_s": null,
         "system": "Stanton"
       },
@@ -40554,6 +40564,7 @@
         "help": null,
         "host": false,
         "hull": null,
+        "lead": false,
         "life": null,
         "life_age_s": null,
         "me": false,
@@ -40570,6 +40581,7 @@
         "shield": null,
         "ship": null,
         "ship_class": null,
+        "squad": null,
         "stale_s": null,
         "system": "Stanton"
       },
@@ -40581,6 +40593,7 @@
         "help": null,
         "host": false,
         "hull": null,
+        "lead": false,
         "life": null,
         "life_age_s": null,
         "me": false,
@@ -40597,6 +40610,7 @@
         "shield": null,
         "ship": null,
         "ship_class": null,
+        "squad": null,
         "stale_s": null,
         "system": null
       },
@@ -40608,6 +40622,7 @@
         "help": null,
         "host": false,
         "hull": null,
+        "lead": false,
         "life": null,
         "life_age_s": null,
         "me": false,
@@ -40624,6 +40639,7 @@
         "shield": null,
         "ship": null,
         "ship_class": null,
+        "squad": null,
         "stale_s": 42,
         "system": null
       },
@@ -40635,6 +40651,7 @@
         "help": null,
         "host": false,
         "hull": null,
+        "lead": false,
         "life": null,
         "life_age_s": null,
         "me": false,
@@ -40651,6 +40668,7 @@
         "shield": null,
         "ship": null,
         "ship_class": null,
+        "squad": null,
         "stale_s": null,
         "system": null
       },
@@ -40662,6 +40680,7 @@
         "help": null,
         "host": false,
         "hull": null,
+        "lead": false,
         "life": null,
         "life_age_s": null,
         "me": false,
@@ -40678,8 +40697,26 @@
         "shield": null,
         "ship": null,
         "ship_class": null,
+        "squad": null,
         "stale_s": null,
         "system": null
+      }
+    ],
+    "my_squad": "alpha",
+    "squads": [
+      {
+        "depth": 0,
+        "id": "alpha",
+        "name": "Alpha",
+        "parent": null,
+        "type": "command"
+      },
+      {
+        "depth": 1,
+        "id": "bravo",
+        "name": "Bravo",
+        "parent": "alpha",
+        "type": "flight"
       }
     ],
     "target": {
@@ -42071,6 +42108,7 @@
         "help": null,
         "host": false,
         "hull": null,
+        "lead": false,
         "life": "down",
         "life_age_s": 9,
         "me": false,
@@ -42087,6 +42125,7 @@
         "shield": null,
         "ship": null,
         "ship_class": null,
+        "squad": "bravo",
         "stale_s": null,
         "system": "Stanton"
       },
@@ -42103,6 +42142,7 @@
         },
         "host": false,
         "hull": null,
+        "lead": true,
         "life": "downed",
         "life_age_s": 42,
         "me": false,
@@ -42119,6 +42159,7 @@
         "shield": null,
         "ship": null,
         "ship_class": null,
+        "squad": "bravo",
         "stale_s": null,
         "system": "Stanton"
       },
@@ -42130,6 +42171,7 @@
         "help": null,
         "host": false,
         "hull": null,
+        "lead": false,
         "life": "dead",
         "life_age_s": 75,
         "me": false,
@@ -42146,6 +42188,7 @@
         "shield": null,
         "ship": null,
         "ship_class": null,
+        "squad": null,
         "stale_s": null,
         "system": "Stanton"
       },
@@ -42157,6 +42200,7 @@
         "help": null,
         "host": false,
         "hull": 0.8700000047683716,
+        "lead": false,
         "life": null,
         "life_age_s": null,
         "me": true,
@@ -42173,6 +42217,7 @@
         "shield": 1.0,
         "ship": "RSI Perseus",
         "ship_class": "RSI_Perseus",
+        "squad": "alpha",
         "stale_s": null,
         "system": "Stanton"
       },
@@ -42184,6 +42229,7 @@
         "help": null,
         "host": true,
         "hull": 0.2199999988079071,
+        "lead": true,
         "life": null,
         "life_age_s": null,
         "me": false,
@@ -42200,6 +42246,7 @@
         "shield": 0.0,
         "ship": "Aegis Gladius",
         "ship_class": "AEGS_Gladius",
+        "squad": "alpha",
         "stale_s": null,
         "system": "Stanton"
       },
@@ -42211,6 +42258,7 @@
         "help": null,
         "host": false,
         "hull": null,
+        "lead": false,
         "life": null,
         "life_age_s": null,
         "me": false,
@@ -42227,6 +42275,7 @@
         "shield": null,
         "ship": null,
         "ship_class": null,
+        "squad": null,
         "stale_s": null,
         "system": "Stanton"
       },
@@ -42238,6 +42287,7 @@
         "help": null,
         "host": false,
         "hull": null,
+        "lead": false,
         "life": null,
         "life_age_s": null,
         "me": false,
@@ -42254,6 +42304,7 @@
         "shield": null,
         "ship": null,
         "ship_class": null,
+        "squad": null,
         "stale_s": null,
         "system": null
       },
@@ -42265,6 +42316,7 @@
         "help": null,
         "host": false,
         "hull": null,
+        "lead": false,
         "life": null,
         "life_age_s": null,
         "me": false,
@@ -42281,6 +42333,7 @@
         "shield": null,
         "ship": null,
         "ship_class": null,
+        "squad": null,
         "stale_s": 42,
         "system": null
       },
@@ -42292,6 +42345,7 @@
         "help": null,
         "host": false,
         "hull": null,
+        "lead": false,
         "life": null,
         "life_age_s": null,
         "me": false,
@@ -42308,6 +42362,7 @@
         "shield": null,
         "ship": null,
         "ship_class": null,
+        "squad": null,
         "stale_s": null,
         "system": null
       },
@@ -42319,6 +42374,7 @@
         "help": null,
         "host": false,
         "hull": null,
+        "lead": false,
         "life": null,
         "life_age_s": null,
         "me": false,
@@ -42335,8 +42391,26 @@
         "shield": null,
         "ship": null,
         "ship_class": null,
+        "squad": null,
         "stale_s": null,
         "system": null
+      }
+    ],
+    "my_squad": "alpha",
+    "squads": [
+      {
+        "depth": 0,
+        "id": "alpha",
+        "name": "Alpha",
+        "parent": null,
+        "type": "command"
+      },
+      {
+        "depth": 1,
+        "id": "bravo",
+        "name": "Bravo",
+        "parent": "alpha",
+        "type": "flight"
       }
     ],
     "target": {
@@ -42359,6 +42433,8 @@
     "link": "off",
     "me": null,
     "members": [],
+    "my_squad": null,
+    "squads": [],
     "target": null
   },
   "remove_changes": {

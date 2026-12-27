@@ -358,6 +358,20 @@ fn teammates_wait_for_their_switch() {
         assert!(!text.contains(place.as_str()), "{place}: {text}");
     }
     assert!(t.get("help").is_none() && !text.contains("ship_class"));
+    // Squads are the player's own screens' (docs/plans/specs/relay-squads.md): none on a stream.
+    assert!(own.team.squads.iter().any(|q| q.name == "Alpha") && own.team.my_squad.is_some());
+    assert!(own.team.members.iter().any(|m| m.squad.is_some() && m.lead));
+    assert!(
+        t.get("squads").is_none() && t.get("my_squad").is_none(),
+        "{text}"
+    );
+    assert!(
+        !text.contains("Alpha")
+            && !text.contains("Bravo")
+            && !text.contains("\"lead\"")
+            && !text.contains("\"squad\""),
+        "{text}"
+    );
 
     // Off again: the part goes, and no more teammates after it.
     r.save(false);

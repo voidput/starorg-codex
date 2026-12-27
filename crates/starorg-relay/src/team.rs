@@ -7,6 +7,10 @@
 //! notes, unknown kinds and unknown fields are never stored. A value with the wrong type or out
 //! of range is "not known" (`None`), never 0; text is cut and cleaned.
 //!
+//! The room's squads (docs/plans/specs/relay-squads.md) are read from the shared topic
+//! [`SQUADS_TOPIC`] the same way: a few fields of `s:` and `m:` entries, capped and cleaned; broken
+//! data puts a member in no squad and never fails the team.
+//!
 //! This is other people's data: [`Team`], [`Member`] and [`Book`] print counts only in `Debug`
 //! and have no `Display`. No account id is kept for a member; the one id held is the room
 //! owner's, to mark the host.
@@ -17,9 +21,23 @@ use serde::de::{DeserializeSeed, IgnoredAny, MapAccess, SeqAccess, Visitor};
 use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::value::RawValue;
 use std::borrow::Cow;
-use std::collections::VecDeque;
+use std::collections::{BTreeMap, VecDeque};
 use std::fmt;
 use std::time::Duration;
+/// The shared topic the relay's web UI keeps its squads in.
+pub const SQUADS_TOPIC: &str = "squads";
+/// Entries of that topic read at most (the relay's own limit for a topic).
+pub const SQUAD_ENTRIES_READ: usize = 1024;
+/// An entry's `data` larger than this is skipped unread.
+pub const SQUAD_ENTRY_MAX: usize = 1024;
+/// Squads held, first come; more are ignored until one goes.
+pub const SQUADS_HELD: usize = 32;
+/// Squads shown, the first in order.
+pub const SQUADS_SHOWN: usize = 16;
+/// Seats (`m:` entries) held, first come: twice a full room.
+pub const SEATS_HELD: usize = 128;
+/// A squad's name at most, in characters (the web UI's own limit).
+pub const SQUAD_NAME_MAX: usize = 40;
 /// The clock a [`Book`] is told of (a test's can be paused).
 pub use tokio::time::Instant;
 
@@ -125,6 +143,10 @@ pub struct Member {
     pub system: Option<String>,
     pub armistice: Option<bool>,
     pub help: Option<Help>,
+    /// The id of the member's squad, one of [`Team::squads`].
+    pub squad: Option<String>,
+    /// The squad's lead (at most one a squad).
+    pub lead: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -134,6 +156,42 @@ pub enum TargetStatus {
     Friendly,
     Priority,
     Neutral,
+}
+
+/// What a squad is for. An unknown type reads as [`SquadType::Flight`], as on the relay's page.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SquadType {
+    Command,
+    Flight,
+    Ground,
+    Support,
+    Logistics,
+}
+
+impl SquadType {
+    fn of(s: Option<&str>) -> Self {
+        match s {
+            Some("command") => Self::Command,
+            Some("ground") => Self::Ground,
+            Some("support") => Self::Support,
+            Some("logistics") => Self::Logistics,
+            _ => Self::Flight,
+        }
+    }
+}
+
+/// One squad of the room, in the order of the relay's Fleet view.
+#[derive(Clone, PartialEq, Eq, Serialize)]
+pub struct Squad {
+    pub id: String,
+    pub name: String,
+    #[serde(rename = "type")]
+    pub kind: SquadType,
+    /// The squad it reports to; `None`: top level.
+    pub parent: Option<String>,
+    /// 0 at the top.
+    pub depth: u8,
 }
 
 /// The room's priority target.
@@ -166,17 +224,22 @@ pub struct Team {
     /// Indexes into `members`, in fleet order.
     pub fleet: Vec<u8>,
     pub target: Option<Target>,
+    /// At most [`SQUADS_SHOWN`], in the order of the relay's Fleet view; empty: the room has none.
+    pub squads: Vec<Squad>,
+    /// The own member's squad.
+    pub my_squad: Option<String>,
 }
 
 impl fmt::Debug for Team {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(
             f,
-            "Team({:?}, {} members, {} shown, target: {})",
+            "Team({:?}, {} members, {} shown, target: {}, {} squads)",
             self.link,
             self.count,
             self.members.len(),
-            self.target.is_some()
+            self.target.is_some(),
+            self.squads.len()
         )
     }
 }
@@ -190,7 +253,7 @@ macro_rules! no_content_in_debug {
         }
     )*};
 }
-no_content_in_debug!(Member, Help, Target, Book);
+no_content_in_debug!(Member, Help, Target, Book, Squad);
 
 // ---------------------------------------------------------------------------------------
 // The wire, by allowlist
@@ -290,8 +353,59 @@ struct Entry<'a> {
     id: Cow<'a, str>,
     #[serde(default, deserialize_with = "lax")]
     own: Option<bool>,
+    #[serde(default, deserialize_with = "lax")]
+    exp: Option<i64>,
     #[serde(borrow, default)]
     data: Option<&'a RawValue>,
+}
+
+/// The fields of a squads entry read: `name`, `type`, `parent` of a squad; `name`, `squad`,
+/// `lead` of a seat. Anything else is skipped.
+#[derive(Deserialize)]
+struct SquadData {
+    #[serde(default, deserialize_with = "lax")]
+    name: Option<String>,
+    #[serde(rename = "type", default, deserialize_with = "lax")]
+    kind: Option<String>,
+    #[serde(default, deserialize_with = "lax")]
+    parent: Option<String>,
+    #[serde(default, deserialize_with = "lax")]
+    squad: Option<String>,
+    #[serde(default, deserialize_with = "lax")]
+    lead: Option<bool>,
+}
+
+/// In a list of entries, the first [`SQUAD_ENTRIES_READ`] shared ones; the rest is skipped unread.
+struct EntriesOf;
+
+impl<'de> DeserializeSeed<'de> for EntriesOf {
+    type Value = Vec<Entry<'de>>;
+    fn deserialize<D: Deserializer<'de>>(self, d: D) -> Result<Self::Value, D::Error> {
+        d.deserialize_seq(self)
+    }
+}
+
+impl<'de> Visitor<'de> for EntriesOf {
+    type Value = Vec<Entry<'de>>;
+    fn expecting(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("the entries")
+    }
+    fn visit_seq<A: SeqAccess<'de>>(self, mut s: A) -> Result<Self::Value, A::Error> {
+        let mut out = Vec::new();
+        let mut seen = 0;
+        while let Some(raw) = s.next_element::<&'de RawValue>()? {
+            seen += 1;
+            if seen > SQUAD_ENTRIES_READ {
+                continue;
+            }
+            if let Ok(e) = serde_json::from_str::<Entry<'de>>(raw.get())
+                && e.own != Some(true)
+            {
+                out.push(e);
+            }
+        }
+        Ok(out)
+    }
 }
 
 #[derive(Default, Deserialize)]
@@ -559,6 +673,39 @@ fn shown_name(label: &str) -> String {
         .collect()
 }
 
+/// A squad's name as shown: other people's free text, cleaned as a member name is (an invisible
+/// character made visible), runs of white space as one space, [`SQUAD_NAME_MAX`] characters.
+fn squad_name(s: &str) -> Option<String> {
+    let mut out = String::new();
+    for c in s.trim().chars().filter(|c| !c.is_control()) {
+        if out.chars().count() >= SQUAD_NAME_MAX {
+            break;
+        }
+        if c.is_whitespace() {
+            if !out.ends_with(' ') {
+                out.push(' ');
+            }
+        } else {
+            out.push(if is_hidden_format(c) { '\u{FFFD}' } else { c });
+        }
+    }
+    let out = out.trim();
+    (!out.is_empty()).then(|| out.to_string())
+}
+
+/// The relay web UI's `slug`: lower case, runs outside `[a-z0-9_.-]` as `-`, trimmed, 62 bytes.
+fn slug(s: &str) -> String {
+    let mut out = String::new();
+    for c in s.to_lowercase().chars() {
+        if c.is_ascii_alphanumeric() || "_.-".contains(c) {
+            out.push(c);
+        } else if !out.ends_with('-') {
+            out.push('-');
+        }
+    }
+    out.trim_matches('-').chars().take(62).collect()
+}
+
 fn class_name(s: &str) -> Option<String> {
     let s = strip_entity_suffix(s);
     (!s.is_empty() && s.len() <= 64 && s.bytes().all(|b| b.is_ascii_graphic()))
@@ -640,6 +787,24 @@ enum Pulse {
     Help,
 }
 
+/// An `s:` entry.
+struct HeldSquad {
+    id: String,
+    name: String,
+    kind: SquadType,
+    parent: Option<String>,
+    exp: Option<i64>,
+}
+
+/// An `m:` entry: who (a member name) sits in which squad.
+struct Seat {
+    entry: String,
+    name: String,
+    squad: String,
+    lead: bool,
+    exp: Option<i64>,
+}
+
 struct Priority {
     topic: String,
     id: String,
@@ -686,6 +851,8 @@ pub struct Book {
     members: Vec<Held>,
     left: VecDeque<(String, i64)>,
     priority: Option<Priority>,
+    squads: Vec<HeldSquad>,
+    seats: Vec<Seat>,
     pulses: Pulses,
     /// The pulses of the last [`PULSE_EVERY`], kept over a `bye` and a new `snap`.
     pulsed: Vec<(String, Pulse, Instant)>,
@@ -745,6 +912,8 @@ impl Book {
         self.members.clear();
         self.left.clear();
         self.priority = None;
+        self.squads.clear();
+        self.seats.clear();
         self.snapped = false;
     }
 
@@ -831,6 +1000,15 @@ impl Book {
         }
         if let Some(room) = m.room {
             self.room(room, at);
+        }
+        if let Some(list) = m
+            .topics
+            .and_then(|t| seeded(t, TopicOf(SQUADS_TOPIC)))
+            .flatten()
+        {
+            for e in seeded(list, EntriesOf).unwrap_or_default() {
+                self.squad_entry(&e.id, e.data, e.exp);
+            }
         }
         if let (Some(p), Some(topics)) = (&mut self.priority, m.topics) {
             p.status = seeded(topics, TopicOf(&p.topic))
@@ -952,6 +1130,20 @@ impl Book {
     }
 
     fn entry(&mut self, m: &EntryMsg<'_>, put: bool) {
+        if m.topic == SQUADS_TOPIC && m.own != Some(true) {
+            if put {
+                for e in m
+                    .items
+                    .and_then(|l| seeded(l, EntriesOf))
+                    .unwrap_or_default()
+                {
+                    self.squad_entry(&e.id, e.data, e.exp);
+                }
+            } else if let Some(id) = &m.id {
+                self.squad_entry(id, None, None);
+            }
+            return;
+        }
         let Some(p) = &mut self.priority else {
             return;
         };
@@ -970,6 +1162,147 @@ impl Book {
         }
     }
 
+    /// One entry of the squads topic put (`data`) or deleted (`None`). A put that cannot be read
+    /// takes the place of what was there, so it is gone too.
+    fn squad_entry(&mut self, id: &str, data: Option<&RawValue>, exp: Option<i64>) {
+        if entry_id(id).is_none() {
+            return;
+        }
+        let read = data
+            .filter(|d| d.get().len() <= SQUAD_ENTRY_MAX)
+            .and_then(|d| serde_json::from_str::<SquadData>(d.get()).ok());
+        if let Some(sid) = id.strip_prefix("s:") {
+            let at = self.squads.iter().position(|q| q.id == sid);
+            let next = read.filter(|_| !sid.is_empty()).and_then(|d| {
+                Some(HeldSquad {
+                    id: sid.to_string(),
+                    name: d.name.as_deref().and_then(squad_name)?,
+                    kind: SquadType::of(d.kind.as_deref()),
+                    parent: d.parent.filter(|p| !p.is_empty() && p.len() <= 64),
+                    exp,
+                })
+            });
+            match (at, next) {
+                (Some(i), Some(q)) => self.squads[i] = q,
+                (Some(i), None) => {
+                    self.squads.remove(i);
+                }
+                (None, Some(q)) if self.squads.len() < SQUADS_HELD => self.squads.push(q),
+                _ => {}
+            }
+        } else if id.starts_with("m:") {
+            let at = self.seats.iter().position(|x| x.entry == id);
+            let next = read.and_then(|d| {
+                Some(Seat {
+                    entry: id.to_string(),
+                    name: d.name.as_deref().and_then(normalize_label)?,
+                    squad: d.squad.filter(|q| !q.is_empty() && q.len() <= 64)?,
+                    lead: d.lead == Some(true),
+                    exp,
+                })
+            });
+            match (at, next) {
+                (Some(i), Some(x)) => self.seats[i] = x,
+                (Some(i), None) => {
+                    self.seats.remove(i);
+                }
+                (None, Some(x)) if self.seats.len() < SEATS_HELD => self.seats.push(x),
+                _ => {}
+            }
+        }
+    }
+
+    /// The squads in force at `now`, in the order of the relay's Fleet view (depth first, siblings by
+    /// type then name), at most [`SQUADS_SHOWN`]; and each member name's squad and lead mark.
+    fn squads_at(&self, now: i64) -> (Vec<Squad>, BTreeMap<String, (String, bool)>) {
+        let live = |exp: Option<i64>| exp.is_none_or(|e| e > now);
+        let held: BTreeMap<&str, &HeldSquad> = self
+            .squads
+            .iter()
+            .filter(|q| live(q.exp))
+            .map(|q| (q.id.as_str(), q))
+            .collect();
+        // A missing parent, or a loop anywhere up the chain, makes a squad top level.
+        let parent_of = |q: &HeldSquad| -> Option<String> {
+            let mut seen = vec![q.id.as_str()];
+            let mut p = q.parent.as_deref();
+            while let Some(id) = p {
+                let up = held.get(id)?;
+                if seen.contains(&id) {
+                    return None;
+                }
+                seen.push(id);
+                p = up.parent.as_deref();
+            }
+            q.parent.clone()
+        };
+        let parents: BTreeMap<&str, Option<String>> = held
+            .values()
+            .map(|q| (q.id.as_str(), parent_of(q)))
+            .collect();
+        let mut order: Vec<Squad> = Vec::new();
+        // Depth first without recursion: a stack of the squads still to visit.
+        let kids = |of: &Option<String>| {
+            let mut k: Vec<&HeldSquad> = held
+                .values()
+                .copied()
+                .filter(|q| parents[q.id.as_str()] == *of)
+                .collect();
+            k.sort_by_cached_key(|q| (q.kind, q.name.to_lowercase(), q.name.clone(), q.id.clone()));
+            k
+        };
+        let mut stack: Vec<(&HeldSquad, u8)> =
+            kids(&None).into_iter().rev().map(|q| (q, 0)).collect();
+        while let Some((q, depth)) = stack.pop() {
+            if order.len() >= SQUADS_SHOWN {
+                break;
+            }
+            order.push(Squad {
+                id: q.id.clone(),
+                name: q.name.clone(),
+                kind: q.kind,
+                parent: parents[q.id.as_str()].clone(),
+                depth,
+            });
+            let next = depth.saturating_add(1);
+            stack.extend(
+                kids(&Some(q.id.clone()))
+                    .into_iter()
+                    .rev()
+                    .map(|c| (c, next)),
+            );
+        }
+        // A member in two squads: the seat the web UI would write for the name, else the smallest id.
+        let mut seats: BTreeMap<String, &Seat> = BTreeMap::new();
+        for x in self.seats.iter().filter(|x| live(x.exp)) {
+            let own = |x: &Seat| x.entry == format!("m:{}", slug(&x.name));
+            let better = seats
+                .get(&x.name)
+                .is_none_or(|y| (!own(y), y.entry.as_str()) > (!own(x), x.entry.as_str()));
+            if better {
+                seats.insert(x.name.clone(), x);
+            }
+        }
+        let shown = |id: &str| order.iter().any(|q| q.id == id);
+        let mut out: BTreeMap<String, (String, bool)> = seats
+            .into_iter()
+            .filter(|(_, x)| shown(&x.squad))
+            .map(|(n, x)| (n, (x.squad.clone(), x.lead)))
+            .collect();
+        // One lead a squad: the first by name.
+        let mut led: Vec<String> = Vec::new();
+        for (squad, lead) in out.values_mut() {
+            if *lead {
+                if led.contains(squad) {
+                    *lead = false;
+                } else {
+                    led.push(squad.clone());
+                }
+            }
+        }
+        (order, out)
+    }
+
     /// The team at `at`.
     pub fn team(&self, at: Instant) -> Team {
         let Some(clock) = &self.clock else {
@@ -979,16 +1312,31 @@ impl Book {
             };
         };
         let now = clock.now(at);
+        let (squads, seats) = self.squads_at(now);
+        let seat = |label: &str, m: &mut Member| {
+            if let Some((squad, lead)) = seats.get(label) {
+                m.squad = Some(squad.clone());
+                m.lead = *lead;
+            }
+        };
         let mut rows: Vec<Member> = self
             .members
             .iter()
-            .map(|h| h.member(now, self.me.as_deref() == Some(&h.label)))
+            .map(|h| {
+                let mut m = h.member(now, self.me.as_deref() == Some(&h.label));
+                seat(&h.label, &mut m);
+                m
+            })
             .collect();
         rows.extend(
             self.left
                 .iter()
                 .filter(|(_, t)| now.saturating_sub(*t) < LEFT_MS)
-                .map(|(label, _)| Member::blank(shown_name(label), Row::Left)),
+                .map(|(label, _)| {
+                    let mut m = Member::blank(shown_name(label), Row::Left);
+                    seat(label, &mut m);
+                    m
+                }),
         );
         let by_name = |m: &Member| (m.name.to_lowercase(), m.name.clone());
         rows.sort_by_cached_key(|m| {
@@ -1019,12 +1367,19 @@ impl Book {
             let hull = m.hull.map_or(u32::MAX, |h| (h * 1000.0) as u32);
             (rank, if rank == 2 { hull } else { 0 }, *i)
         });
+        let my_squad = self
+            .me
+            .as_deref()
+            .and_then(|me| seats.get(me))
+            .map(|(q, _)| q.clone());
         Team {
             link: self.link,
             me: self.me.as_deref().map(shown_name),
             count: self.members.len() as u32,
             members: rows,
             fleet,
+            squads,
+            my_squad,
             target: self.priority.as_ref().map(|p| Target {
                 id: p.id.clone(),
                 status: p.status,
@@ -1078,6 +1433,8 @@ impl Member {
             system: None,
             armistice: None,
             help: None,
+            squad: None,
+            lead: false,
         }
     }
 }

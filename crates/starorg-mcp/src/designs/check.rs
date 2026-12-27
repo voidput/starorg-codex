@@ -928,7 +928,7 @@ const CENTRE: [f64; 4] = [0.35, 0.3, 0.3, 0.4];
 /// Advice on an overlay over the game, not errors: the draft is taken as it is. A part over the
 /// screen's centre, one within the edge margin (3 % of the shorter side, as the app's guides), a
 /// part sized down so far its text reads badly, and a page with more parts than reads at a glance.
-pub(super) fn overlay_advice(d: &Map<String, Value>) -> Vec<Finding> {
+pub(super) fn advice_for_overlays(d: &Map<String, Value>) -> Vec<Finding> {
     let o = d.get("overlays").map_or(&Value::Null, |l| &l[0]);
     let (Some(w), Some(h)) = (o["w"].as_f64(), o["h"].as_f64()) else {
         return Vec::new();

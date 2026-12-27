@@ -622,3 +622,94 @@ ul[data-size='strip']:not([data-one]) > .cp-tm-more {
     transform: scaleX(0);
   }
 }
+
+/* ---- squads (docs/plans/specs/relay-squads.md) ---- */
+/* A tick in the colour of a squad's type (the look's own token); the word goes with it. */
+.cp-tm-sqt {
+  flex: none;
+  width: 4px;
+  height: 1em;
+  border-radius: 1px;
+  background: var(--sq, var(--look-muted));
+}
+.cp-tm-group {
+  display: flex;
+  align-items: center;
+  gap: 0.5em;
+  box-sizing: border-box;
+  min-width: 0;
+  height: calc(var(--tm) * 1.4 + 6px);
+  padding: 0 6px;
+  border-bottom: max(1px, var(--look-edge-width)) solid var(--look-edge);
+  background: linear-gradient(var(--look-surface), var(--look-surface)), linear-gradient(var(--look-surface), var(--look-surface)), var(--look-surface);
+  color: var(--look-heading);
+  font-weight: 700;
+  white-space: nowrap;
+}
+.cp-tm-gname {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  text-transform: var(--look-caps);
+  letter-spacing: 0.04em;
+}
+.cp-tm-group[data-folded] .cp-tm-gname {
+  color: var(--look-text);
+  font-weight: 600;
+  text-transform: none;
+  letter-spacing: 0;
+}
+.cp-tm-gword {
+  flex: none;
+  color: var(--look-muted);
+  font-weight: 600;
+}
+.cp-tm-gcount {
+  flex: none;
+  margin-left: auto;
+  color: var(--look-text);
+  font-family: var(--look-value-face, var(--look-face));
+  font-variant-numeric: tabular-nums;
+}
+/* My squad (elements/SquadElement.svelte). */
+.cp-tm-squad {
+  display: grid;
+  gap: 0.35em;
+  align-content: start;
+  padding: 6px 8px;
+  border: 1px solid var(--look-edge);
+  border-radius: calc(var(--look-radius) / 2);
+  background: linear-gradient(var(--look-surface), var(--look-surface)), linear-gradient(var(--look-surface), var(--look-surface)), var(--look-surface);
+}
+.cp-tm-squad-name {
+  display: flex;
+  align-items: center;
+  gap: 0.5em;
+  min-width: 0;
+  color: var(--look-heading);
+  font-weight: 700;
+  white-space: nowrap;
+}
+.cp-tm-squad-name b {
+  min-width: 0;
+  overflow: hidden;
+  font-weight: inherit;
+  text-overflow: ellipsis;
+}
+.cp-tm-squad-sub {
+  color: var(--look-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.cp-tm-squad-counts {
+  display: flex;
+  gap: 1.2em;
+  color: var(--look-text);
+  font-family: var(--look-value-face, var(--look-face));
+  font-variant-numeric: tabular-nums;
+}
+.cp-tm-squad-counts [data-down] {
+  color: var(--look-danger);
+  font-weight: 700;
+}

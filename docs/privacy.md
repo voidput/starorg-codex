@@ -904,7 +904,10 @@ shows it in the team parts of a panel. It is apart from sharing: each works with
   or dead, and for how long, so the team sees that you need help. It goes only while See my team is on too.
 - **What comes in**: the fields each member chose to share (name, ship, hull, shields, fuel, health,
   place, whether they are down), the target the room called, and calls for help. The app shows at
-  most 12 members.
+  most 12 members. It also reads the room's **squads** (the names and types of the squads, which squad
+  each member is in and who leads it), as the relay's web page stores them for the room; the app never
+  writes them. Squads show only in the app and the in-game overlay, never on a stream, even with
+  Show teammates on stream on.
 - **It stays in memory.** Teammates' data is never written to a file, `config.toml`, a recording, the
   Activity log or a diagnostics report, and never goes to LAN view, a paired device, the telemetry
   bridge or the MCP server. It is gone when you switch See my team off, stop the stream or close the

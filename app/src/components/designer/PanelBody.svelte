@@ -44,6 +44,7 @@
   import ShieldElement from './elements/ShieldElement.svelte';
   import TimerElement from './elements/TimerElement.svelte';
   import PartyElement from './elements/PartyElement.svelte';
+  import SquadElement from './elements/SquadElement.svelte';
   import TargetElement from './elements/TargetElement.svelte';
   import HelpElement from './elements/HelpElement.svelte';
   import GunsElement from './elements/GunsElement.svelte';
@@ -272,6 +273,8 @@
             <PartyElement el={e} feed={team} now={teamNow ?? now} labelPx={typeOf(e).label} wide={cellWide} />
           {:else if e.kind === 'target'}
             <TargetElement el={e} feed={team} now={teamNow ?? now} labelPx={typeOf(e).label} valuePx={typeOf(e).value} wide={cellWide} />
+          {:else if e.kind === 'squad'}
+            <SquadElement el={e} feed={team} labelPx={typeOf(e).label} />
           {:else if e.kind === 'help'}
             <HelpElement el={e} feed={team} now={teamNow ?? now} host={help} pressable={pressable && !preview} {preview} labelPx={typeOf(e).label} />
           {:else if e.kind === 'button'}
