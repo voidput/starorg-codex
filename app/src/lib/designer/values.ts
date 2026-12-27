@@ -86,6 +86,8 @@ export const isPositionSignal = (id: string): boolean => id.startsWith('nav.');
 export const neverShown = (d: SignalDef): boolean => d.identity && !isPositionSignal(d.id);
 /** The figures of `nav.*` that move on by themselves between two readings of the position. */
 const ESTIMATED = /^nav\.(distance|bearing|turn|eta|altitude_diff|near\d\.(distance|bearing))$/;
+/** `id` may be an estimate: it is marked "≈" by `nav.quality`, which a panel then reads too. */
+export const isEstimated = (id: string): boolean => ESTIMATED.test(id);
 
 const own = (o: object, k: string) => Object.prototype.hasOwnProperty.call(o, k);
 const fin = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
@@ -118,7 +120,7 @@ export function readSignal(sig: TelemetrySignals | null, id: string): Reading {
   const watch = /^game\.log\.watch[1-8](?=\.|$)/.exec(id)?.[0];
   if (watch && decodeWire(sig.values[`${watch}.count`]).t === 'na') return { t: 'no_watch' };
   const r = decodeWire(sig.values[id]);
-  if (r.t === 'number' && ESTIMATED.test(id)) {
+  if (r.t === 'number' && isEstimated(id)) {
     const q = decodeWire(sig.values['nav.quality']);
     return q.t === 'state' && (q.key === 'estimate' || q.key === 'poor') ? { ...r, approx: true } : r;
   }

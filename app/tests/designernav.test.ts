@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import type { SignalWire, TelemetrySignals } from '../src/lib/contract/telemetry.ts';
-import { RADAR_SIGNALS, STRIP_SIGNALS, bearingWords, climbText, etaText, radarLabels, radarOf, radarRange, spokenRadar, spokenStrip, missingWords, stepWords, stripOf, stripPlace, stripTicks, turnText } from '../src/lib/designer/nav.ts';
+import { RADAR_NOTE_MIN_H, RADAR_SIGNALS, STRIP_SIGNALS, bearingWords, climbText, etaText, radarAt, radarLabels, radarOf, radarRange, spokenRadar, spokenStrip, missingWords, stepWords, stripOf, stripPlace, stripTicks, turnText } from '../src/lib/designer/nav.ts';
 import { readValues } from '../src/lib/designer/panelOverlay.ts';
 import { signalDef, SIGNALS } from '../src/lib/designer/signals.ts';
 import { surfaceReport } from '../src/lib/designer/surfaces.ts';
@@ -94,6 +94,20 @@ test('each surface is told how it shows the position, and that a stream does not
   assert.deepEqual(new Set(signalsOf(p)), new Set([...STRIP_SIGNALS, ...RADAR_SIGNALS]));
 });
 
+test('a figure that may be an estimate reads the quality too, so it keeps its "≈" where only read ids are served', () => {
+  const one = (signal: string): Panel => ({ format: 'starorg-codex-panel', version: 1, name: 'N', size: { default: [8, 6] }, elements: [{ kind: 'readout', at: [0, 0, 24, 24], signal }] }) as Panel;
+  for (const id of ['nav.distance', 'nav.turn', 'nav.eta', 'nav.altitude_diff', 'nav.near2.bearing']) {
+    const ids = signalsOf(one(id));
+    assert.deepEqual(ids, [id, 'nav.quality'], id);
+    // As a device or the game overlay serves it: only those ids.
+    const served = of(Object.fromEntries(ids.map((x) => [x, WAY[x]!])));
+    assert.equal(readSignal(served, id).t, 'number', id);
+    assert.ok((readSignal(served, id) as { approx?: boolean }).approx, id);
+  }
+  assert.deepEqual(signalsOf(one('nav.fix_age')), ['nav.fix_age']);
+  assert.deepEqual(signalsOf(one('ship.speed')), ['ship.speed']);
+});
+
 test('an imported panel that binds the position is no refused identity', () => {
   const r = parsePanel({ format: 'starorg-codex-panel', version: 1, name: 'N', size: { default: [8, 6] }, elements: [{ kind: 'nav_strip', at: [0, 0, 24, 12], evil: 1 }, { kind: 'readout', at: [0, 12, 24, 12], signal: 'nav.distance' }] });
   assert.ok(r.ok);
@@ -114,6 +128,20 @@ test('the radar: heading up, the destination first, an arrow when it is beyond t
   assert.deepEqual([far.spots[0]!.beyond, far.spots[0]!.r, far.spots[0]!.angle], [true, 1, 350]);
   assert.match(spokenRadar(v), /^Synthetic Outpost about 12.3 km, left 20°; Synthetic Cave about 900 m, right 90°/);
   assert.match(spokenRadar(far), /Synthetic Cave about 900 m, 100° \(east\)/);
+});
+
+test('a radar too low for its note says the note in words, so an old estimate never looks fresh', () => {
+  const again = radarOf(of({ ...WAY, 'nav.step': state('again'), 'nav.quality': state('poor') }));
+  assert.ok(again.t === 'radar' && again.note === 'Type /showlocation again' && again.approx);
+  assert.deepEqual(radarAt(again, RADAR_NOTE_MIN_H - 1), { t: 'words', head: 'Type /showlocation again', note: '' });
+  assert.equal(radarAt(again, RADAR_NOTE_MIN_H), again);
+  const travel = radarOf(of({ ...WAY, 'nav.step': state('travel'), 'nav.distance': NA, 'nav.bearing': NA }));
+  assert.ok(travel.t === 'radar' && travel.note);
+  assert.equal(radarAt(travel, 60).t, 'words');
+  // Flying on an estimate there is no note: the radar stays, its rings dashed (NavRadarElement).
+  const fly = radarOf(of(WAY));
+  assert.equal(radarAt(fly, 40), fly);
+  assert.ok(fly.t === 'radar' && fly.approx);
 });
 
 test('the radar without a reading asks for one, a destination or not', () => {

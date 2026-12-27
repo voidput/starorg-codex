@@ -2,17 +2,19 @@
   /**
    * `nav_radar`: the destination and the places around the pilot (lib/designer/nav.ts). Your heading
    * is up while it is known, else north. Two rings give the range; what is farther is an arrow on
-   * the outer one. The destination is a filled diamond, a place a ring: never colour alone.
+   * the outer one. The destination is a filled diamond, a place a ring: never colour alone. An
+   * estimate draws its rings dashed, at every size (its names' "≈" need room).
    */
   import type { TelemetrySignals } from '@/lib/contract/telemetry';
   import { polar } from '@/lib/overlay/graphic';
-  import { missingWords, radarLabels, radarOf, radarRadius, spokenRadar } from '@/lib/designer/nav';
+  import { missingWords, radarAt, radarLabels, radarOf, radarRadius, spokenRadar } from '@/lib/designer/nav';
 
   let { values, labelPx = 14, wide = 1 }: { values: TelemetrySignals | null; labelPx?: number; wide?: number } = $props();
   let w = $state(0);
   let h = $state(0);
-  const v = $derived(radarOf(values));
-  const noteH = $derived(v.t === 'radar' && v.note && h >= 120 ? labelPx * 1.5 : 0);
+  /** Too low for its note: the note in words instead. */
+  const v = $derived(radarAt(radarOf(values), h));
+  const noteH = $derived(v.t === 'radar' && v.note ? labelPx * 1.5 : 0);
   const d = $derived(Math.max(0, Math.min(w, h - noteH)));
   const px = $derived(Math.max(9, Math.min(labelPx * 0.86, d / 14)));
   const R = $derived(radarRadius(d, px));
@@ -31,7 +33,7 @@
   {:else}
     <span class="cp-sr">{spokenRadar(v)}</span>
     {#if d >= 24}
-      <svg width={d} height={d} aria-hidden="true">
+      <svg width={d} height={d} aria-hidden="true" data-approx={v.approx || undefined}>
         {#each v.rings as g (g.r)}
           <circle class="cp-nav-ring" cx={d / 2} cy={d / 2} r={R * g.r} />
           {#if d >= 110}<text class="cp-nav-range" x={d / 2} y={d / 2 + R * g.r - px * 0.35} font-size={px * 0.92} text-anchor="middle">{g.text}</text>{/if}

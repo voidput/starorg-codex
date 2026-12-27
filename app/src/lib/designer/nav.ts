@@ -188,6 +188,17 @@ export function radarOf(values: TelemetrySignals | null): RadarView {
   return { t: 'radar', north: (360 - up) % 360, headingUp: heading !== null, rings: [0.5, 1].map((r) => ({ r, text: distanceText(range * r) })), spots, approx: b.approx, note: words };
 }
 
+/** Below this height a radar has no room for its note. */
+export const RADAR_NOTE_MIN_H = 120;
+/**
+ * The radar as a part `h` px high draws it: where its note (type /showlocation again, the destination
+ * on another body) has no room, the note alone in words, as the strip says it; an old estimate never
+ * looks like a fresh one.
+ */
+export function radarAt(v: RadarView, h: number): RadarView {
+  return v.t === 'radar' && v.note && h < RADAR_NOTE_MIN_H ? { t: 'words', head: v.note, note: '' } : v;
+}
+
 /** The width of a name, em. */
 const EM = 0.6;
 /** Names beside the marks, the destination's first, each where it is clear of those before it, of you and of the rings' words. */

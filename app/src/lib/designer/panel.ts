@@ -31,7 +31,7 @@ import type { FollowPage } from '../followPage.ts';
 import { humanName } from '../telemetry.ts';
 import { evalRule, ruleSignals, validSignalId, validateRule, type Rule, type RuleScalar, type RuleValues } from './rules.ts';
 import { SHAPES, isShape, type Shape } from './shapes.ts';
-import { isPositionSignal } from './values.ts';
+import { isEstimated, isPositionSignal } from './values.ts';
 import { isIdentitySignal, signalDef, type SignalDef } from './signals.ts';
 import { GUN_SIGNALS } from './guns.ts';
 import { RADAR_SIGNALS, STRIP_SIGNALS } from './nav.ts';
@@ -1610,6 +1610,9 @@ export function signalsOf(panel: Panel): string[] {
         add(e.signal);
     }
   });
+  // An estimated figure is marked "≈" by the quality (values.ts `readSignal`): a device or the game
+  // overlay serves only what a panel reads (panel_overlay.rs `reads_bound` does the same).
+  if (out.some(isEstimated)) add('nav.quality');
   return out;
 }
 

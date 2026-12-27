@@ -1129,6 +1129,10 @@
   stroke: var(--look-track);
   stroke-width: 1.5;
 }
+/* An estimate: the "≈" of the names is drawn only from 150 px; the rings say it at every size. */
+[data-approx] > .cp-nav-ring {
+  stroke-dasharray: 4 3;
+}
 .cp-nav-range,
 .cp-nav-north {
   fill: var(--look-muted);

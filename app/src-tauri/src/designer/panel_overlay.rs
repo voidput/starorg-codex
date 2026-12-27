@@ -246,10 +246,14 @@ impl Ctx {
     }
 
     /// A bound signal: read unless it is identity class, but `nav.*` where the source shows the
-    /// player's position ([`PanelPrivacy::position`]).
+    /// player's position ([`PanelPrivacy::position`]). An estimated figure brings `nav.quality`,
+    /// which says whether it is marked "≈" (`values.ts` `readSignal`).
     fn reads_bound(&mut self, id: &'static str, identity: bool) {
         if !identity || (self.position && id.starts_with("nav.")) {
             self.reads(id);
+            if estimated(id) {
+                self.reads("nav.quality");
+            }
         }
     }
 
@@ -1228,6 +1232,23 @@ pub struct PanelPrivacy {
     pub position: bool,
 }
 
+/// The figures of `nav.*` that move on by themselves between two readings of the position, shown
+/// with "≈" while `nav.quality` says so (`values.ts` `ESTIMATED`).
+fn estimated(id: &str) -> bool {
+    let Some(rest) = id.strip_prefix("nav.") else {
+        return false;
+    };
+    if let Some(near) = rest.strip_prefix("near") {
+        let mut c = near.chars();
+        return c.next().is_some_and(|d| d.is_ascii_digit())
+            && matches!(c.as_str(), ".distance" | ".bearing");
+    }
+    matches!(
+        rest,
+        "distance" | "bearing" | "turn" | "eta" | "altitude_diff"
+    )
+}
+
 /// What the heading strip reads (`nav.ts` `STRIP_SIGNALS`).
 pub const NAV_STRIP_SIGNALS: [&str; 10] = [
     "nav.step",
@@ -1911,6 +1932,48 @@ mod tests {
                 .keys()
                 .all(|k| !k.starts_with("nav."))
         );
+    }
+
+    /// A figure that may be an estimate brings `nav.quality` along, so it keeps its "≈" over the
+    /// game without a Navigation part beside it; a stream gets neither.
+    #[test]
+    fn an_estimated_figure_reads_the_quality_too() {
+        for id in SignalId::all().map(SignalId::as_str) {
+            let want = id.starts_with("nav.")
+                && (["distance", "bearing", "turn", "eta", "altitude_diff"]
+                    .iter()
+                    .any(|f| id == format!("nav.{f}"))
+                    || (id.starts_with("nav.near")
+                        && (id.ends_with(".distance") || id.ends_with(".bearing"))));
+            assert_eq!(estimated(id), want, "{id}");
+        }
+        let own = PanelPrivacy {
+            position: true,
+            ..PanelPrivacy::default()
+        };
+        let one = |signal: &str, privacy: PanelPrivacy| {
+            let p = project_panel_for(
+                &panel(json!([{"kind": "readout", "at": [0, 0, 6, 6], "signal": signal}])),
+                privacy,
+            )
+            .unwrap();
+            served_ids(&p, privacy)
+        };
+        for id in ["nav.distance", "nav.turn", "nav.eta", "nav.near3.bearing"] {
+            let ids = one(id, own);
+            assert!(
+                ids.contains(id) && ids.contains("nav.quality"),
+                "{id}: {ids:?}"
+            );
+            assert!(
+                one(id, PanelPrivacy::default())
+                    .iter()
+                    .all(|x| !x.starts_with("nav.")),
+                "{id} on a stream"
+            );
+        }
+        let ids = one("nav.fix_age", own);
+        assert!(!ids.contains("nav.quality"), "{ids:?}");
     }
 
     /// A stream source as saved can never ask for the position, whatever its file says.
