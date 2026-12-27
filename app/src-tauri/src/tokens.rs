@@ -372,7 +372,7 @@ impl KeyringOrFile {
 
     /// Behave as on Windows or not (tests of the Windows rule on any system).
     #[cfg(test)]
-    pub(crate) fn as_if_windows(mut self, windows: bool) -> Self {
+    pub(crate) fn acting_as_windows(mut self, windows: bool) -> Self {
         self.windows = windows;
         self
     }
@@ -753,8 +753,8 @@ mod tests {
     fn on_windows_a_patch_repo_token_never_falls_back_to_the_file() {
         let t = tempfile::tempdir().unwrap();
         let none = StandIn::new(false, false);
-        let s =
-            KeyringOrFile::with_keyring(t.path().join("starorg-tokens"), none).as_if_windows(true);
+        let s = KeyringOrFile::with_keyring(t.path().join("starorg-tokens"), none)
+            .acting_as_windows(true);
         let repo = Slot::patch_repo("someorg/their-patches");
         let e = s.set(repo, "github_pat_synthetic").unwrap_err();
         assert!(e.contains("Credential Manager"), "{e}");
@@ -763,7 +763,7 @@ mod tests {
         assert_eq!(s.set(Slot::Uex, "synthetic").unwrap(), TokenStoreKind::File);
         // Elsewhere the file fallback (owner-only, 0600) stays for every slot.
         let s = KeyringOrFile::with_keyring(t.path().join("other"), StandIn::new(false, false))
-            .as_if_windows(false);
+            .acting_as_windows(false);
         assert_eq!(
             s.set(repo, "github_pat_synthetic").unwrap(),
             TokenStoreKind::File
