@@ -144,6 +144,16 @@
     if (!r || cx < r.left || cy < r.top || cx > r.right || cy > r.bottom) return null;
     return { x: (cx - r.left) / r.width, y: (cy - r.top) / r.height };
   }
+  /** A box on the screen (Build on screen's bar or drawer) as fractions of the canvas, cut to it; null: off it. */
+  export function boxOf(b: { left: number; top: number; right: number; bottom: number }): { x: number; y: number; w: number; h: number } | null {
+    const r = area?.getBoundingClientRect();
+    if (!r || !r.width || !r.height) return null;
+    const x0 = Math.max(0, (b.left - r.left) / r.width);
+    const y0 = Math.max(0, (b.top - r.top) / r.height);
+    const x1 = Math.min(1, (b.right - r.left) / r.width);
+    const y1 = Math.min(1, (b.bottom - r.top) / r.height);
+    return x1 > x0 && y1 > y0 ? { x: x0, y: y0, w: x1 - x0, h: y1 - y0 } : null;
+  }
 </script>
 
 <div bind:clientWidth={stageW} class="oc-stage">

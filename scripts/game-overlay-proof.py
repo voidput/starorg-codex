@@ -18,7 +18,7 @@ stops, hide and show by a second launch, a page that is killed, another monitor,
     cargo build -p starorg-codex-app --example game-overlay-host-proof --features mock-backend
     python3 scripts/game-overlay-proof.py host --lib DIR
 
-`arrange` is Arrange on screen with the same program: the pointer and the keys go to the overlay
+`arrange` is Build on screen (it was Arrange on screen) with the same program: the pointer and the keys go to the overlay
 and back to the game, by Esc, by --overlay, after a save, with a page that is killed, a page that
 hangs and a host that hangs.
 
@@ -1389,7 +1389,7 @@ def prove_arrange_page(args, runtime, started):
             time.sleep(0.1)
         return {}
 
-    def begin(words="Arrange on screen"):
+    def begin(words="Build on screen"):
         page(f"{button(words)}?.click(), 1", "main")
         until(f"the app's button starts it ({words})", lambda: phase() == "on" and place("speed", ".oc-part"))
         time.sleep(1)
@@ -1413,7 +1413,7 @@ def prove_arrange_page(args, runtime, started):
     ask("game on")
     until("the overlay shows", lambda: ask("status").get("state") == "shown" and shown("speed"))
     ask("main screen=game-overlay")
-    until("the app has the button", lambda: page(f"!!{button('Arrange on screen')}", "main") is True, 30)
+    until("the app has the button", lambda: page(f"!!{button('Build on screen')}", "main") is True, 30)
     before = {p: shown(p) for p in ("party", "speed", "guns")}
 
     begin()
@@ -1461,7 +1461,7 @@ def prove_arrange_page(args, runtime, started):
     over("esc", True)
     check("nothing was saved", saved().get("overlay-1") == first)
     reaches_the_game("after Esc")
-    begin("Arrange on screen (continue)")
+    begin("Build on screen (continue)")
     check("it goes on where the player was", near(place("speed", ".oc-part"), kept), (place("speed", ".oc-part"), kept))
     press("Save as a copy")
     over("saved", False)
@@ -1480,9 +1480,33 @@ def prove_arrange_page(args, runtime, started):
     reaches_the_game("after Cancel")
 
     begin()
-    page(f"{button('Stop arranging')}?.click(), 1", "main")
+    page(f"{button('Stop building')}?.click(), 1", "main")
     over("stopped", False)
-    reaches_the_game("after Stop arranging")
+    reaches_the_game("after Stop building")
+
+    # Open in editor with nothing changed: it ends at once, and the app opens the overlay editor.
+    begin()
+    press("Open in editor")
+    over("editor", False)
+    until("the app shows the overlay editor", lambda: page("!!document.querySelector('[data-overlay-editor]')", "main") is True)
+    reaches_the_game("after Open in editor")
+    ask("main screen=game-overlay")
+    until("the Game overlay page again", lambda: page(f"!!{button('New overlay on screen')}", "main") is True, 30)
+
+    # New overlay on screen: an empty one, the drawer open; a click adds a part; Save keeps it.
+    count = len(saved())
+    page(f"{button('New overlay on screen')}?.click(), 1", "main")
+    until("New overlay on screen starts it, the drawer open", lambda: phase() == "on" and page("!!document.querySelector('#arr-drawer')") is True)
+    at = page("(() => { const r = document.querySelector('#arr-drawer [data-part-offer=\"builtin-speed\"]')?.getBoundingClientRect(); return r ? [r.x + r.width / 2, r.y + r.height / 2] : null; })()")
+    check("the drawer offers Speed", isinstance(at, list), at)
+    fake.click(*at)
+    until("a part is added", lambda: page("document.querySelectorAll('[data-arrange] [data-part]').length") == 1)
+    press("Save")
+    until("it asks about OBS", lambda: "source in OBS" in str(page("document.querySelector('[role=toolbar]')?.textContent")))
+    press("Save anyway")
+    over("saved", False)
+    check("one overlay more, with one part", len(saved()) == count + 1, sorted(saved()))
+    reaches_the_game("after New overlay on screen")
     check("nothing went wrong in the app", app.p.poll() is None)
     app.p.stdin.write("quit\n")
     app.p.stdin.flush()

@@ -11,6 +11,7 @@
   import { overlayScale, partName, partScale, type OverlayDesign } from '@/lib/designer/overlayDesigns';
   import { SAMPLE_CARDS, overlayLook, partShows, sampleRules } from '@/lib/designer/overlayUse';
   import { SAMPLE_MAKER, panelFor } from '@/lib/designer/viewer';
+  import { withParty } from '@/lib/designer/partOptions';
   import type { Look } from '@/lib/designer/look';
   import type { Panel } from '@/lib/designer/panel';
   import type { TeamFeed } from '@/lib/designer/team';
@@ -48,7 +49,8 @@
 
 <div class="of-face" inert aria-hidden="true" data-overlay-face style:width="{d.w}px" style:height="{d.h}px" style:transform="scale({fit})">
   {#each parts as { p, on } (p.id)}
-    {@const panel = p.panel ? panelOf(p.panel) : null}
+    {@const own = p.panel ? panelOf(p.panel) : null}
+    {@const panel = own ? withParty(own, p.party) : null}
     <div class="of-part" class:of-off={!on} data-face-part={p.id} style:left="{p.x * 100}%" style:top="{p.y * 100}%" style:width="{p.w * 100}%" style:height="{p.h * 100}%">
       {#if panel}
         <PanelBody {panel} {look} values={sample} {rule} now={NOW} {team} teamNow={team ? 0 : undefined} stale={false} input="view" preview scale={overlayScale(d)} own={p.scale ?? 1} />

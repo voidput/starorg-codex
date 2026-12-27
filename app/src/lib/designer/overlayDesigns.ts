@@ -74,7 +74,18 @@ export interface OverlayPart extends PartRect {
    * larger, on top of the canvas's type size. Absent: 1. A corner drag changes it with the box.
    */
   scale?: number;
+  /** The party list's options for this part only, on every party element of its panel; absent: as the panel says. */
+  party?: PartyOpts;
 }
+
+/** A part's own party list options (docs/plans/specs/game-overlay.md, Build on screen); all four when present. */
+export interface PartyOpts {
+  hide_me: boolean;
+  squads: boolean;
+  my_squad_first: boolean;
+  my_squad_only: boolean;
+}
+export const PARTY_KEYS = ['hide_me', 'squads', 'my_squad_first', 'my_squad_only'] as const;
 
 export interface OverlayPage {
   id: string;
@@ -114,6 +125,14 @@ const ID = /^[A-Za-z0-9_-]{1,64}$/;
 const obj = (v: unknown): Raw | null => (v && typeof v === 'object' && !Array.isArray(v) ? (v as Raw) : null);
 const own = (o: Raw, k: string): unknown => (Object.hasOwn(o, k) ? o[k] : undefined);
 const isId = (v: unknown): v is string => typeof v === 'string' && ID.test(v);
+
+/** Party options read by allowlist: an object; a key that is not a boolean takes the panel's default. Null: none. */
+export function partyOf(v: unknown): PartyOpts | null {
+  const o = obj(v);
+  if (!o) return null;
+  const b = (k: (typeof PARTY_KEYS)[number], d: boolean) => (typeof own(o, k) === 'boolean' ? (own(o, k) as boolean) : d);
+  return { hide_me: b('hide_me', false), squads: b('squads', true), my_squad_first: b('my_squad_first', true), my_squad_only: b('my_squad_only', false) };
+}
 export const isOverlaySlot = (v: unknown): v is OverlaySlot => typeof v === 'string' && (OVERLAY_SLOTS as readonly string[]).includes(v);
 
 /** Five decimals: under a pixel's twentieth on the widest canvas. */
@@ -178,6 +197,8 @@ function part(v: unknown, path: string, taken: ReadonlySet<string>, hasAlerts: b
     }
     out.show = s.rule;
   }
+  const party = alerts ? null : partyOf(own(o, 'party'));
+  if (party) out.party = party;
   return out;
 }
 
@@ -310,6 +331,17 @@ export function blankOverlay(id: string, name = 'New overlay'): OverlayDesign {
   return { kind: OVERLAY_KIND, id, name, w: 1920, h: 1080, look: 'hud', crime_stat: false, sound: false, pages: [{ id: 'page-1', name: 'Page 1', parts: [] }] };
 }
 
+/**
+ * New overlay on screen (game-overlay.md, Build on screen): an empty overlay with the monitor's
+ * pixels as its canvas, brought within the limits by one factor so its shape stays; none: 1920 x 1080.
+ */
+export function newOnScreen(id: string, name: string, monitor: { w: number; h: number } | null): OverlayDesign {
+  const d = blankOverlay(id, name);
+  if (!monitor || !(monitor.w > 0 && monitor.h > 0)) return d;
+  const by = Math.max(Math.min(1, CANVAS_W[1] / monitor.w, CANVAS_H[1] / monitor.h), CANVAS_W[0] / monitor.w, CANVAS_H[0] / monitor.h);
+  return { ...d, w: clamp(Math.round(monitor.w * by), ...CANVAS_W), h: clamp(Math.round(monitor.h * by), ...CANVAS_H) };
+}
+
 const onPage = (d: OverlayDesign, pi: number, f: (p: OverlayPage) => OverlayPage): OverlayDesign => ({ ...d, pages: d.pages.map((p, k) => (k === pi ? f(p) : p)) });
 
 /** The safe margin: 3 % of the canvas's shorter side, in pixels. */
@@ -327,30 +359,61 @@ export function partSize(d: Pick<OverlayDesign, 'w' | 'h'>, cells: readonly [num
   return { w: r5(clamp((cells[0] * k) / d.w, MIN_PART, 1)), h: r5(clamp((cells[1] * k) / d.h, MIN_PART, 1)) };
 }
 
-/** The first place in rows from the upper left, inside the safe margin, where the part lies over no other; else the centre. */
-function placeFor(d: OverlayDesign, parts: readonly OverlayPart[], size: { w: number; h: number }): PartRect {
+/** The middle of the screen a part added over the game keeps clear of, when there is room: 30 % wide, 40 % high. */
+export const CENTRE_CLEAR: PartRect = { x: 0.35, y: 0.3, w: 0.3, h: 0.4 };
+
+const overlaps = (a: PartRect, b: PartRect) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+
+/**
+ * The first place in rows from the upper left, inside the safe margin, where the part lies over no
+ * other (and, with `keepCentre`, not over `CENTRE_CLEAR` nor the boxes of `avoid`: Build on screen's
+ * bar and drawer); else free of parts and those boxes; else free of parts; else the centre.
+ */
+function placeFor(d: OverlayDesign, parts: readonly PartRect[], size: { w: number; h: number }, keepCentre = false, avoid: readonly PartRect[] = []): PartRect {
   const mx = safePx(d) / d.w;
   const my = safePx(d) / d.h;
-  const hits = (r: PartRect) => parts.some((p) => r.x < p.x + p.w && p.x < r.x + r.w && r.y < p.y + p.h && p.y < r.y + r.h);
-  for (let y = my; y + size.h <= 1 - my + 1e-9; y += 0.02) {
-    for (let x = mx; x + size.w <= 1 - mx + 1e-9; x += 0.02) {
-      const r = { x, y, ...size };
-      if (!hits(r)) return fitRect(r);
+  const tries = keepCentre ? [[...parts, CENTRE_CLEAR, ...avoid], [...parts, ...avoid], parts] : [parts];
+  for (const busy of tries) {
+    for (let y = my; y + size.h <= 1 - my + 1e-9; y += 0.02) {
+      for (let x = mx; x + size.w <= 1 - mx + 1e-9; x += 0.02) {
+        const r = { x, y, ...size };
+        if (!busy.some((p) => overlaps(r, p))) return fitRect(r);
+      }
     }
   }
   return fitRect({ x: (1 - size.w) / 2, y: (1 - size.h) / 2, ...size });
 }
 
-/** A part put on a page: at `at` (its centre, as fractions) or in the first free place. Null: no room for another. */
-export function addPart(d: OverlayDesign, pi: number, what: { panel: string; cells: readonly [number, number] } | 'alerts', at?: { x: number; y: number }): { design: OverlayDesign; id: string } | null {
+/**
+ * A part put on a page: at `at` (its centre, as fractions) or in the first free place, away from the
+ * screen's middle and the boxes of `avoid` with `keepCentre` (Build on screen). Null: no room for another.
+ */
+export function addPart(d: OverlayDesign, pi: number, what: { panel: string; cells: readonly [number, number] } | 'alerts', at?: { x: number; y: number }, keepCentre = false, avoid: readonly PartRect[] = []): { design: OverlayDesign; id: string } | null {
   const pg = d.pages[pi];
   if (!pg || pg.parts.length >= MAX_PARTS) return null;
   if (what === 'alerts' && pg.parts.some((p) => p.alerts)) return null;
   const size = partSize(d, what === 'alerts' ? [10, 6] : what.cells);
-  const r = at ? fitRect({ x: at.x - size.w / 2, y: at.y - size.h / 2, ...size }) : placeFor(d, pg.parts, size);
+  const r = at ? fitRect({ x: at.x - size.w / 2, y: at.y - size.h / 2, ...size }) : placeFor(d, pg.parts, size, keepCentre, avoid);
   const id = freeId(what === 'alerts' ? 'alerts' : 'part', new Set(pg.parts.map((p) => p.id)));
   const p: OverlayPart = { id, ...(what === 'alerts' ? { alerts: true as const } : { panel: what.panel }), ...r, effect: 'fade' };
   return { design: onPage(d, pi, (x) => ({ ...x, parts: [...x.parts, p] })), id };
+}
+
+/**
+ * A copy of a part just after it in the drawing order, a safe margin down and to the right (its own
+ * size, rule, effect and options), or in the first free place when that step leaves the canvas.
+ * Null: the page is full, the part is not there, or it is the alerts (one a page).
+ */
+export function duplicatePart(d: OverlayDesign, pi: number, id: string): { design: OverlayDesign; id: string } | null {
+  const pg = d.pages[pi];
+  const from = pg?.parts.find((p) => p.id === id);
+  if (!pg || !from || from.alerts || pg.parts.length >= MAX_PARTS) return null;
+  const moved = { x: from.x + safePx(d) / d.w, y: from.y + safePx(d) / d.h, w: from.w, h: from.h };
+  const r = moved.x + moved.w <= 1 + 1e-9 && moved.y + moved.h <= 1 + 1e-9 ? fitRect(moved) : placeFor(d, pg.parts, { w: from.w, h: from.h });
+  const nid = freeId(id.replace(/-\d+$/, '') || 'part', new Set(pg.parts.map((p) => p.id)));
+  const copy: OverlayPart = { ...structuredClone(from), id: nid, ...r };
+  const i = pg.parts.indexOf(from);
+  return { design: onPage(d, pi, (x) => ({ ...x, parts: [...x.parts.slice(0, i + 1), copy, ...x.parts.slice(i + 1)] })), id: nid };
 }
 
 export function removePart(d: OverlayDesign, pi: number, id: string): OverlayDesign {
@@ -366,6 +429,7 @@ export function patchPart(d: OverlayDesign, pi: number, id: string, patch: Parti
       const n = { ...x, ...patch };
       const out: OverlayPart = { ...n, ...fitRect(n) };
       if (!out.show) delete out.show;
+      if (!out.party || out.alerts) delete out.party;
       const k = partScaleOf(out.scale);
       if (k === 1) delete out.scale;
       else out.scale = k;

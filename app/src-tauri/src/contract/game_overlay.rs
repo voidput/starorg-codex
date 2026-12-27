@@ -220,6 +220,10 @@ pub struct GameOverlayArrangeSaveRequest {
     pub design: Value,
     pub copy: bool,
     pub force: bool,
+    /// Save and open (Build on screen's Open in editor): the main window opens the overlay editor
+    /// after the save, and the host brings it to the front. Absent in an older page: false.
+    #[serde(default)]
+    pub open: bool,
 }
 
 /// `game_overlay_arrange_end`.
@@ -235,6 +239,8 @@ pub struct GameOverlayArrangeEndRequest {
 pub enum ArrangeLeave {
     Cancel,
     Esc,
+    /// Open in editor without a save (Build on screen): not kept.
+    Editor,
 }
 
 /// To the main window only.
@@ -248,6 +254,9 @@ pub enum GameOverlayArrangeMessage {
         design: Value,
         copy: bool,
         force: bool,
+        /// Open the overlay editor on the saved place after it.
+        #[serde(default)]
+        open: bool,
     },
     Ended {
         slot: String,

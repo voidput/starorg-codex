@@ -202,6 +202,14 @@ impl<R: Runtime> Desk for TauriDesk<R> {
         let _ = self.app.emit_to(to, GAME_OVERLAY_ARRANGE_EVENT, m);
     }
 
+    fn focus_main(&mut self) {
+        if let Some(w) = self.app.get_webview_window(crate::display::MAIN_LABEL) {
+            let _ = w.unminimize();
+            let _ = w.show();
+            let _ = w.set_focus();
+        }
+    }
+
     fn show(&mut self) -> Result<(), String> {
         self.on_surface(Surface::show)
     }

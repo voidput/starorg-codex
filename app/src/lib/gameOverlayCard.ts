@@ -26,7 +26,7 @@ export function gameOverlayLine(s: GameOverlayStatus, names: { design: string | 
   if (s.state === 'arrange') {
     const left = s.arrange?.idle_left_s ?? null;
     if (s.arrange?.phase === 'starting') return { tone: 'info', label: 'Opening', text: 'The window is on its way.' };
-    return { tone: 'info', label: 'Arranging', text: `${where}. Save or Cancel on the bar.${left === null ? '' : ` It ends in ${left} s without input.`}` };
+    return { tone: 'info', label: 'Building', text: `${where}. Save or Cancel on the bar.${left === null ? '' : ` It ends in ${left} s without input.`}` };
   }
   switch (s.reason) {
     case null:
@@ -60,11 +60,14 @@ export function gameOverlayLine(s: GameOverlayStatus, names: { design: string | 
   }
 }
 
-/** The Arrange on screen button of one overlay (ArrangeButton.svelte). `slot` null: not saved yet. */
+/**
+ * The Build on screen button of one overlay (ArrangeButton.svelte; it was Arrange on screen, the
+ * code keeps that name). `slot` null: not saved yet.
+ */
 export function arrangeButton(s: GameOverlayStatus | null, slot: string | null): { label: string; stops: boolean; off: string | null } {
-  if (s?.arrange && s.arrange.slot === slot) return { label: 'Stop arranging', stops: true, off: null };
-  const label = slot !== null && s?.arrange_draft === slot ? 'Arrange on screen (continue)' : 'Arrange on screen';
-  return { label, stops: false, off: s?.arrange ? 'Another overlay is being arranged' : null };
+  if (s?.arrange && s.arrange.slot === slot) return { label: 'Stop building', stops: true, off: null };
+  const label = slot !== null && s?.arrange_draft === slot ? 'Build on screen (continue)' : 'Build on screen';
+  return { label, stops: false, off: s?.arrange ? 'Another overlay is being built on screen' : null };
 }
 
 const PAGE_STOPPED = "The overlay's page stopped. The app is fine.";
@@ -72,6 +75,7 @@ const ENDED: Readonly<Record<ArrangeEnd, string | null>> = {
   saved: null,
   cancel: null,
   esc: null,
+  editor: null,
   stopped: null,
   flag: 'Your show and hide command ended it.',
   'switch-off': 'The game overlay was turned off.',
@@ -89,7 +93,7 @@ const ENDED: Readonly<Record<ArrangeEnd, string | null>> = {
 export function arrangeEnded(why: ArrangeEnd, draft: boolean): string | null {
   const text = Object.hasOwn(ENDED, why) ? ENDED[why] : null;
   if (!draft) return text;
-  return `${text ?? 'You did not save.'} What you moved is kept until you close the app.`;
+  return `${text ?? 'You did not save.'} What you changed is kept until you close the app.`;
 }
 
 /** On Linux: how this desktop shows the window. Null elsewhere, and while it is not known. */

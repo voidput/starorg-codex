@@ -147,6 +147,8 @@ pub trait Desk {
     fn renew(&mut self) -> bool;
     /// One message to the main window.
     fn to_main(&mut self, m: &GameOverlayArrangeMessage);
+    /// The main window to the front: the player asked for the editor (Build on screen).
+    fn focus_main(&mut self);
     /// Write our KWin rule for a window at this place, or remove it.
     fn rule(&mut self, place: Option<&Place>) -> Result<(), String>;
     /// Tell every window.
@@ -500,6 +502,7 @@ impl<D: Desk, S: Source> Engine<D, S> {
                 self.end_arrange(match r.why {
                     ArrangeLeave::Cancel => ArrangeEnd::Cancel,
                     ArrangeLeave::Esc => ArrangeEnd::Esc,
+                    ArrangeLeave::Editor => ArrangeEnd::Editor,
                 });
             }
         }
@@ -596,13 +599,14 @@ impl<D: Desk, S: Source> Engine<D, S> {
         if bytes(&r.design) > DESIGN_MAX {
             return Err(invalid("This overlay is too large to save."));
         }
-        a.ask_to_save(&r.design, now);
+        a.ask_to_save(&r.design, r.open, now);
         let save = GameOverlayArrangeMessage::Save {
             session: r.session,
             slot: a.slot.clone(),
             design: r.design,
             copy: r.copy,
             force: r.force,
+            open: r.open,
         };
         self.desk.to_main(&save);
         Ok(())
@@ -711,10 +715,15 @@ impl<D: Desk, S: Source> Engine<D, S> {
         self.refocus = a.phase() != ArrangePhase::Starting
             && matches!(why, ArrangeEnd::MonitorGone | ArrangeEnd::WindowGone);
         let slot = a.slot.clone();
+        let editor = a.to_editor(why);
         self.kept = a.keep(why);
         let draft = self.kept.is_some();
         self.desk
             .to_main(&GameOverlayArrangeMessage::Ended { slot, why, draft });
+        if editor {
+            // Click-through and hidden by now: the editor opens in the main window.
+            self.desk.focus_main();
+        }
         self.src
             .activity("Game overlay: no longer being arranged", false);
         self.project();

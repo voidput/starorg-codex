@@ -11,7 +11,8 @@ import type { StreamDeps } from '../overlay/stream.ts';
 import type { AlertData } from '../overlay/types.ts';
 import { BUILTIN_LOOKS, isBuiltinLookId, type Look } from './look.ts';
 import { lookMakerOf, type LookMakerId } from './makers.ts';
-import { CANVAS_H, CANVAS_W, EFFECTS, MAX_OVERLAY_PAGES, MAX_PARTS, OVERLAY_SLOTS, fitRect, partScaleOf, type Effect, type PartRect } from './overlayDesigns.ts';
+import { CANVAS_H, CANVAS_W, EFFECTS, MAX_OVERLAY_PAGES, MAX_PARTS, OVERLAY_SLOTS, fitRect, partScaleOf, partyOf, type Effect, type PartRect } from './overlayDesigns.ts';
+import { withParty } from './partOptions.ts';
 import { LIVE_LINKS, readLook, readValues } from './panelOverlay.ts';
 import { openEventStream, type StreamLife } from './panelStream.ts';
 import { parsePanel, type Panel } from './panel.ts';
@@ -82,7 +83,9 @@ export function readDesignPage(v: unknown): DesignPageDoc | null {
     if (panel === undefined || (panel === null && p.alerts !== true)) return [];
     const effect = (EFFECTS as readonly unknown[]).includes(p.effect) ? (p.effect as Effect) : 'fade';
     const scale = partScaleOf(p.scale);
-    return [{ id: p.id, panel, effect, ...(scale !== 1 ? { scale } : {}), ...fitRect({ x: rect[0]!, y: rect[1]!, w: rect[2]!, h: rect[3]! }) }];
+    // A part's own party options are put on its panel here: the panel is shared by number.
+    const party = panel ? partyOf(p.party) : null;
+    return [{ id: p.id, panel: panel && party ? withParty(panel, party) : panel, effect, ...(scale !== 1 ? { scale } : {}), ...fitRect({ x: rect[0]!, y: rect[1]!, w: rect[2]!, h: rect[3]! }) }];
   };
   return {
     id: o.id,

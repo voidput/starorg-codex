@@ -118,7 +118,7 @@ export function createGameOverlayMock(
     if (!a) return now();
     clearInterval(clock);
     late = a.phase === 'saving' && why !== 'saved' ? a.session : null;
-    const kept = why === 'saved' || why === 'cancel' || why === 'design-gone' ? null : draft;
+    const kept = why === 'saved' || why === 'cancel' || why === 'editor' || why === 'design-gone' ? null : draft;
     draft = null;
     const s = put({ ...idle(now().prefs), arrange: null, arrange_draft: kept ? a.slot : null });
     send({ kind: 'arrange-end', data: { why } });
