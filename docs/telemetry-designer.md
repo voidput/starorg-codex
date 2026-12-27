@@ -1,7 +1,7 @@
 ---
 title: "Designer: your own panels, looks and screens for Live telemetry"
 tags: [docs]
-updated: 2026-12-25
+updated: 2026-12-27
 ---
 
 # Designer: your own panels, looks and screens for Live telemetry
@@ -59,8 +59,13 @@ The panel editor has three columns:
   the signals it can draw), "Draw as", label, unit, format, tones, its own fields, **Text size** (the
   look's, large or very large: for the value a panel is about), **Show when**
   (conditions on signals, "all of" or "any of", 4 levels and 16 conditions at most) and its
-  place as numbers. A lamp or a readout of a state can say each state in your own words. With nothing selected: the panel's name, title, sizes on a page and the
-  activities it is shown in.
+  place as numbers. A lamp or a readout of a state can say each state in your own words. With nothing selected: the panel's name, title, sizes on a page, the
+  activities it is shown in and, ticked, the seats it is for (Pilot, Gunner, Crew): a panel for
+  the pilot's seat says "Pilot seat only" to a gunner or a passenger instead of its keys and
+  numbers. While the game does not say the seat, or on a replay, it shows.
+  The ready-made screens have a page for each seat that needs one (Passenger, Gunner, Aboard),
+  picked by the page logic from the seat; `seatdesigns.test.ts` keeps every page they show a seat
+  to at most one "seat only" panel.
 
 **Where it shows** lists this window, the cockpit display, a phone or tablet and the stream
 overlay, and why a surface leaves the panel (or part of it) out.

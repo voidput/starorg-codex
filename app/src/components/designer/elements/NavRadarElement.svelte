@@ -35,9 +35,11 @@
   {:else}
     <span class="cp-sr">{spokenRadar(v)}</span>
     {#if d >= 24}
-      {@const fovL = at(-30, 1)}
-      {@const fovR = at(30, 1)}
+      {const fovL = $derived(at(-30, 1))}
+      {const fovR = $derived(at(30, 1))}
       <svg width={d} height={d} aria-hidden="true" data-approx={v.approx || undefined}>
+        <!-- A recessed scope, as the dial's face. -->
+        <circle class="cp-nav-face" cx={d / 2} cy={d / 2} r={R} />
         {#if v.headingUp}
           <path class="cp-nav-fov" d="M{d / 2} {d / 2} L{fovL[0]} {fovL[1]} A{R} {R} 0 0 1 {fovR[0]} {fovR[1]} Z" />
         {/if}

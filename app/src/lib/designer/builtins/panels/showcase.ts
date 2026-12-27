@@ -3,19 +3,47 @@
  * (docs/plans/specs/v2-panel-designer.md, "Adding built-ins"). Read-only data; one author at a time
  * owns this file.
  */
-import type { Choice, Element, Enabled } from '../../panel.ts';
-import { JUMP_STEPS, MISSILE_LAMP, inShip, panels } from '../_panels.ts';
+import type { Choice, Element, Enabled, LevelsEl, ProgressEl, StackEl } from '../../panel.ts';
+import type { Rule } from '../../rules.ts';
+import { JUMP_STEPS, MISSILE_LAMP, inShip, panels, pilotSeat } from '../_panels.ts';
 
 const inSeat: Enabled = { when: { signal: 'game.in_ship', is: true }, reason: 'Only in a ship' };
-const LOW = [{ below: 0.15, tone: 'danger' }, { below: 0.3, tone: 'warn' }] as const;
-const HULL = [{ below: 0.3, tone: 'danger' }, { below: 0.5, tone: 'warn' }] as const;
-
+/**
+ * The limits of Reserves, large (systems.ts), which are the alert rules': "at or below" there, a
+ * tone's "below" one step of 0.01 above. Quantum at exactly 0 is a ship without a drive (muted); hydrogen
+ * at 0 with the main power off is engines off (muted, as the alert keeps quiet).
+ */
 const reserves = [
-  { signal: 'ship.hull', label: 'Hull', tones: [...HULL] },
-  { signal: 'ship.shield', label: 'Shields', tones: [...LOW] },
-  { signal: 'ship.fuel.hydrogen', label: 'Hydrogen', tones: [...LOW] },
-  { signal: 'ship.fuel.quantum', label: 'Quantum', tones: [...LOW] },
-];
+  { signal: 'ship.hull', label: 'Hull', tones: [{ below: 0.26, tone: 'danger' }, { below: 0.51, tone: 'warn' }] },
+  { signal: 'ship.shield', label: 'Shields', tones: [{ below: 0.01, tone: 'danger' }, { below: 0.26, tone: 'warn' }] },
+  { signal: 'ship.fuel.hydrogen', label: 'Hydrogen', tones: [{ below: 0.11, tone: 'danger' }, { below: 0.21, tone: 'warn' }] },
+  { signal: 'ship.fuel.quantum', label: 'Quantum', tones: [{ is: 0, tone: 'dim' }, { below: 0.21, tone: 'warn' }] },
+] satisfies LevelsEl['items'];
+/**
+ * The share of a jump done. The game sends it only in a jump with a distance (and the app forgets it
+ * the frame the jump ends), so outside one the drive's state says why there is none, and for half a
+ * minute after a jump that you are there (Game.log).
+ */
+const jumpProgress = (style?: ProgressEl['style']): StackEl => {
+  const at: [number, number, number, number] = [0, 0, 24, 24];
+  return {
+    kind: 'stack',
+    at,
+    cases: [
+      { when: { signal: 'ship.quantum.progress', above: -1 }, elements: [{ kind: 'progress', at, signal: 'ship.quantum.progress', time: 'ship.quantum.eta', label: 'Jump done', done_text: 'Arrived', ...(style ? { style } : {}) }] },
+      { when: { signal: 'ship.quantum.state', is: 'traveling' }, elements: [{ kind: 'readout', at: [0, 0, 24, 15], size: 'l', signal: 'ship.quantum.state', label: 'Jump', map: { traveling: 'In travel' } }, { kind: 'text', at: [0, 16, 24, 8], role: 'note', text: 'No progress from the game' }] },
+      { when: { all: [{ signal: 'game.log.quantum_arrived.since', below: 30 }, { signal: 'ship.quantum.state', not: 'traveling' }] }, elements: [{ kind: 'text', at, size: 'xl', role: 'title', text: 'Arrived' }] },
+    ],
+    else: [{ kind: 'readout', at, size: 'l', signal: 'ship.quantum.state', label: 'Jump', map: { off: 'Drive off', idle: 'Not in a jump', aligning: 'Aligning', cooldown: 'Cooling down' }, tones: ['off', 'idle', 'cooldown'].map((is) => ({ is, tone: 'dim' as const })) }],
+  };
+};
+const PARKED: Rule = { all: [{ signal: 'control.power.main', is: 'OFF' }, { signal: 'ship.fuel.hydrogen', below: 0.01 }] };
+/** The reserves as `style`; parked, hydrogen at 0 is muted. */
+const reserveLevels = (style: LevelsEl['style'], more: LevelsEl['items'] = []): StackEl => {
+  const at: [number, number, number, number] = [0, 0, 24, 24];
+  const parked = reserves.map((r) => (r.signal === 'ship.fuel.hydrogen' ? { ...r, tones: [{ is: 0, tone: 'dim' as const }] } : r));
+  return { kind: 'stack', at, cases: [{ when: PARKED, elements: [{ kind: 'levels', at, items: [...parked, ...more], style }] }], else: [{ kind: 'levels', at, items: [...reserves, ...more], style }] };
+};
 
 /** The same keys under each other, for a tall tile and a column. */
 const under = (keys: readonly Element[], heights: readonly number[]) => {
@@ -45,7 +73,8 @@ const gearKeys: Element[] = [
     enabled: inSeat,
   },
   { kind: 'toggle', at: [8, 0, 8, 24], when: { signal: 'control.lights', is: 'ON' }, on: 'v_lights_on', off: 'v_lights_off', label: 'Lights', enabled: inSeat },
-  { kind: 'button', at: [16, 0, 8, 24], action: 'v_toggle_all_doors', label: 'Doors', icon: 'door-open', state: 'control.doors', enabled: inSeat },
+  // The game does not report doors reliably (control.doors is unverified, as on Doors): the key toggles and shows no state.
+  { kind: 'button', at: [16, 0, 8, 24], action: 'v_toggle_all_doors', label: 'Doors', icon: 'door-open', enabled: inSeat },
 ];
 
 const powerKeys: Element[] = [
@@ -75,28 +104,28 @@ export default panels({
       title: 'Reserves',
       size: { default: [7, 6], min: [7, 4], max: [14, 12] },
       needs: inShip,
-      elements: [{ kind: 'levels', at: [0, 0, 24, 24], items: reserves, style: 'nested' }],
+      elements: [reserveLevels('nested')],
     },
     'builtin-reserve-bars': {
       name: 'Reserve bars',
       title: 'Reserves',
       size: { default: [8, 5], min: [8, 4], max: [16, 10] },
       needs: inShip,
-      elements: [{ kind: 'levels', at: [0, 0, 24, 24], items: [...reserves, { signal: 'ship.boost', label: 'Boost' }], style: 'columns' }],
+      elements: [reserveLevels('columns', [{ signal: 'ship.boost', label: 'Boost', tones: [{ below: 0.26, tone: 'warn' }] }])],
     },
     'builtin-speed-dial': {
       name: 'Speed dial',
       title: 'Speed',
       size: { default: [6, 6], min: [6, 4], max: [12, 12] },
-      needs: inShip,
+      needs: pilotSeat,
       elements: [{ kind: 'dial', at: [0, 0, 24, 24], signal: 'ship.speed', label: 'Speed', format: 'int', min: 0, max: 1200, marks: [{ at: 220 }] }],
     },
     'builtin-g-dial': {
       name: 'G dial',
       title: 'G load',
       size: { default: [6, 6], min: [6, 4], max: [12, 12] },
-      needs: inShip,
-      elements: [{ kind: 'dial', at: [0, 0, 24, 24], signal: 'ship.g', label: 'Now', format: '1dp', min: -2, max: 12, peak: 'ship.g_peak', tones: [{ above: 9, tone: 'danger' }, { above: 6, tone: 'warn' }] }],
+      needs: pilotSeat,
+      elements: [{ kind: 'dial', at: [0, 0, 24, 24], signal: 'ship.g', label: 'Now', format: '1dp', min: -2, max: 12, peak: 'ship.g_peak', tones: [{ above: 8.95, tone: 'danger' }, { above: 6, tone: 'warn' }] }],
     },
     'builtin-jump-steps': {
       name: 'Jump phases',
@@ -110,8 +139,8 @@ export default panels({
       title: 'Jump',
       size: { default: [6, 6], min: [6, 3], max: [14, 12] },
       needs: inShip,
-      elements: [{ kind: 'progress', at: [0, 0, 24, 24], signal: 'ship.quantum.progress', time: 'ship.quantum.eta', label: 'Jump done', done_text: 'Arrived' }],
-      shapes: { strip: { elements: [{ kind: 'progress', at: [0, 0, 24, 24], signal: 'ship.quantum.progress', time: 'ship.quantum.eta', label: 'Jump done', done_text: 'Arrived', style: 'bar' }] } },
+      elements: [jumpProgress()],
+      shapes: { strip: { elements: [jumpProgress('bar')] } },
     },
     'builtin-objectives': {
       name: 'Objectives done',
@@ -185,7 +214,7 @@ export default panels({
       name: 'Gear, lights and doors',
       title: 'Ship keys',
       size: { default: [10, 4], min: [9, 3], max: [24, 8] },
-      needs: inShip,
+      needs: pilotSeat,
       elements: gearKeys,
       shapes: under(gearKeys, [8, 8, 8]),
     },
@@ -193,7 +222,7 @@ export default panels({
       name: 'Power switches',
       title: 'Power',
       size: { default: [8, 4], min: [8, 3], max: [20, 8] },
-      needs: inShip,
+      needs: pilotSeat,
       elements: powerKeys,
       shapes: under(powerKeys, [12, 12]),
     },
@@ -201,7 +230,7 @@ export default panels({
       name: 'Flight mode key',
       title: 'Flight mode',
       size: { default: [6, 4], min: [6, 3], max: [14, 8] },
-      needs: inShip,
+      needs: pilotSeat,
       elements: [
         {
           kind: 'button',
@@ -221,7 +250,7 @@ export default panels({
       name: 'Operator mode selector',
       title: 'Operator mode',
       size: { default: [12, 5], min: [10, 4], max: [24, 10] },
-      needs: inShip,
+      needs: pilotSeat,
       elements: [
         {
           kind: 'selector',
@@ -243,7 +272,7 @@ export default panels({
       name: 'Scan and focus',
       title: 'Scanner',
       size: { default: [10, 3], min: [10, 3], max: [24, 6] },
-      needs: inShip,
+      needs: pilotSeat,
       elements: scanKeys,
       shapes: under(scanKeys, [7, 7, 10]),
     },

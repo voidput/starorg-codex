@@ -169,8 +169,9 @@ export const LOOK_SAMPLE_PANELS: readonly { panel: Panel; at: [number, number, n
   {
     at: [12, 6, 12, 4],
     panel: panel('Over time', [12, 4], [
-      { kind: 'chart', at: [0, 0, 16, 14], items: [{ signal: 'ship.shield', label: 'Shields' }], area: true },
-      { kind: 'progress', at: [16, 0, 8, 14], signal: 'ship.quantum.progress', label: 'Jump done' },
+      { kind: 'chart', at: [0, 0, 11, 14], items: [{ signal: 'ship.shield', label: 'Shields' }], area: true },
+      { kind: 'jump_view', at: [11, 0, 7, 14] },
+      { kind: 'progress', at: [18, 0, 6, 14], signal: 'ship.quantum.progress', label: 'Jump done' },
       { kind: 'steps', at: [0, 14, 24, 5], steps: [{ label: 'Idle', when: { signal: 'ship.quantum.state', is: 'idle' } }, { label: 'Align', when: { signal: 'ship.quantum.state', is: 'aligning' } }, { label: 'Jump', when: { signal: 'ship.quantum.state', is: 'traveling' } }] },
       { kind: 'banner', at: [0, 19, 16, 5], items: [{ when: { signal: 'game.running', is: true }, text: 'Missile lock', tone: 'warn' }], calm: 'All clear' },
       { kind: 'clock', at: [16, 19, 8, 5], zone: 'utc' },

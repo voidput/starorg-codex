@@ -8,6 +8,8 @@ import type { FollowPage } from '../../followPage.ts';
 import type { Design, DesignPage } from '../designs.ts';
 import { FOLLOW_RULES, WAIT_MS_DEFAULT, type PageLogic, type PageRule } from '../pageLogic.ts';
 import { SHAPES, type InputKind, type Shape } from '../shapes.ts';
+import type { Seat } from '../panel.ts';
+import type { Rule } from '../rules.ts';
 
 export type Place = readonly [number, number, number, number];
 
@@ -23,6 +25,21 @@ export interface BuiltinPageBody<K extends string = string> {
 /** A page, with the places checked against its own panel names. */
 export function page<K extends string>(p: BuiltinPageBody<K>): BuiltinPageBody {
   return p as unknown as BuiltinPageBody;
+}
+
+/** A rule that holds in one of `seats` (the game's `game.mode`). */
+export function seatIs(...seats: Seat[]): Rule {
+  const one = (seat: Seat): Rule => ({ signal: 'game.mode', is: seat });
+  return seats.length === 1 ? one(seats[0]!) : { any: seats.map(one) };
+}
+
+/**
+ * The same page for another seat: the same places, with the panels a pilot's hands use swapped
+ * (by the page's own names) for ones that seat may read or use.
+ */
+export function seatPage(p: BuiltinPageBody, id: string, name: string, swap: Readonly<Record<string, string>>): BuiltinPageBody {
+  for (const k of Object.keys(swap)) if (!Object.hasOwn(p.panels, k)) throw new Error(`${p.id}: no panel ${k} to swap`);
+  return { ...p, id, name, panels: Object.fromEntries(Object.entries(p.panels).map(([k, v]) => [k, swap[k] ?? v])) };
 }
 
 export interface BuiltinDesignBody {

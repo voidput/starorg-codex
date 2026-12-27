@@ -502,10 +502,30 @@ body {
 .ovg-mfill {
   position: absolute;
   inset: 0;
-  background: linear-gradient(90deg, color-mix(in srgb, var(--t) 76%, #000), var(--t));
-  box-shadow: inset -2px 0 0 rgba(255, 255, 255, 0.85);
+  background: linear-gradient(90deg, color-mix(in srgb, var(--t) 76%, rgb(var(--ov-plate-rgb))), var(--t));
   transform-origin: left center;
   transition: transform var(--ov-move) var(--ov-follow);
+}
+/* The leading cap (the fill is scaled, so it cannot carry one: it would shrink with the level): a
+   full-width layer slid to the level, its bright hot-core edge at its end (at least 2 px, safe in a
+   compressed stream), clipped to the bar; transform only, like the fill it follows. */
+.ovg-mclip {
+  position: absolute;
+  inset: calc(1px * var(--ov-k)) 0 calc(2px * var(--ov-k));
+  overflow: hidden;
+  pointer-events: none;
+}
+.ovg-mcap {
+  position: absolute;
+  inset: 0;
+  transition: transform var(--ov-move) var(--ov-follow);
+}
+.ovg-mcap::before {
+  content: '';
+  position: absolute;
+  inset: 0 0 0 auto;
+  width: max(2px, calc(2.5px * var(--ov-k)));
+  background: color-mix(in srgb, var(--ov-text) 92%, var(--ov-accent) 8%);
 }
 .ovg-tick { position: absolute; bottom: 0; width: 1px; height: calc(2px * var(--ov-k)); background: var(--ov-dim); }
 /* The low mark (only near it): a notch through the bar's lower edge, under the fill. It stays
@@ -616,7 +636,8 @@ body {
   width: calc(28px * var(--ov-k));
   height: calc(6px * var(--ov-k));
   pointer-events: none;
-  background: repeating-linear-gradient(-45deg, var(--ov-danger) 0 4px, transparent 4px 8px);
+  /* A solid tab of the tone; striped only where `--hazard-gap` is set (the one hazard switch, designer/instruments.css `.cp-banner`). */
+  background: repeating-linear-gradient(-45deg, var(--ov-danger) 0 calc(4px * var(--ov-k)), var(--hazard-gap, var(--ov-danger)) calc(4px * var(--ov-k)) calc(8px * var(--ov-k)));
 }
 /* "No tracked contract" (empty=show) framed: the block's own padding. */
 .ov-block.ovg-frame { --py: calc(9px * var(--ov-k)); --px: calc(13px * var(--ov-k)); }
@@ -715,7 +736,8 @@ body {
   border-color: transparent;
   box-shadow: none;
 }
-.ov-root[data-maker] .ov-alerts[data-graphic] .ov-card.ovg-frame { --c: var(--ov-tone); }
+/* A maker's shape draws the card's edge: no straight tone rail inside it. */
+.ov-root[data-maker] .ov-alerts[data-graphic] .ov-card.ovg-frame { --c: var(--ov-tone); border-left: 0; }
 .ov-root[data-maker-glass] .ovg-frame { background-image: linear-gradient(var(--maker-glass), var(--maker-glass)); }
 .ov-root[data-maker] .ovg-frame::after { background: none; }
 

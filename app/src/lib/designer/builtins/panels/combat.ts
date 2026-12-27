@@ -6,11 +6,12 @@
  */
 import type { BannerEl, ButtonEl, Element, ReadoutEl, Rect, ShieldEl, ShipEl, StackEl, TextSize, ToneRule } from '../../panel.ts';
 import type { Rule } from '../../rules.ts';
-import { MISSILE_LAMP, inShip, panels } from '../_panels.ts';
+import { MISSILE_LAMP, gunSeat, inShip, panels, pilotSeat } from '../_panels.ts';
 
-// The limits of the alert rules (alerts.default.json); under 10 % the shield diagram's own red.
-const SHIELD: ToneRule[] = [{ below: 0.1, tone: 'danger' }, { below: 0.25, tone: 'warn' }];
-const HULL: ToneRule[] = [{ below: 0.25, tone: 'danger' }, { below: 0.5, tone: 'warn' }];
+// The limits of the alert rules (alerts.default.json); under 10 % the shield diagram's own red. The
+// rules say "at or below" and a tone says "below"; levels move in steps of 0.01, so one step above.
+const SHIELD: ToneRule[] = [{ below: 0.1, tone: 'danger' }, { below: 0.26, tone: 'warn' }];
+const HULL: ToneRule[] = [{ below: 0.26, tone: 'danger' }, { below: 0.51, tone: 'warn' }];
 
 const faces = { kind: 'shield', signal: 'ship.shield.faces' } satisfies Omit<ShieldEl, 'at'>;
 /** The ship from above: its shield faces round it, its hull as the fill. */
@@ -113,15 +114,16 @@ const GUNNER_KEYS: readonly Key[] = [
   { action: 'v_weapon_gimbals_state_toggle', icon: 'locate-fixed' },
   { action: 'v_invoke_ping', icon: 'radio' },
   { action: 'v_set_scan_mode', icon: 'scan-search' },
-  { action: 'v_power_set_shields_on', label: 'Shields on', icon: 'shield-check' },
-  { action: 'v_power_set_weapons_on', label: 'Weapons on', icon: 'zap' },
 ];
 /** The keys in 2 or 3 columns, row by row. */
 const grid = (list: readonly Key[], columns: 2 | 3): ButtonEl[] => {
   const [w, h] = [24 / columns, (24 * columns) / list.length];
   return list.map((k, i) => ({ kind: 'button', at: [(i % columns) * w, Math.floor(i / columns) * h, w, h], ...k }));
 };
-const stacked = (list: readonly Key[]): ButtonEl[] => list.map((k, i) => ({ kind: 'button', at: [0, i * 4, 24, 4], ...k }));
+/** One key under the other, sharing the height. */
+const stacked = (list: readonly Key[]): ButtonEl[] => list.map((k, i) => ({ kind: 'button', at: [0, i * (24 / list.length), 24, 24 / list.length], ...k }));
+/** The keys side by side, sharing the width. */
+const row = (list: readonly Key[]): ButtonEl[] => list.map((k, i) => ({ kind: 'button', at: [i * (24 / list.length), 0, 24 / list.length, 24], ...k }));
 
 export default panels({
   id: 'combat',
@@ -176,7 +178,7 @@ export default panels({
       name: 'Guns',
       title: 'Guns',
       size: { default: [10, 4], min: [7, 3], max: [16, 5] },
-      needs: inShip,
+      needs: gunSeat,
       elements: [gunsReady([0, 0, 24, 14], [0, 0, 14, 14], [14, 0, 10, 14]), ...gunState([0, 14, 24, 10], 4)],
       shapes: {
         strip: { elements: [gunsReady([0, 0, 11, 24], [0, 0, 6, 24], [6, 0, 5, 24]), { ...WEAPONS, at: [11, 0, 7, 24] }, { ...GIMBALS, at: [18, 0, 6, 24] }] },
@@ -190,7 +192,7 @@ export default panels({
       name: 'Guns by name',
       title: 'Guns by name',
       size: { default: [10, 4], min: [7, 2], max: [24, 8] },
-      needs: inShip,
+      needs: gunSeat,
       elements: [{ kind: 'guns', at: [0, 0, 24, 24] }],
     },
     'builtin-countermeasures': {
@@ -209,7 +211,7 @@ export default panels({
       name: 'Combat actions',
       title: 'Actions',
       size: { default: [12, 5], min: [12, 4], max: [24, 6] },
-      needs: inShip,
+      needs: pilotSeat,
       elements: grid(PILOT_KEYS, 2),
       shapes: { strip: { elements: grid(PILOT_KEYS, 3) }, wide: { elements: grid(PILOT_KEYS, 3) }, tall: { elements: stacked(PILOT_KEYS) }, column: { elements: stacked(PILOT_KEYS) } },
     },
@@ -217,9 +219,9 @@ export default panels({
       name: 'Gunner actions',
       title: 'Actions',
       size: { default: [12, 5], min: [12, 4], max: [24, 6] },
-      needs: inShip,
+      needs: gunSeat,
       elements: grid(GUNNER_KEYS, 2),
-      shapes: { strip: { elements: grid(GUNNER_KEYS, 3) }, wide: { elements: grid(GUNNER_KEYS, 3) }, tall: { elements: stacked(GUNNER_KEYS) }, column: { elements: stacked(GUNNER_KEYS) } },
+      shapes: { strip: { elements: row(GUNNER_KEYS) }, wide: { elements: grid(GUNNER_KEYS, 2) }, tall: { elements: stacked(GUNNER_KEYS) }, column: { elements: stacked(GUNNER_KEYS) } },
     },
   },
 });

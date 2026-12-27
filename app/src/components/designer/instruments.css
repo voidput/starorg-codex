@@ -140,9 +140,10 @@
   height: clamp(6px, 0.75em, 14px);
   background: color-mix(in srgb, var(--cp-well) 65%, var(--look-track));
   border-radius: calc(var(--look-radius) / 2);
-  box-shadow: inset 0 1px 3px color-mix(in srgb, #000 38%, transparent), inset 0 0 0 1px color-mix(in srgb, var(--look-edge) 45%, transparent);
+  box-shadow: inset 0 1px 3px var(--cp-well), inset 0 0 0 1px color-mix(in srgb, var(--look-edge) 45%, transparent);
   overflow: hidden;
 }
+/* Slid in from the start, not scaled: its leading cap (customPanel.css) keeps its shape. */
 .cp-row-track > span {
   position: absolute;
   inset: 0;
@@ -210,9 +211,10 @@
   height: 100%;
   background: color-mix(in srgb, var(--cp-well) 65%, var(--look-track));
   border-radius: calc(var(--look-radius) / 2);
-  box-shadow: inset 0 1px 3px color-mix(in srgb, #000 38%, transparent), inset 0 0 0 1px color-mix(in srgb, var(--look-edge) 45%, transparent);
+  box-shadow: inset 0 1px 3px var(--cp-well), inset 0 0 0 1px color-mix(in srgb, var(--look-edge) 45%, transparent);
   overflow: hidden;
 }
+/* Slid up from the foot, not scaled: its leading cap (customPanel.css) keeps its shape. */
 .cp-col-fill {
   position: absolute;
   inset: 0;
@@ -510,9 +512,10 @@
   position: relative;
   display: grid;
   height: clamp(8px, 22cqh, 28px);
-  background: var(--look-track);
+  /* The same recessed well as a bar's track (customPanel.css `.cp-track`). */
+  background: color-mix(in srgb, var(--cp-well) 65%, var(--look-track));
   border-radius: calc(var(--look-radius) / 2);
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--look-edge) 45%, transparent);
+  box-shadow: inset 0 1px 3px var(--cp-well), inset 0 0 0 1px color-mix(in srgb, var(--look-edge) 45%, transparent);
   overflow: hidden;
 }
 .cp-progress-track[data-parts] {
@@ -523,7 +526,7 @@
   box-shadow: none;
 }
 .cp-part {
-  background: var(--look-track);
+  background: color-mix(in srgb, var(--cp-well) 65%, var(--look-track));
   border: 1px solid color-mix(in srgb, var(--look-edge) 45%, transparent);
   border-radius: calc(var(--look-radius) / 2);
 }
@@ -626,6 +629,19 @@
 }
 .cp-banner[data-tone='danger'] {
   --tone: var(--look-danger);
+  /*
+   * A hazard edge, still (never moving): a bar of the tone down both ends, inside the margin the
+   * words keep (BannerElement.svelte fits them 12 px in from each side), so the eye catches it first.
+   * Solid by default. Hazard stripes are one switch for every panel and the overlay: set
+   * `--hazard-gap: transparent` (on :root, or on one look's `.cp`) and each solid hazard mark
+   * (this edge, a keycap's danger strip, a critical alert card's corner) turns striped. Nothing sets
+   * it now: the StarOrg looks draw no hatch (owner's rule) until the owner says otherwise.
+   */
+  --hz: repeating-linear-gradient(135deg, var(--tone) 0 4px, var(--hazard-gap, var(--tone)) 4px 8px);
+  background:
+    var(--hz) left / 8px 100% no-repeat,
+    var(--hz) right / 8px 100% no-repeat,
+    color-mix(in srgb, var(--tone) 20%, var(--look-surface));
 }
 /*
  * A danger message: a ring of its tone swells over the edge three times (--panel-pulse each) and
@@ -722,6 +738,11 @@
   font-size: min(max(14px, var(--look-label-size)), var(--cp-line-h, 99px));
   line-height: 1;
   white-space: nowrap;
+}
+/* Too long for one row of a narrow line: two rows, sized by BannerElement (`--cp-line-h`). */
+.cp-banner[data-line][data-wrap] .cp-banner-text {
+  white-space: normal;
+  line-height: 1.05;
 }
 .cp-banner[data-line] > .cp-banner-was {
   place-items: center start;

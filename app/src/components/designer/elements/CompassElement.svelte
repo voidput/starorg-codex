@@ -31,7 +31,10 @@
     <MissingFace r={isMissing(r) ? r : { t: 'bad' }} wrong={wrong || !isMissing(r)} /></span>
   {:else}
     <svg viewBox="0 0 100 100" aria-hidden="true">
+      <circle class="cp-gauge-face" cx="50" cy="50" r="44" />
       <circle class="cp-gauge-track" cx="50" cy="50" r="40" />
+      <!-- The lubber line: the fixed mark at the top runs down toward the heading pill, under the turning card. -->
+      <line class="cp-compass-lubber" x1="50" y1="12" x2="50" y2="36" />
       <g class="cp-compass-ring" data-glide={turn.glide} style:transform="rotate({(-turn.deg).toFixed(1)}deg)">
         {#each TICKS as t (t.d)}
           <line class="cp-tick" x1={t.a[0]} y1={t.a[1]} x2={t.b[0]} y2={t.b[1]} />

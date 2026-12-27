@@ -27,7 +27,7 @@ export default builtinDesign({
         wide: { line: [0, 0, 24, 1], body: [0, 1, 5, 5], vitals: [5, 1, 8, 5], actions: [13, 1, 11, 4], air: [0, 8, 13, 2], law: [0, 10, 6, 2], contract: [6, 10, 7, 2], warn: [0, 6, 13, 2], signals: [13, 5, 11, 3], emotes: [13, 8, 11, 2], more: [13, 10, 11, 2] },
         desk: { line: [0, 0, 24, 1], body: [0, 1, 5, 6], vitals: [5, 1, 8, 6], actions: [13, 1, 11, 3], signals: [13, 4, 11, 3], air: [0, 7, 13, 2], law: [13, 7, 11, 2], contract: [13, 9, 11, 3], warn: [0, 9, 13, 3] },
         tall: { line: [0, 0, 24, 1], body: [0, 1, 10, 3], vitals: [10, 1, 14, 3], actions: [0, 4, 24, 4], air: [0, 8, 12, 2], law: [12, 8, 12, 2], signals: [0, 10, 24, 2] },
-        column: { line: [0, 0, 24, 1], body: [0, 1, 10, 3], vitals: [10, 1, 14, 3], actions: [0, 4, 24, 2], air: [0, 6, 12, 1], law: [12, 6, 12, 1], contract: [0, 7, 12, 1], more: [12, 7, 12, 1], warn: [0, 8, 24, 1], signals: [0, 9, 24, 2], emotes: [0, 11, 24, 1] },
+        column: { line: [0, 0, 24, 1], body: [0, 1, 10, 3], vitals: [10, 1, 14, 3], actions: [0, 4, 24, 2], air: [0, 6, 12, 1], law: [12, 6, 12, 1], contract: [0, 7, 24, 1], warn: [0, 8, 24, 1], signals: [0, 9, 16, 2], more: [16, 9, 8, 2], emotes: [0, 11, 24, 1] },
       },
     }),
   ],

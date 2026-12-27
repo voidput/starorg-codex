@@ -98,60 +98,100 @@
   width: min(6px, 5cqmin);
   background: var(--key-line);
 }
-/* Tactile keycap: recessed socket, raised specular face, integrated top LED status strip, physical press travel. */
+/*
+ * Tactile keycap (look variant `button: keycap`): a recessed socket, a raised specular face, a top
+ * LED status strip and 1 px press travel. The button itself is the socket and keeps its size (its
+ * 44 px under a finger); the face is its ::before, 2 px in, built from the key's own fill
+ * (`--key-fill`, so on, dim and a palette's tint read as on any key). The words keep a flat key's
+ * margin, which is already on the face, but on a key 44 px high or less, where they come 1 px further
+ * in top and bottom (KeyFace measures that box; designerkeyfit models it). Shades
+ * are the look's well (`--cp-well`, customPanel.css), never a fixed black; a lit key's halo follows
+ * the look's glow (none under reduced motion, in performance mode and over the game).
+ */
 .cp[data-button='keycap'] .cp-key {
-  background: var(--cp-well);
-  border: 1px solid color-mix(in srgb, var(--key-line) 75%, transparent);
-  border-radius: calc(var(--look-radius) * 0.75 + 2px);
-  padding: 3px;
-  box-shadow: inset 0 2px 4px color-mix(in srgb, #000 55%, transparent);
+  --key-strip: color-mix(in srgb, var(--look-muted) 40%, transparent);
 }
-.cp[data-button='keycap'] .cp-key .ab-btn {
-  border-radius: calc(var(--look-radius) * 0.5 + 1px);
+.cp[data-button='keycap'] .cp-key:not([data-look='unknown']) .ab-btn {
+  background: linear-gradient(var(--cp-well), var(--cp-well)), var(--look-surface);
   border-width: 1px;
-  border-color: color-mix(in srgb, var(--look-text) 12%, transparent);
-  background: linear-gradient(180deg, var(--cp-raised) 0%, var(--look-surface) 100%);
-  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--look-text) 14%, transparent), 0 2px 0 color-mix(in srgb, #000 65%, transparent);
+  border-color: color-mix(in srgb, var(--key-line) 75%, transparent);
+  box-shadow: inset 0 2px 4px var(--cp-well);
 }
 .cp[data-button='keycap'] .cp-key .ab-btn::before {
   content: '';
   position: absolute;
-  inset: 4px 8px auto 8px;
-  height: 3px;
-  border-radius: 1px;
-  background: color-mix(in srgb, var(--look-muted) 28%, transparent);
+  inset: 2px;
+  border: 1px solid color-mix(in srgb, var(--look-text) 12%, transparent);
+  border-radius: max(0px, calc(var(--look-radius) * 0.5 - 1px));
+  background: linear-gradient(180deg, color-mix(in srgb, var(--key-fill) 88%, var(--look-text) 12%) 0%, var(--key-fill) 100%);
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--look-text) 14%, transparent), 0 2px 0 var(--cp-well);
   pointer-events: none;
+  transition: transform var(--panel-fast) var(--panel-ease), background-color var(--panel-fast) var(--panel-ease);
+}
+.cp[data-corner='cut'][data-button='keycap'] .cp-key .ab-btn::before {
+  border-radius: 0;
+  clip-path: polygon(8px 0, 100% 0, 100% calc(100% - 8px), calc(100% - 8px) 100%, 0 100%, 0 8px);
+}
+.cp[data-corner='square'][data-button='keycap'] .cp-key .ab-btn::before {
+  border-radius: 0;
+}
+/* On a low key the words come 1 px further in top and bottom, so they stay on the face. */
+@container (max-height: 44px) {
+  .cp[data-button='keycap'] .cp-kf-in {
+    inset-block: 3px;
+  }
+}
+/* The status strip along the face's top, over the words' margin; a key under 56 px high says it by its face alone. */
+@container (min-height: 56px) {
+  .cp[data-button='keycap'] .cp-key .cp-kf::before {
+    content: '';
+    position: absolute;
+    top: 4px;
+    left: 12px;
+    right: 12px;
+    height: 2px;
+    background: var(--key-strip);
+  }
 }
 .cp[data-button='keycap'] .cp-key[data-look='on'] {
+  --key-strip: color-mix(in srgb, var(--look-on-accent) 70%, transparent);
+}
+.cp[data-button='keycap'] .cp-key[data-look='moving'] {
+  --key-strip: var(--look-accent);
+}
+.cp[data-button='keycap'] .cp-key[data-tone='warn'] {
+  --key-strip: var(--key-tone);
+}
+/* Danger or a key that asks: a solid strip of the tone; hazard stripes only where `--hazard-gap` is set (customPanel.css). */
+.cp[data-button='keycap'] .cp-key[data-tone='danger'],
+.cp[data-button='keycap'] .cp-key[data-ask] {
+  --key-strip: repeating-linear-gradient(-45deg, var(--key-tone) 0 5px, var(--hazard-gap, var(--key-tone)) 5px 10px);
+}
+.cp[data-button='keycap'] .cp-key[data-look='on']:not([data-dim]) .ab-btn {
   border-color: var(--look-accent);
-  box-shadow: inset 0 1px 4px color-mix(in srgb, #000 40%, transparent), 0 0 10px color-mix(in srgb, var(--look-accent) 28%, transparent);
+  box-shadow: inset 0 1px 4px var(--cp-well), 0 0 calc(var(--look-glow) * 10px) color-mix(in srgb, var(--look-accent) calc(var(--look-glow) * 28%), transparent);
 }
-.cp[data-button='keycap'] .cp-key[data-look='on'] .ab-btn {
-  background: linear-gradient(180deg, color-mix(in srgb, var(--look-accent) 90%, var(--look-text)) 0%, var(--look-accent) 100%);
-  border-color: color-mix(in srgb, var(--look-text) 45%, var(--look-accent));
-  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--look-text) 45%, transparent), 0 1px 0 color-mix(in srgb, #000 45%, transparent);
-}
-.cp[data-button='keycap'] .cp-key[data-look='on'] .ab-btn::before {
-  background: var(--look-on-accent);
-  opacity: 0.7;
-}
-.cp[data-button='keycap'] .cp-key[data-tone='warn'] .ab-btn::before {
-  background: var(--look-warn);
-}
-.cp[data-button='keycap'] .cp-key[data-tone='danger'] .ab-btn::before,
-.cp[data-button='keycap'] .cp-key[data-ask] .ab-btn::before {
-  height: 4px;
-  background: repeating-linear-gradient(-45deg, var(--look-danger) 0 5px, color-mix(in srgb, #000 70%, var(--look-danger)) 5px 10px);
-}
+/* Not known: no face, the key's own dashed edge over its hatch. */
 .cp[data-button='keycap'] .cp-key[data-look='unknown'] .ab-btn::before {
-  background: repeating-linear-gradient(-45deg, color-mix(in srgb, var(--look-muted) 45%, transparent) 0 4px, transparent 4px 8px);
+  content: none;
+}
+.cp[data-button='keycap'] .cp-key[data-dim] .ab-btn::before {
+  box-shadow: none;
+}
+/* Under the finger: the face and its words sink 1 px into the socket; the socket stays put. */
+.cp[data-button='keycap'] .cp-key .cp-kf {
+  transition: transform var(--panel-fast) var(--panel-ease);
 }
 .cp[data-button='keycap'] .cp-key:not([data-still], [data-dim]) .ab-btn:active {
-  transform: translateY(1px);
-  box-shadow: inset 0 1px 2px color-mix(in srgb, #000 45%, transparent);
+  transform: none;
 }
-.cp[data-button='keycap'] .cp-kf-in {
-  padding-top: 6px;
+.cp[data-button='keycap'] .cp-key:not([data-still], [data-dim]) .ab-btn:active::before,
+.cp[data-button='keycap'] .cp-key:not([data-still], [data-dim]) .ab-btn:active .cp-kf {
+  transform: translateY(1px);
+  transition-duration: 0ms;
+}
+.cp[data-button='keycap'] .cp-key:not([data-still], [data-dim]) .ab-btn:active::before {
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--look-text) 14%, transparent), 0 1px 0 var(--cp-well);
 }
 /* On: lit. */
 .cp-key[data-look='on'] {

@@ -1570,8 +1570,10 @@ A warning line (the **Warning line** row and the **Alerts** panels) names the wo
 and what to do about it: *Pull up*, *Boost low: ease off*, *Too fast for the gear: gear up*,
 *No air here: helmet on*. Critical alerts come before warnings, the ship before the body. An alert
 without words of its own (a Game.log event) reads *Critical alert* or *Warning*. The **Jump**
-panel says the next step the same way: *Spooling*, *Align to your target*, *Too low: climb*, and
-*Jump ready* once spool and calibration are both full, with or without the `qt_available` alert.
+panel says the next step the same way: *Spooling*, *Align to your target*, *Too low: climb* (under
+the quantum floor while you spool or are in quantum mode, ahead of everything else), and *Jump
+ready* once spool and calibration are both full, with or without the `qt_available` alert; a drive
+that is off reads *Drive off*, with its own **Off** phase.
 
 **Sounds** (with In app + sound; [spec](plans/specs/alert-sounds.md)). To hear them on a paired
 phone or tablet only, choose them here, then set Notifications to **In app** and turn on
@@ -2319,6 +2321,18 @@ and press **Save as a set** at the top of Cockpits, or make one in Display setti
   left, right or stop signal, so the panel has none. It shows on foot only, and you can add it to
   a screen of your own from the Designer's **On foot** group. The **Emotes** panel keeps its eight
   emotes.
+- **Panels for a seat.** On a screen (this PC, the display, a phone or tablet) some panels are
+  for one seat: the flight keys only for the pilot, the gun and mining keys for a pilot or a
+  gunner. In another seat, as a passenger, or walking about the ship, such a panel keeps its
+  place and says one line instead (*Pilot seat only*); nothing on it can be pressed and it shows
+  no old numbers. Until the game says your seat, and in a replay, every panel shows. Ship state
+  you can only read (hull, shields, fuel, lamps, alerts) shows in every seat. Your own panels can
+  do the same: in the Designer, with no element selected, tick the seats under **And only from
+  the seat**. Overlays (stream and over the game) are not changed by it. The ready-made
+  screens send a passenger to a **Passenger** page of their own (the jump and its time, shields
+  and hull, fuel, threats, the contract, you), as they send a gunner to the **Gunner** page; the
+  screens made for the pilot alone (Flight, Landing, Navigation, Controls pad) show a gunner or a
+  passenger an **Aboard** page. No ready-made page shows another seat more than one such line.
 - **Cockpit buttons.** On the **Cockpit** page the lamps, the Shields gauge, NAV / SCM, Gear,
   Lights, Reset and the Weapons chip press their game action, and on foot six lenses under the
   vitals (Mobiglas, Flashlight, Helmet on / off, Starmap, Visor wipe, Inventory), as on the Live telemetry page
@@ -2998,6 +3012,28 @@ mean you are unhurt. With **Read Game.log events** off the figure is a dashed ou
 drawn weapon, so the figure shows none of them. The ready-made screen **On foot** has it beside
 **Vitals, large** in every shape; add it to a screen of your own from the Designer's **On foot**
 group, or draw your own with the **Body figure** element (Instruments).
+
+The ready-made **Jump view** panel draws a quantum jump as a picture, with the phases (**Idle**,
+**Spool**, **Align**, **Ready**, **Jump**, **Cool**) over it. While the drive spools, a faint
+outline fills in; while it calibrates, a bright dot draws the portal's outline over it, the line
+just behind the dot hot and cooling to the look's colour, with **Calibrating** and the share under
+it. Fully calibrated, the outline closes and flares once: **Ready to jump**. When you engage, two
+dots race to the middle, a spark throws the portal open and you fall into a tunnel of the same
+shapes; under it the time left (**Arrival in 1:12**) and, where the game sends them, the distance
+left and how much of the jump is done. In the last 12 seconds a marker grows in the middle
+(**Arriving**); in the cooldown the view settles and dims. The portal takes its shape from the look:
+each ship maker look has its own (Drake's heavy brackets, Origin's thin orbits, Mirai's pointed
+rings, Grey's old tube...), every other look a plain ring; the element's **Portal shape** picks one
+yourself. It always shows a plain marker as the destination: the game does not say whether a jump
+ends at a planet, a station or a point in space. It moves only while the drive calibrates or
+travels, at most 30 frames a second, and not while it is off screen or the window is hidden; over
+the game, on a stream, in a look without motion, in performance mode and with reduced motion it is
+a still picture with the same words. With the drive off it says **Drive off**; without data it
+shows the dash the other parts show. Beside it: what the drive waits for, spool and calibration
+before the jump, the distance and progress in it, the quantum fuel in a jump the game sends no
+figures for. The ready-made screen **Quantum travel** has it in the place of **Jump, large**, which
+stays in the Designer's **Quantum** group; draw your own with the **Jump view** element
+(Instruments).
 
 #### Build on screen
 

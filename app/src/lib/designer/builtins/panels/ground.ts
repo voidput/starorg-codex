@@ -3,23 +3,31 @@
  * wheeled one, a grav-lev bike or a boat. They read the ship signals, which a vehicle fills too;
  * no shields, no quantum drive. Read-only data; one author at a time owns this file.
  */
-import type { ButtonEl, DialEl, GaugeEl, LampsEl, ReadoutEl, TapeEl } from '../../panel.ts';
-import { panels } from '../_panels.ts';
+import type { ButtonEl, DialEl, GaugeEl, LampsEl, ReadoutEl, Rect, StackEl, TapeEl } from '../../panel.ts';
+import type { Rule } from '../../rules.ts';
+import { forSeat, panels } from '../_panels.ts';
 
 const driving = { context: ['ground'], empty: 'No ground vehicle' } satisfies { context: 'ground'[]; empty: string };
 
 /** The same dial as in flight, on a vehicle's scale. */
-const speedDial = { kind: 'dial', signal: 'ship.speed', label: 'Speed', format: 'int', min: 0, max: 80 } satisfies Omit<DialEl, 'at'>;
+const wheels = { kind: 'dial', signal: 'ship.speed', label: 'Speed', format: 'int', min: 0, max: 80 } satisfies Omit<DialEl, 'at'>;
+/**
+ * A grav-lev bike flies on a ship's flight model: SCM 190 to 225 m/s, boost 270 to 305 m/s (Dragonfly
+ * and Nox, game data LIVE 5.0), so its scale ends above the fastest boost.
+ */
+const GRAVLEV: Rule = { signal: 'ship.vehicle_type', is: 'gravlev' };
+const speedDial = (at: Rect): StackEl => ({ kind: 'stack', at, cases: [{ when: GRAVLEV, elements: [{ ...wheels, max: 320, at }] }], else: [{ ...wheels, at }] });
 const load = { kind: 'readout', signal: 'ship.g', label: 'G now', format: '1dp', tones: [{ above: 8.95, tone: 'danger' }] } satisfies Omit<ReadoutEl, 'at'>;
 const heading = { kind: 'tape', signal: 'ship.heading', span: 120, step: 10, size: 'l' } satisfies Omit<TapeEl, 'at'>;
 const lights = { kind: 'button', action: 'v_lights', label: 'Lights', icon: 'flashlight', state: 'control.lights' } satisfies Omit<ButtonEl, 'at'>;
 const ping = { kind: 'button', action: 'v_invoke_ping', label: 'Radar ping', icon: 'radio' } satisfies Omit<ButtonEl, 'at'>;
 const starmap = { kind: 'button', action: 'v_starmap', label: 'Starmap', icon: 'map' } satisfies Omit<ButtonEl, 'at'>;
 
-// The limits of the alert rules for a vehicle (alerts.default.json), so a colour and an alert agree.
-const hull = { kind: 'gauge', signal: 'ship.hull', label: 'Hull', sweep: 270, tones: [{ below: 0.25, tone: 'danger' }, { below: 0.5, tone: 'warn' }] } satisfies Omit<GaugeEl, 'at'>;
-const fuel = { kind: 'gauge', signal: 'ship.fuel.hydrogen', label: 'Fuel', sweep: 270, tones: [{ below: 0.1, tone: 'danger' }, { below: 0.2, tone: 'warn' }] } satisfies Omit<GaugeEl, 'at'>;
-const boost = { kind: 'gauge', signal: 'ship.boost', label: 'Boost', sweep: 270, tones: [{ below: 0.25, tone: 'warn' }] } satisfies Omit<GaugeEl, 'at'>;
+// The limits of the alert rules for a vehicle (alerts.default.json), so a colour and an alert agree:
+// the rules say "at or below", a tone "below", and levels move in steps of 0.01, so one step above.
+const hull = { kind: 'gauge', signal: 'ship.hull', label: 'Hull', sweep: 270, tones: [{ below: 0.26, tone: 'danger' }, { below: 0.51, tone: 'warn' }] } satisfies Omit<GaugeEl, 'at'>;
+const fuel = { kind: 'gauge', signal: 'ship.fuel.hydrogen', label: 'Fuel', sweep: 270, tones: [{ below: 0.11, tone: 'danger' }, { below: 0.21, tone: 'warn' }] } satisfies Omit<GaugeEl, 'at'>;
+const boost = { kind: 'gauge', signal: 'ship.boost', label: 'Boost', sweep: 270, tones: [{ below: 0.26, tone: 'warn' }] } satisfies Omit<GaugeEl, 'at'>;
 
 const LEVEL = { off: 'Off', nominal: 'OK', minor: 'Minor', major: 'Major', unknown: 'Unknown' };
 const CLEAR = { ...LEVEL, off: 'Clear', nominal: 'Clear' };
@@ -42,9 +50,9 @@ export default panels({
       name: 'Drive, large',
       title: 'Drive',
       size: { default: [12, 8], min: [9, 6], max: [24, 12] },
-      needs: driving,
+      needs: forSeat(driving, 'pilot'),
       elements: [
-        { ...speedDial, at: [0, 0, 13, 17] },
+        speedDial([0, 0, 13, 17]),
         { ...heading, at: [13, 0, 11, 8] },
         { ...load, size: 'l', at: [14, 9, 10, 8] },
         { ...lights, at: [0, 18, 8, 6] },
@@ -54,7 +62,7 @@ export default panels({
       shapes: {
         strip: {
           elements: [
-            { ...speedDial, at: [0, 0, 9, 24] },
+            speedDial([0, 0, 9, 24]),
             { ...heading, at: [9, 0, 8, 13] },
             { ...load, size: 'l', at: [9, 14, 8, 10] },
             { ...lights, at: [18, 0, 6, 8] },
@@ -64,7 +72,7 @@ export default panels({
         },
         tall: {
           elements: [
-            { ...speedDial, at: [0, 0, 24, 9] },
+            speedDial([0, 0, 24, 9]),
             { ...heading, at: [0, 9, 24, 3] },
             { ...load, size: 'l', at: [0, 12, 24, 3] },
             { ...lights, at: [0, 15, 24, 3] },
@@ -74,7 +82,7 @@ export default panels({
         },
         column: {
           elements: [
-            { ...speedDial, at: [0, 0, 24, 9] },
+            speedDial([0, 0, 24, 9]),
             { ...heading, at: [0, 9, 24, 3] },
             { ...load, size: 'l', at: [0, 12, 24, 3] },
             { ...lights, at: [0, 15, 24, 3] },

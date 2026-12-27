@@ -64,11 +64,11 @@ test('a panel left out of one shape stays out after a round trip; put back retur
   assert.ok(!Object.values(d.pages[0]!.forms).some((f) => f!.some((it) => it.p === 'p2')));
 });
 
-test('pages: add up to 8, remove keeps one; duplicate makes a variant', () => {
+test('pages: add up to 10, remove keeps one; duplicate makes a variant', () => {
   let d = make();
-  for (let i = 0; i < 10; i++) d = addPage(d, `P${i}`) ?? d;
+  for (let i = 0; i < 12; i++) d = addPage(d, `P${i}`) ?? d;
   assert.equal(d.pages.length, MAX_PAGES);
-  for (let i = 0; i < 10; i++) d = removePage(d, 0);
+  for (let i = 0; i < 12; i++) d = removePage(d, 0);
   assert.equal(d.pages.length, 1);
   const v = duplicateDesign(make(), 'd2', 'Flight deck, phone', 'tall');
   assert.equal(v.hints.shape, 'tall');

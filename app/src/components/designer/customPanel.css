@@ -21,8 +21,13 @@
   padding: var(--look-pad);
   gap: calc(var(--look-gap) / 2);
   isolation: isolate;
-  /* Derived optical depth tokens (zero-blur hardware hierarchy, 100% from the look's colours). */
-  --cp-well: color-mix(in srgb, var(--look-surface) 68%, #000 32%);
+  /*
+   * Derived optical depth tokens (zero-blur hardware hierarchy, 100% from the look's colours).
+   * The well is the look's own shade (`--look-well`, look.ts `depthOf`): toward black on a dark
+   * plate, toward its ink on a light one, and only as deep as text, heading and muted on it keep
+   * their contrast. It is laid over the plate, and is also the shade a recess casts.
+   */
+  --cp-well: var(--look-well, color-mix(in srgb, var(--look-bg) 45%, transparent));
   --cp-raised: color-mix(in srgb, var(--look-surface) 88%, var(--look-text) 12%);
   --cp-hot-core: color-mix(in srgb, var(--look-text) 92%, var(--look-accent) 8%);
 }
@@ -265,9 +270,6 @@
 }
 .cp-title {
   margin: 0;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
   color: var(--look-heading);
   font-size: var(--look-label-size);
   font-weight: 600;
@@ -278,11 +280,19 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.cp[data-title-at='inside']:not([data-frame='elbow'], [data-frame='underline'], [data-bare]) .cp-title::before {
+/*
+ * The accent notch before a title set inside the frame: 3 px and a 6 px gap, which PanelBody takes
+ * off the title's room (fit.ts `TITLE_NOTCH`, `titleRoom`). Not on a frame whose title is already on
+ * the accent (tab) or which marks it otherwise (elbow, underline). The title stays a block, so a long
+ * one still ends in an ellipsis.
+ */
+.cp[data-title-at='inside']:not([data-frame='elbow'], [data-frame='underline'], [data-frame='tab'], [data-bare]) .cp-title::before {
   content: '';
-  flex: none;
+  display: inline-block;
   width: 3px;
   height: 0.92em;
+  margin-right: 6px;
+  vertical-align: -0.1em;
   background: var(--look-accent);
 }
 /* Title in the frame's bar: set on the band, right-aligned, in the on-accent ink. */
@@ -318,7 +328,7 @@
   border-style: dashed;
   background: linear-gradient(var(--look-surface), var(--look-surface)), linear-gradient(var(--look-surface), var(--look-surface)), var(--look-surface);
 }
-.cp[data-stale] :is(.cp-fill, .cp-ring-fill, .cp-gauge-fill, .cp-row-track > span, .cp-col-fill, .cp-tm-fill, .cp-tm-seg > span, .cp-hull-fill, .cp-dial-band, .cp-swatch, .cp-chart-line, .cp-chart-area, .cp-mark-fill, .cp-doll-part, .cp-lamp-dot) {
+.cp[data-stale] :is(.cp-fill, .cp-ring-fill, .cp-gauge-fill, .cp-row-track > span, .cp-col-fill, .cp-tm-fill, .cp-tm-seg > span, .cp-hull-fill, .cp-dial-band, .cp-swatch, .cp-chart-line, .cp-chart-area, .cp-mark-fill, .cp-doll-part, .cp-lamp-dot, .cp-ring-wash) {
   --look-accent: var(--st-accent);
   --look-ok: var(--st-ok);
   --look-warn: var(--st-warn);
@@ -634,7 +644,7 @@
   background: color-mix(in srgb, var(--cp-well) 65%, var(--look-track));
   border-radius: calc(var(--look-radius) / 2);
   /* Recessed instrument well with hairline border and subtle internal quarter-scale ticks. */
-  box-shadow: inset 0 1px 3px color-mix(in srgb, #000 40%, transparent), inset 0 0 0 1px color-mix(in srgb, var(--look-edge) 50%, transparent);
+  box-shadow: inset 0 1px 3px var(--cp-well), inset 0 0 0 1px color-mix(in srgb, var(--look-edge) 50%, transparent);
   overflow: hidden;
 }
 .cp-track::before {
@@ -666,6 +676,10 @@
    */
   transform: translateX(calc((var(--cp-level) - 1) * 100%));
   box-shadow: inset -2.5px 0 0 var(--cp-hot-core);
+}
+/* A daylight span is a stretch of time, not a level: no cap. */
+.cp-nav-strip .cp-fill {
+  box-shadow: none;
 }
 /* Only a change that is seen slides (lib/designer/glide.ts), on a layer of its own while it does; a hair's change is simply set. */
 .cp-fill[data-glide] {
@@ -706,8 +720,21 @@
 .cp-bar[data-bipolar] .cp-fill-half[data-side='neg'] {
   left: 0;
 }
+/*
+ * The negative half takes the bar's tone too (warn, danger), as the positive half does through the
+ * rules below. Set on the fill itself, so a stale panel's muted tones (`.cp[data-stale] .cp-fill`) reach it.
+ */
+.cp-bar .cp-fill {
+  --cp-bar-tone: var(--look-accent);
+}
+.cp-bar[data-tone='warn'] .cp-fill {
+  --cp-bar-tone: var(--look-warn);
+}
+.cp-bar[data-tone='danger'] .cp-fill {
+  --cp-bar-tone: var(--look-danger);
+}
 .cp-bar[data-bipolar] .cp-fill-half[data-side='neg'] .cp-fill {
-  background: linear-gradient(270deg, color-mix(in srgb, var(--look-accent) 72%, var(--cp-well)), var(--look-accent));
+  background: linear-gradient(270deg, color-mix(in srgb, var(--cp-bar-tone) 72%, var(--cp-well)), var(--cp-bar-tone));
   transform: translateX(calc((1 - var(--cp-level)) * 100%));
   box-shadow: inset 2.5px 0 0 var(--cp-hot-core);
 }
@@ -726,7 +753,7 @@
   bottom: auto;
 }
 .cp-bar[data-bipolar][data-dir='up'] .cp-fill-half[data-side='neg'] .cp-fill {
-  background: linear-gradient(180deg, color-mix(in srgb, var(--look-accent) 72%, var(--cp-well)), var(--look-accent));
+  background: linear-gradient(180deg, color-mix(in srgb, var(--cp-bar-tone) 72%, var(--cp-well)), var(--cp-bar-tone));
   transform: translateY(calc((var(--cp-level) - 1) * 100%));
   box-shadow: inset 0 -2.5px 0 var(--cp-hot-core);
 }
@@ -834,6 +861,18 @@
 .cp-gauge-tip {
   fill: var(--cp-hot-core);
 }
+/* The tip turns to the level as one layer, stepping with the arc (a dash repaints each frame it moves). */
+.cp-gauge-pip {
+  transform-origin: 50px 50px;
+}
+.cp-gauge-pip[data-glide] {
+  transition: transform var(--panel-tick) var(--panel-step), opacity var(--panel-tick) var(--panel-step);
+  will-change: transform;
+}
+/* Empty: no tip, only the start mark (GaugeElement keeps the pip so a fall to 0 slides there). */
+.cp-gauge-pip[data-empty] {
+  opacity: 0;
+}
 .cp-gauge-zero {
   stroke: var(--cp-hot-core);
   stroke-width: 2.4;
@@ -846,6 +885,12 @@
   stroke: var(--look-muted);
   stroke-width: 0.9;
   opacity: 0.75;
+}
+/* The face of a gauge, a compass, a shield or the ship: a recessed well, edged like the dial's (instruments.css `.cp-dial-well`). */
+.cp-gauge-face {
+  fill: var(--cp-well);
+  stroke: color-mix(in srgb, var(--look-edge) 55%, transparent);
+  stroke-width: 0.6;
 }
 .cp-gauge[data-tone='warn'] .cp-gauge-start {
   stroke: var(--look-warn);
@@ -896,6 +941,12 @@
 }
 .cp-mark-fill {
   fill: var(--look-accent);
+}
+/* The lubber line: the fixed mark at the top runs down under the turning card toward the heading pill. */
+.cp-compass-lubber {
+  stroke: var(--look-accent);
+  stroke-width: 0.8;
+  opacity: 0.6;
 }
 /* The ring turns as a layer of its own; its letters turn back with it, so they stay upright. */
 .cp-compass-ring {
@@ -971,7 +1022,7 @@
   padding-right: 4px;
 }
 .cp-compass-value {
-  background: var(--cp-well);
+  background: linear-gradient(var(--cp-well), var(--cp-well)), var(--look-surface);
   border: 1px solid color-mix(in srgb, var(--look-accent) 65%, transparent);
   padding: 1px 6px;
   clip-path: polygon(4px 0, calc(100% - 4px) 0, 100% 4px, 100% calc(100% - 4px), calc(100% - 4px) 100%, 4px 100%, 0 calc(100% - 4px), 0 4px);
@@ -981,16 +1032,37 @@
   place-self: start center;
   font-size: var(--tape-px);
   line-height: 1.2;
-  background: var(--cp-well);
+  background: linear-gradient(var(--cp-well), var(--cp-well)), var(--look-surface);
   border: 1.5px solid var(--look-accent);
   border-radius: calc(var(--look-radius) / 2);
   padding: 0 6px;
-  box-shadow: 0 1px 4px color-mix(in srgb, #000 45%, transparent);
+  box-shadow: 0 1px 4px var(--cp-well);
+  font-variant-numeric: tabular-nums;
   position: relative;
   z-index: 1;
 }
 .cp-tape[data-ladder] .cp-tape-value {
   place-self: center start;
+}
+/* A caret notched into the box, pointing at the mark: down across, along the mark up and down. */
+.cp-tape-value::after {
+  content: '';
+  position: absolute;
+  top: 100%;
+  left: 50%;
+  width: 10px;
+  height: 5px;
+  margin-left: -5px;
+  background: var(--look-accent);
+  clip-path: polygon(0 0, 100% 0, 50% 100%);
+}
+.cp-tape[data-ladder] .cp-tape-value::after {
+  top: 50%;
+  left: 100%;
+  width: 5px;
+  height: 10px;
+  margin: -5px 0 0;
+  clip-path: polygon(0 0, 100% 50%, 0 100%);
 }
 
 /* ---- lamps: dot or tile ---- */
@@ -1414,6 +1486,12 @@
   fill: none;
   stroke: var(--look-track);
   stroke-width: 1.5;
+}
+/* The scope's face: a recessed well like the dial's (its axes and forward cone: instruments.css). */
+.cp-nav-face {
+  fill: var(--cp-well);
+  stroke: color-mix(in srgb, var(--look-edge) 55%, transparent);
+  stroke-width: 1;
 }
 /* An estimate: the "≈" of the names is drawn only from 150 px; the rings say it at every size. */
 [data-approx] > .cp-nav-ring {

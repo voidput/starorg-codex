@@ -32,6 +32,7 @@
     </span>
   {:else}
     <svg viewBox="0 0 100 100" role="img" aria-label="Shield faces: {arcs.map((a, i) => `${a.label} ${Math.round((faces[i] ?? 0) * 100)}%`).join(', ')}">
+      <circle class="cp-gauge-face" cx="50" cy="50" r="46" />
       <path class="cp-ship-shape" d="M50 25 L54 35 L64 46 L64 51 L55.5 48.2 L54 57 L58 61 L42 61 L46 57 L44.5 48.2 L36 51 L36 46 L46 35 Z" />
       {#each arcs as a (a.label)}
         <path class="cp-gauge-track" d={a.d} />

@@ -24,9 +24,12 @@
   import { kindWords, mapKeysFor, signalWords } from '@/lib/designer/catalog';
   import { MAX_MAP } from '@/lib/designer/panel';
   import { signalDef } from '@/lib/designer/signals';
-  import { DANGEROUS_ACTIONS } from '@/lib/designer/panel';
+  import { DANGEROUS_ACTIONS, SEATS } from '@/lib/designer/panel';
+  import { SEAT_WORDS, outsideWords, withContext, withEmpty, withSeat } from '@/lib/designer/seat';
   import type { Rule } from '@/lib/designer/rules';
   import { humanName } from '@/lib/telemetry';
+  import { JUMP_STYLES } from '@/lib/designer/jumpView';
+  import { LOOK_MAKERS, type LookMakerId } from '@/lib/designer/makers';
   import type { TelemetrySignals } from '@/lib/contract/telemetry';
   import type { FollowPage } from '@/lib/followPage';
 
@@ -269,6 +272,9 @@
         <p class="text-muted-foreground text-[11.5px]">Light or night at the destination you picked on the Navigation page, how long it lasts and the next hours as a bar. It needs no /showlocation, but where you go is your own choice: it reads "Position is hidden" until you allow this screen in Settings > Add-ons > Plugins > Navigation, like the heading strip. A stream overlay never gets it. Worked out for a level horizon, so take the times as "about".</p>
       {:else if el.kind === 'body'}
         <p class="text-muted-foreground text-[11.5px]">Shows the injuries Game.log last reported, part by part, with their tier (T1 severe, T2 moderate, T3 minor). Last reported, not live: the game writes no line when you heal, so a part stays marked until 30 minutes after its notice. It needs "Read Game.log events" in Settings > Add-ons > Live telemetry.</p>
+      {:else if el.kind === 'jump_view'}
+        {@render pickSelect('style', 'Portal shape', el.style === 'auto' ? undefined : el.style, JUMP_STYLES.filter((s) => s !== 'auto'), { ring: 'Plain ring', ...Object.fromEntries(Object.entries(LOOK_MAKERS).map(([id, m]) => [id, m.name])) as Record<LookMakerId, string> }, 'The look\'s ship maker')}
+        <p class="text-muted-foreground text-[11.5px]">A quantum jump as a picture, from the drive's own readings: the portal drawn as the drive calibrates, closed when ready, the tunnel with the time left, the arrival. A ship maker look draws its maker's portal, any other look a plain ring. It moves only while the drive calibrates or travels, and stands still over the game, on a stream, in a look without motion and with reduced motion: then it is a still picture with the same words.</p>
       {:else if el.kind === 'nav_strip' || el.kind === 'nav_radar'}
         {#if el.kind === 'nav_strip'}
           <label class="flex items-center gap-2 text-[12.5px]"><input type="checkbox" disabled={readonly} checked={el.plain === true} onchange={(e) => onpatch({ plain: e.currentTarget.checked || undefined })} /> Words only, no heading scale</label>
@@ -398,23 +404,34 @@
               class="size-4"
               disabled={readonly}
               checked={panel.needs?.context.includes(c) ?? false}
-              onchange={(e) => {
-                const now = panel.needs?.context ?? [];
-                const context = e.currentTarget.checked ? CONTEXTS.filter((x) => x === c || now.includes(x)) : now.filter((x) => x !== c);
-                onpanel({ needs: context.length ? { context, ...(panel.needs?.empty ? { empty: panel.needs.empty } : {}) } : undefined });
-              }}
+              onchange={(e) => onpanel({ needs: withContext(panel.needs, c, e.currentTarget.checked) })}
             />
             {CONTEXT_WORDS[c]}
           </label>
         {/each}
       </div>
+      {#if !panel.needs}<p class="text-muted-foreground text-[11.5px]">None ticked: always shown.</p>{/if}
+      <span class="mt-1 text-[12px] font-medium">And only from the seat</span>
+      <div class="grid grid-cols-3 gap-1">
+        {#each SEATS as s (s)}
+          <label class="flex items-center gap-2 text-[12.5px]">
+            <input
+              type="checkbox"
+              class="size-4"
+              disabled={readonly}
+              checked={panel.needs?.seat?.includes(s) ?? false}
+              onchange={(e) => onpanel({ needs: withSeat(panel.needs, s, e.currentTarget.checked) })}
+            />
+            {SEAT_WORDS[s]}
+          </label>
+        {/each}
+      </div>
+      <p class="text-muted-foreground text-[11.5px]">None ticked: any seat. Ticking one with no activity ticks those in a vehicle. Until the game says your seat, the panel shows.</p>
       {#if panel.needs}
         <div class="grid gap-1">
           {@render field(`${uid}-empty`, 'Words shown otherwise')}
-          <Input id="{uid}-empty" value={panel.needs.empty ?? ''} maxlength={MAX_NAME} disabled={readonly} oninput={(e) => onpanel({ needs: { context: panel.needs!.context, ...(txt(e.currentTarget.value, MAX_NAME) ? { empty: txt(e.currentTarget.value, MAX_NAME) } : {}) } }, 'panel.empty')} />
+          <Input id="{uid}-empty" value={panel.needs.empty ?? ''} placeholder={outsideWords({ ...panel.needs, empty: undefined })} maxlength={MAX_NAME} disabled={readonly} oninput={(e) => onpanel({ needs: withEmpty(panel.needs!, txt(e.currentTarget.value, MAX_NAME) ?? '') }, 'panel.empty')} />
         </div>
-      {:else}
-        <p class="text-muted-foreground text-[11.5px]">None ticked: always shown.</p>
       {/if}
     </fieldset>
     <p class="text-muted-foreground text-[12px]">Select an element on the canvas or in the list to edit it. {layer.stack ? 'You are inside a switch case.' : ''}</p>

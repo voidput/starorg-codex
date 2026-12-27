@@ -5,7 +5,7 @@
  * data; one author at a time owns this file.
  */
 import type { BarEl, CompassEl, DialEl, Element, GaugeEl, LampEl, LampsEl, ReadoutEl, Rect, StackEl, TapeEl, TextSize } from '../../panel.ts';
-import { inShip, panels } from '../_panels.ts';
+import { panels, pilotSeat } from '../_panels.ts';
 
 // The limits of the alert rules (alerts.default.json), so a colour and an alert agree: boost low at
 // 25 % and empty at 1 %, G-load at 9, gear down over 120 m/s.
@@ -176,7 +176,7 @@ export default panels({
       name: 'Speed',
       title: 'Speed',
       size: { default: [6, 4], min: [5, 3], max: [12, 6] },
-      needs: inShip,
+      needs: pilotSeat,
       elements: [
         { ...speed, label: 'Now', size: 'xl', at: [0, 0, 24, 15] },
         { ...boostBar, at: [0, 15, 24, 9] },
@@ -186,7 +186,7 @@ export default panels({
       name: 'Heading',
       title: 'Heading',
       size: { default: [6, 5], min: [4, 4], max: [12, 12] },
-      needs: inShip,
+      needs: pilotSeat,
       elements: [{ ...ring, size: 'l', at: [0, 0, 24, 24] }],
       shapes: {
         strip: {
@@ -198,7 +198,7 @@ export default panels({
       name: 'Altitude',
       title: 'Height',
       size: { default: [8, 5], min: [6, 4], max: [14, 8] },
-      needs: inShip,
+      needs: pilotSeat,
       elements: [
         { ...altitude, size: 'xl', at: [0, 0, 24, 13] },
         climb([0, 14, 8, 10], 'm'),
@@ -221,7 +221,7 @@ export default panels({
       name: 'G-force',
       title: 'G-force',
       size: { default: [5, 4], min: [5, 4], max: [10, 6] },
-      needs: inShip,
+      needs: pilotSeat,
       elements: [
         { ...gDial, at: [0, 0, 24, 18] },
         { ...peak, at: [0, 18, 24, 6] },
@@ -235,7 +235,7 @@ export default panels({
       name: 'Boost',
       title: 'Boost',
       size: { default: [6, 4], min: [5, 3], max: [12, 8] },
-      needs: inShip,
+      needs: pilotSeat,
       elements: [{ ...boost, label: 'Left', size: 'l', at: [0, 0, 14, 24] }, burn([15, 3, 9, 18], 'l')],
       shapes: {
         tall: { elements: [{ ...boost, label: 'Left', size: 'l', at: [0, 0, 24, 16] }, burn([0, 17, 24, 7], 'l')] },
@@ -246,7 +246,7 @@ export default panels({
       name: 'Flight assists',
       title: 'Assists',
       size: { default: [8, 4], min: [6, 3], max: [16, 6] },
-      needs: inShip,
+      needs: pilotSeat,
       elements: assists(2),
       shapes: { column: { elements: assists(1) } },
     },
@@ -254,7 +254,7 @@ export default panels({
       name: 'Flight, large',
       title: 'Flight',
       size: { default: [15, 7], min: [14, 7], max: [24, 12] },
-      needs: inShip,
+      needs: pilotSeat,
       elements: FLIGHT.main,
       shapes: shapesOf(FLIGHT),
     },
@@ -262,7 +262,7 @@ export default panels({
       name: 'Flight that turns to landing',
       title: 'Flight',
       size: { default: [15, 7], min: [14, 7], max: [24, 12] },
-      needs: inShip,
+      needs: pilotSeat,
       elements: live('main'),
       shapes: { strip: { elements: live('strip') }, desk: { elements: live('desk') }, tall: { elements: live('tall') }, column: { elements: live('column') } },
     },
@@ -270,7 +270,7 @@ export default panels({
       name: 'Landing',
       title: 'Landing',
       size: { default: [14, 6], min: [9, 5], max: [24, 12] },
-      needs: inShip,
+      needs: pilotSeat,
       elements: LANDING.main,
       shapes: shapesOf(LANDING),
     },

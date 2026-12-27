@@ -22,6 +22,9 @@
  * - an element kind this build does not know is kept as a `placeholder` (its place only) and an
  *   unknown signal id is kept as written; both are listed in `newer` ("needs a newer version");
  * - identity-class bindings (`identity.*`, the mission texts) are listed in `identity`;
+ * - `needs`: activities (`context`) and seats (`seat`, optional) from fixed lists, unknown words
+ *   left out; no activity, no need. `seat` came without a version step: an older build drops the
+ *   key as unknown and shows the panel from every seat;
  * - from an import (the default), dangerous actions are removed unless `keepDangerous`; every
  *   button is listed with its label and its real action (`buttons`).
  *
@@ -35,6 +38,7 @@ import { isEstimated, isPositionSignal } from './values.ts';
 import { isIdentitySignal, signalDef, type SignalDef } from './signals.ts';
 import { GUN_SIGNALS } from './guns.ts';
 import { BODY_SIGNALS } from './body.ts';
+import { JUMP_SIGNALS, JUMP_STYLES, type JumpStyle } from './jumpView.ts';
 import { RADAR_SIGNALS, STRIP_SIGNALS } from './nav.ts';
 import { MAX_TIMER_ROWS, TIMERS_SIGNALS } from './timersPart.ts';
 import { DAYLIGHT_SIGNALS } from './daylightPart.ts';
@@ -65,7 +69,7 @@ export const MAX_REPORT = 200;
 /** Longest JSON text of one panel document (the file cap of cockpit 8.2). */
 export const PANEL_MAX_TEXT = 256 * 1024;
 
-export const ELEMENT_KINDS = ['readout', 'text', 'bar', 'gauge', 'tape', 'compass', 'lamp', 'lamps', 'shield', 'spark', 'timer', 'list', 'button', 'stack', 'frame', 'levels', 'dial', 'steps', 'progress', 'chart', 'banner', 'clock', 'ship', 'toggle', 'selector', 'stepper', 'page', 'guns', 'sounds', 'map', 'wheel', 'party', 'fleet', 'target', 'help', 'squad', 'nav_strip', 'nav_radar', 'timers', 'daylight', 'body'] as const;
+export const ELEMENT_KINDS = ['readout', 'text', 'bar', 'gauge', 'tape', 'compass', 'lamp', 'lamps', 'shield', 'spark', 'timer', 'list', 'button', 'stack', 'frame', 'levels', 'dial', 'steps', 'progress', 'chart', 'banner', 'clock', 'ship', 'toggle', 'selector', 'stepper', 'page', 'guns', 'sounds', 'map', 'wheel', 'party', 'fleet', 'target', 'help', 'squad', 'nav_strip', 'nav_radar', 'timers', 'daylight', 'body', 'jump_view'] as const;
 export type ElementKind = (typeof ELEMENT_KINDS)[number];
 
 export const FORMATS = ['int', '1dp', 'percent', 'distance', 'speed', 'heading', 'duration', 'clock', 'credits_delta', 'text'] as const;
@@ -86,7 +90,7 @@ export type TeamSize = (typeof TEAM_SIZES)[number];
 /** Members one part shows at most: what the relay client hands on. */
 export const MAX_TEAM_ROWS = 12;
 /** The kinds with a text size (`size`): those that draw words or figures. */
-export const SIZED_KINDS: readonly ElementKind[] = ['readout', 'text', 'bar', 'gauge', 'tape', 'compass', 'lamp', 'lamps', 'shield', 'timer', 'list', 'levels', 'dial', 'steps', 'progress', 'chart', 'banner', 'clock', 'ship', 'guns', 'nav_strip', 'nav_radar', 'timers', 'daylight', 'body'];
+export const SIZED_KINDS: readonly ElementKind[] = ['readout', 'text', 'bar', 'gauge', 'tape', 'compass', 'lamp', 'lamps', 'shield', 'timer', 'list', 'levels', 'dial', 'steps', 'progress', 'chart', 'banner', 'clock', 'ship', 'guns', 'nav_strip', 'nav_radar', 'timers', 'daylight', 'body', 'jump_view'];
 /** Text sizes: the look's own (`m`), or larger for the value a panel is about (fit.ts `SIZE_FACTOR`). */
 export const SIZES = ['m', 'l', 'xl'] as const;
 export type TextSize = (typeof SIZES)[number];
@@ -115,6 +119,9 @@ export const MAX_SHIP_MARKS = 6;
 /** Longest message of a banner: it has to be read in a glance. */
 export const MAX_BANNER_TEXT = 40;
 export const CONTEXTS: readonly FollowPage[] = ['foot', 'ship', 'ground', 'quantum', 'mining', 'salvage'];
+/** The seats of `needs.seat`: the keys of `game.mode` for a player in a seat (lib/designer/seat.ts). */
+export const SEATS = ['pilot', 'gunner', 'crew'] as const;
+export type Seat = (typeof SEATS)[number];
 
 /**
  * Icons a panel may name: a subset of the Lucide icons the app already bundles (file names under
@@ -264,6 +271,14 @@ export interface GunsEl extends Base {
 /** The body figure (body.ts): the parts Game.log last reported injured, a fixed source with no fields of its own. */
 export interface BodyEl extends Base {
   kind: 'body';
+}
+/**
+ * A quantum trip as a picture (jumpView.ts), a fixed source: the drive's state and figures. `style`:
+ * the portal's shape, `auto` (absent) the look's maker's, else a neutral ring.
+ */
+export interface JumpViewEl extends Base {
+  kind: 'jump_view';
+  style?: JumpStyle;
 }
 /** The way to the destination (nav.ts), a fixed source: turn, distance, time and height under a heading scale. */
 export interface NavStripEl extends Base {
@@ -539,7 +554,7 @@ export interface PlaceholderEl {
   raw?: Record<string, unknown>;
 }
 
-export type Element = ReadoutEl | TextEl | BarEl | GaugeEl | TapeEl | CompassEl | LampEl | LampsEl | ShieldEl | SparkEl | TimerEl | ListEl | GunsEl | ButtonEl | StackEl | FrameEl | LevelsEl | DialEl | StepsEl | ProgressEl | ChartEl | BannerEl | ClockEl | ShipEl | ToggleEl | SelectorEl | StepperEl | PageEl | SoundsEl | MapEl | WheelEl | PartyEl | FleetEl | TargetEl | HelpEl | SquadEl | NavStripEl | NavRadarEl | TimersEl | DaylightEl | PlaceholderEl | BodyEl;
+export type Element = ReadoutEl | TextEl | BarEl | GaugeEl | TapeEl | CompassEl | LampEl | LampsEl | ShieldEl | SparkEl | TimerEl | ListEl | GunsEl | ButtonEl | StackEl | FrameEl | LevelsEl | DialEl | StepsEl | ProgressEl | ChartEl | BannerEl | ClockEl | ShipEl | ToggleEl | SelectorEl | StepperEl | PageEl | SoundsEl | MapEl | WheelEl | PartyEl | FleetEl | TargetEl | HelpEl | SquadEl | NavStripEl | NavRadarEl | TimersEl | DaylightEl | PlaceholderEl | BodyEl | JumpViewEl;
 
 export interface PanelSize {
   default: [number, number];
@@ -553,7 +568,8 @@ export interface Panel {
   name: string;
   title?: string;
   size: PanelSize;
-  needs?: { context: FollowPage[]; empty?: string };
+  /** Shown only in these activities and, with `seat`, only from these seats; `empty` is said otherwise. */
+  needs?: { context: FollowPage[]; seat?: Seat[]; empty?: string };
   elements: Element[];
   /** Inner arrangements by the panel tile's own shape (5.4); `elements` is the default. */
   shapes?: Partial<Record<Shape, { elements: Element[] }>>;
@@ -1114,6 +1130,8 @@ function element(v: unknown, path: string, within: Rect, depth: number, ctx: Ctx
       return set({ kind, ...base } as DaylightEl, {});
     case 'body':
       return set({ kind, ...base } as BodyEl, {});
+    case 'jump_view':
+      return set({ kind, ...base } as JumpViewEl, { style: pick(o, 'style', JUMP_STYLES, path, ctx) });
     case 'button': {
       const action = own(o, 'action');
       if (!validActionName(action)) {
@@ -1449,8 +1467,11 @@ export function parsePanel(v: unknown, opts: ParseOpts = {}): PanelParse {
   if (needs) {
     const ctxs = Array.isArray(own(needs, 'context')) ? (own(needs, 'context') as unknown[]) : [];
     const context = CONTEXTS.filter((c) => ctxs.includes(c));
+    // Seats as contexts: known words in their fixed order, the others left out; a seat alone (no activity) is no need.
+    const seats = Array.isArray(own(needs, 'seat')) ? (own(needs, 'seat') as unknown[]) : [];
+    const seat = SEATS.filter((x) => seats.includes(x));
     const empty = text(needs, 'empty', MAX_NAME, 'needs', ctx);
-    if (context.length) panel.needs = empty ? { context, empty } : { context };
+    if (context.length) panel.needs = { context, ...(seat.length ? { seat } : {}), ...(empty ? { empty } : {}) };
   }
   const grid: Rect = [0, 0, PANEL_GRID, PANEL_GRID];
   panel.elements = list(own(o, 'elements'), 'elements', grid, 1, ctx, eopts);
@@ -1626,6 +1647,9 @@ export function signalsOf(panel: Panel): string[] {
         break;
       case 'body':
         BODY_SIGNALS.forEach(add);
+        break;
+      case 'jump_view':
+        JUMP_SIGNALS.forEach(add);
         break;
       case 'banner':
         e.items.forEach((x) => ruleSignals(x.when).forEach(add));

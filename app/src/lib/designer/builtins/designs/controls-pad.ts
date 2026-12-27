@@ -3,8 +3,28 @@
  * does, switches, scan and calls. A second page holds what an arrival takes (gear, the request to
  * land, the doors), picked by hand: a page never turns under a finger because the gear moved. On
  * foot it shows the everyday actions. The strip and an upright phone leave the doors to that page.
+ * Another seat than the pilot's gets a gunner's keys and the ship's state in place of the pilot's.
  */
-import { builtinDesign, page } from '../_designs.ts';
+import { builtinDesign, page, seatIs, seatPage } from '../_designs.ts';
+
+const ship = page({
+  id: 'ship',
+  name: 'Ship',
+  panels: {
+    mode: 'builtin-modes',
+    seat: 'builtin-operator-modes',
+    switches: 'builtin-switches-large',
+    scan: 'builtin-scan-hail',
+    doors: 'builtin-doors',
+  },
+  forms: {
+    strip: { mode: [0, 0, 4, 12], seat: [4, 0, 8, 12], switches: [12, 0, 8, 12], scan: [20, 0, 4, 12] },
+    wide: { mode: [0, 0, 8, 6], seat: [8, 0, 16, 6], switches: [0, 6, 12, 6], scan: [12, 6, 6, 6], doors: [18, 6, 6, 6] },
+    desk: { mode: [0, 0, 8, 4], seat: [8, 0, 16, 4], switches: [0, 4, 12, 8], scan: [12, 4, 6, 8], doors: [18, 4, 6, 8] },
+    tall: { mode: [0, 0, 24, 2], seat: [0, 2, 24, 4], switches: [0, 6, 24, 4], scan: [0, 10, 24, 2] },
+    column: { mode: [0, 0, 24, 2], seat: [0, 2, 24, 3], switches: [0, 5, 24, 3], scan: [0, 8, 24, 2], doors: [0, 10, 24, 2] },
+  },
+});
 
 export default builtinDesign({
   id: 'builtin-design-controls-pad',
@@ -16,24 +36,8 @@ export default builtinDesign({
   look: 'clean',
   sample: 'ship',
   pages: [
-    page({
-      id: 'ship',
-      name: 'Ship',
-      panels: {
-        mode: 'builtin-modes',
-        seat: 'builtin-operator-modes',
-        switches: 'builtin-switches-large',
-        scan: 'builtin-scan-hail',
-        doors: 'builtin-doors',
-      },
-      forms: {
-        strip: { mode: [0, 0, 4, 12], seat: [4, 0, 8, 12], switches: [12, 0, 8, 12], scan: [20, 0, 4, 12] },
-        wide: { mode: [0, 0, 8, 6], seat: [8, 0, 16, 6], switches: [0, 6, 12, 6], scan: [12, 6, 6, 6], doors: [18, 6, 6, 6] },
-        desk: { mode: [0, 0, 8, 4], seat: [8, 0, 16, 4], switches: [0, 4, 12, 8], scan: [12, 4, 6, 8], doors: [18, 4, 6, 8] },
-        tall: { mode: [0, 0, 24, 2], seat: [0, 2, 24, 4], switches: [0, 6, 24, 4], scan: [0, 10, 24, 2] },
-        column: { mode: [0, 0, 24, 2], seat: [0, 2, 24, 3], switches: [0, 5, 24, 3], scan: [0, 8, 24, 2], doors: [0, 10, 24, 2] },
-      },
-    }),
+    ship,
+    seatPage(ship, 'aboard', 'Aboard', { mode: 'builtin-threats', seat: 'builtin-gunner-actions', switches: 'builtin-shields-large', scan: 'builtin-fuel', doors: 'builtin-contract' }),
     page({
       id: 'landing',
       name: 'Landing and doors',
@@ -67,6 +71,9 @@ export default builtinDesign({
         column: { vitals: [0, 0, 24, 3], law: [0, 3, 24, 2], actions: [0, 5, 24, 3], emotes: [0, 8, 24, 4] },
       },
     }),
+  ],
+  rules: [
+    { when: seatIs('gunner', 'crew'), page: 'aboard' },
   ],
   follow: { foot: 'foot', ship: 'ship', ground: 'ship', quantum: 'ship', mining: 'ship', salvage: 'ship' },
 });

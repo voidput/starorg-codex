@@ -1,0 +1,215 @@
+/*
+ * The jump view (elements/JumpViewElement.svelte, lib/designer/jumpView.ts): only the look's colours
+ * (customPanel.css variables). Line widths are in the picture's own units (`--jw`, worked out from its
+ * size so a line is about the same on screen at any size; `--jk` keeps a ring of the tunnel from
+ * growing too heavy as it passes). No `vector-effect`: Chromium dashes such a line in screen units,
+ * and the outline is drawn by its dash. Its moving parts are set by the element's own frames, never by an endless animation
+ * here; the one animation is the flare when the drive is ready, once, `--panel-flash` long (0 ms
+ * without motion).
+ */
+.cp-jump {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
+.cp-jump[data-side] {
+  flex-direction: row;
+}
+.cp-jump[data-phase='missing'] {
+  align-items: flex-start;
+}
+.cp-jump-pic {
+  flex: none;
+  overflow: hidden;
+  /* A recessed scope, edged like the other instruments' faces (instruments.css `.cp-dial-well`). */
+  border-radius: 50%;
+  background: var(--cp-well);
+  box-shadow: inset 0 1px 3px var(--cp-well), inset 0 0 0 1px color-mix(in srgb, var(--look-edge) 55%, transparent);
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.cp-jump-pic :is(path, line, circle) {
+  fill: none;
+}
+.cp-jump-pic[data-pixel] {
+  shape-rendering: crispEdges;
+  stroke-linecap: square;
+  stroke-linejoin: miter;
+}
+
+/* The outline, its heavy parts and fine marks, in the look's accent. */
+.cp-jump-line {
+  stroke: var(--look-accent);
+  stroke-width: calc(var(--jw) * var(--jk, 1));
+}
+.cp-jump-pic[data-weight='bold'] .cp-jump-line {
+  stroke-width: calc(var(--jw) * 2 * var(--jk, 1));
+}
+.cp-jump-heavy {
+  stroke: var(--look-accent);
+  stroke-width: calc(var(--jw) * 2.6 * var(--jk, 1));
+}
+.cp-jump-fine {
+  stroke: var(--look-accent);
+  stroke-width: calc(var(--jw) * 0.8 * var(--jk, 1));
+  opacity: 0.8;
+}
+.cp-jump-pic .cp-jump-spot {
+  fill: var(--look-accent);
+  stroke: none;
+}
+/* Where the outline will go, before the spool reaches it; and the soft glow of a closed, ready one. */
+.cp-jump-ghost {
+  stroke: var(--look-track);
+  stroke-width: var(--jw);
+  opacity: 0.45;
+}
+.cp-jump-glow {
+  stroke: var(--look-accent);
+  stroke-width: calc(var(--jw) * 5);
+  opacity: 0.16;
+}
+.cp-jump[data-phase='ready'] .cp-jump-still .cp-jump-line {
+  stroke-width: calc(var(--jw) * 1.5);
+}
+.cp-jump[data-phase='ready'] .cp-jump-pic[data-weight='bold'] .cp-jump-still .cp-jump-line {
+  stroke-width: calc(var(--jw) * 2.5);
+}
+
+/* The faint track the spool fills, and the hot stretch behind the dot that cools to the accent. */
+.cp-jump-track {
+  stroke: var(--look-track);
+  stroke-width: calc(var(--jw) * 1.6);
+}
+.cp-jump-pic[data-weight='bold'] .cp-jump-track {
+  stroke-width: calc(var(--jw) * 2.4);
+}
+.cp-jump-hot {
+  stroke: var(--look-text);
+  stroke-width: calc(var(--jw) * 1.4);
+}
+.cp-jump-pic[data-weight='bold'] .cp-jump-hot {
+  stroke-width: calc(var(--jw) * 2.2);
+}
+.cp-jump-pic .cp-jump-dot {
+  fill: var(--look-text);
+  stroke: none;
+}
+.cp-jump-pic .cp-jump-halo {
+  fill: var(--look-accent);
+  stroke: none;
+  opacity: 0.3;
+}
+.cp-jump-pic[data-pixel] :is(.cp-jump-dot, .cp-jump-halo) {
+  shape-rendering: crispEdges;
+}
+
+/* The tunnel: streaks along its walls, scan lines on an old tube. */
+.cp-jump-streak {
+  stroke: var(--look-accent);
+  stroke-width: var(--jw);
+}
+.cp-jump-streak[data-blunt] {
+  stroke-width: calc(var(--jw) * 2.2);
+  stroke-linecap: butt;
+}
+.cp-jump-scan {
+  stroke: var(--look-track);
+  stroke-width: 1px;
+}
+/* The destination: a marker in the text colour. */
+.cp-jump-mark {
+  stroke: var(--look-text);
+  stroke-width: calc(var(--jw) * 1.3);
+}
+.cp-jump-marker .cp-jump-fine {
+  stroke: var(--look-text);
+}
+.cp-jump-spark {
+  stroke: var(--look-text);
+  stroke-width: var(--jw);
+}
+.cp-jump-spark circle {
+  fill: var(--look-text);
+}
+
+/* At rest, and cooling down after a jump: the view settles and dims. */
+.cp-jump[data-phase='idle'] .cp-jump-still {
+  opacity: 0.55;
+}
+.cp-jump[data-phase='cooldown'] .cp-jump-still {
+  opacity: 0.5;
+}
+.cp-jump[data-phase='cooldown'] .cp-jump-line {
+  stroke: var(--look-muted);
+}
+
+/* Ready: the closed outline flares once, in the text colour, and is gone. */
+.cp-jump-flare {
+  opacity: 0;
+  animation: cp-jump-flare var(--panel-flash) var(--panel-ease) both;
+}
+.cp-jump-flare :is(.cp-jump-line, .cp-jump-heavy) {
+  stroke: var(--look-text);
+}
+@keyframes cp-jump-flare {
+  0% {
+    opacity: 0.95;
+    transform: scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.12);
+  }
+}
+
+/* The words: the phase or the time left large, what it is and the figures under it. */
+.cp-jump-words {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-width: 0;
+  max-width: 100%;
+  line-height: 1.15;
+  text-align: center;
+}
+.cp-jump[data-side] .cp-jump-words {
+  align-items: flex-start;
+  text-align: left;
+  flex: 1 1 0;
+}
+.cp-jump-head {
+  color: var(--look-text);
+  font-family: var(--look-value-face);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.cp-jump-head[data-tone='ok'] {
+  color: var(--look-ok);
+}
+.cp-jump-head[data-tone='dim'] {
+  color: var(--look-muted);
+}
+.cp-jump-label,
+.cp-jump-note {
+  color: var(--look-muted);
+  font-family: var(--look-face);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+.cp-jump-label {
+  text-transform: var(--look-caps);
+  letter-spacing: 0.04em;
+}
+.cp-jump-note {
+  font-variant-numeric: tabular-nums;
+}

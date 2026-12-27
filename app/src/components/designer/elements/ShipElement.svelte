@@ -62,6 +62,7 @@
   {:else}
     <span class="cp-sr">{spoken}</span>
     <svg width={D} height={D} aria-hidden="true">
+      <circle class="cp-gauge-face" cx={c} cy={c} r={R + S / 2 + 1} />
       {#each arcs as a (a.label)}
         {@const d = arcPath(c, c, R, a.start, a.end)}
         <path class="cp-ring-track" {d} stroke-width={S} />

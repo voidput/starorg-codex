@@ -9,7 +9,7 @@ import { ELEMENT_KINDS } from '../src/lib/designer/panel.ts';
 const dir = new URL('../src/components/designer/', import.meta.url);
 const read = (p: string) => readFileSync(new URL(p, dir), 'utf8');
 const elements = readdirSync(new URL('elements/', dir)).filter((f) => f.endsWith('.svelte'));
-const CSS = ['customPanel.css', 'controls.css', 'instruments.css', 'team.css'];
+const CSS = ['customPanel.css', 'controls.css', 'instruments.css', 'team.css', 'jumpView.css'];
 const all = [read('CustomPanel.svelte'), read('PanelBody.svelte'), ...CSS.map(read), ...elements.map((f) => read(`elements/${f}`))].join('\n');
 
 test('styles come only from the look: no app theme colour in the renderer', () => {
@@ -120,4 +120,27 @@ test('an element never takes a class of the panel around it: the panel body grid
   assert.match(doll, /class="cp-doll"/);
   assert.doesNotMatch(doll, /cp-body/);
   assert.match(read('instruments.css'), /^\.cp-doll \{/m);
+});
+
+test('a level that empties or fills from empty moves: its cap and its arc stay drawn at 0 (scripts/render-motion.cjs)', () => {
+  // A cap drawn only above 0 came back at the new level at once while its fill slid up from the start.
+  assert.match(read('elements/TeamBar.svelte'), /<\/span>\s*<span class="cp-tm-cap" data-glide=\{glide\}/);
+  assert.doesNotMatch(read('elements/TeamBar.svelte'), /\{#if v\.level > 0\}<span class="cp-tm-cap"/);
+  const meter = readFileSync(new URL('../overlay/OverlayMeter.svelte', dir), 'utf8');
+  assert.match(meter, /\{#if known\}<div class="ovg-mclip"/);
+  // A ring or arc dropped at 0 vanished instead of sliding there; the gauge's pip fades on the start.
+  const gauge = read('elements/GaugeElement.svelte');
+  assert.match(gauge, /\{:else if level !== null\}\s*(<!--[^>]*-->\s*)?<path class="cp-gauge-fill"/);
+  // The pip is empty at the start, or at the middle of a bipolar gauge (GaugeElement `tipEmpty`).
+  assert.match(gauge, /data-empty=\{tipEmpty \|\| undefined\}/);
+  assert.match(gauge, /const tipEmpty = \$derived\(level === null \|\| \(bipolar \? Math\.abs\(level - 0\.5\) < 0\.01 : level <= 0\)\)/);
+  assert.match(read('customPanel.css'), /\.cp-gauge-pip\[data-empty\] \{\s*opacity: 0;/);
+  assert.match(read('elements/LevelsElement.svelte'), /\{#if x\.level !== null\}<path class="cp-ring-fill"/);
+  assert.match(read('elements/ProgressElement.svelte'), /\{#if p\.share !== null\}<path class="cp-ring-fill"/);
+});
+
+test("the jump view's trace goes on from the reading after its loop stood still, and opens where the reading is (scripts/render-motion.cjs)", () => {
+  const j = read('elements/JumpViewElement.svelte');
+  assert.match(j, /let drawn = \$state\(untrack\(\(\) => target\)\);/);
+  assert.match(j, /if \(!running\) \{\s*const t = target;\s*untrack\(\(\) => \(drawn = t\)\);\s*return;\s*\}/);
 });
