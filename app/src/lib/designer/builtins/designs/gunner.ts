@@ -29,7 +29,10 @@ export default builtinDesign({
   sample: 'ship',
   pages: [
     gunner,
-    seatPage(gunner, 'passenger', 'Passenger', { guns: 'builtin-fuel', gunlist: 'builtin-contract', actions: 'builtin-jump-view' }),
+    // On an upright phone the jump view gets the room of the keys and more, and the contract a row of its own, whole.
+    seatPage(gunner, 'passenger', 'Passenger', { guns: 'builtin-fuel', gunlist: 'builtin-contract', actions: 'builtin-jump-view' }, {
+      tall: { threats: [0, 0, 14, 2], guns: [14, 0, 10, 2], gunlist: [0, 2, 24, 2], defence: [0, 4, 24, 3], actions: [0, 7, 24, 5] },
+    }),
   ],
   rules: [
     { when: seatIs('crew'), page: 'passenger' },
