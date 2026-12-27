@@ -2,7 +2,7 @@
 title: "2.x Settings backup: the game's user folder, kept and restorable"
 tags: [docs, plans, specs]
 status: active
-updated: 2026-12-25
+updated: 2026-12-26
 ---
 
 # 2.x Settings backup: the game's user folder, kept and restorable
@@ -11,7 +11,7 @@ A built-in plugin, `tools.starorg.settingsbackup`, that keeps copies of what a p
 the game and loses easily: graphics and game settings, keybinds, exported control mappings,
 characters and `USER.cfg`, per channel. It copies them when the game starts and when it exits,
 keeps the copies on this PC (and, if asked, in a folder of the player's choice), and puts any
-copy back in one click. Target: 2.1. Windows and Linux alike.
+copy back in one click. Planned for 2.1, merged into 2.2. Windows and Linux alike.
 
 It is the app version of the owner's Linux hook `sc-backup.sh` (sc-setup), which mirrored the
 same folders into a private git repository at every launch and exit. That hook needs git, a
@@ -291,6 +291,10 @@ Where the build is more exact than the sections above, or differs:
 - **Names in Activity**: counts, and only the game's fixed file names, because a report holds these
   lines and a character's file name is a name the player chose.
 - **Undo** opens the same dialog on the copy from before: it overwrites files too, so it asks too.
+
+- **In 2.2's navigation** Backups sits under **Game text** in the sidebar (the redesign moved it
+  there from App); its page has the two views, game text and **Game settings**, as built here. The
+  Settings backup page is under Settings > Add-ons > Plugins, as for the other plugins.
 
 Not checked in the game or on Windows by whoever built this: the copy at start and exit in a real
 session, the game taking the restored files, and a file the game holds open on Windows.
