@@ -15,6 +15,7 @@ mod mcp_cmd;
 mod mem_opts;
 mod obtain_src;
 mod patch_repo_cmds;
+mod patch_text_check;
 mod sync_cmds;
 mod version_cmd;
 
@@ -423,10 +424,15 @@ pub enum PatchesCmd {
     /// Check a patch repository's folder (patch-repo.toml and patches/*.patch.toml or
     /// *.patch2.toml) with
     /// the rules and limits for downloaded repositories. Reads no data folder; exits 1 on
-    /// any error.
+    /// any error. With --strings, also runs every patch against that game text and exits 1
+    /// when an entry is missing, target-changed or in conflict.
     Check {
         /// The repository's root folder.
         dir: PathBuf,
+        /// The game's text to check every patch against: a global.ini or a
+        /// game-strings-english.json (not a redacted published dump).
+        #[arg(long, value_name = "FILE")]
+        strings: Option<PathBuf>,
     },
 }
 
@@ -1168,7 +1174,8 @@ where
             starorg_core::background::arm_from_env();
         }
     }
-    // `patches check` reads only the folder it is given, never the app folders.
+    // `patches check` reads only the folder (and `--strings` file) it is given, never the app
+    // folders.
     let reads_no_app_folders = matches!(
         cli.command,
         Command::ExtractWorker { .. }
