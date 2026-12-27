@@ -204,13 +204,12 @@ export const SURFACE_FLOOR = 0.6;
 /**
  * The depth of a plate, derived from the look (no token of its own, so every look, saved ones too,
  * gains it): `well`, the shade over the surface of a recessed instrument area (a track, a dial or
- * gauge face, the radar, a tape, a key's socket), and `lift`, the light on a raised edge (the plate's
- * top inner edge, a key face's bevel). A dark plate is shaded toward black and lit by its text; a
- * light one is shaded toward its text and lit toward white. The shade is as deep as it can be while
- * text, heading and muted on it keep the contrast they have on the surface (4.5:1 at least where
- * they had it), so a figure in a well always reads.
+ * gauge face, the radar, a value box, a key's socket; customPanel.css `--cp-well`) and the shade a
+ * recess casts. A dark plate is shaded toward black, a light one toward its text. The shade is as
+ * deep as it can be while text, heading and muted on it keep the contrast they have on the surface
+ * (4.5:1 at least where they had it), so a figure in a well always reads.
  */
-export function depthOf(look: Pick<Look, 'colour'>): { well: string; lift: string; wellAlpha: number } {
+export function depthOf(look: Pick<Look, 'colour'>): { well: string; wellAlpha: number } {
   const c = look.colour;
   const s = parseColour(c.surface) ?? [0, 0, 0, 1];
   const b = parseColour(c.bg) ?? [0, 0, 0, 1];
@@ -223,12 +222,7 @@ export function depthOf(look: Pick<Look, 'colour'>): { well: string; lift: strin
   const keeps = (a: number) => inks.every((ink) => contrastRatio(ink, mixColours(shadeHex, plate, a)) >= Math.min(MIN_TEXT_CONTRAST, contrastRatio(ink, plate)) - 0.01);
   let a = light ? 0.07 : 0.34;
   while (a > 0 && !keeps(a)) a = Math.round((a - 0.01) * 100) / 100;
-  const t = parseColour(c.text) ?? [255, 255, 255, 1];
-  return {
-    well: `rgba(${shade[0]}, ${shade[1]}, ${shade[2]}, ${a})`,
-    lift: light ? 'rgba(255, 255, 255, 0.7)' : `rgba(${t[0]}, ${t[1]}, ${t[2]}, 0.1)`,
-    wellAlpha: a,
-  };
+  return { well: `rgba(${shade[0]}, ${shade[1]}, ${shade[2]}, ${a})`, wellAlpha: a };
 }
 
 export type LookFailure =
@@ -490,9 +484,7 @@ export function lookToCssVars(input: Look, env: { reducedMotion?: boolean; perfo
   const bg = parseColour(c.bg);
   const surf = parseColour(c.surface);
   if (bg && surf && bg[3] < 1 && look.floor === 'on' && surf[3] < SURFACE_FLOOR) v['--look-surface'] = cssColour(`${c.surface.slice(0, 7)}${Math.ceil(SURFACE_FLOOR * 255).toString(16)}`);
-  const depth = depthOf(look);
-  v['--look-well'] = depth.well;
-  v['--look-lift'] = depth.lift;
+  v['--look-well'] = depthOf(look).well;
   v['--look-corner'] = look.shape.corner;
   v['--look-radius'] = `${look.shape.radius}px`;
   v['--look-edge-width'] = `${look.shape.edge_width}px`;

@@ -306,6 +306,62 @@ test('the party by squad: yours first, "No squad" last, counts with you in them'
   assert.deepEqual(stripRows(all, SAMPLE_TEAM, { my_squad_only: true, hide_me: true }).map((r) => r.name), ['Juno', 'Pax', 'Quill']);
 });
 
+/** The team as a stream gets it (overlay/panels.rs `stream_team`): no squads key, no place, no system. */
+function streamShaped(t: RelayTeam): RelayTeam {
+  const { squads: _q, my_squad: _m, ...rest } = t;
+  const members = t.members.map(({ squad: _s, lead: _l, place: _p, system: _y, armistice: _a, ship_class: _c, help, ...m }) => ({ ...m, help: help ? { age_s: help.age_s, left_s: help.left_s } : null }));
+  return { ...rest, members } as unknown as RelayTeam;
+}
+
+test('"My squad only" on a stream lists nobody, never the whole room', () => {
+  const t = streamShaped(SAMPLE_TEAM);
+  assert.ok(!('squads' in t));
+  const all = partyRows(t);
+  assert.equal(all.length, 9, 'the rows are there to leak');
+  assert.deepEqual(partyGroups(all, t, { my_squad_only: true }), []);
+  assert.deepEqual(stripRows(all, t, { my_squad_only: true }), []);
+  assert.deepEqual(stripRows(all, t, { my_squad_only: true, squads: false }), [], 'not with the squads switch off either');
+  const live = { state: 'ok', team: t, at: 0 } as TeamFeed;
+  assert.equal(emptyText('party', live, 0, { my_squad_only: true }), 'Not shown on a stream');
+  assert.equal(teamHidden('party', { ...live, quiet: true }, emptyText('party', live, 0, { my_squad_only: true }), { rows: [] }), true, 'on the stream it draws nothing');
+  // Without the option a stream still lists the room, flat; in the app nothing changes.
+  assert.equal(partyGroups(all, t, {}), null);
+  assert.equal(stripRows(all, t, {}).length, 9);
+  assert.equal(emptyText('party', { ...live, team: SAMPLE_TEAM }, 0, { my_squad_only: true }), 'No teammates yet');
+});
+
+test('a room bigger than the rows handed on: no number per squad, rather than a wrong one', () => {
+  // 20 in the room, 12 handed on (the urgent first): Alpha's members among them say nothing of Alpha.
+  const filler = Array.from({ length: 3 }, (_, i) => ({ ...SAMPLE_TEAM.members[5]!, name: `Extra ${i}` }));
+  const big: RelayTeam = { ...SAMPLE_TEAM, count: 20, members: [...SAMPLE_TEAM.members, ...filler] };
+  assert.equal(big.members.length, 12);
+  const all = partyRows(big);
+  const g = partyGroups(all, big, {})!;
+  assert.deepEqual(g.map((x) => [x.key, x.count, x.down, x.dead]), [['alpha', null, null, null], ['bravo', null, null, null], ['charlie', null, null, null], ['-', null, null, null]]);
+  assert.deepEqual(g.map((x) => x.rows.length), [7, 3, 1, 1], 'the rows themselves all stay');
+  assert.deepEqual(g.map(groupLine), ['Alpha · command', 'Bravo · flight', 'Charlie · ground', 'No squad']);
+  assert.ok(!g.map(groupLine).some((l) => /\d/.test(l)));
+  // The head: the room's count, without "ALPHA n".
+  assert.equal(countText(big, all.length), '12 of 20');
+  assert.equal(squadCount(countText(big, all.length), big, all), '12 of 20');
+  // My squad: name, type and the lead it knows; no UP or DOWN.
+  const v = mySquadView(big)!;
+  assert.deepEqual([v.squad.name, v.lead, v.up, v.down, v.members], ['Alpha', 'Juno', null, null, null]);
+  assert.match(src('elements/SquadElement.svelte'), /\{#if v\.up !== null && v\.down !== null\}<span class="cp-tm-squad-counts"/, 'the part draws no counts then');
+  // Everyone handed on: the numbers as before.
+  assert.equal(partyGroups(partyRows(SAMPLE_TEAM), SAMPLE_TEAM, {})![0]!.count, 4);
+});
+
+test('a call for help on a stream has no place, and says none: it is kept back, not unknown', () => {
+  const call = (help: object) => helpRows({ ...SAMPLE_TEAM, members: [{ ...SAMPLE_TEAM.members[0]!, help }] } as RelayTeam)[0]!.place;
+  assert.equal(helpRows(streamShaped(SAMPLE_TEAM))[0]!.place, '');
+  assert.equal(call({ age_s: 20, left_s: 100 }), '');
+  // The app's own answer: a real null still reads as not known.
+  assert.equal(call({ age_s: 20, left_s: 100, place: null, system: null }), 'Place not known');
+  assert.equal(call({ age_s: 20, left_s: 100, place: null, system: 'Stanton' }), 'Stanton');
+  assert.equal(call({ age_s: 20, left_s: 100, place: 'Daymar', system: 'Stanton' }), 'Daymar');
+});
+
 test('what fits with headings: the others fold to a line; who is down stays longest', () => {
   const g = partyGroups(partyRows(SAMPLE_TEAM), SAMPLE_TEAM, {})!;
   const m = { headH: 20, rowH: 30, lineH: 20, gap: 0 };

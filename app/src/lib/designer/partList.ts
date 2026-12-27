@@ -31,9 +31,15 @@ const PACK = /^pack: (.+)$/;
 /**
  * What every row of a built-in group says under its name, where that group shows differently.
  * Navigation's parts show where the player is: over the game (with Navigation's own switch), never
- * on a stream (docs/plans/specs/nav-game-overlay.md, "Over the game").
+ * on a stream (docs/plans/specs/nav-game-overlay.md, "Over the game"). Team's parts show your
+ * teammates over the game; a stream design leaves them out (overlay_design.rs `read`: no Teammates
+ * switch), and only a panel overlay with its Show teammates switch on puts them on a stream.
  */
-export const GROUP_NOTES: Readonly<Record<string, string>> = { Navigation: 'Over the game; never on a stream', Timers: 'Runs with Live telemetry off' };
+export const GROUP_NOTES: Readonly<Record<string, string>> = {
+  Navigation: 'Over the game; never on a stream',
+  Team: 'Over the game; on a stream only in a panel overlay with Show teammates on',
+  Timers: 'Runs with Live telemetry off',
+};
 
 /** The group a row belongs in, and what is left of its sub-line. */
 function groupOf(it: Listed): { id: string; name: string; note: string } {

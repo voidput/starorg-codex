@@ -287,7 +287,7 @@ fn lists_and_reads_the_players_items_as_the_app_shares_them() {
         assert!(l["yours"]["designs"][0]["shape"].is_string());
         assert_eq!(l["yours"]["panels"].as_array().unwrap().len(), 2);
         assert_eq!(l["yours"]["looks"][0]["name"], "My orange");
-        assert_eq!(l["ready_made"]["designs"].as_array().unwrap().len(), 17);
+        assert_eq!(l["ready_made"]["designs"].as_array().unwrap().len(), 18);
         assert_eq!(
             l["yours"]["overlays"],
             json!([{"id": "overlay-2", "name": "My stream", "canvas": [1920, 1080],

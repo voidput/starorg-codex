@@ -98,6 +98,7 @@
   let pictureInput = $state<HTMLInputElement | null>(null);
   let sizing = $state(false);
   let size = $state({ w: 1080, h: 1920, name: '' });
+  let backdrop = $state<'space' | 'split' | 'checker'>('space');
   let status = $state.raw<OverlayStatus | null>(null);
   let canvas = $state<OverlayCanvas | null>(null);
   let winH = $state(typeof window === 'undefined' ? 800 : window.innerHeight);
@@ -367,6 +368,18 @@
         <label class="flex items-center gap-1.5"><input type="checkbox" class="size-4" bind:checked={warning} /> with a warning</label>
         <Segmented ariaLabel="Parts drawn" size="sm" bind:value={preview} options={[{ id: 'all', label: 'All parts', hint: 'A part that would not show now is drawn faintly' }, { id: 'stream', label: 'As on stream' }]} />
         <span class="flex-1"></span>
+        {#if !picture}
+          <Segmented
+            ariaLabel="Backdrop"
+            size="sm"
+            bind:value={backdrop}
+            options={[
+              { id: 'space', label: 'Space', hint: 'Dark space backdrop' },
+              { id: 'split', label: 'Bright / dark', hint: 'Check legibility over bright glare and dark space' },
+              { id: 'checker', label: 'Checker' },
+            ]}
+          />
+        {/if}
         <input bind:this={pictureInput} type="file" accept="image/*" class="sr-only" aria-label="Picture behind the canvas" onchange={pickPicture} />
         {#if picture}
           <Button size="sm" variant="ghost" onclick={() => (picture = null)}>Remove the picture</Button>
@@ -383,6 +396,7 @@
         hidden={preview === 'all' ? 'faint' : 'gone'}
         {selected}
         {picture}
+        {backdrop}
         maxHeight={Math.max(260, Math.min(720, Math.round(winH * 0.58)))}
         onselect={(s) => (selected = s)}
         onplace={place}
@@ -472,7 +486,7 @@
     <span class="text-[12px] font-medium">Shows while</span>
     <RuleBuilder label="{names(p)}: shows while" rule={p.show} values={sample} onchange={(show) => commit(patchPart(d, at, p.id, { show }))} />
     {#if p.show}<p class="text-muted-foreground text-[11.5px]" data-part-now>{ruleWords(p.show)}. {partShows(p, values) ? 'It shows' : 'It does not show'} with the values drawn now.</p>{/if}
-    {#if p.alerts}<p class="text-muted-foreground text-[11.5px]">Empty while there is no alert. Which alerts there are is set under Notifications.</p>{/if}
+    {#if p.alerts}<p class="text-muted-foreground text-[11.5px]">Empty while there is no alert. It shows alerts of Warning and up while Notifications are on: no session alerts (server, ping, connection), none that name a place, and CrimeStat ones only with Show CrimeStat on stream ticked.</p>{/if}
   </div>
   <div class="flex flex-wrap gap-1.5">
     <Button size="sm" variant="outline" disabled={i >= page.parts.length - 1} onclick={() => commit(orderPart(d, at, p.id, 1), `${names(p)} moved over the next part.`)}>Bring forward</Button>

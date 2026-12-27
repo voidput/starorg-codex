@@ -27,10 +27,10 @@
 .cp-jump-pic {
   flex: none;
   overflow: hidden;
-  /* A recessed scope, as the other instruments' faces (customPanel.css `--cp-well`). */
+  /* A recessed scope, edged like the other instruments' faces (instruments.css `.cp-dial-well`). */
   border-radius: 50%;
   background: var(--cp-well);
-  box-shadow: var(--cp-recess);
+  box-shadow: inset 0 1px 3px var(--cp-well), inset 0 0 0 1px color-mix(in srgb, var(--look-edge) 55%, transparent);
   stroke-linecap: round;
   stroke-linejoin: round;
 }

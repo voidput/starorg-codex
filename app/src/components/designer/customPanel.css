@@ -21,6 +21,15 @@
   padding: var(--look-pad);
   gap: calc(var(--look-gap) / 2);
   isolation: isolate;
+  /*
+   * Derived optical depth tokens (zero-blur hardware hierarchy, 100% from the look's colours).
+   * The well is the look's own shade (`--look-well`, look.ts `depthOf`): toward black on a dark
+   * plate, toward its ink on a light one, and only as deep as text, heading and muted on it keep
+   * their contrast. It is laid over the plate, and is also the shade a recess casts.
+   */
+  --cp-well: var(--look-well, color-mix(in srgb, var(--look-bg) 45%, transparent));
+  --cp-raised: color-mix(in srgb, var(--look-surface) 88%, var(--look-text) 12%);
+  --cp-hot-core: color-mix(in srgb, var(--look-text) 92%, var(--look-accent) 8%);
 }
 /*
  * Motion (docs/plans/specs/ui-ux-redesign.md 3.4): the one place its timings are set, so a look
@@ -167,24 +176,14 @@
     linear-gradient(var(--look-muted), var(--look-muted)) bottom right / var(--m) 1px no-repeat,
     linear-gradient(var(--look-muted), var(--look-muted)) bottom right / 1px var(--m) no-repeat;
 }
-/*
- * Depth, drawn once and never moved: the plate catches light along its top inner edge, and an
- * instrument area (a track, a dial or gauge face, the radar, a tape, a shield's well, a key's
- * socket) is a recessed well: the look's shade (`--look-well`, look.ts `depthOf`, deep only as far
- * as the words on it keep their contrast) under a crisp 1 px hairline. A halo is a static layer
- * whose strength follows the look's glow (none at 0 but a faint one, none under reduced motion).
- */
-.cp {
-  --cp-well: var(--look-well, color-mix(in srgb, var(--look-bg) 45%, transparent));
-  --cp-lift: var(--look-lift, color-mix(in srgb, var(--look-text) 10%, transparent));
-  --cp-hair: color-mix(in srgb, var(--look-muted) 34%, transparent);
-  --cp-halo: calc(12% + var(--look-glow) * 26%);
-  /* A recessed shape: its hairline, and the shade of its upper lip falling into it. */
-  --cp-recess: inset 0 0 0 1px var(--cp-hair), inset 0 1px 2px var(--cp-well);
-}
 /* Glow on the edges only, or on the values too; 0 under reduced motion and performance mode. */
 .cp {
-  box-shadow: inset 0 1px 0 var(--cp-lift), 0 0 calc(var(--look-glow) * 14px) calc(var(--look-glow) * 2px) color-mix(in srgb, var(--look-accent) calc(var(--look-glow) * 60%), transparent);
+  box-shadow:
+    inset 0 1px 0 color-mix(in srgb, var(--look-text) 8%, transparent),
+    0 0 calc(var(--look-glow) * 14px) calc(var(--look-glow) * 2px) color-mix(in srgb, var(--look-accent) calc(var(--look-glow) * 60%), transparent);
+}
+.cp:not([data-frame='none'], [data-bare], [data-stale]) {
+  background-image: linear-gradient(180deg, color-mix(in srgb, var(--look-text) 4.5%, transparent) 0%, transparent 36%);
 }
 .cp[data-glow-on='all'] .cp-value {
   text-shadow: 0 0 calc(var(--look-glow) * 8px) color-mix(in srgb, var(--look-accent) calc(var(--look-glow) * 80%), transparent);
@@ -271,6 +270,9 @@
 }
 .cp-title {
   margin: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   color: var(--look-heading);
   font-size: var(--look-label-size);
   font-weight: 600;
@@ -280,6 +282,13 @@
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+.cp[data-title-at='inside']:not([data-frame='elbow'], [data-frame='underline'], [data-bare]) .cp-title::before {
+  content: '';
+  flex: none;
+  width: 3px;
+  height: 0.92em;
+  background: var(--look-accent);
 }
 /* Title in the frame's bar: set on the band, right-aligned, in the on-accent ink. */
 .cp[data-title-at='bar'] .cp-head {
@@ -627,63 +636,118 @@
   position: relative;
   display: block;
   min-height: 6px;
-  /* A well: the muted track over the plate's shade, a hairline round it, empty or full. */
-  background: linear-gradient(var(--look-track), var(--look-track)), var(--cp-well);
+  background: color-mix(in srgb, var(--cp-well) 65%, var(--look-track));
   border-radius: calc(var(--look-radius) / 2);
-  box-shadow: var(--cp-recess);
+  /* Recessed instrument well with hairline border and subtle internal quarter-scale ticks. */
+  box-shadow: inset 0 1px 3px var(--cp-well), inset 0 0 0 1px color-mix(in srgb, var(--look-edge) 50%, transparent);
   overflow: hidden;
 }
-/* The middle of the scale: a datum tick on the track, under the fill. */
-.cp-bar .cp-track::before {
+.cp-track::before {
   content: '';
   position: absolute;
   inset: 0;
   pointer-events: none;
-  background: linear-gradient(var(--cp-hair), var(--cp-hair)) center / 1px 100% no-repeat;
+  z-index: 2;
+  background:
+    linear-gradient(color-mix(in srgb, var(--look-text) 14%, transparent), color-mix(in srgb, var(--look-text) 14%, transparent)) 25% 0 / 1px 100% no-repeat,
+    linear-gradient(color-mix(in srgb, var(--look-text) 20%, transparent), color-mix(in srgb, var(--look-text) 20%, transparent)) 50% 0 / 1px 100% no-repeat,
+    linear-gradient(color-mix(in srgb, var(--look-text) 14%, transparent), color-mix(in srgb, var(--look-text) 14%, transparent)) 75% 0 / 1px 100% no-repeat;
 }
 .cp-bar[data-dir='up'] .cp-track::before {
-  background: linear-gradient(var(--cp-hair), var(--cp-hair)) center / 100% 1px no-repeat;
+  background:
+    linear-gradient(color-mix(in srgb, var(--look-text) 14%, transparent), color-mix(in srgb, var(--look-text) 14%, transparent)) 0 25% / 100% 1px no-repeat,
+    linear-gradient(color-mix(in srgb, var(--look-text) 20%, transparent), color-mix(in srgb, var(--look-text) 20%, transparent)) 0 50% / 100% 1px no-repeat,
+    linear-gradient(color-mix(in srgb, var(--look-text) 14%, transparent), color-mix(in srgb, var(--look-text) 14%, transparent)) 0 75% / 100% 1px no-repeat;
 }
 .cp-fill {
   position: absolute;
   inset: 0;
-  background: var(--look-accent);
+  background: linear-gradient(90deg, color-mix(in srgb, var(--look-accent) 72%, var(--cp-well)), var(--look-accent));
   border-radius: inherit;
   /*
    * Drawn full and slid in from the start to the level: a layer of its own moves without painting
-   * the bar again, and its leading end keeps its shape (a scale would squash it). The leading end
-   * is a bright cap with a soft halo behind it (::after, below), riding on the same layer.
+   * the bar again, and its leading end keeps its shape (a scale would squash it): a crisp 2.5px
+   * hot-core cap marks the exact reading.
    */
   transform: translateX(calc((var(--cp-level) - 1) * 100%));
-}
-/*
- * The leading cap of every fill (bar, progress, level row and column, team bar): a bright 2-3 px
- * edge in the fill's colour lifted toward the text, over a static halo that fades back into the
- * fill. Drawn on the fill's own moving layer (or a layer moved by the same level): it never
- * stretches and costs no layout.
- */
-.cp-fill::after,
-.cp-row-track > span::after,
-.cp-col-fill::after,
-.cp-tm-cap::after {
-  content: '';
-  position: absolute;
-  inset: 0 0 0 auto;
-  width: 14px;
-  pointer-events: none;
-  --cap: color-mix(in srgb, var(--look-text) 88%, transparent);
-  background:
-    linear-gradient(var(--cap), var(--cap)) right / 3px 100% no-repeat,
-    linear-gradient(90deg, transparent, color-mix(in srgb, var(--look-text) var(--cp-halo), transparent));
+  box-shadow: inset -2.5px 0 0 var(--cp-hot-core);
 }
 /* A daylight span is a stretch of time, not a level: no cap. */
-.cp-nav-strip .cp-fill::after {
-  content: none;
+.cp-nav-strip .cp-fill {
+  box-shadow: none;
 }
 /* Only a change that is seen slides (lib/designer/glide.ts), on a layer of its own while it does; a hair's change is simply set. */
 .cp-fill[data-glide] {
   transition: transform var(--panel-base) var(--panel-follow);
   will-change: transform;
+}
+/* Bipolar center-zero bar: expands symmetrically from the 50% datum tick. */
+.cp-bar-zero {
+  position: absolute;
+  left: 50%;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  transform: translateX(-50%);
+  background: var(--cp-hot-core);
+  z-index: 3;
+  pointer-events: none;
+}
+.cp-bar[data-dir='up'] .cp-bar-zero {
+  left: 0;
+  right: 0;
+  top: 50%;
+  bottom: auto;
+  width: auto;
+  height: 2px;
+  transform: translateY(-50%);
+}
+.cp-bar[data-bipolar] .cp-fill-half {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 50%;
+  overflow: hidden;
+}
+.cp-bar[data-bipolar] .cp-fill-half[data-side='pos'] {
+  left: 50%;
+}
+.cp-bar[data-bipolar] .cp-fill-half[data-side='neg'] {
+  left: 0;
+}
+/* The negative half takes the bar's tone too (warn, danger), as the positive half does through the rules below. */
+.cp-bar {
+  --cp-bar-tone: var(--look-accent);
+}
+.cp-bar[data-tone='warn'] {
+  --cp-bar-tone: var(--look-warn);
+}
+.cp-bar[data-tone='danger'] {
+  --cp-bar-tone: var(--look-danger);
+}
+.cp-bar[data-bipolar] .cp-fill-half[data-side='neg'] .cp-fill {
+  background: linear-gradient(270deg, color-mix(in srgb, var(--cp-bar-tone) 72%, var(--cp-well)), var(--cp-bar-tone));
+  transform: translateX(calc((1 - var(--cp-level)) * 100%));
+  box-shadow: inset 2.5px 0 0 var(--cp-hot-core);
+}
+.cp-bar[data-bipolar][data-dir='up'] .cp-fill-half {
+  left: 0;
+  right: 0;
+  width: auto;
+  height: 50%;
+}
+.cp-bar[data-bipolar][data-dir='up'] .cp-fill-half[data-side='pos'] {
+  top: 0;
+  bottom: auto;
+}
+.cp-bar[data-bipolar][data-dir='up'] .cp-fill-half[data-side='neg'] {
+  top: 50%;
+  bottom: auto;
+}
+.cp-bar[data-bipolar][data-dir='up'] .cp-fill-half[data-side='neg'] .cp-fill {
+  background: linear-gradient(180deg, color-mix(in srgb, var(--cp-bar-tone) 72%, var(--cp-well)), var(--cp-bar-tone));
+  transform: translateY(calc((var(--cp-level) - 1) * 100%));
+  box-shadow: inset 0 -2.5px 0 var(--cp-hot-core);
 }
 .cp-bar[data-dir='up'] {
   grid-template-columns: minmax(6px, calc(22px * var(--cp-k, 1))) minmax(0, 1fr);
@@ -694,19 +758,15 @@
   order: -1;
 }
 .cp-bar[data-dir='up'] .cp-fill {
+  background: linear-gradient(0deg, color-mix(in srgb, var(--look-accent) 72%, var(--cp-well)), var(--look-accent));
   transform: translateY(calc((1 - var(--cp-level)) * 100%));
-}
-.cp-bar[data-dir='up'] .cp-fill::after,
-.cp-col-fill::after {
-  inset: 0 0 auto 0;
-  width: auto;
-  height: 14px;
-  background:
-    linear-gradient(var(--cap), var(--cap)) top / 100% 3px no-repeat,
-    linear-gradient(0deg, transparent, color-mix(in srgb, var(--look-text) var(--cp-halo), transparent));
+  box-shadow: inset 0 2.5px 0 var(--cp-hot-core);
 }
 .cp-bar[data-tone='warn'] .cp-fill {
-  background: var(--look-warn);
+  background: linear-gradient(90deg, color-mix(in srgb, var(--look-warn) 72%, var(--cp-well)), var(--look-warn));
+}
+.cp-bar[data-tone='warn'][data-dir='up'] .cp-fill {
+  background: linear-gradient(0deg, color-mix(in srgb, var(--look-warn) 72%, var(--cp-well)), var(--look-warn));
 }
 /* Too low: the whole track says so, not only the sliver that is left; the value large beside its name. */
 .cp-bar[data-tone='danger'] .cp-track {
@@ -721,7 +781,10 @@
   line-height: 1;
 }
 .cp-bar[data-tone='danger'] .cp-fill {
-  background: var(--look-danger);
+  background: linear-gradient(90deg, color-mix(in srgb, var(--look-danger) 72%, var(--cp-well)), var(--look-danger));
+}
+.cp-bar[data-tone='danger'][data-dir='up'] .cp-fill {
+  background: linear-gradient(0deg, color-mix(in srgb, var(--look-danger) 72%, var(--cp-well)), var(--look-danger));
 }
 /* Segments cut the track, not the fill: they stay in place while the level slides along them. */
 .cp[data-bar='segments'] .cp-track,
@@ -781,6 +844,19 @@
 .cp-gauge-fill[data-tone='ok'] {
   stroke: var(--look-ok);
 }
+.cp-gauge-cal {
+  fill: none;
+  stroke: color-mix(in srgb, var(--look-muted) 28%, transparent);
+  stroke-width: 1.2;
+  stroke-dasharray: 2 4;
+}
+.cp-gauge-tip {
+  fill: var(--cp-hot-core);
+}
+.cp-gauge-zero {
+  stroke: var(--cp-hot-core);
+  stroke-width: 2.4;
+}
 .cp-gauge-start {
   stroke: var(--look-accent);
   stroke-width: 2.5;
@@ -790,48 +866,11 @@
   stroke-width: 0.9;
   opacity: 0.75;
 }
-/* The face of a gauge, a compass or a shield: a recessed well; a calibration hair-ring round the arc. */
+/* The face of a gauge, a compass, a shield or the ship: a recessed well, edged like the dial's (instruments.css `.cp-dial-well`). */
 .cp-gauge-face {
   fill: var(--cp-well);
-  stroke: var(--cp-hair);
+  stroke: color-mix(in srgb, var(--look-edge) 55%, transparent);
   stroke-width: 0.6;
-}
-.cp-gauge-hair {
-  fill: none;
-  stroke: var(--cp-hair);
-  stroke-width: 0.7;
-}
-/* The tip of a gauge's level: a bright pip on a static halo in the level's tone, turned to the level as one layer. */
-.cp-gauge {
-  --g-tone: var(--look-accent);
-}
-.cp-gauge[data-tone='warn'] {
-  --g-tone: var(--look-warn);
-}
-.cp-gauge[data-tone='danger'] {
-  --g-tone: var(--look-danger);
-}
-.cp-gauge[data-tone='ok'] {
-  --g-tone: var(--look-ok);
-}
-.cp-gauge-pip {
-  transform-origin: 50px 50px;
-}
-.cp-gauge-pip[data-glide] {
-  transition: transform var(--panel-tick) var(--panel-step);
-  will-change: transform;
-}
-.cp-gauge-halo {
-  fill: var(--g-tone);
-  opacity: var(--cp-halo);
-}
-.cp-gauge-tip {
-  fill: color-mix(in srgb, var(--look-text) 85%, var(--g-tone));
-  stroke: var(--g-tone);
-  stroke-width: 1.2;
-}
-.cp[data-stale] .cp-gauge-pip {
-  --g-tone: var(--st-accent);
 }
 .cp-gauge[data-tone='warn'] .cp-gauge-start {
   stroke: var(--look-warn);
@@ -883,35 +922,11 @@
 .cp-mark-fill {
   fill: var(--look-accent);
 }
-/* The lubber line under the turning card, and the heading framed where it ends: read like a heading indicator. */
+/* The lubber line: the fixed mark at the top runs down under the turning card toward the heading pill. */
 .cp-compass-lubber {
   stroke: var(--look-accent);
   stroke-width: 0.8;
   opacity: 0.6;
-}
-.cp-compass-value[data-framed] {
-  position: relative;
-  z-index: 1;
-  place-self: center;
-  padding: 0.04em 0.32em 0;
-  line-height: 1.15;
-  font-variant-numeric: tabular-nums;
-  background: var(--look-surface);
-  border: 1px solid var(--look-accent);
-  border-radius: calc(var(--look-radius) / 3);
-  box-shadow: inset 0 1px 0 var(--cp-lift);
-}
-/* A notch on the frame's top edge, pointing at the lubber line. */
-.cp-compass-value[data-framed]::before {
-  content: '';
-  position: absolute;
-  bottom: 100%;
-  left: 50%;
-  width: 9px;
-  height: 5px;
-  margin-left: -4.5px;
-  background: var(--look-accent);
-  clip-path: polygon(50% 0, 100% 100%, 0 100%);
 }
 /* The ring turns as a layer of its own; its letters turn back with it, so they stay upright. */
 .cp-compass-ring {
@@ -930,30 +945,6 @@
   font-family: var(--look-face);
   font-weight: 700;
 }
-/* A shield face: a translucent backing of its tone under a bright edge on its outside (Shield, Ship). */
-.cp-shield-back {
-  stroke-opacity: 0.5;
-}
-.cp-shield-edge {
-  fill: none;
-  stroke: color-mix(in srgb, var(--se-tone) 70%, var(--look-text));
-  --se-tone: var(--look-ok);
-  transition: stroke var(--panel-fast) var(--panel-ease);
-}
-.cp-shield-edge[data-glide] {
-  transition: stroke var(--panel-fast) var(--panel-ease), stroke-dasharray var(--panel-tick) var(--panel-step);
-}
-.cp-shield-edge[data-tone='warn'] {
-  --se-tone: var(--look-warn);
-}
-.cp-shield-edge[data-tone='danger'] {
-  --se-tone: var(--look-danger);
-}
-.cp[data-stale] .cp-shield-edge {
-  --look-ok: var(--st-ok);
-  --look-warn: var(--st-warn);
-  --look-danger: var(--st-danger);
-}
 .cp-ship-shape {
   fill: color-mix(in srgb, var(--look-muted) 30%, transparent);
   stroke: var(--look-muted);
@@ -966,9 +957,6 @@
   display: grid;
   min-height: 0;
   border-top: 1px solid var(--look-edge);
-  /* The scale runs in a recessed well. */
-  background: var(--cp-well);
-  box-shadow: inset 0 0 0 1px var(--cp-hair);
 }
 .cp-tape svg {
   grid-area: 1 / 1;
@@ -1013,15 +1001,23 @@
   transform: translateY(-50%);
   padding-right: 4px;
 }
+.cp-compass-value {
+  background: linear-gradient(var(--cp-well), var(--cp-well)), var(--look-surface);
+  border: 1px solid color-mix(in srgb, var(--look-accent) 65%, transparent);
+  padding: 1px 6px;
+  clip-path: polygon(4px 0, calc(100% - 4px) 0, 100% 4px, 100% calc(100% - 4px), calc(100% - 4px) 100%, 4px 100%, 0 calc(100% - 4px), 0 4px);
+}
 .cp-tape-value {
   grid-area: 1 / 1;
   place-self: start center;
   font-size: var(--tape-px);
   line-height: 1.2;
-  background: var(--look-surface);
-  border: 1px solid var(--look-accent);
+  background: linear-gradient(var(--cp-well), var(--cp-well)), var(--look-surface);
+  border: 1.5px solid var(--look-accent);
   border-radius: calc(var(--look-radius) / 2);
-  padding: 0 5px;
+  padding: 0 6px;
+  box-shadow: 0 1px 4px var(--cp-well);
+  font-variant-numeric: tabular-nums;
   position: relative;
   z-index: 1;
 }
@@ -1047,10 +1043,6 @@
   height: 10px;
   margin: -5px 0 0;
   clip-path: polygon(0 0, 100% 50%, 0 100%);
-}
-.cp-tape-value {
-  box-shadow: inset 0 1px 0 var(--cp-lift);
-  font-variant-numeric: tabular-nums;
 }
 
 /* ---- lamps: dot or tile ---- */
@@ -1475,19 +1467,10 @@
   stroke: var(--look-track);
   stroke-width: 1.5;
 }
+/* The scope's face: a recessed well like the dial's (its axes and forward cone: instruments.css). */
 .cp-nav-face {
   fill: var(--cp-well);
-  stroke: var(--cp-hair);
-  stroke-width: 1;
-}
-.cp-nav-quad {
-  fill: none;
-  stroke: var(--cp-hair);
-  stroke-width: 1;
-}
-.cp-nav-wedge {
-  fill: color-mix(in srgb, var(--look-accent) 12%, transparent);
-  stroke: color-mix(in srgb, var(--look-accent) 30%, transparent);
+  stroke: color-mix(in srgb, var(--look-edge) 55%, transparent);
   stroke-width: 1;
 }
 /* An estimate: the "≈" of the names is drawn only from 150 px; the rings say it at every size. */

@@ -199,6 +199,8 @@ export interface BarEl extends Base {
   label?: string;
   tones?: ToneRule[];
   dir?: (typeof BAR_DIRS)[number];
+  /** Fill outward from the middle (center zero), for signed or balanced readings. */
+  bipolar?: boolean;
 }
 export interface GaugeEl extends Base {
   kind: 'gauge';
@@ -206,6 +208,8 @@ export interface GaugeEl extends Base {
   label?: string;
   tones?: ToneRule[];
   sweep?: (typeof GAUGE_SWEEPS)[number];
+  /** Fill outward from top center (center zero), e.g. roll or trim arcs. */
+  bipolar?: boolean;
 }
 export interface TapeEl extends Base {
   kind: 'tape';
@@ -1049,7 +1053,7 @@ function element(v: unknown, path: string, within: Rect, depth: number, ctx: Ctx
     case 'gauge': {
       const s = sig(kind);
       if (!s) return null;
-      const el = set({ kind, ...base, signal: s } as BarEl | GaugeEl, { label: label(), tones: tones(o, path, ctx) });
+      const el = set({ kind, ...base, signal: s } as BarEl | GaugeEl, { label: label(), tones: tones(o, path, ctx), bipolar: flag(o, 'bipolar', path, ctx) });
       if (kind === 'bar') return set(el, { dir: pick(o, 'dir', BAR_DIRS, path, ctx) });
       return set(el, { sweep: pick(o, 'sweep', GAUGE_SWEEPS, path, ctx) });
     }

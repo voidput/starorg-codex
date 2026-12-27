@@ -202,7 +202,7 @@ test('review: floor off and a clear surface over a see-through bg: the worst of 
   assert.ok(f.some((x) => x.kind === 'contrast' && x.fg === 'text'), 'white text over a white stream frame');
 });
 
-test('depth: every look, saved ones too, gets a well and a lift, and its words keep their contrast in a well', () => {
+test('depth: every look, saved ones too, gets a well, and its words keep their contrast in it', () => {
   const plate = (l: Look) => {
     const s = parseColour(l.colour.surface)!;
     const b = parseColour(l.colour.bg)!;
@@ -215,7 +215,6 @@ test('depth: every look, saved ones too, gets a well and a lift, and its words k
     const d = depthOf(l);
     const v = lookToCssVars(l);
     assert.equal(v['--look-well'], d.well, l.name);
-    assert.ok(v['--look-lift'], l.name);
     assert.ok(d.wellAlpha >= 0 && d.wellAlpha <= 0.34, `${l.name}: ${d.wellAlpha}`);
     const p = plate(l);
     const shade = /rgba\((\d+), (\d+), (\d+)/.exec(d.well)!.slice(1).map(Number);
@@ -230,8 +229,16 @@ test('depth: every look, saved ones too, gets a well and a lift, and its words k
   assert.match(depthOf(BUILTIN_LOOKS.starorg).well, /^rgba\(0, 0, 0,/);
 });
 
-test('keycap: a key look of its own, added without changing the others', () => {
+test('keycap button variant and StarOrg Instrument built-in look parse cleanly and pass checkLook', () => {
   assert.deepEqual([...VARIANTS.button], ['flat', 'legend', 'pill', 'keycap']);
-  const r = parseLook({ ...BUILTIN_LOOKS.hud, variants: { ...BUILTIN_LOOKS.hud.variants, button: 'keycap' } });
-  assert.ok(r.ok && r.look.variants.button === 'keycap' && r.issues.length === 0);
+  const inst = BUILTIN_LOOKS['starorg-instrument'];
+  assert.ok(inst, 'starorg-instrument exists');
+  assert.equal(inst.variants.button, 'keycap');
+  assert.deepEqual(checkLook(inst), []);
+  const r = parseLook(JSON.parse(JSON.stringify(inst)));
+  assert.ok(r.ok && r.issues.length === 0);
+  assert.equal(lookToCssVars(inst)['--look-button-variant'], 'keycap');
+  // Any other look may take it without changing the rest (StarOrg keeps flat keys: two themes never share a shape, designerthemes).
+  const h = parseLook({ ...BUILTIN_LOOKS.hud, variants: { ...BUILTIN_LOOKS.hud.variants, button: 'keycap' } });
+  assert.ok(h.ok && h.look.variants.button === 'keycap' && h.issues.length === 0);
 });

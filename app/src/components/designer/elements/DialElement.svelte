@@ -84,8 +84,7 @@
     </span>
   {:else}
     <svg width={w} height={h} aria-hidden="true">
-      <!-- The face: a recessed well under the scale, closed across its open foot, its edge a hairline. -->
-      <path class="cp-dial-face" d="{arc(lo, hi, R - band)} Z" />
+      <circle class="cp-dial-well" {cx} {cy} r={R - band * 0.25} />
       <path class="cp-dial-rim" d={arc(lo, hi, R - band / 2)} stroke-width={band} />
       {#each toneBands(el.tones, lo, hi) as b, i (i)}<path class="cp-dial-band" data-tone={b.tone} d={arc(b.from, b.to, R - band / 2)} stroke-width={band} />{/each}
       {#each ticks.minor as t (t)}<line class="cp-dial-minor" {...line(t, R - band, R - band - R * 0.05)} />{/each}
@@ -105,13 +104,10 @@
     {#if v !== null}
       <span class="cp-needle" aria-hidden="true" style:left="{cx - R}px" style:top="{cy - R}px" style:width="{2 * R}px" style:height="{2 * R}px" style:transform="rotate({dialAngle(v, lo, hi).toFixed(1)}deg)">
         <svg viewBox="{-R} {-R} {2 * R} {2 * R}" width={2 * R} height={2 * R}>
-          <!-- Two-tone: a lit side and a shaded side, so it reads as a blade; a short counterweight behind the hub. -->
-          <path class="cp-needle-tail" d="M{-R * 0.03} 0 L{-R * 0.042} {R * 0.16} L{R * 0.042} {R * 0.16} L{R * 0.03} 0 Z" />
-          <path class="cp-needle-lit" d="M{-R * 0.035} {R * 0.02} L{-R * 0.012} {-(R - band - R * 0.03)} L0 {-(R - band - R * 0.03)} L0 {R * 0.02} Z" />
-          <path class="cp-needle-shade" d="M0 {R * 0.02} L0 {-(R - band - R * 0.03)} L{R * 0.012} {-(R - band - R * 0.03)} L{R * 0.035} {R * 0.02} Z" />
-          <!-- A ringed hub: the tone's ring round a dark cap with a bright pin. -->
-          <circle class="cp-hub" cx="0" cy="0" r={R * 0.08} />
-          <circle class="cp-hub-pin" cx="0" cy="0" r={R * 0.028} />
+          <path d="M{-R * 0.035} {R * 0.13} L{-R * 0.012} {-(R - band - R * 0.03)} L{R * 0.012} {-(R - band - R * 0.03)} L{R * 0.035} {R * 0.13} Z" />
+          <line class="cp-needle-core" x1="0" y1={R * 0.08} x2="0" y2={-(R - band - R * 0.04)} />
+          <circle class="cp-hub" cx="0" cy="0" r={R * 0.085} />
+          <circle class="cp-hub-core" cx="0" cy="0" r={R * 0.028} />
         </svg>
       </span>
     {/if}

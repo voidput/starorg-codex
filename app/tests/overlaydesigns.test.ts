@@ -15,6 +15,7 @@ import { BUILTIN_PANELS } from '../src/lib/designer/builtins/index.ts';
 import { docForSave, dropOverlayDesign, loadLayouts, putOverlayDesign } from '../src/lib/designer/layouts.ts';
 import { builtinLogic, followStep, parseLogic, startFollow } from '../src/lib/designer/pageLogic.ts';
 import { ruleValue } from '../src/lib/designer/values.ts';
+import { GROUP_NOTES, partGroups } from '../src/lib/designer/partList.ts';
 
 const fx = JSON.parse(readFileSync(new URL('../../fixtures/overlay-design.json', import.meta.url), 'utf8'));
 const plain = (v: unknown) => JSON.parse(JSON.stringify(v));
@@ -248,4 +249,16 @@ test('the edits both editors share say what they did, or why nothing changed', (
   assert.deepEqual(addOffer(d, 0, alerts), { design: null, id: null, say: 'This page already shows the alerts.' });
   while (d.pages[0]!.parts.length < MAX_PARTS) d = addOffer(d, 0, speed).design!;
   assert.deepEqual(addOffer(d, 0, speed), { design: null, id: null, say: `A page holds ${MAX_PARTS} parts at most.` });
+});
+
+test('Team: its parts say they show over the game, and on a stream only from a panel overlay with teammates on', () => {
+  const offers = panelOffers({}, []).map((o) => ({ ref: o.ref, name: o.panel.name, from: o.from }));
+  const team = partGroups(offers).find((g) => g.id === 'built-in:Team');
+  assert.ok(team && team.rows.length > 0);
+  assert.ok(team.rows.every((r) => r.note === 'Over the game; on a stream only in a panel overlay with Show teammates on'));
+  assert.equal(GROUP_NOTES.Team, team.rows[0]!.note);
+  // What the note says is so: a design read for a stream has no Teammates switch; a panel overlay's is "Show teammates on stream".
+  const rust = readFileSync(new URL('../src-tauri/src/designer/overlay_design.rs', import.meta.url), 'utf8');
+  assert.match(rust, /teammates: false,/);
+  assert.match(readFileSync(new URL('../src/components/designer/PanelOverlayDialog.svelte', import.meta.url), 'utf8'), /Show teammates on stream/);
 });

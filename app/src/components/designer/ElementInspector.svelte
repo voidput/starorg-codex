@@ -223,6 +223,10 @@
       {:else if el.kind === 'bar' || el.kind === 'gauge'}
         {@render textInput('label', 'Label', el.label, MAX_LABEL)}
         {#if el.kind === 'bar'}{@render pickSelect('dir', 'Direction', el.dir, BAR_DIRS)}{:else}{@render pickSelect('sweep', 'Sweep (degrees)', el.sweep, GAUGE_SWEEPS)}{/if}
+        <label class="flex items-center gap-2 text-[12.5px]">
+          <input type="checkbox" class="size-4" disabled={readonly} checked={!!el.bipolar} onchange={(e) => onpatch({ bipolar: e.currentTarget.checked || undefined })} />
+          Center zero (bipolar)
+        </label>
         <fieldset class="grid gap-1"><legend class="mb-1 text-[12px] font-medium">Tones</legend><TonesEditor tones={el.tones} {def} onchange={(t) => onpatch({ tones: t })} /></fieldset>
       {:else if el.kind === 'tape'}
         <div class="grid grid-cols-2 gap-2">

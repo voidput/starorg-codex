@@ -32,7 +32,8 @@
   import { overlaySample } from '@/lib/designer/overlayUse';
   import { ALL_MET, factsFromPlugins, factsFromRelay, gate, metFrom, type NeedFacts } from '@/lib/designer/partConditions';
   import type { Rule } from '@/lib/designer/rules';
-  import { PREVIEW_T, panelFor } from '@/lib/designer/viewer';
+  import { PREVIEW_T, THEME_MAKER, panelFor } from '@/lib/designer/viewer';
+  import { BUILTIN_LOOKS, BUILTIN_LOOK_IDS } from '@/lib/designer/look';
 
   let { start, idle, refused }: { start: unknown; idle: number | null; refused: ArrangeRefused | null } = $props();
 
@@ -61,6 +62,23 @@
   /** Whether each need is met now; null: every one (a sample). */
   let facts = $state.raw<NeedFacts | null>(a?.facts ?? null);
   const offered = $derived(gate(a?.catalogue ?? [], (r) => r.needs ?? [], facts ? metFrom(facts) : ALL_MET));
+
+  /** Look options offered live in Build on screen: maker auto, built-ins, and any user looks passed in the kit. */
+  const lookChoices = $derived.by(() => {
+    const out: { id: string; label: string }[] = [{ id: THEME_MAKER, label: "Ship maker's colours" }];
+    for (const [id, l] of Object.entries(a?.looks ?? {})) if (!Object.hasOwn(BUILTIN_LOOKS, id)) out.push({ id, label: l.name });
+    for (const id of BUILTIN_LOOK_IDS) {
+      const l = BUILTIN_LOOKS[id];
+      if (l) out.push({ id, label: l.name });
+    }
+    return out;
+  });
+  function setLook(id: string) {
+    if (!d) return;
+    const next: OverlayDesign = id === THEME_MAKER ? { ...d, follow_maker: true } : { ...d, look: id, follow_maker: false };
+    const label = lookChoices.find((c) => c.id === id)?.label ?? id;
+    commit(next, `Look set to ${label}.`);
+  }
 
   function commit(next: OverlayDesign | null, words: string, key: string | null = null) {
     say = words;
@@ -330,6 +348,9 @@
         name={d.name}
         pages={d.pages}
         {page}
+        look={d.follow_maker ? THEME_MAKER : d.look}
+        {lookChoices}
+        onlook={setLook}
         {drawer}
         changed={!sameJson(d, a.start)}
         canUndo={canUndo(hist)}

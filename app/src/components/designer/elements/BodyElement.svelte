@@ -19,29 +19,15 @@
   const b = $derived(bodyOf(values));
   const hurt = (p: BodyPart): PartInjury | undefined => (b.t === 'body' ? b.parts[p] : undefined);
 
-  /**
-   * The figure's own drawing on a 100 by 212 grid: head, torso, two arms, two legs, a gap between
-   * each, every part a plate with chamfered corners. Joint hairlines (shoulder and elbow, waist,
-   * knee) are cut across the plates in the surface's colour, away from where a tier is written.
-   */
+  /** The figure's own drawing on a 100 by 212 grid: chamfered tactical silhouette, six injury zones. */
   const SHAPES: Readonly<Record<BodyPart, { d: string; at: [number, number] }>> = {
-    head: { d: 'M44.5 6 H55.5 L62 12.5 V25.5 L55.5 32 H44.5 L38 25.5 V12.5 Z', at: [50, 19] },
-    torso: { d: 'M35 38 H65 L72 45 L68.5 94 L62.5 100 H37.5 L31.5 94 L28 45 Z', at: [50, 70] },
-    left_arm: { d: 'M16.5 39 H22 L25.5 42.5 V100 L22 104 H16.5 L13 100 V42.5 Z', at: [19, 72] },
-    right_arm: { d: 'M78 39 H83.5 L87 42.5 V100 L83.5 104 H78 L74.5 100 V42.5 Z', at: [81, 72] },
-    left_leg: { d: 'M36.5 104 H45.5 L48.5 107 V188 L45 196 H37 L33.5 188 V107 Z', at: [41, 150] },
-    right_leg: { d: 'M54.5 104 H63.5 L66.5 107 V188 L63 196 H55 L51.5 188 V107 Z', at: [59, 150] },
+    head: { d: 'M42 6 L58 6 L63 12 L63 26 L57 32 L43 32 L37 26 L37 12 Z', at: [50, 19] },
+    torso: { d: 'M33 38 L67 38 L72 46 L68 96 L61 103 L39 103 L32 96 L28 46 Z', at: [50, 72] },
+    left_arm: { d: 'M17 42 L25 42 L24 102 L16 102 L12 95 L13 48 Z', at: [19, 72] },
+    right_arm: { d: 'M75 42 L83 42 L87 48 L88 95 L84 102 L76 102 Z', at: [81, 72] },
+    left_leg: { d: 'M34 108 L48 108 L47 192 L40 198 L33 192 L32 118 Z', at: [40, 152] },
+    right_leg: { d: 'M52 108 L66 108 L68 118 L67 192 L60 198 L53 192 Z', at: [60, 152] },
   };
-  /** Joint hairlines, as [x1, y1, x2, y2]: shoulders and elbows, the waist, the knees. */
-  const JOINTS: readonly [number, number, number, number][] = [
-    [13, 49, 25.5, 49],
-    [74.5, 49, 87, 49],
-    [13, 60, 25.5, 60],
-    [74.5, 60, 87, 60],
-    [30, 86, 70, 86],
-    [33.5, 128, 48.5, 128],
-    [51.5, 128, 66.5, 128],
-  ];
   const VB_W = 100;
   const VB_H = 212;
 
@@ -78,13 +64,12 @@
   <span class="cp-sr">{spoken}</span>
   {#if s > 0}
     <svg width={VB_W * s} height={VB_H * s} viewBox="0 0 {VB_W} {VB_H}" aria-hidden="true">
+      <line class="cp-doll-axis" x1="50" y1="4" x2="50" y2="202" />
       {#each BODY_PARTS as p (p)}
         {@const i = hurt(p)}
         <path class="cp-doll-part" data-part={p} data-tone={i?.look} data-gone={b.t === 'missing' || undefined} d={SHAPES[p].d} />
       {/each}
-      {#if b.t !== 'missing'}
-        {#each JOINTS as j, k (k)}<line class="cp-doll-joint" x1={j[0]} y1={j[1]} x2={j[2]} y2={j[3]} />{/each}
-      {/if}
+      <line class="cp-doll-seam" x1="34" y1="54" x2="66" y2="54" />
       {#if showTier}
         {#each BODY_PARTS as p (p)}
           {@const i = hurt(p)}

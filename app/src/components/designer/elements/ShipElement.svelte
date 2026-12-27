@@ -66,9 +66,8 @@
       {#each arcs as a (a.label)}
         {@const d = arcPath(c, c, R, a.start, a.end)}
         <path class="cp-ring-track" {d} stroke-width={S} />
-        <!-- A double ring: a translucent backing of the face's tone under a bright edge along its outside. -->
-        <path class="cp-ring-fill cp-shield-back" data-glide={a.glide} data-tone={a.tone} {d} stroke-width={S} pathLength="100" stroke-dasharray={arcs.length > 1 ? dashMid(a.v) : dash(a.v)} />
-        <path class="cp-shield-edge" data-glide={a.glide} data-tone={a.tone} d={arcPath(c, c, R + S / 2 - Math.max(0.8, S * 0.12), a.start, a.end)} stroke-width={Math.max(1.6, S * 0.24)} pathLength="100" stroke-dasharray={arcs.length > 1 ? dashMid(a.v) : dash(a.v)} />
+        {#if a.tone === 'danger'}<path class="cp-ring-wash" d={arcPath(c, c, Math.max(4, R - S * 0.85), a.start, a.end)} stroke-width={Math.max(1.5, S * 0.25)} />{/if}
+        <path class="cp-ring-fill" data-glide={a.glide} data-tone={a.tone} {d} stroke-width={S} pathLength="100" stroke-dasharray={arcs.length > 1 ? dashMid(a.v) : dash(a.v)} />
         {#if facePx >= 10 && arcs.length > 1}
           {@const p = polar(c, c, R - S / 2 - facePx * 1.25, a.mid)}
           <text class="cp-face-text" data-tone={a.tone} x={p[0]} y={p[1]} font-size={facePx} text-anchor="middle" dominant-baseline="central">{Math.round(a.v * 100)}</text>
