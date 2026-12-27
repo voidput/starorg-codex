@@ -12,7 +12,7 @@ finished app first: the build and the names of the new buttons.
 Thank you for testing. This version of StarOrg Codex can draw a panel over Star Citizen, for example your
 team's health. It has never run on Windows before, so expect problems. Finding them is the point.
 
-Allow about 45 minutes. Test 7 needs a second person. If you run out of time, do tests 1 to 4: they matter most.
+Allow about 55 minutes. Test 7 needs a second person. If you run out of time, do tests 1 to 4: they matter most.
 
 ## Before you start
 
@@ -148,6 +148,35 @@ with the current game version.
 
 **Fail if:** it comes back by itself.
 
+## 9. Build an overlay over the game
+
+**Setup:** the game is running in Borderless, the overlay is on. Your mouse and keys go to the overlay during
+this test, not to the game: stay somewhere safe in the game.
+
+1. On the Game overlay page, click **New overlay on screen**.
+2. A bar shows at the top, and a **Parts** list on the left. Click **Speed** in the list.
+3. Drag **Party** from the list onto the middle of the screen and let go.
+4. Click the party part. A small settings panel opens. Tick **Own settings for this part**, then **Leave me out
+   of the list**. Click **+** under **Size** twice.
+5. Press **Ctrl+D**, then **Delete**. Press **Ctrl+Z**.
+6. Drag the bar, the parts list and the settings panel by their dotted handles to other places.
+7. Press **Esc** three times.
+8. Click **New overlay on screen** again, add any part, and click **Save** on the bar.
+
+**Expect:**
+
+- Step 2: Speed lands in a free spot, not in the middle of the screen and not under the bar or the list.
+- Step 3: Party lands where you let go.
+- Step 4: your own name goes from the party list, and the part grows.
+- Step 5: a copy appears, goes, and comes back.
+- Step 6: each one moves and stays fully on the screen.
+- Step 7: the first Esc closes the settings panel, the second the parts list, the third ends it. Then clicks
+  go to the game again, and the new overlay is gone (nothing was saved).
+- Step 8: after Save, the overlay shows over the game with that part, and clicks go to the game.
+
+**Fail if:** the game still gets your clicks or keys while you build, the game keeps no clicks after it ends,
+a panel covers the whole screen or cannot be moved, or something you did cannot be undone.
+
 ## Already known: no need to report
 
 - The overlay may not show in **Fullscreen** mode. Use **Borderless**.
@@ -174,6 +203,7 @@ Build version:
 6 Frame rate:          off:     on:     off:     on:
 7 Team panels:         pass / fail / skipped   notes:
 8 Off means off:       pass / fail / skipped   notes:
+9 Build over the game: pass / fail / skipped   notes:
 
 For each fail: step number, what you saw, the time it happened, how often:
 Did the game or StarOrg Codex crash? When?

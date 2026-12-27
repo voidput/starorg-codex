@@ -756,9 +756,9 @@ game ([details](user-guide.md#game-overlay-experimental)). It is off until you t
   ([See my team](#see-my-team-its-own-switch-off-by-default)). They are kept in memory only, and this
   window passes them on to nothing: overlay designs in OBS and paired devices do not get them.
 - It takes no click and no key, and cannot press anything in the game. The one exception is
-  **Arrange on screen**, which only your own button in the app starts: until you save, cancel, press
-  Esc or leave it alone for two minutes, the window takes the mouse and keys so you can move its
-  parts. What you did not save is kept in memory until you close the app. It shows made-up values and teammates then, sends nothing, and the app itself makes it let
+  **Build on screen** (and **New overlay on screen**), which only your own buttons in the app
+  start: until you save, cancel, press Esc, open the editor or leave it alone for two minutes, the
+  window takes the mouse and keys so you can add, move and set its parts. What you did not save is kept in memory until you close the app. It shows made-up values and teammates then, sends nothing, and the app itself makes it let
   clicks through again, also when its page stops.
 - **A capture of the whole monitor shows this window**, with teammates, and CrimeStat if you turned it
   on: a screen share, or Display Capture in OBS. A capture of the game alone does not.
