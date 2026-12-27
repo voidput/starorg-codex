@@ -178,6 +178,55 @@ fn copies_the_settings_and_never_the_left_out_folders() {
     assert_eq!((r.too_large, r.unread, r.changing), (0, 0, false));
 }
 
+/// Files the game holds open cost one wait per read, not one each, while the lock is held.
+#[cfg(unix)]
+#[test]
+fn unreadable_files_share_one_wait_and_are_counted() {
+    use std::os::unix::fs::PermissionsExt;
+    let g = game();
+    let user = g.root.join("LIVE/user/client/0");
+    let held: Vec<PathBuf> = (0..4).map(|i| user.join(format!("held{i}.cfg"))).collect();
+    for p in &held {
+        put(p, "x");
+        std::fs::set_permissions(p, std::fs::Permissions::from_mode(0o000)).unwrap();
+    }
+    if std::fs::read(&held[0]).is_ok() {
+        return; // root reads anything: nothing to test
+    }
+    let wait = Duration::from_millis(300);
+    let t = std::time::Instant::now();
+    let r = read(&g.set("LIVE"), Patience(wait));
+    let took = t.elapsed();
+    for p in &held {
+        std::fs::set_permissions(p, std::fs::Permissions::from_mode(0o644)).unwrap();
+    }
+    assert!(took >= wait && took < wait * 2, "{took:?}");
+    assert_eq!(r.unread, 4);
+    assert!(paths(&r).contains(&MAPS), "the others are copied");
+    // Two sets of one run share the wait.
+    for p in &held {
+        std::fs::set_permissions(p, std::fs::Permissions::from_mode(0o000)).unwrap();
+    }
+    let ptu = g.root.join("PTU/user/client/0/held.cfg");
+    put(&ptu, "x");
+    std::fs::set_permissions(&ptu, std::fs::Permissions::from_mode(0o000)).unwrap();
+    let mut one = super::files::Wait::new(Patience(wait));
+    let t = std::time::Instant::now();
+    let a = super::files::read_in(&g.set("LIVE"), &mut one);
+    let b = super::files::read_in(&g.set("PTU"), &mut one);
+    let took = t.elapsed();
+    for p in held.iter().chain([&ptu]) {
+        std::fs::set_permissions(p, std::fs::Permissions::from_mode(0o644)).unwrap();
+    }
+    assert!(took >= wait && took < wait * 2, "{took:?}");
+    assert_eq!((a.unread, b.unread), (4, 1));
+    // Nothing held: no wait at all.
+    let t = std::time::Instant::now();
+    let r = read(&g.set("LIVE"), Patience(Duration::from_secs(5)));
+    assert!(t.elapsed() < Duration::from_secs(2));
+    assert_eq!(r.unread, 0);
+}
+
 #[test]
 fn a_large_file_is_left_out_and_counted() {
     let g = game();

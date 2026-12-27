@@ -268,13 +268,15 @@ impl RealBackend {
     ) -> SettingsBackupMade {
         let mut made = SettingsBackupMade::default();
         let _one = self.sb_lock();
+        // Files the game holds open: one wait for the whole run, then one more try each.
+        let mut wait = files::Wait::new(Patience::default());
         for mut f in self.installs() {
             let all = sets(&dirs_of(&f));
             let root = self.sb_root(&f);
             let todo: Vec<(&Set, files::Read)> = all
                 .iter()
                 .filter(|s| wanted(&f, s, root.as_deref()))
-                .map(|s| (s, files::read(s, Patience::default())))
+                .map(|s| (s, files::read_in(s, &mut wait)))
                 .filter(|(_, r)| !r.files.is_empty())
                 .collect();
             if todo.is_empty() {

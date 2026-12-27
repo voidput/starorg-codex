@@ -216,8 +216,10 @@ its own confirm.
   code on both. Under Wine, the channel folder is inside the prefix's `drive_c`.
 - Links: Windows junctions and symlinks, Linux symlinks; both resolved for reading and checked
   on restore (section 6).
-- File locking: on Windows, a file the game holds open fails to read. That file is retried
-  once after 2 s, then skipped with an Activity line; the copy is kept and marked incomplete.
+- File locking: on Windows, a file the game holds open fails to read. Such files are retried
+  once after one shared wait of 2 s per copy run (not 2 s each: the one lock for all copies and
+  restores is held meanwhile), then skipped with an Activity line; the copy is kept and marked
+  incomplete.
 - The process check without telemetry is the one `apply` already uses:
   `starorg_core::running::game_running(prefix, channel, channel_dir)`, on both systems.
 
