@@ -2228,6 +2228,13 @@ and press **Save as a set** at the top of Cockpits, or make one in Display setti
   Display settings (**What it shows**), where it can also be the page it shows. It is on by
   default. A paired phone or tablet (LAN view) has its own Actions tab, where dangerous
   actions are pressed on the PC only.
+- **Signals on foot.** The ready-made screen **On foot** has a **Signals** panel in every shape,
+  with large keys for the emotes that tell your squad something: **Point** across the top,
+  **Come** and **Wait** under it, **Agree** and **Disagree** at the bottom (in a low, wide place
+  one row with Wait in the middle; in a narrow, tall one a column). The game lists no forward,
+  left, right or stop signal, so the panel has none. It shows on foot only, and you can add it to
+  a screen of your own from the Designer's **On foot** group. The **Emotes** panel keeps its eight
+  emotes.
 - **Cockpit buttons.** On the **Cockpit** page the lamps, the Shields gauge, NAV / SCM, Gear,
   Lights, Reset and the Weapons chip press their game action, and on foot six lenses under the
   vitals (Mobiglas, Flashlight, Helmet on / off, Starmap, Visor wipe, Inventory), as on the Live telemetry page

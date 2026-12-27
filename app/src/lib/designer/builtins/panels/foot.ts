@@ -6,7 +6,7 @@
  */
 import type { BarEl, ButtonEl, Element, GaugeEl, IconName, LampItem, LampsEl, ReadoutEl, Rect, StackEl } from '../../panel.ts';
 import type { Rule } from '../../rules.ts';
-import { panels } from '../_panels.ts';
+import { onFoot, panels } from '../_panels.ts';
 
 // The limits of the alert rules for the body (alerts.default.json), so a colour and an alert agree.
 const LOW: GaugeEl['tones'] = [{ below: 0.25, tone: 'danger' }, { below: 0.5, tone: 'warn' }];
@@ -86,6 +86,25 @@ const keys = (columns: 1 | 2 | 3 | 6): ButtonEl[] => {
   const [w, h] = [24 / columns, (24 * columns) / ACTIONS.length];
   return ACTIONS.map(([action, label], i) => ({ kind: 'button', at: [(i % columns) * w, Math.floor(i / columns) * h, w, h], action, label }));
 };
+
+/**
+ * Signals to the squad, large, for a fight on foot: the emotes the game lists that say something to
+ * the others, by the emote's own name. The game lists no forward, left, right or stop signal
+ * (mock-actions.ts), so there is no arrow and no claim that one of these is one. Wait sits in the
+ * middle; Point, the one that says "there", on top.
+ */
+const sign = (action: string, label: string, icon: IconName) => (at: Rect): ButtonEl => ({ kind: 'button', at, action, label, icon });
+const point = sign('emote_point', 'Point', 'navigation');
+const come = sign('emote_come', 'Come', 'users');
+const hold = sign('emote_wait', 'Wait', 'hand');
+const agree = sign('emote_agree', 'Agree', 'circle-check');
+const disagree = sign('emote_disagree', 'Disagree', 'circle-x');
+/** Point across the top, Come and Wait under it, Agree and Disagree at the bottom. */
+const SIGNALS_STACKED: ButtonEl[] = [point([0, 0, 24, 8]), come([0, 8, 12, 8]), hold([12, 8, 12, 8]), agree([0, 16, 12, 8]), disagree([12, 16, 12, 8])];
+/** One row, Wait in the middle. */
+const SIGNALS_ROW: ButtonEl[] = [come([0, 0, 5, 24]), point([5, 0, 5, 24]), hold([10, 0, 4, 24]), agree([14, 0, 5, 24]), disagree([19, 0, 5, 24])];
+/** One above the other, Point first, Wait in the middle. */
+const SIGNALS_COLUMN: ButtonEl[] = [point([0, 0, 24, 5]), come([0, 5, 24, 5]), hold([0, 10, 24, 4]), agree([0, 14, 24, 5]), disagree([0, 19, 24, 5])];
 
 export default panels({
   id: 'foot',
@@ -283,6 +302,14 @@ export default panels({
       size: { default: [10, 5], min: [10, 4], max: [24, 6] },
       elements: keys(3),
       shapes: { strip: { elements: keys(6) }, tall: { elements: keys(2) }, column: { elements: keys(1) } },
+    },
+    'builtin-signals': {
+      name: 'Signals',
+      title: 'Signals',
+      needs: onFoot,
+      size: { default: [8, 4], min: [6, 2], max: [24, 8] },
+      elements: SIGNALS_STACKED,
+      shapes: { strip: { elements: SIGNALS_ROW }, column: { elements: SIGNALS_COLUMN } },
     },
     'builtin-emotes': {
       name: 'Emotes',
