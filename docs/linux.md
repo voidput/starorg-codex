@@ -99,11 +99,17 @@ Until 0.3.0 everything was called `starorg-strings`: the CLI, the app binary
 
 - **Folders:** versions 0.3 to 2.0 renamed each `starorg-strings` folder (and
   `tools.starorg.strings`) on their first start. Later versions do not: they never read, move or
-  delete an old folder. The app says once in Activity where it is, `starorg-codex status` and
-  `doctor` always do. Coming from 0.2, start version 2.0 once before you update. If you already
-  started a later version, quit it, move the new `starorg-codex` folders aside, start 2.0 once,
-  then update again (2.0 moves an old folder only while the new one is not there). On another
-  drive 2.0 copies the folder and keeps the old one, which you can then delete.
+  delete an old folder. Coming from 0.2, start version 2.0 once before you update. If an old
+  config or data folder is there and its new `starorg-codex` folder is not, 2.2 and later stop
+  at start before creating anything and say what they found and how to keep it: start 2.0 once,
+  or move each folder by hand (for example `mv ~/.config/starorg-strings
+  ~/.config/starorg-codex` and the same for `~/.local/share` and `~/.cache`), then start again.
+  The app's **Start fresh anyway** (asked twice) and the CLI's `--start-fresh` go on with empty
+  settings instead and leave the old folders as they are. When old and new folders are both
+  there, the app says once in Activity where the old ones are; `starorg-codex status` and
+  `doctor` always do. If you started fresh and want the old settings after all, quit, move the
+  new `starorg-codex` folders aside, then do one of the two steps above. On another drive 2.0
+  copies the folder and keeps the old one, which you can then delete.
 - **The CLI's old name is gone** from the tarball and the installer script. An old
   `starorg-strings` link the script made stays and works (it points at `starorg-codex`) until you
   delete it; `--uninstall` removes it.

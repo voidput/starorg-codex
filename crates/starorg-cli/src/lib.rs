@@ -60,6 +60,11 @@ pub struct GlobalOpts {
     /// Force a fresh extraction.
     #[arg(long, global = true)]
     pub no_cache: bool,
+    /// Go on with new, empty settings although settings from before version 0.3 were never
+    /// moved (the old folders stay untouched). Without it such a start stops and says how to
+    /// keep them.
+    #[arg(long, global = true)]
+    pub start_fresh: bool,
     /// Test hook: use this file as the stock global.ini instead of extracting Data.p4k.
     #[cfg(feature = "test-hooks")]
     #[arg(long, global = true, hide = true, value_name = "FILE")]
@@ -1016,6 +1021,40 @@ fn say_app_folders(cmd: &Command) {
     }
 }
 
+/// Settings from before 0.3 that nothing has moved (starorg_core::old_folders::waiting): stop
+/// before any command creates the new folders, unless `--start-fresh`, which creates them
+/// empty and goes on. `version` and `doctor` create nothing and go on (they say where the old
+/// folders are).
+fn old_folders_gate(cli: &Cli) -> Option<ExitCode> {
+    use starorg_core::old_folders;
+    if matches!(cli.command, Command::Version | Command::Doctor) {
+        return None;
+    }
+    let waiting = old_folders::waiting_now();
+    if waiting.is_empty() {
+        return None;
+    }
+    if !cli.global.start_fresh {
+        let all = old_folders::find();
+        let said = old_folders::stop_notice(&waiting, &all, old_folders::Asker::Cli);
+        return Some(commands::fail(
+            &cli.global,
+            exit::ERROR,
+            "old_folders",
+            &said,
+        ));
+    }
+    match old_folders::start_fresh(&waiting) {
+        Ok(()) => None,
+        Err(e) => Some(commands::fail(
+            &cli.global,
+            exit::ERROR,
+            "old_folders",
+            &format!("could not create the new app folders: {e}"),
+        )),
+    }
+}
+
 /// The priority of a run of `cmd`: the launch hooks run in the background (lowest priority,
 /// few threads), so does anything started with `STARORG_PRIORITY=background` (a script or
 /// timer running `apply --all --if-stale`); everything else is user-started work at
@@ -1100,6 +1139,9 @@ where
             }
     );
     if !reads_no_app_folders && !elevated {
+        if let Some(code) = old_folders_gate(&cli) {
+            return code;
+        }
         say_app_folders(&cli.command);
     }
     match cli.command {

@@ -193,6 +193,16 @@ pub fn run() {
         refuse_elevated(context);
         return;
     }
+    // Settings from before 0.3 that nothing has moved: stop before the backend creates the
+    // new, empty folders (starorg_core::old_folders::waiting).
+    #[cfg(not(feature = "mock-backend"))]
+    {
+        let waiting = starorg_core::old_folders::waiting_now();
+        if !waiting.is_empty() {
+            stop_for_old_folders(context, waiting);
+            return;
+        }
+    }
     let (state, dialogs, update_host, job_feed, tray_slot, background) = backend();
     // `--minimized` (Settings -> Look and window) and `--overlay` (a key pressed in the game): start
     // without showing the window this once.
@@ -484,6 +494,85 @@ fn refuse_elevated(mut context: tauri::Context<tauri::Wry>) {
                 .title("StarOrg Codex")
                 .kind(MessageDialogKind::Error)
                 .show(move |_| handle.exit(1));
+            Ok(())
+        })
+        .build(context)
+        .expect("error while building StarOrg Codex")
+        .run(|_, _| {});
+}
+
+/// The buttons of the old-folders stop ([`stop_for_old_folders`]).
+pub const OLD_FOLDERS_QUIT: &str = "Quit";
+pub const OLD_FOLDERS_FRESH: &str = "Start fresh anyway";
+
+/// Settings from before 0.3 were never moved ([`starorg_core::old_folders::waiting`]): a
+/// message box says what was found and how to keep it, and creates nothing. Quit (or closing
+/// it) exits; "Start fresh anyway" asks again, then creates the new folders empty and restarts
+/// the app, which then starts normally. The old folders are never read, moved or deleted.
+#[cfg(not(feature = "mock-backend"))]
+fn stop_for_old_folders(
+    mut context: tauri::Context<tauri::Wry>,
+    waiting: Vec<starorg_core::appdirs::OldFolder>,
+) {
+    use starorg_core::old_folders;
+    let all = old_folders::find();
+    let said = old_folders::stop_notice(&waiting, &all, old_folders::Asker::App);
+    eprintln!("starorg-codex-app: {said}");
+    context.config_mut().app.windows.clear();
+    tauri::Builder::default()
+        .plugin(tauri_plugin_dialog::init())
+        .setup(move |app| {
+            use tauri_plugin_dialog::{
+                DialogExt, MessageDialogButtons, MessageDialogKind, MessageDialogResult,
+            };
+            let handle = app.handle().clone();
+            app.dialog()
+                .message(said)
+                .title("StarOrg Codex: old settings found")
+                .kind(MessageDialogKind::Warning)
+                .buttons(MessageDialogButtons::OkCancelCustom(
+                    OLD_FOLDERS_QUIT.into(),
+                    OLD_FOLDERS_FRESH.into(),
+                ))
+                .show_with_result(move |r| {
+                    if r != MessageDialogResult::Custom(OLD_FOLDERS_FRESH.into()) {
+                        handle.exit(0);
+                        return;
+                    }
+                    let h = handle.clone();
+                    handle
+                        .dialog()
+                        .message(
+                            "Start with empty settings? StarOrg Codex creates new, empty \
+                             folders and will not show the settings, blueprints and backups in \
+                             the old folders. The old folders stay as they are; you can still \
+                             move them later (quit StarOrg Codex, move the new folders aside, \
+                             then follow the steps again).",
+                        )
+                        .title("StarOrg Codex: start fresh?")
+                        .kind(MessageDialogKind::Warning)
+                        .buttons(MessageDialogButtons::OkCancelCustom(
+                            OLD_FOLDERS_FRESH.into(),
+                            OLD_FOLDERS_QUIT.into(),
+                        ))
+                        .show(move |yes| {
+                            if !yes {
+                                h.exit(0);
+                                return;
+                            }
+                            match old_folders::start_fresh(&waiting) {
+                                Ok(()) => h.restart(),
+                                Err(e) => {
+                                    let h2 = h.clone();
+                                    h.dialog()
+                                        .message(format!("Could not create the new folders: {e}"))
+                                        .title("StarOrg Codex")
+                                        .kind(MessageDialogKind::Error)
+                                        .show(move |_| h2.exit(1));
+                                }
+                            }
+                        });
+                });
             Ok(())
         })
         .build(context)
