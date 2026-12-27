@@ -449,9 +449,11 @@ you added (headed `<owner>/<name>`), and *Your own patches*.
   *fine-grained* GitHub token (it starts with `github_pat_`) made for that one repository, with
   the permission *Contents: Read-only*. Other kinds of token and SSH keys are refused, because
   they can do more than read one repository. The token is kept in your system's keyring
-  (Windows Credential Manager, or the Secret Service on Linux; a private file in the app's
-  settings folder when there is none), never in `config.toml`, and it is sent to GitHub's API
-  only, for that repository only. The repository's header shows *Private* and **Access token**,
+  (Windows Credential Manager, or the Secret Service on Linux; on Linux a private file in the
+  app's settings folder when there is none, while on Windows it is not saved at all if Credential
+  Manager refuses it), never in `config.toml`, and it is sent to GitHub's API
+  only, for that repository only. A token pasted at **Fetch** is kept in memory for 10 minutes
+  for **Add**; after that, or after a failed Add, paste it again. The repository's header shows *Private* and **Access token**,
   where you can paste a new token, **Test** one (two requests to GitHub; nothing is saved) or
   **Delete token** (the repository is then read as public). Reviews, updates and switches work
   as for a public repository. When the token is not on this PC (another computer, a reset
