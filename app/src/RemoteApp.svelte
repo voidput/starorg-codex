@@ -46,6 +46,10 @@
    *   (AlertFrame.svelte; the most severe of an event's, a lesser one leaves a stronger frame).
    */
   import { onDestroy, onMount, untrack } from 'svelte';
+  import LoaderCircle from '@lucide/svelte/icons/loader-circle';
+  import Unlink from '@lucide/svelte/icons/unlink';
+  import WifiOff from '@lucide/svelte/icons/wifi-off';
+  import { rise, slide } from '@/lib/motion';
   import DisplayShell, { type ShellBar } from '@/components/telemetry/display/DisplayShell.svelte';
   import ActionsPad from '@/components/telemetry/display/ActionsPad.svelte';
   import RemoteAlerts from '@/components/remote/RemoteAlerts.svelte';
@@ -488,8 +492,9 @@
 {#snippet bar(b: ShellBar)}
   <RemoteBar page={extra ?? page} {showActions} showScreens={screensOn === true} bar={lost ? { ...b, link: { tone: 'warning', label: 'Reconnecting' } } : b} onpage={selectTab} ondevice={() => (extra = extra === 'device' ? null : 'device')} />
   {#if lost}
-    <div class="bg-warning/15 border-warning/40 flex flex-wrap items-center gap-x-4 gap-y-1 border-b px-4 py-2">
-      <p class="text-foreground min-w-0 flex-1 basis-[24ch] text-[14px]" role="status">Lost the connection to your PC. Trying again… What is shown is from before.</p>
+    <!-- Drops in under the bar when the PC goes, fades when it is back (lib/motion.ts). -->
+    <div class="bg-warning/15 border-warning/40 flex flex-wrap items-center gap-x-4 gap-y-1 border-b px-4 py-2" transition:slide={{ y: -8 }}>
+      <p class="text-foreground flex min-w-0 flex-1 basis-[24ch] items-start gap-2 text-[14px]" role="status"><WifiOff class="text-warning mt-0.5 size-4 shrink-0" aria-hidden="true" /><span>Lost the connection to your PC. Trying again… What is shown is from before.</span></p>
       {#if LINK_DIAGRAM.pc_lost}<LinkDiagram view={LINK_DIAGRAM.pc_lost} compact />{/if}
     </div>
   {/if}
@@ -544,11 +549,12 @@
 
 <div class="remote-root bg-background text-foreground h-full">
   {#if removed}
-    <div class="grid h-full place-items-center p-4">
+    <div class="grid h-full place-items-center p-4" in:rise>
       <div class="grid max-w-[44ch] justify-items-center gap-3 text-center" role="alert">
+        <Unlink class="text-muted-foreground size-8" aria-hidden="true" />
         <h1 class="text-[20px] font-semibold">Removed on the PC</h1>
         <p class="text-muted-foreground text-[15px]">Your PC no longer knows this device. Pair it again to keep watching.</p>
-        <button type="button" class="bg-primary text-primary-foreground focus-visible:ring-ring/60 inline-flex h-11 items-center rounded-lg px-5 text-[15px] font-medium outline-none focus-visible:ring-2" onclick={unpair}>Pair again</button>
+        <button type="button" class="press bg-primary text-primary-foreground focus-visible:ring-ring/60 focus-visible:ring-offset-background inline-flex h-11 items-center rounded-lg px-5 text-[15px] font-medium outline-none focus-visible:ring-2 focus-visible:ring-offset-2" onclick={unpair}>Pair again</button>
       </div>
     </div>
   {:else if !paired}
@@ -560,8 +566,8 @@
   {:else if ready}
     <DisplayShell {page} onpage={selectPage} {bar} canStart={false} buttons={!!pad && showActions} {lost} lanNote={lanNoteOf(telemetry.status)} hero={(h) => remoteHero(h, lanNoteOf(telemetry.status))} where="on the PC" above={banners.length || fillOffer ? band : null} extra={extra === 'actions' ? actionsPage : extra === 'screens' ? screensPage : extra === 'device' ? devicePage : null} below={quickBar} belowOn={extra !== 'actions' && extra !== 'screens'} />
   {:else}
-    <div class="grid justify-items-start gap-2 p-4">
-      <p class="text-muted-foreground text-[15px]" role="status">Connecting to your PC…</p>
+    <div class="grid justify-items-start gap-2 p-4" in:rise>
+      <p class="text-muted-foreground inline-flex items-center gap-2 text-[15px]" role="status"><LoaderCircle class="size-4 shrink-0 motion-safe:animate-spin" aria-hidden="true" />Connecting to your PC…</p>
       {#if LINK_DIAGRAM.pc_connecting}<LinkDiagram view={LINK_DIAGRAM.pc_connecting} />{/if}
     </div>
   {/if}
