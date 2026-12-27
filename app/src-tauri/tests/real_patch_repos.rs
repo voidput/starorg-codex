@@ -1540,3 +1540,38 @@ fn test_refuses_another_repository_under_the_address() {
     *f.hooked.answer_as.lock().unwrap() = None;
     test().unwrap();
 }
+
+/// Review fix (12): a private repository's downloaded files are readable by their owner only.
+#[cfg(unix)]
+#[test]
+fn a_private_repos_store_folder_is_owner_only() {
+    use std::os::unix::fs::PermissionsExt;
+    let f = Fake::new();
+    f.push_added("Fixed A");
+    let dir = f.dirs.patch_repos_dir().join(repo::store_folder(ADDED));
+    let mode = |d: &std::path::Path| std::fs::metadata(d).unwrap().permissions().mode() & 0o777;
+    let secret = format!("github_pat_{}", "Pm7_".repeat(20));
+    let r =
+        f.b.preview_patch_repo(RepoUrlRequest {
+            url: URL.into(),
+            token: Some(secret.clone()),
+        })
+        .unwrap();
+    assert_eq!(mode(&dir), 0o700, "already at Fetch");
+    f.b.add_patch_repo(RepoCommitRequest {
+        key: r.key,
+        commit: r.commit,
+    })
+    .unwrap();
+    assert_eq!(mode(&dir), 0o700);
+    // A public repo made private later: from then on.
+    f.b.remove_patch_repo(RepoKeyRequest { key: ADDED.into() })
+        .unwrap();
+    f.add();
+    f.b.set_patch_repo_token(RepoTokenRequest {
+        key: ADDED.into(),
+        token: Some(secret),
+    })
+    .unwrap();
+    assert_eq!(mode(&dir), 0o700);
+}

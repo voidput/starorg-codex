@@ -392,6 +392,29 @@ impl RealBackend {
         })
     }
 
+    /// A private repo's store folder, made readable by its owner only before anything is
+    /// downloaded into it (Unix; on Windows the app's data folder is the user's already).
+    fn owner_only_store(&self, key: &str) {
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let d = self.dirs().patch_repos_dir().join(repo::store_folder(key));
+            let made = std::fs::create_dir_all(&d).and_then(|()| {
+                std::fs::set_permissions(&d, std::fs::Permissions::from_mode(0o700))
+            });
+            if let Err(e) = made {
+                self.log(
+                    LogLevel::Warn,
+                    None,
+                    None,
+                    &format!("{key}: its download folder could not be made private: {e}"),
+                );
+            }
+        }
+        #[cfg(not(unix))]
+        let _ = key;
+    }
+
     /// One repo's row from its record and pinned set.
     fn repo_row(
         &self,
@@ -775,6 +798,9 @@ impl RealBackend {
         let token = token_arg(req.token.as_deref())?;
         // This Fetch's token, or none: never one from an earlier try. It waits for Add only;
         // the Fetch itself is given it directly.
+        if token.is_some() {
+            self.owner_only_store(&key);
+        }
         let fetch = self.repo_tokens.wait(&key, token.clone());
         let got = self
             .fetch_candidate(&addr, token)
@@ -867,6 +893,9 @@ impl RealBackend {
         {
             drop_entry();
             return Err(e);
+        }
+        if token.is_some() {
+            self.owner_only_store(&req.key);
         }
         if let Err(e) = repo::accept(self.dirs(), &req.key, &req.commit) {
             if added {
@@ -971,6 +1000,9 @@ impl RealBackend {
             None => self.repo_tokens.delete(&req.key)?,
         }
         let private = token.is_some();
+        if private {
+            self.owner_only_store(&req.key);
+        }
         let set = repo::update_config(self.dirs(), |p| {
             for e in &mut p.repo {
                 if RepoAddr::parse(&e.url).is_ok_and(|a| a == addr) {
