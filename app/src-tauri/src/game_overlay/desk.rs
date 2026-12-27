@@ -352,6 +352,11 @@ impl Host {
     /// Start the overlay's thread for the running app. With the switch off it sleeps until the
     /// player asks for something.
     pub fn run<R: Runtime>(&self, app: &AppHandle<R>, backend: &Arc<dyn Backend>, game: FindGame) {
+        // A script a killed app left in KWin goes now, off the start-up path.
+        #[cfg(target_os = "linux")]
+        let _ = std::thread::Builder::new()
+            .name("starorg-overlay-kwin-clear".into())
+            .spawn(front::kwin::clear_stale);
         let app = app.clone();
         let source = AppSource {
             backend: Arc::downgrade(backend),

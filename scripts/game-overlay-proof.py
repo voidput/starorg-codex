@@ -31,9 +31,11 @@ bar, and what the app saved is read back.
     (cd app && npm run build)
     python3 scripts/game-overlay-proof.py arrange-page --lib DIR
 
-`front` is "Only while the game is in front" on Linux: KWin with XWayland, the stand-in game an X
-window with Wine's class (starcitizen.exe), then another window focused over it, a Wayland one and
-an X one: the overlay goes, and comes back with the focus on the game. Also says what the X root
+`front` is "Only while the game is in front" on Linux: KWin with XWayland, the stand-in game a native
+Wayland window (app id starcitizen.exe), then an X window with Wine's class, read by KWin's script and
+(the X one) by the X server; another window focused over it, a Wayland one and an X one: the overlay
+goes, and comes back with the focus on the game. KWin's script is gone when the switch is off and
+when the app quits. Also says what the X root
 reports in each case (`_NET_ACTIVE_WINDOW`, `_NET_WM_PID`, `WM_CLASS`, read with xprop). With
 --lib by the layer shell, without by the KWin rule.
 
@@ -134,14 +136,18 @@ def paint_game(cr, width, height):
     cr.show_text("fullscreen window under the overlay")
 
 
-def game(x11=False, other=False):
+def game(x11=False, other=False, app_id=False):
     if x11 or other == "x11":
         os.environ["GDK_BACKEND"] = "x11"
     import gi
 
     gi.require_version("Gdk", "3.0")
     gi.require_version("Gtk", "3.0")
-    from gi.repository import Gdk, Gtk
+    from gi.repository import Gdk, GLib, Gtk
+
+    if app_id:
+        # A native Wayland window with the app id a Wayland Wine gives StarCitizen.exe.
+        GLib.set_prgname("starcitizen.exe")
 
     w = Gtk.Window(title="another window" if other else GAME)
     if x11 and not other:
@@ -861,17 +867,30 @@ def x_root():
 
 def prove_front(args, runtime, started):
     kwin, fake = Kwin(), FakeInput(str(runtime / SOCKET))
-    under = Process([sys.executable, __file__, "--game", "x11"])
-    started.append(under)
-    time.sleep(3)
+    # The game as an X window (Proton) and as a native Wayland one (a Wayland Wine); read by KWin's
+    # script (KDE Plasma, Wayland: the app's first choice) and, for the X window, by the X server.
+    for shape, route in (("wayland", "kwin"), ("x11", "kwin"), ("x11", "x11")):
+        print(f"      the game as a {shape} window, read by {route}", flush=True)
+        under = Process([sys.executable, __file__, "--game", shape])
+        started.append(under)
+        time.sleep(3)
+        prove_front_once(args, runtime, started, kwin, fake, shape, route)
+        under.stop()
+        time.sleep(1)
+
+
+def prove_front_once(args, runtime, started, kwin, fake, shape, route):
     fake.click(800, 600)
-    check("the X stand-in for the game is focused", kwin.active() == GAME, kwin.active())
+    check(f"the {shape} stand-in for the game is focused", kwin.active() == GAME, kwin.active())
     root, window = x_root()
     print(f"      X root, the game in front: {root} | {window}")
-    check("the X root names the game's window, with Wine's class", window and "starcitizen.exe" in window, window)
+    if shape == "x11":
+        check("the X root names the game's window, with Wine's class", window and "starcitizen.exe" in window, window)
+    else:
+        check("the X root does not name a Wayland game", window is None or "starcitizen" not in window, window)
 
-    env = {"LD_LIBRARY_PATH": args.lib} if args.lib else {}
-    app = Process([args.example], env, open(runtime / "overlay.log", "w"))
+    env = {"STARORG_FRONT_ROUTE": route, **({"LD_LIBRARY_PATH": args.lib} if args.lib else {})}
+    app = Process([args.example], env, open(runtime / f"overlay-{shape}-{route}.log", "w"))
     started.append(app)
 
     def ask(command):
@@ -896,13 +915,22 @@ def prove_front(args, runtime, started):
         kwin.ask(f"(() => {{ const w = workspace.windowList().find(w => w.caption == {json.dumps(caption)});"
                  " if (w) workspace.activeWindow = w; return !!w; }})()")  # fmt: skip
 
-    st = ask('set {"enabled": true, "design": "overlay-1"}')
+    def script_loaded():
+        import dbus
+
+        scripting = dbus.Interface(
+            kwin.bus.get_object("org.kde.KWin", "/Scripting", introspect=False), "org.kde.kwin.Scripting"
+        )
+        return bool(scripting.isScriptLoaded("starorg-codex-front"))
+
+    ask('set {"enabled": true, "design": "overlay-1"}')
     if not args.lib:
         ask("rule on")
         time.sleep(1)
     check("this desktop can tell", ask("status").get("can_front") is True, ask("status"))
     ask("game on")
     until("the game in front: it shows", lambda: state() == ("shown", None), 20)
+    check(f"KWin's script is loaded only on the {route} route", script_loaded() == (route == "kwin"), script_loaded())
     for kind in ("wayland", "x11"):
         other = Process([sys.executable, __file__, "--other", kind])
         started.append(other)
@@ -911,8 +939,6 @@ def prove_front(args, runtime, started):
         check(f"a {kind} window has the focus", kwin.active() == "another window", kwin.active())
         root, window = x_root()
         print(f"      X root, a {kind} window in front: {root} | {window}")
-        if kind == "wayland":
-            check("the X root names no window while a Wayland one has the focus", window is None, root)
         until(f"another {kind} window over the game: it goes", lambda: state() == ("waiting", "game-not-in-front"), 3)
         focus(GAME)
         check("the game has the focus again", kwin.active() == GAME, kwin.active())
@@ -941,8 +967,13 @@ def prove_front(args, runtime, started):
     focus("another window")
     time.sleep(1.5)
     check("the switch off: it stays over other windows", state() == ("shown", None), state())
+    check("the switch off: KWin's script is gone", not script_loaded(), script_loaded())
     other.stop()
     ask("quit")
+    time.sleep(1)
+    check("the app gone: no script of it left in KWin", not script_loaded(), script_loaded())
+    left = sorted(runtime.glob("starorg-codex-front-*.js"))
+    check("the app gone: no script file left", not left, left)
 
 
 def prove_arrange(args, runtime, started):
@@ -1540,6 +1571,8 @@ def main():
         return game()
     if sys.argv[1:] == ["--game", "x11"]:
         return game(x11=True)
+    if sys.argv[1:] == ["--game", "wayland"]:
+        return game(app_id=True)
     if sys.argv[1:2] == ["--other"]:
         return game(other=sys.argv[2])
     p = argparse.ArgumentParser(description=__doc__.split("\n")[0])
