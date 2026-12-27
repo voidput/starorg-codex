@@ -33832,6 +33832,94 @@
     "range": "4.10.0 - 4.10.x",
     "reason": "Target changed: the stock text is no longer what the patch expects, so it is skipped and reported."
   },
+  "patch_news": {
+    "blueprints": 12,
+    "build": "4.10.200.58746",
+    "from": "4.9.141.51240",
+    "not_compared": [
+      "price"
+    ],
+    "rows": [
+      {
+        "changes": [
+          {
+            "label": "SCM speed",
+            "new": "210 m/s",
+            "old": "200 m/s",
+            "part": "stats",
+            "percent": 5.0
+          },
+          {
+            "label": "Filler Shield",
+            "new": "1x",
+            "old": "2x",
+            "part": "loadout",
+            "percent": null
+          }
+        ],
+        "id": "syn_alpha",
+        "name": "Synthetic Alpha",
+        "state": "changed",
+        "what": "ship"
+      },
+      {
+        "changes": [
+          {
+            "label": "Shield health",
+            "new": "5,500 HP",
+            "old": "5,000 HP",
+            "part": "stats",
+            "percent": 10.0
+          },
+          {
+            "label": "Craft time",
+            "new": "2 min 30 s",
+            "old": "1 min 30 s",
+            "part": "recipe",
+            "percent": 66.7
+          },
+          {
+            "label": "Filler Escort",
+            "new": "Guaranteed",
+            "old": null,
+            "part": "sources",
+            "percent": null
+          }
+        ],
+        "id": "bp-1",
+        "name": "Filler Shield",
+        "state": "changed",
+        "what": "blueprint"
+      },
+      {
+        "changes": [],
+        "id": "bp-9",
+        "name": "Filler Visor",
+        "state": "removed",
+        "what": "blueprint"
+      }
+    ],
+    "ships": 3,
+    "state": "ready"
+  },
+  "patch_news_no_earlier": {
+    "blueprints": 0,
+    "build": "5.0.0.60112",
+    "from": null,
+    "not_compared": [],
+    "rows": [],
+    "ships": 0,
+    "state": "no-earlier"
+  },
+  "patch_news_not_read": {
+    "blueprints": 0,
+    "build": null,
+    "from": null,
+    "not_compared": [],
+    "rows": [],
+    "ships": 0,
+    "state": "not-read"
+  },
   "pick_install_folder": {
     "channels": [
       {

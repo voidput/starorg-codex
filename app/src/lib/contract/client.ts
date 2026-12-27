@@ -157,6 +157,7 @@ export interface CommandMap extends DevCommandMap, AssetCommandMap, TelemetryCom
   open_lab: [{ req: T.LabRequest }, null];
   lab_item: [{ req: T.LabItemRequest }, T.LabTarget | null];
   palette_search: [{ req: T.PaletteSearchRequest }, T.PaletteSearch];
+  patch_news: [{ req: T.ChannelRef }, T.PatchNews];
   mcp_status: [Record<string, never>, T.McpStatus];
   set_mcp_enabled: [{ req: T.McpToggle }, T.McpStatus];
   set_mcp_design_drafts: [{ req: T.McpToggle }, T.McpStatus];
@@ -285,6 +286,7 @@ export const COMMANDS = [
   'open_lab',
   'lab_item',
   'palette_search',
+  'patch_news',
   'dev_status',
   'dev_open',
   'dev_close',
@@ -825,6 +827,8 @@ export const api = {
   labItem: (req: T.LabItemRequest) => call('lab_item', { req }),
   /** Ctrl+K: ships, missions, blueprints and items by name, from cached data only. */
   paletteSearch: (req: T.PaletteSearchRequest) => call('palette_search', { req }),
+  /** Home's "What changed this patch": own ships and blueprints against the build read before. Cached data only. */
+  patchNews: (req: T.ChannelRef) => call('patch_news', { req }),
   /** Experimental local MCP server: off at every start, 127.0.0.1 only. */
   mcpStatus: () => call('mcp_status', none),
   setMcpEnabled: (enabled: boolean) => call('set_mcp_enabled', { req: { enabled } }),

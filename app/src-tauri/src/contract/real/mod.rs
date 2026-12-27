@@ -34,6 +34,7 @@ mod nav;
 mod overlay;
 mod packs;
 mod palette;
+mod patch_news;
 mod patch_repos;
 mod plugins;
 mod refinery;
@@ -630,6 +631,8 @@ pub struct RealBackend {
     nav: Arc<crate::navlive::NavHost>,
     /// "Added in": the index refresh and the local record (real/first_seen.rs).
     first_seen: first_seen::FirstSeenHost,
+    /// "What changed this patch": the builds noted this run (real/patch_news.rs).
+    patch_news: patch_news::PatchNewsHost,
     /// What the screens' dataset stores say (a dataset not used and why, cache folders
     /// removed), on its way to Activity ([`Self::store_notify`]).
     store_notes: Arc<Mutex<Vec<String>>>,
@@ -849,6 +852,7 @@ impl RealBackend {
             relay,
             nav: Arc::default(),
             first_seen: first_seen::FirstSeenHost::default(),
+            patch_news: patch_news::PatchNewsHost::default(),
             store_notes: Arc::default(),
             plugins,
             devices,
@@ -1447,6 +1451,7 @@ impl RealBackend {
         };
         let d = Arc::new(LoadedData::new(key, l));
         self.note_seen(ch, &d.game_data);
+        self.note_patch_news(&id, ch, &d);
         // One build per channel in memory.
         self.mem().data.insert(slot, d.clone());
         Ok(d)
@@ -2071,6 +2076,7 @@ impl RealBackend {
                 .ok()?;
                 let d = Arc::new(LoadedData::new(key.clone(), l));
                 self.note_seen(ch, &d.game_data);
+                self.note_patch_news(&id, ch, &d);
                 d
             }
             None => return None,
@@ -4813,6 +4819,10 @@ impl Backend for RealBackend {
 
     fn palette_search(&self, req: PaletteSearchRequest) -> CmdResult<PaletteSearch> {
         self.palette_search_of(req)
+    }
+
+    fn patch_news(&self, req: ChannelRef) -> CmdResult<PatchNews> {
+        self.patch_news_of(req)
     }
 
     fn lab_item(&self, req: LabItemRequest) -> CmdResult<Option<LabTarget>> {

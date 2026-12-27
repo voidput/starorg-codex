@@ -1,0 +1,293 @@
+//! Home's "What changed this patch" (docs/plans/specs/patch-news.md).
+//!
+//! - Each time this app has a build's game data in hand (`loaded`, the Blueprints catalogue),
+//!   a summary of every ship and blueprint of it is kept in
+//!   `<data>/patch-news/<install>-<CHANNEL>.json.gz` (`starorg_core::patch_news`), once per
+//!   build and channel per run.
+//! - `patch_news` compares the channel's current build with the one read before it, for the
+//!   fleet's ships and every character's blueprints of the channel's store. The recipes come
+//!   from the Plan materials index when it is cached for the build; nothing is extracted,
+//!   downloaded or sent.
+
+use super::first_seen::local_build;
+use super::*;
+use starorg_core::patch_news::{self as news, Costs, File, Owned, Recipe, Slot};
+use starorg_mcp::wikelo::{Amount, Need, WikeloState};
+
+/// The builds noted this run, and the lock held while the file is read and written.
+#[derive(Default)]
+pub(super) struct PatchNewsHost {
+    /// (install, channel, game data key).
+    noted: Mutex<HashSet<(String, String, String)>>,
+    /// Held while a channel's file is read and written again.
+    writing: Mutex<()>,
+}
+
+/// `1`, `0.5`, `12.25`: no trailing zeros.
+fn amount(v: f64) -> String {
+    let s = format!("{v:.3}");
+    s.trim_end_matches('0').trim_end_matches('.').to_string()
+}
+
+/// `2 SCU Iron (quality 300+)`, `1x Filler Frame`.
+fn amount_text(a: &Amount) -> String {
+    let unit = if a.unit == "x" {
+        "x".to_string()
+    } else {
+        format!(" {}", a.unit)
+    };
+    let quality = a
+        .min_quality
+        .filter(|q| *q > 0.0)
+        .map(|q| format!(" (quality {}+)", amount(q)))
+        .unwrap_or_default();
+    format!("{}{unit} {}{quality}", amount(a.amount), a.name)
+}
+
+/// What is compared: key, amount and least quality.
+fn amount_id(a: &Amount) -> String {
+    format!(
+        "{}:{}:{}",
+        a.key,
+        amount(a.amount),
+        a.min_quality.map(amount).unwrap_or_default()
+    )
+}
+
+/// One craft's first tier, by slot: what each slot asks for, a choice as its options.
+fn recipe_of(need: &Need) -> Recipe {
+    let mut out = Recipe::new();
+    let Some(r) = &need.recipe else {
+        return out;
+    };
+    for (i, p) in r.parts.iter().enumerate() {
+        let base = p
+            .label
+            .clone()
+            .or_else(|| p.options.first().map(|o| o.what.name.clone()))
+            .unwrap_or_else(|| format!("Part {}", i + 1));
+        let mut label = base.clone();
+        let mut n = 2;
+        while out.contains_key(&label) {
+            label = format!("{base} ({n})");
+            n += 1;
+        }
+        let mut ids: Vec<String> = p.options.iter().map(|o| amount_id(&o.what)).collect();
+        ids.sort();
+        let texts: Vec<String> = p.options.iter().map(|o| amount_text(&o.what)).collect();
+        let text = if p.options.len() > 1 {
+            format!("choose {} of: {}", p.pick, texts.join(", "))
+        } else {
+            texts.join("")
+        };
+        out.insert(
+            label,
+            Slot {
+                id: format!("{}/{}", p.pick, ids.join("|")),
+                text,
+            },
+        );
+    }
+    out
+}
+
+impl RealBackend {
+    fn patch_news_path(&self, install: &str, channel: &str) -> PathBuf {
+        news::path(self.dirs(), install, channel)
+    }
+
+    /// Keep the summary of a build this app just read. Quiet: a failure only means the card
+    /// has less to compare later.
+    pub(super) fn note_patch_news(&self, install: &str, ch: &Channel, d: &LoadedData) {
+        let Some(build) = local_build(&ch.name, &d.game_data, ch.build.as_ref()) else {
+            return;
+        };
+        let mut noted = self
+            .patch_news
+            .noted
+            .lock()
+            .unwrap_or_else(|p| p.into_inner());
+        let key = (
+            install.to_string(),
+            ch.name.to_ascii_uppercase(),
+            d.key.clone(),
+        );
+        if noted.contains(&key) {
+            return;
+        }
+        let _held = self.patch_news_writing();
+        let path = self.patch_news_path(install, &ch.name);
+        let mut file = File::load(&path);
+        if file.has(&build.build, &d.key) {
+            noted.insert(key);
+            return;
+        }
+        file.note(news::Summary::of(
+            &build.build,
+            &d.key,
+            &d.game_data,
+            &d.stock,
+        ));
+        if file.save(&path).is_ok() {
+            noted.insert(key);
+        }
+    }
+
+    fn patch_news_writing(&self) -> MutexGuard<'_, ()> {
+        self.patch_news
+            .writing
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+    }
+
+    /// The fleet's hulls and every character's blueprints in the channel's store (HOTFIX
+    /// reads LIVE's), as stored: no log scan.
+    fn patch_news_owned(&self, f: &Found, ch: &Channel) -> Owned {
+        let mut owned = Owned::default();
+        if let Ok(fleet) = FleetFile::load(self.dirs()) {
+            for h in &fleet.hulls {
+                owned.add_hull(&h.hull);
+            }
+        }
+        let store = f.channel(blueprints::store_channel(&ch.name)).unwrap_or(ch);
+        let data = self.data_dir(f, store);
+        if let Ok(chars) = blueprints::load_characters(&data) {
+            for g in chars.characters.keys() {
+                if let Ok(set) = blueprints::load_set(&data, g) {
+                    owned.add_blueprints(&set);
+                }
+            }
+        }
+        if let Ok(set) = blueprints::load_unattributed(&data) {
+            owned.add_blueprints(&set);
+        }
+        owned
+    }
+
+    /// The recipes of every blueprint of the build, when the Plan materials are cached for it.
+    fn patch_news_recipes(
+        &self,
+        req: &ChannelRef,
+        keys: &[String],
+    ) -> Option<HashMap<String, Recipe>> {
+        let (tools, ch) = self.loot_tools(Some(req))?;
+        let plan = tools.plan_materials(Some(&ch), keys);
+        (plan.state == WikeloState::Ready).then(|| {
+            plan.blueprints
+                .into_iter()
+                .map(|c| {
+                    let r = c.need.as_ref().map(recipe_of).unwrap_or_default();
+                    (c.key, r)
+                })
+                .collect()
+        })
+    }
+
+    pub(super) fn patch_news_of(&self, req: ChannelRef) -> CmdResult<PatchNews> {
+        let f = self.resolve(&req)?;
+        let ch = f.channel(&req.channel)?.clone();
+        let d = match self.loaded(&f, &ch, false) {
+            Ok(d) => d,
+            Err(e) if matches!(e.code, ErrorCode::NotFound | ErrorCode::NeedsDecision) => {
+                return Ok(PatchNews::not_read());
+            }
+            Err(e) => return Err(e),
+        };
+        let (Some(install), Some(build)) = (
+            f.id.clone(),
+            local_build(&ch.name, &d.game_data, ch.build.as_ref()),
+        ) else {
+            return Ok(PatchNews::not_read());
+        };
+        // `loaded` noted it, unless it was in memory before this run's first note.
+        self.note_patch_news(&install, &ch, &d);
+        let path = self.patch_news_path(&install, &ch.name);
+        let mut file = File::load(&path);
+        // Recipes once per build, worked out without the lock (the Plan index may be built).
+        let keys = file
+            .get(&build.build)
+            .filter(|s| !s.has_recipes())
+            .map(news::Summary::blueprint_keys);
+        if let Some(recipes) = keys.and_then(|k| self.patch_news_recipes(&req, &k)) {
+            let _held = self.patch_news_writing();
+            file = File::load(&path);
+            let costs = Costs {
+                recipes: Some(recipes),
+                prices: None,
+            };
+            if file.add_costs(&build.build, costs) {
+                let _ = file.save(&path);
+            }
+        }
+        if file.get(&build.build).is_none() {
+            // Not kept (the file could not be written): say nothing rather than "no earlier".
+            return Ok(PatchNews::not_read());
+        }
+        let owned = self.patch_news_owned(&f, &ch);
+        let report = file.report(&build.build, &owned);
+        Ok(PatchNews::of(&build.build, report))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use starorg_mcp::wikelo::Part;
+
+    fn need(name: &str, amount: f64, unit: &str, q: Option<f64>) -> Need {
+        Need {
+            what: Amount {
+                key: name.to_ascii_lowercase(),
+                name: name.into(),
+                amount,
+                unit: unit.into(),
+                min_quality: q,
+            },
+            recipe: None,
+        }
+    }
+
+    #[test]
+    fn a_recipe_is_its_slots_and_their_order_does_not_count() {
+        let made = |parts: Vec<Part>| Need {
+            recipe: Some(starorg_mcp::wikelo::Recipe {
+                blueprint: "bp".into(),
+                crafts: 1.0,
+                seconds: Some(90.0),
+                parts,
+                more_tiers: false,
+                other_blueprints: 0,
+            }),
+            ..need("Filler Shield", 1.0, "x", None)
+        };
+        let frame = Part {
+            label: Some("FRAME".into()),
+            pick: 1,
+            options: vec![need("Iron", 0.5, "SCU", Some(300.0))],
+        };
+        let choice = Part {
+            label: Some("ASPECT".into()),
+            pick: 1,
+            options: vec![
+                need("Gold", 1.0, "SCU", None),
+                need("Tin", 2.0, "SCU", None),
+            ],
+        };
+        let unnamed = Part {
+            label: None,
+            pick: 1,
+            options: vec![need("Filler Wire", 2.0, "x", None)],
+        };
+        let r = recipe_of(&made(vec![frame.clone(), choice.clone(), unnamed]));
+        assert_eq!(r["FRAME"].text, "0.5 SCU Iron (quality 300+)");
+        assert_eq!(r["ASPECT"].text, "choose 1 of: 1 SCU Gold, 2 SCU Tin");
+        assert_eq!(r["Filler Wire"].text, "2x Filler Wire");
+        let mut swapped = choice.clone();
+        swapped.options.reverse();
+        let s = recipe_of(&made(vec![swapped, frame.clone()]));
+        assert_eq!(s["ASPECT"].id, r["ASPECT"].id, "options in another order");
+        let twice = recipe_of(&made(vec![frame.clone(), frame]));
+        assert_eq!(twice.keys().collect::<Vec<_>>(), ["FRAME", "FRAME (2)"]);
+        assert!(recipe_of(&need("Raw", 1.0, "SCU", None)).is_empty());
+    }
+}

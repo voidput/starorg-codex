@@ -3168,6 +3168,78 @@ pub struct PaletteSearch {
     pub groups: Vec<HitGroup>,
 }
 
+// ---------------------------------------------------------------------------------------
+// What changed this patch (docs/plans/specs/patch-news.md)
+// ---------------------------------------------------------------------------------------
+
+pub use starorg_core::patch_news::{
+    Change as PatchChange, Part as PatchPart, Row as PatchRow, RowState as PatchRowState,
+    What as PatchWhat,
+};
+
+/// Whether the Home card has something to say.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum PatchNewsState {
+    /// The channel's current build has not been read ("Read game data"), or it is not set up.
+    NotRead,
+    /// This is the first build of the channel the app has read: nothing to compare with.
+    NoEarlier,
+    Ready,
+}
+
+/// `patch_news`: what changed for the player's ships and blueprints between the build on
+/// screen and the one read before it. Reads nothing new and sends nothing anywhere.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct PatchNews {
+    pub state: PatchNewsState,
+    /// The channel's current build (`4.10.200.58746`); `null` while it is not read.
+    pub build: Option<String>,
+    /// The build it is compared with (`ready` only).
+    pub from: Option<String>,
+    /// Ships, then blueprints, each by name. Only those that changed, came or went.
+    pub rows: Vec<PatchRow>,
+    /// How many of the player's ships and blueprints were looked at.
+    pub ships: u32,
+    pub blueprints: u32,
+    /// Parts one of the two builds did not have read, so they were not compared.
+    pub not_compared: Vec<PatchPart>,
+}
+
+impl PatchNews {
+    pub fn not_read() -> Self {
+        Self {
+            state: PatchNewsState::NotRead,
+            build: None,
+            from: None,
+            rows: Vec::new(),
+            ships: 0,
+            blueprints: 0,
+            not_compared: Vec::new(),
+        }
+    }
+
+    /// `report`: the core comparison of `build`; `None` when no earlier build is kept.
+    pub fn of(build: &str, report: Option<starorg_core::patch_news::Report>) -> Self {
+        let mut out = Self {
+            build: Some(build.to_string()),
+            ..Self::not_read()
+        };
+        match report {
+            None => out.state = PatchNewsState::NoEarlier,
+            Some(r) => {
+                out.state = PatchNewsState::Ready;
+                out.from = Some(r.from);
+                out.rows = r.rows;
+                out.ships = u32::try_from(r.ships).unwrap_or(u32::MAX);
+                out.blueprints = u32::try_from(r.blueprints).unwrap_or(u32::MAX);
+                out.not_compared = r.not_compared;
+            }
+        }
+        out
+    }
+}
+
 /// The build's own groups, then the Shops and Loot screens' items, then the game records.
 /// Both backends answer with this.
 pub fn palette_result(

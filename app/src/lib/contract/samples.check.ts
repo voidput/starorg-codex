@@ -243,6 +243,9 @@ interface Samples {
   lab_item: T.LabTarget | null;
   palette_search: T.PaletteSearch;
   palette_search_not_set_up: T.PaletteSearch;
+  patch_news: T.PatchNews;
+  patch_news_not_read: T.PatchNews;
+  patch_news_no_earlier: T.PatchNews;
   lab_items: Record<string, T.LabTarget>;
   telemetry_event: string;
   telemetry_status: T.TelemetryStatus;

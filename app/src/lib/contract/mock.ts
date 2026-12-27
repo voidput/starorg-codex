@@ -158,6 +158,9 @@ const SAMPLES = samples as unknown as {
   shop_items_all_linked: T.ShopItems[];
   shop_item_search: T.ShopItemSearch;
   lab_items: Record<string, T.LabTarget>;
+  patch_news: T.PatchNews;
+  patch_news_not_read: T.PatchNews;
+  patch_news_no_earlier: T.PatchNews;
   shop_item_search_missing: T.ShopItemSearch;
   shop_item_catalogue: ShopItemCatalogue;
   shop_item_catalogue_linked: ShopItemCatalogue;
@@ -2303,6 +2306,14 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
       const [shops, loot] = [await h.shop_item_search({ req: { target: t, query: req.query, key: null } }), await h.loot_list({ req: { target: t, view: 'items' } })];
       const ships = catalog.map((s) => ({ name: s.name.trim(), detail: `${s.ground ? 'Ground vehicle' : 'Ship'}${s.maker ? `, ${s.maker.toUpperCase()}` : ''}`, target: { to: 'ship' as const, hull: s.hull } }));
       return clone(mockPalette(state, { ships, finder, shops, loot, records }, req.query, req.limit));
+    },
+    // As the Rust mock: nothing until the game data is read, then LIVE compares with an older
+    // build and every other channel has none.
+    patch_news: ({ req }) => {
+      const on = installs.find((i) => i.id === req.install)?.channels.find((c) => c.channel === req.channel);
+      if (!on?.set_up || !dataRead.has(id(req))) return clone(SAMPLES.patch_news_not_read);
+      if (req.channel === 'LIVE') return { ...clone(SAMPLES.patch_news), build: on.build.version };
+      return { ...clone(SAMPLES.patch_news_no_earlier), build: on.build.version };
     },
     // The synthetic loot items' pages once the channel's game data was read, as in the Rust mock.
     lab_item: ({ req }) => (dataRead.has(id(req.target)) && ['LIVE', 'PTU'].includes(req.target.channel) ? clone(SAMPLES.lab_items[req.record.toLowerCase()] ?? null) : null),

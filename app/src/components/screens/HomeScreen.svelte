@@ -3,7 +3,8 @@
    * Home (spec 9.4): the current channel's status card with one "what to do now" box (lib/home.ts
    * picks it: game running, not set up, interrupted apply, another tool's file, game updated, build
    * not read, or nothing to do), the other channels with their one step, and Recent activity from
-   * the log. Two columns on wide windows, capped width. The one filled Apply is in the header; the
+   * the log, and under the readings what changed this patch for your ships and blueprints
+ * (PatchNewsCard). Two columns on wide windows, capped width. The one filled Apply is in the header; the
    * box's button is the same action for the state at hand.
    */
   import RemoveDialog from '@/components/common/RemoveDialog.svelte';
@@ -11,6 +12,7 @@
   import { Skeleton } from '@/components/ui/skeleton';
   import ActionBox from '@/components/home/ActionBox.svelte';
   import WhatsNewCard from '@/components/home/WhatsNewCard.svelte';
+  import PatchNewsCard from '@/components/home/PatchNewsCard.svelte';
   import StatusCard from '@/components/home/StatusCard.svelte';
   import OtherChannels from '@/components/home/OtherChannels.svelte';
   import RecentActivity from '@/components/home/RecentActivity.svelte';
@@ -95,6 +97,7 @@
         <div class="tile-note">Game files {fmtDate(ch.p4k_time)}</div>
       </div>
     </div>
+    <PatchNewsCard />
     <div class="mx-auto grid max-w-[1240px] items-start gap-4 @min-[1060px]:grid-cols-[minmax(0,1.55fr)_minmax(320px,1fr)] @min-[1060px]:gap-5">
       <StatusCard
         {ch}

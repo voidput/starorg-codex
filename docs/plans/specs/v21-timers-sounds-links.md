@@ -126,7 +126,7 @@ due time and READY. Send the route and JSON shape to the Edge mining tile.
   **Chosen:** a mission that awards blueprints opens in the Plan view, any other one opens its
   title in Strings, because no screen lists every mission; items are two groups (shops, loot), so
   each row opens one place; what is not read is a row with the way to read it.
-- **What changed:** the existing Diff, filtered to own ships and blueprints, after a game update.
+- **What changed:** built as a Home card; its rules are in [patch news](patch-news.md).
 - **StarOrg Tools:** read-only first. The app's token reaches the account, blueprints and hangar
   only. SC-ORG-BOT needs new routes on that list and a new consent text; people already signed in
   must consent again. Its own spec, in that repository.
