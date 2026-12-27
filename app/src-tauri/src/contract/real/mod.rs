@@ -43,6 +43,7 @@ mod starorg;
 mod storage;
 mod table;
 mod telemetry;
+mod timers;
 mod uex;
 
 pub use assets::{AssetSpawner, AssetWorkerSpawner};

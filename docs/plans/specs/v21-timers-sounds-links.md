@@ -2,7 +2,7 @@
 title: "2.1 / 2.2: hangar timers, sounds, StarOrg Tools and Lab links"
 tags: [docs, plans, specs]
 status: draft
-updated: 2026-12-25
+updated: 2026-12-26
 ---
 
 # 2.1 / 2.2: hangar timers, sounds, StarOrg Tools and Lab links
@@ -48,6 +48,24 @@ source, so the timers make no network request. A new game patch may need new bui
 Code or data taken from someone else's work keeps the notice its licence asks for
 (`THIRD_PARTY_NOTICES.md`).
 
+**As built (2026-12-26, branch `feat/hangar-timers-22`):**
+
+- `starorg_core::timers`: the cycle, lights, correction, countdowns, vault door and which alerts
+  come due, as pure functions of a clock value; checked against the Stream Deck plugin's own
+  answers over two cycles (`tests/fixtures/timers-plugin.json`, `scripts/timers-fixture.cjs`).
+  Built-in values read on patch 4.10.1.
+- `contract/timers.rs`: `timers_get`, `timers_change` and `timers.json` beside `app.json` (a file
+  from a newer version is never written over, a damaged one is kept aside). The display windows
+  may read, only the main window changes.
+- Page: **Game data > Timers** (`TimersScreen.svelte`, words in `lib/timers.ts`): hangar state,
+  lights, where the timing comes from and how old it is, Just opened / Just closed / offset /
+  Built-in timing; presets and up to 20 own countdowns; the vault door; the alert switches,
+  warning leads and each alert's sound with Test.
+- Bridge: `/api/timers` (docs/telemetry-bridge.md).
+- Notice: exec.xyxyll.com (MIT) in `THIRD_PARTY_NOTICES.md` through `scripts/gen-notices.sh`.
+- **Not built:** the Designer element. It needs timer values in the signal catalogue (a new
+  version) and a panel kind; left for a later step.
+
 ## 2. Timer sounds
 
 New alert ids, all silent until the user turns the timer's alerts on: `hangar_opening_soon`,
@@ -57,6 +75,15 @@ Timer alerts are not telemetry rules: they must fire with the stream off.
 
 Voice: 7 lines for each of the 10 packs, 70 clips. Show the credit cost before generating; never
 repeat a generation call. Until a pack has a line, the computer's voice says it.
+
+**As built (2026-12-26):** the seven ids (`crates/starorg-core/data/timer-alerts.json`), each off
+behind its timer's switch (hangar, countdowns, vault) on the Timers page. One thread in the app
+(`app/src-tauri/src/timers.rs`) sleeps until the next one is due and sends it to every window as
+`timer-alerts`, with its sound plan from the alert sound choices (by alert id, like a rule's own
+choice); it needs no stream and ignores Notifications. The window plays it through the alert queue
+with the volume, Mute and "critical only". An alert more than a minute late is dropped. **Not
+done:** the 70 recorded lines (owner's OK on the voice credits); until then the computer's voice
+says them.
 
 ## 3. Sedona
 

@@ -186,6 +186,8 @@ pub struct MockBackend {
     cockpit: Mutex<Option<Vec<u8>>>,
     /// The refinery orders, in memory (contract/refinery.rs).
     refinery: Mutex<Option<Vec<u8>>>,
+    /// The timers, in memory (contract/timers.rs).
+    timers: Mutex<Option<Vec<u8>>>,
     /// How often the stream overlay's panel sources read that document (a test counts it).
     pub(crate) cockpit_doc_reads: std::sync::atomic::AtomicUsize,
 }
@@ -569,6 +571,7 @@ impl MockBackend {
             packs: super::mock_packs::PacksMock::new(),
             cockpit: Mutex::new(None),
             refinery: Mutex::new(None),
+            timers: Mutex::new(None),
             cockpit_doc_reads: Default::default(),
         };
         me.log(
@@ -4955,5 +4958,22 @@ impl super::cockpit::CockpitBackend for MockBackend {
 impl super::refinery::RefineryBackend for MockBackend {
     fn refinery_store(&self) -> super::refinery::RefineryStore<'_> {
         super::refinery::RefineryStore::Memory(&self.refinery)
+    }
+}
+
+impl super::timers::TimersBackend for MockBackend {
+    fn timers_store(&self) -> super::timers::TimersStore<'_> {
+        super::timers::TimersStore::Memory(&self.timers)
+    }
+}
+
+#[cfg(test)]
+impl MockBackend {
+    /// Timers as if they were set earlier; the alert thread is told.
+    pub(crate) fn timers_set_for_test(&self, t: starorg_core::timers::Timers) {
+        let mut doc = serde_json::to_value(t).expect("timers serialize");
+        doc["v"] = super::timers::TIMERS_VERSION.into();
+        *self.timers.lock().unwrap() = Some(doc.to_string().into_bytes());
+        crate::timers::changed();
     }
 }

@@ -30,6 +30,7 @@
   import CommoditiesScreen from '@/components/screens/CommoditiesScreen.svelte';
   import LootScreen from '@/components/screens/LootScreen.svelte';
   import WikeloScreen from '@/components/screens/WikeloScreen.svelte';
+  import TimersScreen from '@/components/screens/TimersScreen.svelte';
   import SetupWizard from '@/components/wizard/SetupWizard.svelte';
   import UnsavedDialog from '@/components/common/UnsavedDialog.svelte';
   import ReplaceDialog from '@/components/common/ReplaceDialog.svelte';
@@ -247,6 +248,8 @@
             <LootScreen />
           {:else if screen === 'wikelo'}
             <WikeloScreen />
+          {:else if screen === 'timers'}
+            <TimersScreen />
           {:else if screen === 'nav'}
             {#if navPhase === 'off' || navPhase === 'unavailable'}
               <PluginOff plugin={NAV_PLUGIN} name="Navigation" text={DAYLIGHT.off} />

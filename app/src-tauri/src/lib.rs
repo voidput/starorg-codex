@@ -26,6 +26,7 @@ pub mod stream_hold;
 pub mod telemetry;
 pub mod telemetry_dial;
 pub mod telemetry_hub;
+pub mod timers;
 pub mod tokens;
 pub mod tray;
 pub mod uiscale;
@@ -312,6 +313,18 @@ pub fn run() {
                     );
                 },
             ));
+        }
+        // The hangar and zone timers' alerts (crate::timers): each that comes due goes to every
+        // window, with no stream and no game needed. Off until the player turns a timer's on.
+        {
+            use tauri::Emitter;
+            let handle = app.handle().clone();
+            timers::start(
+                std::sync::Arc::downgrade(&app.state::<BackendState>().0),
+                std::sync::Arc::new(move |a| {
+                    let _ = handle.emit(contract::timers::TIMER_ALERTS_EVENT, a);
+                }),
+            );
         }
         // Device lights (crate::devices): a device came, went or changed state, or a light's
         // shown state changed; the window reads the list again.

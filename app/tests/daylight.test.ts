@@ -49,7 +49,7 @@ test('words', () => {
 test('Navigation shows in the Game data group while it is on, with Live telemetry off too', () => {
   const game = (nav: boolean) => navGroups(false, false, { devices: false, nav, without: [] }).find((g) => g.id === 'data')?.items.at(-1)?.id;
   assert.equal(game(true), 'nav');
-  assert.equal(game(false), 'wikelo');
+  assert.equal(game(false), 'timers');
   assert.ok(isScreen('nav') && !navItems(true, true).some((i) => i.id === 'nav'));
 });
 

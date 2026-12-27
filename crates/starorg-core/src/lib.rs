@@ -40,6 +40,7 @@ pub mod starorg;
 pub mod state;
 pub mod storage;
 pub mod telemetry;
+pub mod timers;
 pub mod usercfg;
 pub mod validate;
 

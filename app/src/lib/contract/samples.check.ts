@@ -6,6 +6,7 @@
  */
 import samples from './samples.gen.json';
 import type { RefineryView } from './refinery';
+import type { TimersView } from './timers';
 import type * as T from './types';
 
 interface Samples {
@@ -404,6 +405,8 @@ interface Samples {
   nav_live: T.NavLive;
   refinery_orders_get: RefineryView;
   refinery_orders_save: null;
+  timers_get: TimersView;
+  timers_change: TimersView;
   overlay_obs_info: T.OverlayObsInfo;
   overlay_obs_added: T.OverlayObsAdded;
   packs_list_empty: T.PacksStatus;

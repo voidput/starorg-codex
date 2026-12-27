@@ -67,6 +67,7 @@ pub mod schema;
 pub mod signals;
 pub mod strings_query;
 pub mod telemetry;
+pub mod timers;
 pub mod types;
 
 use std::sync::Arc;
@@ -99,7 +100,7 @@ pub const DUMPERS_OFF: &str =
 /// [`packs::PacksBackend`] half;
 /// the cockpit layouts file the [`cockpit::CockpitBackend`] half; an assistant's drafts the
 /// [`design_drafts::DesignDraftsBackend`] half; the refinery orders file the
-/// [`refinery::RefineryBackend`] half.
+/// [`refinery::RefineryBackend`] half; the hangar and zone timers the [`timers::TimersBackend`] half.
 pub trait Backend:
     dev::DevBackend
     + assets::AssetBackend
@@ -116,6 +117,7 @@ pub trait Backend:
     + cockpit::CockpitBackend
     + design_drafts::DesignDraftsBackend
     + refinery::RefineryBackend
+    + timers::TimersBackend
     + Send
     + Sync
     + 'static
@@ -949,6 +951,8 @@ macro_rules! contract_handler {
             $crate::contract::design_drafts::design_picture_answer,
             $crate::contract::refinery::refinery_orders_get,
             $crate::contract::refinery::refinery_orders_save,
+            $crate::contract::timers::timers_get,
+            $crate::contract::timers::timers_change,
         ]
     };
 }
@@ -1281,6 +1285,8 @@ pub const COMMAND_NAMES: &[&str] = &[
     "design_picture_answer",
     "refinery_orders_get",
     "refinery_orders_save",
+    "timers_get",
+    "timers_change",
 ];
 
 #[cfg(test)]

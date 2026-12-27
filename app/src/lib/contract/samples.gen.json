@@ -66821,6 +66821,394 @@
       "since_ms": 1792414600000
     }
   },
+  "timers_change": {
+    "alert_kinds": [
+      {
+        "id": "hangar_opening_soon",
+        "label": "Hangars open soon",
+        "severity": "info",
+        "speech": "Executive hangars open soon.",
+        "timer": "hangar"
+      },
+      {
+        "id": "hangar_open",
+        "label": "Hangars open",
+        "severity": "info",
+        "speech": "Executive hangars are open.",
+        "timer": "hangar"
+      },
+      {
+        "id": "hangar_closing",
+        "label": "Leave now",
+        "severity": "critical",
+        "speech": "Leave the hangar now. The doors close soon.",
+        "timer": "hangar"
+      },
+      {
+        "id": "hangar_closed",
+        "label": "Hangars closed",
+        "severity": "info",
+        "speech": "Executive hangars are closed.",
+        "timer": "hangar"
+      },
+      {
+        "id": "zone_timer_soon",
+        "label": "Countdown almost done",
+        "severity": "info",
+        "speech": "A countdown is almost done.",
+        "timer": "zone"
+      },
+      {
+        "id": "zone_timer_done",
+        "label": "Countdown done",
+        "severity": "warn",
+        "speech": "A countdown is done.",
+        "timer": "zone"
+      },
+      {
+        "id": "vault_open",
+        "label": "Vault door open",
+        "severity": "warn",
+        "speech": "The vault door is open.",
+        "timer": "vault"
+      }
+    ],
+    "alerts": {
+      "closing_lead_min": 5,
+      "hangar": false,
+      "opening_lead_min": 5,
+      "vault": false,
+      "zone": false
+    },
+    "countdowns": [
+      {
+        "ends_at_ms": null,
+        "id": "checkmate-blue-1",
+        "implodes": false,
+        "minutes": 30,
+        "name": "Checkmate Blue Keycard Printer 1",
+        "own": false
+      },
+      {
+        "ends_at_ms": null,
+        "id": "checkmate-blue-2",
+        "implodes": false,
+        "minutes": 30,
+        "name": "Checkmate Blue Keycard Printer 2",
+        "own": false
+      },
+      {
+        "ends_at_ms": null,
+        "id": "checkmate-blue-3",
+        "implodes": false,
+        "minutes": 30,
+        "name": "Checkmate Blue Keycard Printer 3",
+        "own": false
+      },
+      {
+        "ends_at_ms": null,
+        "id": "checkmate-blue-4",
+        "implodes": false,
+        "minutes": 30,
+        "name": "Checkmate Blue Keycard Printer 4",
+        "own": false
+      },
+      {
+        "ends_at_ms": null,
+        "id": "orbituary-blue-1",
+        "implodes": false,
+        "minutes": 30,
+        "name": "Orbituary Blue Keycard Printer 1",
+        "own": false
+      },
+      {
+        "ends_at_ms": null,
+        "id": "orbituary-blue-2",
+        "implodes": false,
+        "minutes": 30,
+        "name": "Orbituary Blue Keycard Printer 2",
+        "own": false
+      },
+      {
+        "ends_at_ms": 1789587305639,
+        "id": "ruin-crypt",
+        "implodes": false,
+        "minutes": 30,
+        "name": "Ruin Green Keycard Printer (Crypt)",
+        "own": false
+      },
+      {
+        "ends_at_ms": null,
+        "id": "ruin-wasteland",
+        "implodes": false,
+        "minutes": 30,
+        "name": "Ruin Yellow Keycard Printer (Wasteland)",
+        "own": false
+      },
+      {
+        "ends_at_ms": null,
+        "id": "ruin-lastresort",
+        "implodes": false,
+        "minutes": 30,
+        "name": "Ruin Keycard Printer (Last Resort)",
+        "own": false
+      },
+      {
+        "ends_at_ms": null,
+        "id": "supervisor-l4",
+        "implodes": false,
+        "minutes": 30,
+        "name": "Red Keycard Printer (Pyro 3 L4)",
+        "own": false
+      },
+      {
+        "ends_at_ms": null,
+        "id": "supervisor-l5",
+        "implodes": false,
+        "minutes": 30,
+        "name": "Red Keycard Printer (Pyro 3 L5)",
+        "own": false
+      },
+      {
+        "ends_at_ms": null,
+        "id": "align-mine-carinite-hole",
+        "implodes": true,
+        "minutes": 120,
+        "name": "Carinite Mine Hole",
+        "own": false
+      }
+    ],
+    "hangar": {
+      "changes_at_ms": 1789589405762,
+      "light_changes_at_ms": [
+        1789589105639,
+        1789588385639,
+        1789587665639,
+        1789586945639,
+        1789586225639
+      ],
+      "lights": [
+        "green",
+        "green",
+        "green",
+        "green",
+        "green"
+      ],
+      "open": true,
+      "timing": {
+        "closed_ms": 7200227,
+        "offset_s": 0,
+        "open_ms": 3900123,
+        "patch": "4.10.1",
+        "set_at_ms": 1789585505639,
+        "source": "just_opened",
+        "values_ms": 1790121600000
+      }
+    },
+    "max_own": 20,
+    "now_ms": 1789585535639,
+    "readable": true,
+    "refresh_at_ms": 1789585565639,
+    "vault": {
+      "changes_at_ms": 1789585565639,
+      "open": true,
+      "opened_ms": 1789585505639
+    }
+  },
+  "timers_get": {
+    "alert_kinds": [
+      {
+        "id": "hangar_opening_soon",
+        "label": "Hangars open soon",
+        "severity": "info",
+        "speech": "Executive hangars open soon.",
+        "timer": "hangar"
+      },
+      {
+        "id": "hangar_open",
+        "label": "Hangars open",
+        "severity": "info",
+        "speech": "Executive hangars are open.",
+        "timer": "hangar"
+      },
+      {
+        "id": "hangar_closing",
+        "label": "Leave now",
+        "severity": "critical",
+        "speech": "Leave the hangar now. The doors close soon.",
+        "timer": "hangar"
+      },
+      {
+        "id": "hangar_closed",
+        "label": "Hangars closed",
+        "severity": "info",
+        "speech": "Executive hangars are closed.",
+        "timer": "hangar"
+      },
+      {
+        "id": "zone_timer_soon",
+        "label": "Countdown almost done",
+        "severity": "info",
+        "speech": "A countdown is almost done.",
+        "timer": "zone"
+      },
+      {
+        "id": "zone_timer_done",
+        "label": "Countdown done",
+        "severity": "warn",
+        "speech": "A countdown is done.",
+        "timer": "zone"
+      },
+      {
+        "id": "vault_open",
+        "label": "Vault door open",
+        "severity": "warn",
+        "speech": "The vault door is open.",
+        "timer": "vault"
+      }
+    ],
+    "alerts": {
+      "closing_lead_min": 5,
+      "hangar": false,
+      "opening_lead_min": 5,
+      "vault": false,
+      "zone": false
+    },
+    "countdowns": [
+      {
+        "ends_at_ms": null,
+        "id": "checkmate-blue-1",
+        "implodes": false,
+        "minutes": 30,
+        "name": "Checkmate Blue Keycard Printer 1",
+        "own": false
+      },
+      {
+        "ends_at_ms": null,
+        "id": "checkmate-blue-2",
+        "implodes": false,
+        "minutes": 30,
+        "name": "Checkmate Blue Keycard Printer 2",
+        "own": false
+      },
+      {
+        "ends_at_ms": null,
+        "id": "checkmate-blue-3",
+        "implodes": false,
+        "minutes": 30,
+        "name": "Checkmate Blue Keycard Printer 3",
+        "own": false
+      },
+      {
+        "ends_at_ms": null,
+        "id": "checkmate-blue-4",
+        "implodes": false,
+        "minutes": 30,
+        "name": "Checkmate Blue Keycard Printer 4",
+        "own": false
+      },
+      {
+        "ends_at_ms": null,
+        "id": "orbituary-blue-1",
+        "implodes": false,
+        "minutes": 30,
+        "name": "Orbituary Blue Keycard Printer 1",
+        "own": false
+      },
+      {
+        "ends_at_ms": null,
+        "id": "orbituary-blue-2",
+        "implodes": false,
+        "minutes": 30,
+        "name": "Orbituary Blue Keycard Printer 2",
+        "own": false
+      },
+      {
+        "ends_at_ms": null,
+        "id": "ruin-crypt",
+        "implodes": false,
+        "minutes": 30,
+        "name": "Ruin Green Keycard Printer (Crypt)",
+        "own": false
+      },
+      {
+        "ends_at_ms": null,
+        "id": "ruin-wasteland",
+        "implodes": false,
+        "minutes": 30,
+        "name": "Ruin Yellow Keycard Printer (Wasteland)",
+        "own": false
+      },
+      {
+        "ends_at_ms": null,
+        "id": "ruin-lastresort",
+        "implodes": false,
+        "minutes": 30,
+        "name": "Ruin Keycard Printer (Last Resort)",
+        "own": false
+      },
+      {
+        "ends_at_ms": null,
+        "id": "supervisor-l4",
+        "implodes": false,
+        "minutes": 30,
+        "name": "Red Keycard Printer (Pyro 3 L4)",
+        "own": false
+      },
+      {
+        "ends_at_ms": null,
+        "id": "supervisor-l5",
+        "implodes": false,
+        "minutes": 30,
+        "name": "Red Keycard Printer (Pyro 3 L5)",
+        "own": false
+      },
+      {
+        "ends_at_ms": null,
+        "id": "align-mine-carinite-hole",
+        "implodes": true,
+        "minutes": 120,
+        "name": "Carinite Mine Hole",
+        "own": false
+      }
+    ],
+    "hangar": {
+      "changes_at_ms": 1789589405762,
+      "light_changes_at_ms": [
+        1789589105639,
+        1789588385639,
+        1789587665639,
+        1789586945639,
+        1789586225639
+      ],
+      "lights": [
+        "green",
+        "green",
+        "green",
+        "green",
+        "green"
+      ],
+      "open": true,
+      "timing": {
+        "closed_ms": 7200227,
+        "offset_s": 0,
+        "open_ms": 3900123,
+        "patch": "4.10.1",
+        "set_at_ms": null,
+        "source": "built_in",
+        "values_ms": 1790121600000
+      }
+    },
+    "max_own": 20,
+    "now_ms": 1789585565639,
+    "readable": true,
+    "refresh_at_ms": 1789586225639,
+    "vault": {
+      "changes_at_ms": null,
+      "open": null,
+      "opened_ms": null
+    }
+  },
   "uex_token_status": {
     "set": false,
     "store": null

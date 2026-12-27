@@ -25,8 +25,8 @@ pub struct LegacyVoice {
     pub lines: BTreeMap<String, String>,
 }
 
-/// Alert ids a pack sound may be for: every alert rule and every Game.log event kind that can
-/// have a sound.
+/// Alert ids a pack sound may be for: every alert rule, every Game.log event kind that can have a
+/// sound and every timer alert.
 pub fn known_alerts() -> &'static [String] {
     static IDS: OnceLock<Vec<String>> = OnceLock::new();
     IDS.get_or_init(|| {
@@ -38,6 +38,11 @@ pub fn known_alerts() -> &'static [String] {
             starorg_telemetry::alerts::EVENT_SOUND_KINDS
                 .iter()
                 .map(|k| k.to_string()),
+        );
+        ids.extend(
+            starorg_core::timers::alert_defs()
+                .iter()
+                .map(|d| d.id.clone()),
         );
         ids.sort();
         ids.dedup();

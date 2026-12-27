@@ -21,7 +21,8 @@
 //!   injuries last reported: [`public_medical`]), `/api/ship`, `/api/ships`,
 //!   `/api/alerts`, `/api/missions` (step M8: only `server.health`, for the OpenDeck
 //!   "server health" key; no contract, run, cooldown or wallet value), `/api/refinery` (the
-//!   player's refinery orders: station, due time and status; never the note or the ores).
+//!   player's refinery orders: station, due time and status; never the note or the ores),
+//!   `/api/timers` (the hangar cycle, the countdowns started by hand and the vault door).
 //! - `POST /api/trigger` (D7): a key press, refused unless "Allow key presses from the bridge"
 //!   and "Allow game actions" are both on, through the same gate as the Live telemetry
 //!   screen ([`Ctx::trigger`] has the whole ladder). A dangerous action is refused (`409`)
@@ -127,6 +128,7 @@ pub const SERVED: &[&str] = &[
     "/api/alerts",
     "/api/missions",
     "/api/refinery",
+    "/api/timers",
 ];
 
 /// The `POST` route served (a key press; refused unless the user allowed key presses).
@@ -171,7 +173,7 @@ pub const ROOT_PAGE: &str = r#"<!doctype html>
 <ul>
 <li><code>GET /events</code>: live updates (server-sent events)</li>
 <li><code>GET /api/snapshot</code>: the latest state</li>
-<li><code>GET /api/session</code>, <code>/api/signals</code>, <code>/api/history</code>, <code>/api/actions</code>, <code>/api/action-states</code>, <code>/api/control-states</code>, <code>/api/context</code>, <code>/api/medical</code>, <code>/api/ship</code>, <code>/api/ships?class=</code>, <code>/api/alerts</code>, <code>/api/missions</code>, <code>/api/refinery</code></li>
+<li><code>GET /api/session</code>, <code>/api/signals</code>, <code>/api/history</code>, <code>/api/actions</code>, <code>/api/action-states</code>, <code>/api/control-states</code>, <code>/api/context</code>, <code>/api/medical</code>, <code>/api/ship</code>, <code>/api/ships?class=</code>, <code>/api/alerts</code>, <code>/api/missions</code>, <code>/api/refinery</code>, <code>/api/timers</code></li>
 <li><code>POST /api/trigger</code>: key presses, refused unless allowed in Settings</li>
 </ul>
 <p>Documentation: <a href="https://github.com/voidput/starorg-codex/blob/main/docs/telemetry-bridge.md">docs/telemetry-bridge.md</a></p>
@@ -989,6 +991,11 @@ fn routes(ctx: &Arc<Ctx>) -> Router {
         crate::contract::refinery::bridge_view(orders, now_ms())
     };
     let c = ctx.clone();
+    let timers = move |_: &Request| {
+        let t = c.backend().and_then(|b| b.telemetry_timers());
+        crate::contract::timers::bridge_view(t, now_ms())
+    };
+    let c = ctx.clone();
     let press = move |req: &Request| c.trigger(req);
     let c = ctx.clone();
     let refused = move |r: &starorg_bridge::Refused| trigger_refused(&c, r);
@@ -1009,6 +1016,7 @@ fn routes(ctx: &Arc<Ctx>) -> Router {
         .get_json("/api/alerts", alerts)
         .get_json("/api/missions", missions)
         .get_json("/api/refinery", refinery)
+        .get_json("/api/timers", timers)
         .post_json(TRIGGER_PATH, TRIGGER_BODY_MAX, press)
         .on_refused(refused)
 }

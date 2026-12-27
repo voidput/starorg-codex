@@ -389,6 +389,9 @@ impl TelemetryBackend for RealBackend {
     fn telemetry_refinery_orders(&self) -> Option<Vec<crate::contract::refinery::RefineryOrder>> {
         crate::contract::refinery::RefineryBackend::refinery_for_bridge(self)
     }
+    fn telemetry_timers(&self) -> Option<starorg_core::timers::Timers> {
+        crate::contract::timers::TimersBackend::timers_saved(self)
+    }
     fn telemetry_plugins_changed(&self) {
         self.plugins.host().refresh();
     }
