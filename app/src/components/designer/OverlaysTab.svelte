@@ -21,7 +21,10 @@
   import OverlaySourcesList from './OverlaySourcesList.svelte';
   import ShareDialog from './ShareDialog.svelte';
   import ThemePicker from './ThemePicker.svelte';
+  import { BUILTIN_PANELS } from '@/lib/designer/builtins/index';
   import { BUILTIN_OVERLAYS } from '@/lib/designer/builtins/overlays';
+  import { gate, overlayNeeds } from '@/lib/designer/partConditions';
+  import { partNeeds } from '@/lib/stores/partNeeds.svelte';
   import { MAX_OVERLAYS, blankOverlay, freeOverlaySlot, fromSource, isOverlaySlot, overlayDesignUrl, type OverlayDesign, type OverlaySlot } from '@/lib/designer/overlayDesigns';
   import { addImport } from '@/lib/designer/addImport';
   import { copyName } from '@/lib/designer/editor';
@@ -46,6 +49,9 @@
   let theme = $state<string | null>(null);
   let keySeq = 0;
   gameOverlay.ensure();
+  void partNeeds.ensure();
+  /** The ready-made overlays whose parts can work now (lib/designer/partConditions.ts). */
+  const ready = $derived(gate(BUILTIN_OVERLAYS, (b) => overlayNeeds(b.design, (r) => BUILTIN_PANELS[r]), partNeeds.met, 'overlays'));
   const names = $derived(designer.overlays.map((d) => d.name));
   const full = $derived(freeOverlaySlot(designer.data.overlayDesigns, designer.data.unread.overlayDesigns) === null);
   const packs = $derived(packGroups(designer.packItems, 'overlay'));
@@ -182,18 +188,19 @@
     <section class="grid gap-2" aria-labelledby="dz-ovr-h">
       <div class="flex flex-wrap items-end justify-between gap-2">
         <div>
-          <h2 id="dz-ovr-h" class="text-[15px] font-semibold">Ready-made <span class="text-muted-foreground text-[12.5px] font-normal">({BUILTIN_OVERLAYS.length})</span></h2>
+          <h2 id="dz-ovr-h" class="text-[15px] font-semibold">Ready-made <span class="text-muted-foreground text-[12.5px] font-normal">({ready.offered.length})</span></h2>
           <p class="text-muted-foreground text-[12.5px]">Pick a theme, then use one as your own to change. Drawn with made-up values.</p>
         </div>
         <ThemePicker value={theme} label="Theme of the ready-made overlays" own="HUD look" onchange={(t) => (theme = t)} />
       </div>
       <ul class="grid grid-cols-[repeat(auto-fill,minmax(min(100%,320px),1fr))] gap-3">
-        {#each BUILTIN_OVERLAYS as b (b.design.id)}
+        {#each ready.offered as b (b.design.id)}
           <OverlayCard design={themed(b.design)} about={b.about} sample={b.sample} alerts={b.alerts}>
             <div><Button size="sm" variant="outline" aria-label="Use {b.design.name}" disabled={full} onclick={() => use(b.design)}><Copy aria-hidden="true" /> Use this</Button></div>
           </OverlayCard>
         {/each}
       </ul>
+      {#each ready.foot as line (line)}<p class="text-muted-foreground text-[12.5px]" data-ready-foot>{line}</p>{/each}
     </section>
 
     {#each packs as g (g.pack + g.local)}

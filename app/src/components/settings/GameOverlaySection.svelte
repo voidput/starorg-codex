@@ -25,7 +25,10 @@
   import '@/components/designer/designer.css';
   import { toContractError } from '@/lib/contract/client';
   import { telemetryApi, type DisplayMonitor } from '@/lib/contract/telemetry';
+  import { BUILTIN_PANELS } from '@/lib/designer/builtins/index';
   import { BUILTIN_OVERLAYS } from '@/lib/designer/builtins/overlays';
+  import { gate, overlayNeeds } from '@/lib/designer/partConditions';
+  import { partNeeds } from '@/lib/stores/partNeeds.svelte';
   import { copyName } from '@/lib/designer/editor';
   import { putOverlayDesign } from '@/lib/designer/layouts';
   import { MAX_OVERLAYS, freeOverlaySlot, type OverlayDesign, type OverlaySlot } from '@/lib/designer/overlayDesigns';
@@ -86,6 +89,9 @@
     }
   }
   const full = $derived(freeOverlaySlot(designer.data.overlayDesigns, designer.data.unread.overlayDesigns) === null);
+  void partNeeds.ensure();
+  /** The ready-made overlays whose parts can work now (lib/designer/partConditions.ts). */
+  const ready = $derived(gate(BUILTIN_OVERLAYS, (b) => overlayNeeds(b.design, (r) => BUILTIN_PANELS[r]), partNeeds.met, 'overlays'));
 
   const STEPS: Record<StatusStep, { label: string; run: () => void }> = {
     retry: { label: 'Try again', run: () => void gameOverlay.retry() },
@@ -240,14 +246,15 @@
         <p>You have no overlay of your own yet. Use a ready-made one: it becomes yours to change.</p>
       {/if}
       <details class="group" open={designer.loaded && !designer.overlays.length}>
-        <summary class="text-primary focus-visible:ring-ring/60 w-fit cursor-pointer rounded-sm outline-none focus-visible:ring-2 pointer-coarse:min-h-11">Ready-made overlays ({BUILTIN_OVERLAYS.length})</summary>
+        <summary class="text-primary focus-visible:ring-ring/60 w-fit cursor-pointer rounded-sm outline-none focus-visible:ring-2 pointer-coarse:min-h-11">Ready-made overlays ({ready.offered.length})</summary>
         <ul class="mt-3 grid grid-cols-[repeat(auto-fill,minmax(min(100%,290px),1fr))] gap-3" aria-label="Ready-made overlays">
-          {#each BUILTIN_OVERLAYS as b (b.design.id)}
+          {#each ready.offered as b (b.design.id)}
             <OverlayCard design={b.design} about={b.about} sample={b.sample} alerts={b.alerts}>
               <div><Button size="sm" variant="outline" class={ROW} aria-label="Use {b.design.name}" disabled={full} onclick={() => void useReadyMade(b.design)}><Copy aria-hidden="true" /> Use this</Button></div>
             </OverlayCard>
           {/each}
         </ul>
+        {#each ready.foot as line (line)}<p class="text-muted-foreground mt-2" data-ready-foot>{line}</p>{/each}
         {#if full}<p class="text-muted-foreground mt-2">You have {MAX_OVERLAYS} overlays: delete one in the Designer to add another.</p>{/if}
       </details>
       <div class="flex flex-wrap items-center gap-2">
