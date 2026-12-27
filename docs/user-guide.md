@@ -1504,6 +1504,13 @@ a phone you allowed to show them, still light up while a warning holds. A rule y
 reads *Alert switched off* there, and a warning line then says *Some alerts are off* in place of
 *All clear* when it was one of the most serious.
 
+A warning line (the **Warning line** row and the **Alerts** panels) names the worst alert going on
+and what to do about it: *Pull up*, *Boost low: ease off*, *Too fast for the gear: gear up*,
+*No air here: helmet on*. Critical alerts come before warnings, the ship before the body. An alert
+without words of its own (a Game.log event) reads *Critical alert* or *Warning*. The **Jump**
+panel says the next step the same way: *Spooling*, *Align to your target*, *Too low: climb*, and
+*Jump ready* once spool and calibration are both full, with or without the `qt_available` alert.
+
 **Sounds** (with In app + sound; [spec](plans/specs/alert-sounds.md)). To hear them on a paired
 phone or tablet only, choose them here, then set Notifications to **In app** and turn on
 **Sound on this device** there:
