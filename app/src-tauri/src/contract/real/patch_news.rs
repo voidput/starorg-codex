@@ -31,14 +31,9 @@ pub(super) struct PatchNewsHost {
     /// (install, channel, current game data key): the cache was looked through for an older
     /// build.
     earlier: Mutex<HashSet<(String, String, String)>>,
-    /// (install, channel, build, prices file stamp) whose prices are kept.
-    priced: Mutex<HashSet<(String, String, String, String)>>,
     /// Held while a channel's file is read and written again.
     writing: Mutex<()>,
 }
-
-/// (install, channel, build, prices file size and time).
-type Priced = (String, String, String, String);
 
 /// The UEX item prices file is not read past this.
 const MAX_PRICES_FILE: u64 = 64 * 1024 * 1024;
@@ -139,7 +134,7 @@ impl RealBackend {
     }
 
     /// Keep the summary of a build this app just read. Quiet: a failure only means the card
-    /// has less to compare later.
+    /// has less to compare later, and it is not tried again this run.
     pub(super) fn note_patch_news(&self, install: &str, ch: &Channel, d: &LoadedData) {
         let Some(build) = local_build(&ch.name, &d.game_data, ch.build.as_ref()) else {
             return;
@@ -160,8 +155,8 @@ impl RealBackend {
         let _held = self.patch_news_writing();
         let path = self.patch_news_path(install, &ch.name);
         let mut file = File::load(&path);
+        noted.insert(key);
         if file.has(&build.build, &d.key) {
-            noted.insert(key);
             return;
         }
         file.note(news::Summary::of(
@@ -170,9 +165,7 @@ impl RealBackend {
             &d.game_data,
             &d.stock,
         ));
-        if file.save(&path).is_ok() {
-            noted.insert(key);
-        }
+        let _ = file.save(&path);
     }
 
     fn patch_news_writing(&self) -> MutexGuard<'_, ()> {
@@ -225,42 +218,25 @@ impl RealBackend {
         })
     }
 
-    /// The cheapest shop price per blueprint of the build in `d`, when the UEX item prices
-    /// changed since they were last kept for it this run. `None`: no file, no change, or it
-    /// cannot be read; the summary keeps the prices it had.
-    fn patch_news_prices(
-        &self,
-        install: &str,
-        ch: &Channel,
-        build: &str,
-        d: &LoadedData,
-    ) -> Option<(Priced, HashMap<String, f64>)> {
+    /// The UEX item prices file's size and time, when it is there.
+    fn uex_prices_stamp(&self) -> Option<String> {
         let path = self.uex_dir().join(starorg_net::uex::PRICES_FILE);
-        let meta = std::fs::metadata(&path).ok().filter(|m| m.is_file())?;
+        let meta = std::fs::metadata(path).ok().filter(|m| m.is_file())?;
         let at = meta
             .modified()
             .ok()?
             .duration_since(std::time::UNIX_EPOCH)
             .ok()?;
-        let key = (
-            install.to_string(),
-            ch.name.to_ascii_uppercase(),
-            build.to_string(),
-            format!("{}:{}", meta.len(), at.as_nanos()),
-        );
-        let done = self
-            .patch_news
-            .priced
-            .lock()
-            .unwrap_or_else(|p| p.into_inner());
-        if done.contains(&key) {
-            return None;
-        }
-        drop(done);
+        Some(format!("{}:{}", meta.len(), at.as_nanos()))
+    }
+
+    /// The cheapest shop price per blueprint of the build in `d`, from the UEX item prices.
+    /// `None`: the file cannot be read; the summary keeps the prices it had.
+    fn patch_news_prices(&self, d: &LoadedData) -> Option<HashMap<String, f64>> {
+        let path = self.uex_dir().join(starorg_net::uex::PRICES_FILE);
         let bytes = fsutil::read_limited(&path, MAX_PRICES_FILE).ok()??;
         let v: Value = serde_json::from_slice(&bytes).ok()?;
-        let prices = news::cheapest_prices(&d.game_data, &d.stock, shop_rows(&v));
-        Some((key, prices))
+        Some(news::cheapest_prices(&d.game_data, &d.stock, shop_rows(&v)))
     }
 
     /// When no build other than the current one is kept (the first run after an app update,
@@ -328,55 +304,78 @@ impl RealBackend {
     pub(super) fn patch_news_of(&self, req: ChannelRef) -> CmdResult<PatchNews> {
         let f = self.resolve(&req)?;
         let ch = f.channel(&req.channel)?.clone();
-        if let Some(id) = &f.id {
-            self.note_earlier_from_cache(id, &ch);
-        }
-        let d = match self.loaded(&f, &ch, false) {
-            Ok(d) => d,
-            Err(e) if matches!(e.code, ErrorCode::NotFound | ErrorCode::NeedsDecision) => {
-                return Ok(PatchNews::not_read());
-            }
-            Err(e) => return Err(e),
-        };
-        let (Some(install), Some(build)) = (
-            f.id.clone(),
-            local_build(&ch.name, &d.game_data, ch.build.as_ref()),
-        ) else {
+        let Some(install) = f.id.clone() else {
             return Ok(PatchNews::not_read());
         };
-        // `loaded` noted it, unless it was in memory before this run's first note.
-        self.note_patch_news(&install, &ch, &d);
+        self.note_earlier_from_cache(&install, &ch);
         let path = self.patch_news_path(&install, &ch.name);
+        let stamp = self.uex_prices_stamp();
+        // A build whose summary is kept is answered from the file alone (the app's start reads
+        // no game data for Home), unless shop prices newer than its own are to be kept.
+        let manifest = ch.build.as_ref().map(|b| b.version.clone());
+        let key = ch
+            .fingerprint()
+            .ok()
+            .map(|fp| KeyInputs::local(&fp, &self.ctx().starbreaker_commit).key());
+        let fresh = manifest.as_ref().zip(key.as_ref()).is_some_and(|(v, k)| {
+            File::load(&path)
+                .find(v, k)
+                .is_some_and(|s| stamp.is_none() || s.prices_from() == stamp.as_deref())
+        });
+        let d = if fresh {
+            None
+        } else {
+            match self.loaded(&f, &ch, false) {
+                Ok(d) => Some(d),
+                Err(e) if matches!(e.code, ErrorCode::NotFound | ErrorCode::NeedsDecision) => None,
+                Err(e) => return Err(e),
+            }
+        };
+        let build = match &d {
+            Some(d) => local_build(&ch.name, &d.game_data, ch.build.as_ref()).map(|b| b.build),
+            None => manifest,
+        };
+        let Some(build) = build else {
+            return Ok(PatchNews::not_read());
+        };
+        if let Some(d) = &d {
+            // `loaded` noted it, unless it was in memory before this run's first note.
+            self.note_patch_news(&install, &ch, d);
+        }
         let mut file = File::load(&path);
         // Recipes once per build, worked out without the lock (the Plan index may be built).
         let keys = file
-            .get(&build.build)
+            .get(&build)
             .filter(|s| !s.has_recipes())
             .map(news::Summary::blueprint_keys);
         let recipes = keys.and_then(|k| self.patch_news_recipes(&req, &k));
-        let prices = self.patch_news_prices(&install, &ch, &build.build, &d);
+        let new_prices = file
+            .get(&build)
+            .is_some_and(|s| stamp.is_some() && s.prices_from() != stamp.as_deref());
+        let prices = d
+            .as_ref()
+            .filter(|_| new_prices)
+            .and_then(|d| self.patch_news_prices(d));
         if recipes.is_some() || prices.is_some() {
             let _held = self.patch_news_writing();
             file = File::load(&path);
-            let (priced, prices) = prices.unzip();
-            let kept = file.get(&build.build).is_some()
-                && (!file.add_costs(&build.build, Costs { recipes, prices })
-                    || file.save(&path).is_ok());
-            if let (true, Some(k)) = (kept, priced) {
-                self.patch_news
-                    .priced
-                    .lock()
-                    .unwrap_or_else(|p| p.into_inner())
-                    .insert(k);
+            let costs = Costs {
+                recipes,
+                prices_from: prices.as_ref().and(stamp),
+                prices,
+            };
+            if file.add_costs(&build, costs) {
+                let _ = file.save(&path);
             }
         }
-        if file.get(&build.build).is_none() {
-            // Not kept (the file could not be written): say nothing rather than "no earlier".
+        if file.get(&build).is_none() {
+            // Not read, or not kept (the file could not be written): say nothing rather than
+            // "no earlier".
             return Ok(PatchNews::not_read());
         }
         let owned = self.patch_news_owned(&f, &ch);
-        let report = file.report(&build.build, &owned);
-        Ok(PatchNews::of(&build.build, report))
+        let report = file.report(&build, &owned);
+        Ok(PatchNews::of(&build, report))
     }
 }
 

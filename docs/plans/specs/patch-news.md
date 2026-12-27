@@ -86,6 +86,10 @@ builds, and per ship or blueprint its changes as text. Nothing is sent anywhere.
 - **Recipes:** added to the current build's summary when `patch_news` is asked and the Plan
   materials (`game-blueprints`, read by **Read game data**) are cached for it: each top-level
   slot of one craft, a choice as its sorted options; nested recipes are not followed.
+- **Reading:** when the summary file already holds the current build (by version and cache
+  key) and its prices are from the UEX file there now, `patch_news` answers from that file
+  alone: the app's start reads no game data for Home. A summary that could not be written is
+  not tried again in the same run.
 - **Card:** `PatchNewsCard.svelte` on Home under the four readings, for the channel on screen.
   One closed line per ship or blueprint (`<details>`), the change list inside. **Hide until the
   next build** per install and channel in the webview's storage (`lib/patchNews.ts`).
@@ -107,8 +111,8 @@ builds, and per ship or blueprint its changes as text. Nothing is sent anywhere.
 - **Prices (2026-12-27):** `Costs.prices` is the cheapest buy price of the item each blueprint
   makes (`patch_news::cheapest_prices`), from `uex-item-prices.json` in the UEX folder: by
   record id, else by the item's name when only one blueprint makes an item of that name.
-  Kept for the current build each time that file changes (size and time, once per run); a
-  build keeps the prices it last had while it was current. The UEX files are one snapshot, not
+  Kept for the current build each time that file changes (its size and time are kept with
+  them); a build keeps the prices it last had while it was current. The UEX files are one snapshot, not
   one per build: a build taken from the cache has no prices. A price change shows when both
   builds have prices, as one short figure on the closed line (`Shop price +8%`) and both prices
   inside. No UEX file at all: nothing is said. Prices for one build only: one quiet line,

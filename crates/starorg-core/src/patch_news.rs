@@ -62,6 +62,9 @@ pub struct Summary {
     /// Shop prices were there while this build was current.
     #[serde(default)]
     prices: bool,
+    /// The stamp of the shop prices file they came from (the app's: size and time).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    prices_from: Option<String>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -115,6 +118,8 @@ pub struct Slot {
 pub struct Costs {
     pub recipes: Option<HashMap<String, Recipe>>,
     pub prices: Option<HashMap<String, f64>>,
+    /// The stamp of the file `prices` came from: [`Summary::prices_from`].
+    pub prices_from: Option<String>,
 }
 
 /// (key, label, unit) of every number a summary can hold, in the order they are shown.
@@ -289,7 +294,7 @@ pub fn cheapest_prices<'a>(
                 .push(key.clone());
         }
         if let Some(n) = stock_name(stock, item.loc.name.as_deref()) {
-            by_name.entry(normalize(&n)).or_default().push(key);
+            by_name.entry(normalize(n)).or_default().push(key);
         }
     }
     let mut out: HashMap<String, f64> = HashMap::new();
@@ -417,6 +422,11 @@ impl Summary {
         self.recipes
     }
 
+    /// The stamp of the shop prices file this build's prices came from.
+    pub fn prices_from(&self) -> Option<&str> {
+        self.prices_from.as_deref()
+    }
+
     fn add_costs(&mut self, costs: Costs) {
         if let Some(mut r) = costs.recipes {
             self.recipes = true;
@@ -426,6 +436,7 @@ impl Summary {
         }
         if let Some(p) = costs.prices {
             self.prices = true;
+            self.prices_from = costs.prices_from;
             for (k, b) in &mut self.blueprints {
                 b.price = p.get(k).copied();
             }
@@ -439,6 +450,7 @@ impl Summary {
             s.build.clear();
             s.key.clear();
             s.prices = false;
+            s.prices_from = None;
             s.blueprints.values_mut().for_each(|b| b.price = None);
             s
         };
@@ -523,6 +535,13 @@ impl File {
         self.builds.iter().find(|s| s.build == build)
     }
 
+    /// The summary of this very game data, wherever it is in the file.
+    pub fn find(&self, build: &str, key: &str) -> Option<&Summary> {
+        self.builds
+            .iter()
+            .find(|s| s.build == build && s.key == key)
+    }
+
     /// The build read last.
     pub fn last(&self) -> Option<&Summary> {
         self.builds.last()
@@ -542,6 +561,7 @@ impl File {
             let old = self.builds.remove(i);
             s.recipes = old.recipes;
             s.prices = old.prices;
+            s.prices_from = old.prices_from;
             for (k, b) in &mut s.blueprints {
                 if let Some(o) = old.blueprints.get(k) {
                     b.recipe = o.recipe.clone();

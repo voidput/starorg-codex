@@ -5256,9 +5256,24 @@ fn patch_news_takes_the_build_before_from_the_cache_and_prices_from_uex() {
             .iter()
             .all(|r| r.changes.iter().all(|c| c.part != PatchPart::Price))
     );
+    // Prices are kept for the build read with the UEX file there, not for the cached one.
+    let file = || {
+        let id = f.install_id();
+        starorg_core::patch_news::File::load(&starorg_core::patch_news::path(&f.dirs, &id, "LIVE"))
+    };
     assert!(
-        r.not_compared.contains(&PatchPart::Price),
-        "prices for one build only"
+        file()
+            .get("4.10.200.58746")
+            .unwrap()
+            .prices_from()
+            .is_none()
+    );
+    assert!(
+        file()
+            .get("4.10.300.60000")
+            .unwrap()
+            .prices_from()
+            .is_some()
     );
 
     // Another game update with no older entry left (the read removed it), and none newer:
@@ -5268,8 +5283,18 @@ fn patch_news_takes_the_build_before_from_the_cache_and_prices_from_uex() {
     let r = ask();
     assert_eq!(r.from.as_deref(), Some("4.10.300.60000"));
     assert!(
-        !r.not_compared.contains(&PatchPart::Price),
-        "both builds had UEX prices"
+        file()
+            .get("4.10.400.61000")
+            .unwrap()
+            .prices_from()
+            .is_some()
+    );
+    assert!(
+        file()
+            .get("4.10.300.60000")
+            .unwrap()
+            .prices_from()
+            .is_some()
     );
 }
 
@@ -5317,4 +5342,83 @@ fn patch_news_takes_no_build_from_the_cache_that_is_not_older() {
         .read_game_data(ReadGameDataRequest { target: f.live() })
         .unwrap();
     assert_eq!(ask().state, PatchNewsState::NoEarlier);
+}
+
+/// The app started again over the same folders: same settings and game, nothing in memory.
+fn restarted(f: &Fake) -> RealBackend {
+    let mut ctx = Ctx::new(f.dirs.clone(), "0.0.0-test", "test");
+    ctx.min_stock_keys = 10;
+    ctx.p4k_settle = std::time::Duration::from_millis(5);
+    RealBackend::new(RealConfig {
+        ctx,
+        discovery: DiscoveryRequest {
+            game_dir: Some(f.lib.clone()),
+            prefix: None,
+        },
+        env: DiscoveryEnv::from_process(),
+        source: Arc::new(TestSources(0, Default::default(), None, true)),
+        dialogs: DialogSlot::default(),
+    })
+    .with_updater(Updater::with_fetch(
+        f.dirs.data.join(UPDATE_JSON),
+        Box::new(FakeGitHub::default()),
+    ))
+    .with_uex(UexDeps::with(Arc::new(FakeUex::default())))
+}
+
+/// Home at app start: a build whose summary is kept is answered from that file alone (the
+/// cached game data is not read), and a summary that could not be kept is not tried again on
+/// every refresh of the same run.
+#[test]
+fn patch_news_at_start_reads_only_its_file_and_a_failed_note_is_not_retried() {
+    let f = Fake::with(
+        "http://127.0.0.1:9",
+        TestSources(0, Default::default(), None, true),
+    );
+    f.setup_live();
+    f.backend
+        .read_game_data(ReadGameDataRequest { target: f.live() })
+        .unwrap();
+    let first = f.backend.patch_news(f.live()).unwrap();
+    assert_eq!(first.state, PatchNewsState::NoEarlier);
+    let live = f.dirs.cache.join(f.install_id()).join("LIVE");
+    let entry = std::fs::read_dir(&live)
+        .unwrap()
+        .next()
+        .unwrap()
+        .unwrap()
+        .path();
+    let meta = entry.join("meta.json");
+    let long_ago = std::time::UNIX_EPOCH + std::time::Duration::from_secs(1_000_000_000);
+    let set = |t| {
+        std::fs::File::options()
+            .write(true)
+            .open(&meta)
+            .unwrap()
+            .set_modified(t)
+            .unwrap()
+    };
+    let used = || std::fs::metadata(&meta).unwrap().modified().unwrap();
+    set(long_ago);
+    let b = restarted(&f);
+    assert_eq!(b.patch_news(f.live()).unwrap(), first);
+    assert_eq!(used(), long_ago, "the cached game data was read");
+
+    // The summary cannot be written: said as not read, and not tried again this run.
+    let kept = f.dirs.data.join("patch-news");
+    std::fs::remove_dir_all(&kept).unwrap();
+    std::fs::write(&kept, b"in the way").unwrap();
+    let b = restarted(&f);
+    assert_eq!(
+        b.patch_news(f.live()).unwrap().state,
+        PatchNewsState::NotRead
+    );
+    std::fs::remove_file(&kept).unwrap();
+    assert_eq!(
+        b.patch_news(f.live()).unwrap().state,
+        PatchNewsState::NotRead
+    );
+    assert!(!kept.exists());
+    // The next run tries again.
+    assert_eq!(restarted(&f).patch_news(f.live()).unwrap(), first);
 }

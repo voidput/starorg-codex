@@ -266,6 +266,7 @@ fn recipes_and_prices_compare_when_both_builds_have_them() {
                 .collect::<Recipe>(),
         )])),
         prices: Some(HashMap::from([("bp-1".to_string(), price)])),
+        prices_from: Some(format!("{price}")),
     };
     let mut f = file(vec![summary("1.0", &data())]);
     assert!(f.add_costs(
@@ -477,6 +478,7 @@ fn prices_change_only_when_both_builds_have_them() {
     let prices = |p: f64| Costs {
         recipes: None,
         prices: Some(HashMap::from([("bp-1".to_string(), p)])),
+        prices_from: Some("uex 1".into()),
     };
     let price_rows = |f: &File| -> Vec<String> {
         let r = f.report("1.1", &all()).unwrap();
@@ -496,6 +498,9 @@ fn prices_change_only_when_both_builds_have_them() {
         ["  Price Cheapest shop price: 1,000 aUEC > 1,100 aUEC"]
     );
     assert!(!r.not_compared.contains(&Part::Price));
+    assert_eq!(f.get("1.1").unwrap().prices_from(), Some("uex 1"));
+    assert_eq!(f.find("1.1", "1.1").unwrap().build, "1.1");
+    assert!(f.find("1.1", "other key").is_none());
     let c = &r.rows[0].changes[0];
     assert!((c.percent.unwrap() - 10.0).abs() < 1e-9);
     // Missing for both (no UEX files): nothing said.
