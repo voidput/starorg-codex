@@ -2061,6 +2061,16 @@ What the pages of Live and Overlays & screens hold:
     chosen while the window is closed (open, drag it there: its place is remembered), and not on
     Wayland, where the desktop places windows. Opening it when the game starts is there too.
 
+**What moves on a cockpit.** Only what tells you something: a bar, ring, needle, compass or scale
+glides to its new value (a jump you can see; a hair's change is simply set), a lamp's colour fades
+to its new state and gives one short wash when it turns to caution or warning, the lit step slides
+to the next one, a new message fades in over the old, and a key gives under your finger and its
+switch slides. A warning message (red) breathes slowly; nothing else repeats, and nothing moves when
+a cockpit opens. Numbers change at once and keep their width. The same holds on the game overlay
+and the stream overlay, where the breathing stands still too. With *reduce motion* set in your
+system, a look without motion, or the overlay's performance mode, nothing moves: every state is
+still shown, at once.
+
 **One setting, one place to save it.** The pages under Sharing show the same sections as Settings
 (the bridge and the relay on their plugins' pages, LAN view under **LAN view**), and the same relay settings as the drawer on the Live telemetry page: a change on one shows on the other. The window mode is the same row in Settings and on
 Cockpits > Display settings; the monitor and the first page are set there only (Settings links

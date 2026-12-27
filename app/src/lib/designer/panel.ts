@@ -1538,10 +1538,20 @@ export function buttonsOf(panel: Panel, opts: { dangerous?: readonly string[] } 
   return out;
 }
 
+/** Only messages: banners, or stacks whose every case (and its else) is banners or nothing. */
+function onlyBanners(els: readonly Element[]): boolean {
+  return els.every((e) => e.kind === 'banner' || (e.kind === 'stack' && e.cases.every((c) => onlyBanners(c.elements)) && onlyBanners(e.else ?? [])));
+}
+
+/** A message line: messages alone, a stack of them included (builtins `warnings`). */
+export function isMessageLine(p: Pick<Panel, 'elements'>): boolean {
+  return p.elements.length > 0 && onlyBanners(p.elements);
+}
+
 /** Drawn without its title and plate: page keys alone, or a message line or team parts (they have their own plates) given no title. */
 export function isBare(p: Pick<Panel, 'elements' | 'title'>): boolean {
   if (!p.elements.length) return false;
-  return p.elements.every((e) => e.kind === 'page') || (!p.title && (p.elements.every((e) => e.kind === 'banner') || p.elements.every((e) => TEAM_KINDS.includes(e.kind as ElementKind))));
+  return p.elements.every((e) => e.kind === 'page') || (!p.title && (isMessageLine(p) || p.elements.every((e) => TEAM_KINDS.includes(e.kind as ElementKind))));
 }
 
 /** Every signal id the panel reads (bindings, button states, rules), once each, in order of first use. */

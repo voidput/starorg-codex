@@ -50,7 +50,7 @@
           {@const path = arcPath(lay.d / 2, lay.d / 2, r, 0, 270)}
           <path class="cp-ring-track" d={path} stroke-width={lay.stroke} />
           <path class="cp-ring-start" d="M{lay.d / 2} {lay.d / 2 - r - lay.stroke / 2} V{lay.d / 2 - r + lay.stroke / 2}" />
-          {#if x.level}<path class="cp-ring-fill" data-glide={x.glide} data-tone={x.tone ?? undefined} data-depth={x.i} d={path} stroke-width={lay.stroke} pathLength="100" stroke-dasharray="{(x.level * 100).toFixed(1)} 100" />{/if}
+          {#if x.level}<path class="cp-ring-fill" data-glide={x.glide} data-tone={x.tone ?? undefined} data-depth={x.i} d={path} stroke-width={lay.stroke} pathLength="100" stroke-dasharray="100 100" stroke-dashoffset={(100 - x.level * 100).toFixed(1)} />{/if}
           {#if variant === 'segments'}
             {#each Array.from({ length: 11 }, (_, k) => k + 1) as k (k)}
               {@const a = ((k * 270) / 12 - 90) * (Math.PI / 180)}
@@ -69,7 +69,7 @@
   {#if lay.mode === 'legend' || lay.mode === 'list'}
     <span class="cp-level-list" data-bars={(lay.mode === 'list' && lay.bars) || undefined} aria-hidden="true" style:font-size="{lay.px}px">
       {#each items as x (x.i)}
-        <span class="cp-level-row" data-tone={x.tone ?? undefined}>{#if lay.mode === 'legend'}<span class="cp-swatch" data-tone={x.tone ?? undefined} data-depth={x.i}></span>{/if}<span class="cp-label">{x.label}</span><b class="cp-value"><ToneMark tone={x.tone} />{x.text}</b>{#if lay.mode === 'list' && lay.bars}<span class="cp-row-track"><span style:width="{((x.level ?? 0) * 100).toFixed(1)}%"></span></span>{/if}</span>
+        <span class="cp-level-row" data-tone={x.tone ?? undefined}>{#if lay.mode === 'legend'}<span class="cp-swatch" data-tone={x.tone ?? undefined} data-depth={x.i}></span>{/if}<span class="cp-label">{x.label}</span><b class="cp-value"><ToneMark tone={x.tone} />{x.text}</b>{#if lay.mode === 'list' && lay.bars}<span class="cp-row-track"><span data-glide={x.glide} style:--cp-level={(x.level ?? 0).toFixed(3)}></span></span>{/if}</span>
       {/each}
     </span>
   {:else if lay.mode === 'row'}
@@ -83,7 +83,7 @@
       {#each items as x (x.i)}
         <span class="cp-level-col" data-tone={x.tone ?? undefined}>
           <b class="cp-value"><ToneMark tone={x.tone} />{x.text}</b>
-          <span class="cp-col-track"><span class="cp-col-fill" style:height="{((x.level ?? 0) * 100).toFixed(1)}%"></span></span>
+          <span class="cp-col-track"><span class="cp-col-fill" data-glide={x.glide} style:--cp-level={(x.level ?? 0).toFixed(3)}></span></span>
           <span class="cp-label">{x.label}</span>
         </span>
       {/each}

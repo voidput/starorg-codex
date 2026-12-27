@@ -17,7 +17,12 @@
    * - `turn`: the panel's place on its page, for a look with a palette (lib/designer/palette.ts).
    * - `input`: `view` draws every button as its state lamp; `touch` keeps 44 px targets.
    * - `context`: outside the panel's `needs`, its `empty` words show instead of the elements.
-   * - Stale dims the panel and says STALE. Reduced motion: effects off and no transitions.
+   * - Stale dims the panel and says STALE.
+   * - Motion (customPanel.css `--panel-*`, docs/plans/specs/ui-ux-redesign.md 3.4): values ease to
+   *   their new level, states and messages cross over, keys give under a press; nothing moves when
+   *   the panel is first drawn, nor when a stack turns over (its new case is drawn as it is). Under
+   *   reduced motion, in performance mode and in a look without motion (`data-motion='none'`):
+   *   effects off and no transitions, every state still shown.
    */
   import type { Snippet } from 'svelte';
   import type { FollowPage } from '@/lib/followPage';

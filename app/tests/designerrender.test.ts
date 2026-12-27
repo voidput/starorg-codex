@@ -48,16 +48,38 @@ test('every element kind and the placeholder have a drawing', () => {
   assert.match(read('customPanel.css'), /prefers-reduced-motion/);
 });
 
-test('cheap beside a running game: only a layer of its own moves on every frame, the rest in steps', () => {
-  const css = CSS.map(read).join('\n');
-  // A slide repaints its instrument on every frame of the screen (measured: two thirds of a dashboard's cost).
-  for (const m of css.matchAll(/([^{}]+)\{[^{}]*?\btransition:\s*([^;]+);/g)) {
-    if (/^none/.test(m[2]!)) continue;
-    if (/^transform\b/.test(m[2]!)) assert.match(m[0], /will-change: transform/, m[1]);
-    else {
-      assert.match(m[2]!, /^(?:[a-z-]+ \d+ms steps\(\d, end\)(?:, )?)+$/, m[1]);
-      for (const s of m[1]!.replace(/\/\*[\s\S]*?\*\//g, '').split(',')) assert.match(s, /\[data-glide\]\s*$/, s);
+test('cheap beside a running game: motion that means something, from one set of timings', () => {
+  const css = CSS.map(read).join('\n').replace(/\/\*[\s\S]*?\*\//g, '');
+  // The timings are set in one place, and one switch turns them all to none (ui-ux-redesign.md 3.4).
+  const cp = read('customPanel.css');
+  for (const t of ['--panel-ease', '--panel-follow', '--panel-fast', '--panel-base', '--panel-slow', '--panel-flash', '--panel-pulse']) assert.match(cp, new RegExp(`\\.cp \\{[^}]*${t}:`), t);
+  for (const off of [/\.cp\[data-motion='none'\] \{([^}]*)\}/, /@media \(prefers-reduced-motion: reduce\) \{\s*\.cp \{([^}]*)\}/]) {
+    const body = off.exec(cp)?.[1] ?? '';
+    for (const t of ['--panel-fast', '--panel-base', '--panel-slow', '--panel-flash']) assert.match(body, new RegExp(`${t}: 0ms`), `${off} ${t}`);
+  }
+  // Nothing that lays the page out again, and no glow or blur on the move (a box-shadow or a filter repaints all it covers).
+  const CHEAP = /^(transform|opacity|stroke-dashoffset|stroke-dasharray|clip-path|color|background-color|border-color|fill|stroke)$/;
+  /** What follows a live value: it repaints its instrument on every frame, so only a seen change (lib/designer/glide.ts) slides. */
+  const LIVE = /^(stroke-dashoffset|stroke-dasharray|clip-path)$/;
+  let n = 0;
+  for (const m of css.matchAll(/([^{}]+)\{([^{}]*?\btransition:\s*([^;]+);[^{}]*)\}/g)) {
+    const [, sel, body, value] = m as unknown as [string, string, string, string];
+    if (/^none/.test(value)) continue;
+    n++;
+    for (const part of value.split(/,(?![^(]*\))/)) {
+      const [prop, ...rest] = part.trim().split(/\s+/);
+      assert.match(prop!, CHEAP, `${sel.trim()}: ${prop}`);
+      assert.ok(rest.length && rest.every((x) => !/^\d/.test(x)), `${sel.trim()}: ${part} takes its timing from --panel-*`);
+      assert.match(rest[0]!, /^var\(--panel-/, `${sel.trim()}: ${part}`);
+      // A value following its readings moves at an even speed, not in a surge and a stop per reading.
+      if (rest[0] === 'var(--panel-base)') assert.equal(rest[1], 'var(--panel-follow)', `${sel.trim()}: ${part}`);
+      if (LIVE.test(prop!)) for (const s of sel.split(',')) assert.match(s, /\[data-glide\]/, `${s.trim()}: ${prop} slides on a seen change only`);
+      // A transform that follows a value moves as a layer of its own; a key moves only under a finger.
+      if (prop === 'transform' && !/cp-key|cp-knob|cp-step-lit/.test(sel)) assert.match(body, /will-change: transform/, sel.trim());
     }
   }
+  assert.ok(n >= 15, `only ${n} transitions`);
+  // Every endless animation is the one slow breath of a warning message (and the existing marks of a key on its way and a new call).
+  for (const m of css.matchAll(/([^{}]+)\{[^{}]*?\banimation:[^;]*\binfinite\b[^{}]*\}/g)) assert.match(m[1]!, /cp-banner\[data-tone='danger'\]::before|cp-key\[data-look='moving'\]|cp-tm\[data-fresh\]/, m[1]!.trim());
   assert.match(read('CustomPanel.svelte'), /live \? signals\.live : /);
 });

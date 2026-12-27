@@ -37,7 +37,7 @@
     {:else}
       <path class="cp-gauge-track" d={track} />
       {#if level !== null && level > 0}
-        <path class="cp-gauge-fill" data-glide={glide} d={track} pathLength="100" stroke-dasharray="{(level * 100).toFixed(1)} 100" />
+        <path class="cp-gauge-fill" data-glide={glide} d={track} pathLength="100" stroke-dasharray="100 100" stroke-dashoffset={(100 - level * 100).toFixed(1)} />
       {/if}
     {/if}
     <!-- Its start while it is empty, and marks along the track: an empty gauge still reads as one. -->
