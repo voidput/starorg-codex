@@ -175,6 +175,34 @@ folds case and accents and needs every word in the name, the group or the old su
   it closes what is open, then ends building (`ArrangeLayer.svelte`). It is that window's one text
   field. A row is clicked to add, or dragged onto the screen.
 
+### Parts that need something
+
+(2026-12-26.) A part that cannot work now is not offered: it is left out of the rows before they
+are grouped, so the search does not find it, the counts do not count it and a group with nothing
+left is gone. `app/src/lib/designer/partConditions.ts` holds it in one table, `NEED_TABLE`: each need
+names the element kinds that need it and its words. A panel needs what any element of any of its
+arrangements needs (`panelNeeds`, nested stacks too, so a panel of your own or a pack's counts as
+well); a ready-made overlay what its panels need (`overlayNeeds`).
+
+| Need | Kinds | Met while | Foot line of the Parts list |
+|---|---|---|---|
+| `relay` | `party`, `squad`, `fleet`, `target`, `help` (`TEAM_KINDS`): the built-in Team group | the relay is in this build and its plugin is on, **and** the connection is in a room (`publisher.state` `connected`, sharing or only seeing the team) | "Party parts appear while you are in a relay room." |
+| `navigation` | `nav_strip`, `nav_radar`: Heading strip, Way to a place, Planet radar; the ready-made **Navigation** | the Navigation plugin is on (or the plugin list cannot be read); not its "Show my position over the game" switch, which the parts show as "Position is hidden" | "Navigation parts appear when Navigation is on." |
+
+- **Only offering.** Parts already on an overlay are never removed or changed: they draw, and can be
+  moved, duplicated and removed as ever. Opening a ready-made one by its link is not gated either.
+- **Foot.** One quiet line per unmet need that hides a row, under the Parts list, the drawer and the
+  two lists of ready-made overlays (Designer > Overlays, Settings' Game overlay card).
+- **Live.** The app window reads the relay's status and the Plugins list from their stores
+  (`stores/partNeeds.svelte.ts` over `relay.svelte.ts` and `plugins.svelte.ts`, which follow the
+  `relay` and `plugins` events). Build on screen's kit carries each row's `needs` and the `facts` at
+  the start (`arrangeKit`); the overlay's window then follows the same two events itself
+  (`factsFromPlugins`, `factsFromRelay`: the connection only, never the teammates). It may listen to
+  every app event and call no other command for this.
+- **Every part where nothing is live.** A kit without `facts` (the browser mock's samples, an older
+  kit) offers every part (`ALL_MET`); `&unmet` in the mock offers none of them. Previews, pictures and
+  the assistant's design guide are not gated.
+
 ## What is built
 
 - **Document**: `app/src/lib/designer/overlayDesigns.ts` and `app/src-tauri/src/designer/overlay_design.rs`,
