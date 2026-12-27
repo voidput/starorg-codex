@@ -3034,7 +3034,37 @@ when none is there. The turn and the accuracy have **not been checked in the gam
 The ready-made screen **Navigation** and the Designer parts **Heading strip** and **Planet radar** show the
 same on a cockpit screen or a paired device. They tell where you are, so they read *Position is hidden*
 until you allow it in Settings > Add-ons > Navigation: **Show my position on this PC's cockpit** and
-**Show my position on paired devices**, each on its own. A stream overlay never shows them.
+**Show my position on paired devices**, each on its own. A stream overlay never shows them; the game
+overlay does with its own switch ([below](#the-way-over-the-game)).
+
+### The way over the game
+
+The game overlay ([Game overlay](#game-overlay-experimental)) can show the way on top of the game, so you
+need not leave it while you fly.
+
+1. **Get a fix.** In the game's chat, type `/showlocation`. With **Read /showlocation from the clipboard**
+   on, the app picks it up by itself; otherwise paste it on the Navigation page. Type it again after a
+   jump, a respawn or a server change, and when a part asks for it.
+2. **Pick a destination** on the Navigation page (press **Go** on a place), or open a place link from the
+   Lab. You do this once in the app: the destination stays while Navigation is on, through jumps and lost
+   fixes. It is not kept when you close the app.
+3. **Allow it over the game:** Settings > Add-ons > Navigation, **Show my position over the game**. It is
+   off until you turn it on, and it is separate from the cockpit's and the phones' switches.
+4. **Add the parts.** In the overlay editor or in **Build on screen**, open the **Navigation** group of
+   the Parts list, or start from the ready-made overlay **Navigation**:
+   - **Heading strip**: a compass scale with your destination on it, which way to turn, how far, how long
+     and how much higher or lower.
+   - **Way to a place**: the same in words only, small enough for a corner.
+   - **Planet radar**: your destination and the places around you, with range rings, your heading up.
+
+What they say: *Type /showlocation* while there is no fix yet; *Type /showlocation again* when the last one
+is too old to follow; the way while you fly (figures marked **≈** are worked out from your speed and
+heading since the last fix); *You are there* within 500 m; *Position is hidden* while the switch is off.
+
+**Who can see it:** you, on your screen. A screen capture of that monitor (OBS's display capture, for
+one) shows it too; a game capture does not. A stream overlay in OBS never shows these parts, and your
+position never goes to the relay, the bridge, the MCP server or another plugin. On paired phones and the
+cockpit it shows only with their own switches.
 
 Times are worked out from the game's data for a level horizon. Hills and height shift them, and **no
 sunrise or sunset has been timed in the game yet**. The game's data feed has no position, so the app knows

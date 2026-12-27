@@ -12,9 +12,11 @@ as a plugin, tied to the Lab's map by deep links, and for Snares too. **Built:**
 `crates/starorg-nav` crate (maths, places, daylight), the plugin with its Navigation page, and the
 `nav/go` link; and live guidance (#178): the clipboard pickup, the turn, distance, time, speed and height
 with the estimate, "I am here", the `nav.*` signals, the heading strip and the planet radar in the Designer
-with a ready-made screen. Not built: the Snares link, daylight as a widget (`nav.sun`). The window over the
-game has [its own spec](game-overlay.md). **Not checked in the game:** the accuracy (step 0b) and which way
-the turn goes.
+with a ready-made screen; and, for 2.2, the same parts **over the game** ([Over the game](#over-the-game-22)):
+the heading strip, a words-only **Way to a place** and the planet radar in the game overlay, behind a switch
+of their own. Not built: the Snares link, daylight as a widget (`nav.sun`). The window over the game has
+[its own spec](game-overlay.md). **Not checked in the game:** the accuracy (step 0b), which way the turn
+goes, and the Navigation parts over the real game.
 
 Builds on the [plugin framework](v2-plugin-framework.md), the [stream overlay](obs-overlay.md),
 the overlay designer (#160) and Open in Lab (#163). The Lab's side builds on its `live-position`
@@ -80,9 +82,10 @@ to the relay.
 
 **As built** (`crates/starorg-signals`, version 6; `app/src-tauri/src/navlive/`): the first nine above without
 `nav.sun`, `nav.dest.body`, `nav.heading`, `nav.speed` and `nav.near1` to `nav.near6` (`name`, `distance`,
-`bearing`). All are identity class, so they go by exact name only. Two options of the plugin, both off, serve
-them: **Show my position on this PC's cockpit** and **Show my position on paired devices**. A stream has no
-switch: the parts are dropped from the served panel and the values are never in its list.
+`bearing`). All are identity class, so they go by exact name only. Three options of the plugin, all off, serve
+them, one a place: **Show my position on this PC's cockpit**, **Show my position on paired devices** and
+**Show my position over the game** (2.2). A stream has no switch: the parts are dropped from the served panel
+and the values are never in its list.
 
 ## How the guidance works
 
@@ -273,6 +276,68 @@ thread and support page could not be read. Read the
 ["External Cockpit Instrumentation" thread](https://robertsspaceindustries.com/spectrum/community/SC/forum/50259/thread/developer-clarification-please-external-cockpit-in)
 in a browser before release. Another tool doing it is not permission.
 
+## Over the game (2.2)
+
+Owner ask (2026-12-26): "do we have an overlay or anything for finding a location like mapping yet?",
+wanted in 2.2. **Built** on `feat/nav-live-22`: the Navigation parts are parts of the [game
+overlay](game-overlay.md) like any other.
+
+**What 2.2 ships**
+
+| Part | Built-in panel | Shows |
+|---|---|---|
+| Heading strip | `builtin-nav-strip` | A compass scale with the destination on it, then the turn, distance, time and height |
+| Way to a place | `builtin-nav-way` (new) | The same in words only (`nav_strip` with `plain`): destination, turn or bearing, distance, time to go |
+| Planet radar | `builtin-nav-radar` | The destination and up to six places around you, range rings, heading up |
+
+- **Parts list.** All three are in the **Navigation** group of the Parts list, in the overlay editor and in
+  Build on screen's drawer alike (`partList.ts`, the same list); each row says "Over the game; never on a
+  stream". They scale, take show rules and the Build on screen inspector like any part.
+- **Made-up values.** The editor's previews and Build on screen draw a made-up way (`mockWay`); a **Preview**
+  of the game overlay does too (`nav_sample_values`), but only with the switch below on, so a Preview tells
+  the truth about what the window will show.
+- **States** (`nav.ts` `stripOf`, the same for both strips): no fix: "Type /showlocation", "No fix yet: type
+  it in the game's chat"; a fix too old to follow: "Type /showlocation again" with the last distance (≈);
+  on the way: turn, distance, time; within 500 m: "You are there"; not allowed here: "Position is hidden".
+- **Ready-made overlay** "Navigation": the strip at the top, the radar at the lower right. Its text says it
+  is for the game overlay; a stream leaves both parts out.
+
+**Privacy: who sees the position.** It follows "`nav.*` signals" above: masked by default, an own grant
+per place, never on a stream, never sent to the relay.
+
+| Sink | Gets the position | How |
+|---|---|---|
+| The game overlay | Only with **Show my position over the game** on (and the plugin) | `PanelPrivacy::position` keeps the two kinds and lets `nav.*` pass; the values come from `telemetry_position_values(Show::Overlay)`, empty without the switch |
+| Cockpit, display window | Only with **Show my position on this PC's cockpit** | as before |
+| Paired devices (LAN) | Only with **Show my position on paired devices** | as before |
+| Stream overlay, OBS design pages | Never | `position: false` for every source and design as read; the parts are dropped |
+| Relay | Never | no field of its allowlist names it (`filter.rs` test with every group on) |
+| Bridge, MCP, lights, other plugins | Never | identity class; no manifest names `nav.` |
+
+- **A switch of its own**, not the cockpit's: the game overlay is on the player's own screen, but a screen
+  capture of that monitor shows it (the Game overlay page says so for teammates and CrimeStat already). A
+  streamer who shows the way on a second-monitor cockpit has not agreed to have it on the captured
+  monitor.
+- Over the game a readout or rule bound to `nav.*` reads it too (the cockpit's rule); every other identity
+  signal stays "Not shown here".
+- "Hidden until you show your position" stays: without the switch the parts are drawn and say **Position is
+  hidden**, with Settings > Add-ons > Navigation under it.
+
+**Setting a destination without leaving the game.** What is possible with what exists:
+
+- The destination is picked on the Navigation page (or from a Lab link's card), so once in the app window.
+  It then stays while Navigation is on: across quantum jumps, respawns, servers and lost fixes (tested). After
+  that everything happens in the game: `/showlocation`, read from the clipboard under the
+  [clipboard rule](#clipboard-rule), unchanged.
+- **Not possible:** picking a place in the game. The game gives no position in its telemetry and the app
+  presses nothing in it. The destination is **not saved** across a restart of the app or the plugin: where
+  the player wants to go is private like the position (`only_the_correction_is_saved_and_it_comes_back`).
+  Choosing one from a phone, the tray or a key: not in 2.2.
+
+**Unverified:** Nyx I's turn offset is still unchecked in the game (step 0b), so the way can be some km to
+the side until **I am here**; the parts have not been seen over the real game, nor captured on a real
+desktop (the nested-desktop proof cannot run while the game runs).
+
 ## Build order
 
 | Step | What | Done when |
@@ -282,7 +347,7 @@ in a browser before release. Another tool doing it is not permission.
 | 1 | Navigation core in Rust: parser, turn clock, bearing, estimate; same answers as the Lab's on shared samples | Tests pass, no UI |
 | 2 | Links both ways, for places and points; #163 id fix | Click on the Lab's map, card in the app |
 | 3 | Navigation page and `nav.*`; heading strip and radar as Designer parts. **Built**, not tried in the game | Works on a cockpit, phone and Edge |
-| 4 | The [game overlay](game-overlay.md) | Step 3's cards over the game |
+| 4 | The [game overlay](game-overlay.md); [the parts over it](#over-the-game-22). **Built**, not tried over the real game | Step 3's cards over the game |
 | 5 | Snares links and cards | A plan flown from the Lab to "In position" |
 | 6 | The other overlays | - |
 
@@ -297,3 +362,5 @@ Steps 1 to 3 are useful even if 0a fails on some desktop.
    marked "≈". Built that way.
 3. **Snare cards for everyone?** Recommended: yes, in the same plugin; the planner is public already.
 4. ~~Site list in the app?~~ Yes (owner, 2026-12-25): "Places in the app" above.
+5. **The position over the game: its own switch?** Taken (2026-12-26) as yes, off by default, so a screen
+   capture never shows it without a choice made for that place. The owner may fold it into the cockpit's.
