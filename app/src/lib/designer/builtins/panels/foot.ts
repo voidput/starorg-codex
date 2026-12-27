@@ -174,8 +174,9 @@ export default panels({
             { ...health, at: [0, 0, 8, 19] },
             { ...oxygen, at: [8, 0, 8, 19] },
           ],
-          [0, 20, 5, 4],
-          [5, 20, 11, 4],
+          // Parts, the longer of the two, the wider: at eight columns its names keep 11 px.
+          [0, 20, 4, 4],
+          [4, 20, 12, 4],
         ),
         { ...pulse, size: 'l', at: [17, 0, 7, 9] },
         { ...body, at: [17, 9, 7, 7] },
@@ -210,12 +211,13 @@ export default panels({
                 { ...health, at: [0, 0, 24, 8] },
                 { ...oxygen, at: [0, 8, 24, 8] },
               ],
+              // The injury line in two rows: the parts' names side by side with Injury fell to 8 px.
               [
-                { ...health, at: [0, 0, 24, 7] },
-                { ...oxygen, at: [0, 7, 24, 7] },
+                { ...health, at: [0, 0, 24, 6] },
+                { ...oxygen, at: [0, 6, 24, 6] },
               ],
-              [2, 14, 7, 2],
-              [9, 14, 13, 2],
+              [2, 12, 20, 2],
+              [2, 14, 20, 2],
             ),
             { ...pulse, size: 'l', at: [2, 16, 20, 3] },
             { ...body, at: [2, 19, 20, 3] },
@@ -283,11 +285,12 @@ export default panels({
     'builtin-body': {
       name: 'Body',
       title: 'Body',
-      size: { default: [6, 5], min: [5, 4], max: [16, 10] },
+      size: { default: [6, 5], min: [6, 5], max: [16, 10] },
       elements: [figure([0, 0, 9, 24]), { ...health, at: [9, 0, 8, 16] }, { ...oxygen, at: [17, 0, 7, 16] }, worstBodyAlert([9, 16, 15, 8])],
       shapes: {
         strip: { elements: [figure([0, 0, 4, 24]), { ...health, at: [4, 0, 6, 24] }, { ...oxygen, at: [10, 0, 6, 24] }, worstBodyAlert([16, 0, 8, 24])] },
-        tall: { elements: [figure([0, 0, 12, 24]), { ...health, at: [12, 0, 12, 8] }, { ...oxygen, at: [12, 8, 12, 8] }, worstBodyAlert([12, 16, 12, 8])] },
+        // The dials as wide as the figure leaves: a ring's name is 12 % of its box, 11 px from a 92 px box.
+        tall: { elements: [figure([0, 0, 10, 24]), { ...health, at: [10, 0, 14, 9] }, { ...oxygen, at: [10, 9, 14, 9] }, worstBodyAlert([10, 18, 14, 6])] },
         column: {
           elements: [
             figure([0, 0, 24, 13]),
@@ -324,7 +327,7 @@ export default panels({
     'builtin-food-drink': {
       name: 'Food and drink',
       title: 'Food and drink',
-      size: { default: [6, 3], min: [5, 2], max: [14, 6] },
+      size: { default: [6, 3], min: [6, 2], max: [14, 6] },
       elements: [
         { ...food, at: [0, 1, 24, 11] },
         { ...drink, at: [0, 13, 24, 11] },

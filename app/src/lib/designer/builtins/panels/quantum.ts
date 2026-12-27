@@ -134,7 +134,7 @@ export default panels({
     'builtin-quantum': {
       name: 'Quantum',
       title: 'Quantum',
-      size: { default: [7, 5], min: [6, 4], max: [12, 8] },
+      size: { default: [7, 5], min: [7, 4], max: [12, 8] },
       needs: flying,
       elements: [
         phase([0, 0, 14, 8], 'l'),
@@ -142,7 +142,7 @@ export default panels({
         halves(
           [0, 8, 24, 16],
           [bar(spool, [0, 8, 24, 8]), bar(calibration, [0, 16, 24, 8])],
-          [{ ...eta, size: 'l', at: [0, 8, 9, 9] }, { ...distance, at: [9, 8, 15, 9] }, bar(done, [0, 17, 24, 7])],
+          [{ ...eta, size: 'l', at: [0, 8, 11, 9] }, { ...distance, at: [11, 8, 13, 9] }, bar(done, [0, 17, 24, 7])],
           [noFigures([0, 10, 24, 6])],
         ),
       ],
