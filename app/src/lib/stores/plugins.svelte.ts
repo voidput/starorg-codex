@@ -9,7 +9,8 @@
  */
 import { getTransport, toContractError } from '@/lib/contract/client';
 import { pluginsApi, type PluginInfo, type PluginList } from '@/lib/contract/plugins';
-import { optionOn, pluginPhase, type PluginPhase } from '@/lib/plugins';
+import { optionOn, pluginPhase, settingsBehind, type PluginPhase } from '@/lib/plugins';
+import { app } from './app.svelte';
 
 class PluginsState {
   list = $state.raw<PluginList | null>(null);
@@ -33,11 +34,16 @@ class PluginsState {
     return this.first;
   }
 
-  /** A newer list, from an event or a switch's answer. */
+  /**
+   * A newer list, from an event or a switch's answer. A switch that is a setting moved by the
+   * host (Dumper's Repo: `network.dumpers`) reads the settings again, so a later settings save
+   * does not send the old value back.
+   */
   take(l: PluginList): void {
     this.seq++;
     this.list = l;
     this.failed = false;
+    if (settingsBehind(l, app.settings)) void app.loadSettings();
   }
 
   async load(): Promise<void> {

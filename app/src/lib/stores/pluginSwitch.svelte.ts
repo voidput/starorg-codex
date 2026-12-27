@@ -7,8 +7,8 @@
  * - the relay off while it shares: that sharing stops and how to start it again;
  * - the local MCP server and Developer tools: how much memory their workers can take; model
  *   exports, an option of Developer tools, the same for an export.
- * Developer tools' switch is Developer mode's, Dumper's Repo's `network.dumpers`: after either,
- * app.settings is read again.
+ * Developer tools' switch is Developer mode's: after it, app.settings is read again. Dumper's
+ * Repo's is `network.dumpers`: the list taken reads the settings again (stores/plugins).
  * Live telemetry is never one click: switching it on opens its Connection section (`settingUp`).
  */
 import { tick } from 'svelte';
@@ -101,8 +101,9 @@ class PluginSwitch {
       const r = await pluginsApi.setEnabled(p.id, on, ok);
       plugins.take(r.list);
       if (p.id === RELAY_PLUGIN) await relay.load(true);
-      // Their switch is a setting (Developer mode, `network.dumpers`): read the settings again.
-      if (p.id === DEVTOOLS_PLUGIN || p.id === DUMPERS_PLUGIN) await app.loadSettings();
+      // Its switch is a setting (Developer mode): read the settings again. Dumper's Repo's
+      // (`network.dumpers`) is read again by `plugins.take` above.
+      if (p.id === DEVTOOLS_PLUGIN) await app.loadSettings();
       if (p.id === DUMPERS_PLUGIN && on) void dumpers.load();
       if (this.settingUp === p.id) this.settingUp = null;
       if (r.outcome === 'needs_confirm') {
