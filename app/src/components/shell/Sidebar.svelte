@@ -225,7 +225,13 @@
     const el = e.currentTarget as HTMLElement;
     if (el.hasPointerCapture(e.pointerId)) el.releasePointerCapture(e.pointerId);
   }
+  // The handle goes away mid-drag (collapsed, or the window went narrow) without its pointer
+  // events: the drag ends with it, so the body's styles below are put back.
+  $effect(() => {
+    if (rail || narrow) drag0 = null;
+  });
   // No text gets selected on the page while the handle is dragged, wherever the pointer goes.
+  // The cleanup also runs when the sidebar unmounts.
   $effect(() => {
     if (!drag0) return;
     const body = document.body;
