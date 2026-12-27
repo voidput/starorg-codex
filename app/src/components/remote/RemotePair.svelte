@@ -18,7 +18,9 @@
    * - Refreshed while it waits: the started pairing is kept for this tab (`tab`, sessionStorage)
    *   and the page goes on waiting; it is dropped once the PC answered.
    */
+  import CircleAlert from '@lucide/svelte/icons/circle-alert';
   import Link from '@lucide/svelte/icons/link';
+  import LoaderCircle from '@lucide/svelte/icons/loader-circle';
   import { onDestroy, untrack } from 'svelte';
   import { PENDING_MS, checkNumber, forgetPending, loadPending, newNonce, pairKey, proof, savePending, unwrapKey, waitProof, type Paired, type PendingPair, type Via } from '@/lib/remote/protocol';
   import { PairFailure, cleanDeviceName, pairFailText, pairFailureOf, pairRefusal, type PairReason } from '@/lib/remote/view';
@@ -156,7 +158,7 @@
     {#if step === 'waiting'}
       <p class="text-[16px]">Check that your PC shows this number, then press <strong>Accept</strong> there.</p>
       <p class="font-display text-center text-[44px] font-semibold tracking-[0.3em]" aria-label="Check number {check.split('').join(' ')}">{check}</p>
-      <p class="text-muted-foreground text-[14px]" role="status">Waiting for the PC…</p>
+      <p class="text-muted-foreground inline-flex items-center gap-2 text-[14px]" role="status"><LoaderCircle class="size-4 shrink-0 motion-safe:animate-spin" aria-hidden="true" />Waiting for the PC…</p>
     {:else}
       <p class="text-muted-foreground text-[15px]">
         This page shows Live telemetry from StarOrg Codex on your PC. It works on your home network only, and only after you accept this device on the PC.
@@ -164,18 +166,19 @@
       <form class="grid gap-3" onsubmit={pair}>
         <label class="grid gap-1 text-[15px]">
           <span class="font-medium">Name of this device</span>
-          <input class="bg-background h-11 rounded-lg border px-3 text-[16px]" bind:value={name} maxlength="32" autocomplete="off" />
+          <input class="bg-background focus-visible:ring-ring/60 h-11 rounded-lg border px-3 text-[16px] outline-none focus-visible:ring-2" bind:value={name} maxlength="32" autocomplete="off" />
         </label>
         {#if via === 'code'}
           <label class="grid gap-1 text-[15px]">
             <span class="font-medium">Pairing code from the PC</span>
-            <input class="bg-background h-11 rounded-lg border px-3 font-mono text-[18px] tracking-widest uppercase" bind:value={code} placeholder="XXXX-XXXX" maxlength="9" autocomplete="off" autocapitalize="characters" spellcheck="false" />
+            <input class="bg-background focus-visible:ring-ring/60 h-11 rounded-lg border px-3 font-mono text-[18px] tracking-widest uppercase outline-none focus-visible:ring-2" bind:value={code} placeholder="XXXX-XXXX" maxlength="9" autocomplete="off" autocapitalize="characters" spellcheck="false" />
           </label>
         {:else}
           <p class="text-[15px]">The code came with the link you opened.</p>
         {/if}
-        {#if error}<p class="text-destructive text-[15px]" role="alert">{error}</p>{/if}
-        <button type="submit" class="bg-primary text-primary-foreground h-11 rounded-lg px-4 text-[16px] font-medium disabled:opacity-60" disabled={step === 'working'}>
+        <!-- An icon with the words: never colour alone. -->
+        {#if error}<p class="text-destructive flex items-start gap-2 text-[15px]" role="alert"><CircleAlert class="mt-0.5 size-[1.1em] shrink-0" aria-hidden="true" /><span>{error}</span></p>{/if}
+        <button type="submit" class="press bg-primary text-primary-foreground focus-visible:ring-ring/60 focus-visible:ring-offset-card h-11 rounded-lg px-4 text-[16px] font-medium outline-none focus-visible:ring-2 focus-visible:ring-offset-2 disabled:opacity-60" disabled={step === 'working'}>
           {step === 'working' ? 'Pairing…' : 'Pair'}
         </button>
       </form>

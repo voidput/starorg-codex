@@ -54,6 +54,26 @@
   --sidebar-accent: #243049;
   --sidebar-accent-foreground: #f8fafc;
   --sidebar-border: rgb(148 163 184 / 0.14);
+  /*
+   * Shell motion (docs/plans/specs/ui-ux-redesign.md 3.4): the cockpit pages' frame, the display
+   * window, the phone page, Build on screen. Same names' values as the panels' `--panel-*`
+   * (customPanel.css) and lib/motion.ts: a press 120 ms, a state 200 ms, a drawer or a message
+   * 240 ms, one ease-out curve with no bounce. Only transform and opacity move. Zero under
+   * "reduce motion" (below), so the new state shows at once.
+   */
+  --motion-fast: 120ms;
+  --motion-base: 200ms;
+  --motion-slow: 240ms;
+  --motion-leave: 180ms;
+  --motion-ease: cubic-bezier(0.2, 0, 0, 1);
+}
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --motion-fast: 0ms;
+    --motion-base: 0ms;
+    --motion-slow: 0ms;
+    --motion-leave: 0ms;
+  }
 }
 
 :root[data-theme='light'] {
@@ -200,6 +220,11 @@
   body {
     @apply bg-background text-foreground font-sans text-[13px] leading-[1.45] antialiased;
   }
+  /* Tailwind 4 gives buttons the arrow: a control that does something shows the hand, in every
+     window. In this layer, so a component's own cursor (a grab handle, a disabled look) wins. */
+  :is(button, [role='button'], [role='tab'], [role='switch'], [role='radio'], summary):not(:disabled, [aria-disabled='true']) {
+    cursor: pointer;
+  }
   @media (prefers-reduced-motion: reduce) {
     *,
     *::before,
@@ -229,6 +254,62 @@
   font-family: var(--font-mono);
   font-size: 12.5px;
   font-variant-numeric: tabular-nums;
+}
+
+/* Press feedback (spec 3.4): a key gives a little under the finger or the pointer and comes back;
+   transform only, so nothing around it moves. Nothing under reduce motion (--motion-fast 0). */
+@utility press {
+  transition: transform var(--motion-fast) var(--motion-ease);
+  &:active:not(:disabled, [aria-disabled='true']) {
+    transform: scale(0.97);
+  }
+}
+/* A selected tab's fill and ring fade in and out with its state (opacity on a layer under the
+   words). Put on the tab together with `aria-selected`; the tab needs `relative` and `isolate`. */
+@utility tab-fill {
+  &::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    border-radius: inherit;
+    background: color-mix(in oklab, var(--primary) 20%, transparent);
+    box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--primary) 60%, transparent);
+    opacity: 0;
+    transition: opacity var(--motion-base) var(--motion-ease);
+    pointer-events: none;
+  }
+  &[aria-selected='true']::before {
+    opacity: 1;
+  }
+}
+/* A meter's fill following a live value (style `transform: scaleX(barScale(v))`): even speed over
+   about the time to the next reading, as the panels' `--panel-follow`; a new reading takes over
+   from where it is. Transform only: a reading never lays the page out again. */
+@utility meter-fill {
+  width: 100%;
+  height: 100%;
+  transform-origin: left center;
+  transition: transform var(--motion-base) linear;
+}
+/* An underline that grows from the middle when its tab is chosen (transform only). */
+@utility tab-line {
+  &::after {
+    content: '';
+    position: absolute;
+    left: 0.5rem;
+    right: 0.5rem;
+    bottom: -1px;
+    height: 2px;
+    border-radius: 9999px;
+    background: var(--primary);
+    transform: scaleX(0);
+    transition: transform var(--motion-base) var(--motion-ease);
+    pointer-events: none;
+  }
+  &[aria-selected='true']::after {
+    transform: scaleX(1);
+  }
 }
 
 /* Chamfer and glow: only the wizard frame, the channel status card, the primary Apply button

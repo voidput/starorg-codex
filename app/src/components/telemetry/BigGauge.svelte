@@ -26,7 +26,7 @@
   import { cockpitPress } from '@/lib/cockpit/cockpitPress.svelte';
   import { FLICKER_STEP_MS, HULL_FLICKERS, type DamageLoss } from '@/lib/cockpit/damageFlash';
   import { untrack } from 'svelte';
-  import { barWidth, isLow } from '@/lib/telemetry';
+  import { barScale, isLow } from '@/lib/telemetry';
   import { cn } from '@/lib/utils';
 
   type Hue = 'primary' | 'em4' | 'accent-2' | 'success' | 'info';
@@ -101,7 +101,7 @@
 <div class={cn('maker-frame @container/gauge grid min-w-0 gap-1.5 rounded-lg border px-3 py-2.5', isLowNow ? 'border-destructive' : 'border-border', pressable && 'relative')} data-maker-pos={pos} data-low={isLowNow || undefined}>
   <!-- One header height in every card (a pressable one's badge, a LOW tag), so cards in a row line up. -->
   <div class={cn('flex min-h-5 flex-wrap items-center gap-x-2 gap-y-1', pressable && 'pr-32 @max-[15rem]/gauge:pr-16')}>
-    <span class="text-muted-foreground text-[12px] font-medium">{label}</span>
+    <span class="gauge-label text-muted-foreground text-[12px] font-medium">{label}</span>
     {#if isLowNow}
       <span class="gauge-low border-destructive/50 text-destructive inline-flex items-center gap-1 rounded-full border px-1.5 text-[10.5px] font-semibold tracking-wide">
         <TriangleAlert class="size-3" aria-hidden="true" />LOW
@@ -110,7 +110,7 @@
   </div>
   <span class={cn('gauge-value mono inline-block min-w-[4ch] leading-none font-semibold break-words', size === 'xl' ? 'gauge-xl text-[32px]' : 'text-[28px]')}>{text}</span>
   <div bind:this={barEl} class="gauge-bar bg-muted relative h-2.5 overflow-hidden rounded-full" data-critical={critical || undefined} role="meter" aria-label={label} aria-valuemin={0} aria-valuemax={100} aria-valuenow={now} aria-valuetext={isLowNow ? `${text}, low` : text}>
-    <div class={cn('h-full rounded-full transition-[width] duration-100', critical ? 'bg-destructive' : bar[hue])} style="width: {barWidth(value)}"></div>
+    <div class={cn('meter-fill', critical ? 'bg-destructive' : bar[hue])} style="transform: scaleX({barScale(value)})"></div>
     {#if lossShown}
       {#key lossN}<div class="gauge-lost bg-destructive absolute inset-y-0" style="left: min({lossShown.to * 100}%, 100% - 6px); width: max({(lossShown.from - lossShown.to) * 100}%, 6px)" aria-hidden="true" data-lost></div>{/key}
     {/if}

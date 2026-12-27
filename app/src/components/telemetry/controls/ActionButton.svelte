@@ -203,7 +203,7 @@
       data-action-btn
       data-hold={held || undefined}
       class={cn(
-        'ab-btn bg-card focus-visible:ring-ring/60 relative grid min-w-0 flex-1 content-center justify-items-center gap-0.5 rounded-xl border text-center font-medium outline-none focus-visible:ring-2',
+        'ab-btn press bg-card focus-visible:ring-ring/60 relative grid min-w-0 flex-1 content-center justify-items-center gap-0.5 rounded-xl border text-center font-medium outline-none focus-visible:ring-2',
         sizeClass[size],
         toneClass[v.tone],
         v.dangerous && 'border-destructive/70 text-destructive border-2',
@@ -259,7 +259,7 @@
           type="button"
           data-action-btn
           class={cn(
-            'ab-btn bg-card focus-visible:ring-ring/60 relative grid min-w-0 flex-1 content-center justify-items-center gap-0.5 rounded-xl border text-center font-medium outline-none focus-visible:ring-2',
+            'ab-btn press bg-card focus-visible:ring-ring/60 relative grid min-w-0 flex-1 content-center justify-items-center gap-0.5 rounded-xl border text-center font-medium outline-none focus-visible:ring-2',
             sizeClass[size],
             v.lit ? 'border-foreground/70 bg-foreground/10 border-2' : v.tone === 'na' ? toneClass.na : 'border-border',
             v.dangerous && 'border-destructive/70 text-destructive border-2',
