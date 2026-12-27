@@ -158,9 +158,14 @@ It compares the build on screen with the build of that channel the app read befo
 that one is the same for your ships and blueprints (a small hotfix), with the one before. It
 uses only game data the app already read: after a game update, press **Read game data** on the
 card (or apply, or open a screen that reads it). The first build the app reads has nothing to
-compare with, and the card says so. Recipes are compared when both builds' recipes were read
-(**Read game data** reads them); otherwise the card says they were not compared. Shop prices are
-not compared yet. **Hide until the next build** hides it
+compare with, and the card says so; after an app update it uses the older build whose game
+data is still in the app's cache, when there is one. Recipes are compared when both builds'
+recipes were read (**Read game data** reads them); otherwise the card says they were not
+compared. When the UEX shop prices are downloaded (Settings > Online and privacy), a blueprint
+whose cheapest shop price moved shows it as a short figure on its line, like `Shop price +8%`;
+UEX prices are reported by players. A price needs UEX prices from while each build was the
+current one; with prices for only one build the card says so in one line. **Hide until the
+next build** hides it
 for that channel on this PC until the game updates. **Developer tools > Diff** stays the full
 comparison of two builds.
 

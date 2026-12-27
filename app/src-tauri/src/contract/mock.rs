@@ -1588,7 +1588,7 @@ fn mock_fleet_view(c: &MockChannel, s: &MockState) -> FleetView {
     })
 }
 
-/// "What changed this patch" on mock LIVE: one ship, two blueprints (made-up names).
+/// "What changed this patch" on mock LIVE: one ship, three blueprints, two of them with a shop price change (made-up names).
 fn mock_patch_report(build: &str) -> starorg_core::patch_news::Report {
     let change = |part, label: &str, old: Option<&str>, new: Option<&str>, percent| PatchChange {
         part,
@@ -1657,7 +1657,27 @@ fn mock_patch_report(build: &str) -> starorg_core::patch_news::Report {
                         Some("Guaranteed"),
                         None,
                     ),
+                    change(
+                        PatchPart::Price,
+                        "Cheapest shop price",
+                        Some("12,000 aUEC"),
+                        Some("12,960 aUEC"),
+                        Some(8.0),
+                    ),
                 ],
+            ),
+            row(
+                PatchWhat::Blueprint,
+                "bp-2",
+                "Filler Cooler",
+                PatchRowState::Changed,
+                vec![change(
+                    PatchPart::Price,
+                    "Cheapest shop price",
+                    Some("4,500 aUEC"),
+                    Some("4,230 aUEC"),
+                    Some(-6.0),
+                )],
             ),
             row(
                 PatchWhat::Blueprint,
@@ -1669,7 +1689,7 @@ fn mock_patch_report(build: &str) -> starorg_core::patch_news::Report {
         ],
         ships: 3,
         blueprints: 12,
-        not_compared: vec![PatchPart::Price],
+        not_compared: Vec::new(),
     }
 }
 
