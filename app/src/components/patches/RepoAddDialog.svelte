@@ -21,7 +21,7 @@
   import RepoReviewBody from './RepoReviewBody.svelte';
   import { api, toContractError } from '@/lib/contract/client';
   import type { PatchReposView } from '@/lib/contract/types';
-  import { addCancel, addConfirm, addFetch, addFlow, addNext, canonicalAddress } from '@/lib/patchrepos';
+  import { addCancel, addConfirm, addFetch, addFlow, addNext, addressProblem, canonicalAddress } from '@/lib/patchrepos';
   import { app } from '@/lib/stores/app.svelte';
   import { toast } from '@/lib/stores/toast.svelte';
 
@@ -40,6 +40,8 @@
   } = $props();
 
   let f = $state(addFlow(false));
+  /** The problem shown is the token's (the address itself is fine): mark the token field, not the address. */
+  const tokenAtFault = $derived(!!f.problem && f.private && f.step === 'address' && !addressProblem(f.url));
   const address = $derived(repo ? repo.url : canonicalAddress(f.url));
 
   $effect(() => {
@@ -79,7 +81,7 @@
       <form class="grid gap-3" onsubmit={(e) => { e.preventDefault(); addNext(f); }}>
         <div class="grid gap-1">
           <Label for="repo-url">Address</Label>
-          <Input id="repo-url" class="mono" bind:value={f.url} required placeholder="https://github.com/owner/name" autocomplete="off" spellcheck={false} aria-invalid={!!f.problem} aria-describedby={f.problem ? 'repo-url-problem' : undefined} />
+          <Input id="repo-url" class="mono" bind:value={f.url} required placeholder="https://github.com/owner/name" autocomplete="off" spellcheck={false} aria-invalid={!!f.problem && !tokenAtFault} aria-describedby={f.problem && !tokenAtFault ? 'repo-url-problem' : undefined} />
         </div>
         <Label class="flex items-center gap-2 font-normal">
           <Checkbox checked={f.private} onCheckedChange={(v) => { f.private = v === true; f.token = ''; f.problem = null; }} />
@@ -88,7 +90,7 @@
         {#if f.private}
           <div class="grid gap-1">
             <Label for="repo-token">Access token</Label>
-            <Input id="repo-token" type="password" class="mono" bind:value={f.token} placeholder="github_pat_…" autocomplete="off" spellcheck={false} aria-describedby="repo-token-hint" />
+            <Input id="repo-token" type="password" class="mono" bind:value={f.token} placeholder="github_pat_…" autocomplete="off" spellcheck={false} aria-invalid={tokenAtFault} aria-describedby={tokenAtFault ? 'repo-token-hint repo-url-problem' : 'repo-token-hint'} />
             <RepoTokenHelp id="repo-token-hint" />
           </div>
         {/if}

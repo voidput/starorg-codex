@@ -349,7 +349,7 @@
       {/each}
       <div class="flex flex-wrap items-center gap-2" role="toolbar" aria-label="Patch repositories">
         <Button variant="outline" size="sm" onclick={() => (addingRepo = true)}><FolderGit aria-hidden="true" /> Add repository</Button>
-        <span class="text-muted-foreground text-[12px]">Patches from a public GitHub repository. You review what it brings before it applies.</span>
+        <span class="text-muted-foreground text-[12px]">Patches from a GitHub repository, public or private (with an access token). You review what it brings before it applies.</span>
       </div>
       {#if ignored.length}
         <Alert.Root variant="warning">
