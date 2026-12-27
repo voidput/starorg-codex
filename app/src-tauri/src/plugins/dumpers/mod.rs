@@ -30,11 +30,16 @@ impl Plugin for DumpersPlugin {
         backend(&self.link).is_some_and(|b| b.dumpers_switch())
     }
 
+    /// Saves `network.dumpers`. Without the backend (not attached yet, or gone) nothing could
+    /// be saved: an error, not a success that changed nothing.
     fn set_enabled(&self, on: bool) -> Result<SwitchOutcome, PluginError> {
-        if let Some(b) = backend(&self.link) {
-            b.set_dumpers_switch(on)
-                .map_err(|e| PluginError::new(e.message))?;
-        }
+        let b = backend(&self.link).ok_or_else(|| {
+            PluginError::new(
+                "Dumper's Repo could not be switched: the app is still starting. Try again in a moment.",
+            )
+        })?;
+        b.set_dumpers_switch(on)
+            .map_err(|e| PluginError::new(e.message))?;
         Ok(SwitchOutcome::Done)
     }
 
@@ -61,5 +66,22 @@ impl Plugin for DumpersPlugin {
             }
             .into(),
         )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// No backend behind the link: switching says so instead of reporting a change it did not
+    /// make, and the switch still reads off.
+    #[test]
+    fn switching_without_the_backend_is_an_error() {
+        let p = DumpersPlugin::new(BackendLink::default());
+        for on in [true, false] {
+            let e = p.set_enabled(on).unwrap_err();
+            assert!(e.text.contains("could not be switched"), "{}", e.text);
+        }
+        assert!(!p.enabled());
     }
 }
