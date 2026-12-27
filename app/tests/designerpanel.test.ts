@@ -85,7 +85,8 @@ const EVERY_KIND = [
   { kind: 'timers', at: [3, 6, 1, 1], rows: 3, started: true },
   { kind: 'daylight', at: [3, 7, 1, 1], size: 'l' },
   { kind: 'body', at: [22, 4, 2, 4], size: 'l' },
-  { kind: 'wheel', at: [16, 20, 8, 4], label: 'Ship', items: [{ label: 'Lights', action: 'v_lights', when: { signal: 'control.lights', is: 'ON' }, icon: 'flashlight' }, { label: 'Wave', action: 'emote_wave' }] },
+  { kind: 'jump_view', at: [22, 20, 2, 4], size: 'l', style: 'drake' },
+  { kind: 'wheel', at: [16, 20, 6, 4], label: 'Ship', items: [{ label: 'Lights', action: 'v_lights', when: { signal: 'control.lights', is: 'ON' }, icon: 'flashlight' }, { label: 'Wave', action: 'emote_wave' }] },
   { kind: 'party', at: [0, 20, 4, 4], size: 'strip', max: 5, hide_empty: true, label: 'Wing' },
   { kind: 'fleet', at: [4, 20, 4, 4], size: 'compact', max: 12 },
   { kind: 'target', at: [8, 20, 4, 4], label: 'Called' },
@@ -93,8 +94,8 @@ const EVERY_KIND = [
   { kind: 'squad', at: [14, 20, 2, 4], hide_empty: true, label: 'Mine' },
 ];
 
-test('all 41 element kinds parse with all their own fields kept and nothing to report', () => {
-  assert.equal(ELEMENT_KINDS.length, 41);
+test('all 42 element kinds parse with all their own fields kept and nothing to report', () => {
+  assert.equal(ELEMENT_KINDS.length, 42);
   const r = ok(parsePanel(doc(EVERY_KIND)));
   assert.deepEqual(r.issues, []);
   assert.deepEqual(r.panel.elements, EVERY_KIND);

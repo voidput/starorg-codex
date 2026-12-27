@@ -27,6 +27,8 @@
   import { DANGEROUS_ACTIONS } from '@/lib/designer/panel';
   import type { Rule } from '@/lib/designer/rules';
   import { humanName } from '@/lib/telemetry';
+  import { JUMP_STYLES } from '@/lib/designer/jumpView';
+  import { LOOK_MAKERS, type LookMakerId } from '@/lib/designer/makers';
   import type { TelemetrySignals } from '@/lib/contract/telemetry';
   import type { FollowPage } from '@/lib/followPage';
 
@@ -265,6 +267,9 @@
         <p class="text-muted-foreground text-[11.5px]">Light or night at the destination you picked on the Navigation page, how long it lasts and the next hours as a bar. It needs no /showlocation, but where you go is your own choice: it reads "Position is hidden" until you allow this screen in Settings > Add-ons > Plugins > Navigation, like the heading strip. A stream overlay never gets it. Worked out for a level horizon, so take the times as "about".</p>
       {:else if el.kind === 'body'}
         <p class="text-muted-foreground text-[11.5px]">Shows the injuries Game.log last reported, part by part, with their tier (T1 severe, T2 moderate, T3 minor). Last reported, not live: the game writes no line when you heal, so a part stays marked until 30 minutes after its notice. It needs "Read Game.log events" in Settings > Add-ons > Live telemetry.</p>
+      {:else if el.kind === 'jump_view'}
+        {@render pickSelect('style', 'Portal shape', el.style === 'auto' ? undefined : el.style, JUMP_STYLES.filter((s) => s !== 'auto'), { ring: 'Plain ring', ...Object.fromEntries(Object.entries(LOOK_MAKERS).map(([id, m]) => [id, m.name])) as Record<LookMakerId, string> }, 'The look\'s ship maker')}
+        <p class="text-muted-foreground text-[11.5px]">A quantum jump as a picture, from the drive's own readings: the portal drawn as the drive calibrates, closed when ready, the tunnel with the time left, the arrival. A ship maker look draws its maker's portal, any other look a plain ring. It moves only while the drive calibrates or travels, and stands still over the game, on a stream, in a look without motion and with reduced motion: then it is a still picture with the same words.</p>
       {:else if el.kind === 'nav_strip' || el.kind === 'nav_radar'}
         {#if el.kind === 'nav_strip'}
           <label class="flex items-center gap-2 text-[12.5px]"><input type="checkbox" disabled={readonly} checked={el.plain === true} onchange={(e) => onpatch({ plain: e.currentTarget.checked || undefined })} /> Words only, no heading scale</label>

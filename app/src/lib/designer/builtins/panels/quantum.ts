@@ -5,7 +5,7 @@
  * progress are not sent by every build: a jump without any of them shows what is known instead of
  * a row of N/A. Read-only data; one author at a time owns this file.
  */
-import type { BannerEl, BarEl, ButtonEl, Element, GaugeEl, ProgressEl, ReadoutEl, Rect, StackEl, StepsEl, TextSize, TimerEl } from '../../panel.ts';
+import type { BannerEl, BarEl, ButtonEl, Element, GaugeEl, JumpViewEl, ProgressEl, ReadoutEl, Rect, StackEl, StepsEl, TextSize, TimerEl } from '../../panel.ts';
 import type { Rule } from '../../rules.ts';
 import { BEFORE_JUMP, CALIBRATED, JUMP_STEPS, SPOOLED, SPOOLING, panels } from '../_panels.ts';
 
@@ -91,6 +91,9 @@ function halves(at: Rect, before: Element[], during: Element[], blind: Element[]
   return { kind: 'stack', at, cases: [{ when: measured, elements: during }, { when: travelling, elements: blind }, ...(off ? [{ when: OFF, elements: off }] : [])], else: before };
 }
 const noFigures = (at: Rect): Element => ({ kind: 'text', at, size: 'l', role: 'note', text: 'No arrival time from the game' });
+
+/** The jump as a picture (jumpView.ts): the portal as the drive calibrates, the tunnel, the time left. */
+const view = (at: Rect): JumpViewEl => ({ kind: 'jump_view', at, size: 'l' });
 
 const floor = { kind: 'readout', signal: 'ship.quantum.floor', label: 'Path', map: { clear: 'Clear path', low: 'Too low' }, tones: [{ is: 'low', tone: 'warn' }] } satisfies Omit<ReadoutEl, 'at'>;
 const mode = { kind: 'readout', signal: 'control.master_mode', label: 'Mode', map: { NAV: 'NAV', SCM: 'SCM', STEALTH: 'Stealth' } } satisfies Omit<ReadoutEl, 'at'>;
@@ -232,6 +235,63 @@ export default panels({
               [{ ...eta, size: 'xl', at: [0, 9, 24, 4] }, { ...distance, size: 'l', at: [0, 13, 24, 3] }, { ...ringDone, at: [0, 16, 24, 8] }],
               [noFigures([0, 9, 24, 3]), dial(fuel, [0, 13, 24, 11])],
           [newsOff([0, 9, 24, 3]), dial(spool, [0, 12, 24, 6]), dial(calibration, [0, 18, 24, 6])],
+            ),
+          ],
+        },
+      },
+    },
+    // The jump as a picture, large, with the phases over it. Beside it what the picture does not
+    // say: before the jump what the drive waits for, spool and calibration; in it the distance left
+    // and how much is done (the picture says the time left); in a jump without figures, the fuel.
+    'builtin-jump-view': {
+      name: 'Jump view',
+      title: 'Jump',
+      size: { default: [12, 8], min: [8, 6], max: [24, 12] },
+      needs: flying,
+      elements: [
+        { ...phases, at: [0, 0, 24, 4] },
+        view([0, 5, 15, 19]),
+        halves(
+          [16, 5, 8, 19],
+          [news([16, 5, 8, 6]), bar(spool, [16, 12, 8, 6]), bar(calibration, [16, 18, 8, 6])],
+          [{ ...distance, size: 'l', at: [16, 5, 8, 8] }, { ...ringDone, at: [16, 13, 8, 11] }],
+          [dial(fuel, [16, 5, 8, 19])],
+        ),
+      ],
+      shapes: {
+        strip: {
+          elements: [
+            { ...phases, at: [0, 0, 24, 6] },
+            view([0, 7, 11, 17]),
+            halves(
+              [12, 7, 12, 17],
+              [news([12, 7, 12, 5]), bar(spool, [12, 12, 12, 6]), bar(calibration, [12, 18, 12, 6])],
+              [{ ...distance, size: 'xl', at: [12, 7, 12, 9] }, bar(done, [12, 16, 12, 8])],
+              [dial(fuel, [12, 7, 12, 17])],
+            ),
+          ],
+        },
+        tall: {
+          elements: [
+            { ...phases, at: [0, 0, 24, 3] },
+            view([0, 3, 24, 15]),
+            halves(
+              [0, 18, 24, 6],
+              [news([0, 18, 24, 2]), bar(spool, [0, 20, 12, 4]), bar(calibration, [12, 20, 12, 4])],
+              [{ ...distance, at: [0, 18, 12, 6] }, bar(done, [12, 18, 12, 6])],
+              [dial(fuel, [0, 18, 24, 6])],
+            ),
+          ],
+        },
+        column: {
+          elements: [
+            { ...phases, at: [0, 0, 24, 6] },
+            view([0, 6, 24, 12]),
+            halves(
+              [0, 18, 24, 6],
+              [news([0, 18, 24, 2]), bar(spool, [0, 20, 24, 2]), bar(calibration, [0, 22, 24, 2])],
+              [{ ...distance, at: [0, 18, 24, 3] }, bar(done, [0, 21, 24, 3])],
+              [bar(fuel, [0, 18, 24, 6])],
             ),
           ],
         },

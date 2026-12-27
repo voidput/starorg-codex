@@ -368,7 +368,7 @@ fn placeholder(at: [i64; 4], wanted: &str) -> Json {
 }
 
 /// The kinds with a text size, and the sizes (panel.ts `SIZED_KINDS`, `SIZES`).
-const SIZED: [&str; 25] = [
+const SIZED: [&str; 26] = [
     "readout",
     "text",
     "bar",
@@ -394,6 +394,7 @@ const SIZED: [&str; 25] = [
     "timers",
     "daylight",
     "body",
+    "jump_view",
 ];
 
 /// The instruments' and controls' caps (panel.ts `MAX_*`).
@@ -401,6 +402,37 @@ const SIZED: [&str; 25] = [
 const GUN_SLOTS: usize = 8;
 /// What the body figure reads (body.ts `BODY_SIGNALS`): the injuries Game.log reported.
 const BODY_SIGNALS: [&str; 2] = ["game.log.injuries", "game.log.injuries.count"];
+/// What the jump view reads (jumpView.ts `JUMP_SIGNALS`): the drive's state and figures.
+const JUMP_SIGNALS: [&str; 6] = [
+    "ship.quantum.state",
+    "ship.quantum.spool",
+    "ship.quantum.calibration",
+    "ship.quantum.eta",
+    "ship.quantum.distance",
+    "ship.quantum.progress",
+];
+/// The jump view's portal shapes (jumpView.ts `JUMP_STYLES`): the look's, a plain ring, a maker's.
+const JUMP_STYLES: [&str; 19] = [
+    "auto",
+    "ring",
+    "aegis",
+    "anvil",
+    "drake",
+    "esperia",
+    "gatac",
+    "kruger",
+    "mirai",
+    "origin",
+    "rsi",
+    "misc",
+    "aopoa",
+    "argo",
+    "banu",
+    "consolidated",
+    "crusader",
+    "greycat",
+    "greys",
+];
 const MAX_LEVELS: usize = 6;
 const MAX_MARKS: usize = 4;
 const MAX_STEPS: usize = 8;
@@ -505,6 +537,7 @@ fn element(o: &Map<String, Json>, at: [i64; 4], depth: usize, cx: &mut Ctx) -> O
         "timers",
         "daylight",
         "body",
+        "jump_view",
     ];
     if !known.contains(&kind) {
         // The wanted name as the TS side reads it (a short lower-case word), else "?".
@@ -792,6 +825,18 @@ fn element(o: &Map<String, Json>, at: [i64; 4], depth: usize, cx: &mut Ctx) -> O
         "body" => {
             out.insert("kind".into(), json!("body"));
             for id in BODY_SIGNALS {
+                if let Some(id) = SignalId::of(id) {
+                    cx.reads(id.as_str());
+                }
+            }
+        }
+        // The jump view: its source is fixed (jumpView.ts `JUMP_SIGNALS`); the file names the portal at most.
+        "jump_view" => {
+            out.insert("kind".into(), json!("jump_view"));
+            if let Some(v) = pick(o, "style", &JUMP_STYLES) {
+                out.insert("style".into(), v);
+            }
+            for id in JUMP_SIGNALS {
                 if let Some(id) = SignalId::of(id) {
                     cx.reads(id.as_str());
                 }
@@ -2119,6 +2164,27 @@ mod tests {
         let v = sample_values(0.0, 0);
         assert_eq!(v["game.log.injuries"], json!("TORSO T1 · L ARM T3"));
         assert_eq!(v["game.log.injuries.count"], json!(2));
+    }
+
+    #[test]
+    fn the_jump_view_is_served_with_the_drive_it_reads() {
+        let p = project_panel(&panel(json!([
+            {"kind": "jump_view", "at": [0, 0, 24, 24], "size": "l", "style": "drake", "evil": 1},
+        ])))
+        .unwrap();
+        assert_eq!(
+            p.panel["elements"][0],
+            json!({"kind": "jump_view", "at": [0, 0, 24, 24], "size": "l", "style": "drake"})
+        );
+        // A shape this build does not know: the default (the look's), not the word.
+        let q = project_panel(&panel(json!([
+            {"kind": "jump_view", "at": [0, 0, 6, 6], "style": "nope"},
+        ])))
+        .unwrap();
+        assert!(q.panel["elements"][0].get("style").is_none());
+        let mut want: BTreeSet<String> = JUMP_SIGNALS.iter().map(|s| s.to_string()).collect();
+        want.insert("game.link".into());
+        assert_eq!(served_ids(&p, PanelPrivacy::default()), want);
     }
 
     #[test]

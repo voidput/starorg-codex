@@ -58,7 +58,7 @@ export const FULL: Rect = [0, 0, PANEL_GRID, PANEL_GRID];
 /** Kinds the palette offers, by group, in its order (every kind). */
 export const PALETTE_GROUPS: readonly { label: string; kinds: readonly ElementKind[] }[] = [
   { label: 'Values', kinds: ['readout', 'bar', 'gauge', 'tape', 'compass', 'lamp', 'lamps', 'timer', 'list', 'guns'] },
-  { label: 'Instruments', kinds: ['levels', 'dial', 'steps', 'progress', 'chart', 'spark', 'banner', 'ship', 'body', 'shield', 'clock'] },
+  { label: 'Instruments', kinds: ['levels', 'dial', 'steps', 'progress', 'chart', 'spark', 'banner', 'ship', 'body', 'jump_view', 'shield', 'clock'] },
   { label: 'Navigation', kinds: ['nav_strip', 'nav_radar', 'daylight'] },
   { label: 'Timers', kinds: ['timers'] },
   { label: 'Controls', kinds: ['button', 'toggle', 'selector', 'stepper', 'wheel', 'page', 'sounds', 'map'] },
@@ -93,6 +93,7 @@ export const KIND_LABEL: Readonly<Record<ElementKind | 'placeholder', string>> =
   clock: 'Clock',
   ship: 'Ship diagram',
   body: 'Body figure',
+  jump_view: 'Jump view',
   toggle: 'Switch',
   selector: 'Mode selector',
   stepper: 'Less and more',
@@ -138,6 +139,7 @@ export const KIND_HINT: Readonly<Record<ElementKind, string>> = {
   clock: 'Local time, UTC or the session',
   ship: 'Shield faces, hull and warnings round the ship',
   body: 'The parts Game.log last reported injured, with their tier',
+  jump_view: 'A quantum jump as a picture: the portal drawn as the drive calibrates, the tunnel, the arrival',
   toggle: 'On and off, drawn as a switch',
   selector: 'Up to eight choices, the one in force lit',
   stepper: 'Minus and plus round a value',
@@ -183,6 +185,7 @@ export const DEFAULT_SIZE: Readonly<Record<ElementKind, [number, number]>> = {
   clock: [12, 6],
   ship: [16, 16],
   body: [10, 20],
+  jump_view: [16, 16],
   toggle: [8, 8],
   selector: [24, 10],
   stepper: [16, 7],
@@ -298,6 +301,7 @@ export function newElement(kind: ElementKind, at: Rect, signal?: string): Elemen
     case 'timers':
     case 'daylight':
     case 'body':
+    case 'jump_view':
       return { kind, at };
     case 'button':
       return { kind, at, action: '' };

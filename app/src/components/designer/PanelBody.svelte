@@ -29,6 +29,7 @@
   import type { TelemetrySignals } from '@/lib/contract/telemetry';
   import { accepts, elementsFor, type ControlEl, type DrawElement, type Panel, type SparkEl, type TextSize, SESSION_SIGNAL, signalsOf, isBare } from '@/lib/designer/panel';
   import { BODY_SIGNALS } from '@/lib/designer/body';
+  import { JUMP_SIGNALS } from '@/lib/designer/jumpView';
   import { FACE_STACK, lookToCssVars, type Look } from '@/lib/designer/look';
   import { elementTurn, elementVars, rowVars, turnLook } from '@/lib/designer/palette';
   import { pressable as canPress, shapeOf, type InputKind } from '@/lib/designer/shapes';
@@ -74,10 +75,12 @@
   import ClockElement from './elements/ClockElement.svelte';
   import ShipElement from './elements/ShipElement.svelte';
   import BodyElement from './elements/BodyElement.svelte';
+  import JumpViewElement from './elements/JumpViewElement.svelte';
   import { provideKeysOff } from '@/lib/designer/keysOff.svelte';
   import './customPanel.css';
   import './instruments.css';
   import './palette.css';
+  import './jumpView.css';
 
   let {
     panel,
@@ -202,7 +205,7 @@
     if (outside) return null;
     const ids = signalsOf({ ...panel, elements: shown as Panel['elements'], shapes: undefined });
     // What the panel draws, without what only its rules look at.
-    const drawn = shown.flatMap((e) => (e.kind === 'clock' && e.zone === 'session' ? [SESSION_SIGNAL] : e.kind === 'body' ? [...BODY_SIGNALS] : 'signal' in e && e.signal ? [e.signal] : 'items' in e ? (e.items as readonly object[]).flatMap((x) => ('signal' in x ? [x.signal as string] : [])) : []));
+    const drawn = shown.flatMap((e) => (e.kind === 'clock' && e.zone === 'session' ? [SESSION_SIGNAL] : e.kind === 'body' ? [...BODY_SIGNALS] : e.kind === 'jump_view' ? [...JUMP_SIGNALS] : 'signal' in e && e.signal ? [e.signal] : 'items' in e ? (e.items as readonly object[]).flatMap((x) => ('signal' in x ? [x.signal as string] : [])) : []));
     return whySilent(ids, drawn, values);
   });
   /** That line as far as it fits beside the title: whole, short, or for screen readers only. */
@@ -232,6 +235,11 @@
   // Keyed by place, kind and signal: another element at the same place (a tile that changed shape, a
   // stack that turned over) is drawn anew. By place alone the old drawing was fed the new element's
   // fields on its way out, and Svelte's list update threw ("reading 'e'").
+  /**
+   * The one element that moves while a state lasts (the jump view) stands still where nothing may move on
+   * its own: without motion (look, reduced motion, performance mode), over the game and on a stream.
+   */
+  const stillParts = $derived(vars['--look-motion'] === 'none' || game !== null || !!team.quiet);
   const items = $derived(shown.map((e, i) => ({ k: `${i} ${e.kind} ${'signal' in e ? e.signal : ''}`, e })));
 </script>
 
@@ -345,6 +353,8 @@
             <ShipElement el={e} r={b.r} wrong={b.wrong} {values} labelPx={typeOf(e).label} wide={cellWide} />
           {:else if e.kind === 'body'}
             <BodyElement el={e} {values} labelPx={typeOf(e).label} />
+          {:else if e.kind === 'jump_view'}
+            <JumpViewElement el={e} {values} {look} still={stillParts} labelPx={typeOf(e).label} valuePx={typeOf(e).value} wide={cellWide} />
           {:else if e.kind === 'frame'}
             <FrameElement el={e} />
           {:else}

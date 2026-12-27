@@ -9,7 +9,7 @@ import { ELEMENT_KINDS } from '../src/lib/designer/panel.ts';
 const dir = new URL('../src/components/designer/', import.meta.url);
 const read = (p: string) => readFileSync(new URL(p, dir), 'utf8');
 const elements = readdirSync(new URL('elements/', dir)).filter((f) => f.endsWith('.svelte'));
-const CSS = ['customPanel.css', 'controls.css', 'instruments.css', 'team.css'];
+const CSS = ['customPanel.css', 'controls.css', 'instruments.css', 'team.css', 'jumpView.css'];
 const all = [read('CustomPanel.svelte'), read('PanelBody.svelte'), ...CSS.map(read), ...elements.map((f) => read(`elements/${f}`))].join('\n');
 
 test('styles come only from the look: no app theme colour in the renderer', () => {
