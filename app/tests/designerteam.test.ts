@@ -330,6 +330,16 @@ test('"My squad only" on a stream lists nobody, never the whole room', () => {
   assert.equal(emptyText('party', { ...live, team: SAMPLE_TEAM }, 0, { my_squad_only: true }), 'No teammates yet');
 });
 
+test('a call for help on a stream has no place, and says none: it is kept back, not unknown', () => {
+  const call = (help: object) => helpRows({ ...SAMPLE_TEAM, members: [{ ...SAMPLE_TEAM.members[0]!, help }] } as RelayTeam)[0]!.place;
+  assert.equal(helpRows(streamShaped(SAMPLE_TEAM))[0]!.place, '');
+  assert.equal(call({ age_s: 20, left_s: 100 }), '');
+  // The app's own answer: a real null still reads as not known.
+  assert.equal(call({ age_s: 20, left_s: 100, place: null, system: null }), 'Place not known');
+  assert.equal(call({ age_s: 20, left_s: 100, place: null, system: 'Stanton' }), 'Stanton');
+  assert.equal(call({ age_s: 20, left_s: 100, place: 'Daymar', system: 'Stanton' }), 'Daymar');
+});
+
 test('what fits with headings: the others fold to a line; who is down stays longest', () => {
   const g = partyGroups(partyRows(SAMPLE_TEAM), SAMPLE_TEAM, {})!;
   const m = { headH: 20, rowH: 30, lineH: 20, gap: 0 };

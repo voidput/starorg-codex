@@ -380,7 +380,10 @@ export function helpRows(t: RelayTeam | null, aged = 0): HelpRow[] {
     const whole = Math.max(1, m.help.left_s + m.help.age_s);
     const squad = squads.find((q) => q.id === m.squad);
     const name = words(m.name) || 'Unnamed';
-    return [{ key: `${i} ${words(m.name)}`, name: squad ? `${name} · ${squad.name}` : name, me: m.me === true, place: words(m.help.place) || words(m.help.system) || 'Place not known', share: Math.min(1, left / whole), left: sinceText(left) }];
+    // A stream gets the call without its place (overlay/panels.rs `stream_team`): kept back, not unknown.
+    const withheld = !('place' in m.help) && !('system' in m.help);
+    const place = words(m.help.place) || words(m.help.system) || (withheld ? '' : 'Place not known');
+    return [{ key: `${i} ${words(m.name)}`, name: squad ? `${name} · ${squad.name}` : name, me: m.me === true, place, share: Math.min(1, left / whole), left: sinceText(left) }];
   });
 }
 
