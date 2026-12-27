@@ -1,5 +1,5 @@
-//! A deck's outline from its floor triangles, seen from above: the triangles are drawn into
-//! a grid of square cells, one-cell cracks are closed, patches and holes smaller than
+//! A deck's outline seen from above: its walkable cells (or floor triangles drawn) in a grid
+//! of square cells, one-cell cracks are closed, patches and holes smaller than
 //! `min_patch` are dropped (filled), the edges between filled and empty cells are chained
 //! into rings, and the rings are simplified (Douglas-Peucker). Outer rings run
 //! counter-clockwise, holes clockwise (x right, y up).
@@ -49,6 +49,38 @@ impl Grid {
         let ci = ((p[0] - self.origin[0]) / self.cell).floor() as isize;
         let cj = ((p[1] - self.origin[1]) / self.cell).floor() as isize;
         (-r..=r).any(|dj| (-r..=r).any(|di| self.get(ci + di, cj + dj)))
+    }
+
+    /// A grid with the plan cells `cells` filled (`(i, j)` covers `[i, i + 1) x [j, j + 1)`
+    /// times `cell` metres), with a two-cell margin around them.
+    pub fn from_cells(cells: &[(i32, i32)], cell: f32) -> Grid {
+        let (Some(i0), Some(j0)) = (
+            cells.iter().map(|c| c.0).min(),
+            cells.iter().map(|c| c.1).min(),
+        ) else {
+            return Grid {
+                origin: [0.0; 2],
+                cell,
+                w: 0,
+                h: 0,
+                filled: Vec::new(),
+            };
+        };
+        let i1 = cells.iter().map(|c| c.0).max().unwrap_or(i0);
+        let j1 = cells.iter().map(|c| c.1).max().unwrap_or(j0);
+        let (w, h) = ((i1 - i0) as usize + 5, (j1 - j0) as usize + 5);
+        let mut g = Grid {
+            origin: [(i0 - 2) as f32 * cell, (j0 - 2) as f32 * cell],
+            cell,
+            w,
+            h,
+            filled: vec![false; w * h],
+        };
+        for c in cells {
+            let k = g.idx((c.0 - i0 + 2) as usize, (c.1 - j0 + 2) as usize);
+            g.filled[k] = true;
+        }
+        g
     }
 
     /// The cells of `tris` (2D) with a one-cell margin around them.
@@ -418,5 +450,24 @@ mod tests {
         let s = simplify_ring(&p, 0.2);
         assert_eq!(s.len(), 4, "{s:?}");
         assert!(Grid::raster(&[], 0.25).rings(0.3).is_empty());
+    }
+
+    #[test]
+    fn cells_make_the_same_outline_as_their_floor() {
+        // 10 x 4 m from cell -4 on: x -1..9, y 0..4.
+        let cells: Vec<(i32, i32)> = (-4..36)
+            .flat_map(|i| (0..16).map(move |j| (i, j)))
+            .collect();
+        let mut g = Grid::from_cells(&cells, 0.25);
+        g.close();
+        g.drop_small(1.0);
+        assert_eq!(g.area(), 40.0);
+        let r = g.rings(0.3);
+        assert_eq!(r.len(), 1, "{r:?}");
+        let xs: Vec<f32> = r[0].points.iter().map(|p| p[0]).collect();
+        assert_eq!(xs.iter().copied().fold(f32::INFINITY, f32::min), -1.0);
+        assert_eq!(xs.iter().copied().fold(f32::NEG_INFINITY, f32::max), 9.0);
+        assert!(g.near([0.0, 2.0], 0.0) && !g.near([-3.0, 2.0], 0.5));
+        assert!(Grid::from_cells(&[], 0.25).rings(0.3).is_empty());
     }
 }
