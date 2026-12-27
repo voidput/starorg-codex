@@ -762,3 +762,52 @@ fn test_files(files: &[std::path::PathBuf]) -> Vec<std::path::PathBuf> {
     }
     out
 }
+
+/// The catalogue says 0 to 359: an angle that rounds to 360 is published as 0.
+#[test]
+fn an_angle_just_under_360_is_published_as_0() {
+    let v = View {
+        dest: None,
+        arrived: None,
+        you: None,
+        lost: None,
+        way: Some(starorg_nav::live::Way {
+            distance: 1_000.0,
+            bearing: Some(359.7),
+            turn: None,
+            eta: None,
+            climb: 0.0,
+        }),
+        heading: Some(359.5),
+        speed: None,
+        step: starorg_nav::live::Step::Fly,
+        near: vec![starorg_nav::live::Near {
+            name: "Somewhere",
+            kind: "outpost",
+            distance: 10.0,
+            bearing: 359.99,
+        }],
+    };
+    let out = signals(&v, 0);
+    let get = |id: &str| {
+        out.iter()
+            .find(|(s, _)| *s == SignalId::of(id).unwrap())
+            .map(|(_, v)| v.clone())
+            .unwrap()
+    };
+    for id in ["nav.bearing", "nav.heading", "nav.near1.bearing"] {
+        assert_eq!(get(id), Value::Number(0.0), "{id}");
+    }
+    let v = View {
+        heading: Some(359.4),
+        ..v
+    };
+    assert_eq!(
+        signals(&v, 0)
+            .into_iter()
+            .find(|(s, _)| *s == SignalId::of("nav.heading").unwrap())
+            .unwrap()
+            .1,
+        Value::Number(359.0)
+    );
+}

@@ -97,8 +97,8 @@ pub struct NavDaylight {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct NavReadRequest {
     pub text: String,
-    /// The body on show: its star system is the one a `/showlocation` line is read in, as the line
-    /// does not name one.
+    /// The body on show: its star system is the first a `/showlocation` line is looked up in, as
+    /// the line does not name one; the other systems follow.
     pub body: String,
 }
 
@@ -457,11 +457,8 @@ fn read(req: &NavReadRequest, clock: &Clock, at_ms: i64) -> CmdResult<NavSpot> {
     } else {
         let pos = showlocation(&req.text)
             .ok_or_else(|| invalid("This is neither a place link nor a /showlocation line."))?;
-        let system = &known(&req.body)?.system;
-        let body = host_of(pos, system, &atlas().bodies).ok_or_else(|| {
-            invalid(&format!(
-                "This position is not near a planet or moon of {system} that the app knows."
-            ))
+        let body = host_anywhere(pos, &known(&req.body)?.system).ok_or_else(|| {
+            invalid("This position is not near a planet or moon that the app knows.")
         })?;
         let loc = clock
             .to_local(body, pos, at_ms)
@@ -484,6 +481,18 @@ fn read(req: &NavReadRequest, clock: &Clock, at_ms: i64) -> CmdResult<NavSpot> {
         day_ms: day_ms(body),
         row,
     })
+}
+
+/// The body whose zone holds a `/showlocation` position. The line does not name its star system:
+/// `first` (the shown body's) is tried first, then every other system in the order `Live::fix`
+/// tries them.
+fn host_anywhere(pos: Vec3, first: &str) -> Option<&'static Body> {
+    let a = atlas();
+    let mut systems: Vec<&str> = a.bodies.iter().map(|b| b.system.as_str()).collect();
+    systems.sort_unstable();
+    systems.dedup();
+    systems.sort_by_key(|s| *s != first);
+    systems.iter().find_map(|s| host_of(pos, s, &a.bodies))
 }
 
 fn day_ms(body: &Body) -> i64 {
@@ -895,6 +904,29 @@ pub(super) mod tests {
             assert_eq!(e.code, ErrorCode::Invalid);
             assert!(!e.message.contains("hunter2"));
         }
+    }
+
+    /// The page shows Nyx I, the player is in Stanton: the line is still read.
+    #[test]
+    fn a_line_from_another_system_is_read_there() {
+        let hurston = known("Stanton1").unwrap();
+        assert_eq!(hurston.name, "Hurston");
+        let p = Clock::default()
+            .to_system(
+                hurston,
+                Vec3::new(0.0, hurston.radius + 1_000.0, 0.0),
+                MockBackend::default().nav_now_ms(),
+            )
+            .unwrap();
+        let spot = paste(&format!("Coordinates: x:{} y:{} z:{}", p.x(), p.y(), p.z())).unwrap();
+        assert!(spot.here && spot.body == "Stanton1", "{spot:?}");
+        assert!((spot.alt - 1_000.0).abs() < 1.0, "{spot:?}");
+        // Near nothing of any system.
+        let e = paste("Coordinates: x:1 y:2 z:99999999999").unwrap_err();
+        assert_eq!(
+            e.message,
+            "This position is not near a planet or moon that the app knows."
+        );
     }
 
     #[test]
