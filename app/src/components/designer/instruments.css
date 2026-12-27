@@ -135,19 +135,20 @@
   gap: 4px 0.5em;
 }
 .cp-row-track {
+  position: relative;
   grid-column: 1 / -1;
   height: clamp(6px, 0.75em, 14px);
-  background: var(--look-track);
+  background: linear-gradient(var(--look-track), var(--look-track)), var(--cp-well);
   border-radius: calc(var(--look-radius) / 2);
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--look-edge) 45%, transparent);
+  box-shadow: var(--cp-recess);
   overflow: hidden;
 }
+/* Slid in from the start, not scaled: its leading cap (customPanel.css) keeps its shape. */
 .cp-row-track > span {
-  display: block;
-  height: 100%;
+  position: absolute;
+  inset: 0;
   background: var(--look-accent);
-  transform-origin: left;
-  transform: scaleX(var(--cp-level));
+  transform: translateX(calc((var(--cp-level) - 1) * 100%));
 }
 .cp-level-row[data-tone='warn'] .cp-row-track > span {
   background: var(--look-warn);
@@ -206,17 +207,17 @@
   position: relative;
   width: min(56%, max(54px, 8cqw));
   height: 100%;
-  background: var(--look-track);
+  background: linear-gradient(var(--look-track), var(--look-track)), var(--cp-well);
   border-radius: calc(var(--look-radius) / 2);
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--look-edge) 45%, transparent);
+  box-shadow: var(--cp-recess);
   overflow: hidden;
 }
+/* Slid up from the foot, not scaled: its leading cap (customPanel.css) keeps its shape. */
 .cp-col-fill {
   position: absolute;
   inset: 0;
   background: var(--look-accent);
-  transform-origin: bottom;
-  transform: scaleY(var(--cp-level));
+  transform: translateY(calc((1 - var(--cp-level)) * 100%));
 }
 .cp-row-track > span[data-glide],
 .cp-col-fill[data-glide] {
@@ -288,29 +289,42 @@
   position: absolute;
   pointer-events: none;
 }
-.cp-needle path {
-  fill: var(--look-accent);
+/* The dial's face: a recessed well under the scale. */
+.cp-dial-face {
+  fill: var(--cp-well);
+  stroke: var(--cp-hair);
+  stroke-width: 1;
 }
-.cp-dial[data-tone='warn'] .cp-needle path {
-  fill: var(--look-warn);
+.cp-dial {
+  --d-tone: var(--look-accent);
 }
-.cp-dial[data-tone='danger'] .cp-needle path {
-  fill: var(--look-danger);
+.cp-dial[data-tone='warn'] {
+  --d-tone: var(--look-warn);
+}
+.cp-dial[data-tone='danger'] {
+  --d-tone: var(--look-danger);
+}
+/* A two-tone blade: its lit side the tone lifted toward the text, its shaded side the tone itself. */
+.cp-needle-lit {
+  fill: color-mix(in srgb, var(--d-tone) 72%, var(--look-text));
+}
+.cp-needle-shade {
+  fill: var(--d-tone);
+}
+.cp-needle-tail {
+  fill: var(--look-muted);
 }
 .cp-needle {
   will-change: transform;
   transition: transform var(--panel-base) var(--panel-follow);
 }
 .cp-hub {
-  fill: var(--look-accent);
-  stroke: var(--look-text);
-  stroke-width: 2;
+  fill: var(--look-surface);
+  stroke: var(--d-tone);
+  stroke-width: 2.5px;
 }
-.cp-dial[data-tone='warn'] .cp-hub {
-  fill: var(--look-warn);
-}
-.cp-dial[data-tone='danger'] .cp-hub {
-  fill: var(--look-danger);
+.cp-hub-pin {
+  fill: var(--look-text);
 }
 .cp-dial-words .cp-missing,
 .cp-dial-plain .cp-missing,
@@ -496,9 +510,9 @@
   position: relative;
   display: grid;
   height: clamp(8px, 22cqh, 28px);
-  background: var(--look-track);
+  background: linear-gradient(var(--look-track), var(--look-track)), var(--cp-well);
   border-radius: calc(var(--look-radius) / 2);
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--look-edge) 45%, transparent);
+  box-shadow: var(--cp-recess);
   overflow: hidden;
 }
 .cp-progress-track[data-parts] {
@@ -509,8 +523,8 @@
   box-shadow: none;
 }
 .cp-part {
-  background: var(--look-track);
-  border: 1px solid color-mix(in srgb, var(--look-edge) 45%, transparent);
+  background: linear-gradient(var(--look-track), var(--look-track)), var(--cp-well);
+  border: 1px solid var(--cp-hair);
   border-radius: calc(var(--look-radius) / 2);
 }
 .cp-part[data-on] {
@@ -612,6 +626,15 @@
 }
 .cp-banner[data-tone='danger'] {
   --tone: var(--look-danger);
+  /*
+   * A hazard edge, still (never moving): stripes of the tone down both ends, inside the margin the
+   * words keep (BannerElement.svelte fits them 12 px in from each side), so the eye catches it first.
+   */
+  --hz: repeating-linear-gradient(135deg, var(--tone) 0 4px, transparent 4px 8px);
+  background:
+    var(--hz) left / 8px 100% no-repeat,
+    var(--hz) right / 8px 100% no-repeat,
+    color-mix(in srgb, var(--tone) 20%, var(--look-surface));
 }
 /*
  * A danger message: a ring of its tone swells over the edge three times (--panel-pulse each) and
@@ -862,6 +885,13 @@
   fill: color-mix(in srgb, var(--look-muted) 18%, transparent);
   stroke: var(--look-muted);
   stroke-width: 1.4;
+  stroke-linejoin: miter;
+  vector-effect: non-scaling-stroke;
+}
+/* A joint: a hairline cut across the plate in the surface's colour, so the figure reads as built of parts. */
+.cp-doll-joint {
+  stroke: var(--look-surface);
+  stroke-width: 1.2;
   vector-effect: non-scaling-stroke;
 }
 .cp-doll-part[data-gone] {

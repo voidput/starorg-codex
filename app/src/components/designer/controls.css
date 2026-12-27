@@ -484,3 +484,86 @@
   overflow-wrap: anywhere;
   pointer-events: none;
 }
+
+/*
+ * Keycap (look variant `button: keycap`): a key set in a socket, the look's recessed well, with a
+ * bevelled face raised in it (lit along its top edge, shaded along its foot) and a short status
+ * strip at its top that lights with the key (on: the accent face, the strip in its ink; moving: the
+ * accent; caution: the tone). A press sinks the face 1 px by transform, never its size. The face is
+ * the button's ::before: the button itself (its 44 px under a finger) is the socket, unchanged.
+ */
+.cp[data-button='keycap'] .cp-key {
+  --key-strip: color-mix(in srgb, var(--look-muted) 55%, transparent);
+}
+.cp[data-button='keycap'] .cp-key[data-look='on'] {
+  --key-strip: var(--look-on-accent);
+}
+.cp[data-button='keycap'] .cp-key[data-look='moving'] {
+  --key-strip: var(--look-accent);
+}
+.cp[data-button='keycap'] .cp-key[data-tone] {
+  --key-strip: var(--key-tone);
+}
+.cp[data-button='keycap'] .cp-key:not([data-look='unknown']) .ab-btn {
+  background: var(--cp-well);
+  box-shadow: inset 0 1px 3px var(--cp-well), 0 1px 0 var(--cp-lift);
+}
+.cp[data-button='keycap'] .cp-key .ab-btn::before {
+  content: '';
+  position: absolute;
+  inset: 3px;
+  border-radius: max(0px, calc(var(--look-radius) - 3px));
+  pointer-events: none;
+  background:
+    linear-gradient(180deg, var(--cp-lift), transparent 20%, transparent 84%, color-mix(in srgb, var(--cp-well) 60%, transparent)),
+    var(--key-fill);
+  box-shadow: inset 0 1px 0 var(--cp-lift), inset 0 -2px 0 var(--cp-well), 0 1px 1px var(--cp-well);
+  transition: transform var(--panel-fast) var(--panel-ease), background-color var(--panel-fast) var(--panel-ease);
+}
+/* Lit: the face takes the accent, and a still halo of it in the socket (as strong as the look's glow allows). */
+.cp[data-button='keycap'] .cp-key[data-look='on'] .ab-btn {
+  box-shadow: inset 0 0 min(10px, 8cqmin) color-mix(in srgb, var(--look-accent) calc(var(--cp-halo) * 2), transparent), 0 1px 0 var(--cp-lift);
+}
+.cp[data-button='keycap'] .cp-key[data-look='unknown'] .ab-btn::before {
+  background: none;
+  box-shadow: none;
+}
+/* The status strip: only on a key tall enough that it never meets the icon or the words (a short key says it by its face). */
+@container (min-height: 72px) {
+  .cp[data-button='keycap'] .cp-key .cp-kf::before {
+    content: '';
+    position: absolute;
+    top: 7px;
+    left: 50%;
+    width: min(34%, 26px);
+    height: 2px;
+    transform: translateX(-50%);
+    background: var(--key-strip);
+  }
+}
+.cp[data-button='keycap'] .cp-key[data-dim] .ab-btn::before {
+  box-shadow: none;
+}
+.cp[data-corner='cut'][data-button='keycap'] .cp-key .ab-btn::before {
+  border-radius: 0;
+  clip-path: polygon(7px 0, 100% 0, 100% calc(100% - 7px), calc(100% - 7px) 100%, 0 100%, 0 7px);
+}
+.cp[data-corner='square'][data-button='keycap'] .cp-key .ab-btn::before {
+  border-radius: 0;
+}
+/* Under the finger: the face (and its words) sinks 1 px into the socket; the socket stays put. */
+.cp[data-button='keycap'] .cp-key .cp-kf {
+  transition: transform var(--panel-fast) var(--panel-ease);
+}
+.cp[data-button='keycap'] .cp-key:not([data-still], [data-dim]) .ab-btn:active {
+  transform: none;
+  background-color: var(--cp-well);
+}
+.cp[data-button='keycap'] .cp-key:not([data-still], [data-dim]) .ab-btn:active::before,
+.cp[data-button='keycap'] .cp-key:not([data-still], [data-dim]) .ab-btn:active .cp-kf {
+  transform: translateY(1px);
+  transition-duration: 0ms;
+}
+.cp[data-button='keycap'] .cp-key:not([data-still], [data-dim]) .ab-btn:active::before {
+  box-shadow: inset 0 1px 0 var(--cp-lift), inset 0 -1px 0 var(--cp-well);
+}

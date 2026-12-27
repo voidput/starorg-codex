@@ -19,15 +19,29 @@
   const b = $derived(bodyOf(values));
   const hurt = (p: BodyPart): PartInjury | undefined => (b.t === 'body' ? b.parts[p] : undefined);
 
-  /** The figure's own drawing on a 100 by 212 grid: head, torso, two arms, two legs, a gap between each. */
+  /**
+   * The figure's own drawing on a 100 by 212 grid: head, torso, two arms, two legs, a gap between
+   * each, every part a plate with chamfered corners. Joint hairlines (shoulder and elbow, waist,
+   * knee) are cut across the plates in the surface's colour, away from where a tier is written.
+   */
   const SHAPES: Readonly<Record<BodyPart, { d: string; at: [number, number] }>> = {
-    head: { d: 'M50 5 A14 14 0 1 1 49.99 5 Z', at: [50, 19] },
-    torso: { d: 'M33 38 H67 Q72 38 71.5 43 L68 96 Q67.5 101 62.5 101 H37.5 Q32.5 101 32 96 L28.5 43 Q28 38 33 38 Z', at: [50, 70] },
-    left_arm: { d: 'M19 39 A6 6 0 0 1 25 45 V99 A6 6 0 0 1 13 99 V45 A6 6 0 0 1 19 39 Z', at: [19, 72] },
-    right_arm: { d: 'M81 39 A6 6 0 0 1 87 45 V99 A6 6 0 0 1 75 99 V45 A6 6 0 0 1 81 39 Z', at: [81, 72] },
-    left_leg: { d: 'M41 104 A7.5 7.5 0 0 1 48.5 111.5 V188.5 A7.5 7.5 0 0 1 33.5 188.5 V111.5 A7.5 7.5 0 0 1 41 104 Z', at: [41, 150] },
-    right_leg: { d: 'M59 104 A7.5 7.5 0 0 1 66.5 111.5 V188.5 A7.5 7.5 0 0 1 51.5 188.5 V111.5 A7.5 7.5 0 0 1 59 104 Z', at: [59, 150] },
+    head: { d: 'M44.5 6 H55.5 L62 12.5 V25.5 L55.5 32 H44.5 L38 25.5 V12.5 Z', at: [50, 19] },
+    torso: { d: 'M35 38 H65 L72 45 L68.5 94 L62.5 100 H37.5 L31.5 94 L28 45 Z', at: [50, 70] },
+    left_arm: { d: 'M16.5 39 H22 L25.5 42.5 V100 L22 104 H16.5 L13 100 V42.5 Z', at: [19, 72] },
+    right_arm: { d: 'M78 39 H83.5 L87 42.5 V100 L83.5 104 H78 L74.5 100 V42.5 Z', at: [81, 72] },
+    left_leg: { d: 'M36.5 104 H45.5 L48.5 107 V188 L45 196 H37 L33.5 188 V107 Z', at: [41, 150] },
+    right_leg: { d: 'M54.5 104 H63.5 L66.5 107 V188 L63 196 H55 L51.5 188 V107 Z', at: [59, 150] },
   };
+  /** Joint hairlines, as [x1, y1, x2, y2]: shoulders and elbows, the waist, the knees. */
+  const JOINTS: readonly [number, number, number, number][] = [
+    [13, 49, 25.5, 49],
+    [74.5, 49, 87, 49],
+    [13, 60, 25.5, 60],
+    [74.5, 60, 87, 60],
+    [30, 86, 70, 86],
+    [33.5, 128, 48.5, 128],
+    [51.5, 128, 66.5, 128],
+  ];
   const VB_W = 100;
   const VB_H = 212;
 
@@ -68,6 +82,9 @@
         {@const i = hurt(p)}
         <path class="cp-doll-part" data-part={p} data-tone={i?.look} data-gone={b.t === 'missing' || undefined} d={SHAPES[p].d} />
       {/each}
+      {#if b.t !== 'missing'}
+        {#each JOINTS as j, k (k)}<line class="cp-doll-joint" x1={j[0]} y1={j[1]} x2={j[2]} y2={j[3]} />{/each}
+      {/if}
       {#if showTier}
         {#each BODY_PARTS as p (p)}
           {@const i = hurt(p)}
