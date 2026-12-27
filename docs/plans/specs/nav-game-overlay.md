@@ -322,7 +322,11 @@ per place, never on a stream, never sent to the relay.
   signal stays "Not shown here".
 - "Hidden until you show your position" stays: without the switch the parts are drawn and say **Position is
   hidden**, with Settings > Add-ons > Plugins > Navigation under it (over the game: ": Show my position over
-  the game" too). Over the live game a hidden part draws nothing; its Preview shows it with that line.
+  the game" too). Over the live game a hidden part draws nothing; its Preview shows it with that line. Over
+  the live game the strip (and "Way to a place") also draws nothing while no destination is picked, the
+  radar while there is no fix; with a destination and no fix the strip keeps "No fix yet". Such a part
+  has no title and no plate unless its panel has a title of the player's own (`nav.ts` `navGone`,
+  `ownNavTitle`).
 
 **Setting a destination without leaving the game.** What is possible with what exists:
 

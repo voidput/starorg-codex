@@ -10,7 +10,7 @@
   import { textWidth } from '@/lib/designer/fit';
   import { missingWords, navGone, spokenStrip, stripOf, stripPlace, stripTicks, type NavWhere } from '@/lib/designer/nav';
 
-  /** `where`: whose switch a hidden position names; `live`: over the live game, where hidden draws nothing (nav.ts `navGone`). */
+  /** `where`: whose switch a hidden position names; `live`: over the live game, where it draws nothing without a destination (nav.ts `navGone`). */
   let { values, plain = false, labelPx = 14, valuePx = 18, wide = 1, where = 'own', live = false }: { values: TelemetrySignals | null; plain?: boolean; labelPx?: number; valuePx?: number; wide?: number; where?: NavWhere; live?: boolean } = $props();
   let w = $state(0);
   let h = $state(0);
@@ -34,7 +34,7 @@
   const destRow = $derived(v.t === 'way' && h - scaleH >= head * 1.2 + small * 2.7);
 </script>
 
-{#if !navGone(v, live)}
+{#if !navGone('nav_strip', values, live)}
 <div class="cp-nav-strip" data-state={v.t} bind:clientWidth={w} bind:clientHeight={h} style:font-size="{small}px">
   {#if v.t === 'missing'}
     <span class="cp-nav-words"><b class="cp-nav-head" data-tone="none" style:font-size="{Math.min(head, small * 1.3)}px">{words.head}</b><span class="cp-nav-note">{words.note}</span></span>

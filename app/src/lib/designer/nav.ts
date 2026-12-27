@@ -37,11 +37,23 @@ export function missingWords(r: MissingReading, where: NavWhere = 'own'): StepWo
 }
 
 /**
- * Over the live game (not its Preview) a part whose position is hidden draws nothing, as an empty
- * team part does there (team.ts `teamHidden`): no words over the game for a switch left off. With
- * the switch on it always draws, "No fix yet" too: that says what to do.
+ * Over the live game (not its Preview, nor anywhere else) a part draws nothing while it has nothing
+ * to guide by, as an empty team part does there (team.ts `teamHidden`): no words over the game for a
+ * switch left off or a way nobody asked for. The heading strip (and "Way to a place") goes while no
+ * destination is picked; with one and no fix yet it stays, for "No fix yet" says what to do. The
+ * radar needs no destination: it goes while there is no fix at all. A hidden position has neither.
  */
-export const navGone = (v: StripView | RadarView, live: boolean): boolean => live && v.t === 'missing' && v.r.t === 'hidden';
+export function navGone(kind: 'nav_strip' | 'nav_radar', values: TelemetrySignals | null, live: boolean): boolean {
+  if (!live) return false;
+  if (kind === 'nav_strip') return readSignal(values, 'nav.dest').t !== 'text';
+  const q = readSignal(values, 'nav.quality');
+  return q.t !== 'state' || q.key === 'none';
+}
+
+/** The ready-made Navigation panels' titles (builtins/panels/nav.ts): not a title the player gave. */
+export const READY_NAV_TITLES: readonly string[] = ['Way to go', 'Around you'];
+/** A part's title the player gave it: kept, with its plate, over the game when the part draws nothing. */
+export const ownNavTitle = (title: string | undefined): boolean => !!title && !READY_NAV_TITLES.includes(title);
 
 /** What to do now, in words; null while there is a way to follow. */
 export function stepWords(step: string, dest: string | null, body: string | null): StepWords | null {

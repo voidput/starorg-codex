@@ -25,7 +25,7 @@
   const labels = $derived(v.t === 'radar' && d >= 150 ? radarLabels(v.spots, d, px * wide) : []);
 </script>
 
-{#if !navGone(v, live)}
+{#if !navGone('nav_radar', values, live)}
 <div class="cp-nav-radar" data-state={v.t} bind:clientWidth={w} bind:clientHeight={h} style:font-size="{Math.max(11, Math.min(labelPx, h / 6))}px">
   {#if v.t === 'missing'}
     {const m = $derived(missingWords(v.r, where))}

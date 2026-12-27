@@ -3151,6 +3151,11 @@ need not leave it while you fly.
 3. **Allow it over the game:** Settings > Add-ons > Plugins > Navigation, **Show my position over the game**. It is
    off until you turn it on, and it is separate from the cockpit's and the phones' switches. Until then
    the Navigation parts show nothing over the game; a **Preview** shows them with the place of the switch.
+   Over the game a part also stays away while it has nothing to guide by: **Way to a place** and the
+   **Heading strip** until you pick a destination (with one and no fix yet they show "No fix yet: type it
+   in the game's chat"), the **Planet radar** until you have a fix. Such a part then has no title and no
+   frame, unless you gave its panel a title of your own. The editor, Build on screen, the Preview, the
+   cockpit and paired devices always show the parts.
 4. **Add the parts.** In the overlay editor or in **Build on screen**, open the **Navigation** group of
    the Parts list, or start from the ready-made overlay **Navigation**. Both are listed only while the
    Navigation plugin is on:
