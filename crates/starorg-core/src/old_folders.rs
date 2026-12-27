@@ -179,7 +179,8 @@ pub fn mark_told(dirs: &AppDirs, found: &[OldFolder]) -> std::io::Result<()> {
     crate::fsutil::write_atomic(&told_file(dirs), told.as_bytes())
 }
 
-#[cfg(test)]
+// Every test here builds a Unix home layout.
+#[cfg(all(test, unix))]
 mod tests {
     use super::*;
 
@@ -188,7 +189,6 @@ mod tests {
         Layout::from_vars(|k| (k == "HOME").then(|| home.clone()), false).unwrap()
     }
 
-    #[cfg(unix)]
     #[test]
     fn told_once_per_folder_and_never_touched() {
         let t = tempfile::tempdir().unwrap();
@@ -229,7 +229,6 @@ mod tests {
 
     /// Only old config/data: stop, say what and how, create nothing. Start fresh creates
     /// only the new folders; the old ones keep every byte.
-    #[cfg(unix)]
     #[test]
     fn only_old_folders_stop_and_start_fresh_touches_nothing_old() {
         let t = tempfile::tempdir().unwrap();
@@ -276,7 +275,6 @@ mod tests {
     }
 
     /// Both old and new, or neither: nothing stops the start.
-    #[cfg(unix)]
     #[test]
     fn both_or_neither_do_not_stop() {
         let t = tempfile::tempdir().unwrap();
