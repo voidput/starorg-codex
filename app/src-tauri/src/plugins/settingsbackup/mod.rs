@@ -10,7 +10,9 @@
 //! - `game.running` turns true (Live telemetry sees the game): a copy.
 //! - The game closes: a copy, once its process is gone. `game.running` also turns false when only
 //!   the stream ends, so after a start the process is what counts. The game writes its settings
-//!   while it closes.
+//!   while it closes. A process the scan has not seen once since the start is unknown, not
+//!   closed: no exit copy then (a scan that cannot see the game would take one 10 s after the
+//!   start and none at the real exit).
 //!
 //! No text here names a file or a device: the row says how the last copy went.
 
@@ -62,6 +64,8 @@ impl SettingsBackupPlugin {
 pub(crate) struct Game {
     /// The game runs, as far as known; with its channel when a signal named one.
     on: bool,
+    /// The process scan has seen the game since it started: only then is "not there" a close.
+    seen: bool,
     channel: Option<String>,
 }
 
@@ -73,15 +77,25 @@ impl Game {
         }
         // False alone is not the end of the game: the stream ends with its last viewer.
         let started = running == Some(true) && !self.on;
-        self.on |= started;
+        if started {
+            self.on = true;
+            self.seen = false;
+        }
         started
     }
 
-    /// The process was looked for. True: the game has just closed.
-    pub(crate) fn process(&mut self, runs: bool) -> bool {
-        let closed = self.on && !runs;
-        if closed {
+    /// The process was looked for (`ended`: because `game.running` turned false). True: the
+    /// game has just closed. Never seen by the scan since the start: unknown, never a close;
+    /// once `game.running` is false too the session is over without an exit copy.
+    pub(crate) fn process(&mut self, runs: bool, ended: bool) -> bool {
+        if runs {
+            self.seen |= self.on;
+            return false;
+        }
+        let closed = self.on && self.seen;
+        if closed || ended {
             self.on = false;
+            self.seen = false;
         }
         closed
     }
@@ -144,7 +158,7 @@ impl Worker {
                 looked = Instant::now();
                 let runs = backend(&self.link)
                     .is_some_and(|b| b.settings_backup_game_runs(game.channel.as_deref()));
-                if game.process(runs) && self.ctx.option(AT_GAME_EXIT) {
+                if game.process(runs, running == Some(false)) && self.ctx.option(AT_GAME_EXIT) {
                     self.copy(Reason::Exit, game.channel.as_deref(), None);
                 }
             }
@@ -258,22 +272,42 @@ mod tests {
     fn a_start_and_a_real_exit_each_ask_for_one_copy() {
         let mut g = Game::default();
         assert!(!g.signal(Some(false), None), "off at first");
-        assert!(!g.process(false));
+        assert!(!g.process(false, false));
         assert!(g.signal(Some(true), Some("PTU".into())));
         assert!(!g.signal(Some(true), None), "once per session");
+        assert!(!g.process(true, false), "seen running");
         // The stream ends while the game runs on: no exit, and no second start after it.
         assert!(!g.signal(Some(false), None));
-        assert!(!g.process(true));
+        assert!(!g.process(true, true));
         assert!(!g.signal(Some(true), None));
         assert!(!g.signal(Some(false), None));
-        assert!(g.process(false));
-        assert!(!g.process(false), "once");
+        assert!(g.process(false, true));
+        assert!(!g.process(false, false), "once");
         assert_eq!(g.channel.as_deref(), Some("PTU"));
         assert!(
             g.signal(Some(true), Some("LIVE".into())),
             "the next session"
         );
         assert_eq!(g.channel.as_deref(), Some("LIVE"));
+    }
+
+    /// A scan that never matched the game since the start is unknown, not closed: no exit copy
+    /// 10 s after the start, and none at the end either; the next start is one again.
+    #[test]
+    fn never_seen_by_the_scan_is_no_exit() {
+        let mut g = Game::default();
+        assert!(g.signal(Some(true), None));
+        for _ in 0..5 {
+            assert!(!g.process(false, false), "the 10 s looks");
+        }
+        assert!(
+            !g.process(false, true),
+            "game.running false: over, no exit copy"
+        );
+        assert!(g.signal(Some(true), None), "the next session starts again");
+        // Seen once, then gone: the exit.
+        assert!(!g.process(true, false));
+        assert!(g.process(false, false));
     }
 
     #[test]

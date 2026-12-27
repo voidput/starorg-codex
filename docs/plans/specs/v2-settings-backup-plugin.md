@@ -282,7 +282,9 @@ Where the build is more exact than the sections above, or differs:
   brings all of it back, and it is kept even when it equals the newest copy.
 - **The exit copy waits for the process.** `game.running` follows the telemetry stream, which can
   end while the game runs. After a start the plugin looks for the process every 10 seconds and copies
-  when it is gone. For the same reason start and exit copies happen only while something keeps Live
+  when it is gone, but only once the scan has seen the game running since that start: a scan that
+  never matches it is "unknown", not "closed", so no exit copy then (otherwise one would come
+  10 seconds after the start, labelled as the exit copy, and none at the real exit). For the same reason start and exit copies happen only while something keeps Live
   telemetry streaming; the plugin does not hold the stream open itself.
 - **`experimental = true`** until the owner's checks are done, as for the other new built-ins.
 - **`signals`** is in the manifest (section 7 left it out): the host gives a plugin no signal
