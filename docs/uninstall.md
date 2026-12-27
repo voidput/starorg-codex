@@ -1,7 +1,7 @@
 ---
 title: Uninstall
 tags: [docs]
-updated: 2026-12-24
+updated: 2026-12-26
 ---
 
 # Uninstall
@@ -188,7 +188,7 @@ no longer want; **keep the data folder if you may still need a backup** of a gam
 
 `~/.config`, `~/.local/share` and `~/.cache` are `$XDG_CONFIG_HOME`, `$XDG_DATA_HOME` and
 `$XDG_CACHE_HOME` when you set them. Also look for `~/.local/share/.starorg-codex-migration.lock`
-(an empty lock file from the 0.3 rename).
+(an empty lock file that versions 0.3 to 2.0 used while moving the old folders).
 
 ### Windows
 
@@ -200,7 +200,8 @@ no longer want; **keep the data folder if you may still need a backup** of a gam
 | `%LOCALAPPDATA%\tools.starorg.codex\` | The app window's storage (WebView2) |
 
 When the `StarOrg Tools` folders are empty afterwards, delete them too (`%APPDATA%\StarOrg Tools\`
-may also hold `.codex-migration.lock`, an empty lock file from the 0.3 rename). Paste a path such
+may also hold `.codex-migration.lock`, an empty lock file that versions 0.3 to 2.0 used while moving the old
+folders). Paste a path such
 as `%APPDATA%\StarOrg Tools` into the File Explorer address bar to open it. Store copy: see
 [step 2](#windows).
 

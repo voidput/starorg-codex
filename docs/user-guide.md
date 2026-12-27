@@ -3344,7 +3344,8 @@ says how many it hides). Changes save as you make them.
   after a fetch.
 - **Launch hooks** (Linux): install, update or remove the LUG Helper hook blocks. The block
   calls the `starorg-codex` found on `PATH` by its absolute path ([linux: launch
-  hooks](linux.md#launch-hooks)).
+  hooks](linux.md#launch-hooks)). A block from before version 0.3 shows as *Broken*: press
+  **Remove hooks**, then install them again.
 - **Add-ons > Plugins > Developer tools** (off; Developer mode before 2.1): adds the Dev group
   ([below](#developer-tools)). Its page has the **Memory limit**, which caps each Developer tools
   and MCP worker (default 5 GB or half the RAM, minimum 1.5 GB; a worker stops at 90% of it; the
