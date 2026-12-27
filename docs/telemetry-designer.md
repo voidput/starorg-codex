@@ -63,6 +63,9 @@ The panel editor has three columns:
   activities it is shown in and, ticked, the seats it is for (Pilot, Gunner, Crew): a panel for
   the pilot's seat says "Pilot seat only" to a gunner or a passenger instead of its keys and
   numbers. While the game does not say the seat, or on a replay, it shows.
+  The ready-made screens have a page for each seat that needs one (Passenger, Gunner, Aboard),
+  picked by the page logic from the seat; `seatdesigns.test.ts` keeps every page they show a seat
+  to at most one "seat only" panel.
 
 **Where it shows** lists this window, the cockpit display, a phone or tablet and the stream
 overlay, and why a surface leaves the panel (or part of it) out.

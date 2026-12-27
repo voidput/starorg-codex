@@ -114,15 +114,16 @@ const GUNNER_KEYS: readonly Key[] = [
   { action: 'v_weapon_gimbals_state_toggle', icon: 'locate-fixed' },
   { action: 'v_invoke_ping', icon: 'radio' },
   { action: 'v_set_scan_mode', icon: 'scan-search' },
-  { action: 'v_power_set_shields_on', label: 'Shields on', icon: 'shield-check' },
-  { action: 'v_power_set_weapons_on', label: 'Weapons on', icon: 'zap' },
 ];
 /** The keys in 2 or 3 columns, row by row. */
 const grid = (list: readonly Key[], columns: 2 | 3): ButtonEl[] => {
   const [w, h] = [24 / columns, (24 * columns) / list.length];
   return list.map((k, i) => ({ kind: 'button', at: [(i % columns) * w, Math.floor(i / columns) * h, w, h], ...k }));
 };
-const stacked = (list: readonly Key[]): ButtonEl[] => list.map((k, i) => ({ kind: 'button', at: [0, i * 4, 24, 4], ...k }));
+/** One key under the other, sharing the height. */
+const stacked = (list: readonly Key[]): ButtonEl[] => list.map((k, i) => ({ kind: 'button', at: [0, i * (24 / list.length), 24, 24 / list.length], ...k }));
+/** The keys side by side, sharing the width. */
+const row = (list: readonly Key[]): ButtonEl[] => list.map((k, i) => ({ kind: 'button', at: [i * (24 / list.length), 0, 24 / list.length, 24], ...k }));
 
 export default panels({
   id: 'combat',
@@ -220,7 +221,7 @@ export default panels({
       size: { default: [12, 5], min: [12, 4], max: [24, 6] },
       needs: gunSeat,
       elements: grid(GUNNER_KEYS, 2),
-      shapes: { strip: { elements: grid(GUNNER_KEYS, 3) }, wide: { elements: grid(GUNNER_KEYS, 3) }, tall: { elements: stacked(GUNNER_KEYS) }, column: { elements: stacked(GUNNER_KEYS) } },
+      shapes: { strip: { elements: row(GUNNER_KEYS) }, wide: { elements: grid(GUNNER_KEYS, 2) }, tall: { elements: stacked(GUNNER_KEYS) }, column: { elements: stacked(GUNNER_KEYS) } },
     },
   },
 });

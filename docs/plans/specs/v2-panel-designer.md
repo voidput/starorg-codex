@@ -641,6 +641,15 @@ Readings taken and differences from the spec and the cockpit spec:
   `game.mode`); while it reads anything but a seat, on foot or EVA (none yet, loading, the menu)
   the panel shows. The editor, previews, pictures, replays and both overlays give no context:
   every panel draws there, as before (overlays gate parts by their own part conditions).
+- **Seats on the ready-made screens** (defaults set for the owner to overrule): speed, heading
+  and altitude stay the pilot's, and another seat gets a page of its own instead (Full dashboard
+  and Pocket: Passenger, by a `game.mode is crew` rule beside the gunner's; Combat: Gunner and
+  Passenger; Gunner, Mining: Passenger; Flight, Landing, Navigation, Controls pad: Aboard for a
+  gunner or a passenger). The quantum readouts are for every seat. Gunner actions leave the
+  Shields on / Weapons on power keys to the pilot. Doors and scan / hail stay the pilot's. A
+  design may hold 10 pages (was 8) so both dashboards keep all of theirs; the Passenger page is
+  last, so an older build that keeps 8 drops only it and its rule. `seatdesigns.test.ts` walks
+  every ready-made screen in each seat and holds each page it shows to one "seat only" panel.
 - **Wrong kind** (a bound signal its element cannot draw) is drawn N/A with the reason in the
   title; an identity binding reads "Not shown here"; an unknown id "Needs a newer version".
 - **Unverified control groups** draw UNKNOWN with a dashed lamp, whatever the value says.
@@ -716,7 +725,7 @@ Readings taken where this spec or the brief is open, and differences:
   The ship maker accent on top of a look is not built. `contrast_tests.rs` still does not read
   the looks.
 - **Designs.** `{ kind: 'design', id, name, made_for?, hints: { shape, look }, pages: [{ id,
-  name, look?, panels: [{ id, panel }], forms: { <shape>: [{ p, x, y, w, h }] } }] }`; 8 pages,
+  name, look?, panels: [{ id, panel }], forms: { <shape>: [{ p, x, y, w, h }] } }] }`; 10 pages,
   24 panels a page, 16 layouts in all (other objects in `layouts` are kept as they came). Pages
   are `fit: 'height'` only (12 rows). A panel added to a page goes into the shape being edited
   (made its own first) and into every other customised shape with room. Duplicate makes a
@@ -949,9 +958,9 @@ that is not set up.
 Combat, Controls pad, **Pocket**, Quantum travel, Landing, Ship systems, On foot, Mining controls,
 Missions, Gunner, Ground vehicle, Session and server.
 
-- **The two dashboards** hold the same eight pages (ship, combat, gunner, quantum, mining controls,
-  salvage, ground vehicle, on foot) under the same page logic (`builtins/_dashboard.ts`): a gunner's seat;
-  an attack; gear down (Ship, whose flight panel turns to the landing); guns mode outside NAV; quantum mode
+- **The two dashboards** hold the same nine pages (ship, combat, gunner, quantum, mining controls,
+  salvage, ground vehicle, on foot, passenger) under the same page logic (`builtins/_dashboard.ts`): a
+  gunner's seat; a passenger's seat (`game.mode` crew); an attack; gear down (Ship, whose flight panel turns to the landing); guns mode outside NAV; quantum mode
   while flying; then the Follow table. `designerdashboard.test.ts` runs it.
 - **Order.** Over a page one thin line for the worst warning ("All clear" in small words while calm; combat
   and gunner have the full banner instead). While it warns it is drawn higher, over the titles of the

@@ -4107,7 +4107,9 @@ fn only_a_screen_a_device_can_open_is_set() {
     let mut n = 0;
     for f in std::fs::read_dir(dir).unwrap() {
         let text = std::fs::read_to_string(f.unwrap().path()).unwrap();
-        for l in text.lines().filter_map(|l| l.strip_prefix("  id: '")) {
+        // The screen's own id, not a page kept apart above it (`const x = page({ id: ... })`).
+        let design = text.split_once("builtinDesign({").map_or("", |(_, d)| d);
+        for l in design.lines().filter_map(|l| l.strip_prefix("  id: '")) {
             assert!(l.starts_with(screens::READY_MADE), "{l}");
             n += 1;
         }
