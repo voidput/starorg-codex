@@ -102,45 +102,105 @@ pub fn load(channel_cache: &Path, inputs: &KeyInputs, min_keys: usize) -> Result
     if !dir.is_dir() {
         return Err(Miss::Absent);
     }
-    let reject = |why: String| {
-        let _ = std::fs::remove_dir_all(&dir);
-        Err(Miss::Rejected(why))
-    };
+    match read_entry(&dir, inputs, min_keys) {
+        Ok(l) => {
+            fsutil::touch(&dir.join(META));
+            Ok(l)
+        }
+        Err(why) => {
+            let _ = std::fs::remove_dir_all(&dir);
+            Err(Miss::Rejected(why))
+        }
+    }
+}
+
+/// Read and verify the entry in `dir`; changes nothing on disk.
+fn read_entry(dir: &Path, inputs: &KeyInputs, min_keys: usize) -> Result<Loaded, String> {
     let meta: Meta = match fsutil::read_json(&dir.join(META)) {
         Ok(Some(m)) => m,
-        Ok(None) => return reject("no meta.json".into()),
-        Err(e) => return reject(e.to_string()),
+        Ok(None) => return Err("no meta.json".into()),
+        Err(e) => return Err(e.to_string()),
     };
     if &meta.inputs != inputs {
-        return reject("meta.json inputs differ from the key".into());
+        return Err("meta.json inputs differ from the key".into());
     }
     let (Ok(base), Ok(gd)) = (
         crate::gz::read_either(&dir.join(BASE)),
         crate::gz::read_either(&dir.join(GAMEDATA)),
     ) else {
-        return reject("missing files".into());
+        return Err("missing files".into());
     };
     if fsutil::sha256_hex(&base) != meta.base_ini_sha256 {
-        return reject("base.ini hash mismatch".into());
+        return Err("base.ini hash mismatch".into());
     }
     if fsutil::sha256_hex(&gd) != meta.gamedata_sha256 {
-        return reject("gamedata.json hash mismatch".into());
+        return Err("gamedata.json hash mismatch".into());
     }
-    if let Err(e) = check_stock(&base, min_keys) {
-        return reject(e);
-    }
-    let game_data: GameData = match serde_json::from_slice(&gd) {
-        Ok(g) => g,
-        Err(e) => return reject(format!("gamedata.json: {e}")),
-    };
-    fsutil::touch(&dir.join(META));
+    check_stock(&base, min_keys)?;
+    let game_data: GameData =
+        serde_json::from_slice(&gd).map_err(|e| format!("gamedata.json: {e}"))?;
     Ok(Loaded {
+        keyrefs: load_keyrefs(dir, meta.keyrefs_sha256.as_deref()),
         base_ini: base,
         game_data,
-        keyrefs: load_keyrefs(&dir, meta.keyrefs_sha256.as_deref()),
         origin: meta.origin,
         warnings: meta.warnings,
     })
+}
+
+/// What a channel's cache holds of a build older than the current one.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Earlier {
+    /// No entry of an older build.
+    None,
+    /// An entry whose build has no change number, or two entries of the newest older build:
+    /// which one is meant cannot be told.
+    Ambiguous,
+    /// The key inputs of the newest older build's entry.
+    Entry(KeyInputs),
+}
+
+/// The entry of the newest build older than `change` in `channel_cache` (one channel of one
+/// install), other than `current_key`. Ranked by the change number each entry's `meta.json`
+/// was keyed with (`Data.RequestedP4ChangeNum`, one counter across branches), never by file
+/// time. Entries of the same or a newer build are passed over; a folder that is no readable
+/// entry is not looked at. Changes nothing on disk.
+pub fn earlier_entry(channel_cache: &Path, current_key: &str, change: u64) -> Earlier {
+    let Ok(rd) = std::fs::read_dir(channel_cache) else {
+        return Earlier::None;
+    };
+    let mut older: Vec<KeyInputs> = Vec::new();
+    for e in rd.filter_map(Result::ok) {
+        let name = e.file_name().to_string_lossy().into_owned();
+        if name == current_key || name.contains(".tmp-") || !e.path().is_dir() {
+            continue;
+        }
+        let Ok(Some(meta)) = fsutil::read_json::<Meta>(&e.path().join(META)) else {
+            continue;
+        };
+        if meta.inputs.key() != name {
+            continue;
+        }
+        match meta.inputs.change {
+            None => return Earlier::Ambiguous,
+            Some(c) if c < change => older.push(meta.inputs),
+            Some(_) => {}
+        }
+    }
+    let Some(newest) = older.iter().filter_map(|i| i.change).max() else {
+        return Earlier::None;
+    };
+    let mut of_newest = older.into_iter().filter(|i| i.change == Some(newest));
+    match (of_newest.next(), of_newest.next()) {
+        (Some(i), None) => Earlier::Entry(i),
+        _ => Earlier::Ambiguous,
+    }
+}
+
+/// Read and verify an entry without using it: a failed check leaves it where it is (the next
+/// store of the channel removes it) and a good one is not marked as used.
+pub fn peek(channel_cache: &Path, inputs: &KeyInputs, min_keys: usize) -> Option<Loaded> {
+    read_entry(&entry_dir(channel_cache, inputs), inputs, min_keys).ok()
 }
 
 /// Store an entry atomically and remove older entries of the channel.
@@ -338,6 +398,76 @@ mod tests {
         let mut other = i.clone();
         other.schema += 1;
         assert_ne!(other.key(), i.key());
+    }
+
+    fn of_change(change: Option<u64>, commit: &str) -> KeyInputs {
+        KeyInputs::local(
+            &Fingerprint {
+                change,
+                p4k_size: 2,
+                p4k_mtime_ns: 3,
+            },
+            commit,
+        )
+    }
+
+    /// Entries written side by side (`store` would remove the others).
+    fn put(channel_cache: &Path, i: &KeyInputs) {
+        let t = tempfile::tempdir().unwrap();
+        store(t.path(), i, &loaded(), 5).unwrap();
+        std::fs::create_dir_all(channel_cache).unwrap();
+        std::fs::rename(entry_dir(t.path(), i), entry_dir(channel_cache, i)).unwrap();
+    }
+
+    #[test]
+    fn the_newest_older_build_is_picked_by_its_change_number() {
+        let t = tempfile::tempdir().unwrap();
+        let (live, ptu) = (t.path().join("LIVE"), t.path().join("PTU"));
+        let current = of_change(Some(100), "c");
+        let pick = |dir: &Path| earlier_entry(dir, &current.key(), 100);
+        // Nothing cached, then only the current key.
+        assert_eq!(pick(&live), Earlier::None);
+        put(&live, &current);
+        assert_eq!(pick(&live), Earlier::None);
+        // Only a newer build, and the same build read by another app version: none older.
+        put(&live, &of_change(Some(120), "c"));
+        put(&live, &of_change(Some(100), "older app"));
+        assert_eq!(pick(&live), Earlier::None);
+        // Another channel's older build is not this channel's.
+        put(&ptu, &of_change(Some(90), "c"));
+        assert_eq!(pick(&live), Earlier::None);
+        // Older builds: the newest of them, whatever the file times say.
+        let older = of_change(Some(90), "c");
+        put(&live, &of_change(Some(50), "c"));
+        put(&live, &older);
+        let oldest = entry_dir(&live, &of_change(Some(50), "c")).join(META);
+        fsutil::touch(&oldest);
+        assert_eq!(pick(&live), Earlier::Entry(older.clone()));
+        let l = peek(&live, &older, 5).unwrap();
+        assert_eq!(l.base_ini, loaded().base_ini);
+        // Leftovers of a write and stray folders are no entries.
+        std::fs::create_dir_all(live.join(format!("{}.tmp-1", of_change(Some(95), "c").key())))
+            .unwrap();
+        std::fs::create_dir_all(live.join("notes")).unwrap();
+        assert_eq!(pick(&live), Earlier::Entry(older.clone()));
+        // Two entries of that build: which one is meant cannot be told.
+        put(&live, &of_change(Some(90), "other commit"));
+        assert_eq!(pick(&live), Earlier::Ambiguous);
+        // A build without a change number cannot be ranked.
+        let t2 = tempfile::tempdir().unwrap();
+        put(t2.path(), &of_change(None, "c"));
+        assert_eq!(
+            earlier_entry(t2.path(), &current.key(), 100),
+            Earlier::Ambiguous
+        );
+        // A broken entry is not used, and peeking leaves it where it is.
+        std::fs::write(
+            crate::gz::gz_path(&entry_dir(&live, &older).join(GAMEDATA)),
+            crate::gz::compress(b"{}").unwrap(),
+        )
+        .unwrap();
+        assert!(peek(&live, &older, 5).is_none());
+        assert!(entry_dir(&live, &older).is_dir());
     }
 
     /// An entry written before compression (plain files) still loads, hashes unchanged.

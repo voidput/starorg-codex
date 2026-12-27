@@ -13,7 +13,8 @@ item_NameShieldA=Filler Shield\r\n\
 item_NameCoolerA=Filler Cooler\r\n\
 item_NameTwin=Filler Twin\r\n\
 title_a=Filler Patrol\r\n\
-title_b=Filler Escort\r\n";
+title_b=Filler Escort\r\n\
+title_c=Filler Patrol\r\n";
 
 fn stock() -> StockIni {
     StockIni::parse(STOCK.to_vec())
@@ -265,6 +266,7 @@ fn recipes_and_prices_compare_when_both_builds_have_them() {
                 .collect::<Recipe>(),
         )])),
         prices: Some(HashMap::from([("bp-1".to_string(), price)])),
+        prices_from: Some(format!("{price}")),
     };
     let mut f = file(vec![summary("1.0", &data())]);
     assert!(f.add_costs(
@@ -389,6 +391,7 @@ fn the_file_round_trips_drops_other_rules_and_keeps_to_its_cap() {
     many.contracts = (0..400)
         .map(|i| Contract {
             title_key: None,
+            id: format!("c-{i}"),
             debug_name: format!("dbg_{}", fsutil::sha256_hex(&[i as u8, (i >> 8) as u8])),
             ..contract("x", 1.0)
         })
@@ -428,4 +431,144 @@ fn every_item_number_has_a_label() {
     assert_eq!(value_text("craft", 0.5, Some("s")), "1 s");
     assert_eq!(value_text("craft", 0.2, Some("s")), "0.2 s");
     assert_eq!(value_text("lockTime", 1.25, Some("s")), "1.25 s");
+}
+
+#[test]
+fn shop_prices_are_the_cheapest_row_of_the_made_item() {
+    let row = |record: Option<&'static str>, name: Option<&'static str>, price| ShopRow {
+        record,
+        name,
+        price,
+    };
+    let mut gd = data();
+    gd.components
+        .push(component("Twin_A", "tw-a", "item_NameTwin", 1.0));
+    gd.components
+        .push(component("Twin_B", "tw-b", "item_NameTwin", 1.0));
+    let p = cheapest_prices(
+        &gd,
+        &stock(),
+        [
+            row(Some("sh-1"), None, 1200.0),
+            row(Some("SH-1"), Some("Other name"), 1000.0),
+            // No offer, an item no blueprint makes, a name two blueprints' items have.
+            row(Some("SH-1"), None, 0.0),
+            row(Some("zz-9"), None, 5.0),
+            row(None, Some("Filler Twin"), 7.0),
+            row(Some("tw-b"), None, 8.0),
+            // No record id: by name, when one blueprint makes it.
+            row(None, Some("filler  cooler"), 300.0),
+            // A row with a record id is never matched by its name.
+            row(Some("co-other"), Some("Filler Cooler"), 1.0),
+        ],
+    );
+    assert_eq!(
+        p,
+        HashMap::from([
+            ("bp-1".to_string(), 1000.0),
+            ("bp-2".to_string(), 300.0),
+            ("bp-4".to_string(), 8.0)
+        ])
+    );
+    assert!(cheapest_prices(&data(), &stock(), []).is_empty());
+}
+
+#[test]
+fn prices_change_only_when_both_builds_have_them() {
+    let prices = |p: f64| Costs {
+        recipes: None,
+        prices: Some(HashMap::from([("bp-1".to_string(), p)])),
+        prices_from: Some("uex 1".into()),
+    };
+    let price_rows = |f: &File| -> Vec<String> {
+        let r = f.report("1.1", &all()).unwrap();
+        lines(&r)
+            .into_iter()
+            .filter(|l| l.contains("Price"))
+            .collect()
+    };
+    // Present for both: one change, with its percent.
+    let mut f = file(vec![summary("1.0", &data())]);
+    f.add_costs("1.0", prices(1000.0));
+    f.note(summary("1.1", &data()));
+    f.add_costs("1.1", prices(1100.0));
+    let r = f.report("1.1", &all()).unwrap();
+    assert_eq!(
+        price_rows(&f),
+        ["  Price Cheapest shop price: 1,000 aUEC > 1,100 aUEC"]
+    );
+    assert!(!r.not_compared.contains(&Part::Price));
+    assert_eq!(f.get("1.1").unwrap().prices_from(), Some("uex 1"));
+    assert_eq!(f.find("1.1", "1.1").unwrap().build, "1.1");
+    assert!(f.find("1.1", "other key").is_none());
+    let c = &r.rows[0].changes[0];
+    assert!((c.percent.unwrap() - 10.0).abs() < 1e-9);
+    // Missing for both (no UEX files): nothing said.
+    let f = file(vec![summary("1.0", &data()), summary("1.1", &data())]);
+    assert!(price_rows(&f).is_empty());
+    assert!(
+        !f.report("1.1", &all())
+            .unwrap()
+            .not_compared
+            .contains(&Part::Price)
+    );
+    // One side only (the older build came from the cache): no price, named as not compared.
+    let mut f = file(vec![summary("1.0", &data()), summary("1.1", &data())]);
+    f.add_costs("1.1", prices(1100.0));
+    assert!(price_rows(&f).is_empty());
+    assert!(
+        f.report("1.1", &all())
+            .unwrap()
+            .not_compared
+            .contains(&Part::Price)
+    );
+}
+
+#[test]
+fn an_older_cached_build_goes_before_the_current_one() {
+    let mut patch = data();
+    patch.ships[0] = ship("SYN_Alpha", 210.0);
+    // The current build is not noted yet: the older one waits for it.
+    let mut f = File::default();
+    assert!(!f.has_other("1.1"));
+    assert!(f.note_earlier(summary("1.0", &data()), "1.1"));
+    assert!(f.has_other("1.1"));
+    f.note(summary("1.1", &patch));
+    assert_eq!(f.report("1.1", &all()).unwrap().from, "1.0");
+    // Noted first: the older one is put before it.
+    let mut f = file(vec![summary("1.1", &patch)]);
+    assert!(!f.has_other("1.1"));
+    assert!(f.note_earlier(summary("1.0", &data()), "1.1"));
+    let kept: Vec<&str> = f.builds.iter().map(|b| b.build.as_str()).collect();
+    assert_eq!(kept, ["1.0", "1.1"]);
+    assert_eq!(f.report("1.1", &all()).unwrap().rows.len(), 1);
+    // The same build, or one already kept, is not taken again.
+    assert!(!f.note_earlier(summary("1.1", &data()), "1.1"));
+    assert!(!f.note_earlier(summary("1.0", &patch), "1.1"));
+    assert_eq!(f.get("1.0").unwrap(), &summary("1.0", &data()));
+}
+
+#[test]
+fn two_missions_with_one_title_stay_two() {
+    let mut old = data();
+    old.contracts = vec![contract("title_a", 1.0), contract("title_c", 1.0)];
+    let mut new = old.clone();
+    new.contracts[1] = contract("title_c", 0.25);
+    let f = file(vec![summary("1.0", &old), summary("1.1", &new)]);
+    assert_eq!(f.builds[0].blueprints["bp-1"].sources.len(), 2);
+    let r = f.report("1.1", &all()).unwrap();
+    assert_eq!(
+        lines(&r),
+        [
+            "Filler Shield: Changed",
+            "  Sources Filler Patrol: Guaranteed > 25%"
+        ]
+    );
+    // The other way round: the change is still the one mission's.
+    let mut swapped = old.clone();
+    swapped.contracts[0] = contract("title_a", 0.25);
+    let r = file(vec![summary("1.0", &old), summary("1.1", &swapped)])
+        .report("1.1", &all())
+        .unwrap();
+    assert_eq!(lines(&r).len(), 2);
 }

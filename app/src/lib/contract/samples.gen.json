@@ -33871,9 +33871,7 @@
     "blueprints": 12,
     "build": "4.10.200.58746",
     "from": "4.9.141.51240",
-    "not_compared": [
-      "price"
-    ],
+    "not_compared": [],
     "rows": [
       {
         "changes": [
@@ -33919,10 +33917,32 @@
             "old": null,
             "part": "sources",
             "percent": null
+          },
+          {
+            "label": "Cheapest shop price",
+            "new": "12,960 aUEC",
+            "old": "12,000 aUEC",
+            "part": "price",
+            "percent": 8.0
           }
         ],
         "id": "bp-1",
         "name": "Filler Shield",
+        "state": "changed",
+        "what": "blueprint"
+      },
+      {
+        "changes": [
+          {
+            "label": "Cheapest shop price",
+            "new": "4,230 aUEC",
+            "old": "4,500 aUEC",
+            "part": "price",
+            "percent": -6.0
+          }
+        ],
+        "id": "bp-2",
+        "name": "Filler Cooler",
         "state": "changed",
         "what": "blueprint"
       },
