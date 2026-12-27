@@ -281,6 +281,15 @@
     opacity: 1;
   }
 }
+/* A meter's fill following a live value (style `transform: scaleX(barScale(v))`): even speed over
+   about the time to the next reading, as the panels' `--panel-follow`; a new reading takes over
+   from where it is. Transform only: a reading never lays the page out again. */
+@utility meter-fill {
+  width: 100%;
+  height: 100%;
+  transform-origin: left center;
+  transition: transform var(--motion-base) linear;
+}
 /* An underline that grows from the middle when its tab is chosen (transform only). */
 @utility tab-line {
   &::after {

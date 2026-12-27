@@ -57,6 +57,8 @@
    * moving drawn as busy, the "Off:" switches as chips, a heading tape (page layout only), and a
    * stale link (`stale`: no new frame for 3 s, or the phone lost its PC) mutes the figures and
    * lamps and says so.
+   * Motion (spec 3.4, lib/motion.ts): the bars follow their readings by transform (`meter-fill`),
+   * a new standby title rises in; numbers change at once in tabular figures.
    */
   import Ban from '@lucide/svelte/icons/ban';
   import CircleCheck from '@lucide/svelte/icons/circle-check';
@@ -90,9 +92,10 @@
   import { telemetry } from '@/lib/stores/telemetry.svelte';
   import { shipModelWhat } from '@/lib/shipmodel';
   import { arenaChip, type AwayBlock, type AwayKind } from '@/lib/usage';
-  import { POWER_LABEL, altitudeText, annunciators, barWidth, faceLabels, fixed, headingText, humanName, isLow, pct, placeText, powerOffText, seatLine, seatView, shieldView, shipLabel, systems, type HeroStep, type StatusHero } from '@/lib/telemetry';
+  import { POWER_LABEL, altitudeText, annunciators, barScale, faceLabels, fixed, headingText, humanName, isLow, pct, placeText, powerOffText, seatLine, seatView, shieldView, shipLabel, systems, type HeroStep, type StatusHero } from '@/lib/telemetry';
   import { app } from '@/lib/stores/app.svelte';
   import { cn } from '@/lib/utils';
+  import { rise } from '@/lib/motion';
 
   let {
     frame,
@@ -347,7 +350,7 @@
       <span class={cn('mono text-[11.5px]', lowNow && 'text-destructive font-semibold')}>{pct(value)}{lowNow ? ' LOW' : ''}</span>
     </div>
     <div class={cn('bg-muted h-1.5 overflow-hidden rounded-full', lowNow && 'ring-destructive ring-1')} role="meter" aria-label={label} aria-valuemin={0} aria-valuemax={100} aria-valuenow={value === null ? undefined : Math.round(value * 100)} aria-valuetext={lowNow ? `${pct(value)}, low` : pct(value)}>
-      <div class={cn('h-full rounded-full transition-[width] duration-100', hue)} style="width: {barWidth(value)}"></div>
+      <div class={cn('meter-fill', hue)} style="transform: scaleX({barScale(value)})"></div>
     </div>
   </div>
 {/snippet}
@@ -376,7 +379,7 @@
     <div class="ck-rv mono text-[16px] font-semibold break-words">{gText}</div>
     {#if gAbs !== null}
       <div class="bg-muted relative mt-1 h-1.5 rounded-full" role="meter" aria-label="G-load" aria-valuemin={0} aria-valuemax={G_SCALE} aria-valuenow={Math.round(gAbs * 10) / 10} aria-valuetext="{gText} G{gPeakAt !== null ? `, peak ${gPeakText}` : ''}">
-        <div class={cn('h-full rounded-full', gAbs > 6 ? 'bg-warning' : 'bg-primary')} style="width: {(gAbs / G_SCALE) * 100}%"></div>
+        <div class="h-full overflow-hidden rounded-full"><div class={cn('meter-fill', gAbs > 6 ? 'bg-warning' : 'bg-primary')} style="transform: scaleX({barScale(gAbs / G_SCALE)})"></div></div>
         {#if gPeakAt !== null}<div class="bg-foreground absolute -top-0.5 -bottom-0.5 w-0.5 rounded-full" style="left: calc({(gPeakAt / G_SCALE) * 100}% - 1px)" title="Peak {gPeakText} G"></div>{/if}
       </div>
     {/if}
@@ -513,7 +516,8 @@
     <div class="ck-standby tactical-grid grid min-h-[200px] items-center gap-5 rounded-[inherit] px-5 py-5 @min-[860px]/tele:grid-cols-[3fr_2fr]" role="status" aria-live="polite">
       <div class="grid content-center justify-items-start gap-2">
         {#if HeroIcon}<HeroIcon class={cn('size-7', heroTone[hero.tone], hero.tone === 'info' && 'motion-safe:animate-spin')} aria-hidden="true" />{/if}
-        <h2 class="max-w-[40ch] text-[22px] leading-tight font-semibold">{hero.title}</h2>
+        <!-- The standby's state changing (waiting, stopped, starting…): the new words rise in. -->
+        {#key hero.title}<h2 class="max-w-[40ch] text-[22px] leading-tight font-semibold" in:rise>{hero.title}</h2>{/key}
         {#if hero.detail}<p class="text-muted-foreground max-w-prose text-[13px]">{hero.detail}</p>{/if}
         {#if diagram}<LinkDiagram view={diagram} class="my-1" />{/if}
         {#if hero.action === 'start'}
