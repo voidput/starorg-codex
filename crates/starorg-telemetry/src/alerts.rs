@@ -217,7 +217,8 @@ pub struct Rule {
     #[serde(default)]
     pub debounce_s: f64,
     /// Toast text: `{value}`, `{pct}` (0..100), `{pct_words}`, `{value:.0f}`; an event rule
-    /// also `{detail}`, `{count}`, `{class}`, `{kind}`, `{text}` (the event's own fields).
+    /// also `{detail}`, `{count}`, `{class}`, `{kind}`, `{text}`, `{part_text}` (the event's own
+    /// fields).
     pub message: String,
     /// Short and speakable, or none.
     #[serde(default)]
@@ -256,10 +257,15 @@ pub struct Alert {
     pub at_ms: u64,
     /// From the Test button, not from a frame.
     pub test: bool,
-    /// What to play, resolved by the app from the user's sound choices (none: silent, or
-    /// sound is off). The engine leaves it empty.
+    /// What to play, resolved by the app from the user's sound choices (none: silent). Set
+    /// also when this PC itself plays nothing ([`Self::pc_sound`]): a paired device plays it.
+    /// The engine leaves it empty.
     #[serde(default)]
     pub plan: Option<SoundPlan>,
+    /// This PC's windows may play `plan` ("In app + sound"). A paired device goes by its own
+    /// switch instead. The engine never sets it.
+    #[serde(default)]
+    pub pc_sound: bool,
     /// What the stream overlay plays ([`SoundSettings::for_stream`]). Never sent to a window.
     #[serde(skip)]
     pub stream_plan: Option<SoundPlan>,
@@ -267,6 +273,10 @@ pub struct Alert {
     /// as an alert by the bridge. The engine never sets it.
     #[serde(default)]
     pub sound_only: bool,
+    /// About a teammate ([`team_rules`]): for this PC's own windows only, never the bridge, the
+    /// signals, the stream overlay or a paired device. The engine never sets it.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub local_only: bool,
 }
 
 #[derive(Deserialize)]
@@ -333,8 +343,10 @@ pub fn event_sound(kind: &str, text: &str, at_ms: u64, test: bool) -> Alert {
         at_ms,
         test,
         plan: None,
+        pc_sound: false,
         stream_plan: None,
         sound_only: true,
+        local_only: false,
     }
 }
 
@@ -352,6 +364,22 @@ pub fn defaults() -> Vec<Rule> {
     serde_json::from_str::<RulesFile>(DEFAULT_RULES)
         .expect("data/alerts.default.json parses (tested)")
         .rules
+}
+
+/// The rules about a relay's teammates, a list of their own (see its `$comment`): their alerts
+/// are [`Alert::local_only`].
+pub const TEAM_RULES: &str = include_str!("../data/alerts.team.json");
+
+/// [`TEAM_RULES`], parsed. Their events are [`EventInput::team`].
+pub fn team_rules() -> Vec<Rule> {
+    serde_json::from_str::<RulesFile>(TEAM_RULES)
+        .expect("data/alerts.team.json parses (tested)")
+        .rules
+}
+
+/// Whether `id` is a rule about teammates.
+pub fn is_team_rule(id: &str) -> bool {
+    matches!(id, "team_down" | "team_dead" | "team_help")
 }
 
 fn finite(x: f64, what: &str) -> Result<f64, String> {
@@ -676,8 +704,8 @@ fn field_text(v: &Value) -> Option<String> {
     }
 }
 
-/// [`render`] with an event's fields for `{detail}`, `{count}`, `{class}`, `{kind}` and
-/// `{text}` (a format spec on them is ignored).
+/// [`render`] with an event's fields for `{detail}`, `{count}`, `{class}`, `{kind}`, `{text}`
+/// and `{part_text}` (an injury's body part; a format spec on them is ignored).
 pub fn render_with(template: &str, value: Option<f64>, fields: &Map<String, Value>) -> String {
     let pct = value.map(|v| (v.clamp(0.0, 1.0) * 100.0).round() as u32);
     let mut out = String::new();
@@ -703,7 +731,7 @@ pub fn render_with(template: &str, value: Option<f64>, fields: &Map<String, Valu
             _ => None,
         };
         let text = match (name, num) {
-            ("detail" | "count" | "class" | "kind" | "text", _) => fields
+            ("detail" | "count" | "class" | "kind" | "text" | "part_text", _) => fields
                 .get(name)
                 .and_then(field_text)
                 .unwrap_or_else(|| "?".into()),
@@ -739,8 +767,10 @@ fn alert(
         at_ms,
         test,
         plan: None,
+        pc_sound: false,
         stream_plan: None,
         sound_only: false,
+        local_only: false,
     }
 }
 
@@ -967,6 +997,15 @@ impl EventInput {
             kind,
             t_s: ev.t_ms.map(|t| t as f64 / 1000.0),
             fields,
+        }
+    }
+
+    /// Something about a teammate, seen now: its kind only, never who, what or where.
+    pub fn team(kind: &'static str) -> Self {
+        Self {
+            kind: kind.into(),
+            t_s: None,
+            fields: Map::new(),
         }
     }
 

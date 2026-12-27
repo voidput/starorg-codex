@@ -165,7 +165,7 @@ export const SILENT_SHORT: Readonly<Record<string, string>> = {
 };
 
 /** Alerts that only a line of Game.log raises; `contract_ready` comes from the missions kept from it. */
-const LOG_ALERTS = /^alert\.(leaving_armistice|session_\w+|qt_arrived|corpse|refinery_done)$/;
+const LOG_ALERTS = /^alert\.(leaving_armistice|session_\w+|qt_arrived|corpse|refinery_done|injury_\w+)$/;
 /**
  * The switch a value waits for. Nothing publishes `game.log.*` and `mission.*` while theirs is off,
  * so with frames coming in (`game.link`) "no data from the game" would send the player looking in

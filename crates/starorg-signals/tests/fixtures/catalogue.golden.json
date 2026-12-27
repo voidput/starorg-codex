@@ -2575,12 +2575,66 @@
       "verified": true
     },
     {
+      "class": "plain",
+      "id": "alert.injury_severe",
+      "kind": "alert_pulse:critical",
+      "needs_ship": false,
+      "retired": null,
+      "since": 5,
+      "verified": true
+    },
+    {
+      "class": "plain",
+      "id": "alert.injury_moderate",
+      "kind": "alert_pulse:warn",
+      "needs_ship": false,
+      "retired": null,
+      "since": 5,
+      "verified": true
+    },
+    {
+      "class": "plain",
+      "id": "alert.injury_minor",
+      "kind": "alert_pulse:info",
+      "needs_ship": false,
+      "retired": null,
+      "since": 5,
+      "verified": true
+    },
+    {
+      "class": "plain",
+      "id": "game.log.injuries",
+      "kind": "text:64",
+      "needs_ship": false,
+      "retired": null,
+      "since": 5,
+      "verified": true
+    },
+    {
+      "class": "plain",
+      "id": "game.log.injuries.count",
+      "kind": "count",
+      "needs_ship": false,
+      "retired": null,
+      "since": 5,
+      "verified": true
+    },
+    {
+      "class": "plain",
+      "id": "game.log.injuries.worst",
+      "kind": "state:none|minor|other|moderate|severe",
+      "needs_ship": false,
+      "retired": null,
+      "since": 5,
+      "verified": true
+    },
+    {
       "class": "identity",
       "id": "nav.quality",
       "kind": "state:none|fix|estimate|poor",
       "needs_ship": false,
       "retired": null,
-      "since": 5,
+      "since": 6,
       "verified": false
     },
     {
@@ -2589,7 +2643,7 @@
       "kind": "state:pick|locate|travel|fly|again|arrived",
       "needs_ship": false,
       "retired": null,
-      "since": 5,
+      "since": 6,
       "verified": false
     },
     {
@@ -2598,7 +2652,7 @@
       "kind": "text:80",
       "needs_ship": false,
       "retired": null,
-      "since": 5,
+      "since": 6,
       "verified": false
     },
     {
@@ -2607,7 +2661,7 @@
       "kind": "text:40",
       "needs_ship": false,
       "retired": null,
-      "since": 5,
+      "since": 6,
       "verified": false
     },
     {
@@ -2616,7 +2670,7 @@
       "kind": "number:m:0:-:1",
       "needs_ship": false,
       "retired": null,
-      "since": 5,
+      "since": 6,
       "verified": false
     },
     {
@@ -2625,7 +2679,7 @@
       "kind": "number:deg:0:360:1",
       "needs_ship": false,
       "retired": null,
-      "since": 5,
+      "since": 6,
       "verified": false
     },
     {
@@ -2634,7 +2688,7 @@
       "kind": "number:deg:-180:180:1",
       "needs_ship": false,
       "retired": null,
-      "since": 5,
+      "since": 6,
       "verified": false
     },
     {
@@ -2643,7 +2697,7 @@
       "kind": "number:s:0:-:1",
       "needs_ship": false,
       "retired": null,
-      "since": 5,
+      "since": 6,
       "verified": false
     },
     {
@@ -2652,7 +2706,7 @@
       "kind": "number:m:-:-:1",
       "needs_ship": false,
       "retired": null,
-      "since": 5,
+      "since": 6,
       "verified": false
     },
     {
@@ -2661,7 +2715,7 @@
       "kind": "number:s:0:-:1",
       "needs_ship": false,
       "retired": null,
-      "since": 5,
+      "since": 6,
       "verified": false
     },
     {
@@ -2670,7 +2724,7 @@
       "kind": "number:deg:0:360:1",
       "needs_ship": false,
       "retired": null,
-      "since": 5,
+      "since": 6,
       "verified": false
     },
     {
@@ -2679,7 +2733,7 @@
       "kind": "number:m/s:0:-:1",
       "needs_ship": false,
       "retired": null,
-      "since": 5,
+      "since": 6,
       "verified": false
     },
     {
@@ -2688,7 +2742,7 @@
       "kind": "text:64",
       "needs_ship": false,
       "retired": null,
-      "since": 5,
+      "since": 6,
       "verified": false
     },
     {
@@ -2697,7 +2751,7 @@
       "kind": "number:m:0:-:1",
       "needs_ship": false,
       "retired": null,
-      "since": 5,
+      "since": 6,
       "verified": false
     },
     {
@@ -2706,7 +2760,7 @@
       "kind": "number:deg:0:360:1",
       "needs_ship": false,
       "retired": null,
-      "since": 5,
+      "since": 6,
       "verified": false
     },
     {
@@ -2715,7 +2769,7 @@
       "kind": "text:64",
       "needs_ship": false,
       "retired": null,
-      "since": 5,
+      "since": 6,
       "verified": false
     },
     {
@@ -2724,7 +2778,7 @@
       "kind": "number:m:0:-:1",
       "needs_ship": false,
       "retired": null,
-      "since": 5,
+      "since": 6,
       "verified": false
     },
     {
@@ -2733,7 +2787,7 @@
       "kind": "number:deg:0:360:1",
       "needs_ship": false,
       "retired": null,
-      "since": 5,
+      "since": 6,
       "verified": false
     },
     {
@@ -2742,7 +2796,7 @@
       "kind": "text:64",
       "needs_ship": false,
       "retired": null,
-      "since": 5,
+      "since": 6,
       "verified": false
     },
     {
@@ -2751,7 +2805,7 @@
       "kind": "number:m:0:-:1",
       "needs_ship": false,
       "retired": null,
-      "since": 5,
+      "since": 6,
       "verified": false
     },
     {
@@ -2760,7 +2814,7 @@
       "kind": "number:deg:0:360:1",
       "needs_ship": false,
       "retired": null,
-      "since": 5,
+      "since": 6,
       "verified": false
     },
     {
@@ -2769,7 +2823,7 @@
       "kind": "text:64",
       "needs_ship": false,
       "retired": null,
-      "since": 5,
+      "since": 6,
       "verified": false
     },
     {
@@ -2778,7 +2832,7 @@
       "kind": "number:m:0:-:1",
       "needs_ship": false,
       "retired": null,
-      "since": 5,
+      "since": 6,
       "verified": false
     },
     {
@@ -2787,7 +2841,7 @@
       "kind": "number:deg:0:360:1",
       "needs_ship": false,
       "retired": null,
-      "since": 5,
+      "since": 6,
       "verified": false
     },
     {
@@ -2796,7 +2850,7 @@
       "kind": "text:64",
       "needs_ship": false,
       "retired": null,
-      "since": 5,
+      "since": 6,
       "verified": false
     },
     {
@@ -2805,7 +2859,7 @@
       "kind": "number:m:0:-:1",
       "needs_ship": false,
       "retired": null,
-      "since": 5,
+      "since": 6,
       "verified": false
     },
     {
@@ -2814,7 +2868,7 @@
       "kind": "number:deg:0:360:1",
       "needs_ship": false,
       "retired": null,
-      "since": 5,
+      "since": 6,
       "verified": false
     },
     {
@@ -2823,7 +2877,7 @@
       "kind": "text:64",
       "needs_ship": false,
       "retired": null,
-      "since": 5,
+      "since": 6,
       "verified": false
     },
     {
@@ -2832,7 +2886,7 @@
       "kind": "number:m:0:-:1",
       "needs_ship": false,
       "retired": null,
-      "since": 5,
+      "since": 6,
       "verified": false
     },
     {
@@ -2841,9 +2895,9 @@
       "kind": "number:deg:0:360:1",
       "needs_ship": false,
       "retired": null,
-      "since": 5,
+      "since": 6,
       "verified": false
     }
   ],
-  "version": 5
+  "version": 6
 }

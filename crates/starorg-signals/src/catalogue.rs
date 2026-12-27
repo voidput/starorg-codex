@@ -16,7 +16,7 @@ use std::sync::OnceLock;
 use crate::table::TABLE;
 
 /// Goes up when signals are added or retired. Every signal carries the version that added it.
-pub const CATALOGUE_VERSION: u32 = 5;
+pub const CATALOGUE_VERSION: u32 = 6;
 
 /// The first segment of an id. Each family has one publisher at a time.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -29,7 +29,7 @@ pub enum Family {
     Identity,
     /// The player's own body and the air around it (catalogue version 2).
     Actor,
-    /// The way to a destination (catalogue version 5). Tells where the player is: every signal
+    /// The way to a destination (catalogue version 6). Tells where the player is: every signal
     /// is [`Class::Identity`]. Published by the Navigation plugin, not by telemetry.
     Nav,
 }

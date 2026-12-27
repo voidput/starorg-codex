@@ -392,6 +392,16 @@ impl TelemetryBackend for RealBackend {
     fn telemetry_plugins_changed(&self) {
         self.plugins.host().refresh();
     }
+    fn telemetry_device_sound(
+        &self,
+        id: &str,
+    ) -> Option<(crate::contract::telemetry::TelemetrySoundFormat, Vec<u8>)> {
+        if !crate::lan::sounds::chosen(&self.telemetry_alert_settings(), id) {
+            return None;
+        }
+        let (f, bytes) = self.sound_library().read(id).ok()?;
+        Some((f.format, bytes))
+    }
     fn telemetry_cockpit_doc(&self) -> Option<crate::contract::cockpit::CockpitDoc> {
         crate::contract::cockpit::CockpitBackend::cockpit_layouts_get(self)
             .ok()
@@ -914,7 +924,7 @@ impl TelemetryBackend for RealBackend {
         crate::contract::overlay::overlay_wants_background(
             &starorg_core::config::overlay_prefs(&self.config()),
             self.telemetry.overlay(),
-        )
+        ) || self.telemetry.game_overlay().wants_stream()
     }
 
     fn telemetry_devices_wants(&self) -> bool {

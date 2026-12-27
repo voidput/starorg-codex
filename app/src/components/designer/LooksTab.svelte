@@ -21,6 +21,7 @@
   import ShareDialog from './ShareDialog.svelte';
   import { BUILTIN_LOOKS, BUILTIN_LOOK_IDS, LOOK_NOTES, isBuiltinLookId, checkLook, type Look } from '@/lib/designer/look';
   import { copyName } from '@/lib/designer/editor';
+  import { overlaysUsing } from '@/lib/designer/overlayUse';
   import { designsOf, dropLook, putLook } from '@/lib/designer/layouts';
   import { exportLook, type ShareFile } from '@/lib/designer/share';
   import { sampleValues } from '@/lib/designer/viewer';
@@ -57,7 +58,7 @@
   }
 
   async function remove(id: string, l: Look) {
-    const used = designsOf(designer.data).designs.filter((d) => d.hints.look === id || d.pages.some((p) => p.look === id)).length;
+    const used = designsOf(designer.data).designs.filter((d) => d.hints.look === id || d.pages.some((p) => p.look === id)).length + overlaysUsing(designer.overlays, 'look', id).length;
     try {
       await designer.change((x) => dropLook(x, id));
       toast('info', `Deleted ${l.name}`, used ? `${used} ${used === 1 ? 'design falls' : 'designs fall'} back to the HUD look until you undo.` : 'Undo puts it back.', {

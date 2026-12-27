@@ -1,0 +1,163 @@
+/*
+ * Build on screen's controls in the drawer and the inspector (docs/plans/specs/game-overlay.md):
+ * the bar's own look (ArrangeBar.svelte), shared by class. Only the overlay window's arranging layer
+ * loads this, and every rule is under `.arr-`. Tokens: `--arr-*` (ArrangeLayer.svelte). 44 px targets,
+ * square with one cut corner, the gold focus ring.
+ */
+.arr-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 12px;
+  border: 1px solid var(--arr-line-control);
+  border-radius: 0;
+  background: var(--arr-raised);
+  color: var(--arr-text);
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  cursor: pointer;
+  clip-path: polygon(0 0, calc(100% - 4px) 0, 100% 4px, 100% 100%, 0 100%);
+  transition:
+    background-color var(--arr-fast) var(--arr-ease),
+    border-color var(--arr-fast) var(--arr-ease),
+    color var(--arr-fast) var(--arr-ease);
+}
+.arr-btn:hover:not(:disabled) {
+  border-color: var(--arr-line-hover);
+  background: var(--arr-hover);
+}
+.arr-btn:active:not(:disabled) {
+  background: var(--arr-press);
+}
+.arr-btn[aria-expanded='true'],
+.arr-btn[aria-pressed='true'],
+.arr-btn[aria-checked='true'] {
+  border-color: var(--arr-accent);
+  background: var(--arr-chosen);
+}
+.arr-btn:focus-visible,
+.arr-field:focus-visible,
+.arr-check input:focus-visible {
+  outline: 2px solid var(--arr-focus);
+  outline-offset: -2px;
+}
+.arr-btn:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+.arr-icon {
+  width: 44px;
+  padding: 0;
+}
+/* Names, not commands: in their own case. */
+.arr-name {
+  justify-content: flex-start;
+  width: 100%;
+  font-size: 13px;
+  font-weight: 500;
+  letter-spacing: normal;
+  text-align: left;
+  text-transform: none;
+}
+.arr-danger:hover:not(:disabled) {
+  border-color: var(--arr-danger);
+  color: var(--arr-danger);
+}
+.arr-ghost {
+  border-color: transparent;
+  background: none;
+}
+.arr-title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.arr-title small {
+  margin-left: 6px;
+  color: var(--arr-text-2);
+  font-size: 12px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+}
+.arr-h {
+  margin: 12px 0 4px;
+  color: var(--arr-key);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.arr-p {
+  margin: 0 0 8px;
+  color: var(--arr-text-2);
+  font-size: 12.5px;
+}
+.arr-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+}
+.arr-field {
+  width: 100%;
+  min-height: 44px;
+  padding: 0 12px;
+  border: 1px solid var(--arr-line-control);
+  border-radius: 0;
+  background: var(--arr-raised);
+  color: var(--arr-text);
+  font: inherit;
+  font-size: 13px;
+  outline: none;
+}
+.arr-field:hover {
+  border-color: var(--arr-line-hover);
+}
+.arr-field::placeholder {
+  color: var(--arr-key);
+}
+.arr-check {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 36px;
+  color: var(--arr-text);
+  cursor: pointer;
+}
+.arr-check input {
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  accent-color: var(--arr-accent);
+}
+.arr-check:has(input:disabled) {
+  opacity: 0.5;
+  cursor: default;
+}
+.arr-hint {
+  margin: -4px 0 4px 28px;
+  color: var(--arr-text-2);
+  font-size: 12px;
+}
+.arr-hide {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+@media (prefers-reduced-motion: reduce) {
+  .arr-btn {
+    transition: none;
+  }
+}

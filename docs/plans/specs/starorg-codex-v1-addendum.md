@@ -2,7 +2,7 @@
 title: StarOrg Codex v1 — addendum (user requests 2026-11-14)
 tags: [docs, plans, specs]
 status: draft
-updated: 2026-12-23
+updated: 2026-12-25
 ---
 
 # StarOrg Codex v1 — addendum (user requests 2026-11-14)
@@ -1222,7 +1222,7 @@ CLI has no network path at all, §1.)
 | # | Question | Recommended default |
 |---|---|---|
 | Q-D1 | Cache the decompressed DCB on disk (330-355 MB per build) so the worker starts in about 0.3 s without the p4k index peak? | **No** in the first version: start is 0.8-1.4 s and the cache would triple in size. Revisit if cold starts are slow on HDDs |
-| Q-D2 | "Referenced by" (backlinks) in the record detail? | **Follow-up.** Needs one full reference scan (same pass as §8.2); add once that pass exists |
+| Q-D2 | "Referenced by" (backlinks) in the record detail? | **Built** (2026-12-25, 7.13): on demand, with its own scan in the dev worker |
 | Q-D3 | One switch for dump download and for using dumps in `apply`? | **Yes, the existing "Use published game data" switch**, with the hint updated to say what it enables in this build |
 | Q-D4 | Export format for a whole type | **One JSON array file**; `--ndjson` in the CLI only |
 | Q-D5 | Show non-main (sub) records in the tree? | **Hidden by default** ("main only" toggle); of the 55,059 sub-records on LIVE about 53,500 are dialogue and tag entries |
@@ -1231,8 +1231,8 @@ CLI has no network path at all, §1.)
 
 ### 7.13 Implementation notes (branch `devmode-build`, 2026-11-15, local only)
 
-Sections 7.1-7.12 are implemented with the answered defaults (Q-D1 no DCB cache, Q-D2 backlinks a
-follow-up, Q-D3 the existing switch, Q-D4 one JSON array and `--ndjson` in the CLI, Q-D5 main
+Sections 7.1-7.12 are implemented with the answered defaults (Q-D1 no DCB cache, Q-D2 backlinks
+later, see below, Q-D3 the existing switch, Q-D4 one JSON array and `--ndjson` in the CLI, Q-D5 main
 records only by default, Q-D6 Alt+9 for Explorer only, Q-D7 UEX files are just JSON).
 
 - **Core** `starorg-core::dev`: `explorer` (index, type/path trees, ranked search, GUID / path /
@@ -1263,8 +1263,16 @@ records only by default, Q-D6 Alt+9 for Explorer only, Q-D7 UEX files are just J
   Alt+9 can open Explorer. Tests are `node:test` (the repo has no vitest).
 - **Not done (follow-ups):** the published-dump source (the "Use published game data" switch is
   not built in this app version, so the row reads Off and `dev_download_dump` answers
-  `network-off`, or `not-implemented` with the switch on); backlinks (Q-D2); the
+  `network-off`, or `not-implemented` with the switch on); the
   `starorg-gamedata` domain outputs as a source (that crate is not on main yet).
+- **2026-12-25, backlinks (Q-D2):** `dev_referenced_by` (worker op `referenced-by`), the
+  **Referenced by** card in the record's Data tab, closed until opened. The first request of a
+  build walks every main record once on the worker's small pool with a sink that keeps record ids
+  only: references, links to records inside another file, and plain GUID values that are a
+  record's id. The links stay in the worker as sorted index pairs, 8 bytes each, at most
+  6,000,000 (48 MB); past that the card says some may be missing. Pages of 50 (100 at most), by
+  type then name, each with the field that names the record, looked up in that page's records for
+  3 s at most. Only synthetic data was tested: time and memory on a real build are not measured.
 - **2026-11-17:** the published-dump source is built, rescoped to past LIVE builds for Diff
   (§1, §7.5): `dev_dump_releases`, `dev_download_dump({ target, tag })`, `dump:<tag>` sources;
   `dump_refusal` and its `not-implemented` answer are gone (`dumps_off()` gives `network-off`).

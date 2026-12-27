@@ -15,6 +15,7 @@ import f_on_foot from './designs/on-foot.ts';
 import f_quantum from './designs/quantum.ts';
 import f_status from './designs/status.ts';
 import f_systems from './designs/systems.ts';
+import f_team from './designs/team.ts';
 
 export const DESIGN_FILES: readonly BuiltinDesign[] = [
   f_combat,
@@ -32,4 +33,5 @@ export const DESIGN_FILES: readonly BuiltinDesign[] = [
   f_quantum,
   f_status,
   f_systems,
+  f_team,
 ];

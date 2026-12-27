@@ -383,6 +383,9 @@
     content: '\2013';
     font-size: min(var(--look-label-size), 40cqh);
   }
+  .cp .cp-readout[data-beside] > .cp-missing::before {
+    font-size: var(--cp-beside-px, min(var(--look-label-size), 70cqh));
+  }
 }
 /* Beside a bar's name the words need more room than alone. */
 @container (max-width: 140px) {
@@ -454,6 +457,23 @@
   align-items: center;
   border-left: 3px solid var(--look-accent);
   padding-left: 6px;
+}
+/* A row too short for the label above the value: beside it (ReadoutElement.svelte). */
+.cp-readout[data-beside] {
+  grid-auto-flow: column;
+  justify-content: start;
+  align-items: baseline;
+  column-gap: 0.5em;
+}
+.cp-readout[data-beside] > .cp-missing {
+  /* The row is low: the dash as large as the label beside it. */
+  font-size: var(--cp-beside-px, min(var(--look-label-size), 70cqh));
+}
+.cp-readout[data-beside][data-align='center'] {
+  justify-content: center;
+}
+.cp-readout[data-beside][data-align='end'] {
+  justify-content: end;
 }
 .cp[data-readout='row'] .cp-readout .cp-label {
   color: var(--look-accent);

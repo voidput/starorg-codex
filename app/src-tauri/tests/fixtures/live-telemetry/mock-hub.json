@@ -3,7 +3,7 @@
   "seq": 408,
   "events": [
     {
-      "id": 20,
+      "id": 22,
       "t": 1767225636.191,
       "type": "ALERT",
       "detail": "Boost depleted",
@@ -11,7 +11,7 @@
       "severity": "warn"
     },
     {
-      "id": 19,
+      "id": 21,
       "t": 1767225629.347,
       "type": "ALERT",
       "detail": "Boost 25%",
@@ -19,7 +19,7 @@
       "severity": "warn"
     },
     {
-      "id": 18,
+      "id": 20,
       "t": 1767225622.607,
       "type": "ALERT",
       "detail": "Shields 21%",
@@ -27,7 +27,7 @@
       "severity": "warn"
     },
     {
-      "id": 17,
+      "id": 19,
       "t": 1767225570.0,
       "type": "NEARBY_SHIP",
       "detail": "5 new ships: DRAK Cutlass Black, AEGS Avenger Titan, MISC Freelancer…",
@@ -39,6 +39,24 @@
         "MISC_Freelancer",
         "RSI_Constellation_Andromeda"
       ]
+    },
+    {
+      "id": 18,
+      "t": 1767225530.0,
+      "type": "INJURY",
+      "detail": "Minor injury: left arm. Tier 3 treatment",
+      "severity": "minor",
+      "part": "left_arm",
+      "tier": 3
+    },
+    {
+      "id": 17,
+      "t": 1767225525.0,
+      "type": "INJURY",
+      "detail": "Severe injury: torso. Tier 1 treatment",
+      "severity": "severe",
+      "part": "torso",
+      "tier": 1
     },
     {
       "id": 16,

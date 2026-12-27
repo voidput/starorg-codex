@@ -14,7 +14,9 @@ publish.workspace = true
 
 [dependencies]
 serde.workspace = true
-serde_json.workspace = true
+# raw_value: what the relay sends is looked at piece by piece, never built into one big value
+# (team.rs).
+serde_json = { workspace = true, features = ["raw_value"] }
 thiserror.workspace = true
 # PKCE S256 and the random state/verifier for the relay's native sign-in.
 sha2.workspace = true

@@ -203,7 +203,7 @@ Needs a phone on the same home Wi-Fi as the PC, and the game running for the act
 
 Needs OBS Studio on the same PC.
 
-- [ ] Turn on Live telemetry. On Cockpit > **Stream overlay** turn the switch
+- [ ] Turn on Live telemetry. On Overlays & screens > **Stream overlay** turn the switch
       on: the badge says "Listening on 127.0.0.1:8768, waiting for an OBS page". No firewall
       question appears.
 - [ ] Add a browser source: in OBS **+** -> **Browser**, name it "Codex ship bar". Press

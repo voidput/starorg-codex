@@ -1,7 +1,7 @@
 ---
 title: "Stream overlay (OBS): Live telemetry as Browser Sources on this PC"
 tags: [docs]
-updated: 2026-12-23
+updated: 2026-12-25
 ---
 
 # Stream overlay (OBS): Live telemetry as Browser Sources on this PC
@@ -20,7 +20,7 @@ The design is in [the spec](plans/specs/obs-overlay.md).
 
 ## Where it is
 
-The **Stream overlay (OBS)** card has its own page in the sidebar: Cockpit > Stream overlay. The
+The **Stream overlay (OBS)** card has its own page in the sidebar: Overlays & screens > Stream overlay. The
 switch is off by default. With it on, the server listens on `127.0.0.1:8768` (or the port you
 set) while Live telemetry is on. It stops when either goes off, and when the app quits. A port
 in use is an error; the overlay never moves to another port, because the OBS URL must not change.
@@ -205,10 +205,10 @@ line, through the same playback code as the app (`soundPlan.ts` `playbackSteps`,
 
 - The sound rides on an alert card the overlay already shows (`overlay_alert` first), so the
   overlay's severity filter, categories and privacy switches decide what is heard as well as
-  seen. Only with Notifications on In app + sound does an alert carry a sound plan.
+  seen. Only with Notifications on In app + sound does an alert carry a sound plan for the stream.
 - `project::overlay_sound` serves `{tone, voice: {pack, rule} | null, fallback_tone, spoken}`:
   ids of the app's own tones and a voice line only when the bundle has it. Never the spoken
-  words, an own file's name or the volume. An own file plays its fallback tone, as on LAN view.
+  words, an own file's name or the volume. An own file plays its fallback tone.
 - The page turns speech synthesis off (`allowSpeech(false)`): a spoken alert plays its voice
   line, else the stand-in tone (the rule `speak` already uses when no voice is there). OBS's
   browser usually has no voice, and the words could name a place.
@@ -332,6 +332,11 @@ What a panel source serves (`app/src-tauri/src/overlay/panels.rs`,
   every alert) is not served. Changing the switch reaches an open page within about 2 seconds;
 - the look: a built-in by name, or yours rebuilt by allowlist (the page checks every token again).
 
+Only with the source's **Show teammates on stream** switch on (off by default; offered for a panel
+with a team part), the stream also has a `team` event with your relay's teammates, for the team parts:
+names, ships, values and states, never a place. With it off the parts are left out and the
+relay is not asked. With **Sample data** on, the page draws a made-up team instead.
+
 The page (`panel-overlay.html`, its own entry) draws with the same panel drawing as the app
 (`PanelBody.svelte`) on a see-through background. History lines read N/A there (the history is not
 sent). While nothing streams the page holds no value (NO DATA, STALE), and when the connection
@@ -339,4 +344,35 @@ breaks and one reconnect fails (the overlay was switched off, the source removed
 draws nothing, as the overlays above do. With **Sample data** on, a panel source gets made-up
 values for its own signals (from the signal list, never from the game), its CrimeStat switch
 applied. One panel is read up to 20,000 entries; the rest of a longer one is left out. Its pages
-count in "N of 8 overlay pages open". Not built yet: page logic, a whole page as one source.
+count in "N of 8 overlay pages open". Several panels in one source, page logic and parts that show
+only at times: an overlay design, next.
+
+## Overlay designs (a whole overlay as one source)
+
+The same designs can also show over the game itself, in a window of the app instead of OBS:
+[Game overlay](user-guide.md#game-overlay-experimental).
+
+**Overlays & screens > Designer > Overlays** makes a whole stream overlay on a canvas the size of the stream
+([user guide](user-guide.md#your-own-stream-overlay)). Up to eight, kept with your panels and looks,
+each at a fixed address: `http://127.0.0.1:<port>/d/overlay-<n>`, on the same server, guard and switch
+as the overlays above. **Add to OBS** makes one Browser Source with the canvas's size; pressed again it
+updates that source.
+
+What it serves (`app/src-tauri/src/overlay/designs.rs`, `app/src-tauri/src/designer/overlay_design.rs`):
+
+- `GET /d/<slot>` (the page), `/events` (its stream) and `/probe`. A place with no saved design answers
+  404. There is no route that presses or changes anything;
+- the design rebuilt by allowlist in Rust, its panels and looks as for a panel source: buttons are
+  lamps, unknown parts are empty places. Rules and page logic are never sent: Rust works out which page
+  and which parts show, and sends only that;
+- only the values that the parts showing now read. Never one that says who you are; CrimeStat only with
+  the design's own switch on. Values go out at most four times a second, a sign of life every second;
+- alerts in words only while the page has its **Alerts in words** part showing, with a sound only when the design's
+  switch is on. They pass the filter of a new preset overlay: Warning and up, no location. A part whose
+  rule cannot be read is left out, never shown;
+- while the game is not sending or the connection breaks, no value stays on the page; after one failed
+  reconnect it draws nothing.
+
+The page is `design-overlay.html` (its own entry); parts come and go in 0.2 s, or at once where the PC
+asks for less motion. A change you save reaches an open page within about 2 seconds. Its pages count in "N of 8
+overlay pages open"; **Sample data** and **Test alert** work on it too.

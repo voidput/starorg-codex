@@ -59,7 +59,7 @@
   function monitorValue(e: WindowEntry): string {
     if (!e.monitor) return ANY;
     const m = findMonitor(e.monitor, list);
-    return m ? String(list.indexOf(m)) : KEPT;
+    return m ? String(list.findIndex((x) => x === m)) : KEPT;
   }
   function pickMonitor(e: WindowEntry, v: string) {
     if (v === KEPT) return;

@@ -1,7 +1,7 @@
 ---
 title: User guide
 tags: [docs]
-updated: 2026-12-25
+updated: 2026-12-26
 ---
 
 # User guide
@@ -649,10 +649,10 @@ window), the sheet also names the file each layer comes from.
 
 Settings > Online and privacy > **Upload blueprints to Dumper's Repo** (off by default) marks
 your LIVE blueprints as acquired on dumpers-repo.com, a community site not run by StarOrg Codex.
-Create an API key there, save it, then **Sync now** sends what your account is missing. **Send
+On the site open **Dumper Apps > StarOrg Codex**, click **Create sync key** (it starts with `tp_`; the BP Dumper's `dr_` key does not work here), save it in the app, then **Sync now** sends what your account is missing. **Send
 new blueprints automatically** does the same for each new unlock while the app runs. Names
-several blueprints share are listed for you to mark on the site. The first sync can bring many
-notifications there, one per new blueprint. What is sent:
+several blueprints share are listed for you to mark on the site. A first sync goes as one list
+and brings one notification there. **Revoke sync key** on the site stops the app. What is sent:
 [privacy](privacy.md#network).
 
 ## Ships
@@ -675,9 +675,16 @@ not have a ship yet, its page says *Ship not found* and names the ship it shows 
 map* shows where an ore is found. An open contract's place opens there too
 ([Missions](#the-missions-panel)).
 
+One item opens there too: *Open in Lab* on an open blueprint, a shop item's comparison, a loot
+item or an Explorer record. A guided missile or torpedo opens *Missiles and countermeasures* with
+it picked; an armor piece or an FPS weapon opens *Personal kit* with it worn or carried. That
+replaces the kit you had open there; kits you saved in the Lab stay. The button needs the
+channel's game data and shows only for items the Lab lists, so ship weapons, rockets and grenades
+have none.
+
 ## Shops
 
-**Shops** (Game group, or Ctrl+K) shows where to buy or sell an item and what each shop sells.
+**Shops** (Game data group, or Ctrl+K) shows where to buy or sell an item and what each shop sells.
 Shop stock is in no game file, so the list is UEX market data (player-reported): turn on
 *Download UEX market prices* in Settings > Online and privacy and press **Fetch now** (the screen
 offers both while the files are missing, and **Network settings** when downloads are off). The
@@ -721,7 +728,7 @@ or ask the MCP server (`where_to_buy`); `shop_inventory` lists one shop's items 
 
 ## Commodities
 
-**Commodities** and **Mining** (Game group, or Ctrl+K) are one screen with two views; each
+**Commodities** and **Mining** (Game data group, or Ctrl+K) are one screen with two views; each
 sidebar entry opens its view, **Open in Mining** on a mineable resource goes from one to the
 other, and both read the same cached game data, once per build. List and detail sit side by
 side unless the window is narrow. "Game data of LIVE not read yet" means nothing is cached for
@@ -891,7 +898,7 @@ as a dashboard tile, can read each order's station, due time and status; not its
 
 ## Loot
 
-**Loot** (Game group, or Ctrl+K) shows what drops where, from the channel's game data (loot
+**Loot** (Game data group, or Ctrl+K) shows what drops where, from the channel's game data (loot
 tables and where they spawn). It reads only what is already read: while the loot data of a build
 is missing the screen says so and offers **Read game data** (the same job as in Enhancements and
 Shops; nothing is written to the game). Nothing loads before you open the screen.
@@ -1013,7 +1020,7 @@ drops load when you pick a row.
 
 ## Wikelo
 
-**Wikelo** (Game group) lists every trade Wikelo offers on the channel, grouped by what you get
+**Wikelo** (Game data group) lists every trade Wikelo offers on the channel, grouped by what you get
 (ships and vehicles, weapons, armour and suits, items, favours), in a list on the left (on a
 narrower window, behind a **Trade** button at the top). Search finds a trade by its title, its
 reward or anything it asks for (`tiburon`, `metamaterial`, `savrilium`); arrow keys move the
@@ -1051,7 +1058,7 @@ lists every channel and why one is not offered (an older version, or no build ma
 Nothing leaves the computer unless you share it: the app talks to `127.0.0.1` only, refuses
 any other address, records nothing unless you turn on **Record sessions**, and sends nothing
 anywhere ([privacy](privacy.md)) until you turn on a way of sharing (LAN view, the stream
-overlay for OBS on this PC, or the relay in a build with it; the Cockpit group). The screen and its Settings section say it in one line:
+overlay for OBS on this PC, or the relay in a build with it; the groups Live and Overlays & screens). The screen and its Settings section say it in one line:
 "Live data comes from your own game on this PC, through the game's local telemetry API new in
 5.0. Nothing leaves this PC." The Game.log panels and settings add the same for Game.log: "Read
 from the game's own log file on this PC. Nothing leaves this PC." While LAN view is on, these
@@ -1161,9 +1168,9 @@ stays after the main menu, another program may hold 2942 to 2945 (pin a free por
 optional `GRPC_CLIENT_SERVER_ENABLED=1`, and restart the game; when the `USER.cfg` echo is
 missing too, the game has not read the line (check it in Settings, restart the game).
 
-Then the sidebar's **Cockpit** group, between Game and App (and Dev, with Developer tools on), fills
-with its pages ([below](#the-cockpit-group-in-the-sidebar)): **Live telemetry** (experimental) with
-**Missions & stats** under it, **Sharing** and **Screens**. Opening Live telemetry or Missions &
+Then the sidebar shows two more groups ([below](#the-sidebar)): **Live**, with **Live telemetry**
+(experimental), **Missions & stats** and **Sharing**, and **Overlays & screens**, with the
+**Designer**, the two overlays and **Cockpits**. Opening Live telemetry or Missions &
 stats starts reading; leaving both stops (moving between the two keeps it running). A strip on
 top of both shows the connection (Connecting, Connected, Game not running: it retries by
 itself every few seconds), the channel, the frame number and **Start** / **Stop**, with the
@@ -1208,7 +1215,7 @@ Each tab lists its own **Not active** rows. What the panels show:
   Stats** (while the setup steps have something for you to do, such as a missing USER.cfg
   line or a build it cannot read, those stay instead); in an Arena Commander match it names
   the mode and map with this match's deaths and ships lost. On foot it also shows **Food**
-  and **Drink** when the game sends them. In a ship:
+  and **Drink** when the game sends them, and, with Game.log events on, **Injuries** (below). In a ship:
   - a header: the ship's name (its class with **Show internal names** on), your seat and operator mode
     (pilot, gunner, crew; guns, missiles...), the vehicle type and since when, and where you
     are from the frame's place (the system down to the station), with an **Armistice zone**
@@ -1432,7 +1439,9 @@ a phone you allowed to show them, still light up while a warning holds. A rule y
 reads *Alert switched off* there, and a warning line then says *Some alerts are off* in place of
 *All clear* when it was one of the most serious.
 
-**Sounds** (with In app + sound; [spec](plans/specs/alert-sounds.md)):
+**Sounds** (with In app + sound; [spec](plans/specs/alert-sounds.md)). To hear them on a paired
+phone or tablet only, choose them here, then set Notifications to **In app** and turn on
+**Sound on this device** there:
 
 - **What plays.** Each severity (Info, Warning, Critical) has a sound: *Silent*, one of ten
   tones the app makes itself, *Spoken callout*, a tone then the callout, or one of **your
@@ -1533,7 +1542,18 @@ environment variables set, no schema), as long as the screen is open:
   there is no countdown, and the game often shows the notice only when you log in. With
   Notifications on, the **refinery_done** rule toasts it (on by default). For a countdown, type
   your orders into **Refinery orders** on the Mining tab: the notice marks that station's
-  orders READY there.
+  orders READY there;
+- injuries: the game's HUD notice ("Severe Injury Detected - Torso - Tier 1 Treatment
+  Required") names the body part, how bad it is and the treatment tier. The cockpit (on foot)
+  and the **Vitals** panel show one line per body part, worst first, with the severity as a
+  word as well as a colour, and when it was last reported. A new notice for the same part
+  replaces it. The line goes when you respawn or die, at the main menu, when the game closes, when
+  a med bed's surgery line names the part (older builds only), and 30 minutes after the
+  part's last notice: the game logs nothing when a med pen or, in current builds, a med bed
+  treats you, so the line can stay after you are healed. Not every game build writes the notice:
+  no line does not mean you are unhurt. With Notifications on, **injury_severe** (critical) and
+  **injury_moderate** (warning) toast and speak ("Severe injury, torso"); **injury_minor** is
+  off by default. Phones and tablets in LAN view can show it like the vitals; your team never gets it.
 
 These are the game's unofficial debug lines: a patch can change or drop them. The app reads
 only what the game added since the last read, twice a second, and keeps the newest 200 events.
@@ -1733,33 +1753,66 @@ ended. Arena Commander matches and seat time are not counted yet.
 (level and score, for the OpenDeck server key); nothing else of the missions
 ([bridge](telemetry-bridge.md)).
 
-### The Cockpit group in the sidebar
+### Find anything with Ctrl+K
 
-The sidebar's **Cockpit** group, after Game, is a small tree:
+Ctrl+K opens one search box over the whole app. Type a screen or a command, or two characters or
+more of a name; the results come in groups, a few of each, with the number found:
 
-- **Live telemetry** > Missions & stats
-- **Sharing** > Programs on this PC, Team relay, Phone or tablet
-- **Stream overlay**
-- **Cockpits** > Designer
-- **Devices**, only while the **Virpil LEDs** plugin is on
-- **Joysticks**, only while the **Joystick slots** plugin is on: under Devices, or on its own while
-  Devices does not show ([Joysticks](#joysticks-experimental))
+| Group | Opens |
+|---|---|
+| Ships | Ships, *All ships of this build*, with that ship marked |
+| Missions | the mission in the Blueprints Plan view when it awards blueprints, else its text in Strings |
+| Blueprints | Blueprints, with that one open |
+| Items in shops | Shops, with that item's comparison open |
+| Items in loot | Loot, with that item's drops |
+| Settings | the setting |
+| Game records | the Explorer (items by name or class, only while the Developer tools are on; *Find record* searches every record) |
 
-Click a name to open its page. The arrow beside it opens or closes what is under it, without
-leaving the page you are on; what is open is kept for the next start, and going to a page opens
-the branch it is in, or its own. What is off is not
-in the list: a way of sharing or the stream overlay shows there once it is on. **Sharing** lists them
-all with a way to each, and Ctrl+K finds every page. With the keyboard: Up and Down move, Right opens a branch or steps into it, Left closes it or steps back up, Home and
-End. Collapsed to icons, only the top pages show; one with pages under it opens them as a menu
-when you click it. Ctrl+K finds each page with its place in the name, as **Go to Sharing: Team
-relay**.
+Up, Down, Page Up and Page Down move, Enter opens, Esc closes. It searches the selected channel
+and only what the app has read already: typing never reads the game files. When something was not
+read yet, a row at the end says so and does it for you (*Read game data*, or the setting for shop
+prices).
 
-**While Live telemetry is off** the group is not in the sidebar (only Joysticks, which does not need
-it, while that is on). Turn it on under Settings > Add-ons > **Plugins**. Ctrl+K still finds **Live
+### The sidebar
+
+The sidebar is one list in groups, by what you are there to do. Home is on top, without a heading.
+
+- **Game text**: Enhancements, Strings, Patches, Backups
+- **My stuff**: Ships, Blueprints
+- **Game data**: Shops, Commodities, Mining, Loot, Wikelo, and Navigation while its plugin is on
+- **Live**: Live telemetry, Missions & stats, and **Sharing** with Programs on this PC, Team relay
+  and Phone or tablet under it
+- **Overlays & screens**: Designer, Game overlay, Stream overlay, Cockpits
+- **Devices**: **Lights**, only while the **Virpil LEDs** plugin is on ([Devices](#devices-experimental)),
+  and **Joysticks**, only while the **Joystick slots** plugin is on
+  ([Joysticks](#joysticks-experimental)). Without either there is no such group
+- **Dev**: Explorer, Datasets, Diff and Files, only with [Developer tools](#developer-tools) on
+- **App**: Activity, Settings
+
+Click a name to open its page, or a group's heading to fold the group away and to bring it back.
+The arrow beside Sharing opens or closes what is under it, without leaving the page you are on.
+What you folded or opened is kept for the next start. Going to a page unfolds its group and opens the
+branch it is in, or its own.
+
+What is off is not in the list: a way of sharing shows there once it is on. The two overlays are the
+exception. While Live telemetry is on, **Game overlay** and **Stream overlay** are always there,
+dimmed and with the word **off** while they are off, and a click opens the page that turns them on.
+**Sharing** lists the ways to share with a way to each, and Ctrl+K finds every page.
+
+With the keyboard: Up and Down move over headings and pages, Right opens a group or a branch or steps
+into it, Left closes it or steps back up, Home and End. Collapsed to icons, every page shows without
+headings, a folded group's too; Sharing opens the pages under it as a menu when you click it, and an
+overlay that is off has a line through its icon. Ctrl+K finds each page with its place in the name
+where that helps, as **Go to Sharing: Team relay** or **Go to Devices: Lights**.
+
+**While Live telemetry is off**, Live and Overlays & screens are not in the sidebar, and neither is
+Lights (Joysticks does not need it). Turn it on under Settings > Add-ons > **Plugins**. Ctrl+K still finds **Live
 telemetry**: its page says so in one line, with a button to where you turn it on, and one to the
 Designer, which works without it. An old link or shortcut to one of the other pages shows the same
 line. A page you are on stays in the sidebar until you leave it. Nothing else in the app
 mentions what is off ([Plugins](#plugins)).
+
+What the pages of Live and Overlays & screens hold:
 
 - **Live telemetry**: the Now and Actions tabs ([above](#live-telemetry)).
 - **Missions & stats**: the Missions, Session, Stats and Recordings tabs, with the same strip
@@ -1769,7 +1822,7 @@ mentions what is off ([Plugins](#plugins)).
   the telemetry bridge ([below](#telemetry-bridge)), **Team relay** the relay for your team (a
   build with the relay only, [below](#share-with-a-relay)), and **Phone or tablet** LAN view, with
   pairing and its QR code ([below](#lan-view-phone-or-tablet)). **Stream overlay**, for OBS on this
-  PC ([below](#stream-overlay-obs)), has a page of its own, in the sidebar while it is on. Each is off until you turn it on. While it is
+  PC ([below](#stream-overlay-obs)), has a page of its own, under Overlays & screens. Each is off until you turn it on. While it is
   off its page is short: the bridge and the relay are plugins, so one line links to the switch in
   Settings; LAN view and the overlay have their switch there.
   **Pair a device** (on Phone or tablet and in the Live telemetry strip) opens a
@@ -1833,7 +1886,12 @@ mentions what is off ([Plugins](#plugins)).
   **Sound on this device** and **Forget this device** (deletes the key that browser keeps;
   remove it on the PC too). The alerts the PC's rules fire show as banners there, silent
   until you turn on **Sound on this device** (under **This device** at any time, or next to
-  the banners), and the page's edge blinks in the alert's colour for a few seconds (see
+  the banners). It then plays what you chose for each alert on the PC, your own sound files
+  too, also when the PC itself is silent (Notifications on **In app**); with Notifications
+  **Off** there are no alerts anywhere. **Mute**, **Critical only**, the volumes and **Test
+  sound** are the device's own and are kept there; after the page loads again, tap it once to
+  start the sound (browsers ask for that). An alert that reaches the device late, such as after
+  it slept, is dropped. When an alert fires, the page's edge blinks in the alert's colour for a few seconds (see
   **Alert edge**, under the cockpit display). Where the browser allows it, the bar has
   **Full screen** (and **Exit full screen**) beside **This device**; iPhone Safari has no full
   screen for pages, so the button is not there. While the page waits (connecting to the PC,
@@ -1906,7 +1964,7 @@ playing, beside the cockpit (docked on a wide window, over the page on a narrow 
 X closes it; only one drawer shows at a time, so it closes Relay settings or Pair a device when
 it opens, and the other way round):
 
-- **Notifications**: Off, In app or In app + sound. Also a tab of the Designer (Cockpit > Designer > **Notifications**).
+- **Notifications**: Off, In app or In app + sound. Also a tab of the Designer (Overlays & screens > Designer > **Notifications**).
 - With sound: **Mute**, **Critical alerts only**, the **Volume**, and a link to every alert
   sound in Settings.
 - **LAN view** ([below](#lan-view-phone-or-tablet)): the **LAN view** switch, one line saying
@@ -1917,6 +1975,8 @@ it opens, and the other way round):
   saying whether it listens and whether an OBS page is open, an **Overlay** list with **Copy
   browser source link** (the same OBS URL as **Copy OBS URL** on its card) and its size, and a
   link to the overlay card in Settings for its overlays, privacy switches and port.
+- **Game overlay** ([below](#game-overlay-experimental)): the **Show over the game** switch, what is
+  happening in one line, and a link to its page.
 - **Cockpit display**: **Open cockpit** or **Close cockpit**, **Open it when the game starts** (the
   same switch as in Cockpits > Display settings), its **Window mode**, and a link to Display settings
   for its monitor and first page.
@@ -1933,8 +1993,8 @@ shows in the other. The Live telemetry mode and the channel are not there, becau
 ### Drafts from your assistant
 
 "Make me a mining cockpit for my tablet, big fuel gauge, orange", or "move the shields to the left
-on Night desk": an assistant connected over the [local MCP server](mcp.md) can draft cockpits, panels
-and looks. Turn on **Let an assistant draft cockpit designs** (Settings > Add-ons > Plugins >
+on Night desk": an assistant connected over the [local MCP server](mcp.md) can draft cockpits, panels,
+looks and stream overlays. Turn on **Let an assistant draft cockpit designs** (Settings > Add-ons > Plugins >
 Local MCP server; off by default), then reconnect the assistant once.
 
 The names and texts you typed into your designs go to that assistant. It only hands in drafts: it
@@ -1950,6 +2010,8 @@ the sidebar says that one is there. You see:
 - what is not shown (who you are), what needs a newer version, and which other cockpits use a panel
   that the draft changes.
 
+For a stream overlay, CrimeStat and alert sounds stay as you set them: a draft cannot turn them on.
+
 **Save as new** adds it beside yours. **Replace** writes it over the one it is a change of; it asks
 first when your designs were saved after the assistant read them. **Discard** throws it away. While
 you look, a newer version of the draft does not come in by itself: **Show the newer version** does that.
@@ -1963,6 +2025,23 @@ have now. **Forget it** removes the kept version, and Undo keeps it again.
 
 The assistant can ask for a picture of a draft or a design, to check its own work. The app draws it with
 sample values, never from your screen, and only while its window is open.
+
+#### Overlays over the game from your assistant
+
+"Make me an overlay for over the game with my team on the left and my vitals": the assistant can draft
+an overlay for your stream or for over the game on your own monitor, and asks which you mean. For the
+game it makes the canvas your monitor's size: the app tells it the pixels of the monitor the game overlay
+shows on (the one you chose on the **Game overlay** page, else your main one), never its name. When the app
+has not told it yet, the assistant asks you.
+
+With each draft the assistant gets advice for the game, which it follows unless you want otherwise: keep
+the middle of the screen free, keep away from the edge, not too small to read over the moving picture,
+not too many parts at once. Its pictures show made-up teammates, never your team.
+
+Then it is your turn, as for any draft: on **Overlays & screens > Cockpits**, **Save as new** (or
+**Replace**). Then on **Overlays & screens > Designer > Overlays**, the overlay's card has **Show in game**,
+and **Build on screen** to add, move, size and set its parts over the game. The assistant cannot save, show or
+arrange an overlay or turn anything on. Teammates, CrimeStat and alert sounds stay yours to turn on.
 
 ### Cockpit display (second screen)
 
@@ -2096,8 +2175,8 @@ and press **Save as a set** at the top of Cockpits, or make one in Display setti
   The menu, loading screens and replays switch nothing, and Missions & stats is never switched.
   On the display's **Actions** page following waits until you leave that page: it never takes
   the buttons away while you press them.
-- **Open the display when the game starts.** Off by default; the switch is on Cockpit > Display
-  window. With it and Live telemetry on, the display or display set you opened last opens once per game (also when the app
+- **Open the display when the game starts.** Off by default; the switch is on Cockpits > Display
+  settings. With it and Live telemetry on, the display or display set you opened last opens once per game (also when the app
   starts while the game already runs), where and how it was, without taking the focus
   from the game (on Windows a display set to open fullscreen still takes it). **Open it** picks
   when: **When I am in the game on a server** (the default: once you have been in the world for
@@ -2199,7 +2278,7 @@ nothing until all of these are true:
 
 With the plugin off, the Team relay page only says "Telemetry relay is off." with a link to its
 switch, and the relay is nowhere else in the app. With it on, the same relay panel is on
-**Cockpit > Sharing > Team relay**, on the plugin's page in Settings and behind **Relay settings** on the **Live telemetry** page (the gear button
+**Live > Sharing > Team relay**, on the plugin's page in Settings and behind **Relay settings** on the **Live telemetry** page (the gear button
 in the status strip; the drawer docks on the right of a wide window and covers a narrower one; Esc,
 the X or a click beside it closes it), so you can change it while you play:
 
@@ -2208,6 +2287,32 @@ the X or a click beside it closes it), so you can change it while you play:
 - **Relay and room**: a join link, or the address, room, password and your name.
 - **Sign-in**: **Sign out** removes the sign-in and stops sharing.
 - **What is sent**: one switch per kind of data, with its exact fields.
+
+- **Your team**: the **See my team** switch ([below](#see-my-team)). It is apart from sharing.
+- **Starting and leaving**: what happens without a click (below).
+
+**When the app starts again**, it joins no room by itself. If you were sharing or seeing your team
+when it closed, the Live telemetry page asks "Room “test125”: reconnect?" (on another page a
+notice in the corner asks). The app checks only that the relay answers; whether the room is still
+open shows once you join. **Reconnect** turns on again what was on, with the same kinds of data.
+**Not now** keeps it all off; the room stays filled in and the app asks again at its next start.
+If the relay cannot be reached, it says so, with **Try again**. If the room is gone (or its
+password changed), Reconnect shows "Room “test125” has closed." and **Dismiss** switches it off.
+Set **When the app starts** to **Reconnect by myself** to skip the question.
+
+A relay that knows room ids (newer relays; this part may still change) lets the app check the
+room for real when you are signed in: "Room “test125” is open, 3 online. Reconnect?"; "A different
+room uses the name “test125” now." (the room you were in closed and someone made another under the
+name: **Join the new room** only if you know it is yours); or "Room “test125” is closed, or you are
+no longer in it." with **Dismiss** only. If the relay refuses the room from last time when you
+reconnect, the same "different room" notice comes, and nothing retries by itself.
+
+**When the game is closed**, the app leaves the room after **Leave the room when the game has been
+closed for** (5, 10 or 15 minutes, or Never; 10 by default), as Stop sharing does: you stay signed
+in. Meanwhile the page says "Game closed. Leaving the room in 7 min." with **Stay connected** (stays
+until the game next starts). Afterwards it says "Left the room: the game was closed for 10
+minutes.", and when the game starts again it asks before it reconnects. Started sharing without the
+game running? The time counts from your click.
 
 The three parts are closed, each with a line that says what is set; the first one that still needs
 something is open.
@@ -2219,7 +2324,7 @@ account that relay lets in. Then:
 
 1. **Settings > Add-ons > Plugins**: turn **Telemetry relay** on. This shows the relay's parts in
    the app and sends nothing.
-2. **Set up step by step** on the plugin's page (or on Cockpit > Sharing > Team relay). It opens at the
+2. **Set up step by step** on the plugin's page (or on Live > Sharing > Team relay). It opens at the
    first thing still missing.
 3. Fill in the five steps below and click **Turn on sharing** in the last one. Nothing is sent
    before that.
@@ -2259,7 +2364,7 @@ still stops it). Everything stays editable in the section itself.
 
 The section says which of these is missing. The groups, all off at first, each list the exact
 fields they send: **Ship** (class, hull, shields, fuel, the ship's name), **Pilot** (health,
-oxygen, heart rate, role), **Flight** (speed, boost, mode, gear; only together with Ship),
+oxygen, heart rate, role, and while See my team is on whether you are incapacitated or dead), **Flight** (speed, boost, mode, gear; only together with Ship),
 **Location** (zone, armistice, star system; needs Read Game.log events) and **Crime** and
 **Contract** (they send nothing yet). A preview shows the next message as it would leave the
 PC, and a counter the frames sent. Other players' names, your wallet, ids, the server and
@@ -2296,6 +2401,62 @@ How a join link reaches the app:
   unless an installed copy handles it already. To set it up by hand on Linux, see
   [Linux](linux.md#the-app-link-starorg-codex).
 
+#### See my team
+
+**Off by default.** See my team shows the other members of your room inside the app, in a panel of your
+cockpit. Turn it on in **Relay settings**, under Your team. You need what sharing needs (the address,
+the room, a sign-in, the game streaming), but no data group: you can see your team and share nothing.
+Everyone in the room then sees that you are there, with your Discord user id and name. The line under the switch says
+whether you are connected, or what is missing.
+
+Then open the ready-made screen **Team**, or add one of the ready-made panels to a screen of yours:
+
+- **Party** in three sizes: full rows, compact rows (one line a member) and a small strip. A row has a
+  sign for the state, the name (yours is marked YOU, the room's host has a star), the ship or "On
+  foot", and hull and shields in a ship or health on foot, each as a bar with its number.
+  **Leave me out of the list** (in the element's settings, off by default) lists only your
+  teammates; the heading still counts you, and alone in the room the part shows "No teammates yet".
+- **My squad**: your squad in the room, its type, the squad it reports to, its lead, and how many of
+  it are up and down. It says "You are in no squad" or "This room has no squads" otherwise.
+- **Fleet list**: who is in a ship, the worst hull first, with place and fuel.
+- **Called target**: the target the room called, who called it and how long ago.
+- **Need help**: who called for help, where, and how long the call still runs, and your own key.
+
+What a row can say instead of numbers:
+
+| It says | It means |
+|---|---|
+| INCAPACITATED (INCAP where it is narrow) | They are down and can be revived. The time is how long. |
+| DOWN | Their health reads 0. The game did not say whether they are incapacitated or dead. **With the game's current build most rows say this.** |
+| DEAD | The game itself said so |
+| Not shared | They do not share this. It is not 0 %. |
+| STALE | Nothing came for 15 seconds or more |
+| DISCONNECTED | They left the room a moment ago |
+
+Members who are down come first, then the dead, then the rest. At most 12 are shown; the heading counts all.
+
+**Squads.** When your room has squads (whoever may edit the room sets them on the relay's own web
+page; the app only reads them), the party lists its rows under a heading a squad: the name, the type
+as a word (command, flight, ground, support, logistics) with a small tick in a colour of your look,
+and how many are in it. Your squad comes first and the head reads, for example, "PARTY 9 · ALPHA 4";
+members in no squad come last under "No squad". When the part is too short, the other squads fold to
+one line each, such as "Bravo · flight 5: 1 down", and who is down or dead in them stays listed. The
+strip and the fleet list keep their order by squad with the tick beside each name, without headings.
+Need help names the squad beside the caller. In the element's settings: **Group by squad** (on),
+**My squad first** (on) and **My squad only** (off). A room without squads draws the list as before.
+Squads are never shown on a stream, a paired device, LAN view or to the MCP server.
+
+**Need help**: hold the key. It sends the name of the place you are at to your room, never
+coordinates, and only when you hold it. Press again to take it back; it also ends by itself. It works while
+you share. An overlay has no key: overlays take no clicks (the game overlay only while you arrange it, and it has no key then either).
+
+The team's data stays in this PC's memory and is gone when you stop. It never goes to a phone or
+tablet. A [stream overlay](telemetry-overlay.md#panel-overlay-sources-your-own-panels) shows it only
+with that source's own switch on. Three alerts (teammate down, dead, needs help) follow your
+[Notifications](telemetry-alerts.md#alerts-about-your-team) choice. In a version of the app without
+the relay the parts read "Not in this version".
+([privacy](privacy.md#see-my-team-its-own-switch-off-by-default))
+
 ### Telemetry bridge
 
 **Off by default.** The telemetry bridge lets other programs on this PC read your live
@@ -2303,7 +2464,7 @@ telemetry, for example Stream Deck keys or a dashboard. Another program that ser
 routes should not run on the same port.
 
 It is a plugin: turn it on with its switch in **Settings > Add-ons > Plugins > Telemetry
-bridge**. Its settings are on the same page and on **Cockpit > Sharing > Programs on this PC**;
+bridge**. Its settings are on the same page and on **Live > Sharing > Programs on this PC**;
 while it is on, **Telemetry settings** on the Live telemetry page has them too. Your choice and the port are kept for the next start. It works only
 while Live telemetry is on, for the channel set up for it; the Live telemetry page does not
 need to be open. With Live telemetry off its row reads "Waiting" and the bridge keeps its
@@ -2373,7 +2534,7 @@ that blocks incoming connections must allow the port ([Linux](linux.md)).
 the device list has the same switch, **Screens on this device**. It is off for a device you
 paired before this version. While it is on, the device's page has a **Screens** tab:
 
-- It lists the ready-made screens and your own from Cockpits > Designer > Screens, the best for
+- It lists the ready-made screens and your own from Overlays & screens > Designer > Screens, the best for
   the way you hold the device first. Tap one: it takes the whole page. The arrow at the top right
   goes back. After a reload the same screen opens again.
 - **Theme** above the list draws the screens on this device in one theme. It is picked and kept on the
@@ -2390,6 +2551,11 @@ paired before this version. While it is on, the device's page has a **Screens** 
   contract's text and everything about who you are show no value on a device's screens.
   Armistice and monitored-space readings do show.
 - A device cannot change, save or delete a screen.
+- **A PC with two monitors**: open the page in two browser windows, one per monitor, and pick a
+  screen in each. Each window keeps its own screen and page through a refresh. After the browser
+  was closed, a new window starts with the last pick. A screen set from the PC opens in both. Two
+  windows per device are served; for more, or to set each one from the PC, pair a second browser
+  as a device of its own.
 
 **Pick the screen from the PC.** Each device has a cockpit screen of its own, never this PC's or
 another device's. In the device list, under **Screens on this device**, **Cockpit screen** says
@@ -2412,7 +2578,7 @@ transparent **Browser Source** in OBS on the same PC. It is served only on `127.
 PC); other computers cannot reach it, and it can never press a key or change anything in the
 game.
 
-1. Under Cockpit > **Stream overlay** (just its switch until it is on; the switch is also under **Telemetry settings** on the Live
+1. Under Overlays & screens > **Stream overlay** (just its switch until it is on; the switch is also under **Telemetry settings** on the Live
    telemetry page), turn on **Stream overlay**. It listens
    while Live telemetry is on: **Listening on 127.0.0.1:8768**, **Waiting for Live telemetry**,
    **Port in use** (another program holds the port: close it or pick another; the app never
@@ -2545,18 +2711,177 @@ game.
   most 6 connections to one address, so keep at most 6 overlay sources open at once (tick
   **Shutdown source when not visible**, or use **Everything**); a 7th may stay blank.
 
+#### Your own stream overlay
+
+**Overlays & screens > Designer > Overlays** makes a whole overlay of your own: one Browser Source, any panels you
+like, placed anywhere.
+
+1. Press **Use this** on a ready-made one (Flight strip, Combat corners, Quantum banner, Mining,
+   Mission tracker, Quiet; pick a theme above them first), or **New overlay**.
+2. **Canvas**: one size for both uses, 1920 x 1080 to start with. Over the game, pick your monitor
+   from the list so the parts reach its corners; in OBS it is the Browser Source's size, so take your
+   stream's. Or type a size up to 7680 each way. **Copy for another size** makes a
+   second one, for example upright.
+3. Click a panel in the **Parts** list, or drag it onto the canvas. The list is in groups: Alerts,
+   Your panels, then the built-in ones by kind (Dashboard rows, On foot, Flight, ...) and those of
+   packs. Click a group's name to fold it; the app remembers that. **Search parts** finds a part by
+   its name or its group, without accents and in any case; every word you type must match. Esc or
+   the cross clears it. Drag a part to move it. A **corner** scales
+   it: the panel, its text, bars and gaps grow or shrink together and keep their shape. A **side**
+   sizes the box only, and the panel lays itself out again in it; Shift on a corner does that too.
+   **Size (%)** sets the scale by number, from 40 % to 300 % (text stops shrinking at the smallest
+   size a panel can still be read at). Or type the pixels; arrow keys move it too. Parts snap to the
+   edges, the centre, a margin and each other. **Alerts in words** is a part as well, one a page.
+4. A part can show **only while** something is so (fuel below a quarter, a quantum jump, an alert), and
+   come with a fade, a slide or at once. An overlay can have up to 8 pages, picked by what you do in the game.
+5. **Picture behind** shows a screenshot of yours behind the canvas to line things up. It is never
+   saved and never on stream.
+6. **Save**, then **Add to OBS**. Changes you save show in OBS within about two seconds.
+
+Buttons on a panel are lamps on a stream: nothing can be pressed. **CrimeStat** and **Play alert sounds**
+are off until you turn them on for that overlay, also on one you import. Let only one overlay play
+alerts; the editor says when another does already. You can have eight overlays of your own, with 12 parts a
+page. Share one as a file or a code, or in a content pack. An assistant can draft one too
+([Drafts from your assistant](#drafts-from-your-assistant)). The overlays above and panels used as an overlay go on
+working as they are; **Make a design from this** starts one from a panel overlay.
+
 OBS draws the overlay into your stream or recording: anything you switch on is visible to
 everyone watching, and with alert sounds on, audible. The URL holds no password and no private
 settings, so showing it on stream is safe.
 
+### Game overlay (experimental)
+
+The game overlay is **off until you turn it on**.
+
+It shows one of [your own overlays](#your-own-stream-overlay) on top of the running game, on your
+own screen. It is see-through and takes no click and no key: everything goes on to the game
+(except while you [build it on screen](#build-on-screen)).
+Nothing is put into the game, and neither its memory nor its picture is read. It needs Live
+telemetry on; the Stream overlay switch and OBS are not needed.
+
+1. In Overlays & screens > Designer > **Overlays**, press **Show in game** on one of your overlays, or
+   in its editor (unsaved changes are saved first). That chooses it, turns the game overlay on and
+   shows a preview for 20 seconds. Or open Overlays & screens > **Game overlay**
+   (Ctrl+K, "game overlay", finds it while it is off), pick one of your overlays or a ready-made one
+   and turn on **Show over the game**.
+2. Start the game. The overlay comes with it and goes when the game stops. The line under the
+   switch says what is happening now, or what is missing.
+3. **Preview for 20 s** shows it with made-up values and teammates, with or without the game. **Hide now** takes
+   it away until you press **Show again** or the game stops.
+
+On the page you also choose:
+
+- the **monitor** (**The main monitor** says which one that is now), the **size** and the **opacity**;
+- what happens on a screen wider or taller than the overlay, shown in a small picture of the monitor:
+  **Keep the overlay's shape** keeps the panels the size and distance you designed, and you click
+  in the picture where the block sits; **Spread to the screen's edges** moves panels near an edge out
+  to the screen's edge, and those in the middle stay in the middle. Nothing is stretched. When the
+  overlay already has the monitor's shape, the page says so and there is nothing to pick;
+- **CrimeStat**, off by default. This switch counts here, not the overlay's own, which is for your stream;
+- **Only while the game is in front** (on by default): the overlay goes a moment after another
+  window gets the focus, a browser over the game or a window on another monitor, and comes back with
+  the game. On KDE Plasma (Wayland) the app asks KWin, with a small script it loads while the game
+  runs and removes after: this also sees a game run by a Wayland Wine. On other desktops it works
+  when the game runs under Proton or Wine as an X window (desktops with XWayland say which one has
+  the focus). Where the desktop cannot tell (a native Wayland game off KDE, gamescope), the page
+  says so and the overlay stays visible while the game runs.
+
+Party, called target, fleet and need help parts show your teammates here, which they never do in OBS.
+Need help shows the calls of others; it has no button. Buttons on a panel are lamps, and an
+overlay makes no sound here.
+
+The ready-made **Vitals** panel shows food and water too, small, beside health, oxygen, pulse and
+body temperature ("FOOD 82%", "WATER 64%"; a dash while the game has not said). They turn amber under
+25 % and red under 10 %, with the Food low and Drink low alerts. (**Vitals, large** has them as
+bars.) Anywhere, a readout in a low, wide row puts its name beside the number instead of above it.
+With **Read Game.log events** on, **Vitals** also shows your injuries when the game reports one:
+the worst as a word (**Severe** in red, **Moderate** in amber, **Minor** plain) and the body parts
+with their treatment tier, worst first ("TORSO T1 · L ARM T3"). With none, the gauges keep their
+whole height.
+
+#### Build on screen
+
+<a id="arrange-on-screen"></a>
+**Build on screen** (on an overlay's card, in the overlay editor and on the Game overlay page; it
+was called Arrange on screen) builds the overlay where you will see it, over the game or the
+desktop: add and remove parts, place and size them, and set each part. Only this button and **New
+overlay on screen** start it.
+
+- Every part gets a frame and shows made-up values and teammates, also parts that a rule hides
+  right now. The live overlay is not drawn at all meanwhile, so nothing shows twice; it comes back
+  at its saved (or kept) place when building ends. Drag a part to move it. A corner scales it, text
+  and all; a side sizes its box only (so does Shift on a corner). It snaps to the screen's edges and
+  centre and to the other parts (hold Alt to place freely). The picked part shows its place, its
+  size in pixels and its scale (for example `X 318 Y 798 W 200 H 250 85%`). The overlay's own Size
+  setting still applies on top.
+- A small bar, which you can drag out of the way, has **Save**, **Save as a copy**, **Open in
+  editor**, **Cancel**, **Undo**, **Redo**, **Parts**, and the pages when the overlay has several.
+- **Parts** opens the parts drawer: the editor's parts list, in the same groups (a group you fold
+  stays folded, here and in the editor), with **Search parts** on top when the keys reach the
+  overlay. Click a part to add it: it lands in a free place away from the middle of the screen. Or
+  drag it onto the screen and let go where you want it. The drawer can be moved by its grip and
+  folded to its title row; it stays where you put it until you close the app.
+- Click a part for its settings, in a small panel beside it: **Size** - and + (5 % a press, from
+  40 % to 300 %), how it **comes and goes** (no effect, fade, slide), when it **Shows** (always, or
+  only in a ship, on foot, in a ground vehicle, in quantum travel, mining or salvaging; a rule you
+  made in the editor is named and kept until you pick another), and **Duplicate**, **Bring
+  forward**, **Send back** and **Remove**. On a party list you can also give this part its own
+  **Leave me out of the list**, **Group by squad**, **My squad first** and **My squad only**
+  (tick **Own settings for this part** first). Every change can be undone with **Undo** or Ctrl+Z
+  (Ctrl+Shift+Z or Ctrl+Y redoes). With the keys: Delete removes the picked part, Ctrl+D copies it.
+- Pages, looks, page rules and the overlay's own settings stay in the overlay editor. **Open in
+  editor** goes there: with nothing changed at once, else it asks first: **Save and open**, **Open
+  without saving** or **Keep building**.
+- **New overlay on screen** on the Game overlay page starts an empty overlay with your monitor's
+  shape and the parts drawer open. If you end without saving anything, it is deleted again.
+- While it is on, the window takes the mouse and the keys (on some desktops the keys only once
+  you clicked it): the game gets neither. Esc closes what is open first (the search's words, a
+  part's settings, the drawer), then ends building.
+  It ends with Save, Cancel, Esc, Open in editor, **Stop building** in the app, your show and hide
+  command, or two minutes without input (the bar counts the last 30 seconds down). Then every click
+  goes to the game again. What you had not saved is offered again by **Build on screen
+  (continue)**, except after Cancel or Open in editor or when you had undone every change; it is
+  kept until you close the app.
+- **Save** gives the overlay your monitor's shape and leaves every part where and as large as you
+  see it; the size setting of this page goes back to 100 %. If the overlay is also on your stream,
+  the bar asks first, because its shape changes there too: **Save for both**, **Save as a copy** or
+  **Keep building**. With the stream overlay off it asks only when the shape changes, in case the
+  overlay is a source in OBS. **Save as a copy** leaves the original as it is and shows the copy in game.
+- If the overlay was changed in the app meanwhile, nothing is written over it until you press
+  **Save over it**. In the overlay editor, unsaved changes are saved before building starts.
+
+**A key for it.** The app takes no key of its own. The page shows a command that shows and hides the
+overlay, with **Copy**; *Game overlay* in the tray menu does the same. Bind the command to a shortcut of your desktop (KDE: System Settings > Keyboard >
+Shortcuts > Add New > Command), or to a Stream Deck key that runs a program. It works while the game
+runs and the switch is on. If the app is not running, the key starts it in the tray (minimized where
+there is no tray), so nothing opens over the game.
+
+**What your desktop needs.**
+
+- **Windows**: run the game in borderless. Exclusive full screen may cover the overlay.
+- **Linux, Wayland** (KDE Plasma, Hyprland, Sway and others with the layer shell): the small library
+  gtk-layer-shell ([Linux](linux.md)). The page says so when it is missing.
+- **KDE without that library**: the page offers a window rule for KWin. **Add the rule** writes one
+  rule to your KWin window rules; **Remove the rule** takes it out again. The app
+  never adds it by itself. While it is there, the app keeps the place and size in it right when you
+  change the monitor, the size or the overlay.
+- **GNOME on Wayland** cannot put a window over a fullscreen game. Use a phone, a second screen or OBS.
+
+A capture of the whole monitor (a screen share, or Display Capture in OBS) shows this window,
+with your teammates, and CrimeStat if you turned it on. A capture of the game alone does not.
+
+If the overlay's page stops, the app goes on. On Linux it opens the page again by itself; after the
+third time it waits for **Try again**. On Windows it does not notice yet: turn **Show over the game**
+off and on.
+
 ## Devices (experimental)
 
-**Devices** (Cockpit group, Experimental) is where you say what the LEDs on your own hardware
+**Devices** (**Lights** in the sidebar's Devices group, Experimental) is where you say what the LEDs on your own hardware
 show: the gear light green when the gear is down, a red blink on a missile lock. **No light
 changes yet:** this version lists supported devices and keeps the lights you set up, and sends
 nothing to a device. What the points below say a light does holds from the version that adds
 measured support. Devices is off until you turn it on, and only a version of the app built with
-device support has it. While it is off, Devices is not in the sidebar and nothing else mentions
+device support has it. While it is off, Lights is not in the sidebar and nothing else mentions
 it; an old link to it shows one line with the way to turn it on.
 
 - **Not in this version.** A build without device support, and the Microsoft Store version, show
@@ -2625,7 +2950,7 @@ gives it back.
 
 The game keeps your binds per joystick slot (js1, js2, and so on), not per stick. After a replug, a
 driver change or another start order, a stick can land in another slot. Its binds are then on the
-wrong stick. **Cockpit > Joysticks** shows which stick is in which slot, how many binds each slot
+wrong stick. **Devices > Joysticks** shows which stick is in which slot, how many binds each slot
 has, and whether that is the order you saved as good.
 
 - **Turn it on:** Settings > Add-ons > Plugins > **Joystick slots** (off by default; saved as
@@ -2952,7 +3277,12 @@ says how many it hides). Changes save as you make them.
   window instead of quitting), *Minimize to tray* and *Start minimized* (the app starts without
   showing its window). While one is on, the app has an icon in the system tray: click it to
   show or hide the window (on Linux any click opens its menu), or use its menu: *Show StarOrg
-  Codex* or *Quit*. Starting the app with `--minimized` (for example from an autostart entry)
+  Codex*, *Game overlay* or *Quit*. While the game overlay is on, the app also has the icon, even
+  with all three switches off; closing the window still quits then. *Game overlay* shows and
+  hides the overlay over the game, like the command on its page; it is ticked while the overlay
+  is not hidden by you, greyed as *Game overlay (waiting for the game)* while the game is not
+  running, and as *Game overlay (off in the app)* when its switch is off: the tray never turns
+  it on. Starting the app with `--minimized` (for example from an autostart entry)
   starts it that way once, whatever the switch says. Stored as `[window]` in `config.toml`
   (`close_to_tray`, `minimize_to_tray`, `start_minimized`). Linux needs
   `libayatana-appindicator3` (or `libappindicator3`) and a panel that shows tray icons; on
@@ -2989,7 +3319,8 @@ says how many it hides). Changes save as you make them.
 - **Storage:** what the app keeps on this PC, per area, and the cache folder's cap
   ([below](#storage)); with Developer tools on, **Clear asset cache** (refused while an export runs).
 - **Add-ons > Plugins > Local MCP server** (experimental, off): read-only game data tools for
-  Claude Code or Claude Desktop ([mcp](mcp.md)). Its page holds the switch and, while it runs,
+  Claude Code or Claude Desktop ([mcp](mcp.md)): where to get an item, crafting recipes, Wikelo's
+  trades, contracts, what a patch changed. Its page holds the switch and, while it runs,
   the address, token, **How to connect** and the memory limit of its workers. **Let an assistant
   draft cockpit designs** (off) is there with the server off too, see
   [Drafts from your assistant](#drafts-from-your-assistant).
@@ -3073,7 +3404,7 @@ over sooner.
 The window can be as small as 520 x 480, for a portrait monitor or a column beside the game:
 
 - **Narrow window** (under 768 px at the current size): the sidebar becomes a row of icons
-  (each says its name on hover and to screen readers; one with pages under it opens them as a
+  (each says its name on hover and to screen readers; Sharing opens the pages under it as a
   menu). The expand button opens it over the page
   until you pick a screen, press Escape or click beside it; your sidebar width for wide windows
   stays as you set it. The header drops the page description and wraps its buttons; the footer
@@ -3173,6 +3504,10 @@ Developer mode on before 2.1, both start on.
   reads the loot and mining data from Data.p4k, which takes a minute or two and about 1.3 GB
   of memory. That data is cached and shared with the MCP server. The odds assume an even pick
   inside a loot pool, which the game data does not state.
+
+  Every record has a **Referenced by** card, closed until you open it: the records that name this
+  one, 50 at a time, each with the field that does. Click one to open it; Alt+Left goes back. The
+  first one per session reads every record of the build, so it takes a moment.
 - **Datasets:** the game data as tables, with group trees; also any folder of JSON files.
 - **Diff:** compare two builds, two dataset folders, or an old LIVE build against a new one;
   or compare a channel's current build with the previous one the app read (kept in the cache).

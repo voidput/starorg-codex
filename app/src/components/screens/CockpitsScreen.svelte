@@ -1,6 +1,6 @@
 <script lang="ts">
   /**
-   * Cockpit > Cockpits (docs/plans/specs/cockpit-group.md): the one place to open a cockpit (a
+   * Overlays & screens > Cockpits (docs/plans/specs/cockpit-group.md): the one place to open a cockpit (a
    * screen design shown live) and to set up where it opens.
    * 1. Open now (OpenNow.svelte): the open displays and the saved sets; then what the player's
    *    assistant drafted, when something waits (AssistantDrafts.svelte).

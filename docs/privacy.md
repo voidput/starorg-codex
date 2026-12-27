@@ -1,7 +1,7 @@
 ---
 title: Privacy policy
 tags: [docs]
-updated: 2026-12-25
+updated: 2026-12-26
 ---
 
 # Privacy policy
@@ -90,11 +90,12 @@ network, port 8766; the overlay on this PC only, port 8768), as the table says:
 | Check for updates (Microsoft Store version) | Never contacts GitHub. The app asks Windows whether the Microsoft Store has an update waiting for it (Windows' Store API for packaged apps), at most once a day, once more right after the app was updated, and when you press Check now. What Windows and the Store send for that question is up to them, under Microsoft's privacy statement; the app adds nothing of its own (no account, token, install id or game data). The answer is only "an update is waiting", "none" or "could not tell"; the app downloads and installs nothing, and **Open Microsoft Store** opens the Store app's Downloads and updates page. Off: nothing is asked. |
 | Connect StarOrg Tools | Nothing until you sign in, and then only to the environment chosen in Settings > Online and privacy > StarOrg Tools: `starorg.tools` (Production, the default) or `dev.starorg.tools` (Dev, the test server). Details below. |
 | Download UEX market prices | Nothing until you press **Fetch now** (Settings > Online and privacy, or Enhancements > Where to get > Shops and sell prices). Then three requests to `api.uexcorp.space` (`terminals`, `items_prices_all`, `commodities_prices_all`: where items are sold and what commodity kiosks pay, player-reported), written to the UEX folder in the app's cache. They send the app name and version as the user agent and, only if you saved one, your UEX token (`Authorization: Bearer`); nothing else: no install id, no game data, no character. The token is kept in the system keyring (or, when there is none, a file only your user can read in the app's config folder), never in settings, logs or diagnostics, never shown again, and sent only to `api.uexcorp.space` (no redirect is followed). **Remove** deletes it. If the keyring refuses the delete (for example, it is locked and you dismiss the unlock prompt), the app forgets the token all the same and never sends it again, and says plainly where it is still kept (the keyring, the token file, or both); the card then shows it as no longer saved. |
-| Upload blueprints to Dumper's Repo | Nothing until you save your own Dumper's Repo API key and press **Sync now** or turn on **Send new blueprints automatically**. Then requests to `dcyugmcvlmhlfmillzma.supabase.co`, the server of dumpers-repo.com (a community site not run by StarOrg Codex): your API key, the app name and version, one request for the blueprints your account already has, and one per missing blueprint with its record key or display name. Never a character id, account id or handle. The site keeps what you upload under your account there. |
-| Share live telemetry with a relay (Live telemetry > Relay settings, off by default) | Nothing until you start sharing: you type a relay address (empty by default, no suggested host), set a room and its password or accept an invite link, sign in to that relay and switch on at least one data group (every one is off), and only while Live telemetry streams your game. Then one WebSocket connection to the address you typed (`wss://` only; `ws://` only to this computer) carrying the fields of the groups you switched on, at most about once a second. Signing in is separate: **Sign in** opens that relay's login page in your browser and the app then makes one HTTPS request to it to fetch the token; while sharing, one more request about 5 minutes before the token expires renews it (it carries the token, to that relay only). Details [below](#telemetry-relay-off-by-default). |
+| Upload blueprints to Dumper's Repo | Nothing until you save your own Dumper's Repo sync key (made on the site under Dumper Apps > StarOrg Codex, and revoked there) and press **Sync now** or turn on **Send new blueprints automatically**. Then requests to `dcyugmcvlmhlfmillzma.supabase.co`, the server of dumpers-repo.com (a community site not run by StarOrg Codex): your sync key, the app name and version, one request for the blueprints your account already has, and the missing blueprints by record key or display name: one request each, or one list when there are more than three. Never a character id, account id or handle. The site keeps what you upload under your account there. |
+| Share live telemetry with a relay (Live telemetry > Relay settings, off by default) | Nothing until you start sharing: you type a relay address (empty by default, no suggested host), set a room and its password or accept an invite link, sign in to that relay and switch on at least one data group (every one is off), and only while Live telemetry streams your game. Then one WebSocket connection to the address you typed (`wss://` only; `ws://` only to this computer) carrying the fields of the groups you switched on, at most about once a second. Signing in is separate: **Sign in** opens that relay's login page in your browser and the app then makes one HTTPS request to it to fetch the token; while sharing, one more request about 5 minutes before the token expires renews it (it carries the token, to that relay only). **See my team** (its own switch, off by default) opens the same connection to receive what your teammates share, also while you share nothing: no game data is sent then, but the room sees that you are there. Details [below](#telemetry-relay-off-by-default). |
 | Telemetry bridge (Settings > Add-ons > Telemetry bridge, off by default) | Nothing is sent anywhere. It opens a listening socket on `127.0.0.1` only (port 8765 unless you change it), and only while it and Live telemetry are both on. Programs on this PC can then read your live telemetry from it, and press game keys through it only with its own key-press switch on as well (off by default); other computers cannot reach it. Details [below](#telemetry-bridge-off-by-default). |
 | LAN view (Settings > LAN view, or COCKPIT > Sharing; off by default) | Nothing is sent to the internet. Only while it and Live telemetry are both on, it opens a listening socket on this PC's private network address (10.x, 172.16-31.x or 192.168.x: found by itself or typed by you; never `0.0.0.0`, loopback or a public address), port 8766 unless you change it, and answers only peers with private addresses. Every device on that network can reach it, but an unpaired one gets only the pairing page; a phone or tablet you paired and accepted on this PC gets your live telemetry, over plain HTTP (not encrypted). Details [below](#lan-view-off-by-default). |
-| Stream overlay (OBS) (Cockpit > Stream overlay, off by default) | Nothing is sent anywhere. Only while it and Live telemetry are both on, it opens a listening socket on `127.0.0.1` only (port 8768 unless you change it). Programs on this PC, such as OBS, can read the overlay data you switched on; other computers cannot reach it. Details [below](#stream-overlay-obs-off-by-default). |
+| Stream overlay (OBS) (Overlays & screens > Stream overlay, off by default) | Nothing is sent anywhere. Only while it and Live telemetry are both on, it opens a listening socket on `127.0.0.1` only (port 8768 unless you change it). Programs on this PC, such as OBS, can read the overlay data you switched on; other computers cannot reach it. Details [below](#stream-overlay-obs-off-by-default). |
+| Game overlay (Overlays & screens > Game overlay, off by default) | Nothing is sent anywhere, and nothing listens: it is a window of the app on your own screen. Details [below](#game-overlay-off-by-default). |
 | Download published LIVE builds for Diff (Developer mode only) | Only for Developer mode's Diff, to compare an old LIVE build with a new one: the Datasets and Diff screens ask `api.github.com` for the release list of `voidput/sc-gamedata-dumps` when they open or the channel changes (kept for 15 minutes), and **Download** on Datasets, or picking a published build that is not downloaded yet in Diff's **A** or **B** list, fetches that one build's tag, file list and data files from `api.github.com` and `raw.githubusercontent.com`, each checked by checksum and read as data only (the repository checked by its GitHub id first, no redirect followed). It sends only the app name and version as its user agent: nothing about you, no token, no install id. Downloaded builds stay in the app's cache until you delete them and work with the switch off. Applying never uses them: it always reads `Data.p4k` on this computer. |
 
 Like any web request, these reveal your IP address to the server (GitHub, StarOrg Tools, UEX
@@ -156,9 +157,9 @@ asked.
 sends nothing: your browser loads the page, under that site's privacy terms. The **uexcorp.space**
 link next to the UEX token (Settings > Online and privacy) works the same way.
 
-**Open in Lab** (Ships and Mining) and **Open on map** (an open contract, in Missions and on a cockpit)
+**Open in Lab** (Ships, Mining, and an item on Blueprints, Shops, Loot and the Explorer) and **Open on map** (an open contract, in Missions and on a cockpit)
 open a page of `lab.starorg.tools` in your browser, only when you click. The address names the page, LIVE
-or PTU, and the ship, the ore, or the star system and place; nothing about you or your fleet is in it, nor
+or PTU, and the ship, the ore, the item, or the star system and place; nothing about you or your fleet is in it, nor
 the contract's title or text. The place is where the contract sends you, not where you are.
 
 Apart from these addresses, a sign-in you start and pages this document names, the app opens
@@ -204,8 +205,8 @@ on the clipboard.
   Activity, the diagnostics report or a recording.
 - **Who sees it:** the Navigation page. Cockpit screens and the display window only with **Show my
   position on this PC's cockpit**; paired phones and tablets only with **Show my position on paired
-  devices**. Both are off by default. It never goes to a stream overlay, the relay, the bridge, device
-  lights, another plugin or the MCP server.
+  devices**. Both are off by default. It never goes to a stream overlay, the game overlay, the relay,
+  the bridge, device lights, another plugin or the MCP server.
 - **I am here** saves one thing: by how many degrees a planet or moon was off, in the app's data folder.
 
 A place link (`starorg-codex://nav/go`) opens the page on a place and does
@@ -213,7 +214,7 @@ nothing else; Activity does not name the place.
 
 ## Joystick slots (experimental, off by default)
 
-**Nothing leaves this PC.** Cockpit > Joysticks ([user guide](user-guide.md#joysticks-experimental))
+**Nothing leaves this PC.** Devices > Joysticks ([user guide](user-guide.md#joysticks-experimental))
 reads the names and product ids of your joysticks and the binds per slot from `Game.log` and
 `actionmaps.xml`, only while its plugin is on and the page is used. It writes nothing in the game
 folder. When you save an order, the app keeps each slot's stick name, product id and a 32-bit mark
@@ -250,7 +251,7 @@ Settings > Add-ons > Plugins > Local MCP server, and the command `starorg-codex 
 assistant on your computer ask read-only questions about your game data ([details](mcp.md)).
 
 - **Let an assistant draft cockpit designs** (off by default, on the same page) also gives the
-  assistant your cockpit designs, panels and looks: their names and every text you typed into them,
+  assistant your cockpit designs, panels, looks and stream overlays: their names and every text you typed into them,
   and a drawing with made-up values when it asks for one. No live values, no character names,
   no names of your devices or screens. What it hands in waits in the app's data folder
   (`design-drafts/`, 16 at most) until you save or discard it, also while the switch is off. Drafts
@@ -423,15 +424,16 @@ PC. Nothing leaves this PC."
 - **Your alert sounds** (Settings, Sounds, Add a sound file…): the file you pick is copied into
   the app's data folder (`telemetry/sounds/`, with a small index of name, format, size, length
   and checksum) and only that copy is played; the app never plays game files. They stay on
-  this PC: nothing is sent anywhere. Delete them there, or by deleting the folder. (A later
-  stage may let your own paired devices on your network fetch them, by id, when they play an
-  alert; that would be stated here first.)
+  this PC, with one exception: a phone or tablet you paired in LAN view, with **Sound on this
+  device** turned on there, gets a sound that one of your alerts uses, when it plays that alert
+  ([below](#lan-view-off-by-default)). Delete them there, or by deleting the folder.
 - **Read Game.log events** (its own switch, off by default) reads the streamed channel's
   `Game.log` on this computer while the Live telemetry page is open (or, with the Telemetry
   bridge on, while its stream runs, and with LAN view or the stream overlay on while a paired
   device's page or an OBS page holds the stream; see above): read only, the bytes the game added since the
   last read, twice a second. What it shows (session, shard and region, star system, quantum
-  route, zone notices, ship classes nearby, deaths and respawns) lives in memory and goes when
+  route, zone notices, ship classes nearby, deaths and respawns, the injuries the HUD reports:
+body part, severity and treatment tier) lives in memory and goes when
   the stream stops; nothing of it is written or sent. The game server's address, port and session ids in the log are never read into the
   app at all, and a disconnect line (which also names addresses, a session and your handle) is
   only classified, never kept. This is separate from "Import blueprints from Game.log", which
@@ -566,7 +568,8 @@ its row under [Plugins](#plugins).
   context, ship capabilities from game data, the graphs' last 180 s, the alerts (only while
   Notifications is on), and, with Read Game.log events on, the public session (channel, build,
   shard and region, star system, queue, hub link, disconnect causes), the zone, nearby
-  ship classes and the station named by a refinery-ready notice. Also the station, due time and
+  ship classes, the station named by a refinery-ready notice and the injuries the HUD reports
+  (body part, severity, tier). Also the station, due time and
   status of the refinery orders you typed in (not their ores or note). A program that reads it may store it or send it on; that is up to that
   program, not the app.
 - **The frames are served as the game sends them, apart from two fields** (below). So they
@@ -657,6 +660,10 @@ switch, an address you typed (none: automatic) and the port are saved in `config
   left one, if the screen shows it. The rest of the layouts file, overlay sources and pack files stay on the PC. The
   switch adds to what the device's other pages get, listed above; it takes nothing away from
   them. A device cannot change a screen.
+- **Your own alert sounds** go to a paired device only while its **Sound on this device** is on,
+  only over your network, and only a sound that one of your alerts plays now (not the rest of
+  your sounds, and none with Notifications Off): the sound itself, never its name or where it is.
+  The device keeps it in memory while the page is open, not on disk. Removing the device ends it.
 - **Never sent to a device:** the telemetry passphrase, any file path, your wallet balance and
   player name, People and the handles Game.log names, a contract's giver, recordings,
   settings, Activity and `USER.cfg`; no Start, Stop, Record or replay control; none of LAN
@@ -674,6 +681,9 @@ switch, an address you typed (none: automatic) and the port are saved in `config
   its key, in that browser's storage for the PC's address and port; **Forget this device**
   there deletes it. It also keeps which screen is open there, the last one, and which of your
   settings it followed; these are ids and a number, and stay until that browser's data is cleared.
+  Its sound choices (on or off, Mute, Critical only, volumes) and which of the last alerts it
+  played (rule names and times) are kept there too, and go when the device is forgotten or the
+  page learns that it was removed.
 - Activity notes that LAN view started listening (with its port), stopped or could not start,
   each device paired, renamed or removed and each change of its actions or screens switch or cockpit screen (by the name
   you gave it), refused pairing attempts (see Live telemetry above) and each game action a
@@ -685,7 +695,7 @@ switch, an address you typed (none: automatic) and the port are saved in `config
 
 ## Stream overlay (OBS) (off by default)
 
-Cockpit > **Stream overlay** serves small transparent pages of your live
+Overlays & screens > **Stream overlay** serves small transparent pages of your live
 telemetry to OBS Browser Sources on this PC ([details](user-guide.md#stream-overlay-obs)). It is
 off until you turn it on; the switch, the port and each overlay's settings are saved in
 `config.toml` (`[overlay]`).
@@ -713,7 +723,13 @@ off until you turn it on; the switch, the port and each overlay's settings are s
   the number and severity of active alerts leave the CrimeStat alerts out, and the counter of all
   alerts is not served, so neither tells that you have one. Sample data replaces every real value
   there too. A page whose connection or game stream ends drops its values instead of keeping the
-  last ones on stream.
+  last ones on stream. Your relay's teammates are on a source only with that source's own switch
+  on (off by default), and never where they are ([See my team](#see-my-team-its-own-switch-off-by-default)).
+- **Your own overlay designs** (Designer > Overlays, at `/d/overlay-1` to `/d/overlay-8` of the same
+  address) follow the same rules, one CrimeStat switch and one sound switch per overlay, both off by default
+  and left off by an import or an assistant's draft. A page gets only what the parts that show right now
+  read, never the rules that pick them, and never your relay's teammates. **Picture behind** in the editor is read into the
+  window's memory only: it is not saved, not shared and not served.
 - **Alert sounds** (per overlay, off by default): with **Play alert sounds in the overlay** on,
   an alert card the overlay shows also carries which tone or recorded voice line to play (ids
   of the app's own sounds). The words of a spoken alert, the names of your own sound files and
@@ -740,6 +756,39 @@ off until you turn it on; the switch, the port and each overlay's settings are s
   only that it started listening (with its loopback port), stopped or could not start.
 - **OBS draws the overlay into your stream or recording.** What you switch on is then part of
   the video you choose to broadcast; the app sends nothing to the internet itself.
+
+## Game overlay (off by default)
+
+Overlays & screens > **Game overlay** shows one of your own overlays in a see-through window over the running
+game ([details](user-guide.md#game-overlay-experimental)). It is off until you turn it on.
+
+- It is a window of the app on this PC. It opens no port, makes no network request and writes
+  nothing that comes from the game to a file. It puts nothing into the game, and reads neither the
+  game's memory nor its picture.
+- The window gets your design, the values that the parts showing right now read, and alerts in fixed
+  words. Never a signal that says who you are, and CrimeStat only with this window's own switch on
+  (off by default).
+- Party, fleet, target and help parts show the teammates that your relay sends you
+  ([See my team](#see-my-team-its-own-switch-off-by-default)). They are kept in memory only, and this
+  window passes them on to nothing: overlay designs in OBS and paired devices do not get them.
+- It takes no click and no key, and cannot press anything in the game. The one exception is
+  **Build on screen** (and **New overlay on screen**), which only your own buttons in the app
+  start: until you save, cancel, press Esc, open the editor or leave it alone for two minutes, the
+  window takes the mouse and keys so you can add, move and set its parts. What you did not save is kept in memory until you close the app. It shows made-up values and teammates then, sends nothing, and the app itself makes it let
+  clicks through again, also when its page stops.
+- **A capture of the whole monitor shows this window**, with teammates, and CrimeStat if you turned it
+  on: a screen share, or Display Capture in OBS. A capture of the game alone does not.
+- It looks at the list of running programs to know whether the game runs, as Live telemetry
+  does, and, with **Only while the game is in front** on, at which window is in front: Windows
+  says; on KDE Plasma (Wayland) a small script the app loads into KWin while the game runs (and
+  removes after) tells the app, and only the app, the process id, class and app id of the window
+  that gets the focus; elsewhere on Linux the X server says. The app keeps only "the game", "the
+  overlay" or "another window": no window title, nothing saved or logged.
+- Its settings (on or off, which overlay, monitor, size, opacity) are saved in `config.toml`
+  (`[game_overlay]`). Activity and the logs get no value and no teammate.
+- On KDE without gtk-layer-shell it can add one rule to your KWin window rules, only when you press
+  **Add the rule**; **Remove the rule** takes it out. While it is there, the app updates the place and
+  size in it when you change the monitor, the size or the overlay.
 
 ## Telemetry relay (off by default)
 
@@ -769,6 +818,39 @@ password, a group turned off, a join link accepted while sharing) also closes it
 while the system keyring is waiting for you to unlock it; it reconnects only with the new
 settings.
 
+**When the app starts again** it joins no room by itself. If sharing or See my team was on when
+it last closed, it switches them off (and notes what was on, `[relay] resume` in `config.toml`)
+and asks on the Live telemetry page: "Room “…”: reconnect?". Before asking it sends one HTTPS
+request, `GET <relay>/healthz`, to the relay address you set: no token, no room, no name, no
+cookie. That only says whether the relay server answers; the relay's protocol has no way to ask
+whether a room is open without joining it, so the app never claims it is. Whether you are signed
+in is read from this PC's keyring only. **Reconnect** turns on again what was on, with the same
+groups; **Not now** keeps everything off until you start it, and the app asks again at the next
+start. If the relay then refuses the room, the app says the room has closed (or its password
+changed) and sends nothing. The same question comes when the game starts again after the app
+left a room because the game was closed. **When the app starts: Reconnect by myself**
+(`[relay] on_start = "reconnect"`; the default is to ask) turns it back on without the question,
+as earlier versions did.
+
+**On a relay with room ids** (a relay feature not released yet; older relays work as above),
+two more things are exchanged, both only with the relay address you set. When you join, the
+relay gives the room's id (a random code, not secret, nothing about you); the app keeps it in
+`config.toml` as `[relay] room_id` and sends it back the next time you join, so the relay can say
+when another room now has the name. It is dropped when you change the relay or the room. And at
+the moment the question above is asked, if you are signed in to that relay, the app sends one
+more HTTPS request instead of `/healthz`: `GET <relay>/rooms` with your relay sign-in token (to
+that relay only, never to another address, no redirect followed). It joins nothing and shows you
+to nobody. The relay answers with the rooms open right now that your account made or was let
+into: each room's id, name, number of accounts online, your rank there, and whether you host it
+or it is managed. The app uses the name, the id and the number online to word the question, and
+keeps none of it. Nothing of this is sent at any other time without a click.
+
+**When the game is closed** for 10 minutes (5, 10, 15 or Never: `[relay] leave_after_min`,
+default 10), the app leaves the room as **Stop sharing** does: sharing and See my team go off,
+the sign-in stays. A game started again before that cancels it; **Stay connected** cancels it
+until the game next starts. A short network loss while the game runs still reconnects by itself
+as before, never past this point.
+
 **Signing in** contacts the relay only when you click **Sign in** (this works with the switch
 off): your browser opens `<relay>/auth/login` with a one-time port, state and challenge, and the
 app sends one HTTPS request to that relay to exchange the code the browser hands back for a
@@ -790,7 +872,7 @@ leave the PC):
 | Group | Fields |
 |---|---|
 | Ship | ship class, hull, shield level, shield generators and power plants on, hydrogen and quantum fuel, the ship's display name from Game.log |
-| Pilot | health, oxygen, heart rate, crew role, operator mode, breathable atmosphere |
+| Pilot | health, oxygen, heart rate, crew role, operator mode, breathable atmosphere; while [See my team](#see-my-team-its-own-switch-off-by-default) is on also whether you are incapacitated, down or dead, and for how long |
 | Flight (with Ship only) | speed, boost, master mode, landed, gear |
 | Location (needs Game.log events) | the zone text and armistice from Game.log, the star system |
 | Crime, Contract | nothing yet: the relay's page reads neither, so they send nothing even when on |
@@ -814,7 +896,7 @@ confirm; it never turns on Live telemetry, the relay or a group and never carrie
 When sharing is on and the link names another relay or room, accepting it turns sharing off:
 nothing goes to the new room until you turn sharing on again.
 
-**To stop**: click **Stop sharing** (Live telemetry > Relay settings, Cockpit > Sharing, or
+**To stop**: click **Stop sharing** (Live telemetry > Relay settings, Live > Sharing, or
 the Telemetry relay row in Settings > Add-ons > Plugins), or turn the plugin off, which keeps the
 address, room, sign-in and choices. The connection closes at once and
 stays closed until you start it again. **To remove the sign-in** from this PC, click **Sign out**.
@@ -841,6 +923,41 @@ A diagnostics report copies the last Activity lines, so it can show the relay's 
 
 Like any connection, the relay sees your IP address; what it keeps is up to whoever runs it.
 The command-line tool and the MCP server never connect to a relay.
+
+### See my team (its own switch, off by default)
+
+**See my team** (Live telemetry > Relay settings) receives what the other members of your room share and
+shows it in the team parts of a panel. It is apart from sharing: each works without the other.
+
+- **It connects to the relay.** With the switch on, the app opens the same data connection to the
+  address you typed while the game streams, also when you share nothing. It then signs in with your token and
+  the room's password or invite and **sends no game data at all**. The relay sees your IP address,
+  and everyone in the room can see that you are there, with your Discord user id and the name the
+  relay shows. It needs the plugin, an address, a room and a sign-in, as sharing does, but no data
+  group.
+- **One thing more is sent while you share the Pilot group**: whether you are incapacitated, down
+  or dead, and for how long, so the team sees that you need help. It goes only while See my team is on too.
+- **What comes in**: the fields each member chose to share (name, ship, hull, shields, fuel, health,
+  place, whether they are down), the target the room called, and calls for help. The app shows at
+  most 12 members. It also reads the room's **squads** (the names and types of the squads, which squad
+  each member is in and who leads it), as the relay's web page stores them for the room; the app never
+  writes them. Squads show only in the app and the in-game overlay, never on a stream, even with
+  Show teammates on stream on.
+- **It stays in memory.** Teammates' data is never written to a file, `config.toml`, a recording, the
+  Activity log or a diagnostics report, and never goes to LAN view, a paired device, the telemetry
+  bridge or the MCP server. It is gone when you switch See my team off, stop the stream or close the
+  app. Alerts about teammates have fixed words with no name, ship or place, and only this PC shows
+  them.
+- **Need help** sends only when you press it: your star system and the name of the place you are at,
+  never coordinates. It needs a connection that shares. The room sees it for a short time, then it ends by
+  itself; a second press takes it back.
+- **On a stream** the team parts are empty until you switch **Show teammates on stream** on for that
+  one overlay source. Viewers then see your teammates' names, ships, hull, shields, fuel, health,
+  whether they are down, that they called for help, and the called target. Where they are is never
+  served to a stream. Ask your team before you switch it on.
+
+Entering another relay address, or accepting a join link to another relay or room, switches See my
+team off too.
 
 ## Things outside the app
 

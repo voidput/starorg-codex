@@ -8,7 +8,7 @@
    */
   import type { FollowPage } from '@/lib/followPage';
   import type { TelemetrySignals } from '@/lib/contract/telemetry';
-  import { SPARK_SERIES, walk, type ControlEl, type Panel } from '@/lib/designer/panel';
+  import { SPARK_SERIES, TEAM_KINDS, walk, type ControlEl, type Panel } from '@/lib/designer/panel';
   import { CHART_SCALE, sampleHistory, type ChartHistory } from '@/lib/designer/instruments';
   import type { RuleValues } from '@/lib/designer/rules';
   import type { TelemetrySeriesKey } from '@/lib/contract/telemetry';
@@ -17,6 +17,8 @@
   import type { InputKind } from '@/lib/designer/shapes';
   import { isStale, readSignal, toRuleValues } from '@/lib/designer/values';
   import { signals } from '@/lib/stores/signals.svelte';
+  import { team } from '@/lib/stores/team.svelte';
+  import { SAMPLE_TEAM, type TeamFeed } from '@/lib/designer/team';
   import PanelBody from './PanelBody.svelte';
   import ButtonElement from './elements/ButtonElement.svelte';
   import ControlsElement from './elements/ControlsElement.svelte';
@@ -87,6 +89,18 @@
     const of = (id: string) => (h.series[SPARK_SERIES[id] as TelemetrySeriesKey] ?? []).map((v) => (v === null ? null : v * (CHART_SCALE[id] ?? 1)));
     return { t_ms: h.t_ms, series: Object.fromEntries(charted.map((id) => [id, of(id)])), gap_ms: h.interval_ms * 3 };
   });
+  // The team parts: this window's teammates, read only while such a part is on the panel; the
+  // designer's sample data draws made-up ones.
+  const teamed = $derived.by(() => {
+    let n = 0;
+    for (const els of [panel.elements, ...Object.values(panel.shapes ?? {}).map((x) => x!.elements)]) walk(els, '', (e) => (TEAM_KINDS as readonly string[]).includes(e.kind) && n++);
+    return n > 0;
+  });
+  $effect(() => {
+    if (!live || !teamed) return;
+    return team.hold();
+  });
+  const made: TeamFeed = { state: 'ok', team: SAMPLE_TEAM, at: 0 };
   const stale = $derived(live ? signals.stale : isStale(sample ?? null, sample ? sample.at_ms : null, sample?.at_ms ?? 0));
 </script>
 
@@ -106,4 +120,4 @@
   <SparkElement el={e} {wrong} sampled={live ? undefined : history} />
 {/snippet}
 
-<PanelBody {panel} {look} {values} {rule} {now} {stale} {input} {context} {preview} {scale} {turn} {button} {spark} {history} class={klass} />
+<PanelBody {panel} {look} {values} {rule} {now} {stale} {input} {context} {preview} {scale} {turn} {button} {spark} {history} team={live ? team.feed : made} teamNow={live ? team.now : 0} help={live ? team : null} class={klass} />

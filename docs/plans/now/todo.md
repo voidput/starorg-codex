@@ -12,7 +12,15 @@ addendum [[specs/starorg-codex-v1-addendum]] ([plain](../specs/starorg-codex-v1-
 
 Release 2.1
 
-- [ ] Dumper's Repo blueprint upload ([[specs/dumpers-repo-upload]], [plain](../specs/dumpers-repo-upload.md)): built, off by default, on `dev`; waits for upstream to accept the `starorg-codex` client id (dumpers_repo PR 540), then a check against a real account
+- [ ] Dumper's Repo blueprint upload ([[specs/dumpers-repo-upload]], [plain](../specs/dumpers-repo-upload.md)): built, off by default; upstream took the `starorg-codex` app (dumpers_repo PR 542, its `third-party-blueprints` API); release 2.2; left: a real upload check (no app secret: upstream dropped it, PR 543)
+
+Release 2.2
+
+- [ ] Designer for whole stream overlays ([#160](https://github.com/voidput/starorg-codex/issues/160)): built with sharing, packs and assistant drafts; owner: a stream in OBS on Windows and Linux with a design added by **Add to OBS**, a run of some hours, a look at the editor in the app, and the owner's word on the choices table — [[specs/overlay-designer]] ([plain](../specs/overlay-designer.md))
+
+- [ ] Sidebar groups by task ([[specs/cockpit-group]], [plain](../specs/cockpit-group.md)): built on `feat/sidebar-groups`; owner: fold a few groups, restart, and look at it at the default window size with everything on
+
+- [ ] Injuries from Game.log ([[specs/telemetry-injuries]], [plain](../specs/telemetry-injuries.md)): built on `feat/injury-from-gamelog`; owner: with Read Game.log events on, get hurt in LIVE, check the Vitals panel and the cockpit line, the severe/moderate toast and voice, and that a respawn clears it. The `nav.*` signals of `feat/nav-live` are catalogue version 6
 
 Release and Windows
 
@@ -25,6 +33,8 @@ Release and Windows
 Apply, hooks and blueprints
 
 - [ ] Blueprint names with quotes are not imported from Game.log: fixed (#119); owner checks after updating that the Model-K2 / Verdict variants show as owned ([#118](https://github.com/voidput/starorg-codex/issues/118))
+
+- [ ] Blueprints received while the WHERE TO GET notes are applied are not imported from Game.log (the notice is written over several lines): fixed on `fix/telemetry-2.2-port-gaps`; owner checks after updating that Overrun Module and Deluge Module (HOTFIX, 2026-12-23) show as owned ([#188](https://github.com/voidput/starorg-codex/issues/188))
 
 - [ ] "Added in" on Blueprints: owner checks the chips, New in filter and Added in sort against a real install with the index downloaded ([#112](https://github.com/voidput/starorg-codex/issues/112)) — [[specs/first-seen-version]] ([plain](../specs/first-seen-version.md))
 - [ ] M1/M2 in-game checks (spec 13): owner plays a session with an applied LIVE file ([#10](https://github.com/voidput/starorg-codex/issues/10), [#14](https://github.com/voidput/starorg-codex/issues/14))
@@ -39,7 +49,7 @@ Fleet import and ship ordering (addendum §6)
 Developer mode (addendum §7)
 
 - [ ] Owner: download two published LIVE builds on Datasets and compare them on Diff in the real app (rescoped 2026-11-17: dumps are Diff-only, apply reads Data.p4k; built on `feat/dump-diff`) ([#15](https://github.com/voidput/starorg-codex/issues/15))
-- [ ] Backlinks ("Referenced by", Q-D2) ([#15](https://github.com/voidput/starorg-codex/issues/15))
+- [ ] Owner: open a much-used record in the Explorer (a manufacturer, say) and its **Referenced by** card: note how long the first scan takes and the worker's memory ([#15](https://github.com/voidput/starorg-codex/issues/15))
 - [ ] Owner: open Explorer on LIVE in the real app and try a type export ([#15](https://github.com/voidput/starorg-codex/issues/15))
 
 Model export 3D print processing, experimental — [[specs/model-print]] ([plain](../specs/model-print.md))
@@ -85,10 +95,10 @@ Interactive cockpit, stage 1: stateful buttons and the quick bar — [[specs/tel
 
 - [ ] Owner: press a few quick-bar buttons in game from the main window, the display and a phone (state, SENT, a rollback "No change"), edit a bar, and check a dangerous action still asks on the PC and stays inert on the phone; left from stage 1's spec for later: the bar's "More" button, Mute at the bar's end, drag reordering, the `Cockpit.svelte` split over `lib/cockpit/model.ts` (spec sections 9 and 10); stages 2–6 shipped in part with 2.0 (panels, layouts, sharing, several displays), pop-outs and keep-on-top did not (panels, layouts, windows, sharing) not started
 
-Alert sounds (app side; the paired LAN device is a later stage) — [[specs/alert-sounds]] ([plain](../specs/alert-sounds.md))
+Alert sounds (the app and a paired LAN device) — [[specs/alert-sounds]] ([plain](../specs/alert-sounds.md))
 
 - [ ] Per-alert sounds, volumes and Mute, own sound files, Game.log event sounds, display window sounds ([#114](https://github.com/voidput/starorg-codex/issues/114)); owner: listen on Windows (WebView2) and Linux (WebKitGTK), incl. an own Ogg and MP3
-- [ ] Paired device: tones, voice lines and tap to enable work; missing: your own sound files (an authenticated file route by id), choices saved per device (volume, Mute, Critical only), and sounds on the device without the PC playing them too ([#114](https://github.com/voidput/starorg-codex/issues/114))
+- [ ] Paired device: built (own sound files, its own volume, Mute and Critical only, sound without the PC playing too, no old or repeated alerts); owner: listen on a real phone and tablet, incl. an own Ogg on iOS ([#114](https://github.com/voidput/starorg-codex/issues/114))
 
 Mission reputation of every faction — [[specs/mission-rep-all-factions]] ([plain](../specs/mission-rep-all-factions.md))
 
@@ -132,11 +142,14 @@ Apply
 2.1 / 2.2: hangar timers, sounds, StarOrg Tools and Lab links — [[specs/v21-timers-sounds-links]] ([plain](../specs/v21-timers-sounds-links.md))
 
 - [ ] Owner: publish `starorg-codex-designs`, confirm the Sedona voice
-- [ ] 2.1: Open in Lab links ([#163](https://github.com/voidput/starorg-codex/issues/163)): ships and ores on `dev`; weapons, missiles and armour not yet; owner: open a few ships and ores from the app
+- [ ] 2.1: Open in Lab links ([#163](https://github.com/voidput/starorg-codex/issues/163)): ships, ores, missiles, armor and FPS weapons built; ship weapons wait for a Lab page that takes one in its address; owner: open a few of each from the app
 - [ ] 2.1: missions show their place, a click opens the Lab map: on `dev`; owner: Read game data once, track a few contracts and open their places — [[specs/mission-places]] ([plain](../specs/mission-places.md))
 - [ ] 2.1: Developer tools plugin (Developer mode before) and Show internal names: on `dev`; owner: update a 1.x settings folder with Developer mode on and check that Explorer and both exports stay on
 - [ ] 2.1: ace pilot chance in the SPAWNS section: on `dev`; owner: Read game data once, apply, check a contract's text in game
+- [ ] Downed flag and last reported injuries on the bridge (`/api/medical`, snapshot `medical`): built on `fix/telemetry-2.2-port-gaps`; owner: with Read Game.log events on, get hurt in LIVE and read `/api/medical`; `downed` waits for a build that sends `ACTOR_DOWNED` ([#189](https://github.com/voidput/starorg-codex/issues/189))
+
 - [ ] 2.1: refinery orders on the bridge ([#164](https://github.com/voidput/starorg-codex/issues/164)): on `dev`; owner: check it with real orders; next, the Edge mining tile reads `/api/refinery`
 - [ ] 2.1: community packs in the app; Sedona's missing lines
-- [ ] 2.2: wider Ctrl+K search, what changed this patch, StarOrg Tools panels
+- [ ] What goes in which release: [2.1, 2.2 and 2.3](../specs/v2-2-v2-3-roadmap.md)
+- [ ] 2.1: Ctrl+K finds ships, missions, blueprints, items and settings: built; owner: try it on LIVE
 - [ ] 2.2+: hangar and contested-zone timers, then their sounds (moved from 2.1, owner 2026-12-25)

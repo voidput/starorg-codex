@@ -2,7 +2,7 @@
 title: "Navigation and in-game overlays, with StarOrg Lab and Snares links"
 tags: [docs, plans, specs]
 status: active
-updated: 2026-12-25
+updated: 2026-12-26
 ---
 
 # Navigation and in-game overlays, with StarOrg Lab and Snares links
@@ -12,8 +12,9 @@ as a plugin, tied to the Lab's map by deep links, and for Snares too. **Built:**
 `crates/starorg-nav` crate (maths, places, daylight), the plugin with its Navigation page, and the
 `nav/go` link; and live guidance (#178): the clipboard pickup, the turn, distance, time, speed and height
 with the estimate, "I am here", the `nav.*` signals, the heading strip and the planet radar in the Designer
-with a ready-made screen. Not built: the window over the game (#179), the Snares link, daylight as a
-widget (`nav.sun`). **Not checked in the game:** the accuracy (step 0b) and which way the turn goes.
+with a ready-made screen. Not built: the Snares link, daylight as a widget (`nav.sun`). The window over the
+game has [its own spec](game-overlay.md). **Not checked in the game:** the accuracy (step 0b) and which way
+the turn goes.
 
 Builds on the [plugin framework](v2-plugin-framework.md), the [stream overlay](obs-overlay.md),
 the overlay designer (#160) and Open in Lab (#163). The Lab's side builds on its `live-position`
@@ -65,6 +66,9 @@ it there is no estimate between fixes, only the fix itself.
 The in-game overlay is a **second place to show a #160 design**, not a second editor: a design made
 for OBS can be shown over the game, and the other way round.
 
+For now it is one switch in the app, not a plugin (2026-12-26, [game overlay](game-overlay.md),
+decision 6); it becomes one when a second reason comes.
+
 ### `nav.*` signals
 
 `nav.dest` (name, body), `nav.distance`, `nav.bearing` (0-359), `nav.turn` (-180 to 180, needs
@@ -74,7 +78,7 @@ heading), `nav.eta`, `nav.altitude_diff`, `nav.fix_age`, `nav.quality` (`fix`, `
 They tell where the player is, so: masked by default, own grant, **never on a stream overlay**, never sent
 to the relay.
 
-**As built** (`crates/starorg-signals`, version 5; `app/src-tauri/src/navlive/`): the first nine above without
+**As built** (`crates/starorg-signals`, version 6; `app/src-tauri/src/navlive/`): the first nine above without
 `nav.sun`, `nav.dest.body`, `nav.heading`, `nav.speed` and `nav.near1` to `nav.near6` (`name`, `distance`,
 `bearing`). All are identity class, so they go by exact name only. Two options of the plugin, both off, serve
 them: **Show my position on this PC's cockpit** and **Show my position on paired devices**. A stream has no
@@ -245,21 +249,24 @@ and twilight are left out, so say "about". Levski and Fuego: no day and night to
 
 ## The window over the game
 
-- Its own window: transparent, on top, no focus, clicks pass through, not in the taskbar, shown only
-  while the game is in front. **Nothing is injected, and no game memory or picture is read.**
-- Move and size cards in the app over a sample picture, as #160 plans, not by dragging in game.
-- One key shows or hides it.
-- The game must run borderless or windowed; exclusive full screen may hide it. The app says so.
+Now a spec of its own: [the game overlay](game-overlay.md) (#179). In short:
 
-| System | Route | State |
+- Its own window: transparent, on top, no focus, clicks pass through, not in the taskbar.
+  **Nothing is injected, and no game memory or picture is read.**
+- It shows one of the player's #160 designs, scaled to the monitor. Cards are moved and sized in
+  the Designer, not by dragging in game.
+- Shown while the game runs; only while it is in front where the system can tell (Windows).
+- Show and hide by `--overlay toggle`, bound to a desktop shortcut or a Stream Deck key. No key of
+  its own yet.
+- One switch, not a plugin of its own for now (it changes "Shape" above).
+
+| System | Route | State (2026-12-26) |
 |---|---|---|
-| Windows 10, 11 | Tauri window with click-through | usual; to be tried with the game |
-| KDE Plasma, Wayland (owner's PC) | layer-shell surface, overlay layer, empty input area | **to be tried** |
-| wlroots desktops | the same | to be tried |
-| GNOME, Wayland | no layer-shell there | not promised; use phone, Edge or OBS |
-
-The show/hide key and "is the game in front" are separate Wayland questions (a desktop shortcut
-through the portal is the likely answer). Until solved there: show while the game runs.
+| KDE Plasma, Wayland (owner's PC) | layer-shell surface, overlay layer, empty input area | window proven in an off-screen KWin 6.8; not yet with the game or the real GPU |
+| The same, without gtk-layer-shell | a KWin rule the player installs by a button | proven the same way |
+| wlroots desktops | layer-shell | not tried |
+| Windows 10, 11; X11 | Tauri window with click-through | written, never run |
+| GNOME, Wayland | none | not possible; use phone, Edge or OBS |
 
 **Rules of the game: unknown.** No statement from Cloud Imperium about overlays was found; its
 thread and support page could not be read. Read the
@@ -270,12 +277,12 @@ in a browser before release. Another tool doing it is not permission.
 
 | Step | What | Done when |
 |---|---|---|
-| 0a | Window trial, throwaway: a click-through card over the running game, KDE and Windows | It stays on top, the game keeps focus and frame rate |
+| 0a | Window trial: done off-screen on KDE ([game overlay](game-overlay.md)); the running game and Windows are open | It stays on top, the game keeps focus and frame rate |
 | 0b | Clock check: `/showlocation` parked at 2 known sites on Nyx I and 2 other unchecked bodies | Error per body written down |
 | 1 | Navigation core in Rust: parser, turn clock, bearing, estimate; same answers as the Lab's on shared samples | Tests pass, no UI |
 | 2 | Links both ways, for places and points; #163 id fix | Click on the Lab's map, card in the app |
 | 3 | Navigation page and `nav.*`; heading strip and radar as Designer parts. **Built**, not tried in the game | Works on a cockpit, phone and Edge |
-| 4 | In-game overlay plugin | Step 3's cards over the game |
+| 4 | The [game overlay](game-overlay.md) | Step 3's cards over the game |
 | 5 | Snares links and cards | A plan flown from the Lab to "In position" |
 | 6 | The other overlays | - |
 

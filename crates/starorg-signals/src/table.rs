@@ -1,8 +1,9 @@
-//! Catalogue version 5: 316 signals. Version 1 has 151 (control 35, ship 30, alert 54,
+//! Catalogue version 6: 322 signals. Version 1 has 151 (control 35, ship 30, alert 54,
 //! mission 10, game 15, identity 7); version 2 adds 36 (actor 11, ship 16, mission 9), all
 //! plain, from data the frames and the Game.log fold already carry; version 3 adds 81
 //! (`game.log.*`), all plain; version 4 adds 18, all plain: two alerts (pull up,
-//! heart rate) and the name and state of the seat's first eight guns; version 5 adds 30 (`nav.*`),
+//! heart rate) and the name and state of the seat's first eight guns; version 5 adds 6, all
+//! plain: the three injury alerts and the injuries Game.log reported; version 6 adds 30 (`nav.*`),
 //! all identity class: they tell where the player is. Append only: a new signal goes
 //! at the end with `since` set to the bumped [`CATALOGUE_VERSION`](crate::CATALOGUE_VERSION).
 //!
@@ -117,11 +118,16 @@ const fn v4(d: SignalDef) -> SignalDef {
     SignalDef { since: 4, ..d }
 }
 
-/// Added in catalogue version 5, from the Navigation plugin. Never plain: a way to a known place
+/// Added in catalogue version 5.
+const fn v5(d: SignalDef) -> SignalDef {
+    SignalDef { since: 5, ..d }
+}
+
+/// Added in catalogue version 6, from the Navigation plugin. Never plain: a way to a known place
 /// tells where the player is.
 const fn nav(id: &'static str, kind: Kind) -> SignalDef {
     SignalDef {
-        since: 5,
+        since: 6,
         ..unverified(identity(def(id, Family::Nav, kind)))
     }
 }
@@ -610,6 +616,21 @@ pub(crate) static TABLE: &[SignalDef] = &[
     v4(ship("ship.gun8.name", text(48))),
     v4(ship("ship.gun8.state", GUN)),
     // ---- version 5 ----
+    // Injuries (6): the HUD's injury notices from Game.log, your own body like the vitals. Body
+    // parts, severities and tiers only; a part is no longer shown 30 minutes after its notice.
+    v5(pulse("alert.injury_severe", CRIT)),
+    v5(pulse("alert.injury_moderate", WARN)),
+    v5(pulse("alert.injury_minor", INFO)),
+    // "TORSO T1 · L ARM T3", worst first; empty without any.
+    v5(game("game.log.injuries", text(64))),
+    v5(game("game.log.injuries.count", Kind::Count)),
+    v5(game(
+        "game.log.injuries.worst",
+        Kind::State {
+            keys: &["none", "minor", "other", "moderate", "severe"],
+        },
+    )),
+    // ---- version 6 ----
     // nav (30): the way to one destination. `estimate`: moved on from the last fix by telemetry.
     nav(
         "nav.quality",

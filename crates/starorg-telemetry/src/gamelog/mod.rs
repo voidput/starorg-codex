@@ -8,7 +8,8 @@
 //! - **Signals** ([`signals`]): ships streamed in nearby (class names only), quantum route and
 //!   arrivals, HUD zone notices (armistice, monitored space, jurisdiction), leaving the pilot
 //!   seat, vehicles destroyed nearby, corpse item lists, spawns / respawns, refinery work
-//!   orders completed and the ATC you last called (a place hint, [`signals::AtcHint`]).
+//!   orders completed, the ATC you last called (a place hint, [`signals::AtcHint`]) and the
+//!   injuries the HUD reported, per body part ([`injuries`]).
 //! - **People** ([`people`], its own switch): handles named in Game.log lines, grouped by how
 //!   they relate to you (crew, party, party?, nearby). Memory only, for the current Game.log;
 //!   never in events, the Activity log or the diagnostics text. No network lookup.
@@ -23,6 +24,7 @@
 //! bounded read per poll, rotation and truncation detected). Tests use synthetic lines with
 //! fake ids and handles only.
 
+pub mod injuries;
 pub mod marks;
 pub mod missions;
 pub mod mock;
@@ -87,6 +89,9 @@ pub enum EventKind {
     /// A HUD notice: refinery work is ready to collect at a station (the station only; which
     /// order finished is not in the log).
     RefineryDone,
+    /// A HUD notice: an injury to one body part, its severity and treatment tier (your own;
+    /// [`injuries`]).
+    Injury,
 }
 
 /// Typed fields of some [`LogEvent`]s beside the detail text (sc-telemetry's event fields), for
@@ -123,6 +128,15 @@ pub enum EventData {
     /// Refinery work ready to collect: how many orders (1 for the singular notice) and the
     /// station as the notice names it.
     RefineryDone { count: u32, station: String },
+    /// An injury notice: `severity` (`minor`, `moderate`, `severe`, `other`), `part` (`head`,
+    /// `torso`, `left_arm`, `right_arm`, `left_leg`, `right_leg`, `other`), the part in words
+    /// (`left arm`; the notice's own for `other`) and the treatment tier when it has one.
+    Injury {
+        severity: String,
+        part: String,
+        part_text: String,
+        tier: Option<u32>,
+    },
 }
 
 /// One line of the Events panel. Never carries an entity id, an address or a handle.
@@ -364,6 +378,7 @@ impl GameLog {
             queue_position: s.queue_position,
             ships_nearby: self.signals.nearby_count(),
             disconnects: s.disconnects,
+            injuries: self.signals.injuries_summary(self.last_t),
             marks: self.marks.clone(),
             watches: self.watches.now(),
         }
@@ -482,6 +497,9 @@ impl GameLog {
                 )
             }) {
                 self.signals.reset_shard();
+                if evs.iter().any(|e| e.kind == EventKind::SessionLeave) {
+                    self.signals.clear_injuries();
+                }
                 if let Some(p) = &mut self.people {
                     p.clear_nearby();
                 }

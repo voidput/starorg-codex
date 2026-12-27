@@ -2,7 +2,7 @@
   /**
    * Live telemetry and Missions & stats (experimental; docs/user-guide.md#live-telemetry): the
    * game's own live data, read from its local service on 127.0.0.1 while either page is open.
-   * One screen on two sidebar pages of the Cockpit group (`page`; docs/plans/specs/cockpit-group.md):
+   * One screen on two sidebar pages of the Live group (`page`; docs/plans/specs/cockpit-group.md):
    * App.svelte keeps it mounted while you switch between them, so the stream, the view state and
    * the badges' "seen" marks are one, never copied.
    *
@@ -84,6 +84,7 @@
   import RecordingsPanel from '@/components/telemetry/RecordingsPanel.svelte';
   import RelayDrawer from '@/components/telemetry/RelayDrawer.svelte';
   import RelayIndicator from '@/components/telemetry/RelayIndicator.svelte';
+  import RelayAskNotice from '@/components/telemetry/RelayAskNotice.svelte';
   import ReplayBar from '@/components/telemetry/ReplayBar.svelte';
   import TelemetryTabs from '@/components/telemetry/TelemetryTabs.svelte';
   import DesignerEntry from '@/components/designer/DesignerEntry.svelte';
@@ -391,6 +392,8 @@
     </p>
     <p class={cn('text-muted-foreground -mt-1 max-w-[90ch] text-[12px]', !statusLine && 'sr-only')} aria-live="polite">{statusLine}</p>
     {#if !replay}<PortNotice />{/if}
+    <!-- "Reconnect to the last room?" and the game-closed clock: a quiet notice, never a dialog. -->
+    <RelayAskNotice />
 
     <!-- The tab list and the glance bar stay at the top while the page scrolls. -->
     <div class="bg-background sticky -top-4 z-10 -mx-3 px-3 sm:-top-5 sm:-mx-6 sm:px-6">
@@ -403,7 +406,7 @@
       {#if tab === 'now'}
         <div class="grid">
           {#if replay}<ReplayBar class="rounded-t-xl rounded-b-none border-b-0" {replay} onlive={() => void backToLive()} />{/if}
-          <Cockpit class={replay ? 'rounded-t-none' : ''} buttons={cockpitButtons} replay={inReplay} stale={linkStale} {frame} context={replay ? null : telemetry.context} {hero} {where} starting={telemetry.starting} canStart={!!target} onstart={() => void startFresh()} onsettings={openSettings} {away} {arena} onstats={() => showTab('stats')} />
+          <Cockpit class={replay ? 'rounded-t-none' : ''} buttons={cockpitButtons} replay={inReplay} stale={linkStale} {frame} context={replay ? null : telemetry.context} {hero} {where} starting={telemetry.starting} canStart={!!target} onstart={() => void startFresh()} onsettings={openSettings} {away} {arena} onstats={() => showTab('stats')} injuries={gamelogOn && !inReplay ? (telemetry.gamelog?.signals?.injuries ?? null) : null} />
         </div>
         {#if perfLineShown(card('missions'), pcItems.length, perfNote)}<ThisPcLine items={pcItems} note={perfNote} />{/if}
         {#if showAlerts}<AlertsPanel />{/if}

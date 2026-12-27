@@ -78,7 +78,7 @@
   /** Why the stream makes no sound now, or cannot be tested; null: an open overlay plays them. */
   const streamOff = $derived(
     playing.length === 0
-      ? 'No stream overlay plays alert sounds yet: turn on "Play alert sounds in the overlay" under Cockpit > Stream overlay.'
+      ? 'No stream overlay plays alert sounds yet: turn on "Play alert sounds in the overlay" under Overlays & screens > Stream overlay.'
       : playing.every((x) => x.connected.pages === 0)
         ? 'No overlay with sounds is open in OBS now, so there is nothing to test on.'
         : null,

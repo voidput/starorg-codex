@@ -6,7 +6,7 @@
  */
 import type { RelayStatus } from './contract/relay';
 import type { ConfirmText } from './plugins';
-import { GROUP_LABEL, RELAY_WARNING, needsText, relaySteps, publisherView, setupBlock, signInNeeded } from './relay.ts';
+import { GROUP_LABEL, RELAY_WARNING, needsText, relaySteps, publisherView, setupBlock, signInNeeded, teamStatus } from './relay.ts';
 
 export type RelayAction = 'set_up' | 'start' | 'stop' | 'retry' | 'sign_in' | 'cancel_sign_in' | 'change_address' | 'choose_data' | 'check_room' | 'sign_out';
 
@@ -23,7 +23,7 @@ export const ACTION_LABEL: Record<RelayAction, string> = {
   sign_out: 'Sign out',
 };
 
-type RowStatus = Pick<RelayStatus, 'settings' | 'origin' | 'host' | 'sign_in' | 'publisher' | 'blocked_by' | 'groups'>;
+type RowStatus = Pick<RelayStatus, 'settings' | 'origin' | 'host' | 'sign_in' | 'publisher' | 'blocked_by' | 'groups' | 'team'>;
 
 /** The row's buttons, the next step first. `waiting`: a browser sign-in is under way. */
 export function rowActions(s: RowStatus, waiting: boolean): RelayAction[] {
@@ -64,8 +64,12 @@ export function signInText(s: Pick<RelayStatus, 'sign_in'> & Partial<Pick<RelayS
  * own words for a refusal, and the connection when Live telemetry's state hides it.
  */
 export function rowNote(s: RowStatus, hidden: boolean): string | null {
-  if (!s.settings.enabled) return needsText(s.blocked_by) ?? 'Ready. Nothing is sent until you start sharing.';
   if (s.publisher.state === 'refused') return `The relay said: ${s.publisher.reason}.`;
+  if (!s.settings.enabled) {
+    // The row's own line tells about See my team; here only when it is hidden.
+    if (s.settings.team) return hidden ? (teamStatus(s)?.sentence ?? null) : null;
+    return needsText(s.blocked_by) ?? 'Ready. Nothing is sent until you start sharing.';
+  }
   if (hidden && s.publisher.state !== 'off') return publisherView(s.publisher).sentence;
   return null;
 }

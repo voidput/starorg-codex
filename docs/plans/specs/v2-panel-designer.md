@@ -737,7 +737,10 @@ two Tauri windows, pointer drag on touch hardware, `CompressionStream` on the ol
 Branch `feat/v2-designer`, `app/src` only, no Rust.
 
 - **Elements fit small cells** (`lib/designer/fit.ts`, `designerfit.test.ts`; `customPanel.css`,
-  `ReadoutElement`, `TapeElement`): (changed in step U6) a readout drops its label first, then its tone word (its
+  `ReadoutElement`, `TapeElement`): (2026-12-26) in a low, wide cell (a label above the value
+  would be smaller than the look's label, and the cell is three times as wide as high) a readout
+  puts its label beside the value ("FOOD 82%", `readoutFit` `beside`: the label up to 70 % of the
+  line), decided by the cell alone so a missing value sits as a present one. (changed in step U6) a readout drops its label first, then its tone word (its
   colour stays; the screen reader text keeps every part), then shrinks down to the look's label
   size, last shows the value alone; a value is never cut with an ellipsis (`.cp-value` clips, and
   the fit keeps it from needing to). Widths are estimated from character counts (0.62 em a figure,

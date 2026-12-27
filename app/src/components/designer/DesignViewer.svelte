@@ -161,6 +161,6 @@
     <DesignPage {page} {look} {panelOf} {input} {context} {missing} gap={input === 'touch' ? 8 : 6} bind:dropped />
   </div>
   {#if dropped}
-    <p class="shrink-0 px-2 pb-1.5 text-[12px]" style:color={look.colour.muted} role="status">{dropped} {dropped === 1 ? 'panel does' : 'panels do'} not fit this screen's shape. Arrange this shape in Cockpit > Designer > Screens.</p>
+    <p class="shrink-0 px-2 pb-1.5 text-[12px]" style:color={look.colour.muted} role="status">{dropped} {dropped === 1 ? 'panel does' : 'panels do'} not fit this screen's shape. Arrange this shape in Overlays & screens > Designer > Screens.</p>
   {/if}
 </div>

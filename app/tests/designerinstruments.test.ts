@@ -32,6 +32,16 @@ test('levels and steps: every size gives a layout; the names stay readable or th
     if ('px' in l) assert.ok(l.px >= 9, `${style} ${n} ${w}x${h}`);
     if (l.mode === 'nested' || l.mode === 'legend') assert.ok(l.stroke > 0 && l.d <= Math.max(w, h));
   }
+  // A list is never higher than its cell: a line, its bar and the gaps, as instruments.css draws them.
+  for (const n of [2, 3, 4, 5, 6]) for (const h of [60, 90, 120, 141, 165, 205, 400]) for (const w of [120, 314, 358]) {
+    const l = levelsLayout({ style: 'columns', w, h, n, name: 8, value: 4, px: 14 });
+    if (l.mode !== 'list' || l.px === 9) continue;
+    const row = 1.15 * l.px + (l.bars ? 4 + Math.min(18, Math.max(6, 0.9 * l.px)) : 0);
+    assert.ok(row * n + 0.28 * l.px * (n - 1) <= h + 0.01, `${n} rows of ${l.px}px in ${w}x${h}`);
+  }
+  // The reserves on the ready-made overlays: five bars, all of them drawn, in type one can read.
+  const reserves = levelsLayout({ style: 'columns', w: 314, h: 165, n: 5, name: 8, value: 4, px: 14 });
+  assert.ok(reserves.mode === 'list' && reserves.bars && reserves.px >= 12, JSON.stringify(reserves));
   assert.equal(stepsLayout({ w: 900, h: 60, n: 6, longest: 6, px: 15 }).dir, 'row');
   assert.equal(stepsLayout({ w: 120, h: 600, n: 6, longest: 6, px: 15 }).dir, 'column');
   assert.equal(stepsLayout({ w: 90, h: 40, n: 8, longest: 10, px: 15 }).dir, 'pips');

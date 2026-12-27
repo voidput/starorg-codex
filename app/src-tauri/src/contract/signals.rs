@@ -111,7 +111,10 @@ fn counted_by(id: SignalId) -> Option<&'static str> {
         | "alert.session_queue"
         | "alert.qt_arrived"
         | "alert.corpse"
-        | "alert.refinery_done" => "game.log.disconnects",
+        | "alert.refinery_done"
+        | "alert.injury_severe"
+        | "alert.injury_moderate"
+        | "alert.injury_minor" => "game.log.disconnects",
         s if s.starts_with("game.log.") => "game.log.disconnects",
         s if s.starts_with("alert.") => "alert.active.count",
         _ => return None,

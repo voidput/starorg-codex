@@ -37,7 +37,7 @@
   import FullEmpty from '@/components/common/FullEmpty.svelte';
   import { Button } from '@/components/ui/button';
   import Wand from '@lucide/svelte/icons/wand-sparkles';
-  import { findNav, isCockpitScreen, isShareScreen, isCommoditiesScreen, isDevScreen, isTelemetryScreen, navItems, type ScreenId } from '@/lib/nav';
+  import { findNav, isCockpitScreen, isShareScreen, isCommoditiesScreen, isDevScreen, isTelemetryScreen, navItems, type NavOff, type ScreenId } from '@/lib/nav';
   import ExplorerScreen from '@/components/screens/ExplorerScreen.svelte';
   import DatasetsScreen from '@/components/screens/DatasetsScreen.svelte';
   import DiffScreen from '@/components/screens/DiffScreen.svelte';
@@ -60,6 +60,8 @@
   import { updates } from '@/lib/stores/update.svelte';
   import { relay } from '@/lib/stores/relay.svelte';
   import { share } from '@/lib/stores/shareState.svelte';
+  import { gameOverlay } from '@/lib/stores/gameOverlay.svelte';
+  import GameOverlayScreen from '@/components/screens/GameOverlayScreen.svelte';
   import SharePage from '@/components/screens/SharePage.svelte';
   import { drafts } from '@/lib/stores/designDrafts.svelte';
   import CockpitsScreen from '@/components/screens/CockpitsScreen.svelte';
@@ -89,9 +91,14 @@
   const joysticksPhase = $derived(plugins.phase(JOYSTICKS_PLUGIN));
   const navPhase = $derived(plugins.phase(NAV_PLUGIN));
   const parts = $derived({ devices: devicesPhase === 'on', joysticks: joysticksPhase === 'on', nav: navPhase === 'on', without: share.without });
+  /** Off, or not read yet: the sidebar says neither of the other. */
+  const navOff = $derived<NavOff>({
+    off: [...share.off, ...(gameOverlay.status && !gameOverlay.on ? (['game-overlay'] as const) : [])],
+    unread: [...share.unread, ...(gameOverlay.status ? [] : (['game-overlay'] as const))],
+  });
   /**
    * With Developer mode off the Dev screens are not rendered; their routes fall back to Home. A
-   * Cockpit page while Live telemetry is off says so instead (TelemetryOff.svelte); the Designer
+   * page of the live data while Live telemetry is off says so instead (TelemetryOff.svelte); the Designer
    * works without it.
    */
   const screen = $derived<ScreenId>(isDevScreen(app.screen) && !devOn ? 'home' : app.screen);
@@ -161,6 +168,9 @@
   // A starorg-codex://relay/join link the OS handed over (at start or later) opens its confirm
   // dialog; nothing is saved before the user confirms.
   onMount(() => relay.startJoinLinks());
+  // "Reconnect to the last room?" after a start or the game's return: on the Live telemetry page
+  // a notice, elsewhere a toast. Nothing joins a room before the user answers.
+  onMount(() => relay.startAsk(() => app.screen === 'telemetry'));
   // A starorg-codex://open/<screen>?q= link (at start or later): that screen with its search
   // filled in. Only navigates; nothing is applied or saved.
   onMount(() => watchOpenLinks({ pendingLink: () => openApi.pendingLink(), onOpenLink: (cb) => api.onOpenLink(cb) }, (l) => app.openLink(l)));
@@ -187,6 +197,7 @@
       // Which plugins are on: pages and the sidebar ask it.
       void plugins.ensure();
       share.ensure();
+      gameOverlay.ensure();
       // Patch repos: the one-time notice, then a background check of the repos that are due.
       patchReposAtStart();
     });
@@ -199,7 +210,7 @@
   <a href="#main" class="bg-primary text-primary-foreground sr-only z-50 rounded px-3 py-1 focus:not-sr-only focus:fixed focus:top-2 focus:left-2">Skip to content</a>
   <div class="flex h-full flex-col" inert={app.wizard}>
     <div class="relative flex min-h-0 flex-1">
-      <Sidebar bind:current={() => (screen === 'tele-view' ? 'tele-screens' : screen), (s) => go(s)} version={app.overview?.app_version ?? ''} dev={devOn} telemetry={telemetryOn} {parts} off={share.hidden} waiting={drafts.waiting} />
+      <Sidebar bind:current={() => (screen === 'tele-view' ? 'tele-screens' : screen), (s) => go(s)} version={app.overview?.app_version ?? ''} dev={devOn} telemetry={telemetryOn} {parts} off={navOff} waiting={drafts.waiting} />
       <div class="flex min-w-0 flex-1 flex-col">
         <AppHeader {page} />
         <main id="main" bind:this={main} tabindex="-1" aria-labelledby="page-title" class="min-h-0 flex-1 overflow-y-auto px-3 py-4 outline-none sm:px-6 sm:py-5">
@@ -244,6 +255,8 @@
             {#if telemetry.status}<SharingScreen />{/if}
           {:else if isShareScreen(screen)}
             {#if telemetry.status}{#key screen}<SharePage {screen} />{/key}{/if}
+          {:else if screen === 'game-overlay'}
+            {#if telemetry.status}<GameOverlayScreen />{/if}
           {:else if screen === 'tele-screens'}
             {#if telemetry.status}<CockpitsScreen />{/if}
           {:else if screen === 'devices'}

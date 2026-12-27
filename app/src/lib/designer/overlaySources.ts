@@ -1,7 +1,7 @@
 /**
  * Panel overlay sources (docs/plans/specs/v2-panel-designer.md 7) as the designer keeps them: in
  * the layouts document's `overlays` map by slot (`panel-1`..`panel-8`, the routes the overlay
- * server answers), each `{ name, panel, look, w, h, crime_stat }`. The server (Rust,
+ * server answers), each `{ name, panel, look, w, h, crime_stat, teammates }`. The server (Rust,
  * overlay/panels.rs) reads the same map and checks it again. Pure; node tests
  * (tests/designerpaneloverlay.test.ts).
  */
@@ -20,6 +20,8 @@ export interface OverlaySource {
   h: number;
   /** CrimeStat values on this source (off by default, as on the preset overlays). */
   crime_stat: boolean;
+  /** The relay's teammates in the panel's team parts on this source (off by default). */
+  teammates?: boolean;
 }
 
 const ID = /^[A-Za-z0-9_-]{1,64}$/;
@@ -41,6 +43,7 @@ export function parseOverlaySources(v: unknown): Partial<Record<PanelSlot, Overl
       w: int(o.w, OVERLAY_W, 480),
       h: int(o.h, OVERLAY_H, 360),
       crime_stat: o.crime_stat === true,
+      ...(o.teammates === true ? { teammates: true } : {}),
     };
   }
   return out;

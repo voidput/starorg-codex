@@ -1,7 +1,7 @@
 <script lang="ts">
   /**
    * Stream overlay (OBS) card (docs/plans/specs/obs-overlay.md), on its own page,
-   * Cockpit > Stream overlay (anchor `stream-overlay`). Every shipped
+   * Overlays & screens > Stream overlay (anchor `stream-overlay`). Every shipped
    * build has it (the app's `overlay` cargo feature, in `default`): the switch (off by default)
    * and port, the overlays (presets and custom copies) with what each shows, its privacy
    * switches and Copy OBS URL / Copy URL with options / Copy size, sample data, Test alert,
@@ -22,6 +22,7 @@
   import { Button } from '@/components/ui/button';
   import { Input } from '@/components/ui/input';
   import SelectField from '@/components/common/SelectField.svelte';
+  import { app } from '@/lib/stores/app.svelte';
   import SwitchRow from '@/components/common/SwitchRow.svelte';
   import ToneBadge from '@/components/common/ToneBadge.svelte';
   import OverlayObsSetup from '@/components/settings/OverlayObsSetup.svelte';
@@ -30,7 +31,7 @@
   import { COSMETIC_RANGE, type NumericCosmetic } from '@/lib/overlay/options';
   import { overlay } from '@/lib/stores/overlay.svelte';
 
-  /** `page`: alone on its own page (Cockpit > Stream overlay), which has the title. */
+  /** `page`: alone on its own page (Overlays & screens > Stream overlay), which has the title. */
   let { page = false }: { page?: boolean } = $props();
 
   onMount(() => overlay.watch());
@@ -149,6 +150,7 @@
       {@const s = overlay.status}
       {@const badge = overlayBadge(s)}
       <SwitchRow id="overlay-on" label="Stream overlay" hint={s.enabled ? 'Listens on 127.0.0.1 while Live telemetry is on. The game stream runs for it only while an OBS page is open.' : 'Your ship, alerts and contract as an OBS Browser Source, served only on this PC.'} checked={s.enabled} onchange={(v) => void save(v)} />
+      <p class="text-muted-foreground text-[12.5px]">To see an overlay yourself, over the running game: <button type="button" class="text-primary focus-visible:ring-ring/60 rounded-sm underline-offset-2 outline-none hover:underline focus-visible:ring-2" onclick={() => app.go('game-overlay')}>Game overlay</button></p>
       <!-- Off: the switch and its line, and an error if it refused. -->
       {#if !s.enabled}
         {#if overlay.error}<p class="text-destructive" role="alert">{overlay.error}</p>{/if}

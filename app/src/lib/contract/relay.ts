@@ -21,6 +21,14 @@ export const RELAY_EVENT = 'relay';
  *  `relayApi.pendingLink()` and open the confirm dialog. */
 export const RELAY_LINK_EVENT = 'relay-link';
 
+/** Event name of "the reconnect question or the leave clock changed" (no payload): read
+ *  `relayApi.status()` again. */
+export const RELAY_ASK_EVENT = 'relay-ask';
+
+/** Event name of "the team changed" (no payload, at most five times a second): ask with
+ *  `relayApi.team()`. */
+export const RELAY_TEAM_EVENT = 'relay-team';
+
 export type RelayGroup = 'ship' | 'pilot' | 'flight' | 'location' | 'crime' | 'contract';
 
 /** The data group switches (every one off by default). */
@@ -43,7 +51,57 @@ export interface RelaySettings {
   /** null: the sign-in's name. */
   member_name: string | null;
   groups: RelayGroups;
+  /** See my team: receive the room's teammates (off by default, apart from sharing). */
+  team: boolean;
+  /** "When the app starts": ask before reconnecting to the last room (default), or reconnect by itself. */
+  on_start: RelayOnStart;
+  /** Leave the room once the game has been closed this many minutes (5 to 15); null: never. */
+  leave_after_min: number | null;
 }
+
+export type RelayOnStart = 'ask' | 'reconnect';
+
+/** Why the app asks: the app was started again, or the game came back after the app left the room. */
+export type RelayAskWhy = 'launch' | 'game_back';
+
+/**
+ * What was checked without joining: only whether the relay server answers (a room cannot be
+ * asked about without joining it). `closed`: after Reconnect the relay refused the room.
+ */
+/**
+ * `open`, `other_room`, `not_listed` and `sign_in` come from `GET /rooms` on a relay with room
+ * ids (unreleased relay side: the shapes may still change); older relays give `answers`.
+ */
+export type RelayAskCheck = 'checking' | 'answers' | 'unreachable' | 'closed' | 'open' | 'other_room' | 'not_listed' | 'sign_in';
+
+/** "Reconnect?" after a launch, or after the game came back. */
+export interface RelayAsk {
+  why: RelayAskWhy;
+  check: RelayAskCheck;
+  room: string;
+  host: string;
+  /** What Reconnect turns on again. */
+  share: boolean;
+  team: boolean;
+  /** Why the relay could not be reached. */
+  reason: string | null;
+  /** A sign-in for this relay is kept on this PC (nothing sent to find out). */
+  signed_in: boolean;
+  /** Accounts in the room (`check: open`). */
+  online: number | null;
+  /** The relay asked to wait this long before it is asked again (Retry-After). */
+  retry_in_s: number | null;
+  /** `other_room` came from the relay refusing the room from last time (close 4409). */
+  refused: boolean;
+}
+
+/** The game is closed and the app leaves the room soon, the user chose to stay, or it has left. */
+export type RelayLeave =
+  | { state: 'counting'; left_s: number; after_min: number }
+  | { state: 'stayed' }
+  | { state: 'left'; after_min: number };
+
+export type RelayAnswer = 'reconnect' | 'not_now' | 'dismiss' | 'try_again' | 'stay_connected';
 
 export interface RelaySettingsRequest {
   settings: RelaySettings;
@@ -136,6 +194,101 @@ export interface RelayStatus {
   /** null before any live data. */
   preview: RelayPreview | null;
   never_sent: string[];
+  /** See my team; never a count or a name. */
+  team: RelayTeamStatus;
+  /** The reconnect question; null: nothing to ask. */
+  ask: RelayAsk | null;
+  /** The game-closed clock; null: none. */
+  leave: RelayLeave | null;
+}
+
+export type RelayTeamLink = 'off' | 'connecting' | 'live' | 'lost' | 'unsupported';
+
+export interface RelayTeamStatus {
+  on: boolean;
+  /** What the connection is for: `view` only receives, `pub_recv` shares and receives. */
+  mode: 'off' | 'view' | 'pub_recv';
+  /** `unsupported`: this relay cannot send to a connection that shares. */
+  link: RelayTeamLink;
+}
+
+/** A teammate's row: `not_shared` neither ship nor pilot data, `waiting` nothing yet, `stale` 15 s without a word, `left` gone for less than a minute. */
+export type RelayTeamRow = 'ship' | 'foot' | 'not_shared' | 'waiting' | 'stale' | 'left';
+/** `downed` and `dead` by the game's own word; `down`: health reads 0 and the game did not say which. */
+export type RelayLife = 'downed' | 'down' | 'dead';
+
+/** A call for help still running, by the relay's clock. */
+export interface RelayHelp {
+  age_s: number;
+  left_s: number;
+  place: string | null;
+  system: string | null;
+}
+
+/** One teammate. null is "not known" or "not shared", never 0; hull, shield, fuel, health and oxygen are 0 to 1. Names and places are other people's text: draw them as text only. */
+export interface RelayTeamMember {
+  name: string;
+  me: boolean;
+  host: boolean;
+  row: RelayTeamRow;
+  life: RelayLife | null;
+  life_age_s: number | null;
+  stale_s: number | null;
+  shared: { ship: boolean; pilot: boolean; flight: boolean; location: boolean };
+  ship_class: string | null;
+  ship: string | null;
+  hull: number | null;
+  shield: number | null;
+  fuel_h: number | null;
+  fuel_q: number | null;
+  health: number | null;
+  oxygen: number | null;
+  place: string | null;
+  system: string | null;
+  armistice: boolean | null;
+  help: RelayHelp | null;
+  /** The id of the member's squad (one of `RelayTeam.squads`); absent on a stream and from older builds. */
+  squad?: string | null;
+  /** The squad's lead, one a squad at most. */
+  lead?: boolean;
+}
+
+/** One of the room's squads, from the relay's shared `squads` topic (docs/plans/specs/relay-squads.md). */
+export interface RelayTeamSquad {
+  id: string;
+  name: string;
+  type: 'command' | 'flight' | 'ground' | 'support' | 'logistics';
+  /** The id of the squad it reports to; null at the top. */
+  parent: string | null;
+  depth: number;
+}
+
+/** The room's priority target. */
+export interface RelayTeamTarget {
+  id: string;
+  status: 'hostile' | 'friendly' | 'priority' | 'neutral' | null;
+  by: string | null;
+  age_s: number;
+}
+
+/** `relay_team`: teammate data, in memory only. Never store, log or send it on. Ages are seconds at the moment of the answer. */
+export interface RelayTeam {
+  link: RelayTeamLink;
+  /** The own name in the room; null while only receiving. */
+  me: string | null;
+  /** Members in the room, 64 at most. */
+  count: number;
+  /** At most 12, in party order. */
+  members: RelayTeamMember[];
+  /** Indexes into `members`, in fleet order (worst hull first). */
+  fleet: number[];
+  target: RelayTeamTarget | null;
+  /** At most 16, in the order of the relay's Fleet view; absent or empty: the room has none (and on a stream). */
+  squads?: RelayTeamSquad[];
+  /** The own squad's id. */
+  my_squad?: string | null;
+  /** The Need help key: whether a press would go out now, the seconds the own call still runs, and the names it carries. */
+  help: { ready: boolean; left_s: number | null; place: string | null; system: string | null };
 }
 
 /** Payload of `RELAY_EVENT`. */
@@ -203,6 +356,9 @@ export interface RelayCommandMap {
   relay_accept_join: [{ req: RelayLinkRequest }, RelayStatus];
   relay_pending_link: [Record<string, never>, RelayPendingLink | null];
   relay_dismiss_link: [Record<string, never>, null];
+  relay_team: [Record<string, never>, RelayTeam];
+  relay_need_help: [{ req: { on: boolean } }, RelayTeam];
+  relay_answer: [{ req: { answer: RelayAnswer } }, RelayStatus];
 }
 
 /** Same order as `RELAY_COMMAND_NAMES` in contract/relay.rs (a Rust test compares them). */
@@ -218,6 +374,9 @@ export const RELAY_COMMANDS = [
   'relay_accept_join',
   'relay_pending_link',
   'relay_dismiss_link',
+  'relay_team',
+  'relay_need_help',
+  'relay_answer',
 ] as const satisfies readonly (keyof RelayCommandMap)[];
 
 const none = {} as Record<string, never>;
@@ -242,4 +401,10 @@ export const relayApi = {
   pendingLink: () => call('relay_pending_link', none),
   /** Forget a waiting link without fetching it. */
   dismissLink: () => call('relay_dismiss_link', none),
+  /** The teammates now; empty while See my team is off. */
+  team: () => call('relay_team', none),
+  /** Only from the user's own press: call for help (your place by name goes to the room), or take it back. */
+  needHelp: (on: boolean) => call('relay_need_help', { req: { on } }),
+  /** The answer to the reconnect question (Reconnect, Not now, Dismiss, Try again), or Stay connected. */
+  answer: (answer: RelayAnswer) => call('relay_answer', { req: { answer } }),
 };

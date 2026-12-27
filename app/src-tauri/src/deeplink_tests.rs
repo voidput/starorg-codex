@@ -544,3 +544,40 @@ fn an_overlay_link_is_never_read_as_a_join_link() {
     // The plugin hands every one of the three over itself (one arrival per launch).
     assert!(plugin_takes("starorg-codex://overlay/sample"));
 }
+
+/// Three words and no more: a link or a path beside the flag is a launch like any other.
+#[test]
+fn the_overlay_flag_is_read_exactly() {
+    use crate::game_overlay::Switch;
+    for (word, s) in [
+        ("toggle", Switch::Toggle),
+        ("show", Switch::Show),
+        ("hide", Switch::Hide),
+    ] {
+        let a = args(&["app", "--overlay", word]);
+        assert_eq!(classify(&a), Launch::Overlay(s));
+    }
+    for a in [
+        &["app", "--overlay"][..],
+        &["app", "--overlay", "on"],
+        &["app", "--overlay", "TOGGLE"],
+        &["app", "--overlay", "toggle", LINK],
+        &["app", "--overlay=toggle"],
+        &["app", "toggle", "--overlay"],
+    ] {
+        assert!(!matches!(classify(&args(a)), Launch::Overlay(_)), "{a:?}");
+    }
+}
+
+/// Pressed in the game with the app not running, the key must not put the app over it.
+#[test]
+fn a_first_launch_by_the_overlay_flag_shows_no_window() {
+    for word in ["toggle", "show", "hide"] {
+        assert!(starts_hidden(&args(&["app", "--overlay", word])));
+    }
+    assert!(starts_hidden(&args(&["app", "--minimized"])));
+    assert!(starts_hidden(&args(&["app", "--safe-gpu", "--minimized"])));
+    for a in [&["app"][..], &["app", LINK], &["app", "--overlay", "on"]] {
+        assert!(!starts_hidden(&args(a)), "{a:?}");
+    }
+}
