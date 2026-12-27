@@ -3,11 +3,12 @@
 //! `fixtures/overlay-design.json`), what its page is told, and which page and parts show now.
 //!
 //! - The page gets the canvas size, the looks, and each page's parts with their place, effect and
-//!   panel. Panels go through [`project_panel_with`], as a panel overlay's do: buttons as state
+//!   panel. Panels go through [`project_panel_for`], as a panel overlay's do: buttons as state
 //!   lamps, no action name, nothing of the identity class. A part whose panel is gone is left out.
 //! - The parts about a relay's teammates are left out of every design read here. Only the game
 //!   overlay (crate::game_overlay), a window on the player's own screen, sets
-//!   `privacy.teammates` before [`serve`].
+//!   `privacy.teammates` before [`serve`], and `privacy.position`: Navigation's parts, whose
+//!   `nav.*` values reach it only as its answer holds them.
 //! - The rules a part shows by and the page logic stay here. The page is told the outcome only
 //!   ([`View`]), and gets values for the parts on it only ([`Serving::ids`]).
 //! - Rules are read against the values the page could get ([`rule_values`]): with CrimeStat off, a
@@ -18,11 +19,10 @@
 //! Pure: the clock is passed in. Tests in this file.
 
 use super::panel_overlay::{
-    CRIME_STAT_SIGNALS, PanelPrivacy, clean_text, project_look, project_panel_with, served_values,
+    PanelPrivacy, clean_text, may_serve, project_look, project_panel_for, served_values,
 };
 use super::rules::{self, Rule};
 use serde_json::{Map, Value as Json, json};
-use starorg_signals::{Class, SignalId};
 use std::collections::{BTreeMap, BTreeSet};
 
 /// The fixed slots an overlay design may take (routes are exact: `/d/<slot>`).
@@ -66,6 +66,40 @@ pub struct Part {
     pub effect: &'static str,
     /// Its own size, times the canvas's type size: within `PART_SCALE`, 1 when absent.
     pub scale: f64,
+    /// The party list's options for this part only (Build on screen); `None`: as its panel says.
+    pub party: Option<Party>,
+}
+
+/// A part's own party list options, put on every party element of its panel by the page
+/// (overlayDesigns.ts `PartyOpts`, partOptions.ts `withParty`). All four when present.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Party {
+    pub hide_me: bool,
+    pub squads: bool,
+    pub my_squad_first: bool,
+    pub my_squad_only: bool,
+}
+
+impl Party {
+    /// Read as the TypeScript side reads it: an object; a key that is not a boolean takes the
+    /// panel's default (listed, grouped, own squad first, not only it).
+    fn read(v: Option<&Json>) -> Option<Self> {
+        let o = v?.as_object()?;
+        let b = |k: &str, d: bool| o.get(k).and_then(Json::as_bool).unwrap_or(d);
+        Some(Self {
+            hide_me: b("hide_me", false),
+            squads: b("squads", true),
+            my_squad_first: b("my_squad_first", true),
+            my_squad_only: b("my_squad_only", false),
+        })
+    }
+
+    pub fn to_json(self) -> Json {
+        json!({
+            "hide_me": self.hide_me, "squads": self.squads,
+            "my_squad_first": self.my_squad_first, "my_squad_only": self.my_squad_only,
+        })
+    }
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -164,6 +198,8 @@ fn part(v: &Json, have: &[Part]) -> Option<Part> {
         .and_then(Json::as_str)
         .and_then(|e| EFFECTS.into_iter().find(|x| *x == e))
         .unwrap_or("fade");
+    // The alerts have no party list.
+    let party = panel.as_ref().and(Party::read(o.get("party")));
     Some(Part {
         id,
         panel,
@@ -171,6 +207,7 @@ fn part(v: &Json, have: &[Part]) -> Option<Part> {
         show,
         effect,
         scale: scale_of(o.get("scale")),
+        party,
     })
 }
 
@@ -288,6 +325,8 @@ pub fn read(id: &str, v: &Json) -> Option<Design> {
             crime_stat: on("crime_stat"),
             // A design has no Teammates switch: `serve` leaves those parts out of every stream.
             teammates: false,
+            // Nor where the player is: only the game overlay sets it, after `read`.
+            position: false,
         },
         sound: on("sound"),
         logic: o.get("logic").and_then(|l| logic(l, &pages)),
@@ -339,11 +378,6 @@ impl Serving {
     }
 }
 
-fn may_serve(id: &str, privacy: PanelPrivacy) -> bool {
-    SignalId::of(id).is_some_and(|i| i.def().class != Class::Identity)
-        && (privacy.crime_stat || !CRIME_STAT_SIGNALS.contains(&id))
-}
-
 /// A design projected for its page. Panels are named by a number, so a page's config holds each
 /// once however often it is placed.
 pub fn serve(
@@ -377,6 +411,10 @@ pub fn serve(
             if x.scale != 1.0 {
                 j["scale"] = json!(x.scale);
             }
+            // Only when the part has its own, as `scale`.
+            if let Some(o) = x.party {
+                j["party"] = o.to_json();
+            }
             match &x.panel {
                 None => {
                     j["alerts"] = json!(true);
@@ -384,7 +422,7 @@ pub fn serve(
                 Some(id) => {
                     let found = seen.entry(id.clone()).or_insert_with(|| {
                         let v = panels.get(id).or_else(|| builtin_panel(id))?;
-                        let got = project_panel_with(v, design.privacy.teammates)?;
+                        let got = project_panel_for(v, design.privacy)?;
                         drawn.push(got.panel);
                         let reads = got
                             .signals

@@ -30,9 +30,10 @@ struct TauriDesk<R: Runtime> {
     back: Sender<Msg>,
     /// The monitors are watched (from the first window on).
     watched: bool,
-    /// The overlay window's own handle, and the program that was in front before it.
+    /// The overlay window's own handle.
     own: Option<isize>,
-    before: Option<u32>,
+    /// Which window is in front.
+    front: front::Watch,
     /// The window in front before the overlay's own.
     back_to: Option<isize>,
     /// From here on KWin has read the rule [`Desk::shut_rule`] changed.
@@ -76,12 +77,15 @@ impl<R: Runtime> Desk for TauriDesk<R> {
     }
 
     fn can_front(&self) -> bool {
-        front::CAN_TELL
+        self.front.can_tell()
     }
 
-    fn front(&mut self) -> Option<u32> {
-        self.before = front::program(front::window(), self.own, self.before);
-        self.before
+    fn game_in_front(&mut self, game: &[u32]) -> Option<bool> {
+        self.front.game_in_front(game, self.own)
+    }
+
+    fn front_idle(&mut self) {
+        self.front.let_go();
     }
 
     fn open(&mut self, place: &Place, n: u64) -> Result<(), String> {
@@ -198,6 +202,14 @@ impl<R: Runtime> Desk for TauriDesk<R> {
         let _ = self.app.emit_to(to, GAME_OVERLAY_ARRANGE_EVENT, m);
     }
 
+    fn focus_main(&mut self) {
+        if let Some(w) = self.app.get_webview_window(crate::display::MAIN_LABEL) {
+            let _ = w.unminimize();
+            let _ = w.show();
+            let _ = w.set_focus();
+        }
+    }
+
     fn show(&mut self) -> Result<(), String> {
         self.on_surface(Surface::show)
     }
@@ -241,6 +253,7 @@ impl<R: Runtime> Desk for TauriDesk<R> {
 
     fn status(&mut self, s: &GameOverlayStatus) {
         let _ = self.app.emit(GAME_OVERLAY_EVENT, s);
+        crate::tray::overlay_status(&self.app, s);
     }
 }
 
@@ -301,10 +314,18 @@ impl Source for AppSource {
 
     fn values(&self) -> BTreeMap<String, Json> {
         self.with(|b| {
-            b.telemetry_signals_served()
+            let mut v = b
+                .telemetry_signals_served()
                 .map(|s| s.values)
-                .unwrap_or_default()
+                .unwrap_or_default();
+            // Where the player is: only with Navigation's "Show my position over the game" on.
+            v.extend(b.telemetry_position_values(crate::navlive::Show::Overlay));
+            v
         })
+    }
+
+    fn position(&self) -> bool {
+        self.with(|b| b.telemetry_position(crate::navlive::Show::Overlay))
     }
 
     fn link(&self) -> &'static str {
@@ -347,6 +368,11 @@ impl Host {
     /// Start the overlay's thread for the running app. With the switch off it sleeps until the
     /// player asks for something.
     pub fn run<R: Runtime>(&self, app: &AppHandle<R>, backend: &Arc<dyn Backend>, game: FindGame) {
+        // A script a killed app left in KWin goes now, off the start-up path.
+        #[cfg(target_os = "linux")]
+        let _ = std::thread::Builder::new()
+            .name("starorg-overlay-kwin-clear".into())
+            .spawn(front::kwin::clear_stale);
         let app = app.clone();
         let source = AppSource {
             backend: Arc::downgrade(backend),
@@ -358,7 +384,7 @@ impl Host {
             back,
             watched: false,
             own: None,
-            before: None,
+            front: front::Watch::default(),
             back_to: None,
             rule_read: None,
         };

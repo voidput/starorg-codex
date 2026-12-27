@@ -291,7 +291,8 @@ pub(crate) fn is_join_match(body: &str) -> bool {
 /// One Game.log line body (time stamp cut off) -> the mission line it is, if any. Pure.
 fn parse(body: &str) -> Option<Line> {
     if let Some(i) = body.find(TOAST) {
-        return toast(&body[i + TOAST.len()..]);
+        let rest = &body[i + TOAST.len()..];
+        return toast(rest).or_else(|| toast_open(rest));
     }
     if let Some(i) = body.find(MARKER) {
         let rest = &body[i + MARKER.len()..];
@@ -426,6 +427,24 @@ fn occurrences<'a>(s: &'a str, pat: &'a str) -> impl Iterator<Item = &'a str> + 
     s.match_indices(pat).map(move |(i, _)| &s[i + pat.len()..])
 }
 
+/// A blueprint name of at most [`summary::NAME_MAX`] characters, folded as a title.
+fn blueprint_name(text: &str) -> Option<Line> {
+    let (name, _) = clean_title(text);
+    let name: String = name.chars().take(summary::NAME_MAX).collect();
+    (!name.is_empty()).then_some(Line::Blueprint { name })
+}
+
+/// A blueprint toast broken over several log lines (after the toast tag): a text patch that
+/// puts notes under an item's name makes the first line end at the name, with no quote after
+/// it. Only blueprint toasts are read this way (sc-telemetry `missions.py` `toast_open`); the
+/// lines after it carry no toast tag.
+fn toast_open(rest: &str) -> Option<Line> {
+    let name = rest.strip_prefix("Received Blueprint:")?;
+    (!name.contains('"'))
+        .then(|| blueprint_name(name))
+        .flatten()
+}
+
 /// `TEXT" [N] to queue. New queue size: N, MissionId: [MID], ObjectiveId: [OID]` (after the
 /// toast tag) -> the contract line it is, if any.
 fn toast(rest: &str) -> Option<Line> {
@@ -444,9 +463,7 @@ fn toast(rest: &str) -> Option<Line> {
         .then(|| mid.to_ascii_lowercase());
     // A blueprint reward (no mission id in the line): its name, folded as a title.
     if let Some(t) = text.strip_prefix("Received Blueprint:") {
-        let (name, _) = clean_title(t);
-        let name: String = name.chars().take(summary::NAME_MAX).collect();
-        return (!name.is_empty()).then_some(Line::Blueprint { name });
+        return blueprint_name(t);
     }
     for (prefix, which) in [
         ("Contract Accepted:", 0),

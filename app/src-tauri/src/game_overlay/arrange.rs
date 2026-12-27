@@ -31,6 +31,8 @@ pub enum ArrangeEnd {
     Saved,
     Cancel,
     Esc,
+    /// Open in editor on the bar (Build on screen), without a save.
+    Editor,
     /// The app's own button.
     Stopped,
     /// `--overlay hide` or `toggle`.
@@ -51,7 +53,10 @@ pub enum ArrangeEnd {
 impl ArrangeEnd {
     /// The arrangement was not saved and is worth offering again.
     pub fn keeps(self) -> bool {
-        !matches!(self, Self::Saved | Self::Cancel | Self::DesignGone)
+        !matches!(
+            self,
+            Self::Saved | Self::Cancel | Self::Editor | Self::DesignGone
+        )
     }
 }
 
@@ -104,6 +109,8 @@ pub struct Arrange {
     looked_at: i64,
     /// The countdown as the page knows it.
     said: Option<u32>,
+    /// The save under way asked for the editor after it (Build on screen's Save and open).
+    pub open: bool,
 }
 
 /// The size of `v` as text; what cannot be written is too large for everything.
@@ -133,6 +140,7 @@ impl Arrange {
             asked_at: now,
             looked_at: now,
             said: None,
+            open: false,
         }
     }
 
@@ -166,10 +174,16 @@ impl Arrange {
         }
     }
 
-    pub fn ask_to_save(&mut self, design: &Json, now: i64) {
+    pub fn ask_to_save(&mut self, design: &Json, open: bool, now: i64) {
         self.phase = ArrangePhase::Saving;
         self.asked_at = now;
         self.draft = Some(design.clone());
+        self.open = open;
+    }
+
+    /// Ending like this, the main window is brought to the front: the player asked for the editor.
+    pub fn to_editor(&self, why: ArrangeEnd) -> bool {
+        why == ArrangeEnd::Editor || (why == ArrangeEnd::Saved && self.open)
     }
 
     /// Not saved: on again, and the time it took does not count as idle.
@@ -299,7 +313,7 @@ mod tests {
         let mut r = Rig::on();
         r.go(100_000, true);
         assert_eq!(r.0.idle_left(r.1), Some(20));
-        r.0.ask_to_save(&json!({"w": 1}), r.1);
+        r.0.ask_to_save(&json!({"w": 1}), false, r.1);
         assert_eq!(r.0.idle_left(r.1), None);
         assert_eq!(r.go(60_000, true), Some((Due::NoAnswer, 115_000)));
         r.0.back_on(r.1);
@@ -308,7 +322,7 @@ mod tests {
             (ArrangePhase::On, Some(20))
         );
         // A page that hangs meanwhile is noticed.
-        r.0.ask_to_save(&json!({}), r.1);
+        r.0.ask_to_save(&json!({}), false, r.1);
         let (due, _) = r.go(60_000, false).unwrap();
         assert_eq!(due, Due::End(ArrangeEnd::PageQuiet));
     }
@@ -329,11 +343,26 @@ mod tests {
         for why in [
             ArrangeEnd::Saved,
             ArrangeEnd::Cancel,
+            ArrangeEnd::Editor,
             ArrangeEnd::DesignGone,
         ] {
             assert_eq!(with(json!({})).keep(why), None);
         }
         let huge = json!("x".repeat(DESIGN_MAX));
         assert_eq!(with(huge).keep(ArrangeEnd::Esc), None, "nor the older one");
+    }
+
+    /// Open in editor brings the app forward; so does a save that asked for it, and no other end.
+    #[test]
+    fn the_editor_is_asked_for_by_its_end_or_by_a_save_and_open() {
+        let mut a = Rig::on().0;
+        assert!(a.to_editor(ArrangeEnd::Editor));
+        assert!(!a.to_editor(ArrangeEnd::Saved), "a plain save");
+        a.ask_to_save(&json!({}), true, 0);
+        assert!(a.to_editor(ArrangeEnd::Saved));
+        assert!(!a.to_editor(ArrangeEnd::Esc));
+        a.back_on(1);
+        a.ask_to_save(&json!({}), false, 2);
+        assert!(!a.to_editor(ArrangeEnd::Saved), "asked anew without it");
     }
 }

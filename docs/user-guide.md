@@ -2040,7 +2040,7 @@ not too many parts at once. Its pictures show made-up teammates, never your team
 
 Then it is your turn, as for any draft: on **Overlays & screens > Cockpits**, **Save as new** (or
 **Replace**). Then on **Overlays & screens > Designer > Overlays**, the overlay's card has **Show in game**,
-and **Arrange on screen** to move and size its parts over the game. The assistant cannot save, show or
+and **Build on screen** to add, move, size and set its parts over the game. The assistant cannot save, show or
 arrange an overlay or turn anything on. Teammates, CrimeStat and alert sounds stay yours to turn on.
 
 ### Cockpit display (second screen)
@@ -2299,6 +2299,13 @@ open shows once you join. **Reconnect** turns on again what was on, with the sam
 If the relay cannot be reached, it says so, with **Try again**. If the room is gone (or its
 password changed), Reconnect shows "Room “test125” has closed." and **Dismiss** switches it off.
 Set **When the app starts** to **Reconnect by myself** to skip the question.
+
+A relay that knows room ids (newer relays; this part may still change) lets the app check the
+room for real when you are signed in: "Room “test125” is open, 3 online. Reconnect?"; "A different
+room uses the name “test125” now." (the room you were in closed and someone made another under the
+name: **Join the new room** only if you know it is yours); or "Room “test125” is closed, or you are
+no longer in it." with **Dismiss** only. If the relay refuses the room from last time when you
+reconnect, the same "different room" notice comes, and nothing retries by itself.
 
 **When the game is closed**, the app leaves the room after **Leave the room when the game has been
 closed for** (5, 10 or 15 minutes, or Never; 10 by default), as Stop sharing does: you stay signed
@@ -2748,7 +2755,7 @@ The game overlay is **off until you turn it on**.
 
 It shows one of [your own overlays](#your-own-stream-overlay) on top of the running game, on your
 own screen. It is see-through and takes no click and no key: everything goes on to the game
-(except while you [arrange it on screen](#arrange-on-screen)).
+(except while you [build it on screen](#build-on-screen)).
 Nothing is put into the game, and neither its memory nor its picture is read. It needs Live
 telemetry on; the Stream overlay switch and OBS are not needed.
 
@@ -2771,8 +2778,13 @@ On the page you also choose:
   to the screen's edge, and those in the middle stay in the middle. Nothing is stretched. When the
   overlay already has the monitor's shape, the page says so and there is nothing to pick;
 - **CrimeStat**, off by default. This switch counts here, not the overlay's own, which is for your stream;
-- on Windows, **Only while the game is in front**. On Linux it shows while the game runs, also over
-  other windows on that monitor.
+- **Only while the game is in front** (on by default): the overlay goes a moment after another
+  window gets the focus, a browser over the game or a window on another monitor, and comes back with
+  the game. On KDE Plasma (Wayland) the app asks KWin, with a small script it loads while the game
+  runs and removes after: this also sees a game run by a Wayland Wine. On other desktops it works
+  when the game runs under Proton or Wine as an X window (desktops with XWayland say which one has
+  the focus). Where the desktop cannot tell (a native Wayland game off KDE, gamescope), the page
+  says so and the overlay stays visible while the game runs.
 
 Party, called target, fleet and need help parts show your teammates here, which they never do in OBS.
 Need help shows the calls of others; it has no button. Buttons on a panel are lamps, and an
@@ -2787,40 +2799,59 @@ the worst as a word (**Severe** in red, **Moderate** in amber, **Minor** plain) 
 with their treatment tier, worst first ("TORSO T1 · L ARM T3"). With none, the gauges keep their
 whole height.
 
-#### Arrange on screen
+#### Build on screen
 
-**Arrange on screen** (on an overlay's card, in the overlay editor and on the Game overlay page)
-lets you place the parts where you will see them, over the game or the desktop. Only this button
-starts it.
+<a id="arrange-on-screen"></a>
+**Build on screen** (on an overlay's card, in the overlay editor and on the Game overlay page; it
+was called Arrange on screen) builds the overlay where you will see it, over the game or the
+desktop: add and remove parts, place and size them, and set each part. Only this button and **New
+overlay on screen** start it.
 
 - Every part gets a frame and shows made-up values and teammates, also parts that a rule hides
   right now. The live overlay is not drawn at all meanwhile, so nothing shows twice; it comes back
-  at its saved (or kept) place when arranging ends. Drag a part to move it. A corner scales it, text
+  at its saved (or kept) place when building ends. Drag a part to move it. A corner scales it, text
   and all; a side sizes its box only (so does Shift on a corner). It snaps to the screen's edges and
   centre and to the other parts (hold Alt to place freely). The picked part shows its place, its
-  size in pixels and its scale (for example `X 318 Y 798 W 200 H 250 85%`); **Size** - and + in the
-  bar change the scale by 5 %, from 40 % to 300 %. The overlay's own Size setting still applies on
-  top.
-- A small bar, which you can drag out of the way, has **Save**, **Save as a copy**, **Cancel**,
-  **Undo**, **Redo**, **Add panel**, **Size**, **Remove**, and the pages when the overlay has several.
-  **Add panel** lists the panels in the same groups, with **Search parts** on top when the keys
-  reach the overlay (Esc there clears the search first; with an empty search it ends arranging).
+  size in pixels and its scale (for example `X 318 Y 798 W 200 H 250 85%`). The overlay's own Size
+  setting still applies on top.
+- A small bar, which you can drag out of the way, has **Save**, **Save as a copy**, **Open in
+  editor**, **Cancel**, **Undo**, **Redo**, **Parts**, and the pages when the overlay has several.
+- **Parts** opens the parts drawer: the editor's parts list, in the same groups (a group you fold
+  stays folded, here and in the editor), with **Search parts** on top when the keys reach the
+  overlay. Click a part to add it: it lands in a free place away from the middle of the screen. Or
+  drag it onto the screen and let go where you want it. The drawer can be moved by its grip and
+  folded to its title row; it stays where you put it until you close the app.
+- Click a part for its settings, in a small panel beside it: **Size** - and + (5 % a press, from
+  40 % to 300 %), how it **comes and goes** (no effect, fade, slide), when it **Shows** (always, or
+  only in a ship, on foot, in a ground vehicle, in quantum travel, mining or salvaging; a rule you
+  made in the editor is named and kept until you pick another), and **Duplicate**, **Bring
+  forward**, **Send back** and **Remove**. On a party list you can also give this part its own
+  **Leave me out of the list**, **Group by squad**, **My squad first** and **My squad only**
+  (tick **Own settings for this part** first). Every change can be undone with **Undo** or Ctrl+Z
+  (Ctrl+Shift+Z or Ctrl+Y redoes). With the keys: Delete removes the picked part, Ctrl+D copies it.
+- Pages, looks, page rules and the overlay's own settings stay in the overlay editor. **Open in
+  editor** goes there: with nothing changed at once, else it asks first: **Save and open**, **Open
+  without saving** or **Keep building**.
+- **New overlay on screen** on the Game overlay page starts an empty overlay with your monitor's
+  shape and the parts drawer open. If you end without saving anything, it is deleted again.
 - While it is on, the window takes the mouse and the keys (on some desktops the keys only once
-  you clicked it): the game gets neither.
-  It ends with Save, Cancel, Esc, **Stop arranging** in the app, your show and hide command, or two
-  minutes without input (the bar counts the last 30 seconds down). Then every click goes to the
-  game again. What you had not saved is offered again by **Arrange on screen (continue)**, except
-  after Cancel or when you had undone every change; it is kept until you close the app.
+  you clicked it): the game gets neither. Esc closes what is open first (the search's words, a
+  part's settings, the drawer), then ends building.
+  It ends with Save, Cancel, Esc, Open in editor, **Stop building** in the app, your show and hide
+  command, or two minutes without input (the bar counts the last 30 seconds down). Then every click
+  goes to the game again. What you had not saved is offered again by **Build on screen
+  (continue)**, except after Cancel or Open in editor or when you had undone every change; it is
+  kept until you close the app.
 - **Save** gives the overlay your monitor's shape and leaves every part where and as large as you
   see it; the size setting of this page goes back to 100 %. If the overlay is also on your stream,
   the bar asks first, because its shape changes there too: **Save for both**, **Save as a copy** or
-  **Keep arranging**. With the stream overlay off it asks only when the shape changes, in case the
+  **Keep building**. With the stream overlay off it asks only when the shape changes, in case the
   overlay is a source in OBS. **Save as a copy** leaves the original as it is and shows the copy in game.
 - If the overlay was changed in the app meanwhile, nothing is written over it until you press
-  **Save over it**. In the overlay editor, unsaved changes are saved before arranging starts.
+  **Save over it**. In the overlay editor, unsaved changes are saved before building starts.
 
 **A key for it.** The app takes no key of its own. The page shows a command that shows and hides the
-overlay, with **Copy**: bind it to a shortcut of your desktop (KDE: System Settings > Keyboard >
+overlay, with **Copy**; *Game overlay* in the tray menu does the same. Bind the command to a shortcut of your desktop (KDE: System Settings > Keyboard >
 Shortcuts > Add New > Command), or to a Stream Deck key that runs a program. It works while the game
 runs and the switch is on. If the app is not running, the key starts it in the tray (minimized where
 there is no tray), so nothing opens over the game.
@@ -2976,10 +3007,70 @@ opens on Nyx I.
 - **Where you are:** type `/showlocation` in the game's chat and paste the line into the search box right
   away (the ground turns, so a minute late is up to 45 km off on Nyx I). With a place open, the page
   gives the distance along the ground and the bearing.
+- **The way there:** press **Go** on a place, then type `/showlocation` in the game. The page shows where
+  to turn, how far it is, when you arrive, your speed and the difference in height.
+
+### The way to a place
+
+1. Press **Go** on a place or a link's card. **End guidance** stops it.
+2. In the game, type `/showlocation`. Paste the line into the search box, or turn on **Read /showlocation
+   from the clipboard** in Settings > Add-ons > Navigation and the app picks it up by itself while the
+   game runs. Any other text you copy is dropped at once.
+3. Fly. With **Live telemetry** on, the app works out your position from your heading and speed until the
+   next line, and marks those figures with **≈**. Sideways flight is not seen, so the estimate gets worse
+   with distance: type `/showlocation` again when it asks, and near the end. Without Live telemetry you
+   get the compass bearing and the distance from the last line only, and for one minute: the app cannot
+   tell whether you moved since, so after that it asks for `/showlocation` again (with Live telemetry
+   too, when no reading comes for a minute).
+4. A quantum jump, a respawn or another server ends the position: type `/showlocation` again.
+
+**If it leads you to the side of the place:** the app's clock of how far the planet has turned can be some
+km off. Stand at the place, type `/showlocation`, then press **I am here** (without Live telemetry, within
+a minute). That corrects this planet or moon on this PC until you remove the correction.
+
+On Linux the pickup needs `wl-clipboard` (Wayland) or `xclip` or `xsel` (X11, and GNOME). The page says so
+when none is there. The turn and the accuracy have **not been checked in the game yet**.
+
+### The way on your cockpit or phone
+
+The ready-made screen **Navigation** and the Designer parts **Heading strip** and **Planet radar** show the
+same on a cockpit screen or a paired device. They tell where you are, so they read *Position is hidden*
+until you allow it in Settings > Add-ons > Navigation: **Show my position on this PC's cockpit** and
+**Show my position on paired devices**, each on its own. A stream overlay never shows them; the game
+overlay does with its own switch ([below](#the-way-over-the-game)).
+
+### The way over the game
+
+The game overlay ([Game overlay](#game-overlay-experimental)) can show the way on top of the game, so you
+need not leave it while you fly.
+
+1. **Get a fix.** In the game's chat, type `/showlocation`. With **Read /showlocation from the clipboard**
+   on, the app picks it up by itself; otherwise paste it on the Navigation page. Type it again after a
+   jump, a respawn or a server change, and when a part asks for it.
+2. **Pick a destination** on the Navigation page (press **Go** on a place), or open a place link from the
+   Lab. You do this once in the app: the destination stays while Navigation is on, through jumps and lost
+   fixes. It is not kept when you close the app.
+3. **Allow it over the game:** Settings > Add-ons > Navigation, **Show my position over the game**. It is
+   off until you turn it on, and it is separate from the cockpit's and the phones' switches.
+4. **Add the parts.** In the overlay editor or in **Build on screen**, open the **Navigation** group of
+   the Parts list, or start from the ready-made overlay **Navigation**:
+   - **Heading strip**: a compass scale with your destination on it, which way to turn, how far, how long
+     and how much higher or lower.
+   - **Way to a place**: the same in words only, small enough for a corner.
+   - **Planet radar**: your destination and the places around you, with range rings, your heading up.
+
+What they say: *Type /showlocation* while there is no fix yet; *Type /showlocation again* when the last one
+is too old to follow; the way while you fly (figures marked **≈** are worked out from your speed and
+heading since the last fix); *You are there* within 500 m; *Position is hidden* while the switch is off.
+
+**Who can see it:** you, on your screen. A screen capture of that monitor (OBS's display capture, for
+one) shows it too; a game capture does not. A stream overlay in OBS never shows these parts, and your
+position never goes to the relay, the bridge, the MCP server or another plugin. On paired phones and the
+cockpit it shows only with their own switches.
 
 Times are worked out from the game's data for a level horizon. Hills and height shift them, and **no
-sunrise or sunset has been timed in the game yet**. The app does not read your position: only the line
-you paste, which it does not keep or send.
+sunrise or sunset has been timed in the game yet**. The game's data feed has no position, so the app knows
+only the `/showlocation` line, and does not save or send it ([privacy](privacy.md)).
 
 ### A place from a website
 
@@ -3218,7 +3309,12 @@ says how many it hides). Changes save as you make them.
   window instead of quitting), *Minimize to tray* and *Start minimized* (the app starts without
   showing its window). While one is on, the app has an icon in the system tray: click it to
   show or hide the window (on Linux any click opens its menu), or use its menu: *Show StarOrg
-  Codex* or *Quit*. Starting the app with `--minimized` (for example from an autostart entry)
+  Codex*, *Game overlay* or *Quit*. While the game overlay is on, the app also has the icon, even
+  with all three switches off; closing the window still quits then. *Game overlay* shows and
+  hides the overlay over the game, like the command on its page; it is ticked while the overlay
+  is not hidden by you, greyed as *Game overlay (waiting for the game)* while the game is not
+  running, and as *Game overlay (off in the app)* when its switch is off: the tray never turns
+  it on. Starting the app with `--minimized` (for example from an autostart entry)
   starts it that way once, whatever the switch says. Stored as `[window]` in `config.toml`
   (`close_to_tray`, `minimize_to_tray`, `start_minimized`). Linux needs
   `libayatana-appindicator3` (or `libappindicator3`) and a panel that shows tray icons; on

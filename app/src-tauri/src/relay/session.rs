@@ -5,12 +5,18 @@
 //!   last closed are switched off before anything can start ([`RelayHost::settle_launch`]) and
 //!   kept as `[relay] resume`; the window asks "Reconnect?" ([`RelayAsk`]). Unless `[relay]
 //!   on_start = "reconnect"`, the choice for the behaviour before 2.2.
-//! - **What is checked before asking** ([`RelayHost::check_ask`]): only whether the relay
-//!   server answers (`GET /healthz`: no token, no room, no name) and whether a sign-in for it is
-//!   kept on this PC (the keyring; nothing sent). The relay's protocol has no way to ask whether
-//!   a room is open without joining it (a `hello` joins, and the room sees it), so the question
-//!   never says the room is open. After Reconnect, a refusal "wrong room or password" turns it
-//!   into "the room has closed, or its password changed" ([`RelayAskCheck::Closed`]).
+//! - **What is checked before asking** ([`RelayHost::check_ask`]), never a `hello` (that joins,
+//!   and the room sees it). Signed in to a relay with room ids: `GET /rooms` with the token (to
+//!   that relay only), the account's own open rooms: open with the id from last time, another
+//!   room of that name now, or not listed (closed, or put out). Otherwise, also on an older
+//!   relay (404): only whether the relay server answers (`GET /healthz`: no token, no room, no
+//!   name), and the question never says the room is open. After Reconnect, a refusal "wrong
+//!   room or password" reads "the room has closed, or its password changed"
+//!   ([`RelayAskCheck::Closed`]); close 4409 reads "another room has this name now".
+//!   **The relay side of room ids is not released yet** (`starorg_relay::rooms`).
+//! - **The room id** (`[relay] room_id`) comes from the relay's `welcome` and is sent in the
+//!   next `hello`; it is dropped when the address or the room changes, and when the user
+//!   chooses the other room of that name.
 //! - **The game-closed clock** ([`LeaveClock`]): with sharing or See my team on and no live game
 //!   stream (the link the relay host already follows; no process scan of its own), after
 //!   `[relay] leave_after_min` minutes the room is left as Stop sharing leaves it (the sign-in is
@@ -90,7 +96,39 @@ pub(super) struct Ask {
     resume: RelayResume,
     reason: Option<String>,
     signed_in: bool,
+    online: Option<u32>,
+    /// The relay's `Retry-After` ends then.
+    retry_at: Option<Instant>,
+    refused: bool,
 }
+
+impl Ask {
+    fn new(why: RelayAskWhy, check: RelayAskCheck, room: &str, host: &str) -> Self {
+        Self {
+            why,
+            check,
+            room: starorg_relay::display_label(room).unwrap_or_default(),
+            host: host.to_string(),
+            resume: RelayResume::default(),
+            reason: None,
+            signed_in: true,
+            online: None,
+            retry_at: None,
+            refused: false,
+        }
+    }
+}
+
+/// What the check found ([`RelayHost::check_ask`]).
+enum Found {
+    Healthz(Result<(), String>),
+    Rooms(starorg_relay::MyRooms),
+    /// The relay's `Retry-After` still runs: nothing was asked.
+    Wait(Instant),
+}
+
+/// How long to wait after a 429 without a `Retry-After`.
+const BUSY_WAIT: Duration = Duration::from_secs(60);
 
 /// The host's part of it, in [`State`].
 #[derive(Debug, Default)]
@@ -107,6 +145,8 @@ pub(super) struct Session {
     ask_gen: u64,
     /// After Reconnect: a refusal of the room turns into "the room has closed".
     watch_refusal: bool,
+    /// `GET /rooms` is not asked before this (the relay's `Retry-After`).
+    rooms_not_before: Option<Instant>,
     /// The clock's thread runs.
     driver: bool,
 }
@@ -265,13 +305,9 @@ impl RelayHost {
             s.asking.ask_gen += 1;
             s.asking.left = None;
             s.asking.ask = Some(Ask {
-                why,
-                check: RelayAskCheck::Checking,
-                room: starorg_relay::display_label(&p.room).unwrap_or_default(),
-                host: relay.host().to_string(),
                 resume,
-                reason: None,
                 signed_in: false,
+                ..Ask::new(why, RelayAskCheck::Checking, &p.room, relay.host())
             });
             s.asking.ask_gen
         };
@@ -292,8 +328,10 @@ impl RelayHost {
         drop(t);
     }
 
-    /// What the question may say: the relay server answers (`GET /healthz`, nothing about the
-    /// player in it) and a sign-in for it is kept on this PC. Never a `hello`: that would join.
+    /// What the question may say, never by a `hello` (that would join). Signed in: the
+    /// account's own open rooms (`GET /rooms`, the token to this relay only); an older relay
+    /// (404), or no sign-in: whether the relay server answers (`GET /healthz`, nothing about the
+    /// player in it).
     fn check_ask(&self, generation: u64) {
         if !self.on() {
             return;
@@ -302,29 +340,70 @@ impl RelayHost {
         let Ok(relay) = RelayAddress::parse_setting(&p.address) else {
             return;
         };
-        let answer = self.deps().auth.answers(&relay);
-        let signed_in = self.token_for(&relay).is_some();
+        let token = self.token_for(&relay);
+        let now = self.now();
+        let wait = self.state().asking.rooms_not_before.filter(|t| *t > now);
+        let auth = &self.deps().auth;
+        let found = match (&token, wait) {
+            (Some(_), Some(t)) => Found::Wait(t),
+            (Some(t), None) => match auth.my_rooms(&relay, t) {
+                starorg_relay::MyRooms::NotSupported => Found::Healthz(auth.answers(&relay)),
+                r => Found::Rooms(r),
+            },
+            (None, _) => Found::Healthz(auth.answers(&relay)),
+        };
+        let room = starorg_relay::normalize_label(&p.room);
+        let kept = p.room_id.as_deref().and_then(starorg_relay::RoomId::parse);
         {
             let mut s = self.state();
             if s.asking.ask_gen != generation {
                 return;
             }
+            if let Found::Rooms(starorg_relay::MyRooms::Busy(after)) = &found {
+                s.asking.rooms_not_before = Some(now + after.unwrap_or(BUSY_WAIT));
+            }
+            let not_before = s.asking.rooms_not_before;
             let Some(a) = s.asking.ask.as_mut() else {
                 return;
             };
             if a.check == RelayAskCheck::Closed {
                 return;
             }
-            a.signed_in = signed_in;
-            match answer {
-                Ok(()) => {
-                    a.check = RelayAskCheck::Answers;
-                    a.reason = None;
-                }
-                Err(e) => {
-                    a.check = RelayAskCheck::Unreachable;
-                    a.reason = Some(e);
-                }
+            a.signed_in = token.is_some();
+            a.reason = None;
+            a.online = None;
+            a.retry_at = None;
+            a.refused = false;
+            let unreachable = |a: &mut Ask, reason: String, retry_at: Option<Instant>| {
+                a.check = RelayAskCheck::Unreachable;
+                a.reason = Some(reason);
+                a.retry_at = retry_at;
+            };
+            match found {
+                Found::Healthz(Ok(())) => a.check = RelayAskCheck::Answers,
+                Found::Healthz(Err(e)) => unreachable(a, e, None),
+                Found::Wait(t) => unreachable(a, BUSY_REASON.into(), Some(t)),
+                Found::Rooms(r) => match r {
+                    starorg_relay::MyRooms::Listed(rooms) => {
+                        match rooms.iter().find(|r| Some(&r.name) == room.as_ref()) {
+                            // No id kept yet (the first run with a relay that has them): the
+                            // name is enough; the id comes with the next welcome.
+                            Some(r) if kept.as_ref().is_none_or(|k| *k == r.id) => {
+                                a.check = RelayAskCheck::Open;
+                                a.online = Some(r.online);
+                            }
+                            Some(_) => a.check = RelayAskCheck::OtherRoom,
+                            None => a.check = RelayAskCheck::NotListed,
+                        }
+                    }
+                    starorg_relay::MyRooms::SignIn => a.check = RelayAskCheck::SignIn,
+                    starorg_relay::MyRooms::Busy(_) => {
+                        unreachable(a, BUSY_REASON.into(), not_before)
+                    }
+                    starorg_relay::MyRooms::Unreachable(e) => unreachable(a, e, None),
+                    // Asked for `answers` above.
+                    starorg_relay::MyRooms::NotSupported => a.check = RelayAskCheck::Answers,
+                },
             }
         }
         self.tell_ask();
@@ -358,7 +437,7 @@ impl RelayHost {
                     s.asking.ask_gen += 1;
                     let generation = s.asking.ask_gen;
                     match s.asking.ask.as_mut() {
-                        Some(a) if a.check != RelayAskCheck::Closed => {
+                        Some(a) if a.check != RelayAskCheck::Closed && !a.refused => {
                             a.check = RelayAskCheck::Checking;
                             a.reason = None;
                             Some(generation)
@@ -375,16 +454,22 @@ impl RelayHost {
                 let resume = {
                     let s = self.state();
                     match &s.asking.ask {
-                        Some(a) if a.check != RelayAskCheck::Closed => Some(a.resume),
+                        Some(a) if !gone(a.check) => {
+                            Some((a.resume, a.check == RelayAskCheck::OtherRoom))
+                        }
                         _ => None,
                     }
                 };
-                let Some(resume) = resume else {
+                let Some((resume, other)) = resume else {
                     return Err(err(ErrorCode::Invalid, "There is nothing to reconnect to."));
                 };
                 self.change(|| {
                     let p = self.load_prefs();
-                    let next = restored(&RelayPrefs { resume, ..p });
+                    let mut next = restored(&RelayPrefs { resume, ..p });
+                    // The user chose the room that has the name now: join it by name alone.
+                    if other {
+                        next.room_id = None;
+                    }
                     self.deps().config.save(&next).map_err(|e| {
                         err(ErrorCode::Internal, format!("config.toml not saved: {e}"))
                     })?;
@@ -404,18 +489,25 @@ impl RelayHost {
                     let mut s = self.state();
                     s.asking.watch_refusal = false;
                     s.asking.left = None;
+                    // A room that is gone, or one the relay refused as another room (4409).
                     s.asking
                         .ask
                         .take()
-                        .is_some_and(|a| a.check == RelayAskCheck::Closed)
+                        .filter(|a| gone(a.check) || a.refused)
+                        .map(|a| a.check)
                 };
-                if closed {
+                if let Some(check) = closed {
                     // As Stop sharing: the sign-in and the room name stay.
                     self.change_stopping(RelayBlock::RelayOff.describe(), || {
                         let p = self.load_prefs();
                         let off = RelayPrefs {
                             team: false,
                             resume: RelayResume::default(),
+                            // A room that is not listed any more is gone with its id.
+                            room_id: p
+                                .room_id
+                                .clone()
+                                .filter(|_| check != RelayAskCheck::NotListed),
                             ..p.switched(false)
                         };
                         self.deps().config.save(&off).map_err(|e| {
@@ -440,6 +532,17 @@ impl RelayHost {
             team: a.resume.team,
             reason: a.reason.clone(),
             signed_in: a.signed_in,
+            online: a.online,
+            retry_in_s: a
+                .retry_at
+                .map(|t| {
+                    t.saturating_duration_since(self.now())
+                        .as_millis()
+                        .div_ceil(1000)
+                })
+                .map(|ms| u64::try_from(ms).unwrap_or(u64::MAX))
+                .filter(|n| *n > 0),
+            refused: a.refused,
         });
         let after_min = s
             .asking
@@ -532,7 +635,25 @@ impl RelayHost {
 
     /// A status the publisher reported, under the state lock: after Reconnect, a refusal of the
     /// room is the room gone (or its password changed). `true`: the question changed.
-    pub(super) fn session_saw(&self, s: &mut State, st: &Status, room: &str, host: &str) -> bool {
+    pub(super) fn session_saw(
+        &self,
+        s: &mut State,
+        st: &Status,
+        room: &str,
+        host: &str,
+        code: Option<u16>,
+    ) -> bool {
+        // Not the room from last time (close 4409), whenever it comes: the publisher waits;
+        // the user chooses that room, or switches off.
+        if matches!(st, Status::Refused { .. }) && code == Some(starorg_relay::rooms::OTHER_ROOM) {
+            s.asking.watch_refusal = false;
+            s.asking.ask_gen += 1;
+            s.asking.ask = Some(Ask {
+                refused: true,
+                ..Ask::new(RelayAskWhy::Launch, RelayAskCheck::OtherRoom, room, host)
+            });
+            return true;
+        }
         if !s.asking.watch_refusal {
             return false;
         }
@@ -544,15 +665,12 @@ impl RelayHost {
             Status::Refused { reason } if reason.contains("wrong room") => {
                 s.asking.watch_refusal = false;
                 s.asking.ask_gen += 1;
-                s.asking.ask = Some(Ask {
-                    why: RelayAskWhy::Launch,
-                    check: RelayAskCheck::Closed,
-                    room: starorg_relay::display_label(room).unwrap_or_default(),
-                    host: host.to_string(),
-                    resume: RelayResume::default(),
-                    reason: None,
-                    signed_in: true,
-                });
+                s.asking.ask = Some(Ask::new(
+                    RelayAskWhy::Launch,
+                    RelayAskCheck::Closed,
+                    room,
+                    host,
+                ));
                 true
             }
             _ => false,
@@ -564,6 +682,10 @@ impl RelayHost {
     pub(super) fn session_saved(&self, before: &RelayPrefs, after: &mut RelayPrefs) {
         let turned_on = (after.enabled && !before.enabled) || (after.team && !before.team);
         let moved = before.address != after.address || before.room != after.room;
+        if moved {
+            // The id is the old room's: never sent for another relay or another name.
+            after.room_id = None;
+        }
         if turned_on || moved {
             after.resume = RelayResume::default();
             let had = {
@@ -591,6 +713,61 @@ impl RelayHost {
         if had {
             self.tell_ask();
         }
+    }
+
+    /// Connected (under the state lock): the room's id from the `welcome` (only from a relay
+    /// with the cap), when the running publisher does not have it yet. `Some`: save it.
+    pub(super) fn session_welcomed(&self, s: &mut State) -> Option<(String, String, String)> {
+        let run = s.run.as_ref()?;
+        let id = run.port.welcome_room()?.id?;
+        if run.key.room_id.as_ref() == Some(&id) {
+            return None;
+        }
+        Some((
+            run.key.origin.clone(),
+            run.key.room.clone(),
+            id.as_str().to_string(),
+        ))
+    }
+
+    /// Keep `[relay] room_id` for `origin` and `room`, if they are still the settings.
+    pub(super) fn store_room_id(&self, (origin, room, id): (String, String, String)) {
+        let me = self.clone();
+        let t = std::thread::Builder::new()
+            .name("starorg-relay-room-id".into())
+            .spawn(move || {
+                me.change(|| {
+                    let mut p = me.deps().config.load().unwrap_or_default();
+                    let same = RelayAddress::parse_setting(&p.address)
+                        .is_ok_and(|r| r.origin() == origin)
+                        && starorg_relay::normalize_label(&p.room).as_deref()
+                            == Some(room.as_str());
+                    if !same {
+                        return;
+                    }
+                    if p.room_id.as_deref() != Some(id.as_str()) {
+                        p.room_id = Some(id.clone());
+                        if me.deps().config.save(&p).is_err() {
+                            return;
+                        }
+                    }
+                    // Under the reconciling lock, with the file: the running publisher has the
+                    // id now, so its own reconcile, next, starts nothing new.
+                    let mut s = me.state();
+                    if let Some(run) = s.run.as_mut()
+                        && run.key.origin == origin
+                        && run.key.room == room
+                    {
+                        run.key.room_id = starorg_relay::RoomId::parse(&id);
+                    }
+                });
+            });
+        #[cfg(test)]
+        if let Ok(t) = t {
+            lock(&self.inner.starts).push(t);
+        }
+        #[cfg(not(test))]
+        drop(t);
     }
 
     /// Start the clock's thread unless it runs (tests drive the clock with [`Self::leave_tick`]
@@ -689,6 +866,14 @@ impl RelayHost {
             self.tell_ask();
         }
     }
+}
+
+/// What the check says while it waits for the relay's `Retry-After`.
+const BUSY_REASON: &str = "the relay asks to wait before it is asked again";
+
+/// The room is not there to reconnect to: Dismiss switches off.
+fn gone(c: RelayAskCheck) -> bool {
+    matches!(c, RelayAskCheck::Closed | RelayAskCheck::NotListed)
 }
 
 /// The settings name a relay and a room: the question can say where.

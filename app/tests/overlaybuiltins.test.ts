@@ -12,9 +12,16 @@ import { ruleSignals, type Rule } from '../src/lib/designer/rules.ts';
 import { signalDef } from '../src/lib/designer/signals.ts';
 import { PREVIEW_T } from '../src/lib/designer/viewer.ts';
 
-test('the six of the spec, each with an id and a name of its own', () => {
-  assert.deepEqual(BUILTIN_OVERLAYS.map((b) => b.design.name), ['Flight strip', 'Combat corners', 'Quantum banner', 'Mining', 'Mission tracker', 'Quiet']);
-  assert.equal(new Set(BUILTIN_OVERLAYS.map((b) => b.design.id)).size, 6);
+test('the six of the spec and Navigation for the game overlay, each with an id and a name of its own', () => {
+  assert.deepEqual(BUILTIN_OVERLAYS.map((b) => b.design.name), ['Flight strip', 'Combat corners', 'Quantum banner', 'Mining', 'Mission tracker', 'Navigation', 'Quiet']);
+  assert.equal(new Set(BUILTIN_OVERLAYS.map((b) => b.design.id)).size, 7);
+});
+
+test('Navigation: only the Navigation parts, and it says a stream leaves them out', () => {
+  const b = BUILTIN_OVERLAYS.find((x) => x.design.name === 'Navigation')!;
+  assert.deepEqual(overlayPanelRefs(b.design), ['builtin-nav-strip', 'builtin-nav-radar']);
+  assert.match(b.about, /Show my position over the game/);
+  assert.match(b.about, /a stream leaves both parts out/);
 });
 
 for (const b of BUILTIN_OVERLAYS) {

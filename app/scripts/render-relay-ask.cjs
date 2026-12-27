@@ -1,6 +1,7 @@
 // Headless renders of the relay's reconnect question and game-closed clock on the Live telemetry
 // page (docs/plans/specs/telemetry-relay.md "Relaunch and a closed game"): the question after a
-// relaunch (checking, the relay answers, unreachable), Reconnect, Not now, the room gone, the
+// relaunch (checking, the relay answers, unreachable; with room ids: open, another room of the
+// name, closed, an older relay, refused as another room), Reconnect, Not now, the room gone, the
 // toast on another page, the countdown, Stay connected, left the room, and the two settings.
 // Mock backend (?state=ready&screen=telemetry&telemetry=on&relay=<demo>), dark and light,
 // SIZES=WxH,... (default 1280x800). Never opens a window; nothing connects to any relay.
@@ -35,6 +36,12 @@ const shots = [
   ['relay-ask-room-gone', async (p) => ask(p).getByRole('button', { name: 'Dismiss' }).waitFor(), `${live}&relay=ask_closed`],
   ['relay-ask-game-back', async (p) => ask(p).getByText(/The game is running again/).waitFor(), `${live}&relay=ask_game_back`],
   ['relay-ask-toast-elsewhere', async (p) => p.getByText(/reconnect\?/).first().waitFor(), '&screen=home&telemetry=on&plugins=on&relay=ask'],
+  // A relay with room ids (unreleased relay side): what GET /rooms found.
+  ['relay-room-open', async (p) => ask(p).getByText(/is open, 3 online\. Reconnect\?/).waitFor(), `${live}&relay=room_open`],
+  ['relay-room-other', async (p) => ask(p).getByRole('button', { name: 'Join the new room' }).waitFor(), `${live}&relay=room_other`],
+  ['relay-room-closed', async (p) => ask(p).getByText(/is closed, or you are no longer in it/).waitFor(), `${live}&relay=room_gone`],
+  ['relay-room-old', async (p) => ask(p).getByText(/Whether the room is still open shows only once you join/).waitFor(), `${live}&relay=room_old`],
+  ['relay-room-refused', async (p) => ask(p).getByText(/did not let you back in/).waitFor(), `${live}&relay=room_refused`],
   ['relay-leave-countdown', async (p) => leave(p).getByText('Game closed. Leaving the room in 7 min.').waitFor(), `${live}&relay=counting`],
   ['relay-leave-stay-connected', async (p) => {
     await leave(p).getByRole('button', { name: 'Stay connected' }).click();

@@ -65,6 +65,8 @@ export interface TelemetryMockData {
   hitDemo?: boolean;
   /** `&guns=12`: a ship with that many guns, long names. */
   gunsDemo?: number;
+  /** `&nav=shown`: Navigation shows the player's position on the cockpit. */
+  position?: boolean;
   /** `&hold=<link state>`: the stream holds this link and sends no frame (the standby's link diagram). */
   holdLink?: L.LinkStatus | null;
   /** `&maker=<id>`: every event carries this `maker` word, as the PC's LAN projection does (LAN view's paired page reads it). */
@@ -1419,7 +1421,7 @@ export function createTelemetryMock(data: TelemetryMockData, ctx: TelemetryMockC
       const t = streamT0 === null ? 0 : (Date.now() - streamT0) / 1000;
       const step = data.contextDemo ? contextStepAt(data.contextDemo, t).step : 'ship';
       signalSeq += 1;
-      return mockSignals({ streaming: streaming !== null || replay !== null, replay: replay !== null, t, step, lights: st.lights, gear: st.gear, shields: st.shields, now: Date.now(), seq: signalSeq, watches: watches.map((w) => w.slot), guns: data.gunsDemo });
+      return mockSignals({ streaming: streaming !== null || replay !== null, replay: replay !== null, t, step, lights: st.lights, gear: st.gear, shields: st.shields, now: Date.now(), seq: signalSeq, watches: watches.map((w) => w.slot), guns: data.gunsDemo, position: data.position });
     },
     telemetry_control_states: () => {
       const base = data.controlStates;

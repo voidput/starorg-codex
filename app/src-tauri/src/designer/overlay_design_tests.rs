@@ -37,6 +37,9 @@ fn written(d: &Design) -> Json {
                     if x.scale != 1.0 {
                         j["scale"] = json!(x.scale);
                     }
+                    if let Some(o) = x.party {
+                        j["party"] = o.to_json();
+                    }
                     j
                 })
                 .collect();
@@ -197,6 +200,36 @@ fn a_config_says_no_rule_no_action_and_leaves_out_a_panel_that_is_gone() {
     assert_eq!(s.config["panels"][1]["name"], "Speed");
 }
 
+/// A part's own party options reach the page as written (Build on screen); without them, none.
+#[test]
+fn a_parts_own_party_options_reach_the_page() {
+    let at = |id: &str, more: Json| {
+        let mut v =
+            json!({"id": id, "panel": "builtin-speed", "x": 0.1, "y": 0.1, "w": 0.2, "h": 0.2});
+        for (k, x) in more.as_object().unwrap() {
+            v[k] = x.clone();
+        }
+        v
+    };
+    let d = design(
+        json!([
+            at(
+                "own",
+                json!({"party": {"hide_me": true, "my_squad_only": true}})
+            ),
+            at("plain", json!({}))
+        ]),
+        json!({}),
+    );
+    let s = serve(d, &BTreeMap::new(), &BTreeMap::new());
+    let parts = &s.config["pages"][0]["parts"];
+    assert_eq!(
+        parts[0]["party"],
+        json!({"hide_me": true, "squads": true, "my_squad_first": true, "my_squad_only": true})
+    );
+    assert!(parts[1].get("party").is_none());
+}
+
 /// A design serves no part about a relay's teammates, whatever its document asks for.
 #[test]
 fn teammates_are_in_no_design() {
@@ -284,4 +317,40 @@ fn a_part_can_ask_for_the_link_while_nothing_streams() {
     assert_eq!(view(&s, Follow::default(), &v, false, 0).1.parts, ["a"]);
     let v = values(json!({"game.link": {"key": "stale"}, "ship.speed": 5}));
     assert!(view(&s, Follow::default(), &v, false, 0).1.parts.is_empty());
+}
+
+/// Where the player is never reaches a stream, whatever the design's file says: `read` ignores a
+/// `position` key, and a navigation part then draws nothing and reads no `nav.*` value
+/// (docs/plans/specs/nav-game-overlay.md, the sink table).
+#[test]
+fn a_design_that_says_position_still_streams_no_position() {
+    let d = design(
+        json!([
+            {"id": "way", "panel": "builtin-nav-strip", "x": 0, "y": 0, "w": 0.4, "h": 0.15},
+            {"id": "radar", "panel": "builtin-nav-radar", "x": 0.6, "y": 0, "w": 0.2, "h": 0.3},
+            {"id": "own", "panel": "p-1", "x": 0, "y": 0.5, "w": 0.4, "h": 0.4}
+        ]),
+        json!({"position": true}),
+    );
+    assert!(!d.privacy.position, "a design as read is for a stream");
+    let panels = values(json!({
+        "p-1": panel(json!([{"kind": "readout", "at": [0, 0, 12, 12], "signal": "nav.distance"}, {"kind": "readout", "at": [12, 0, 12, 12], "signal": "ship.speed"}]))
+    }));
+    let s = serve(d, &panels, &BTreeMap::new());
+    let text = s.config.to_string();
+    assert!(
+        !text.contains("nav_strip") && !text.contains("nav_radar"),
+        "{text}"
+    );
+    // A readout of the position stays drawn as the design has it (its id is no position), but reads
+    // nothing: no value of it is served.
+    let read: Vec<&String> = s.ids.values().flatten().collect();
+    assert!(read.iter().all(|id| !id.starts_with("nav.")), "{read:?}");
+    let v = values(
+        json!({"nav.distance": 1200, "nav.quality": {"key": "fix"}, "nav.bearing": 90, "ship.speed": 200, "game.link": {"key": "streaming"}}),
+    );
+    let (_, now) = view(&s, Follow::default(), &v, true, 0);
+    let got = view_values(&s, &now, &v);
+    assert!(got.keys().all(|k| !k.starts_with("nav.")), "{got:?}");
+    assert!(got.contains_key("ship.speed"), "{got:?}");
 }

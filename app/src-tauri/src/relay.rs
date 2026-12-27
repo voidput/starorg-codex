@@ -146,6 +146,10 @@ pub fn gamelog_feed(view: &starorg_telemetry::gamelog::GameLogView) -> (Value, V
 
 /// The running publisher, as the host drives it.
 pub trait PublisherPort: Send {
+    /// What the last `welcome` said about the room's id (stand-ins: nothing).
+    fn welcome_room(&self) -> Option<starorg_relay::WelcomeRoom> {
+        None
+    }
     fn set_frame(&self, frame: Value);
     fn set_signals(&self, signals: Value);
     fn set_session(&self, session: Value);
@@ -181,6 +185,9 @@ struct LivePort {
 }
 
 impl PublisherPort for LivePort {
+    fn welcome_room(&self) -> Option<starorg_relay::WelcomeRoom> {
+        self.publisher.welcome_room()
+    }
     fn set_frame(&self, frame: Value) {
         self.publisher.set_frame(frame);
     }
@@ -283,6 +290,11 @@ pub trait RelayAuth: Send + Sync {
     fn answers(&self, _relay: &RelayAddress) -> Result<(), String> {
         Err("this build cannot ask the relay".into())
     }
+    /// `GET /rooms` with the token (only to its own relay): the account's open rooms. A
+    /// stand-in that does not say is an older relay without it.
+    fn my_rooms(&self, _relay: &RelayAddress, _token: &ClientToken) -> starorg_relay::MyRooms {
+        starorg_relay::MyRooms::NotSupported
+    }
 }
 
 /// [`starorg_relay::signin`] over the network.
@@ -320,6 +332,10 @@ impl RelayAuth for NetAuth {
 
     fn answers(&self, relay: &RelayAddress) -> Result<(), String> {
         starorg_relay::signin::answers(relay).map_err(|e| e.to_string())
+    }
+
+    fn my_rooms(&self, relay: &RelayAddress, token: &ClientToken) -> starorg_relay::MyRooms {
+        starorg_relay::rooms::my_rooms(relay, token)
     }
 }
 
@@ -644,6 +660,8 @@ struct RunKey {
     door: Door,
     member: Option<String>,
     mode: Mode,
+    /// Dropping the stored id (the user chose the room of that name) starts a new connection.
+    room_id: Option<starorg_relay::RoomId>,
 }
 
 struct Run {
@@ -901,6 +919,8 @@ struct Plan {
     token: ClientToken,
     selection: Selection,
     mode: Mode,
+    /// The room from last time (`[relay] room_id`), sent in `hello`.
+    room_id: Option<starorg_relay::RoomId>,
 }
 
 struct Eval {
@@ -2003,6 +2023,10 @@ impl RelayHost {
                 token,
                 selection,
                 mode,
+                room_id: prefs
+                    .room_id
+                    .as_deref()
+                    .and_then(starorg_relay::RoomId::parse),
             }),
             _ => None,
         };
@@ -2181,6 +2205,7 @@ impl RelayHost {
             door: p.door.clone(),
             member: p.member.clone(),
             mode: p.mode,
+            room_id: p.room_id.clone(),
         };
         if let Some(run) = s.run.as_mut()
             && run.key == key
@@ -2222,6 +2247,7 @@ impl RelayHost {
             door: p.door,
             member_name: p.member,
             mode: p.mode,
+            room_id: p.room_id,
         };
         let port = (self.deps().spawn)(config, p.token.clone(), p.selection);
         if let Some(f) = &s.frame {
@@ -2304,6 +2330,7 @@ impl RelayHost {
         let grace_over;
         let team_changed;
         let mut asked = false;
+        let mut store_id = None;
         let mut happened = Vec::new();
         {
             let mut s = self.state();
@@ -2405,7 +2432,10 @@ impl RelayHost {
                 if let Some((level, msg)) = line {
                     s.note(level, msg);
                 }
-                asked = self.session_saw(&mut s, &st, &room, &host);
+                asked = self.session_saw(&mut s, &st, &room, &host, code);
+                if matches!(st, Status::Connected { .. }) {
+                    store_id = self.session_welcomed(&mut s);
+                }
                 s.status = st.clone();
                 s.frames_sent = sent;
                 *last_count = Instant::now();
@@ -2430,6 +2460,9 @@ impl RelayHost {
         }
         if asked {
             self.tell_ask();
+        }
+        if let Some(w) = store_id {
+            self.store_room_id(w);
         }
         if team_changed {
             self.tell_team();
@@ -2871,6 +2904,8 @@ impl RelayHost {
                     starorg_core::config::RelayLeaveAfter::minutes(m)
                 }),
             resume: before.resume,
+            // Dropped below when the address or the room changes ([`Self::session_saved`]).
+            room_id: before.room_id.clone(),
             ..RelayPrefs::default()
         }
         // The one place that gives the consent: the user's own Start sharing (the window never
@@ -3330,6 +3365,10 @@ impl RelayHost {
     fn save_join(&self, j: &starorg_relay::JoinRequest) -> CmdResult<()> {
         let mut prefs = self.load_prefs();
         let paused = turns_sharing_off(&prefs, j);
+        // Another relay or room: the id of the one from last time means nothing there.
+        if leaves_room(&prefs, j) {
+            prefs.room_id = None;
+        }
         // A link never moves See my team to another relay or room either.
         let blind = prefs.team && leaves_room(&prefs, j);
         prefs.address = j.relay.origin().to_string();
@@ -3407,6 +3446,10 @@ pub mod fake {
         pub team_changed: bool,
         pub pulses: Pulses,
         pub helps: Vec<Option<HelpCall>>,
+        /// The room id each publisher's hello would carry.
+        pub room_ids: Vec<Option<String>>,
+        /// What the welcome says about the room's id (`None`: no welcome read yet).
+        pub welcome: Option<starorg_relay::WelcomeRoom>,
     }
 
     /// A publisher that connects to nothing: it reports `Connected` at once (or the status
@@ -3418,6 +3461,9 @@ pub mod fake {
     }
 
     impl PublisherPort for FakePort {
+        fn welcome_room(&self) -> Option<starorg_relay::WelcomeRoom> {
+            lock(&self.seen).welcome.clone()
+        }
         fn set_frame(&self, frame: Value) {
             lock(&self.seen).frames.push(frame);
         }
@@ -3495,6 +3541,8 @@ pub mod fake {
                         let mut s = lock(&me.seen);
                         s.spawned += 1;
                         s.modes.push(config.mode);
+                        s.room_ids
+                            .push(config.room_id.as_ref().map(|i| i.as_str().to_string()));
                     }
                     *lock(&me.status) = (
                         Status::Connected {
@@ -3539,6 +3587,10 @@ pub mod fake {
         pub unreachable: Mutex<Option<String>>,
         /// The relays asked whether they answer, by origin.
         pub asked: Mutex<Vec<String>>,
+        /// What [`RelayAuth::my_rooms`] answers; `None`: an older relay (404).
+        pub rooms: Mutex<Option<starorg_relay::MyRooms>>,
+        /// Each `GET /rooms`: the relay asked and the relay of the token sent with it.
+        pub rooms_asked: Mutex<Vec<(String, Option<String>)>>,
     }
 
     impl Default for FakeAuth {
@@ -3548,6 +3600,8 @@ pub mod fake {
                 refreshed: Mutex::new(0),
                 unreachable: Mutex::new(None),
                 asked: Mutex::new(Vec::new()),
+                rooms: Mutex::new(None),
+                rooms_asked: Mutex::new(Vec::new()),
             }
         }
     }
@@ -3604,6 +3658,20 @@ pub mod fake {
                 Some(reason) => Err(reason),
             }
         }
+
+        fn my_rooms(&self, relay: &RelayAddress, token: &ClientToken) -> starorg_relay::MyRooms {
+            // As the real one: a token of another relay is never sent.
+            if !token.is_for(relay) {
+                return starorg_relay::MyRooms::SignIn;
+            }
+            lock(&self.rooms_asked).push((
+                relay.origin().to_string(),
+                token.origin().map(str::to_string),
+            ));
+            lock(&self.rooms)
+                .clone()
+                .unwrap_or(starorg_relay::MyRooms::NotSupported)
+        }
     }
 
     /// In-memory deps over `relay` and `auth`; the browser opens nothing.
@@ -3626,5 +3694,7 @@ pub use session::LeaveClock;
 mod tests;
 #[cfg(test)]
 mod tests_off;
+#[cfg(test)]
+mod tests_rooms;
 #[cfg(test)]
 mod tests_session;

@@ -13,6 +13,8 @@ struct World {
     telemetry: bool,
     doc: Option<CockpitDoc>,
     values: BTreeMap<String, Json>,
+    /// Navigation's "Show my position over the game".
+    position: bool,
     link: &'static str,
     alerts: Vec<HubAlert>,
     game: Vec<u32>,
@@ -67,8 +69,9 @@ impl Desk for Fake {
     fn can_front(&self) -> bool {
         lock(&self.0).front.is_some()
     }
-    fn front(&mut self) -> Option<u32> {
-        lock(&self.0).front
+    fn game_in_front(&mut self, game: &[u32]) -> Option<bool> {
+        let w = lock(&self.0);
+        w.front.map(|p| game.contains(&p))
     }
     fn open(&mut self, place: &Place, n: u64) -> Result<(), String> {
         let mut w = lock(&self.0);
@@ -121,6 +124,9 @@ impl Desk for Fake {
         w.log.push(kind.into());
         w.to_main.push(m.clone());
     }
+    fn focus_main(&mut self) {
+        let _ = self.did("focus main");
+    }
     fn show(&mut self) -> Result<(), String> {
         lock(&self.0).visible = true;
         self.did("show")
@@ -171,6 +177,9 @@ impl Source for Fake {
         let w = lock(&self.0);
         assert!(!w.fault, "a fault in a round (this test's own)");
         w.values.clone()
+    }
+    fn position(&self) -> bool {
+        lock(&self.0).position
     }
     fn link(&self) -> &'static str {
         lock(&self.0).link
@@ -275,6 +284,7 @@ impl Rig {
                 ("ship.g".to_owned(), json!(1.0)),
                 ("control.lights".to_owned(), json!(true)),
             ]),
+            position: false,
             link: "streaming",
             alerts: Vec::new(),
             game: Vec::new(),
@@ -512,7 +522,7 @@ fn the_flag_never_turns_it_on_and_waits_for_no_later_game() {
 }
 
 #[test]
-fn behind_another_window_it_hides_at_once() {
+fn behind_another_window_it_hides_after_a_short_hold_and_comes_back_at_once() {
     let mut r = Rig::on();
     r.world().game = vec![7];
     r.world().front = Some(7);
@@ -520,16 +530,63 @@ fn behind_another_window_it_hides_at_once() {
     r.e.page_ready();
     r.go(10);
     assert!(r.visible());
+    // A notification or a splash that has the focus for a moment: no flicker.
     r.world().front = Some(99);
+    r.go(200);
+    assert!(r.visible(), "within the hold");
+    r.world().front = Some(7);
     r.go(250);
+    assert!(r.visible());
+    // Another window that stays: gone within half a second.
+    r.world().front = Some(99);
+    r.go(FRONT_HOLD_MS + 250);
     assert!(!r.visible());
     assert_eq!(r.reason(), Some(NotShown::GameNotInFront));
     r.world().front = Some(7);
     r.go(250);
-    assert!(r.visible());
+    assert!(r.visible(), "back with the game at the next look");
     r.world().front = Some(99);
     r.set(json!({"front_only": false})).unwrap();
     assert!(r.visible());
+}
+
+/// A desktop that never shows the game's window in front (a native Wayland game, gamescope):
+/// the overlay stays, as where nothing can be told.
+#[test]
+fn a_game_never_seen_in_front_is_not_hidden_by_other_windows() {
+    let mut r = Rig::on();
+    r.world().game = vec![7];
+    r.world().front = Some(99);
+    r.go(0);
+    r.e.page_ready();
+    r.go(2_000);
+    assert!(r.visible());
+    // Once seen, the rule holds; a new game run starts over.
+    r.world().front = Some(7);
+    r.go(250);
+    r.world().front = Some(99);
+    r.go(FRONT_HOLD_MS + 250);
+    assert!(!r.visible());
+    r.world().game = vec![];
+    r.go(3_500);
+    r.world().game = vec![8];
+    r.go(3_500);
+    r.e.page_ready();
+    r.go(500);
+    assert!(r.visible(), "not seen in front in this run yet");
+}
+
+/// Where the desktop cannot tell, the switch does nothing and the page says so.
+#[test]
+fn cannot_tell_keeps_it_shown_and_says_so() {
+    let mut r = Rig::on();
+    r.world().game = vec![7];
+    r.world().front = None;
+    r.go(0);
+    r.e.page_ready();
+    r.go(1_000);
+    assert!(r.visible());
+    assert!(!r.e.last.clone().unwrap().can_front);
 }
 
 #[test]
@@ -940,6 +997,74 @@ fn the_page_gets_team_parts_and_no_sound_and_crime_stat_by_this_windows_switch()
     assert!(cards.iter().all(|c| c.get("sound").is_none()));
 }
 
+/// Navigation's parts over the game (docs/plans/specs/nav-game-overlay.md, "Over the game"): drawn
+/// on this window, never on a stream; their values come only as the app's answer holds them, which
+/// it does only with "Show my position over the game" on (`AppSource::values`); a Preview makes
+/// up a way only then.
+#[test]
+fn navigation_parts_show_over_the_game_and_the_position_only_as_the_app_gives_it() {
+    let r = Rig::on();
+    {
+        let mut w = r.world();
+        w.game = vec![7];
+        let d = w.doc.as_mut().unwrap();
+        let design = d.overlay_designs.get_mut("overlay-1").unwrap();
+        let parts = design["pages"][0]["parts"].as_array_mut().unwrap();
+        parts.push(json!({"id": "way", "x": 0.3, "y": 0.0, "w": 0.4, "h": 0.15, "panel": "builtin-nav-strip"}));
+        parts.push(json!({"id": "radar", "x": 0.8, "y": 0.7, "w": 0.2, "h": 0.3, "panel": "builtin-nav-radar"}));
+    }
+    let mut r = r;
+    r.go(0);
+    r.e.page_ready();
+    r.go(10);
+    let hello = r.sent("hello")[0].to_string();
+    assert!(
+        hello.contains("\"kind\":\"nav_strip\"") && hello.contains("\"kind\":\"nav_radar\""),
+        "{hello}"
+    );
+    let d = doc();
+    let mut stream = overlay_design::read(
+        "overlay-1",
+        &r.world().doc.as_ref().unwrap().overlay_designs["overlay-1"],
+    )
+    .unwrap();
+    assert!(!stream.privacy.position, "a design as read is for a stream");
+    stream.privacy.teammates = false;
+    let stream = serve(stream, &d.panels, &d.looks).config.to_string();
+    assert!(
+        !stream.contains("nav_strip") && !stream.contains("nav_radar"),
+        "{stream}"
+    );
+    let sent_nav = |r: &Rig| {
+        let w = r.world();
+        w.sent.iter().any(|(_, d)| d.to_string().contains("\"nav."))
+    };
+    assert!(!sent_nav(&r), "hidden: the app's answer has no nav.*");
+    // The answer with the switch on.
+    r.world()
+        .values
+        .insert("nav.distance".into(), json!(12_300.0));
+    r.world()
+        .values
+        .insert("nav.dest".into(), json!("Synthetic Outpost"));
+    r.go(260);
+    assert!(sent_nav(&r));
+    let last = r.sent("values").last().cloned().unwrap();
+    assert_eq!(last["values"]["nav.distance"], json!(12_300.0), "{last}");
+    // A Preview: made up, and only with the switch.
+    r.world().values.retain(|k, _| !k.starts_with("nav."));
+    for (position, made_up) in [(false, false), (true, true)] {
+        r.world().position = position;
+        r.world().sent.clear();
+        r.ask(Ask::Preview).unwrap();
+        r.go(260);
+        let text = format!("{:?}", r.world().sent);
+        assert_eq!(text.contains("Sample Farmstead"), made_up, "{text}");
+        r.ask(Ask::Switch(Switch::Toggle)).unwrap();
+        r.go(260);
+    }
+}
+
 /// Identity signals never reach the page, whatever the bus says.
 #[test]
 fn no_identity_value_reaches_the_page() {
@@ -1069,12 +1194,18 @@ impl Rig {
     }
 
     fn save(&mut self, design: Json) -> CmdResult<GameOverlayStatus> {
+        self.save_open(design, false)
+    }
+
+    /// Save, or Save and open (Build on screen's Open in editor).
+    fn save_open(&mut self, design: Json, open: bool) -> CmdResult<GameOverlayStatus> {
         let session = self.session();
         self.ask(Ask::ArrangeSave(GameOverlayArrangeSaveRequest {
             session,
             design,
             copy: false,
             force: false,
+            open,
         }))
     }
 
@@ -1423,7 +1554,8 @@ fn save_goes_through_the_main_window_and_shows_what_was_placed() {
             slot: "overlay-1".into(),
             design: json!({"w": 7}),
             copy: false,
-            force: false
+            force: false,
+            open: false
         }
     );
     assert!(r.save(json!({})).is_err(), "one at a time");
@@ -1468,6 +1600,52 @@ fn save_goes_through_the_main_window_and_shows_what_was_placed() {
     assert!(r.answer(ArrangeOutcome::Saved("panel-1".into())).is_err());
     assert!(!r.world().takes);
     assert_eq!(r.world().prefs.design.as_deref(), Some("overlay-1"));
+}
+
+/// Build on screen's Open in editor: the end keeps nothing, and only once the window lets clicks
+/// through and is hidden is the main window brought forward; a save asked with `open` does the same,
+/// and a plain save or any other end does not.
+#[test]
+fn open_in_editor_brings_the_app_forward_after_the_window_let_go() {
+    let mut r = Rig::arranged();
+    r.leave(ArrangeLeave::Editor).unwrap();
+    let log = r.done();
+    assert_eq!(log[..6], OUT);
+    assert_eq!(log[6], "focus main", "right after the news");
+    assert_eq!(log.iter().filter(|l| *l == "focus main").count(), 1);
+    assert_eq!(r.ended(), Some((ArrangeEnd::Editor, false)));
+    assert_eq!(r.draft(), None, "nothing kept");
+
+    let mut r = Rig::arranged();
+    r.save_open(json!({"w": 7}), true).unwrap();
+    assert!(matches!(
+        r.world().to_main[0],
+        GameOverlayArrangeMessage::Save { open: true, .. }
+    ));
+    assert!(
+        !r.done().contains(&"focus main".to_owned()),
+        "not before the answer"
+    );
+    r.answer(ArrangeOutcome::Saved("overlay-1".into())).unwrap();
+    let log = r.done();
+    assert_eq!(
+        (&log[..6], log[6].as_str()),
+        (&OUT.map(str::to_owned)[..], "focus main")
+    );
+
+    // Refused, then a plain save: no editor.
+    let mut r = Rig::arranged();
+    r.save_open(json!({"w": 7}), true).unwrap();
+    let no = ArrangeOutcome::Refused(ArrangeRefusal::Conflict, "Changed.".into());
+    r.answer(no).unwrap();
+    r.save(json!({"w": 7})).unwrap();
+    r.answer(ArrangeOutcome::Saved("overlay-1".into())).unwrap();
+    assert!(!r.done().contains(&"focus main".to_owned()));
+    for why in [ArrangeLeave::Cancel, ArrangeLeave::Esc] {
+        let mut r = Rig::arranged();
+        r.leave(why).unwrap();
+        assert!(!r.done().contains(&"focus main".to_owned()), "{why:?}");
+    }
 }
 
 impl Rig {

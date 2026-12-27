@@ -13,14 +13,14 @@ const ORIGIN: &str = "https://relay.example.org";
 const PASSWORD: &str = "synthetic-room-pass-4711";
 
 /// One PC's stores, kept across "launches" of the app.
-struct Pc {
+pub(super) struct Pc {
     config: Arc<dyn RelayConfigStore>,
     tokens: Arc<dyn TokenStore>,
     signed_out: Arc<dyn SignedOutStore>,
 }
 
 impl Pc {
-    fn new() -> Self {
+    pub(super) fn new() -> Self {
         let d = fake::deps(&FakeRelay::default(), Arc::new(FakeAuth::default()));
         Self {
             config: d.config,
@@ -30,11 +30,11 @@ impl Pc {
     }
 
     /// The app starts on this PC: a new host over the same stores.
-    fn launch(&self) -> (RelayHost, FakeRelay, Arc<FakeAuth>) {
+    pub(super) fn launch(&self) -> (RelayHost, FakeRelay, Arc<FakeAuth>) {
         self.launch_with(Arc::new(FakeAuth::default()))
     }
 
-    fn launch_with(&self, auth: Arc<FakeAuth>) -> (RelayHost, FakeRelay, Arc<FakeAuth>) {
+    pub(super) fn launch_with(&self, auth: Arc<FakeAuth>) -> (RelayHost, FakeRelay, Arc<FakeAuth>) {
         let relay = FakeRelay::default();
         let deps = RelayDeps {
             config: self.config.clone(),
@@ -47,18 +47,18 @@ impl Pc {
         (RelayHost::with_availability(deps, true), relay, auth)
     }
 
-    fn prefs(&self) -> RelayPrefs {
+    pub(super) fn prefs(&self) -> RelayPrefs {
         self.config.load().unwrap()
     }
 
-    fn set(&self, f: impl FnOnce(&mut RelayPrefs)) {
+    pub(super) fn set(&self, f: impl FnOnce(&mut RelayPrefs)) {
         let mut p = self.prefs();
         f(&mut p);
         self.config.save(&p).unwrap();
     }
 }
 
-fn settings(enabled: bool, team: bool) -> RelaySettings {
+pub(super) fn settings(enabled: bool, team: bool) -> RelaySettings {
     RelaySettings {
         enabled,
         address: RELAY.into(),
@@ -85,7 +85,7 @@ fn live(h: &RelayHost, on: bool) {
 
 /// A run in which the user set everything up and started sharing (and See my team), with the
 /// game streaming: as a user who clicked in an earlier run.
-fn earlier_run(pc: &Pc, team: bool) {
+pub(super) fn earlier_run(pc: &Pc, team: bool) {
     let (h, relay, _) = pc.launch();
     h.note_telemetry_on(true);
     live(&h, true);
@@ -113,7 +113,7 @@ fn until(what: &str, mut f: impl FnMut() -> bool) {
 }
 
 /// The app starts: the launch step, Live telemetry on, then the game's stream.
-fn relaunch(pc: &Pc) -> (RelayHost, FakeRelay, Arc<FakeAuth>) {
+pub(super) fn relaunch(pc: &Pc) -> (RelayHost, FakeRelay, Arc<FakeAuth>) {
     let (h, relay, auth) = pc.launch();
     h.settle_launch();
     h.sync_telemetry_on(|| true);

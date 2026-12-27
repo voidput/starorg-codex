@@ -3,13 +3,14 @@
    * The relay's quiet notices on the Live telemetry page (docs/plans/specs/telemetry-relay.md
    * "Relaunch and a closed game"): "Reconnect to the last room?" after a start or the game's
    * return (Reconnect / Not now; Try again while the relay cannot be reached; Dismiss once a
-   * room refused), and the game-closed clock ("Leaving the room in 7 min." with Stay connected,
+   * room refused or is not listed; "Join the new room", never the main button, when another room
+   * has the name now), and the game-closed clock ("Leaving the room in 7 min." with Stay connected,
    * then "Left the room"). Not a dialog: it never takes the focus and never shows over the game.
    * Only the sentence is announced (role=status). Nothing at all without a question or a clock.
    */
   import { Button } from '@/components/ui/button';
   import ToneBadge from '@/components/common/ToneBadge.svelte';
-  import { ASK_LABEL, askView, leaveView, relayOn } from '@/lib/relay';
+  import { askView, leaveView, relayOn } from '@/lib/relay';
   import { relay } from '@/lib/stores/relay.svelte';
   import { cn } from '@/lib/utils';
 
@@ -34,8 +35,8 @@
       <p class="text-muted-foreground">{ask.detail}</p>
     </div>
     <div class="flex flex-wrap gap-2">
-      {#each ask.actions as a, i (a)}
-        <Button size="sm" variant={i === 0 && a !== 'not_now' ? 'default' : 'ghost'} disabled={relay.busy} onclick={() => void relay.answer(a)}>{ASK_LABEL[a]}</Button>
+      {#each ask.actions as a (a)}
+        <Button size="sm" variant={a === ask.primary ? 'default' : a === 'reconnect' ? 'outline' : 'ghost'} disabled={relay.busy} onclick={() => void relay.answer(a)}>{ask.labels[a]}</Button>
       {/each}
     </div>
   </div>

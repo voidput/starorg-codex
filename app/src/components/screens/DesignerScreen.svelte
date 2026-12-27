@@ -75,6 +75,13 @@
     flow.ask = null;
     switchTab(t);
   });
+  /** Asked to open an overlay while the Designer is open already (Build on screen's Open in editor): its tab, which takes it. */
+  $effect(() => {
+    const next = designer.editNext;
+    if (!isOverlaySlot(next) || tab === 'overlays') return;
+    if (app.draft) designer.editNext = null;
+    else tab = 'overlays';
+  });
 </script>
 
 <div class="dz grid max-w-[1600px] gap-3">

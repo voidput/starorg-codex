@@ -69,7 +69,7 @@ export interface GameOverlayStatus {
   arrange_draft: string | null;
 }
 
-export type ArrangeEnd = 'saved' | 'cancel' | 'esc' | 'stopped' | 'flag' | 'switch-off' | 'settings' | 'monitor-gone' | 'design-gone' | 'idle' | 'page-quiet' | 'page-ended' | 'window-gone' | 'error';
+export type ArrangeEnd = 'saved' | 'cancel' | 'esc' | 'editor' | 'stopped' | 'flag' | 'switch-off' | 'settings' | 'monitor-gone' | 'design-gone' | 'idle' | 'page-quiet' | 'page-ended' | 'window-gone' | 'error';
 /** In `GameOverlayStatus`: `arrange: GameOverlayArrange | null; arrange_draft: string | null` (the place whose arrangement is kept). */
 export interface GameOverlayArrange { session: number; slot: string; phase: 'starting' | 'on' | 'saving'; idle_left_s: number | null }
 /** What the window draws and adds from. Built and read in TypeScript only; Rust passes it on. */
@@ -79,7 +79,7 @@ export type ArrangeOutcome = { ok: true; slot: string } | { ok: false; why: 'con
 export interface ArrangeStart { session: number; slot: string; monitor: { name: string | null; w: number; h: number }; k: number; page: string; rects: Record<string, Record<string, [number, number, number, number]>>; keys: boolean; idle_s: number; kit: ArrangeKit; draft: unknown | null }
 export const GAME_OVERLAY_ARRANGE_EVENT = 'game-overlay-arrange';
 export type GameOverlayArrangeMessage =
-  | { kind: 'save'; data: { session: number; slot: string; design: unknown; copy: boolean; force: boolean } }
+  | { kind: 'save'; data: { session: number; slot: string; design: unknown; copy: boolean; force: boolean; open: boolean } }
   | { kind: 'ended'; data: { slot: string; why: ArrangeEnd; draft: boolean } };
 
 /** Where the parts are in the overlay's window, in CSS px: one factor for both ways. */
@@ -123,8 +123,8 @@ export interface GameOverlayCommandMap {
   game_overlay_arrange_stop: [Record<string, never>, GameOverlayStatus];
   game_overlay_arrange_saved: [{ req: { session: number; outcome: ArrangeOutcome } }, GameOverlayStatus];
   game_overlay_arrange_beat: [{ req: { session: number; active: boolean; draft: unknown | null } }, null];
-  game_overlay_arrange_save: [{ req: { session: number; design: unknown; copy: boolean; force: boolean } }, null];
-  game_overlay_arrange_end: [{ req: { session: number; why: 'cancel' | 'esc' } }, null];
+  game_overlay_arrange_save: [{ req: { session: number; design: unknown; copy: boolean; force: boolean; open: boolean } }, null];
+  game_overlay_arrange_end: [{ req: { session: number; why: 'cancel' | 'esc' | 'editor' } }, null];
 }
 
 /** Same order as `GAME_OVERLAY_COMMAND_NAMES` in contract/game_overlay.rs. */
@@ -165,6 +165,6 @@ export const gameOverlayApi = {
   arrangeSaved: (session: number, outcome: ArrangeOutcome) => call('game_overlay_arrange_saved', { req: { session, outcome } }),
   /** The overlay's own window, each second while arranging. `draft`: only when it changed. */
   arrangeBeat: (session: number, active: boolean, draft: unknown | null) => call('game_overlay_arrange_beat', { req: { session, active, draft } }),
-  arrangeSave: (session: number, design: unknown, copy: boolean, force: boolean) => call('game_overlay_arrange_save', { req: { session, design, copy, force } }),
-  arrangeEnd: (session: number, why: 'cancel' | 'esc') => call('game_overlay_arrange_end', { req: { session, why } }),
+  arrangeSave: (session: number, design: unknown, copy: boolean, force: boolean, open = false) => call('game_overlay_arrange_save', { req: { session, design, copy, force, open } }),
+  arrangeEnd: (session: number, why: 'cancel' | 'esc' | 'editor') => call('game_overlay_arrange_end', { req: { session, why } }),
 };

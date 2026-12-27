@@ -33,6 +33,9 @@ pages: its button, a drag with the pointer, Save, Esc and continue, Save as a co
 arranging, and what the app saved). `app/scripts/render-arrange.cjs` tries the bar's other answers
 against the mock in a headless Chromium. Not tried: a real desktop or game, Windows, X11.
 
+**[Build on screen](#build-on-screen)** (2026-12-26): Arrange on screen renamed, with a parts drawer,
+an inspector and Open in editor.
+
 ## Decisions
 
 1. **Its own transport**: Tauri commands and events. It works with the Stream overlay switch off,
@@ -66,7 +69,7 @@ Each round it reads the inputs, asks the pure `plan(&Inputs) -> Want`, and makes
 | Settings | `[game_overlay]` | on change |
 | What this desktop can do | `supported()` | at start, on a monitor change, after the rule button |
 | Game runs; its process id | `starorg_core::running::scan()`, any `Exe::Game` | every 3 s while the switch is on |
-| Game in front | Windows only: the foreground window's process id; the overlay's own window counts as the program before it | every 250 ms while the game runs |
+| Game in front | Windows: the foreground window's process id; Linux: the window KWin reports active (KDE Plasma, Wayland), else the X window the window manager names active ([Game in front on Linux](#game-in-front-on-linux)); the overlay's own window counts as the program before it | every 250 ms while the game runs and the switch is on |
 | Monitors, and which is the main one | `main_monitor::now` ([below](#the-main-monitor)) | every 3 s while the switch is on |
 | The design, the view, values | the feed (below) | at most every 250 ms |
 | Hidden by the player | the flag or the page's button; not saved | on change |
@@ -78,7 +81,7 @@ Each round it reads the inputs, asks the pure `plan(&Inputs) -> Want`, and makes
 | Switch on, game not running | No window. The stream is asked for (below) |
 | Game starts | Window built hidden, page loads, shown once the page said `ready` and a part shows |
 | Nothing to show (no part by rule, no live alert card) | Hidden 400 ms later, so a fade can end. No surface while hidden |
-| Game not in front (Windows) | Hidden at once; shown again when it is |
+| Game not in front | Hidden once another window was in front for 250 ms (`FRONT_HOLD_MS`; the next look, so 250 to 500 ms); shown again at the next look when the game is. Only after the game's own window was once seen in front in this run |
 | `--overlay hide` / `toggle`, or **Hide now** | Hidden; the status says so. Cleared when the game stops and when the switch is turned on. Does nothing while the game is not running; during a Preview, `hide` and `toggle` end it |
 | Game stops | Window closed (its web process ends). Hidden-by-player cleared |
 | **Preview** | As if the game ran for 20 s, with the made-up values (`sample_values`), then as before. Hidden-by-player and "in front" do not count |
@@ -97,6 +100,77 @@ Each round it reads the inputs, asks the pure `plan(&Inputs) -> Want`, and makes
 Built on the host's thread, never in a synchronous command (Windows deadlocks there). The builder
 takes `display::WEBVIEW_BROWSER_ARGS`, as every window must on Windows. There the window is shown and
 hidden with `SetWindowPos` and `SWP_NOACTIVATE`: tao's own way may take the focus. Not tried yet.
+
+### Game in front on Linux
+
+Owner ask (2.2): "only work over the game, not if I have another window over the game".
+
+- **KDE Plasma (Wayland) first: KWin's script.** On the owner's desktop the game runs under a
+  Wayland Wine (`lug-wine-tkg-wayland`): a native Wayland window the X server never sees
+  (`_NET_CLIENT_LIST` lists only XWayland clients; `_NET_ACTIVE_WINDOW` names KWin's stand-in
+  0x200000, a window with no pid and no class). So with `WAYLAND_DISPLAY` set and `org.kde.KWin` on
+  the session bus, `front/kwin.rs` loads a script into KWin over D-Bus while the game runs and the
+  switch is on (`org.kde.kwin.Scripting.loadScript(file, "starorg-codex-front")`, then
+  `/Scripting/Script<id>` `org.kde.kwin.Script.run`; names read off KWin 6.8's introspection). On
+  `workspace.windowActivated` and once at load it calls the app's own unique bus name
+  (`tools.starorg.codex.Front.Active`) with the window's `pid`, `resourceClass`, `resourceName`,
+  `desktopFileName`, and whether it is the overlay's own window (the app's pid and the overlay's
+  title; the title itself is never sent). The `dbus` crate the app already links (libdbus) carries
+  it: no new crate. The script file is `$XDG_RUNTIME_DIR/starorg-codex-front-<pid>.js` (outside an
+  AppImage's mount, readable by KWin); nothing goes into KWin's scripts folder, `kwinrc` or
+  `kwinrulesrc`, and there is no prompt. It is unloaded and its file removed when the watch ends
+  (the game ended, the switch off, the app quit). A killed app leaves it loaded but harmless (unique
+  bus names are never given again, so its calls go nowhere); the next start unloads it, off the
+  start-up path, and before loading its own. No KWin, D-Bus refused, a failed load, or no report
+  within 1 s: the X server is read instead (below), and KWin is tried again after 10 s.
+- **Elsewhere: the X server.** The game under Proton is an X window, on a Wayland desktop an
+  XWayland one. The window manager names the X window with the focus in `_NET_ACTIVE_WINDOW` on the
+  root (EWMH); KWin names none (0, or its stand-in without pid or class) while a Wayland window has
+  the focus. `front/x11.rs` speaks that much of the X protocol itself over the local socket
+  (`DISPLAY`, the `MIT-MAGIC-COOKIE-1` of `XAUTHORITY`): no new crate, no Xlib (its error handler is
+  process wide). Every read has a 300 ms deadline. It subscribes to the root's property changes and
+  reads the window again only after `_NET_ACTIVE_WINDOW` changed; otherwise a look is one
+  non-blocking read. The connection is open only while the game runs and the switch is on; a lost or
+  refused one is tried again after 10 s. `STARORG_FRONT_ROUTE=x11` skips KWin (the nested proof).
+- **The game's window.** `_NET_WM_PID` is the pid of the Wine process of `StarCitizen.exe`, which
+  `starorg_core::running::scan` finds by its command line; or, where pids do not match (a sandboxed
+  Steam in its own pid namespace), `WM_CLASS` is `starcitizen.exe` (what Wine names a window of that
+  exe; any case). From KWin: the pid, or `resourceClass`/`resourceName`/`desktopFileName` is
+  `starcitizen.exe` or `starcitizen` (a Wayland Wine's app id; any case). Not yet seen on the
+  owner's desktop what that Wine reports: the pid match covers it either way, since KWin takes it
+  from the Wayland socket. The RSI Launcher (`rsi launcher.exe`), a browser, Steam: other windows.
+  The overlay's own window counts as the window before it (KWin: the app's pid with the overlay's
+  title; X: any window of the app's process); KWin also tells the app's main window apart, which is
+  another window. No X window active, or KWin's stand-in: a Wayland window has the focus, so
+  another window. The overlay on a Wayland desktop
+  (layer shell or the KWin rule) is a Wayland surface that never takes the focus outside Arrange on
+  screen, and Arrange returns before this is looked at.
+- **When it cannot be told.** No KWin route, and no `DISPLAY`, no EWMH window manager, the
+  connection refused:
+  `can_front` is false, the switch is not offered and the page says "Cannot tell on this desktop
+  which window is in front; the overlay stays visible while the game runs". A game whose window is
+  never seen in front (a native Wayland game off KDE, gamescope, a desktop that does not name
+  XWayland's focus) never hides the overlay: it hides only after the game was seen in front once in this run.
+- **Hold.** 250 ms of another window in front before it goes (`FRONT_HOLD_MS`, both systems): focus
+  that passes through a notification, the Steam overlay or the game's splash does not make it
+  flicker. Back in front shows it at the next look.
+- **Other monitors.** Not told apart: a focused window on another monitor hides it too. KWin's
+  script could send the window's output, but the overlay's monitor is known by tao's monitor name,
+  which is not KWin's output name, and the layer-shell overlay is never activated, so its output
+  would have to be looked up in KWin as well; off KDE a Wayland window's place cannot be read at all.
+  Not done; the script sends no output. A second setting would do what the switch does. The switch
+  (default on) is the way out.
+- **Privacy.** The script sends only to the app's own bus name, and the app keeps only game /
+  its overlay / other: no title, no class, no pid is stored or logged.
+- **Tried.** The X protocol client is tested against a stand-in server (setup, atoms, events,
+  a refused read, a silent server, KWin's stand-in window). The KWin route is tested against a
+  stand-in KWin on a private `dbus-daemon` (load, run, reports, a stale one unloaded first, ours
+  unloaded with the watch, no KWin, a KWin that never reports). `scripts/game-overlay-proof.py front`
+  proves both in a nested KWin with XWayland (a native Wayland stand-in with the app id
+  `starcitizen.exe` and an X one with Wine's class; KWin's script, and the X server alone; a Wayland
+  and an X window over it, a moment's focus, the switch off, no script or file left after quit) and
+  prints what the X root reports; it needs the game not running. Not run yet (the game was
+  running).
 
 The stream: while the plan's only missing thing is the game (or it shows), the host counts as a
 background reader in `background_wanted`, like the Stream overlay, and calls
@@ -282,7 +356,7 @@ The page, top to bottom: the switch **Show over the game** with the status line;
 one"); monitor; size; opacity; "On a wider or taller screen" (a picture of the monitor with the
 overlay in it, Keep the overlay's shape / Spread to the screen's edges, the place clicked in the
 picture; one line instead when the canvas has the monitor's shape); CrimeStat;
-"Only while the game is in front" (Windows; elsewhere a line that it shows while the game runs);
+"Only while the game is in front" (where it can be told; elsewhere "Cannot tell on this desktop which window is in front; the overlay stays visible while the game runs");
 the command to bind; on Linux, what this desktop does.
 
 Under the switch, always: "A screen capture of this monitor shows this window, teammates and
@@ -300,7 +374,7 @@ CrimeStat included. A game capture does not."
 | `library-too-old`, not KDE | gtk-layer-shell is older than 0.6. Update it. |
 | `desktop-cannot` | This desktop cannot put a window over a fullscreen game. Use a phone, a second screen or OBS. |
 | `game-not-running` | Waiting for the game. Preview shows it now. |
-| `game-not-in-front` | The game is not in front. |
+| `game-not-in-front` | Another window is in front of the game. It comes back with the game. |
 | `opening` | Opening. |
 | `hidden` | Hidden by you. Show again, or run the command. |
 | `nothing-to-show` | On. No part of this overlay shows right now. |
@@ -330,6 +404,24 @@ change the monitor, the size or the overlay. **Remove** takes ours out again." S
   game. `hide` also hides the overlay of the game that runs; `toggle` and `show` do nothing more.
 - The page shows the line with this install's path (the AppImage's own) and **Copy**, and how to
   bind it: a desktop shortcut that runs a command, or a Stream Deck key.
+
+### The tray menu
+
+The tray icon (`tray.rs`) also exists while the switch is on, with the three window switches
+off: then it hides nothing, closing still quits (`close_hides` and `minimize_hides` read their
+own switches). Its menu: Show StarOrg Codex, a check item **Game overlay**, Quit.
+
+- The item calls `deeplink::to_overlay(Switch::Toggle)`, the path of `--overlay toggle`.
+- Its state follows every status the host publishes (`Desk::status` → `tray::overlay_status`):
+  ticked unless hidden by the player; disabled as "Game overlay (waiting for the game)" while the
+  game is not running, and as "Game overlay (off in the app)" with the switch off. The tray never
+  turns the switch on. The switch turned on or off adds or removes the icon; a window in sight
+  stays where it is.
+- The item is changed in place (`set_text`, `set_enabled`, `set_checked`). A Linux AppIndicator
+  menu is a GTK menu sent over D-Bus: a change shows the next time it opens.
+- The stream overlay gets no item: its socket is the player's choice to share on the network,
+  made in the app, and pausing it from the tray would stop OBS in the middle of a stream with
+  nothing on screen to say so.
 
 A key of its own, later and opt-in: GameHail's `rust/crates/gamehaild/src/hotkeys.rs` reads keys
 from `/dev/input` without grabbing them (needs the `input` group). Not in this step.
@@ -390,6 +482,7 @@ Every end (`ArrangeEnd`), and whether the unsaved arrangement is kept in the hos
 |---|---|---|
 | `saved` | the main window saved it | no |
 | `cancel` | **Cancel** on the bar | no |
+| `editor` | **Open in editor** on the bar, nothing to save or not saved on purpose ([Build on screen](#build-on-screen)) | no |
 | `esc` | Esc in the window | yes |
 | `stopped` | **Stop arranging** in the app (`game_overlay_arrange_stop`) | yes |
 | `flag` | `--overlay hide` or `toggle` | yes |
@@ -477,7 +570,7 @@ equal edits join without a conflict); Rust mirrors it in `contract/game_overlay.
 
 ```ts
 export type GameOverlayState = 'off' | 'waiting' | 'shown' | 'preview' | 'arrange';
-export type ArrangeEnd = 'saved' | 'cancel' | 'esc' | 'stopped' | 'flag' | 'switch-off' | 'settings' | 'monitor-gone' | 'design-gone' | 'idle' | 'page-quiet' | 'page-ended' | 'window-gone' | 'error';
+export type ArrangeEnd = 'saved' | 'cancel' | 'esc' | 'editor' | 'stopped' | 'flag' | 'switch-off' | 'settings' | 'monitor-gone' | 'design-gone' | 'idle' | 'page-quiet' | 'page-ended' | 'window-gone' | 'error';
 /** In `GameOverlayStatus`: `arrange: GameOverlayArrange | null; arrange_draft: string | null` (the place whose arrangement is kept). */
 export interface GameOverlayArrange { session: number; slot: string; phase: 'starting' | 'on' | 'saving'; idle_left_s: number | null }
 /** What the window draws and adds from. Built and read in TypeScript only; Rust passes it on. */
@@ -487,15 +580,15 @@ export type ArrangeOutcome = { ok: true; slot: string } | { ok: false; why: 'con
 export interface ArrangeStart { session: number; slot: string; monitor: { name: string | null; w: number; h: number }; k: number; page: string; rects: Record<string, Record<string, [number, number, number, number]>>; keys: boolean; idle_s: number; kit: ArrangeKit; draft: unknown | null }
 export const GAME_OVERLAY_ARRANGE_EVENT = 'game-overlay-arrange';
 export type GameOverlayArrangeMessage =
-  | { kind: 'save'; data: { session: number; slot: string; design: unknown; copy: boolean; force: boolean } }
+  | { kind: 'save'; data: { session: number; slot: string; design: unknown; copy: boolean; force: boolean; open: boolean } }
   | { kind: 'ended'; data: { slot: string; why: ArrangeEnd; draft: boolean } };
 // GameOverlayCommandMap, in this order after game_overlay_ready (GAME_OVERLAY_COMMAND_NAMES too):
 //  game_overlay_arrange:       [{ req: { slot: string; kit: ArrangeKit; resume: boolean } }, GameOverlayStatus];
 //  game_overlay_arrange_stop:  [Record<string, never>, GameOverlayStatus];
 //  game_overlay_arrange_saved: [{ req: { session: number; outcome: ArrangeOutcome } }, GameOverlayStatus];
 //  game_overlay_arrange_beat:  [{ req: { session: number; active: boolean; draft: unknown | null } }, null];
-//  game_overlay_arrange_save:  [{ req: { session: number; design: unknown; copy: boolean; force: boolean } }, null];
-//  game_overlay_arrange_end:   [{ req: { session: number; why: 'cancel' | 'esc' } }, null];
+//  game_overlay_arrange_save:  [{ req: { session: number; design: unknown; copy: boolean; force: boolean; open: boolean } }, null];
+//  game_overlay_arrange_end:   [{ req: { session: number; why: 'cancel' | 'esc' | 'editor' } }, null];
 ```
 
 `session` is a `u32` the host counts up at each start. `GameOverlayStatus.state` is `arrange` in
@@ -655,7 +748,75 @@ focused; is the focus back after Save). Never tried: Windows, X11.
 
 Rules, looks, effects, page logic, names and panel contents (the editor); typing; touch gestures
 beyond one pointer; a part across two monitors; a layout per monitor; a key grabbed from the system
-to start or end it; anything on the LAN, in OBS pages or over MCP.
+to start or end it; anything on the LAN, in OBS pages or over MCP. Parts of this list moved into
+[Build on screen](#build-on-screen): adding parts, effects, simple show rules and a part's party
+options.
+
+## Build on screen
+
+**Status: built 2026-12-26** on `feat/overlay-build-on-screen` (from `local/2.2`). Owner ask
+(2026-12-26): "the overlays should not just have an arrange in that shows on your main monitor but a
+full overlay builder like the arrange". Arrange on screen becomes **Build on screen**: the same mode,
+the same window, host, keys, clocks, save and privacy as [Arrange on screen](#arrange-on-screen),
+and on top of moving and sizing the player builds the overlay there: adds, removes, duplicates and
+orders parts, and sets what a part does, over the real game.
+
+### What changes for the player
+
+| | |
+|---|---|
+| Name | Every button and text says **Build on screen**, **Build on screen (continue)**, **Stop building**; status "Building (name) on (monitor)". Code, commands, events, the `arrange` state, the fixture and this spec's `#arrange-on-screen` anchor keep the old name: nothing stored or scripted changes |
+| Parts drawer | **Parts** on the bar opens a drawer: the editor's list (`partList.ts`: the same groups, the same folded groups in `starorg:overlay-parts-folded`, the same search), team parts as the editor offers them. A click adds the part; a drag (6 px) carries it and a drop on the screen puts its middle there. A new part gets its default size (`partSize`) and the first free place from the upper left inside the safe margin that lies over no part **and not over the middle 30 % x 40 % of the screen, the bar or the drawer** (`addPart(.., keepCentre, avoid)`); with no such place, the first free of parts and chrome, then of parts; then the middle. It is selected at once |
+| Inspector | A selected part opens a small plate: **Size** (- and +, 5 % a step), **Comes and goes with** (No effect, Fade, Slide), **Shows** (Always, or one of the page logic's contexts: In a ship, On foot, Ground vehicle, Quantum travel, Mining, Salvage; a rule made in the editor reads "Your own rule (from the editor)" with its words and stays until another choice), for a panel with a party list **Party list** (Own settings for this part; Leave me out, Group by squad, My squad first, My squad only, worded as in the panel editor), **Duplicate**, **Bring forward**, **Send back**, **Remove** |
+| Keys | Delete or Backspace removes the selected part, Ctrl+D duplicates it, Ctrl+Z / Ctrl+Shift+Z / Ctrl+Y undo and redo, arrows as before. **Esc**, in this order: clears the drawer's search, closes the inspector (unselects), closes the drawer, then ends as before (keeps what was changed). No text field but the search: the inspector is checkboxes, radios, one select |
+| History | One history of 50 steps for everything in the mode: moves, sizes, adds, removes, duplicates, order, inspector changes. Undo and Redo on the bar |
+| Open in editor | On the bar. Nothing changed: ends (`editor`), and the app opens the overlay editor on it and comes to the front. Changed: asks **Save and open** (a save with `open`; the OBS question as for Save), **Open without saving**, **Keep building** |
+| New overlay on screen | On the Game overlay page. Makes an empty overlay ("My overlay", the next free place) with the canvas of the chosen monitor, and starts the mode on it with the drawer open (the page opens the drawer by itself when the page shown has no parts). Ended without a save and without anything kept, the empty overlay is deleted again. Not when the eight places are taken |
+| Chrome | The bar, the drawer and the inspector each have a grip (pointer or arrow keys), stay on the screen, and keep their place while the app runs (module memory of the window's page). The drawer folds to its title row; at most 340 px wide and 70 % of the screen high, the inspector 320 px and 70 %; both scroll. The inspector starts on the side away from the selected part. The live overlay stays hidden under the copy, the game keeps running |
+
+### What stays in the editor, and why
+
+| What | Why |
+|---|---|
+| Pages: add, duplicate, rename, order, remove; page logic | A new page shows only by page logic: that needs the rule table, a wide form |
+| The overlay's look, a page's look, follow the maker, CrimeStat, sound, canvas size | Overlay-wide: they change every part at once; the canvas is the monitor's here by design |
+| Rules beyond the six contexts | `RuleBuilder` is a tree of selects and number fields made for the main window's styles; a rule made there is kept and named |
+| Exact X, Y, W, H in pixels | Typing fields; drag, arrows and Size do it here |
+| A panel's own contents (elements, labels, the party list's size and rows) | The panel editor's; the party list's four switches are the part's own (below) |
+| Share, Add to OBS, Copy for another size, the picture behind | Main window things |
+
+### A part's own party options
+
+`OverlayPart.party?: { hide_me, squads, my_squad_first, my_squad_only }`, four booleans, all four
+written when present; absent: as the panel says. Read by allowlist in `overlayDesigns.ts` and
+`designer/overlay_design.rs` (`fixtures/overlay-design.json` case "a part's own party options"),
+served with the part only when present, and drawn by putting them on every party element of that
+part's panel, stacks included (`partOptions.ts` `withParty`), in the editor, over the game and on the
+design page. It changes how the room is listed, not who may see it: team parts stay out of every OBS
+design page and LAN screen as before.
+
+### Contract changes
+
+No new command. Narrow changes, `fixtures/game-overlay-arrange.json` with them (`samples.gen.json` and `game-overlay-page.json` are unchanged: no message to the page changed):
+
+- `game_overlay_arrange_save` and the `save` message to the main window: `open: boolean` (default
+  false). The host keeps it with the save under way.
+- `game_overlay_arrange_end` `why`: `editor` besides `cancel` and `esc`; `ArrangeEnd` gets `editor`,
+  not kept.
+- The host brings the main window to the front (`Desk::focus_main`: unminimize, show, focus) after
+  an end with `editor` and after a save asked with `open`, once the window is click-through and hidden.
+  The main window opens the overlay editor on that place (`designer.editNext`).
+
+### Tests
+
+| What | Where |
+|---|---|
+| A new part's place: free of parts, the middle and the chrome, inside the canvas, default size; a full page; a drop at a point; a new overlay's canvas | `app/tests/buildonscreen.test.ts` |
+| Duplicate, order, remove and the inspector's edits as one undo step each; the plates' places | `app/tests/buildonscreen.test.ts` |
+| Show presets found again; party options read, written, served and drawn; TS and Rust read the shared case alike | `app/tests/buildonscreen.test.ts`, `overlaydesigns.test.ts` (fixture), `designer::overlay_design_tests` (fixture, `a_parts_own_party_options_reach_the_page`) |
+| `open` and `editor` through the contract; the end not kept; the main window brought forward | `contract/tests_game_overlay.rs`, `game_overlay/arrange.rs`, `game_overlay/host_tests.rs` (`open_in_editor_brings_the_app_forward_after_the_window_let_go`), `gameoverlayarrange.test.ts` (mock host, label and input rules) |
+| Drawer, adding, inspector on a party list, 1280 x 720, 5120 x 2160, a light look, Esc order, Open in editor | `app/scripts/render-arrange.cjs` |
+| New overlay on screen and Open in editor with the real host | `scripts/game-overlay-proof.py arrange-page`, off-screen KWin only |
 
 ## Privacy: where anything goes
 
@@ -668,7 +829,9 @@ to start or end it; anything on the LAN, in OBS pages or over MCP.
 | `kwinrulesrc` | Title, layer, place, size | Added and removed only by the player's button; place and size kept up to date while it is there |
 | Relay, bridge, LAN, OBS pages | Nothing | Unchanged; their tests keep passing |
 
-Identity signals never reach the page. `nav.*`, when it comes, stays off here too until switched on.
+Identity signals never reach the page, but `nav.*` where the player is: Navigation's parts are drawn here
+and read it only with Navigation's own **Show my position over the game** on
+([nav spec](nav-game-overlay.md#over-the-game-22)); no OBS page or other sink gets it.
 
 ## From GameHail (the owner's own, MIT)
 

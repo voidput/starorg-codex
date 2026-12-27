@@ -39,7 +39,7 @@ pub const SCREENS_ROUTE: &str = "/api/c/cockpit_screens";
 pub const SIGNALS_ROUTE: &str = "/api/c/cockpit_signals";
 /// Signal ids one request may name: more than the catalogue has, and that many of its longest
 /// fit [`super::BODY_MAX`] (a test checks both).
-pub const MAX_IDS: usize = 320;
+pub const MAX_IDS: usize = 400;
 /// Requests one device may send in [`RATE_WINDOW`]: values (the page asks 5 times a second) and
 /// screens (each one reads the layouts file). Counted per device, so with room for each window it
 /// may have open.
@@ -132,6 +132,11 @@ const GAME: &[&str] = &[
 /// Whether a device may have this signal's value.
 pub fn may_see(id: SignalId) -> bool {
     let (def, name) = (id.def(), id.as_str());
+    // The way to a destination: in the values only while Navigation's own switch for devices is
+    // on (`telemetry_signals_device`).
+    if def.family == Family::Nav {
+        return true;
+    }
     if def.class != Class::Plain || CRIME_STAT_SIGNALS.contains(&name) {
         return false;
     }
@@ -267,6 +272,8 @@ const FIELDS: &[&str] = &[
     "zone",
     "seconds",
     "hull",
+    // nav_strip: words only
+    "plain",
 ];
 const TEXT_MAX: usize = 200;
 const DEPTH_MAX: usize = 48;
@@ -509,7 +516,7 @@ pub(super) fn values(core: &Core, req: &Request) -> Reply {
     let Some(b) = core.backend() else {
         return Reply::error(503, "unavailable");
     };
-    let Ok(all) = b.telemetry_signals() else {
+    let Ok(all) = b.telemetry_signals_device() else {
         return Reply::error(409, "failed");
     };
     match signals(&all, &args) {

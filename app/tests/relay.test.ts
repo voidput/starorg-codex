@@ -278,6 +278,16 @@ test('the mock answers the reconnect question as the app: Reconnect restores, No
   assert.equal(gone.settings.enabled, false);
   assert.equal(gone.publisher.state, 'off');
   assert.equal(gone.ask, null);
+  // A room the relay no longer lists: nothing to reconnect to; Dismiss switches off.
+  const nl = make('room_gone');
+  await assert.rejects(async () => nl.handlers.relay_answer({ req: { answer: 'reconnect' } }), /nothing to reconnect to/);
+  assert.equal(((await nl.handlers.relay_answer({ req: { answer: 'dismiss' } })) as RelayStatus).ask, null);
+  // Another room refused (4409): Try again changes nothing, Dismiss switches off.
+  const r = make('room_refused');
+  assert.equal(((await r.handlers.relay_answer({ req: { answer: 'try_again' } })) as RelayStatus).ask?.check, 'other_room');
+  const off = (await r.handlers.relay_answer({ req: { answer: 'dismiss' } })) as RelayStatus;
+  assert.equal(off.settings.enabled, false);
+  assert.equal(off.publisher.state, 'off');
 });
 
 test('the start and leave settings are kept and clamped as the app does', async () => {

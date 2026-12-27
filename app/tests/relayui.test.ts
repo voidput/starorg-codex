@@ -225,6 +225,36 @@ test('the reconnect question says only what was checked, and offers the right an
   assert.notEqual(askToastKey(ask.ask), askToastKey(demoStatus(sharing, 'ask_unreachable')!.ask));
 });
 
+test('a relay with room ids says what it found, and never makes joining another room the default', () => {
+  const open = askView(demoStatus(sharing, 'room_open')!.ask)!;
+  assert.equal(open.title, 'Room \u201ctest125\u201d is open, 3 online. Reconnect?');
+  assert.deepEqual(open.actions, ['reconnect', 'not_now']);
+  assert.equal(open.primary, 'reconnect');
+  const other = askView(demoStatus(sharing, 'room_other')!.ask)!;
+  assert.equal(other.title, 'A different room uses the name \u201ctest125\u201d now.');
+  assert.match(other.detail, /Joining puts you in that other room/);
+  assert.equal(other.primary, null);
+  assert.equal(other.actions[0], 'not_now');
+  assert.equal(other.labels.reconnect, 'Join the new room');
+  const gone = askView(demoStatus(sharing, 'room_gone')!.ask)!;
+  assert.equal(gone.title, 'Room \u201ctest125\u201d is closed, or you are no longer in it.');
+  assert.deepEqual(gone.actions, ['dismiss']);
+  assert.ok(!gone.actions.includes('reconnect'));
+  // An older relay: today's wording, word for word.
+  assert.deepEqual(askView(demoStatus(sharing, 'room_old')!.ask), askView(demoStatus(sharing, 'ask')!.ask));
+  const refused = askView(demoStatus(sharing, 'room_refused')!.ask)!;
+  assert.equal(refused.primary, null);
+  assert.deepEqual(refused.actions, ['dismiss', 'reconnect']);
+  assert.match(refused.detail, /did not let you back in/);
+  const a = demoStatus(sharing, 'ask')!.ask!;
+  const signIn = askView({ ...a, check: 'sign_in' })!;
+  assert.equal(signIn.title, 'Room \u201ctest125\u201d: sign in again to check.');
+  assert.ok(!signIn.actions.includes('reconnect'));
+  const busy = askView({ ...a, check: 'unreachable', reason: 'the relay asks to wait before it is asked again', retry_in_s: 30 })!;
+  assert.match(busy.detail, /try again in 30 s\./);
+  assert.deepEqual(busy.actions, ['try_again', 'not_now']);
+});
+
 test('Reconnect names what comes back on', () => {
   const a = demoStatus(sharing, 'ask')!.ask!;
   assert.match(askView(a)!.detail, /Reconnect turns on sharing and See my team, with the same kinds of data\./);

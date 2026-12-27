@@ -9,7 +9,9 @@
 //! by allowlist, the page and parts that show, their values. What differs is set in
 //! [`Engine::project`]: a relay's teammates' parts show (this is the player's own screen;
 //! the teammates themselves never pass here, the page asks `relay_team`), CrimeStat is this
-//! window's own choice, and there is no sound.
+//! window's own choice, and there is no sound. Navigation's parts are drawn too; where the player
+//! is reaches them only through [`Source::values`], with Navigation's "Show my position over the
+//! game" on (docs/plans/specs/nav-game-overlay.md, "Over the game").
 //!
 //! While the player arranges it on screen ([`Engine::arrange`]) there is no feed: the page draws
 //! made-up values by itself, and the window takes the pointer. [`Engine::end_arrange`] is the only
@@ -30,7 +32,7 @@ use crate::contract::game_overlay::{
 };
 use crate::contract::types::{AppError, CmdResult, ErrorCode};
 use crate::designer::overlay_design::{self, Follow, Serving, is_live, serve, view_values};
-use crate::designer::panel_overlay::{PanelPrivacy, sample_values};
+use crate::designer::panel_overlay::{PanelPrivacy, nav_sample_values, sample_values};
 use crate::overlay::designs::PageState;
 use crate::telemetry_hub::HubAlert;
 use serde_json::{Map, Value as Json, json};
@@ -50,6 +52,9 @@ const SLOW_MS: i64 = 3_000;
 const DOC_MS: i64 = 2_000;
 const BEAT_MS: i64 = 1_000;
 pub const PREVIEW_MS: i64 = 20_000;
+/// Another window in front this long before the overlay goes: focus passing through a
+/// notification, the Steam overlay or the game's own splash leaves it alone.
+pub const FRONT_HOLD_MS: i64 = 250;
 /// A part's way out ends before the window goes.
 const FADE_MS: i64 = 400;
 /// A page that says nothing this long counts as one that ended.
@@ -113,8 +118,10 @@ pub trait Desk {
     fn support(&mut self) -> Result<Support, String>;
     fn screens(&mut self) -> Vec<Screen>;
     fn can_front(&self) -> bool;
-    /// The process id of the program in front.
-    fn front(&mut self) -> Option<u32>;
+    /// Whether the game (one of the processes `game`) is in front; `None`: not known now.
+    fn game_in_front(&mut self, game: &[u32]) -> Option<bool>;
+    /// Not asked for a while: what watches the front may let go.
+    fn front_idle(&mut self) {}
     /// Build the window at `place`, hidden, as number `n`.
     fn open(&mut self, place: &Place, n: u64) -> Result<(), String>;
     /// `keys`: it is about to be arranged there, and may have the keyboard.
@@ -142,6 +149,8 @@ pub trait Desk {
     fn renew(&mut self) -> bool;
     /// One message to the main window.
     fn to_main(&mut self, m: &GameOverlayArrangeMessage);
+    /// The main window to the front: the player asked for the editor (Build on screen).
+    fn focus_main(&mut self);
     /// Write our KWin rule for a window at this place, or remove it.
     fn rule(&mut self, place: Option<&Place>) -> Result<(), String>;
     /// Tell every window.
@@ -156,7 +165,11 @@ pub trait Source {
     fn telemetry_on(&self) -> bool;
     /// `None`: it could not be read now, or its file is damaged or a newer version's.
     fn doc(&self) -> Option<CockpitDoc>;
+    /// The bus's served values, plus `nav.*` only while Navigation shows the position here.
     fn values(&self) -> BTreeMap<String, Json>;
+    /// Navigation's "Show my position over the game" is on (with the plugin): a Preview then
+    /// draws made-up `nav.*` too.
+    fn position(&self) -> bool;
     fn link(&self) -> &'static str;
     fn last_alert(&self) -> u64;
     fn alerts(&self, seen: u64, last: u64) -> Vec<HubAlert>;
@@ -309,6 +322,11 @@ struct Engine<D, S> {
     screens: Vec<Screen>,
     telemetry: bool,
     game: Vec<u32>,
+    /// The game was seen in front since it started: until then (a desktop where its window is
+    /// not seen at all, a game in gamescope) another window never hides the overlay.
+    game_seen_in_front: bool,
+    /// Since when another window is in front.
+    other_since: Option<i64>,
     hidden: bool,
     preview: Option<Preview>,
     error: Option<String>,
@@ -357,6 +375,8 @@ impl<D: Desk, S: Source> Engine<D, S> {
             screens: Vec::new(),
             telemetry: false,
             game: Vec::new(),
+            game_seen_in_front: false,
+            other_since: None,
             hidden: false,
             preview: None,
             error: None,
@@ -488,6 +508,7 @@ impl<D: Desk, S: Source> Engine<D, S> {
                 self.end_arrange(match r.why {
                     ArrangeLeave::Cancel => ArrangeEnd::Cancel,
                     ArrangeLeave::Esc => ArrangeEnd::Esc,
+                    ArrangeLeave::Editor => ArrangeEnd::Editor,
                 });
             }
         }
@@ -584,13 +605,14 @@ impl<D: Desk, S: Source> Engine<D, S> {
         if bytes(&r.design) > DESIGN_MAX {
             return Err(invalid("This overlay is too large to save."));
         }
-        a.ask_to_save(&r.design, now);
+        a.ask_to_save(&r.design, r.open, now);
         let save = GameOverlayArrangeMessage::Save {
             session: r.session,
             slot: a.slot.clone(),
             design: r.design,
             copy: r.copy,
             force: r.force,
+            open: r.open,
         };
         self.desk.to_main(&save);
         Ok(())
@@ -699,10 +721,15 @@ impl<D: Desk, S: Source> Engine<D, S> {
         self.refocus = a.phase() != ArrangePhase::Starting
             && matches!(why, ArrangeEnd::MonitorGone | ArrangeEnd::WindowGone);
         let slot = a.slot.clone();
+        let editor = a.to_editor(why);
         self.kept = a.keep(why);
         let draft = self.kept.is_some();
         self.desk
             .to_main(&GameOverlayArrangeMessage::Ended { slot, why, draft });
+        if editor {
+            // Click-through and hidden by now: the editor opens in the main window.
+            self.desk.focus_main();
+        }
         self.src
             .activity("Game overlay: no longer being arranged", false);
         self.project();
@@ -1027,9 +1054,7 @@ impl<D: Desk, S: Source> Engine<D, S> {
             return Some(FAST_MS);
         }
         let watch = self.prefs.front_only && self.desk.can_front() && !self.game.is_empty();
-        let behind = watch
-            && self.preview.is_none()
-            && !self.desk.front().is_some_and(|p| self.game.contains(&p));
+        let behind = self.behind(watch, now);
         // Would it show with a page that listens and has something to show?
         let may = plan(&Inputs {
             ready: true,
@@ -1064,6 +1089,35 @@ impl<D: Desk, S: Source> Engine<D, S> {
             self.win.as_ref().and_then(|w| w.hide_at),
         ];
         Some((next.into_iter().flatten().min()? - now).max(10))
+    }
+
+    /// Whether the game is behind another window: asked only while `watch`, for longer than
+    /// [`FRONT_HOLD_MS`], and only after its own window was once seen in front. Back in front
+    /// shows it at once.
+    fn behind(&mut self, watch: bool, now: i64) -> bool {
+        if !watch || self.preview.is_some() {
+            if !watch {
+                self.desk.front_idle();
+                self.game_seen_in_front &= !self.game.is_empty();
+            }
+            self.other_since = None;
+            return false;
+        }
+        let game = self.game.clone();
+        match self.desk.game_in_front(&game) {
+            Some(true) => {
+                self.game_seen_in_front = true;
+                self.other_since = None;
+                false
+            }
+            Some(false) if self.game_seen_in_front => {
+                now - *self.other_since.get_or_insert(now) >= FRONT_HOLD_MS
+            }
+            _ => {
+                self.other_since = None;
+                false
+            }
+        }
     }
 
     fn inputs(&self, behind: bool, showing: bool) -> Inputs {
@@ -1174,6 +1228,9 @@ impl<D: Desk, S: Source> Engine<D, S> {
             d.privacy = PanelPrivacy {
                 crime_stat: self.prefs.crime_stat,
                 teammates: true,
+                // The Navigation parts are drawn; their values come only as `Source::values`
+                // holds them, so they read "Position is hidden" until the player shows it here.
+                position: true,
             };
             d.sound = false;
             let doc = self.doc.as_ref()?;
@@ -1319,11 +1376,11 @@ impl<D: Desk, S: Source> Engine<D, S> {
                     crate::overlay::preview_card(self.count << 20 | now as u64 & 0xf_ffff)
                 });
                 let t = (now - p.since) as f64 / 1000.0;
-                (
-                    sample_values(t, crate::overlay::now_ms()),
-                    "sample",
-                    card.into_iter().collect(),
-                )
+                let mut v = sample_values(t, crate::overlay::now_ms());
+                if self.src.position() {
+                    v.extend(nav_sample_values(t));
+                }
+                (v, "sample", card.into_iter().collect())
             }
             None => (
                 self.src.values(),

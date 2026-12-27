@@ -1,8 +1,9 @@
 <script lang="ts">
   /**
-   * Arrange on screen (docs/plans/specs/game-overlay.md): places this overlay's parts over the game
-   * itself; while that goes on, the button that ends it. The one way in, on the overlay's card, in
-   * its editor and on the Game overlay page.
+   * Build on screen (docs/plans/specs/game-overlay.md; it was Arrange on screen): builds this
+   * overlay over the game itself, its parts added, placed and set there; while that goes on, the
+   * button that ends it. The way in, on the overlay's card, in its editor and on the Game overlay
+   * page (with New overlay on screen there).
    */
   import Move from '@lucide/svelte/icons/move';
   import { Button } from '@/components/ui/button';
@@ -38,11 +39,11 @@
     try {
       if (b.stops) return void (await gameOverlay.stopArranging());
       const to = ready ? await ready() : slot;
-      if (to && !(await gameOverlay.arrange(to))) toast('error', 'Not arranged', gameOverlay.error, { label: 'Game overlay', run: () => app.go('game-overlay') });
+      if (to && !(await gameOverlay.arrange(to))) toast('error', 'Not built on screen', gameOverlay.error, { label: 'Game overlay', run: () => app.go('game-overlay') });
     } finally {
       busy = false;
     }
   }
 </script>
 
-<Button size="sm" variant={b.stops ? 'default' : 'outline'} class={klass} aria-label="{b.label}: {name}" title={b.off ?? title ?? (b.stops ? undefined : 'Move and size its parts over the game or the desktop')} disabled={busy || disabled || !!b.off} onclick={() => void press()}><Move aria-hidden="true" /> {b.label}</Button>
+<Button size="sm" variant={b.stops ? 'default' : 'outline'} class={klass} aria-label="{b.label}: {name}" title={b.off ?? title ?? (b.stops ? undefined : 'Add, move, size and set its parts over the game or the desktop')} disabled={busy || disabled || !!b.off} onclick={() => void press()}><Move aria-hidden="true" /> {b.label}</Button>

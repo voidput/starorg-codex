@@ -319,8 +319,8 @@ class RelayState {
     a.toastId = null;
     const v = askView(s.ask);
     if (!key || !v || a.onLive()) return;
-    const main = v.actions[0];
-    const action = main === 'reconnect' ? { label: 'Reconnect', run: () => void this.answer('reconnect') } : main === 'try_again' ? { label: 'Try again', run: () => void this.answer('try_again') } : undefined;
+    const main = v.primary;
+    const action = main === 'reconnect' || main === 'try_again' ? { label: v.labels[main], run: () => void this.answer(main) } : undefined;
     a.toastId = toast(v.tone === 'warning' ? 'warning' : 'info', v.title, `${v.detail} Answer it on the Live telemetry page.`, action, null);
   }
 

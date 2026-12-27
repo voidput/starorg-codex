@@ -397,6 +397,35 @@ pub(crate) mod tests {
         );
     }
 
+    /// Where the player is (the app's `nav.*`, docs/plans/specs/nav-game-overlay.md) is in no table:
+    /// put into each source as a bus answer would hold it, with every group on, it never gets out.
+    #[test]
+    fn the_players_position_never_leaves_whatever_is_on() {
+        let nav = json!({
+            "nav.dest": "LEAK-dest", "nav.distance": 12_345.0, "nav.bearing": 271.0,
+            "nav.near1.name": "LEAK-near", "nav.quality": {"key": "fix"},
+            "nav": {"x": 98_765.0, "dest": "LEAK-dest"}
+        });
+        let mut frame = stuffed_frame();
+        let mut signals = json!({"zone.text": "Area18", "armistice": true});
+        let mut session = json!({"system": "Stanton"});
+        for v in [&mut frame, &mut signals, &mut session] {
+            for (k, x) in nav.as_object().unwrap() {
+                v[k] = x.clone();
+            }
+        }
+        let out = [
+            frame_data(&frame, &all_on()),
+            signals_data(&signals, &all_on()),
+            session_data(&session, &all_on()),
+            Some(help_data(Some(&signals), Some(&session), HELP_TTL_S)),
+        ];
+        let text = serde_json::to_string(&out).unwrap();
+        for bad in ["LEAK", "nav", "12345", "98765", "271"] {
+            assert!(!text.contains(bad), "{bad} in {text}");
+        }
+    }
+
     #[test]
     fn every_group_alone_stays_clean() {
         for g in Group::ALL {

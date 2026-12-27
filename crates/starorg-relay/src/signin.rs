@@ -374,6 +374,12 @@ struct GrantJson {
 }
 
 fn agent(relay: &RelayAddress) -> ureq::Agent {
+    agent_with(relay, HTTP_TIMEOUT)
+}
+
+/// [`agent`] with its own time limit (`crate::rooms` asks with a shorter one). Never follows a
+/// redirect; an HTTP error status is an answer, not an error.
+pub(crate) fn agent_with(relay: &RelayAddress, limit: Duration) -> ureq::Agent {
     use ureq::tls::{RootCerts, TlsConfig, TlsProvider};
     let tls = TlsConfig::builder()
         .provider(TlsProvider::NativeTls)
@@ -382,7 +388,7 @@ fn agent(relay: &RelayAddress) -> ureq::Agent {
     ureq::Agent::config_builder()
         .tls_config(tls)
         .https_only(!relay.is_loopback())
-        .timeout_global(Some(HTTP_TIMEOUT))
+        .timeout_global(Some(limit))
         .max_redirects(0)
         .user_agent(concat!("starorg-codex/", env!("CARGO_PKG_VERSION")))
         .http_status_as_error(false)
@@ -391,7 +397,7 @@ fn agent(relay: &RelayAddress) -> ureq::Agent {
 }
 
 /// A short, URL- and token-free description of a request error.
-fn net_error(e: &ureq::Error) -> AuthError {
+pub(crate) fn net_error(e: &ureq::Error) -> AuthError {
     use ureq::Error as E;
     AuthError::Network(
         match e {

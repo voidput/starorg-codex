@@ -67,6 +67,11 @@ export const RELAY_DEMO_STATES = [
   'ask_unreachable',
   'ask_closed',
   'ask_game_back',
+  'room_open',
+  'room_other',
+  'room_gone',
+  'room_old',
+  'room_refused',
   'counting',
   'stayed',
   'left',
@@ -86,6 +91,9 @@ function demoAsk(s: R.RelayStatus, check: R.RelayAskCheck, why: R.RelayAskWhy = 
     team: true,
     reason: check === 'unreachable' ? 'cannot reach the relay (connection failed)' : null,
     signed_in: true,
+    online: check === 'open' ? 3 : null,
+    retry_in_s: null,
+    refused: false,
   };
 }
 
@@ -133,6 +141,18 @@ export function demoStatus(sharing: R.RelayStatus, state: string): R.RelayStatus
       return { ...base, settings: { ...s.settings, room: ASK_ROOM, enabled: false, team: false }, ask: demoAsk(s, check, state === 'ask_game_back' ? 'game_back' : 'launch') };
     }
     // Reconnected, and the relay refused the room.
+    // A relay with room ids answered `GET /rooms` (room_old: an older relay, as `ask`).
+    case 'room_open':
+    case 'room_other':
+    case 'room_gone':
+    case 'room_old': {
+      const check: R.RelayAskCheck = state === 'room_open' ? 'open' : state === 'room_other' ? 'other_room' : state === 'room_gone' ? 'not_listed' : 'answers';
+      const base = off(['relay_off']);
+      return { ...base, settings: { ...s.settings, room: ASK_ROOM, enabled: false, team: false }, ask: demoAsk(s, check) };
+    }
+    // After Reconnect the relay refused the room from last time (close 4409).
+    case 'room_refused':
+      return { ...s, settings: { ...s.settings, room: ASK_ROOM, team: true }, publisher: { state: 'refused', reason: 'another room has this name now' }, ask: { ...demoAsk(s, 'other_room'), share: false, team: false, refused: true } };
     case 'ask_closed':
       return { ...s, settings: { ...s.settings, room: ASK_ROOM, team: true }, publisher: { state: 'refused', reason: 'wrong room or password' }, ask: { ...demoAsk(s, 'closed'), share: false, team: false } };
     // The game is closed: the clock counts down.
@@ -592,7 +612,7 @@ export function createRelayMock(data: RelayMockData, ctx: RelayMockCtx) {
       const ask = d.ask;
       switch (req.answer) {
         case 'reconnect':
-          if (!ask || ask.check === 'closed') ctx.fail('invalid', 'There is nothing to reconnect to.');
+          if (!ask || ask.check === 'closed' || ask.check === 'not_listed') ctx.fail('invalid', 'There is nothing to reconnect to.');
           demo = { ...d, ask: null, leave: null, settings: { ...d.settings, enabled: d.settings.enabled || ask!.share, team: d.settings.team || ask!.team }, blocked_by: ['not_live'] };
           ctx.log(`Telemetry relay: reconnecting (${ask!.share && ask!.team ? 'sharing and See my team' : ask!.share ? 'sharing' : 'See my team'})`);
           break;
@@ -601,10 +621,10 @@ export function createRelayMock(data: RelayMockData, ctx: RelayMockCtx) {
           ctx.log('Telemetry relay: not reconnected; asked again at the next start');
           break;
         case 'try_again':
-          if (ask && ask.check !== 'closed') demo = { ...d, ask: { ...ask, check: 'answers', reason: null } };
+          if (ask && ask.check !== 'closed' && !ask.refused) demo = { ...d, ask: { ...ask, check: 'answers', reason: null, retry_in_s: null } };
           break;
         case 'dismiss':
-          demo = ask?.check === 'closed' ? { ...d, ask: null, leave: null, publisher: { state: 'off' }, settings: { ...d.settings, enabled: false, team: false }, blocked_by: ['relay_off', 'not_live'] } : { ...d, ask: null, leave: null };
+          demo = ask?.check === 'closed' || ask?.check === 'not_listed' || ask?.refused ? { ...d, ask: null, leave: null, publisher: { state: 'off' }, settings: { ...d.settings, enabled: false, team: false }, blocked_by: ['relay_off', 'not_live'] } : { ...d, ask: null, leave: null };
           break;
         case 'stay_connected':
           if (d.leave?.state === 'counting') demo = { ...d, leave: { state: 'stayed' } };

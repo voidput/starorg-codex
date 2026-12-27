@@ -3,17 +3,22 @@
  * page, the Designer's "Show in game", the Live telemetry page's quick settings and the sidebar.
  * Read once (`ensure`), then kept by the host's own event and the answers of the changes.
  *
- * Arrange on screen starts here and nowhere else (`arrange`, from the player's button), and what
- * was arranged is saved here: the overlay's window only hands it over (lib/designer/arrangeSave.ts).
+ * Build on screen (it was Arrange on screen; the code keeps that name) starts here and nowhere else
+ * (`arrange` from the player's button, `buildNew` from New overlay on screen), and what was built is
+ * saved here: the overlay's window only hands it over (lib/designer/arrangeSave.ts). Open in editor
+ * comes back here too: the editor opens on that overlay.
  */
 import { getTransport, toContractError } from '@/lib/contract/client';
 import { gameOverlayApi, type ArrangeOutcome, type GameOverlayArrangeMessage, type GameOverlayPatch, type GameOverlayStatus } from '@/lib/contract/gameOverlay';
 import { overlayApi } from '@/lib/contract/overlay';
 import { ArrangeTrack, type ArrangeSaveRequest } from '@/lib/designer/arrangeSave';
+import { copyName, sameJson } from '@/lib/designer/editor';
+import { dropOverlayDesign, putOverlayDesign } from '@/lib/designer/layouts';
 import { arrangeKit } from '@/lib/designer/overlayArrange';
-import { isOverlaySlot } from '@/lib/designer/overlayDesigns';
+import { MAX_OVERLAYS, freeOverlaySlot, isOverlaySlot, newOnScreen, type OverlayDesign, type OverlaySlot } from '@/lib/designer/overlayDesigns';
 import { designer } from '@/lib/designer/store.svelte';
 import { arrangeEnded } from '@/lib/gameOverlayCard';
+import { app } from '@/lib/stores/app.svelte';
 import { toast } from '@/lib/stores/toast.svelte';
 
 class GameOverlayState {
@@ -26,6 +31,10 @@ class GameOverlayState {
   /** Goes up with every status taken: an answer that was overtaken is dropped. */
   #seq = 0;
   #track = new ArrangeTrack();
+  /** Made by New overlay on screen and not saved since: deleted again when it ends with nothing kept. */
+  #fresh: { slot: OverlaySlot; blank: OverlayDesign } | null = null;
+  /** A save asked to open the editor after it. */
+  #openAfter: string | null = null;
 
   ensure(): void {
     if (this.#asked) return;
@@ -84,7 +93,7 @@ class GameOverlayState {
     return (await this.set({ design: slot, enabled: true })) && (await this.preview());
   }
 
-  /** Arrange on screen: only from the player's own button. Goes on with what was not saved, if any. */
+  /** Build on screen: only from the player's own button. Goes on with what was not saved, if any. */
   async arrange(slot: string): Promise<boolean> {
     this.error = null;
     try {
@@ -93,7 +102,8 @@ class GameOverlayState {
       const d = isOverlaySlot(slot) ? designer.data.overlayDesigns[slot] : undefined;
       if (!d) throw new Error('There is no overlay in that place.');
       // When it cannot be asked, the bar warns rather than stays silent.
-      const inObs = await overlayApi.status().then((o) => (!o.available ? null : o.enabled ? 'on' : 'off'), () => 'on' as const);
+      // A new, empty one is a source nowhere yet.
+      const inObs = this.#fresh?.slot === slot ? null : await overlayApi.status().then((o) => (!o.available ? null : o.enabled ? 'on' : 'off'), () => 'on' as const);
       const resume = this.status?.arrange_draft === slot;
       const kit = arrangeKit(d, { own: designer.data.panels, panels: designer.panels, looks: designer.looks, packs: designer.packItems }, inObs);
       const s = await gameOverlayApi.arrange(slot, kit, resume);
@@ -105,6 +115,48 @@ class GameOverlayState {
       return false;
     }
   }
+  /**
+   * New overlay on screen: an empty overlay of the monitor's shape (`size`, its pixels; none: 1920 x
+   * 1080) in the next free place, then Build on screen on it. The page opens its drawer by itself.
+   */
+  async buildNew(size: { w: number; h: number } | null): Promise<boolean> {
+    this.error = null;
+    let slot: OverlaySlot | null = null;
+    let blank: OverlayDesign | null = null;
+    try {
+      designer.ensure();
+      if (!designer.loaded) await designer.load();
+      await designer.change((l) => {
+        slot = freeOverlaySlot(l.overlayDesigns ?? {}, designer.data.unread.overlayDesigns);
+        if (!slot) throw new Error(`You have ${MAX_OVERLAYS} overlays: delete one to add another.`);
+        const names = designer.overlays.map((x) => x.name);
+        blank = newOnScreen(slot, names.includes('My overlay') ? copyName('My overlay', names, 'new') : 'My overlay', size);
+        return putOverlayDesign(l, slot, blank);
+      });
+    } catch (e) {
+      this.error = e instanceof Error && !('code' in e) ? e.message : toContractError(e).message;
+      return false;
+    }
+    if (!slot || !blank) return false;
+    this.#fresh = { slot, blank: designer.data.overlayDesigns[slot as OverlaySlot] ?? blank };
+    if (await this.arrange(slot)) return true;
+    await this.#dropFresh(slot);
+    return false;
+  }
+  /** The empty overlay New overlay on screen made, deleted when it is still as it was made. */
+  async #dropFresh(slot: string): Promise<void> {
+    const f = this.#fresh;
+    if (!f || f.slot !== slot) return;
+    this.#fresh = null;
+    if (!sameJson(designer.data.overlayDesigns[f.slot], f.blank)) return;
+    await designer.change((l) => dropOverlayDesign(l, f.slot)).catch((e: unknown) => console.error('the empty overlay was not deleted:', e));
+  }
+  /** Open in editor, from the overlay's window: the overlay editor on that place. */
+  #openEditor(slot: string): void {
+    designer.editNext = slot;
+    app.go('tele-designer');
+  }
+
   stopArranging(): Promise<boolean> {
     return this.#run(gameOverlayApi.arrangeStop());
   }
@@ -114,19 +166,26 @@ class GameOverlayState {
     else if (m.kind === 'ended') void this.#ended(m.data);
   }
   async #ended({ slot, why, draft }: Extract<GameOverlayArrangeMessage, { kind: 'ended' }>['data']): Promise<void> {
-    if (!(await this.#track.ended(slot, draft))) return;
+    const open = why === 'editor' ? slot : why === 'saved' ? this.#openAfter : null;
+    this.#openAfter = null;
+    const went = await this.#track.ended(slot, draft);
+    // Saved (as a copy too), or ended with nothing kept: an empty one made for it goes again.
+    if (why === 'saved' || !went || !draft) await this.#dropFresh(slot);
+    if (open && designer.data.overlayDesigns[open as OverlaySlot]) this.#openEditor(open);
+    if (!went) return;
     const text = arrangeEnded(why, draft);
     const name = designer.overlays.find((d) => d.id === slot)?.name ?? 'The overlay';
-    if (text) toast(draft || why === 'esc' ? 'info' : 'warning', `${name}: arranging ended`, text, draft ? { label: 'Continue', run: () => void this.#again(slot) } : undefined, draft ? null : undefined);
+    if (text) toast(draft || why === 'esc' ? 'info' : 'warning', `${name}: building on screen ended`, text, draft ? { label: 'Continue', run: () => void this.#again(slot) } : undefined, draft ? null : undefined);
   }
   async #again(slot: string): Promise<void> {
-    if (!(await this.arrange(slot))) toast('error', 'Not arranged', this.error);
+    if (!(await this.arrange(slot))) toast('error', 'Not built on screen', this.error);
   }
   async #save(m: ArrangeSaveRequest): Promise<void> {
     let outcome: ArrangeOutcome = { ok: false, why: 'error', message: 'Not saved.' };
     try {
       const r = await this.#track.save(designer, m);
       outcome = r.outcome;
+      if (outcome.ok && m.open) this.#openAfter = outcome.slot;
       if (outcome.ok) toast('success', `Saved ${r.name}`, r.copied.length ? `Copied into yours: ${r.copied.join(', ')}.` : 'It shows over the game as you placed it.');
     } finally {
       await gameOverlayApi.arrangeSaved(m.session, outcome).catch((e: unknown) => console.error('the arrangement was not answered:', e));

@@ -525,6 +525,10 @@ pub struct RelayPrefs {
     pub address: String,
     /// `room`: the room name; empty: none.
     pub room: String,
+    /// `room_id`: the id the relay gave [`Self::room`] at the last join (32 lowercase hex; not a
+    /// secret; only from relays with room ids). Dropped whenever the address or the room
+    /// changes. `None`: not known (an older relay, or not joined since).
+    pub room_id: Option<String>,
     /// `member_name`: the name shown in the room; `None`: the name in the sign-in.
     pub member_name: Option<String>,
     /// `team`: See my team, the user's own switch, apart from sharing (off unless set to true).
@@ -583,6 +587,11 @@ impl RelayLeaveAfter {
     }
 }
 
+/// A relay room id: exactly 32 lowercase hex characters (sc-tel-relay `welcome.room_id`).
+pub fn relay_room_id_ok(s: &str) -> bool {
+    s.len() == 32 && s.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
+}
+
 /// `[relay] resume`: `["share", "team"]`, either or both.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct RelayResume {
@@ -633,9 +642,11 @@ pub fn relay_prefs(cfg: &Config) -> RelayPrefs {
             .unwrap_or(false)
     };
     let member = text("member_name");
+    let room_id = Some(text("room_id")).filter(|s| relay_room_id_ok(s));
     let resume = get("resume").and_then(toml::Value::as_array);
     let resumes = |k: &str| resume.is_some_and(|a| a.iter().any(|v| v.as_str() == Some(k)));
     RelayPrefs {
+        room_id,
         on_start: match get("on_start").and_then(toml::Value::as_str) {
             Some("reconnect") => RelayOnStart::Reconnect,
             _ => RelayOnStart::Ask,
@@ -767,6 +778,14 @@ pub fn set_relay_prefs(cfg: &mut Config, p: &RelayPrefs) {
     } else {
         let m = p.leave_after.get().unwrap_or(0);
         t.insert("leave_after_min".into(), toml::Value::Integer(i64::from(m)));
+    }
+    match p.room_id.as_deref().filter(|s| relay_room_id_ok(s)) {
+        Some(id) => {
+            t.insert("room_id".into(), toml::Value::String(id.into()));
+        }
+        None => {
+            t.remove("room_id");
+        }
     }
     let resume: Vec<toml::Value> = [("share", p.resume.share), ("team", p.resume.team)]
         .into_iter()
@@ -1529,6 +1548,7 @@ mod tests {
             team: true,
             address: "https://relay.example.org".into(),
             room: "alpha".into(),
+            room_id: Some("0123456789abcdef0123456789abcdef".into()),
             member_name: Some("Test Pilot".into()),
             groups: RelayGroupPrefs {
                 ship: true,
@@ -1647,6 +1667,42 @@ mod tests {
             "{text}"
         );
         assert_eq!(relay_prefs(&toml::from_str(&text).unwrap()), never);
+    }
+
+    #[test]
+    fn the_room_id_is_kept_only_when_well_formed() {
+        let of = |text: &str| relay_prefs(&toml::from_str(text).unwrap());
+        let id = "0123456789abcdef0123456789abcdef";
+        assert_eq!(
+            of(&format!("[relay]\nroom_id = \"{id}\"\n"))
+                .room_id
+                .as_deref(),
+            Some(id)
+        );
+        for bad in [
+            "\"\"",
+            "\"0123\"",
+            "\"0123456789ABCDEF0123456789ABCDEF\"",
+            "7",
+        ] {
+            assert_eq!(
+                of(&format!("[relay]\nroom_id = {bad}\n")).room_id,
+                None,
+                "{bad}"
+            );
+        }
+        assert_eq!(of("[relay]\nroom = \"alpha\"\n").room_id, None);
+        let mut c = Config::default();
+        let p = RelayPrefs {
+            room: "alpha".into(),
+            room_id: Some(id.into()),
+            ..RelayPrefs::default()
+        };
+        set_relay_prefs(&mut c, &p);
+        let text = toml::to_string(&c).unwrap();
+        assert_eq!(relay_prefs(&toml::from_str(&text).unwrap()), p);
+        set_relay_prefs(&mut c, &RelayPrefs { room_id: None, ..p });
+        assert!(!toml::to_string(&c).unwrap().contains("room_id"));
     }
 
     #[test]

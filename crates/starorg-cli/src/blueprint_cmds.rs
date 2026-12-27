@@ -295,7 +295,7 @@ pub(crate) fn print_scan(g: &GlobalOpts, ch: &str, store: &Store, r: &ScanReport
     }
     if r.reparsed {
         line.push_str(&format!(
-            "; every log read again once for names with quotes ({} added)",
+            "; every log read again once for names an older version missed ({} added)",
             r.backfilled
         ));
     }

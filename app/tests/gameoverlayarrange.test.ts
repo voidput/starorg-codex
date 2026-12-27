@@ -147,18 +147,24 @@ test('while arranging the overlay is not drawn, its messages change nothing, and
 });
 
 test('the layer beats, ends with Esc before anything else hears it, and calls three commands only', () => {
-  const src = readFileSync(new URL('../src/components/designer/ArrangeLayer.svelte', import.meta.url), 'utf8');
-  const bar = readFileSync(new URL('../src/components/designer/ArrangeBar.svelte', import.meta.url), 'utf8');
-  assert.deepEqual([...new Set([...(src + bar).matchAll(/gameOverlayApi\.(\w+)/g)].map((m) => m[1]))].sort(), ['arrangeBeat', 'arrangeEnd', 'arrangeSave']);
+  const file = (f: string) => readFileSync(new URL(`../src/components/designer/${f}`, import.meta.url), 'utf8');
+  const src = file('ArrangeLayer.svelte');
+  const bar = file('ArrangeBar.svelte');
+  // Build on screen's plates: the drawer, the inspector and their frame.
+  const plates = ['ArrangeDrawer.svelte', 'ArrangeInspector.svelte', 'ArrangePlate.svelte'].map(file).join('\n');
+  const all = src + bar + plates;
+  assert.deepEqual([...new Set([...all.matchAll(/gameOverlayApi\.(\w+)/g)].map((m) => m[1]))].sort(), ['arrangeBeat', 'arrangeEnd', 'arrangeSave']);
   assert.match(src, /addEventListener\('keydown', key, true\)/);
-  for (const no of ['team.hold', 'relay', 'alertSound', 'designer.change', '<textarea', 'class="flex']) assert.ok(!(src + bar).includes(no), no);
-  // One text field: the search of Add panel, shown only where keys reach the window.
-  assert.deepEqual([...(src + bar).matchAll(/<input[^>]*>/g)].map((m) => /type="search"/.test(m[0])), [true]);
-  assert.match(bar, /\{#if keys\}\s*<div class="find">/);
-  // Only the app's own button starts it.
+  for (const no of ['team.hold', 'relay', 'alertSound', 'designer.change', '<textarea', 'class="flex', 'contenteditable']) assert.ok(!all.includes(no), no);
+  // One text field: the drawer's search, shown only where keys reach the window. The inspector has
+  // checkboxes and radios only.
+  const inputs = [...all.matchAll(/<input[^>]*>/g)].map((m) => /type="(\w+)"/.exec(m[0])?.[1]);
+  assert.deepEqual(inputs.filter((t) => t !== 'checkbox' && t !== 'radio'), ['search']);
+  assert.match(file('ArrangeDrawer.svelte'), /\{#if keys\}\s*<div class="find">/);
+  // Only the app's own buttons start it: Build on screen, and New overlay on screen on the Game overlay page.
   const dir = new URL('../src/', import.meta.url);
-  const starts = (readdirSync(dir, { recursive: true }) as string[]).filter((f) => /\.(ts|svelte)$/.test(f) && /gameOverlay\.arrange\(|gameOverlayApi\.arrange\(/.test(readFileSync(new URL(f, dir), 'utf8')));
-  assert.deepEqual(starts.sort(), ['components/designer/ArrangeButton.svelte', 'lib/stores/gameOverlay.svelte.ts']);
+  const starts = (readdirSync(dir, { recursive: true }) as string[]).filter((f) => /\.(ts|svelte)$/.test(f) && /gameOverlay\.(arrange|buildNew)\(|gameOverlayApi\.arrange\(/.test(readFileSync(new URL(f, dir), 'utf8')));
+  assert.deepEqual(starts.sort(), ['components/designer/ArrangeButton.svelte', 'components/settings/GameOverlaySection.svelte', 'lib/stores/gameOverlay.svelte.ts']);
 });
 
 // ---- Saving -------------------------------------------------------------------------------------
@@ -308,23 +314,24 @@ test('a pack’s panel that was added is copied into the player’s own', async 
 // ---- The app's words and the mock ---------------------------------------------------------------
 
 test('every end is said once, and offers what was not saved', () => {
-  assert.equal(FIX.ends.length, 14);
+  assert.equal(FIX.ends.length, 15);
   for (const why of FIX.ends) {
     const kept = arrangeEnded(why, true);
     assert.match(kept!, /kept until you close the app/, why);
     const text = arrangeEnded(why, false);
-    assert.equal(text === null, ['saved', 'cancel', 'esc', 'stopped'].includes(why), why);
+    assert.equal(text === null, ['saved', 'cancel', 'esc', 'editor', 'stopped'].includes(why), why);
   }
 });
 
 test('the button continues what was kept, stops what goes on, and waits for another overlay', () => {
   const s = { ...samples.game_overlay_status, ...FIX.status[0] };
-  assert.deepEqual(arrangeButton(s, 'overlay-2'), { label: 'Arrange on screen', stops: false, off: null });
-  assert.equal(arrangeButton(null, null).label, 'Arrange on screen');
+  assert.deepEqual(arrangeButton(s, 'overlay-2'), { label: 'Build on screen', stops: false, off: null });
+  assert.equal(arrangeButton(null, null).label, 'Build on screen');
   const on = { ...s, state: 'arrange', reason: null, ...FIX.status[1] } as GameOverlayStatus;
   assert.equal(arrangeButton(on, 'overlay-2').stops, true);
   assert.ok(arrangeButton(on, 'overlay-1').off);
-  assert.equal(arrangeButton({ ...s, ...FIX.status[3] }, 'overlay-2').label, 'Arrange on screen (continue)');
+  assert.equal(arrangeButton({ ...s, ...FIX.status[3] }, 'overlay-2').label, 'Build on screen (continue)');
+  assert.equal(arrangeButton(on, 'overlay-2').label, 'Stop building');
   const line = gameOverlayLine({ ...on, arrange: { ...on.arrange!, idle_left_s: 12 } }, { design: 'Mine', monitor: 'DP-2' });
   assert.equal(line.text, 'Mine on DP-2. Save or Cancel on the bar. It ends in 12 s without input.');
   assert.equal(gameOverlayLine({ ...on, arrange: { ...on.arrange!, phase: 'starting' } }, { design: null, monitor: null }).label, 'Opening');
@@ -343,15 +350,22 @@ test('the mock plays the host: a save goes to the app and back, a wrong session 
   assert.throws(() => h.game_overlay_arrange({ req: { slot: 'overlay-1', kit, resume: false } }));
   assert.throws(() => h.game_overlay_preview({}));
   h.game_overlay_arrange_beat({ req: { session: s, active: true, draft: SAVE.design } });
-  h.game_overlay_arrange_save({ req: { session: s, design: SAVE.design, copy: false, force: false } });
+  h.game_overlay_arrange_save({ req: { session: s, design: SAVE.design, copy: false, force: false, open: true } });
   assert.equal(h.game_overlay_status({}).arrange!.phase, 'saving');
   assert.equal(h.game_overlay_arrange_saved({ req: { session: s, outcome: { ok: false, why: 'full', message: 'x' } } }).arrange!.phase, 'on');
   assert.throws(() => h.game_overlay_arrange_end({ req: { session: s + 1, why: 'esc' } }));
   h.game_overlay_arrange_end({ req: { session: s, why: 'esc' } });
   assert.deepEqual(main.map((x) => x.kind), ['save', 'ended']);
+  assert.equal((main[0]!.data as { open: boolean }).open, true, 'Save and open goes to the app as asked');
   assert.deepEqual(main[1]!.data, { slot: 'overlay-1', why: 'esc', draft: true });
   assert.equal(h.game_overlay_status({}).arrange_draft, 'overlay-1');
   const t = h.game_overlay_arrange({ req: { slot: 'overlay-1', kit, resume: true } }).arrange!.session;
   assert.equal(h.game_overlay_arrange_stop({}).arrange, null);
   assert.ok(t > s && ARRANGE_IDLE_S === START.idle_s && ARRANGE_WARN_S === 30);
+  // Open in editor without a save: nothing is kept.
+  const u = h.game_overlay_arrange({ req: { slot: 'overlay-1', kit, resume: false } }).arrange!.session;
+  h.game_overlay_arrange_beat({ req: { session: u, active: true, draft: SAVE.design } });
+  h.game_overlay_arrange_end({ req: { session: u, why: 'editor' } });
+  assert.deepEqual(main.at(-1)!.data, { slot: 'overlay-1', why: 'editor', draft: false });
+  assert.equal(h.game_overlay_status({}).arrange_draft, null);
 });

@@ -44,8 +44,8 @@ deleted (a toast offers **Undo**).
 The panel editor has three columns:
 
 - **Catalogue** (left). *Signals*: every value the game sends that a panel may show, by family,
-  with its type and the value it reads now. *Elements*: the 35 kinds in five groups, each with a
-  drawn sample: values, instruments, controls, team, and words and logic (see below). Click one to add it at the first free place, or drag it onto the canvas. A signal
+  with its type and the value it reads now. *Elements*: the 38 kinds in six groups, each with a
+  drawn sample: values, instruments, navigation, controls, team, and words and logic (see below). Click one to add it at the first free place, or drag it onto the canvas. A signal
   becomes the element that suits it (a level a bar, a state a lamp, a heading a tape); an
   element is added without a signal and asks for one.
 - **Canvas** (centre): the panel at its real size on the screen you pick, scaled to fit, over
@@ -126,6 +126,13 @@ one it says why: *No contract*, *Place not known* or *LIVE and PTU only*. It nev
 since a panel shows no names or places, and sends nothing to the game. A paired device draws it as
 *On the PC*, and a stream overlay leaves it out. The ready-made panel **Current contract**, under
 Missions, has it beside the steps done and the time left.
+
+**Heading strip** and **Planet radar** come from the plugin [Navigation](user-guide.md#the-way-to-a-place): which
+way to turn to your destination, how far, how long and the height, and the places around you with your
+heading up (north up while it is not known). Figures worked out since your last `/showlocation` have a
+**≈**. They tell where you are, so they and every other `nav.*` value read *Position is hidden* until you
+allow this PC's cockpit, or paired devices, in Settings > Add-ons > Navigation. A stream overlay leaves
+the parts out and never gets the values.
 
 **Less and more** is a minus and a plus round a value. **Can be pressed when** on any of them takes a
 rule and a short reason ("Only in a ship") that a dimmed key shows.
@@ -240,6 +247,7 @@ Best first:
 - **Controls pad**: large keys by group, a page for landing and doors, and one for on foot.
 - **Pocket**: the dashboard for a phone, with page keys under your thumb.
 - **Quantum travel**: the phases, the arrival and the checks before a jump.
+- **Navigation**: the way to a place on a planet and what is around you. Needs the plugin and its switch.
 - **Landing**: height over the ground, vertical speed, gear and speed.
 - **Ship systems**: what is left, the warning lights, every power switch, the last ten minutes.
 - **On foot**: your body, the air, the law and the everyday keys.

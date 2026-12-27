@@ -20,7 +20,7 @@ Release 2.2
 
 - [ ] Sidebar groups by task ([[specs/cockpit-group]], [plain](../specs/cockpit-group.md)): built on `feat/sidebar-groups`; owner: fold a few groups, restart, and look at it at the default window size with everything on
 
-- [ ] Injuries from Game.log ([[specs/telemetry-injuries]], [plain](../specs/telemetry-injuries.md)): built on `feat/injury-from-gamelog`; owner: with Read Game.log events on, get hurt in LIVE, check the Vitals panel and the cockpit line, the severe/moderate toast and voice, and that a respawn clears it. Catalogue version 5 is also taken by `feat/nav-live`: the second to merge renumbers
+- [ ] Injuries from Game.log ([[specs/telemetry-injuries]], [plain](../specs/telemetry-injuries.md)): built on `feat/injury-from-gamelog`; owner: with Read Game.log events on, get hurt in LIVE, check the Vitals panel and the cockpit line, the severe/moderate toast and voice, and that a respawn clears it. The `nav.*` signals of `feat/nav-live` are catalogue version 6
 
 Release and Windows
 
@@ -33,6 +33,8 @@ Release and Windows
 Apply, hooks and blueprints
 
 - [ ] Blueprint names with quotes are not imported from Game.log: fixed (#119); owner checks after updating that the Model-K2 / Verdict variants show as owned ([#118](https://github.com/voidput/starorg-codex/issues/118))
+
+- [ ] Blueprints received while the WHERE TO GET notes are applied are not imported from Game.log (the notice is written over several lines): fixed on `fix/telemetry-2.2-port-gaps`; owner checks after updating that Overrun Module and Deluge Module (HOTFIX, 2026-12-23) show as owned ([#188](https://github.com/voidput/starorg-codex/issues/188))
 
 - [ ] "Added in" on Blueprints: owner checks the chips, New in filter and Added in sort against a real install with the index downloaded ([#112](https://github.com/voidput/starorg-codex/issues/112)) — [[specs/first-seen-version]] ([plain](../specs/first-seen-version.md))
 - [ ] M1/M2 in-game checks (spec 13): owner plays a session with an applied LIVE file ([#10](https://github.com/voidput/starorg-codex/issues/10), [#14](https://github.com/voidput/starorg-codex/issues/14))
@@ -144,6 +146,8 @@ Apply
 - [ ] 2.1: missions show their place, a click opens the Lab map: on `dev`; owner: Read game data once, track a few contracts and open their places — [[specs/mission-places]] ([plain](../specs/mission-places.md))
 - [ ] 2.1: Developer tools plugin (Developer mode before) and Show internal names: on `dev`; owner: update a 1.x settings folder with Developer mode on and check that Explorer and both exports stay on
 - [ ] 2.1: ace pilot chance in the SPAWNS section: on `dev`; owner: Read game data once, apply, check a contract's text in game
+- [ ] Downed flag and last reported injuries on the bridge (`/api/medical`, snapshot `medical`): built on `fix/telemetry-2.2-port-gaps`; owner: with Read Game.log events on, get hurt in LIVE and read `/api/medical`; `downed` waits for a build that sends `ACTOR_DOWNED` ([#189](https://github.com/voidput/starorg-codex/issues/189))
+
 - [ ] 2.1: refinery orders on the bridge ([#164](https://github.com/voidput/starorg-codex/issues/164)): on `dev`; owner: check it with real orders; next, the Edge mining tile reads `/api/refinery`
 - [ ] 2.1: community packs in the app; Sedona's missing lines
 - [ ] What goes in which release: [2.1, 2.2 and 2.3](../specs/v2-2-v2-3-roadmap.md)

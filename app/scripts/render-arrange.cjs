@@ -1,9 +1,11 @@
 #!/usr/bin/env node
 /**
- * Arrange on screen in the browser mock (docs/plans/specs/game-overlay.md): photographs the game
- * overlay's own page and the app's buttons, and tries it with a real pointer and real keys: move,
- * snap, resize, undo, add, remove, pages, the bar, save, copy, conflict, cancel, Esc, idle; and that
- * nothing of the live overlay is seen under it (`live-under`).
+ * Build on screen (it was Arrange on screen) in the browser mock (docs/plans/specs/game-overlay.md):
+ * photographs the game overlay's own page and the app's buttons, and tries it with a real pointer
+ * and real keys: move, snap, resize, undo, the parts drawer (click and drag), the inspector (size,
+ * Shows, party options, duplicate, order, remove), pages, the bar and plates, save, copy, conflict,
+ * cancel, Open in editor, Esc in its order, idle; small and very wide screens and a light look; and
+ * that nothing of the live overlay is seen under it (`live-under`).
  *
  *   node scripts/render-arrange.cjs --out <folder> [--only drag-4096,app]
  *
@@ -197,6 +199,7 @@ async function scaling(p, shoot) {
   const r0 = await rect(p, part(a));
   await drag(p, mid(r0), [HD[0] * 0.4, HD[1] * 0.45], { modifiers: 1 });
   const was = await rect(p, part(a));
+  await until(p, `document.querySelector('#arr-inspector .size-pct')`, 'the inspector of the part dragged');
   const type0 = await typeOf(p, a);
   ok(JSON.stringify(await sizeSaid(p)) === JSON.stringify(['100%', '100%']), `100 % said: ${await sizeSaid(p)}`);
   await shoot('100');
@@ -258,17 +261,22 @@ const PAGE = [
   ['drag-4096', 'arrange=combat-corners', REAL, (p, shoot) => dragging(p, REAL, shoot)],
   ['drag-hd', 'arrange=combat-corners', HD, (p, shoot) => dragging(p, HD, shoot)],
   ['scale', 'arrange=combat-corners', HD, scaling],
-  // Add panel's list over the game: the same groups and search, headings without folding.
+  // The parts drawer over the game: the editor's groups, folding and search.
   ['add-search', 'arrange=combat-corners', HD, async (p, shoot) => {
-    const list = '[aria-label="Panels to add"]';
+    const list = '#arr-drawer';
     const n = () => p.run(`document.querySelectorAll('[data-arrange] [data-part]').length`);
     const had = await n();
-    await press(p, 'Add panel');
+    await press(p, 'Parts');
+    ok((await p.run(`document.querySelector('[aria-controls=arr-drawer]').getAttribute('aria-expanded')`)) === 'true', 'Parts says it is open');
     const all = await shownOffers(p, list);
     ok(all.length > 20, `the whole list: ${all.length}`);
     ok(await p.run(`document.activeElement?.matches('[data-parts-search]')`), 'the search has the keys');
-    const heads = await p.run(`[...document.querySelectorAll('${list} h3')].map((h) => h.textContent.trim())`);
+    const heads = await p.run(`[...document.querySelectorAll('${list} [data-group]')].map((g) => g.querySelector('.gname').textContent.trim() + ' ' + g.querySelector('.count').textContent.trim())`);
     ok(heads[0] === 'Alerts 1' && heads.some((h) => /^On foot \d+$/.test(h)), `group names and counts: ${heads}`);
+    // A group folds, as in the editor.
+    await tap(p, `document.querySelector('${list} [data-group="built-in:On foot"] button[aria-expanded]')`);
+    ok((await shownOffers(p, list)).length < all.length, 'a group folds');
+    await tap(p, `document.querySelector('${list} [data-group="built-in:On foot"] button[aria-expanded]')`);
     await typeIn(p, `${list} [data-parts-search]`, 'vitals');
     const hits = await shownOffers(p, list);
     ok(hits.length >= 1 && hits.length < all.length, `the search narrows: ${hits}`);
@@ -280,11 +288,82 @@ const PAGE = [
     ok((await shownOffers(p, list)).length === all.length, 'Clear search brings every part back');
     await typeIn(p, `${list} [data-parts-search]`, 'speed');
     await key(p, 'Escape', 27);
-    ok((await shownOffers(p, list)).length === all.length && (await p.run(`!!document.querySelector('[data-arrange]')`)), 'Esc clears the search, arranging goes on');
+    ok((await shownOffers(p, list)).length === all.length && (await p.run(`!!document.querySelector('${list}')`)), 'Esc clears the search, the drawer stays');
     await typeIn(p, `${list} [data-parts-search]`, 'speed');
     const [first] = await shownOffers(p, list);
     await tap(p, `document.querySelector('${list} [data-part-offer="${first}"]')`);
     ok((await n()) === had + 1, 'added from a filtered row');
+    ok(await p.run(`!!document.querySelector('#arr-inspector')`), 'and its inspector open');
+  }],
+  // New overlay on screen: empty, the drawer open; a part lands away from the middle, or where it is dropped.
+  ['drawer', 'arrange=new', HD, async (p, shoot) => {
+    ok(await p.run(`!!document.querySelector('#arr-drawer [data-parts-search]')`), 'the drawer is open on an empty overlay');
+    await shoot('open');
+    await tap(p, `document.querySelector('#arr-drawer [data-part-offer="builtin-speed"]')`);
+    const [a] = await p.run(`[...document.querySelectorAll('[data-arrange] [data-part]')].map((e) => e.dataset.part)`);
+    const r = await rect(p, part(a));
+    const c = [HD[0] * 0.35, HD[1] * 0.3, HD[0] * 0.65, HD[1] * 0.7];
+    ok(r.x + r.w <= c[0] || r.x >= c[2] || r.y + r.h <= c[1] || r.y >= c[3], `not in the middle: ${JSON.stringify(r)}`);
+    for (const sel of ['#arr-drawer', '[role=toolbar]']) {
+      const b = await rect(p, `document.querySelector('${sel}')`);
+      ok(r.x + r.w <= b.x || b.x + b.w <= r.x || r.y + r.h <= b.y || b.y + b.h <= r.y, `not under ${sel}: ${JSON.stringify(r)}`);
+    }
+    ok(await p.run(`${part(a)}.hasAttribute('data-selected')`), 'it is chosen');
+    await shoot('added');
+    // Dragged from a row onto the screen: its middle where it is let go.
+    await p.run(`document.querySelector('#arr-drawer [data-part-offer="builtin-party"]').scrollIntoView({ block: 'nearest' })`);
+    const row = mid(await rect(p, `document.querySelector('#arr-drawer [data-part-offer="builtin-party"]')`));
+    const to = [HD[0] * 0.6, HD[1] * 0.55];
+    await drag(p, row, to, { hold: true });
+    ok(await p.run(`!!document.querySelector('.ar-carry')`), 'the part is carried');
+    await shoot('carry');
+    await mouse(p, 'mouseReleased', ...to);
+    await wait(120);
+    const ids = await p.run(`[...document.querySelectorAll('[data-arrange] [data-part]')].map((e) => e.dataset.part)`);
+    ok(ids.length === 2, `one part more: ${ids}`);
+    const dropped = await rect(p, part(ids[1]));
+    near(dropped.x + dropped.w / 2, to[0], 2, 'where it was let go');
+    near(dropped.y + dropped.h / 2, to[1], 2, 'and as high');
+    // Let go over the drawer: nothing.
+    await drag(p, row, [row[0] + 40, row[1] + 20]);
+    ok((await p.run(`document.querySelectorAll('[data-arrange] [data-part]').length`)) === 2, 'a drop on the drawer adds nothing');
+  }],
+  // The inspector on a party list: its own options, Shows, duplicate, order, remove; all undone.
+  ['inspector', 'arrange=new', HD, async (p, shoot) => {
+    await tap(p, `document.querySelector('#arr-drawer [data-part-offer="builtin-party"]')`);
+    await until(p, `document.querySelector('#arr-inspector [data-party-own]')`, 'the party options');
+    const box = (text) => `[...document.querySelectorAll('#arr-inspector label')].find((l) => l.textContent.trim() === ${lit(text)})?.querySelector('input')`;
+    ok(await p.run(`${box('Leave me out of the list')}.disabled`), 'the panel’s own until asked');
+    await tap(p, `document.querySelector('#arr-inspector [data-party-own]')`);
+    await tap(p, box('Leave me out of the list'));
+    await tap(p, box('My squad only'));
+    ok(await p.run(`${box('My squad first')}.disabled`), 'My squad first is moot with My squad only');
+    await p.run(`(() => { const s = document.querySelector('#arr-inspector [data-part-shows]'); s.value = 'ship'; s.dispatchEvent(new Event('change', { bubbles: true })); })()`);
+    await press(p, 'Larger');
+    await shoot('party');
+    await key(p, 'd', 68, 2);
+    ok((await p.run(`document.querySelectorAll('[data-arrange] [data-part]').length`)) === 2, 'Ctrl+D duplicates');
+    await press(p, 'Send back');
+    const order = await p.run(`[...document.querySelectorAll('[data-arrange] [data-part]')].map((e) => e.dataset.part)`);
+    await press(p, 'Bring forward');
+    ok(JSON.stringify(await p.run(`[...document.querySelectorAll('[data-arrange] [data-part]')].map((e) => e.dataset.part)`)) === JSON.stringify([...order].reverse()), 'order steps');
+    await press(p, 'Save');
+    const save = (await p.run(`${CALLS}.find((c) => c[0] === 'game_overlay_arrange_save')`))[1];
+    const parts = save.design.pages[0].parts;
+    ok(parts.length === 2 && parts.every((x) => x.party?.hide_me && x.party.my_squad_only && x.show?.signal === 'game.in_ship' && x.scale === 1.05), `kept on both: ${JSON.stringify(parts)}`);
+    await gone(p);
+  }],
+  ['remove-keys', 'arrange=combat-corners', HD, async (p) => {
+    const n = () => p.run(`document.querySelectorAll('[data-arrange] [data-part]').length`);
+    const had = await n();
+    const [a] = await p.run(`[...document.querySelectorAll('[data-arrange] [data-part]')].map((e) => e.dataset.part)`);
+    await click(p, ...mid(await rect(p, part(a))));
+    // Delete with the focus off the part (in the inspector's frame): still the chosen part's.
+    await p.run(`document.activeElement?.blur()`);
+    await key(p, 'Delete', 46);
+    ok((await n()) === had - 1, 'Delete removes the chosen part');
+    await press(p, 'Undo');
+    ok((await n()) === had, 'Undo brings it back');
   }],
   ['save', 'arrange=combat-corners', REAL, async (p, shoot) => {
     const { ids, sized } = await dragging(p, REAL);
@@ -305,7 +384,7 @@ const PAGE = [
     await until(p, barHas('also on your stream'));
     ok(!(await p.run(`${CALLS}.some((c) => c[0] === 'game_overlay_arrange_save')`)), 'nothing is saved before the answer');
     await shoot('ask');
-    await press(p, 'Keep arranging');
+    await press(p, 'Keep building');
     ok(!(await p.run(barHas('also on your stream'))), 'the question goes');
     await press(p, 'Save');
     await press(p, 'Save for both');
@@ -344,22 +423,60 @@ const PAGE = [
     await gone(p);
     ok((await p.run(`${CALLS}.at(-1)[1].why`)) === 'cancel', 'ended by Cancel');
   }],
-  ['esc', 'arrange=flight-strip', HD, async (p) => {
-    // With a part chosen and the list open: one press is enough.
+  ['esc', 'arrange=flight-strip', HD, async (p, shoot) => {
+    // With a part chosen and the drawer open: the inspector closes, then the drawer, then it ends.
     const [id] = await p.run(`[...document.querySelectorAll('[data-part]')].map((e) => e.dataset.part)`);
     await click(p, ...mid(await rect(p, part(id))));
     await key(p, 'ArrowRight', 39);
-    await press(p, 'Add panel');
+    await press(p, 'Parts');
+    await until(p, `document.querySelector('#arr-inspector') && document.querySelector('#arr-drawer')`, 'both plates');
+    await shoot('both');
+    await key(p, 'Escape', 27);
+    ok(await p.run(`!document.querySelector('#arr-inspector') && !!document.querySelector('#arr-drawer')`), 'Esc closes the inspector first');
+    await key(p, 'Escape', 27);
+    ok(await p.run(`!document.querySelector('#arr-drawer') && !!document.querySelector('[data-arrange]')`), 'then the drawer');
     await key(p, 'Escape', 27);
     await gone(p);
     ok((await p.run(`${CALLS}.at(-1)[1].why`)) === 'esc', 'ended by Esc');
     ok(await p.run(`${CALLS}.some((c) => c[0] === 'game_overlay_arrange_beat' && c[1].draft)`), 'the last move was told first');
+  }],
+  ['editor-plain', 'arrange=flight-strip', HD, async (p) => {
+    await press(p, 'Open in editor');
+    await gone(p);
+    ok((await p.run(`${CALLS}.at(-1)[1].why`)) === 'editor', 'unchanged: straight to the editor');
+  }],
+  ['editor-ask', 'arrange=flight-strip', HD, async (p, shoot) => {
+    const [id] = await p.run(`[...document.querySelectorAll('[data-part]')].map((e) => e.dataset.part)`);
+    const at = mid(await rect(p, part(id)));
+    await drag(p, at, [at[0] + 60, at[1] + 120]);
+    await press(p, 'Open in editor');
+    await until(p, barHas('before the editor opens'));
+    await shoot('ask');
+    await press(p, 'Keep building');
+    ok(!(await p.run(barHas('before the editor opens'))), 'the question goes');
+    await press(p, 'Open in editor');
+    await press(p, 'Save and open');
+    const save = (await p.run(`${CALLS}.find((c) => c[0] === 'game_overlay_arrange_save')`))[1];
+    ok(save.open === true && !save.copy, 'saved, the editor asked for');
+    await gone(p);
+  }],
+  ['editor-drop', 'arrange=flight-strip', HD, async (p) => {
+    const [id] = await p.run(`[...document.querySelectorAll('[data-part]')].map((e) => e.dataset.part)`);
+    const at = mid(await rect(p, part(id)));
+    await drag(p, at, [at[0] + 60, at[1] + 120]);
+    await press(p, 'Open in editor');
+    await press(p, 'Open without saving');
+    await gone(p);
+    ok((await p.run(`${CALLS}.at(-1)[1].why`)) === 'editor', 'ended for the editor, nothing kept');
+    ok(!(await p.run(`${CALLS}.some((c) => c[0] === 'game_overlay_arrange_save')`)), 'nothing saved');
   }],
   ['esc-unchanged', 'arrange=flight-strip', HD, async (p) => {
     const [id] = await p.run(`[...document.querySelectorAll('[data-part]')].map((e) => e.dataset.part)`);
     const at = mid(await rect(p, part(id)));
     await drag(p, at, [at[0] - 90, at[1] - 200]);
     await key(p, 'z', 90, 2);
+    // The first Esc closes the dragged part's settings.
+    await key(p, 'Escape', 27);
     await key(p, 'Escape', 27);
     await gone(p);
     ok((await p.run(`${CALLS}.at(-1)[1].why`)) === 'cancel', 'with every change undone there is nothing to keep');
@@ -367,13 +484,12 @@ const PAGE = [
   ['add-remove', 'arrange=combat-corners', HD, async (p, shoot) => {
     const n = () => p.run(`document.querySelectorAll('[data-part]').length`);
     const had = await n();
-    await press(p, 'Add panel');
+    await press(p, 'Parts');
     await shoot('list');
-    await press(p, 'Alerts in words');
+    await tap(p, `document.querySelector('#arr-drawer [data-part-offer="alerts"]')`);
     if ((await n()) === had) {
       ok(await p.run(barHas('already shows the alerts')), 'says why nothing was added');
-      await press(p, 'Add panel');
-      await press(p, 'Speed', `document.querySelector('[role=toolbar]')`);
+      await tap(p, `document.querySelector('#arr-drawer [data-part-offer="builtin-speed"]')`);
     }
     ok((await n()) === had + 1, 'a part more');
     ok(await p.run(`!!document.querySelector('[data-part][data-selected]')`), 'it is chosen');
@@ -393,9 +509,21 @@ const PAGE = [
     await drag(p, await grip(), [-300, 3000]);
     const r = await rect(p, bar);
     ok(r.x >= 0 && r.y + r.h <= HD[1], 'the bar stays on the screen');
-    await press(p, 'Add panel');
-    const list = await rect(p, `document.querySelector('[aria-label="Panels to add"]')`);
-    ok(list.y >= 0 && list.y + list.h <= r.y, 'the list opens upwards there');
+    await press(p, 'Parts');
+    const g = mid(await rect(p, `document.querySelector('[aria-label="Move Parts"]')`));
+    await drag(p, g, [HD[0] + 400, -200]);
+    const d = await rect(p, `document.querySelector('#arr-drawer')`);
+    ok(d.x >= 0 && d.y >= 0 && d.x + d.w <= HD[0] && d.y + d.h <= HD[1], `the drawer stays on the screen: ${JSON.stringify(d)}`);
+    ok(d.h <= HD[1] * 0.7 + 1, 'and covers at most 70 % of its height');
+    // Closed and opened again: where it was put.
+    await press(p, 'Parts');
+    await press(p, 'Parts');
+    const again = await rect(p, `document.querySelector('#arr-drawer')`);
+    near(again.x, d.x, 1, 'remembered');
+    // Folded to its title row.
+    await press(p, 'Fold the parts list');
+    ok(await p.run(`!document.querySelector('#arr-drawer [data-parts-drawer]')`), 'folded to its title row');
+    ok((await rect(p, `document.querySelector('#arr-drawer')`)).h < 100, 'and as small');
   }],
   ['idle', 'arrange=flight-strip&idle=20', HD, async (p, shoot) => {
     await until(p, barHas('No input: it ends in'));
@@ -410,8 +538,58 @@ const PAGE = [
     await press(p, 'Undo');
     ok((await p.run(`document.querySelectorAll('[data-part]').length`)) === n + 1, 'Undo goes back to the saved one');
   }],
-  ['no-keys', 'arrange=flight-strip&nokeys', HD, async (p) => ok(!(await p.run(barHas('Esc'))), 'no word of Esc')],
+  ['no-keys', 'arrange=flight-strip&nokeys', HD, async (p) => {
+    ok(!(await p.run(barHas('Esc'))), 'no word of Esc');
+    await press(p, 'Parts');
+    ok(await p.run(`!document.querySelector('#arr-drawer input')`), 'no search where keys do not reach');
+  }],
+  // Navigation over the game (docs/plans/specs/nav-game-overlay.md): its ready-made overlay, and its
+  // group in the drawer with all three parts, each saying where it shows; dark and light.
+  ['nav', 'arrange=navigation', HD, (p, shoot) => navParts(p, shoot)],
+  ['nav-light', 'arrange=navigation&look=light', HD, (p, shoot) => navParts(p, shoot)],
+  // Both plates open on small and very wide screens: whole on the screen, apart, not over the bar.
+  ['tight', 'arrange=combat-corners', [1280, 720], (p, shoot) => plates(p, [1280, 720], shoot)],
+  ['wide', 'arrange=combat-corners', [5120, 2160], (p, shoot) => plates(p, [5120, 2160], shoot)],
+  ['light', 'arrange=combat-corners&look=light', HD, (p, shoot) => plates(p, HD, shoot)],
 ];
+
+/** The Navigation group of the drawer: its three parts, the words under them, one added. */
+async function navParts(p, shoot) {
+  const list = '#arr-drawer';
+  const n = () => p.run(`document.querySelectorAll('[data-arrange] [data-part]').length`);
+  ok((await n()) === 2, 'the ready-made Navigation: strip and radar');
+  await shoot('overlay');
+  await press(p, 'Parts');
+  await typeIn(p, `${list} [data-parts-search]`, 'navigation');
+  const hits = await shownOffers(p, list);
+  ok(JSON.stringify(hits) === JSON.stringify(['builtin-nav-strip', 'builtin-nav-way', 'builtin-nav-radar']), `the Navigation group: ${hits}`);
+  const notes = await p.run(`[...document.querySelectorAll('${list} [data-group="built-in:Navigation"] [data-part-offer] small')].map((e) => e.textContent.trim())`);
+  ok(notes.length === 3 && notes.every((t) => t === 'Over the game; never on a stream'), `each row says where it shows: ${notes}`);
+  await tap(p, `document.querySelector('${list} [data-part-offer="builtin-nav-way"]')`);
+  ok((await n()) === 3, 'Way to a place added');
+  await until(p, `document.querySelector('#arr-inspector')`, 'its inspector');
+  await wait(200);
+  await shoot('drawer');
+}
+
+/** The drawer and a party part's inspector open together. */
+async function plates(p, [w, h], shoot) {
+  await press(p, 'Parts');
+  await tap(p, `document.querySelector('#arr-drawer [data-part-offer="builtin-party"]')`);
+  await until(p, `document.querySelector('#arr-inspector [data-party-own]')`, 'the inspector');
+  await wait(200);
+  const all = { bar: await rect(p, `document.querySelector('[role=toolbar]')`), drawer: await rect(p, `document.querySelector('#arr-drawer')`), inspector: await rect(p, `document.querySelector('#arr-inspector')`) };
+  for (const [k, r] of Object.entries(all)) ok(r.x >= 0 && r.y >= 0 && r.x + r.w <= w + 0.5 && r.y + r.h <= h + 0.5, `${k} on the screen: ${JSON.stringify(r)}`);
+  const apart = (a, b) => a.x + a.w <= b.x || b.x + b.w <= a.x || a.y + a.h <= b.y || b.y + b.h <= a.y;
+  ok(apart(all.drawer, all.inspector), 'the drawer and the inspector apart');
+  ok(apart(all.bar, all.drawer) && apart(all.bar, all.inspector), 'neither over the bar');
+  const cover = (all.bar.w * all.bar.h + all.drawer.w * all.drawer.h + all.inspector.w * all.inspector.h) / (w * h);
+  ok(cover < 0.6, `the chrome covers ${Math.round(cover * 100)} % of the screen`);
+  // Every control a target of 36 px at least (44 for the bar's own).
+  const small = await p.run(`[...document.querySelectorAll('[data-arrange-chrome] button, [data-arrange-chrome] select')].filter((e) => e.getClientRects().length && !e.closest('.fold')).map((e) => e.getBoundingClientRect()).filter((r) => r.height < 32).length`);
+  ok(small === 0, `${small} controls under 32 px high`);
+  await shoot('plates');
+}
 
 // ---- The live overlay gives way ------------------------------------------------------------------
 
@@ -463,7 +641,7 @@ async function handBack(p, slot, x, more = {}) {
 const START_HERE = ['screen=game-overlay&gameoverlay=game-not-running', [1280, 1000], `document.querySelector('[data-game-overlay-status]')`];
 const useOne = async (p) => {
   await press(p, 'Use Flight strip');
-  await until(p, button('Arrange on screen: Flight strip'), 'the button on the page');
+  await until(p, button('Build on screen: Flight strip'), 'the button on the page');
 };
 /** The editor's Parts column. */
 const PARTS = '[data-overlay-editor] .dz-cat';
@@ -523,7 +701,7 @@ const APP = [
     await useOne(p);
     await p.run(`document.querySelector('main').scrollTo(0, 0)`);
     await shoot('button');
-    await press(p, 'Arrange on screen: Flight strip');
+    await press(p, 'Build on screen: Flight strip');
     await until(p, says('Save or Cancel on the bar'));
     await shoot('on');
     await handBack(p, 'overlay-1', 0.4);
@@ -531,28 +709,50 @@ const APP = [
     const d = await saved(p, 'overlay-1');
     ok(d.w === 2560 && d.pages[0].parts[0].x === 0.4, 'saved into its place');
     // Ended without a save: offered again.
-    await press(p, 'Arrange on screen: Flight strip');
-    await until(p, button('Stop arranging: Flight strip'));
+    await press(p, 'Build on screen: Flight strip');
+    await until(p, button('Stop building: Flight strip'));
     await until(p, `import('/src/lib/contract/client.ts').then((m) => m.call('game_overlay_status', {})).then((s) => s.arrange?.phase === 'on')`);
     const { session } = (await ask(p, 'game_overlay_status', {})).arrange;
     await ask(p, 'game_overlay_arrange_beat', { req: { session, active: true, draft: d } });
-    await press(p, 'Stop arranging: Flight strip');
-    await until(p, button('Arrange on screen (continue): Flight strip'));
+    await press(p, 'Stop building: Flight strip');
+    await until(p, button('Build on screen (continue): Flight strip'));
     await until(p, says('kept until you close the app'));
+  }],
+  ['app-new', ...START_HERE, async (p, shoot) => {
+    await useOne(p);
+    const before = Object.keys((await ask(p, 'cockpit_layouts_get', {})).doc.overlay_designs ?? {});
+    await press(p, 'New overlay on screen');
+    await until(p, `import('/src/lib/contract/client.ts').then((m) => m.call('game_overlay_status', {})).then((s) => !!s.arrange)`, 'building starts');
+    const after = (await ask(p, 'cockpit_layouts_get', {})).doc.overlay_designs ?? {};
+    const fresh = Object.keys(after).find((k) => !before.includes(k));
+    ok(fresh && after[fresh].pages[0].parts.length === 0, `an empty overlay: ${fresh}`);
+    await shoot('on');
+    // Ended with nothing saved: it goes again.
+    const { session } = (await ask(p, 'game_overlay_status', {})).arrange;
+    await ask(p, 'game_overlay_arrange_end', { req: { session, why: 'cancel' } }).catch(() => {});
+    await until(p, `import('/src/lib/contract/client.ts').then((m) => m.call('cockpit_layouts_get', {})).then((r) => !r.doc.overlay_designs?.[${lit(fresh)}])`, 'the empty overlay gone again');
+  }],
+  ['app-editor', ...START_HERE, async (p) => {
+    await useOne(p);
+    await press(p, 'Build on screen: Flight strip');
+    await until(p, `import('/src/lib/contract/client.ts').then((m) => m.call('game_overlay_status', {})).then((s) => s.arrange?.phase === 'on')`);
+    const { session } = (await ask(p, 'game_overlay_status', {})).arrange;
+    await ask(p, 'game_overlay_arrange_end', { req: { session, why: 'editor' } });
+    await until(p, `document.querySelector('[data-overlay-editor]')`, 'the overlay editor opens');
   }],
   ['app-designer', ...START_HERE, async (p, shoot) => {
     await useOne(p);
     await press(p, 'Edit Flight strip');
     await until(p, `document.querySelector('[data-overlay-editor]')`);
-    await until(p, button('Arrange on screen: Flight strip', `document.querySelector('[data-overlay-editor]')`));
+    await until(p, button('Build on screen: Flight strip', `document.querySelector('[data-overlay-editor]')`));
     await shoot('editor');
     // An unsaved change is saved first.
     await p.run(`document.querySelector('[data-overlay-editor] [data-part]').focus()`);
     await key(p, 'ArrowDown', 40);
     await until(p, says('unsaved'));
     const before = (await saved(p, 'overlay-1')).pages[0].parts[0].y;
-    await press(p, 'Arrange on screen: Flight strip');
-    await until(p, button('Stop arranging: Flight strip'));
+    await press(p, 'Build on screen: Flight strip');
+    await until(p, button('Stop building: Flight strip'));
     ok((await saved(p, 'overlay-1')).pages[0].parts[0].y !== before, 'saved before it starts');
     await handBack(p, 'overlay-1', 0.3);
     // The open editor goes on from what was arranged: its next save does not write the old one back.
@@ -560,8 +760,8 @@ const APP = [
     const left = `document.querySelector('[data-overlay-editor] [data-part]').getAttribute('aria-label')`;
     await until(p, `${left}.includes(', 768 from the left')`, 'the editor shows what was arranged');
     // Changed in the editor while arranging: a conflict, not a silent overwrite.
-    await press(p, 'Arrange on screen: Flight strip');
-    await until(p, button('Stop arranging: Flight strip'));
+    await press(p, 'Build on screen: Flight strip');
+    await until(p, button('Stop building: Flight strip'));
     await p.run(`document.querySelector('[data-overlay-editor] [data-part]').focus()`);
     await key(p, 'ArrowDown', 40);
     await press(p, 'Save', `document.querySelector('[data-overlay-editor]')`);
@@ -572,10 +772,10 @@ const APP = [
     const now = await ask(p, 'game_overlay_status', {});
     ok(now.arrange?.phase === 'on', 'refused: arranging goes on');
     ok(JSON.stringify(await saved(p, 'overlay-1')) === JSON.stringify(mine), 'nothing was written over');
-    await press(p, 'Stop arranging: Flight strip');
+    await press(p, 'Stop building: Flight strip');
     await press(p, 'Overlays', `document.querySelector('[data-overlay-editor]')`);
     await until(p, `document.querySelector('[aria-label="Your overlays"]')`);
-    await until(p, button('Arrange on screen (continue): Flight strip'), 'the button on the card');
+    await until(p, button('Build on screen (continue): Flight strip'), 'the button on the card');
   }],
 ];
 
@@ -628,7 +828,7 @@ const BEHIND = `(() => {
       }
       await p.close();
     };
-    for (const [name, query, size, act] of PAGE) await state(name, `game-overlay.html?${query}`, size, `document.querySelector('[data-arrange] [data-part]')`, act, true);
+    for (const [name, query, size, act] of PAGE) await state(name, `game-overlay.html?${query}`, size, `document.querySelector('[data-arrange] [data-part], #arr-drawer')`, act, true);
     for (const [name, query, size, act] of LIVE) await state(name, `game-overlay.html?${query}`, size, `document.querySelector('[data-live] [data-part]')`, act, true, true);
     for (const [name, query, size, ready, act] of APP) await state(name, `?state=ready&telemetry=on&${query}`, size, ready, act, false);
   } catch (e) {

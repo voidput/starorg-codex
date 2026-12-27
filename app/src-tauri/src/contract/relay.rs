@@ -354,8 +354,9 @@ pub enum RelayAskWhy {
     GameBack,
 }
 
-/// What the app found out without joining. Only the relay server can be asked: the protocol
-/// has no way to ask whether a room is open short of joining it.
+/// What the app found out without joining. An older relay can only be asked whether it answers
+/// (`GET /healthz`); one with room ids lists the account's own open rooms (`GET /rooms`, with
+/// the sign-in, joins nothing; unreleased relay side, starorg_relay::rooms).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum RelayAskCheck {
@@ -368,6 +369,17 @@ pub enum RelayAskCheck {
     /// After Reconnect: the relay refused the room ("wrong room or password"): it has closed,
     /// or its password changed.
     Closed,
+    /// `GET /rooms` lists the room, with the id from last time (or none was kept): it is open,
+    /// `online` accounts in it.
+    Open,
+    /// The room of this name is another one than last time: listed with another id, or refused
+    /// with close 4409 (`refused`). Joining puts the user in that other room.
+    OtherRoom,
+    /// `GET /rooms` does not list it: it closed, or put the user out (the relay cannot tell
+    /// which). Nothing is tried.
+    NotListed,
+    /// `GET /rooms` did not take the sign-in (401): sign in again to check.
+    SignIn,
 }
 
 /// `RelayStatus::ask`. Never a secret: the room and host are what Settings shows anyway.
@@ -384,6 +396,13 @@ pub struct RelayAsk {
     pub reason: Option<String>,
     /// A sign-in for this relay is kept on this PC (read from the keyring, nothing sent).
     pub signed_in: bool,
+    /// Accounts in the room (`check: open`).
+    pub online: Option<u32>,
+    /// The relay asked to wait this long before it is asked again (`Retry-After`).
+    pub retry_in_s: Option<u64>,
+    /// `check: other_room` came from the relay refusing the hello (4409): sharing or See my
+    /// team is on and waits; Dismiss switches it off.
+    pub refused: bool,
 }
 
 /// `RelayStatus::leave`.

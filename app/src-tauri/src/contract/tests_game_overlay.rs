@@ -281,7 +281,7 @@ fn the_arrange_fixture_reads_into_the_types_and_back() {
     for v in of(&f["ends"]) {
         assert_eq!(again::<ArrangeEnd>(&v), v);
     }
-    assert_eq!(f["ends"].as_array().unwrap().len(), 14);
+    assert_eq!(f["ends"].as_array().unwrap().len(), 15);
     for v in of(&f["status"]) {
         assert_eq!(
             again::<Option<GameOverlayArrange>>(&v["arrange"]),

@@ -10,6 +10,7 @@ import f_gunner from './designs/gunner.ts';
 import f_landing from './designs/landing.ts';
 import f_mining from './designs/mining.ts';
 import f_missions from './designs/missions.ts';
+import f_navigation from './designs/navigation.ts';
 import f_on_foot from './designs/on-foot.ts';
 import f_quantum from './designs/quantum.ts';
 import f_status from './designs/status.ts';
@@ -27,6 +28,7 @@ export const DESIGN_FILES: readonly BuiltinDesign[] = [
   f_landing,
   f_mining,
   f_missions,
+  f_navigation,
   f_on_foot,
   f_quantum,
   f_status,

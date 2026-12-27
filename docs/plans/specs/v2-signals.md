@@ -2,7 +2,7 @@
 title: "2.x signals: the catalogue and the bus (P1)"
 tags: [docs, plans, specs]
 status: active
-updated: 2026-12-23
+updated: 2026-12-25
 ---
 
 # 2.x signals: the catalogue and the bus (P1)
@@ -423,6 +423,12 @@ HUD notices ([telemetry-injuries](telemetry-injuries.md)).
 - The player's own body, like the vitals: a paired device gets them. A part is no longer shown 30
   minutes after its last notice; respawn, death, the menu and a new log clear them. With the
   game closed they read `N/A`.
+
+**Version 6** (`CATALOGUE_VERSION` 6, 30 signals, all `Class::Identity`, appended): `nav.*`, from the plugin
+Navigation ([nav-game-overlay.md](nav-game-overlay.md)): the step, the destination, the way to it and six
+places around the pilot. They say where the player is, so no wildcard, stream, relay, light or bridge gets
+them; a cockpit window and a paired device get them only through the plugin's own two switches
+(`OwnScreens.position`, `telemetry_signals_device`).
 
 ### 5. The bus
 

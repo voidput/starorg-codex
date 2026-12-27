@@ -233,7 +233,7 @@ fn the_guide_is_complete_and_each_answer_small() {
         topic("overview")
     );
     let kinds = topic("elements")["kinds"].as_object().unwrap().clone();
-    assert_eq!(kinds.len(), 36);
+    assert_eq!(kinds.len(), 38);
     for k in kinds.keys() {
         let v = call(
             &ask,
@@ -287,13 +287,13 @@ fn lists_and_reads_the_players_items_as_the_app_shares_them() {
         assert!(l["yours"]["designs"][0]["shape"].is_string());
         assert_eq!(l["yours"]["panels"].as_array().unwrap().len(), 2);
         assert_eq!(l["yours"]["looks"][0]["name"], "My orange");
-        assert_eq!(l["ready_made"]["designs"].as_array().unwrap().len(), 15);
+        assert_eq!(l["ready_made"]["designs"].as_array().unwrap().len(), 16);
         assert_eq!(
             l["yours"]["overlays"],
             json!([{"id": "overlay-2", "name": "My stream", "canvas": [1920, 1080],
                 "pages": fixture()["exports"]["overlay"]["document"]["overlays"][0]["pages"].as_array().unwrap().len()}])
         );
-        assert_eq!(l["ready_made"]["overlays"].as_array().unwrap().len(), 6);
+        assert_eq!(l["ready_made"]["overlays"].as_array().unwrap().len(), 7);
         assert!(
             l["ready_made"]["panels"]
                 .as_str()

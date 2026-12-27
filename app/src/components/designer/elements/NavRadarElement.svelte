@@ -1,0 +1,64 @@
+<script lang="ts">
+  /**
+   * `nav_radar`: the destination and the places around the pilot (lib/designer/nav.ts). Your heading
+   * is up while it is known, else north. Two rings give the range; what is farther is an arrow on
+   * the outer one. The destination is a filled diamond, a place a ring: never colour alone. An
+   * estimate draws its rings dashed, at every size (its names' "≈" need room).
+   */
+  import type { TelemetrySignals } from '@/lib/contract/telemetry';
+  import { polar } from '@/lib/overlay/graphic';
+  import { missingWords, radarAt, radarLabels, radarOf, radarRadius, spokenRadar } from '@/lib/designer/nav';
+
+  let { values, labelPx = 14, wide = 1 }: { values: TelemetrySignals | null; labelPx?: number; wide?: number } = $props();
+  let w = $state(0);
+  let h = $state(0);
+  /** Too low for its note: the note in words instead. */
+  const v = $derived(radarAt(radarOf(values), h));
+  const noteH = $derived(v.t === 'radar' && v.note ? labelPx * 1.5 : 0);
+  const d = $derived(Math.max(0, Math.min(w, h - noteH)));
+  const px = $derived(Math.max(9, Math.min(labelPx * 0.86, d / 14)));
+  const R = $derived(radarRadius(d, px));
+  const at = (angle: number, r: number) => polar(d / 2, d / 2, R * r, angle);
+  const north = $derived(at(v.t === 'radar' ? v.north : 0, 1));
+  /** A small radar draws the marks alone; the words stay for a screen reader. */
+  const labels = $derived(v.t === 'radar' && d >= 150 ? radarLabels(v.spots, d, px * wide) : []);
+</script>
+
+<div class="cp-nav-radar" data-state={v.t} bind:clientWidth={w} bind:clientHeight={h} style:font-size="{Math.max(11, Math.min(labelPx, h / 6))}px">
+  {#if v.t === 'missing'}
+    {const m = $derived(missingWords(v.r))}
+    <span class="cp-nav-words"><b class="cp-nav-head" data-tone="none">{m.head}</b><span class="cp-nav-note">{m.note}</span></span>
+  {:else if v.t === 'words'}
+    <span class="cp-nav-words"><b class="cp-nav-head">{v.head}</b><span class="cp-nav-note">{v.note}</span></span>
+  {:else}
+    <span class="cp-sr">{spokenRadar(v)}</span>
+    {#if d >= 24}
+      <svg width={d} height={d} aria-hidden="true" data-approx={v.approx || undefined}>
+        {#each v.rings as g (g.r)}
+          <circle class="cp-nav-ring" cx={d / 2} cy={d / 2} r={R * g.r} />
+          {#if d >= 110}<text class="cp-nav-range" x={d / 2} y={d / 2 + R * g.r - px * 0.35} font-size={px * 0.92} text-anchor="middle">{g.text}</text>{/if}
+        {/each}
+        <circle class="cp-nav-north-back" cx={north[0]} cy={north[1]} r={px * 0.75} />
+        <text class="cp-nav-north" x={north[0]} y={north[1]} font-size={px} text-anchor="middle" dominant-baseline="central">N</text>
+        {#each v.spots as s, i (i)}
+          {const p = $derived(at(s.angle, s.r))}
+          {const k = $derived(px * (s.dest ? 0.62 : 0.36))}
+          <g class={s.dest ? 'cp-nav-goal' : 'cp-nav-place'} transform="translate({p[0]} {p[1]})">
+            {#if s.beyond}<path d="M0 {-k * 1.3} L{k} {k * 0.8} L{-k} {k * 0.8} Z" transform="rotate({s.angle})" />
+            {:else if s.dest}<path d="M0 {-k * 1.2} L{k * 1.2} 0 L0 {k * 1.2} L{-k * 1.2} 0 Z" />
+            {:else}<circle r={k} />{/if}
+          </g>
+        {/each}
+        {#if v.headingUp}
+          <path class="cp-nav-you" d="M{d / 2} {d / 2 - px * 0.8} L{d / 2 + px * 0.5} {d / 2 + px * 0.6} L{d / 2} {d / 2 + px * 0.3} L{d / 2 - px * 0.5} {d / 2 + px * 0.6} Z" />
+        {:else}
+          <circle class="cp-nav-you" cx={d / 2} cy={d / 2} r={px * 0.4} />
+        {/if}
+        {#each labels as l (l.i)}
+          <text class="cp-nav-name" data-dest={v.spots[l.i]!.dest || undefined} x={l.x} y={l.y} font-size={px} text-anchor={l.side} dominant-baseline="central">{l.text}</text>
+        {/each}
+      </svg>
+    {/if}
+    {#if noteH}<span class="cp-nav-note">{v.note}</span>{/if}
+  {/if}
+</div>

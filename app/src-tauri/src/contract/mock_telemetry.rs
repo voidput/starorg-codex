@@ -484,6 +484,13 @@ impl TelemetryBackend for MockBackend {
             .map(|v| v.doc)
     }
 
+    fn telemetry_position(&self, show: crate::navlive::Show) -> bool {
+        use crate::contract::{nav::NavBackend, plugins::PluginBackend};
+        self.plugins_host()
+            .option(crate::plugins::NAV_ID, show.option())
+            .unwrap_or(false)
+            && self.nav_switch()
+    }
     fn telemetry_host(&self) -> &crate::telemetry::TelemetryHost {
         &self.telemetry
     }
