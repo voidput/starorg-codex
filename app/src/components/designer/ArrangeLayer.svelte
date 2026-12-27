@@ -10,12 +10,17 @@
    * It says "still here" once a second. Without that the app takes the mouse away from this window
    * by itself, so a page that hangs never keeps the game from its clicks. Esc closes what is open
    * (the search's words, the inspector, the drawer), then ends it.
+   *
+   * The drawer offers only the parts that can work now (lib/designer/partConditions.ts): the kit says
+   * what was met at the start, and two of the app's events keep it up to date here: the Plugins list,
+   * and whether the player is in a room (that event's connection, nothing of the teammates).
    */
   import { onMount, tick, untrack } from 'svelte';
   import ArrangeBar from './ArrangeBar.svelte';
   import ArrangeDrawer from './ArrangeDrawer.svelte';
   import ArrangeInspector from './ArrangeInspector.svelte';
   import OverlayCanvas from './OverlayCanvas.svelte';
+  import { getTransport } from '@/lib/contract/client';
   import { gameOverlayApi } from '@/lib/contract/gameOverlay';
   import { sameJson } from '@/lib/designer/editor';
   import { inspectorStart } from '@/lib/designer/arrangeFloat';
@@ -25,6 +30,7 @@
   import { partName, patchPart, type Effect, type OverlayDesign, type OverlayPart, type PartRect, type PartyOpts } from '@/lib/designer/overlayDesigns';
   import { addOffer, copyPart, placePart, sizePart, stepPart, takeOffPart, type PartEdit, type PartOffer } from '@/lib/designer/overlayEdit';
   import { overlaySample } from '@/lib/designer/overlayUse';
+  import { ALL_MET, factsFromPlugins, factsFromRelay, gate, metFrom, type NeedFacts } from '@/lib/designer/partConditions';
   import type { Rule } from '@/lib/designer/rules';
   import { PREVIEW_T, panelFor } from '@/lib/designer/viewer';
 
@@ -52,6 +58,9 @@
   const parts = $derived(d?.pages[page]?.parts ?? []);
   const part = $derived(parts.find((p) => p.id === selected) ?? null);
   const names = (p: OverlayPart) => partName(p, (ref) => panelFor(ref, a!.panels));
+  /** Whether each need is met now; null: every one (a sample). */
+  let facts = $state.raw<NeedFacts | null>(a?.facts ?? null);
+  const offered = $derived(gate(a?.catalogue ?? [], (r) => r.needs ?? [], facts ? metFrom(facts) : ALL_MET));
 
   function commit(next: OverlayDesign | null, words: string, key: string | null = null) {
     say = words;
@@ -249,6 +258,21 @@
     back(k === 'y' || e.shiftKey ? redo : undo);
   }
 
+  // Joining or leaving a room, a plugin's switch: the drawer follows at once.
+  onMount(() => {
+    if (!facts) return;
+    let ended = false;
+    const offs: (() => void)[] = [];
+    void getTransport()
+      .then((t) => Promise.all([t.onPlugins((l) => facts && (facts = factsFromPlugins(facts, l))), t.onRelay((e) => facts && (facts = factsFromRelay(facts, e)))]))
+      .then((fs) => (ended ? fs.forEach((f) => f()) : offs.push(...fs)))
+      .catch((e: unknown) => console.error('the parts drawer cannot follow what the parts need:', e));
+    return () => {
+      ended = true;
+      offs.forEach((f) => f());
+    };
+  });
+
   onMount(() => {
     if (!a) {
       console.error('building on screen cannot start: the message was not read');
@@ -326,7 +350,7 @@
         oncancel={() => void end('cancel')}
       />
       {#if drawer && !saving}
-        <ArrangeDrawer bind:plate={drawerPlate} catalogue={a.catalogue} count={parts.length} keys={a.keys} start={drawerStart} onadd={(it) => add(it)} ongrab={grab} onclose={() => (drawer = false)} />
+        <ArrangeDrawer bind:plate={drawerPlate} catalogue={offered.offered} foot={offered.foot} count={parts.length} keys={a.keys} start={drawerStart} onadd={(it) => add(it)} ongrab={grab} onclose={() => (drawer = false)} />
       {/if}
       {#if part && !saving}
         {@const panel = part.panel ? panelFor(part.panel, a.panels) : null}

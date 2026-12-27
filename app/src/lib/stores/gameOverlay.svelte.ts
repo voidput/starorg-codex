@@ -19,6 +19,7 @@ import { MAX_OVERLAYS, freeOverlaySlot, isOverlaySlot, newOnScreen, type Overlay
 import { designer } from '@/lib/designer/store.svelte';
 import { arrangeEnded } from '@/lib/gameOverlayCard';
 import { app } from '@/lib/stores/app.svelte';
+import { partNeeds } from '@/lib/stores/partNeeds.svelte';
 import { toast } from '@/lib/stores/toast.svelte';
 
 class GameOverlayState {
@@ -105,7 +106,9 @@ class GameOverlayState {
       // A new, empty one is a source nowhere yet.
       const inObs = this.#fresh?.slot === slot ? null : await overlayApi.status().then((o) => (!o.available ? null : o.enabled ? 'on' : 'off'), () => 'on' as const);
       const resume = this.status?.arrange_draft === slot;
-      const kit = arrangeKit(d, { own: designer.data.panels, panels: designer.panels, looks: designer.looks, packs: designer.packItems }, inObs);
+      // What the parts need, as it is now: the overlay's window follows the changes itself.
+      await partNeeds.ensure();
+      const kit = arrangeKit(d, { own: designer.data.panels, panels: designer.panels, looks: designer.looks, packs: designer.packItems }, inObs, partNeeds.facts);
       const s = await gameOverlayApi.arrange(slot, kit, resume);
       if (s.arrange) this.#track.begin(s.arrange.session, slot, d, resume);
       this.#take(s);
