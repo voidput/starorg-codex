@@ -39,7 +39,11 @@ pub fn known_alerts() -> &'static [String] {
                 .iter()
                 .map(|k| k.to_string()),
         );
-        ids.extend(starorg_core::timers::alert_defs().iter().map(|d| d.id.clone()));
+        ids.extend(
+            starorg_core::timers::alert_defs()
+                .iter()
+                .map(|d| d.id.clone()),
+        );
         ids.sort();
         ids.dedup();
         ids

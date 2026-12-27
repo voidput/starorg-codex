@@ -323,8 +323,11 @@ pub(crate) fn alert(
         at_ms: at_ms.max(0) as u64,
         test,
         plan,
+        // The timers have their own switches: this PC plays them whatever Notifications says.
+        pc_sound: true,
         stream_plan: None,
         sound_only: false,
+        local_only: true,
     })
 }
 
@@ -437,10 +440,7 @@ pub(crate) mod tests {
         std::fs::write(&path, newer).unwrap();
         let (_, st) = read(&s).unwrap();
         assert_eq!(st, FileState::Newer);
-        assert_eq!(
-            save(&s, &t, st).unwrap_err().code,
-            ErrorCode::NeedsDecision
-        );
+        assert_eq!(save(&s, &t, st).unwrap_err().code, ErrorCode::NeedsDecision);
         assert_eq!(std::fs::read(&path).unwrap(), newer);
 
         // A damaged one reads as nothing set and is kept aside by the next save.
@@ -510,9 +510,8 @@ pub(crate) mod tests {
         let plan = got[0].plan.as_ref().unwrap();
         assert_eq!(plan.tone, None);
         assert_eq!(plan.speech.as_deref(), Some("Executive hangars are open."));
-        let test = |rule: &str| {
-            b.telemetry_alert_test(TelemetryAlertTestRequest { rule: rule.into() })
-        };
+        let test =
+            |rule: &str| b.telemetry_alert_test(TelemetryAlertTestRequest { rule: rule.into() });
         let t = test("hangar_open").unwrap();
         assert!(t.test && t.text.starts_with("TEST: "));
         assert_eq!(t.plan, got[0].plan);

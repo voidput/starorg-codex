@@ -110,9 +110,8 @@ pub enum Light {
 }
 
 fn lights_at(into: i64) -> [Light; LIGHTS] {
-    let first = |n: i64, a: Light, b: Light| {
-        std::array::from_fn(|i| if (i as i64) < n { a } else { b })
-    };
+    let first =
+        |n: i64, a: Light, b: Light| std::array::from_fn(|i| if (i as i64) < n { a } else { b });
     if into < OPEN_LIT_END {
         first(LIGHTS as i64 - into / OPEN_STEP, Light::Green, Light::Off)
     } else if (CLOSED_START..CLOSED_END).contains(&into) {
@@ -440,8 +439,7 @@ impl Timers {
                 let (_, minutes, _) = t
                     .countdown(id)
                     .ok_or_else(|| format!("There is no countdown {id}."))?;
-                t.running
-                    .insert(id.clone(), now + i64::from(minutes) * MIN);
+                t.running.insert(id.clone(), now + i64::from(minutes) * MIN);
             }
             Change::Stop { id } => {
                 t.running.remove(id);
@@ -710,11 +708,7 @@ mod tests {
         let c = &v["config"];
         let n = |k: &str| c[k].as_i64().unwrap();
         assert_eq!(
-            Cycle::new(
-                n("initialOpenTime"),
-                n("openDuration"),
-                n("closeDuration")
-            ),
+            Cycle::new(n("initialOpenTime"), n("openDuration"), n("closeDuration")),
             Some(BUILT_IN)
         );
         assert_eq!(v["max_offset"], MAX_OFFSET_S);
@@ -780,14 +774,25 @@ mod tests {
     fn countdowns_start_stop_and_have_names() {
         let t = Timers::default();
         let go = |t: &Timers, c: Change| t.changed(&BUILT_IN, &c, 1000);
-        let t = go(&t, Change::Start { id: "ruin-crypt".into() }).unwrap();
+        let t = go(
+            &t,
+            Change::Start {
+                id: "ruin-crypt".into(),
+            },
+        )
+        .unwrap();
         assert_eq!(t.running["ruin-crypt"], 1000 + 30 * MIN);
         assert!(go(&t, Change::Start { id: "nope".into() }).is_err());
         let add = |name: &str, minutes| Change::Add {
             name: name.into(),
             minutes,
         };
-        for bad in [add("  ", 5), add("x", 0), add("x", 601), add(&"x".repeat(41), 5)] {
+        for bad in [
+            add("  ", 5),
+            add("x", 0),
+            add("x", 601),
+            add(&"x".repeat(41), 5),
+        ] {
             assert!(go(&t, bad).is_err());
         }
         let t = go(&t, add(" Ship   claim ", 7)).unwrap();
@@ -796,9 +801,21 @@ mod tests {
         let t = go(&t, Change::Remove { id: "own-1".into() }).unwrap();
         assert!(t.custom.is_empty() && !t.running.contains_key("own-1"));
         // A preset cannot be removed, only stopped.
-        let t = go(&t, Change::Remove { id: "ruin-crypt".into() }).unwrap();
+        let t = go(
+            &t,
+            Change::Remove {
+                id: "ruin-crypt".into(),
+            },
+        )
+        .unwrap();
         assert!(t.running.contains_key("ruin-crypt"));
-        let t = go(&t, Change::Stop { id: "ruin-crypt".into() }).unwrap();
+        let t = go(
+            &t,
+            Change::Stop {
+                id: "ruin-crypt".into(),
+            },
+        )
+        .unwrap();
         assert!(t.running.is_empty());
         let mut full = t;
         for i in 0..MAX_CUSTOM {
@@ -828,7 +845,11 @@ mod tests {
                 .min(at + step)
                 .min(to);
             assert!(next > at);
-            out.extend(due(t, &BUILT_IN, at, next).into_iter().map(|d| (d.id, d.at_ms)));
+            out.extend(
+                due(t, &BUILT_IN, at, next)
+                    .into_iter()
+                    .map(|d| (d.id, d.at_ms)),
+            );
             at = next;
         }
         out
@@ -908,7 +929,10 @@ mod tests {
         assert_eq!(
             text(T0 - 1, T0),
             [
-                ("zone_timer_done", "Carinite Mine Hole: imploded".to_string()),
+                (
+                    "zone_timer_done",
+                    "Carinite Mine Hole: imploded".to_string()
+                ),
                 ("zone_timer_done", "Short one: ready".to_string())
             ]
         );
@@ -939,6 +963,10 @@ mod tests {
         let mut t = on();
         t.running.insert("ruin-crypt".into(), T0);
         t.vault_opened_ms = Some(T0);
-        assert!(moments(&t, &BUILT_IN).iter().all(|m| alert_def(m.id).is_some()));
+        assert!(
+            moments(&t, &BUILT_IN)
+                .iter()
+                .all(|m| alert_def(m.id).is_some())
+        );
     }
 }
