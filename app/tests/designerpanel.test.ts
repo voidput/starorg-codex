@@ -337,3 +337,16 @@ test('review: an action named like an Object member never throws (humanName by o
   }
   assert.equal(humanName('constructor'), 'Constructor');
 });
+
+test('bar and gauge accept optional bipolar center-zero flag and reject non-boolean values', () => {
+  const r = ok(parsePanel(doc([
+    { kind: 'bar', at: [0, 0, 12, 12], signal: 'ship.hull', label: 'Bal', bipolar: true },
+    { kind: 'gauge', at: [12, 0, 12, 12], signal: 'ship.hull', label: 'Roll', sweep: 180, bipolar: true },
+  ])));
+  assert.equal(r.issues.length, 0);
+  assert.equal((r.panel.elements[0] as { bipolar?: boolean }).bipolar, true);
+  assert.equal((r.panel.elements[1] as { bipolar?: boolean }).bipolar, true);
+  const bad = ok(parsePanel(doc([{ kind: 'bar', at: [0, 0, 12, 12], signal: 'ship.hull', bipolar: 'yes' }])));
+  assert.ok(codes(bad).includes('bad_value'));
+  assert.equal((bad.panel.elements[0] as { bipolar?: boolean }).bipolar, undefined);
+});

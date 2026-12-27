@@ -201,3 +201,13 @@ test('review: floor off and a clear surface over a see-through bg: the worst of 
   const f = checkLook(l);
   assert.ok(f.some((x) => x.kind === 'contrast' && x.fg === 'text'), 'white text over a white stream frame');
 });
+
+test('keycap button variant and StarOrg Instrument built-in look parse cleanly and pass checkLook', () => {
+  const inst = BUILTIN_LOOKS['starorg-instrument'];
+  assert.ok(inst, 'starorg-instrument exists');
+  assert.equal(inst.variants.button, 'keycap');
+  assert.deepEqual(checkLook(inst), []);
+  const r = parseLook(JSON.parse(JSON.stringify(inst)));
+  assert.ok(r.ok && r.issues.length === 0);
+  assert.equal(lookToCssVars(inst)['--look-button-variant'], 'keycap');
+});

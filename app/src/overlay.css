@@ -372,9 +372,10 @@ body {
   box-sizing: border-box;
   max-width: 100%;
   background-color: rgba(var(--ov-plate-rgb), var(--ovg-a));
+  background-image: linear-gradient(180deg, rgba(255, 255, 255, 0.055) 0%, transparent 38%);
   border: 1px solid var(--ovg-edge);
   border-radius: calc(3px * var(--ov-k));
-  box-shadow: 0 0 0 1px var(--ovg-key);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.08), 0 0 0 1px var(--ovg-key);
   text-shadow: var(--ov-outline);
   /* Padding: the widget's own (`--py`, `--px`) plus the maker shape's inner room (`--mt` top,
      `--mx` left and right, `--mb` bottom; 0 without the maker accent). */
@@ -385,7 +386,8 @@ body {
   --mb: 0px;
   padding: calc(var(--py) + var(--mt)) calc(var(--px) + var(--mx)) calc(var(--py) + var(--mb));
   --c: var(--ov-accent);
-  --w: calc(2px * var(--ov-k));
+  /* Minimum 2px broadcast-safe colored brackets (YUV 4:2:0 safety). */
+  --w: max(2px, calc(2px * var(--ov-k)));
   --tip: calc(10px * var(--ov-k));
 }
 .ovg-frame::after {
@@ -500,7 +502,8 @@ body {
 .ovg-mfill {
   position: absolute;
   inset: 0;
-  background: var(--t);
+  background: linear-gradient(90deg, color-mix(in srgb, var(--t) 76%, #000), var(--t));
+  box-shadow: inset -2px 0 0 rgba(255, 255, 255, 0.85);
   transform-origin: left center;
   transition: transform var(--ov-move) var(--ov-follow);
 }
@@ -598,12 +601,22 @@ body {
 
 /* Alerts: framed cards, the icon on a filled badge, the count as a pill. */
 .ov-alerts[data-graphic] .ov-card.ovg-frame {
-  border-left: 0;
+  border-left: calc(4px * var(--ov-k)) solid var(--ov-tone);
   border-radius: calc(3px * var(--ov-k));
   background-color: rgba(var(--ov-plate-rgb), max(var(--ovg-a), 0.78));
   --c: var(--ov-tone);
   --py: calc(8px * var(--ov-k));
   --px: calc(12px * var(--ov-k));
+}
+.ov-alerts[data-graphic] .ov-card[data-sev='critical'].ovg-frame::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: calc(28px * var(--ov-k));
+  height: calc(6px * var(--ov-k));
+  pointer-events: none;
+  background: repeating-linear-gradient(-45deg, var(--ov-danger) 0 4px, transparent 4px 8px);
 }
 /* "No tracked contract" (empty=show) framed: the block's own padding. */
 .ov-block.ovg-frame { --py: calc(9px * var(--ov-k)); --px: calc(13px * var(--ov-k)); }

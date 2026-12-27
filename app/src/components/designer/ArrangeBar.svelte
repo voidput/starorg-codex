@@ -23,6 +23,8 @@
     name,
     pages,
     page,
+    look = '',
+    lookChoices = [],
     drawer,
     changed,
     canUndo,
@@ -35,6 +37,7 @@
     keys,
     bar = $bindable(null),
     onpage,
+    onlook = undefined,
     onparts,
     onundo,
     onredo,
@@ -46,6 +49,9 @@
     name: string;
     pages: readonly OverlayPage[];
     page: number;
+    /** Active look id, or 'maker' when follow_maker is on. */
+    look?: string;
+    lookChoices?: readonly { id: string; label: string }[];
     /** The parts drawer is open. */
     drawer: boolean;
     changed: boolean;
@@ -63,6 +69,7 @@
     keys: boolean;
     bar?: HTMLDivElement | null;
     onpage: (i: number) => void;
+    onlook?: (id: string) => void;
     onparts: () => void;
     onundo: () => void;
     onredo: () => void;
@@ -136,6 +143,11 @@
       <span class="pages" role="radiogroup" aria-label="Page">
         {#each pages as p, i (p.id)}<button type="button" role="radio" aria-checked={i === page} disabled={saving} onclick={() => onpage(i)}>{p.name}</button>{/each}
       </span>
+    {/if}
+    {#if onlook && lookChoices.length > 0}
+      <select class="look-pick" aria-label="Overlay look" title="Switch overlay look live" value={look} disabled={saving} onchange={(e) => onlook(e.currentTarget.value)}>
+        {#each lookChoices as c (c.id)}<option value={c.id}>{c.label}</option>{/each}
+      </select>
     {/if}
     <span class="cut"></span>
     <button type="button" class="icon" aria-label="Undo" title="Undo (Ctrl+Z)" disabled={!canUndo || saving} onclick={onundo}><Undo2 size={16} aria-hidden="true" /></button>
@@ -312,6 +324,32 @@
     display: inline-flex;
     flex-wrap: wrap;
     gap: 4px;
+  }
+  .look-pick {
+    min-height: 44px;
+    max-width: 170px;
+    padding: 0 10px;
+    border: 1px solid var(--arr-line-control);
+    border-radius: 0;
+    background: var(--arr-raised);
+    color: inherit;
+    font: inherit;
+    font-size: 12px;
+    font-weight: 600;
+    cursor: pointer;
+    outline: none;
+  }
+  .look-pick:hover:not(:disabled) {
+    border-color: var(--arr-line-hover);
+    background: var(--arr-hover);
+  }
+  .look-pick:focus-visible {
+    outline: 2px solid var(--arr-focus);
+    outline-offset: -2px;
+  }
+  .look-pick option {
+    background: var(--arr-raised);
+    color: var(--arr-text);
   }
   .words {
     flex: 1 1 260px;

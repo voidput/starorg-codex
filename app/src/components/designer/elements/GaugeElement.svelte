@@ -17,32 +17,53 @@
   const glide = $derived(slides.of(0, level));
   const sweep = $derived(variant === 'ring' ? 359.99 : (el.sweep ?? 240));
   const start = $derived(-sweep / 2);
+  const bipolar = $derived(!!el.bipolar && variant !== 'ring');
   const track = $derived(arcPath(50, 50, 40, start, start + sweep));
+  const calRing = $derived(arcPath(50, 50, 46.5, start, start + sweep));
+  /** Active arc end angle: from start for unipolar, or outward from 0 deg (top center) for bipolar. */
+  const tipAngle = $derived(level === null ? null : start + level * sweep);
+  const tip = $derived(tipAngle === null || (bipolar ? Math.abs(level! - 0.5) < 0.01 : level! <= 0) ? null : polar(50, 50, 40, tipAngle));
+  const bipolarArc = $derived.by(() => {
+    if (!bipolar || level === null || tipAngle === null || Math.abs(level - 0.5) < 0.005) return null;
+    return tipAngle >= 0 ? arcPath(50, 50, 40, 0, tipAngle) : arcPath(50, 50, 40, tipAngle, 0);
+  });
   const notches = $derived(
     Array.from({ length: variant === 'ring' ? 10 : 11 }, (_, i) => start + (sweep * i) / 10).map((a, i) => ({ a, p: polar(50, 50, i === 0 ? 45 : 36, a), q: polar(50, 50, i === 0 ? 35 : i % 5 === 0 ? 31.5 : 33.5, a) })),
   );
   const segments = $derived.by(() => {
     if (variant !== 'segments') return [];
     const each = sweep / SEGS;
+    if (bipolar) {
+      const mid = SEGS / 2;
+      const lit = level === null ? mid : Math.round(level * SEGS);
+      const lo = Math.min(mid, lit);
+      const hi = Math.max(mid, lit);
+      return Array.from({ length: SEGS }, (_, i) => ({ i, d: arcPath(50, 50, 40, start + i * each + 1.5, start + (i + 1) * each - 1.5), lit: level !== null && i >= lo && i < hi }));
+    }
     const lit = level === null ? 0 : Math.round(level * SEGS);
     return Array.from({ length: SEGS }, (_, i) => ({ i, d: arcPath(50, 50, 40, start + i * each + 1.5, start + (i + 1) * each - 1.5), lit: i < lit }));
   });
 </script>
 
-<div class="cp-gauge" data-tone={tone ?? undefined}>
+<div class="cp-gauge" data-bipolar={bipolar || undefined} data-tone={tone ?? undefined}>
   <svg viewBox="0 0 100 100" aria-hidden="true">
+    <path class="cp-gauge-cal" d={calRing} />
     {#if segments.length}
       {#each segments as s (s.i)}
         <path class={s.lit ? 'cp-gauge-fill' : 'cp-gauge-track'} d={s.d} />
       {/each}
     {:else}
       <path class="cp-gauge-track" d={track} />
-      {#if level !== null && level > 0}
+      {#if bipolar}
+        {#if bipolarArc}<path class="cp-gauge-fill" d={bipolarArc} />{/if}
+      {:else if level !== null && level > 0}
         <path class="cp-gauge-fill" data-glide={glide} d={track} pathLength="100" stroke-dasharray="100 100" stroke-dashoffset={(100 - level * 100).toFixed(1)} />
       {/if}
     {/if}
+    {#if bipolar}<line class="cp-gauge-zero" x1="50" y1="3" x2="50" y2="17" />{/if}
+    {#if tip && !segments.length}<circle class="cp-gauge-tip" cx={tip[0]} cy={tip[1]} r="2.8" />{/if}
     <!-- Its start while it is empty, and marks along the track: an empty gauge still reads as one. -->
-    {#each notches as n (n.a)}{#if n.a !== start || !level}<line class={n.a === start ? 'cp-gauge-start' : 'cp-gauge-notch'} x1={n.p[0]} y1={n.p[1]} x2={n.q[0]} y2={n.q[1]} />{/if}{/each}
+    {#each notches as n (n.a)}{#if n.a !== start || (!level && !bipolar)}<line class={n.a === start ? 'cp-gauge-start' : 'cp-gauge-notch'} x1={n.p[0]} y1={n.p[1]} x2={n.q[0]} y2={n.q[1]} />{/if}{/each}
   </svg>
   <span class="cp-gauge-mid" style:--n={(el.label ?? '').length}>
     {#if wrong || isMissing(r) || level === null}

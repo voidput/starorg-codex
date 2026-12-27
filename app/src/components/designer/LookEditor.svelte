@@ -29,6 +29,7 @@
   import { lookIdsInUse, putLook } from '@/lib/designer/layouts';
   import { exportLook, type ShareFile } from '@/lib/designer/share';
   import { sampleValues } from '@/lib/designer/viewer';
+  import { overlaySample } from '@/lib/designer/overlayUse';
   import { designer, DesignerConflict } from '@/lib/designer/store.svelte';
   import { app } from '@/lib/stores/app.svelte';
   import { toast } from '@/lib/stores/toast.svelte';
@@ -45,8 +46,26 @@
   let share = $state<ShareFile | null>(null);
   let conflict = $state(false);
   let saving = $state(false);
-  let ctx = $state<'ship' | 'foot'>('ship');
-  const sample = $derived(sampleValues(ctx, 42));
+  let ctx = $state<'ship' | 'combat' | 'quantum' | 'foot' | 'stale'>('ship');
+  const sample = $derived.by(() => {
+    if (ctx === 'combat') {
+      const s = overlaySample('ship', 42, ['alert.missile_locked', 'alert.shields_low']);
+      return {
+        ...s,
+        values: {
+          ...s.values,
+          'ship.hull': 0.22,
+          'ship.shields': [0.24, 0.88, 0.82, 0.46],
+          'ship.quantum_fuel': 0.14,
+        },
+      };
+    }
+    if (ctx === 'stale') {
+      const s = sampleValues('ship', 42);
+      return { ...s, values: { ...s.values, 'game.link': { key: 'stale', on: false, pending: false, caution: false } } };
+    }
+    return sampleValues(ctx === 'quantum' ? 'quantum' : ctx === 'foot' ? 'foot' : 'ship', 42);
+  });
 
   const failures = $derived(checkLook(look));
   const byToken = $derived(failuresByToken(failures));
@@ -306,8 +325,11 @@
           <h3 id="{uid}-pv" class="flex-1 text-[13px] font-semibold">Preview</h3>
           <label for="{uid}-ctx" class="text-muted-foreground text-[12px]">Sample</label>
           <select id="{uid}-ctx" class="border-input bg-background h-8 rounded-md border px-2 text-[12.5px]" bind:value={ctx}>
-            <option value="ship">In a ship</option>
+            <option value="ship">Cruise (in a ship)</option>
+            <option value="combat">Combat (warnings &amp; low)</option>
+            <option value="quantum">Quantum travel</option>
             <option value="foot">On foot (no ship)</option>
+            <option value="stale">Stale link</option>
           </select>
         </div>
         <LookPreview {look} {sample} height={820} />

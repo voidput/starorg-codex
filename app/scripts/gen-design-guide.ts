@@ -103,8 +103,8 @@ const lamp: Fields = { signal: req(signal('lamp_item')), label, icon, map };
 export const ELEMENTS: Record<ElementKind, { about: string; fields: Fields }> = {
   readout: { about: 'A value as figures or words, with a label.', fields: { signal: req(signal('readout')), format, unit: text(MAX_UNIT), label, icon, map, tones, align: oneOf(ALIGNS) } },
   text: { about: 'Fixed words.', fields: { text: req(text(MAX_TEXT)), role: oneOf(TEXT_ROLES), align: oneOf(ALIGNS) } },
-  bar: { about: 'A level as a bar.', fields: { signal: req(signal('bar')), label, tones, dir: oneOf(BAR_DIRS) } },
-  gauge: { about: 'A level as an arc.', fields: { signal: req(signal('gauge')), label, tones, sweep: oneOf(GAUGE_SWEEPS, 'Degrees.') } },
+  bar: { about: 'A level as a bar.', fields: { signal: req(signal('bar')), label, tones, dir: oneOf(BAR_DIRS), bipolar: bool('Fill outward from the middle (center zero).') } },
+  gauge: { about: 'A level as an arc.', fields: { signal: req(signal('gauge')), label, tones, sweep: oneOf(GAUGE_SWEEPS, 'Degrees.'), bipolar: bool('Fill outward from top center (center zero).') } },
   tape: { about: 'A moving scale (heading, speed, height).', fields: { signal: req(signal('tape')), step: number(0.1, 10_000), span: number(1, 100_000, 'How much of the scale shows.') } },
   compass: { about: 'A compass rose.', fields: { signal: req(signal('compass')) } },
   lamp: { about: 'One state as a lamp.', fields: { ...lamp, signal: req(signal('lamp')) } },

@@ -911,6 +911,7 @@ fn element(o: &Map<String, Json>, at: [i64; 4], depth: usize, cx: &mut Ctx) -> O
                 }
                 "bar" | "gauge" => {
                     text_field(o, "label", 24, &mut out);
+                    flag(o, "bipolar", &mut out);
                     if let Some(t) = tones(o, cx) {
                         out.insert("tones".into(), t);
                     }

@@ -65,6 +65,7 @@
       {#each arcs as a (a.label)}
         {@const d = arcPath(c, c, R, a.start, a.end)}
         <path class="cp-ring-track" {d} stroke-width={S} />
+        {#if a.tone === 'danger'}<path class="cp-ring-wash" d={arcPath(c, c, Math.max(4, R - S * 0.85), a.start, a.end)} stroke-width={Math.max(1.5, S * 0.25)} />{/if}
         <path class="cp-ring-fill" data-glide={a.glide} data-tone={a.tone} {d} stroke-width={S} pathLength="100" stroke-dasharray={arcs.length > 1 ? dashMid(a.v) : dash(a.v)} />
         {#if facePx >= 10 && arcs.length > 1}
           {@const p = polar(c, c, R - S / 2 - facePx * 1.25, a.mid)}
