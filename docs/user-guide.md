@@ -2321,6 +2321,14 @@ and press **Save as a set** at the top of Cockpits, or make one in Display setti
   left, right or stop signal, so the panel has none. It shows on foot only, and you can add it to
   a screen of your own from the Designer's **On foot** group. The **Emotes** panel keeps its eight
   emotes.
+- **Panels for a seat.** On a screen (this PC, the display, a phone or tablet) some panels are
+  for one seat: the flight keys only for the pilot, the gun and mining keys for a pilot or a
+  gunner. In another seat, as a passenger, or walking about the ship, such a panel keeps its
+  place and says one line instead (*Pilot seat only*); nothing on it can be pressed and it shows
+  no old numbers. Until the game says your seat, and in a replay, every panel shows. Ship state
+  you can only read (hull, shields, fuel, lamps, alerts) shows in every seat. Your own panels can
+  do the same: in the Designer, with no element selected, tick the seats under **And only from
+  the seat**. Overlays (stream and over the game) are not changed by it.
 - **Cockpit buttons.** On the **Cockpit** page the lamps, the Shields gauge, NAV / SCM, Gear,
   Lights, Reset and the Weapons chip press their game action, and on foot six lenses under the
   vitals (Mobiglas, Flashlight, Helmet on / off, Starmap, Visor wipe, Inventory), as on the Live telemetry page

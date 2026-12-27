@@ -2,7 +2,7 @@
 title: "2.x panel designer: user-made panels, looks and overlays"
 tags: [docs, plans, specs]
 status: draft
-updated: 2026-12-25
+updated: 2026-12-27
 ---
 
 # 2.x panel designer: user-made panels, looks and overlays
@@ -98,6 +98,12 @@ by id) and exportable alone. Field names are this app's own.
   touch, never overlap, except inside a `stack`.
 - `needs.context`: any of the Follow contexts (foot, ship, ground, quantum, mining, salvage).
   Outside them the panel shows `empty` and elements are not drawn.
+- `needs.seat` (optional, no version step: an older build drops the key and shows the panel from
+  every seat): any of `pilot`, `gunner`, `crew`, the seats of `game.mode` (a turret, mining and
+  salvage turrets too, is `gunner`; a passenger or crew station `crew`). In one of the activities
+  but in another seat (or walking about the ship) the panel keeps its place and says one line:
+  `empty`, else "Pilot seat only", "Pilot or gunner seat only" and the like, else "Not now".
+  Unknown seat words are left out, as unknown contexts are; a seat without a context is no need.
 - `signal`, `state`: ids from the signal catalogue ([v2-signals.md](v2-signals.md), section 4).
   An id the build does not know draws the element as "not in this version".
 - `action`: a game action name; must pass `trigger::valid_action_name`.
@@ -532,7 +538,7 @@ time):
   and its id.
 - **Action names:** no shared fixture exists for `trigger::valid_action_name`; the test pins the
   Rust doc comment of the rule instead.
-- **`needs`** holds contexts only; a `needs` rule (3.2) is not in the format yet.
+- **`needs`** holds contexts and seats only; a `needs` rule (3.2) is not in the format yet.
 - **Looks:** `edge` and `track` may be see-through too (the overlay's values are); a top-level
   `floor` (`on`/`off`) records a knowingly lowered surface. Faces: inter, jetbrains_mono,
   orbitron, barlow_condensed (OFL, one weight, 22 KB). Ranges: radius 0-24, edge width 0-6, pad and gap
@@ -613,7 +619,8 @@ Readings taken and differences from the spec and the cockpit spec:
 - **The Rust mock** has no synthetic set of its own: its bus is filled by its synthetic stream,
   so the default method serves it. The browser mock makes values on sine waves while its stream
   runs (NO DATA otherwise); on foot, every ship signal reads NO SHIP; a replay reads alert
-  levels N/A. `?context=` drives its step.
+  levels N/A. `?context=` drives its step; `?seat=pilot|gunner|crew` the seat in a vehicle
+  (`game.mode`, the stream's context and the frame's seat name; the pilot's otherwise).
 - **Allowlists.** `telemetry_signals` and `cockpit_layouts_get` are on the display window's
   list; `cockpit_layouts_save` is main window only (cockpit 9 lists both for the display; the
   display edits nothing yet, so the narrower list). Neither command is served to a paired device.
@@ -629,6 +636,11 @@ Readings taken and differences from the spec and the cockpit spec:
   title bar says STALE.
 - **`needs`** only hides the elements when the Follow context is known and not listed; with no
   context (no stream) the elements show and read NO DATA.
+  The seat is read the same way: from `game.mode` in the panel's values, only while a Follow
+  context is given (the app's screens, the cockpit display, a paired device, which then asks for
+  `game.mode`); while it reads anything but a seat, on foot or EVA (none yet, loading, the menu)
+  the panel shows. The editor, previews, pictures, replays and both overlays give no context:
+  every panel draws there, as before (overlays gate parts by their own part conditions).
 - **Wrong kind** (a bound signal its element cannot draw) is drawn N/A with the reason in the
   title; an identity binding reads "Not shown here"; an unknown id "Needs a newer version".
 - **Unverified control groups** draw UNKNOWN with a dashed lamp, whatever the value says.

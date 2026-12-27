@@ -22,6 +22,9 @@
  * - an element kind this build does not know is kept as a `placeholder` (its place only) and an
  *   unknown signal id is kept as written; both are listed in `newer` ("needs a newer version");
  * - identity-class bindings (`identity.*`, the mission texts) are listed in `identity`;
+ * - `needs`: activities (`context`) and seats (`seat`, optional) from fixed lists, unknown words
+ *   left out; no activity, no need. `seat` came without a version step: an older build drops the
+ *   key as unknown and shows the panel from every seat;
  * - from an import (the default), dangerous actions are removed unless `keepDangerous`; every
  *   button is listed with its label and its real action (`buttons`).
  *
@@ -116,6 +119,9 @@ export const MAX_SHIP_MARKS = 6;
 /** Longest message of a banner: it has to be read in a glance. */
 export const MAX_BANNER_TEXT = 40;
 export const CONTEXTS: readonly FollowPage[] = ['foot', 'ship', 'ground', 'quantum', 'mining', 'salvage'];
+/** The seats of `needs.seat`: the keys of `game.mode` for a player in a seat (lib/designer/seat.ts). */
+export const SEATS = ['pilot', 'gunner', 'crew'] as const;
+export type Seat = (typeof SEATS)[number];
 
 /**
  * Icons a panel may name: a subset of the Lucide icons the app already bundles (file names under
@@ -558,7 +564,8 @@ export interface Panel {
   name: string;
   title?: string;
   size: PanelSize;
-  needs?: { context: FollowPage[]; empty?: string };
+  /** Shown only in these activities and, with `seat`, only from these seats; `empty` is said otherwise. */
+  needs?: { context: FollowPage[]; seat?: Seat[]; empty?: string };
   elements: Element[];
   /** Inner arrangements by the panel tile's own shape (5.4); `elements` is the default. */
   shapes?: Partial<Record<Shape, { elements: Element[] }>>;
@@ -1456,8 +1463,11 @@ export function parsePanel(v: unknown, opts: ParseOpts = {}): PanelParse {
   if (needs) {
     const ctxs = Array.isArray(own(needs, 'context')) ? (own(needs, 'context') as unknown[]) : [];
     const context = CONTEXTS.filter((c) => ctxs.includes(c));
+    // Seats as contexts: known words in their fixed order, the others left out; a seat alone (no activity) is no need.
+    const seats = Array.isArray(own(needs, 'seat')) ? (own(needs, 'seat') as unknown[]) : [];
+    const seat = SEATS.filter((x) => seats.includes(x));
     const empty = text(needs, 'empty', MAX_NAME, 'needs', ctx);
-    if (context.length) panel.needs = empty ? { context, empty } : { context };
+    if (context.length) panel.needs = { context, ...(seat.length ? { seat } : {}), ...(empty ? { empty } : {}) };
   }
   const grid: Rect = [0, 0, PANEL_GRID, PANEL_GRID];
   panel.elements = list(own(o, 'elements'), 'elements', grid, 1, ctx, eopts);

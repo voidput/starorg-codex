@@ -3796,6 +3796,14 @@ fn a_teammates_part_reaches_no_device() {
     );
 }
 
+/// A panel's seats reach a device with its activities: a pilot's panel stays the pilot's there.
+#[test]
+fn a_panels_seats_reach_a_device() {
+    let needs = json!({"context": ["ship"], "seat": ["pilot", "gunner"], "empty": "Pilot only"});
+    let v = screens::rebuild(&json!({ "needs": needs }), 0, &mut 1000, false).unwrap();
+    assert_eq!(v["needs"], needs);
+}
+
 /// panel.ts's element fields are all in the rebuild's list: a field added there and not here would
 /// silently be missing on a device.
 #[test]

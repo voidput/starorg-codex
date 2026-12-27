@@ -65,6 +65,8 @@ export interface TelemetryMockData {
   hitDemo?: boolean;
   /** `&guns=12`: a ship with that many guns, long names. */
   gunsDemo?: number;
+  /** `&seat=gunner` (or `crew`, `pilot`): the seat the player sits in while in a vehicle, instead of the pilot's (lib/designer/seat.ts). */
+  seatDemo?: SeatDemo | null;
   /** `&nav=shown`: Navigation shows the player's position on the cockpit. */
   position?: boolean;
   /** `&hold=<link state>`: the stream holds this link and sends no frame (the standby's link diagram). */
@@ -82,6 +84,11 @@ export interface TelemetryMockData {
  */
 export const CONTEXT_DEMO_STATES = ['foot', 'ship', 'ground', 'quantum', 'mining', 'salvage', 'walk'] as const;
 export type ContextDemo = (typeof CONTEXT_DEMO_STATES)[number];
+/** `&seat=`: the seats a player in a vehicle can sit in (game.mode). */
+export const SEAT_DEMO_STATES = ['pilot', 'gunner', 'crew'] as const;
+export type SeatDemo = (typeof SEAT_DEMO_STATES)[number];
+/** A made-up seat name of each kind, as the game writes one. */
+const SEAT_NAME: Record<SeatDemo, string> = { pilot: 'MOCK_Gladius_Seat_Pilot_100000000001', gunner: 'MOCK_Gladius_Seat_Turret_Top_100000000001', crew: 'MOCK_Gladius_Seat_Passenger_100000000001' };
 export type ContextStep = Exclude<ContextDemo, 'walk'>;
 /** The walk's order and how long each context holds (longer than following's 10 s wait). */
 export const CONTEXT_WALK: readonly ContextStep[] = ['foot', 'ship', 'quantum', 'ground', 'mining', 'salvage'];
@@ -1100,6 +1107,13 @@ export function createTelemetryMock(data: TelemetryMockData, ctx: TelemetryMockC
           const { step, from } = contextStepAt(data.contextDemo, t);
           context = applyContextDemo(f, step, Math.round(t0 / 1000 + from));
         }
+        if (data.seatDemo && context && (context.mode === 'pilot' || context.mode === 'gunner' || context.mode === 'crew')) {
+          // The frame names a seat of that kind too (the cockpit's "Pilot · Flight" line reads it).
+          put(f.raw, 'actor.state.crew_role', `ACTOR_CREW_ROLE_${data.seatDemo.toUpperCase()}`);
+          put(f.raw, 'actor.state.seat_name', SEAT_NAME[data.seatDemo]);
+          f.snapshot = snapshotFromRaw(f.raw);
+          context = { ...context, mode: data.seatDemo };
+        }
         if (data.qtDemo && f.raw.vehicle) applyQtDemo(f, data.qtDemo, t);
         if (data.hitDemo && f.raw.vehicle) applyHitDemo(f, t);
         if (data.gunsDemo && f.raw.vehicle) f.guns = longGuns(data.gunsDemo);
@@ -1421,7 +1435,7 @@ export function createTelemetryMock(data: TelemetryMockData, ctx: TelemetryMockC
       const t = streamT0 === null ? 0 : (Date.now() - streamT0) / 1000;
       const step = data.contextDemo ? contextStepAt(data.contextDemo, t).step : 'ship';
       signalSeq += 1;
-      return mockSignals({ streaming: streaming !== null || replay !== null, replay: replay !== null, t, step, lights: st.lights, gear: st.gear, shields: st.shields, now: Date.now(), seq: signalSeq, watches: watches.map((w) => w.slot), guns: data.gunsDemo, position: data.position });
+      return mockSignals({ streaming: streaming !== null || replay !== null, replay: replay !== null, t, step, lights: st.lights, gear: st.gear, shields: st.shields, now: Date.now(), seq: signalSeq, watches: watches.map((w) => w.slot), guns: data.gunsDemo, position: data.position, seat: data.seatDemo ?? undefined });
     },
     telemetry_control_states: () => {
       const base = data.controlStates;

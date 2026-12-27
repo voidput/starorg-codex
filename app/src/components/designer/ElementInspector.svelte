@@ -24,7 +24,8 @@
   import { kindWords, mapKeysFor, signalWords } from '@/lib/designer/catalog';
   import { MAX_MAP } from '@/lib/designer/panel';
   import { signalDef } from '@/lib/designer/signals';
-  import { DANGEROUS_ACTIONS } from '@/lib/designer/panel';
+  import { DANGEROUS_ACTIONS, SEATS } from '@/lib/designer/panel';
+  import { SEAT_WORDS, outsideWords, withContext, withEmpty, withSeat } from '@/lib/designer/seat';
   import type { Rule } from '@/lib/designer/rules';
   import { humanName } from '@/lib/telemetry';
   import { JUMP_STYLES } from '@/lib/designer/jumpView';
@@ -399,23 +400,34 @@
               class="size-4"
               disabled={readonly}
               checked={panel.needs?.context.includes(c) ?? false}
-              onchange={(e) => {
-                const now = panel.needs?.context ?? [];
-                const context = e.currentTarget.checked ? CONTEXTS.filter((x) => x === c || now.includes(x)) : now.filter((x) => x !== c);
-                onpanel({ needs: context.length ? { context, ...(panel.needs?.empty ? { empty: panel.needs.empty } : {}) } : undefined });
-              }}
+              onchange={(e) => onpanel({ needs: withContext(panel.needs, c, e.currentTarget.checked) })}
             />
             {CONTEXT_WORDS[c]}
           </label>
         {/each}
       </div>
+      {#if !panel.needs}<p class="text-muted-foreground text-[11.5px]">None ticked: always shown.</p>{/if}
+      <span class="mt-1 text-[12px] font-medium">And only from the seat</span>
+      <div class="grid grid-cols-3 gap-1">
+        {#each SEATS as s (s)}
+          <label class="flex items-center gap-2 text-[12.5px]">
+            <input
+              type="checkbox"
+              class="size-4"
+              disabled={readonly}
+              checked={panel.needs?.seat?.includes(s) ?? false}
+              onchange={(e) => onpanel({ needs: withSeat(panel.needs, s, e.currentTarget.checked) })}
+            />
+            {SEAT_WORDS[s]}
+          </label>
+        {/each}
+      </div>
+      <p class="text-muted-foreground text-[11.5px]">None ticked: any seat. Ticking one with no activity ticks those in a vehicle. Until the game says your seat, the panel shows.</p>
       {#if panel.needs}
         <div class="grid gap-1">
           {@render field(`${uid}-empty`, 'Words shown otherwise')}
-          <Input id="{uid}-empty" value={panel.needs.empty ?? ''} maxlength={MAX_NAME} disabled={readonly} oninput={(e) => onpanel({ needs: { context: panel.needs!.context, ...(txt(e.currentTarget.value, MAX_NAME) ? { empty: txt(e.currentTarget.value, MAX_NAME) } : {}) } }, 'panel.empty')} />
+          <Input id="{uid}-empty" value={panel.needs.empty ?? ''} placeholder={outsideWords({ ...panel.needs, empty: undefined })} maxlength={MAX_NAME} disabled={readonly} oninput={(e) => onpanel({ needs: withEmpty(panel.needs!, txt(e.currentTarget.value, MAX_NAME) ?? '') }, 'panel.empty')} />
         </div>
-      {:else}
-        <p class="text-muted-foreground text-[11.5px]">None ticked: always shown.</p>
       {/if}
     </fieldset>
     <p class="text-muted-foreground text-[12px]">Select an element on the canvas or in the list to edit it. {layer.stack ? 'You are inside a switch case.' : ''}</p>
