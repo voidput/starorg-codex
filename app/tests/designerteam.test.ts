@@ -330,6 +330,28 @@ test('"My squad only" on a stream lists nobody, never the whole room', () => {
   assert.equal(emptyText('party', { ...live, team: SAMPLE_TEAM }, 0, { my_squad_only: true }), 'No teammates yet');
 });
 
+test('a room bigger than the rows handed on: no number per squad, rather than a wrong one', () => {
+  // 20 in the room, 12 handed on (the urgent first): Alpha's members among them say nothing of Alpha.
+  const filler = Array.from({ length: 3 }, (_, i) => ({ ...SAMPLE_TEAM.members[5]!, name: `Extra ${i}` }));
+  const big: RelayTeam = { ...SAMPLE_TEAM, count: 20, members: [...SAMPLE_TEAM.members, ...filler] };
+  assert.equal(big.members.length, 12);
+  const all = partyRows(big);
+  const g = partyGroups(all, big, {})!;
+  assert.deepEqual(g.map((x) => [x.key, x.count, x.down, x.dead]), [['alpha', null, null, null], ['bravo', null, null, null], ['charlie', null, null, null], ['-', null, null, null]]);
+  assert.deepEqual(g.map((x) => x.rows.length), [7, 3, 1, 1], 'the rows themselves all stay');
+  assert.deepEqual(g.map(groupLine), ['Alpha · command', 'Bravo · flight', 'Charlie · ground', 'No squad']);
+  assert.ok(!g.map(groupLine).some((l) => /\d/.test(l)));
+  // The head: the room's count, without "ALPHA n".
+  assert.equal(countText(big, all.length), '12 of 20');
+  assert.equal(squadCount(countText(big, all.length), big, all), '12 of 20');
+  // My squad: name, type and the lead it knows; no UP or DOWN.
+  const v = mySquadView(big)!;
+  assert.deepEqual([v.squad.name, v.lead, v.up, v.down, v.members], ['Alpha', 'Juno', null, null, null]);
+  assert.match(src('elements/SquadElement.svelte'), /\{#if v\.up !== null && v\.down !== null\}<span class="cp-tm-squad-counts"/, 'the part draws no counts then');
+  // Everyone handed on: the numbers as before.
+  assert.equal(partyGroups(partyRows(SAMPLE_TEAM), SAMPLE_TEAM, {})![0]!.count, 4);
+});
+
 test('a call for help on a stream has no place, and says none: it is kept back, not unknown', () => {
   const call = (help: object) => helpRows({ ...SAMPLE_TEAM, members: [{ ...SAMPLE_TEAM.members[0]!, help }] } as RelayTeam)[0]!.place;
   assert.equal(helpRows(streamShaped(SAMPLE_TEAM))[0]!.place, '');

@@ -59,7 +59,7 @@
             <li class="cp-tm-group" data-folded={g.folded || undefined} data-mine={g.group.mine || undefined} style:--sq={g.group.squad?.colour ?? 'var(--look-muted)'}>
               <span class="cp-tm-sqt" aria-hidden="true"></span>
               {#if g.folded}<span class="cp-tm-gname">{groupLine(g.group)}</span>
-              {:else}<span class="cp-tm-gname">{g.group.squad?.name ?? 'No squad'}</span>{#if g.group.squad}<span class="cp-tm-gword">{g.group.squad.word}</span>{/if}<span class="cp-tm-gcount">{g.group.count}</span>{/if}
+              {:else}<span class="cp-tm-gname">{g.group.squad?.name ?? 'No squad'}</span>{#if g.group.squad}<span class="cp-tm-gword">{g.group.squad.word}</span>{/if}{#if g.group.count !== null}<span class="cp-tm-gcount">{g.group.count}</span>{/if}{/if}
             </li>
             {#each g.rows as row (row.key)}<TeamMember {row} {size} {narrow} {tight} {long} {bars} />{/each}
           {/each}

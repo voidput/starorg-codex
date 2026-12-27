@@ -207,7 +207,13 @@ export function teamRow(m: RelayTeamMember, i: number, aged = 0, squads: readonl
   return { ...row({ lamp: m.row === 'not_shared' ? 'dashed' : 'live', sub, values, life: null, note: null }, [sub, ...said].join(', ')), fuel };
 }
 
-const members = (t: RelayTeam | null): RelayTeamMember[] => (t && Array.isArray(t.members) ? t.members.filter((m) => !!m && typeof m === 'object') : []);const capOf = (max: number | undefined) => Math.min(MAX_TEAM_ROWS, Math.max(1, max ?? MAX_TEAM_ROWS));
+const members = (t: RelayTeam | null): RelayTeamMember[] => (t && Array.isArray(t.members) ? t.members.filter((m) => !!m && typeof m === 'object') : []);
+/**
+ * The room has more than the client hands on (12 at most, the urgent first): a number per squad
+ * counted from those rows would be wrong, so it is left out.
+ */
+export const cutShort = (t: RelayTeam | null): boolean => !!t && num(t.count) && t.count > members(t).length;
+const capOf = (max: number | undefined) => Math.min(MAX_TEAM_ROWS, Math.max(1, max ?? MAX_TEAM_ROWS));
 
 /** Everyone, in the order given. */
 export function partyRows(t: RelayTeam | null, aged = 0): TeamRow[] {
@@ -233,13 +239,13 @@ export interface PartyGroup {
   /** null: "No squad". */
   squad: SquadView | null;
   mine: boolean;
-  /** Members of it in the room (you too). */
-  count: number;
+  /** Members of it in the room (you too); null when the room has more than are handed on (`cutShort`). */
+  count: number | null;
   /** Its rows as listed (without you with `hide_me`). */
   rows: TeamRow[];
-  /** Down, downed and dead among them. */
-  down: number;
-  dead: number;
+  /** Down, downed and dead among them; null as `count`. */
+  down: number | null;
+  dead: number | null;
 }
 const urgent = (r: TeamRow) => !!r.life;
 
@@ -253,20 +259,24 @@ export function partyGroups(all: TeamRow[], t: RelayTeam | null, o: SquadOpts): 
   const squads = squadsOf(t);
   if (!squads.length || o.squads === false) return null;
   const mine = mySquadOf(t)?.id ?? null;
-  const groups: PartyGroup[] = [...squads, null].map((q) => {
+  const cut = cutShort(t);
+  const groups = [...squads, null].map((q) => {
     const of = all.filter((r) => (r.squad?.id ?? null) === (q?.id ?? null));
     const rows = o.hide_me ? of.filter((r) => !r.me) : of;
-    return { key: q?.id ?? '-', squad: q, mine: !!q && q.id === mine, count: of.length, rows, down: of.filter((r) => r.life?.state === 'down' || r.life?.state === 'downed').length, dead: of.filter((r) => r.life?.state === 'dead').length };
+    const n = (k: number) => (cut ? null : k);
+    const g: PartyGroup = { key: q?.id ?? '-', squad: q, mine: !!q && q.id === mine, count: n(of.length), rows, down: n(of.filter((r) => r.life?.state === 'down' || r.life?.state === 'downed').length), dead: n(of.filter((r) => r.life?.state === 'dead').length) };
+    return { g, listed: of.length };
   });
-  let out = groups.filter((g) => g.count > 0 || g.mine);
+  let out = groups.filter((x) => x.listed > 0 || x.g.mine).map((x) => x.g);
   if (o.my_squad_only) out = out.filter((g) => g.mine);
   else if (o.my_squad_first !== false) out = [...out.filter((g) => g.mine), ...out.filter((g) => !g.mine)];
   return out;
 }
 
-/** The one line of a squad folded for room: "Bravo · flight 5: 1 down". */
+/** The one line of a squad folded for room: "Bravo · flight 5: 1 down"; "Bravo · flight" without its numbers. */
 export function groupLine(g: PartyGroup): string {
-  const head = g.squad ? `${g.squad.name} · ${g.squad.word} ${g.count}` : `No squad ${g.count}`;
+  const n = g.count === null ? '' : ` ${g.count}`;
+  const head = g.squad ? `${g.squad.name} · ${g.squad.word}${n}` : `No squad${n}`;
   const bad = [g.down ? `${g.down} down` : '', g.dead ? `${g.dead} dead` : ''].filter(Boolean).join(', ');
   return bad ? `${head}: ${bad}` : head;
 }
@@ -325,10 +335,10 @@ export function stripRows(all: TeamRow[], t: RelayTeam | null, o: SquadOpts): Te
   return partyGroups(all, t, o)?.flatMap((g) => g.rows) ?? listedRows({ kind: 'party', hide_me: o.hide_me }, all);
 }
 
-/** The head's count: "9", and "9 · ALPHA 4" with your squad. */
+/** The head's count: "9", and "9 · ALPHA 4" with your squad (not when the room has more than are handed on). */
 export function squadCount(count: string, t: RelayTeam | null, all: TeamRow[]): string {
   const q = mySquadOf(t);
-  return q && count ? `${count} · ${q.name.toUpperCase()} ${all.filter((r) => r.squad?.id === q.id).length}` : count;
+  return q && count && !cutShort(t) ? `${count} · ${q.name.toUpperCase()} ${all.filter((r) => r.squad?.id === q.id).length}` : count;
 }
 
 /** The rows a party or fleet part lists: a party with `hide_me` leaves your own row out. */
@@ -347,11 +357,15 @@ export function fleetRows(t: RelayTeam | null, aged = 0, size: TeamSize = 'compa
 
 export interface SquadPartView {
   squad: SquadView;
+  /** Its lead, when among the members handed on. */
   lead: string | null;
-  /** In the room, without a life state, and down, downed or dead. */
-  up: number;
-  down: number;
-  members: number;
+  /**
+   * In the room, without a life state, and down, downed or dead; null when the room has more than
+   * are handed on (`cutShort`): counted from those, they would be wrong.
+   */
+  up: number | null;
+  down: number | null;
+  members: number | null;
 }
 /** The My squad part; null with no squad of yours. */
 export function mySquadView(t: RelayTeam | null): SquadPartView | null {
@@ -359,7 +373,9 @@ export function mySquadView(t: RelayTeam | null): SquadPartView | null {
   if (!q) return null;
   const of = members(t).filter((m) => m.squad === q.id && m.row !== 'left');
   const down = of.filter((m) => m.life === 'down' || m.life === 'downed' || m.life === 'dead').length;
-  return { squad: q, lead: words(of.find((m) => m.lead === true)?.name) || null, up: of.length - down, down, members: of.length };
+  const lead = words(of.find((m) => m.lead === true)?.name) || null;
+  if (cutShort(t)) return { squad: q, lead, up: null, down: null, members: null };
+  return { squad: q, lead, up: of.length - down, down, members: of.length };
 }
 
 export interface HelpRow {
