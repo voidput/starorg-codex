@@ -245,10 +245,31 @@ fn version_6_adds_30_navigation_signals_and_none_is_plain() {
     let added: Vec<_> = signals().iter().filter(|d| d.since == 6).collect();
     assert_eq!(added.len(), 30);
     for d in signals().iter().filter(|d| d.family == Family::Nav) {
-        assert_eq!((d.class, d.since), (Class::Identity, 6), "{}", d.id);
+        assert_eq!(d.class, Class::Identity, "{}", d.id);
+        assert!(d.since == 6 || d.id.starts_with("nav.sun"), "{}", d.id);
     }
     // So no wildcard takes them.
     assert!(Selector::parse(&["nav.*"]).map_or(true, |s| s.ids().is_empty()));
+}
+
+#[test]
+fn version_7_adds_the_light_at_the_destination_and_the_timers() {
+    let added: Vec<_> = signals().iter().filter(|d| d.since == 7).collect();
+    assert_eq!(added.len(), 27);
+    let sun: Vec<_> = added.iter().filter(|d| d.family == Family::Nav).map(|d| d.id).collect();
+    assert_eq!(sun, ["nav.sun", "nav.sun.rise", "nav.sun.set", "nav.sun.day"]);
+    // The light at a place the player picked is that choice: identity like the way there.
+    for d in added.iter().filter(|d| d.family == Family::Nav) {
+        assert_eq!(d.class, Class::Identity, "{}", d.id);
+    }
+    // The timers need no game, no ship and no stream: plain, and a wildcard takes them.
+    let timers: Vec<_> = added.iter().filter(|d| d.family == Family::Timers).collect();
+    assert_eq!(timers.len(), 23);
+    for d in &timers {
+        assert_eq!(d.class, Class::Plain, "{}", d.id);
+        assert!(!d.needs_ship && d.id.starts_with("timers."), "{}", d.id);
+    }
+    assert_eq!(Selector::parse(&["timers.*"]).unwrap().ids().len(), 23);
 }
 
 #[test]
@@ -307,6 +328,14 @@ fn text_signals_are_identity_unless_listed() {
         "ship.gun6.name",
         "ship.gun7.name",
         "ship.gun8.name",
+        // The next timers: the built-in names (the hangars, the vault door, the presets) or "Own
+        // countdown" with its length. The names the player typed are never in them.
+        "timers.next1.name",
+        "timers.next2.name",
+        "timers.next3.name",
+        "timers.next4.name",
+        "timers.next5.name",
+        "timers.next6.name",
     ];
     for def in signals() {
         if matches!(def.kind, Kind::Text { .. }) {

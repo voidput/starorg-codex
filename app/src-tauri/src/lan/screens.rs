@@ -141,7 +141,13 @@ pub fn may_see(id: SignalId) -> bool {
         return false;
     }
     match def.family {
-        Family::Control | Family::Ship | Family::Alert | Family::Mission | Family::Actor => true,
+        // The hangar and zone timers: built-in names, or an own countdown by its length.
+        Family::Control
+        | Family::Ship
+        | Family::Alert
+        | Family::Mission
+        | Family::Actor
+        | Family::Timers => true,
         Family::Game => GAME.contains(&name.strip_suffix(".since").unwrap_or(name)),
         _ => false,
     }

@@ -1,10 +1,12 @@
-//! Catalogue version 6: 322 signals. Version 1 has 151 (control 35, ship 30, alert 54,
+//! Catalogue version 7: 349 signals. Version 1 has 151 (control 35, ship 30, alert 54,
 //! mission 10, game 15, identity 7); version 2 adds 36 (actor 11, ship 16, mission 9), all
 //! plain, from data the frames and the Game.log fold already carry; version 3 adds 81
 //! (`game.log.*`), all plain; version 4 adds 18, all plain: two alerts (pull up,
 //! heart rate) and the name and state of the seat's first eight guns; version 5 adds 6, all
 //! plain: the three injury alerts and the injuries Game.log reported; version 6 adds 30 (`nav.*`),
-//! all identity class: they tell where the player is. Append only: a new signal goes
+//! all identity class: they tell where the player is; version 7 adds 27: the light at the
+//! destination (`nav.sun*`, identity like the rest of `nav.*`) and the hangar and zone timers
+//! (`timers.*`, plain: built-in names and this PC's clock). Append only: a new signal goes
 //! at the end with `since` set to the bumped [`CATALOGUE_VERSION`](crate::CATALOGUE_VERSION).
 //!
 //! The control rows follow the groups of `crates/starorg-telemetry/data/action_state_map.json`
@@ -131,6 +133,29 @@ const fn nav(id: &'static str, kind: Kind) -> SignalDef {
         ..unverified(identity(def(id, Family::Nav, kind)))
     }
 }
+
+/// Added in catalogue version 7 to the Navigation plugin's own family: identity like the rest of it.
+const fn nav7(id: &'static str, kind: Kind) -> SignalDef {
+    SignalDef { since: 7, ..nav(id, kind) }
+}
+
+/// Added in catalogue version 7: the hangar and zone timers, worked out from this PC's clock with no
+/// stream. Their names are the built-in ones, or an own countdown's length: never the player's words.
+const fn timer(id: &'static str, kind: Kind) -> SignalDef {
+    SignalDef {
+        since: 7,
+        ..def(id, Family::Timers, kind)
+    }
+}
+
+/// A door: the hangars or the vault.
+const DOOR: Kind = Kind::State {
+    keys: &["closed", "open"],
+};
+/// One of the next timers: a door, or a countdown running, ready or fallen in.
+const TIMER_STATE: Kind = Kind::State {
+    keys: &["closed", "open", "running", "ready", "imploded"],
+};
 
 /// A compass direction.
 const COMPASS: Kind = number(Unit::Degrees, Some(0.0), Some(360.0), 1.0);
@@ -680,4 +705,44 @@ pub(crate) static TABLE: &[SignalDef] = &[
     nav("nav.near6.name", text(64)),
     nav("nav.near6.distance", GROUND),
     nav("nav.near6.bearing", COMPASS),
+    // ---- version 7 ----
+    // The light at the destination (4), for a level horizon. Rise and set are the next ones; they
+    // read N/A where the light never changes (a pole, a body that does not turn).
+    nav7(
+        "nav.sun",
+        Kind::State {
+            keys: &["dark", "light"],
+        },
+    ),
+    nav7("nav.sun.rise", Kind::TimeMs),
+    nav7("nav.sun.set", Kind::TimeMs),
+    // One day there, sunrise to sunrise.
+    nav7("nav.sun.day", SECONDS),
+    // timers (23): the executive hangars, the vault door and the started countdowns. `at` is when
+    // the state changes next (a countdown: when it ends); the rest of the time is counted on screen.
+    timer("timers.hangar", DOOR),
+    timer("timers.hangar.at", Kind::TimeMs),
+    timer("timers.vault", DOOR),
+    timer("timers.vault.at", Kind::TimeMs),
+    // The vault door once started, and the countdowns started: how many, before the slots below.
+    timer("timers.count", Kind::Count),
+    // Those, the first to change first.
+    timer("timers.next1.name", text(48)),
+    timer("timers.next1.state", TIMER_STATE),
+    timer("timers.next1.at", Kind::TimeMs),
+    timer("timers.next2.name", text(48)),
+    timer("timers.next2.state", TIMER_STATE),
+    timer("timers.next2.at", Kind::TimeMs),
+    timer("timers.next3.name", text(48)),
+    timer("timers.next3.state", TIMER_STATE),
+    timer("timers.next3.at", Kind::TimeMs),
+    timer("timers.next4.name", text(48)),
+    timer("timers.next4.state", TIMER_STATE),
+    timer("timers.next4.at", Kind::TimeMs),
+    timer("timers.next5.name", text(48)),
+    timer("timers.next5.state", TIMER_STATE),
+    timer("timers.next5.at", Kind::TimeMs),
+    timer("timers.next6.name", text(48)),
+    timer("timers.next6.state", TIMER_STATE),
+    timer("timers.next6.at", Kind::TimeMs),
 ];
