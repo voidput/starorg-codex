@@ -128,7 +128,7 @@ export default builtinDesign({
         strip: { jump: [0, 0, 10, 12], ship: [10, 0, 7, 8], fuel: [10, 8, 7, 4], threats: [17, 0, 7, 5], contract: [17, 5, 7, 4], you: [17, 9, 7, 3] },
         wide: { jump: [0, 0, 14, 9], ship: [14, 0, 10, 6], fuel: [14, 6, 10, 3], threats: [0, 9, 14, 3], contract: [14, 9, 10, 3] },
         desk: { jump: [0, 0, 13, 9], ship: [13, 0, 11, 6], fuel: [13, 6, 11, 3], threats: [0, 9, 13, 3], contract: [13, 9, 11, 3] },
-        tall: { jump: [0, 0, 24, 5], ship: [0, 5, 24, 3], threats: [0, 8, 24, 2], fuel: [0, 10, 12, 2], contract: [12, 10, 12, 2] },
+        tall: { jump: [0, 0, 24, 5], ship: [0, 5, 14, 3], fuel: [14, 5, 10, 3], threats: [0, 8, 24, 2], contract: [0, 10, 24, 2] },
         column: { jump: [0, 0, 24, 4], ship: [0, 4, 24, 3], threats: [0, 7, 24, 1], fuel: [0, 8, 24, 2], contract: [0, 10, 24, 1], you: [0, 11, 24, 1] },
       },
     }),
