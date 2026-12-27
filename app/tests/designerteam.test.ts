@@ -93,6 +93,8 @@ test('calls for help run out, and the key says what it sends', () => {
   const off = (why_off: RelayTeam['help']['why_off']) => helpKey({ ...real, help: { ...real.help, ready: false, why_off } });
   assert.deepEqual([off('not_connected').state, off('not_connected').sub], ['off', 'Not connected to your room']);
   assert.equal(off('unsupported').sub, 'This relay does not carry calls for help');
+  assert.equal(off('sign_in').sub, 'Sign in to the relay again to call for help');
+  assert.equal(off('blocked').sub, 'Sharing is on but sends nothing now');
   assert.equal(off('not_sharing').sub, 'Start sharing to call for help');
   assert.equal(off(undefined).sub, 'Start sharing to call for help', 'an older build says what it said');
 });

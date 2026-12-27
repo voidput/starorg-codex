@@ -1030,16 +1030,26 @@ fn with_life(frame: Arc<Value>, life: &LifeTracker, now: f64, team: bool) -> Arc
     Arc::new(f)
 }
 
-/// Why Need help cannot call now; `None`: it can.
-fn help_off(run: Option<&Run>) -> Option<HelpOff> {
-    match run.filter(|r| r.key.mode.sends()) {
-        Some(r) if r.port.help_ready() => None,
-        None => Some(HelpOff::NotSharing),
-        Some(r) if matches!(r.port.status(), Status::Connected { .. }) => {
-            Some(HelpOff::Unsupported)
-        }
-        Some(_) => Some(HelpOff::NotConnected),
+/// Why Need help cannot call now; `None`: it can. `wanted`: sharing is switched on (read only
+/// when nothing shares).
+fn help_off(run: Option<&Run>, wanted: impl FnOnce() -> bool) -> Option<HelpOff> {
+    let Some(r) = run.filter(|r| r.key.mode.sends()) else {
+        return Some(if wanted() {
+            HelpOff::Blocked
+        } else {
+            HelpOff::NotSharing
+        });
+    };
+    if r.port.help_ready() {
+        return None;
     }
+    Some(match r.port.status() {
+        Status::Connected { .. } => HelpOff::Unsupported,
+        Status::NeedsSignIn => HelpOff::SignIn,
+        Status::Replaced => HelpOff::Replaced,
+        Status::Refused { .. } => HelpOff::Refused,
+        _ => HelpOff::NotConnected,
+    })
 }
 
 /// See my team in the status: no count, no name.
@@ -2807,7 +2817,7 @@ impl RelayHost {
                 left_s: left,
                 place: call.place().map(str::to_string),
                 system: call.system().map(str::to_string),
-                why_off: help_off(run),
+                why_off: help_off(run, || self.load_prefs().enabled),
             },
         }
     }
@@ -2821,7 +2831,7 @@ impl RelayHost {
             let mut s = self.state();
             let now = Instant::now();
             if on {
-                if let Some(off) = help_off(s.run.as_ref()) {
+                if let Some(off) = help_off(s.run.as_ref(), || self.load_prefs().enabled) {
                     return Err(err(ErrorCode::Invalid, off.words()));
                 }
                 if s.called_at.is_some_and(|t| now - t < HELP_EVERY) {

@@ -415,6 +415,14 @@ fn need_help_says_why_it_cannot_call() {
     for (status, off) in [
         (Status::Connecting, HelpOff::NotConnected),
         (Status::Waiting, HelpOff::NotConnected),
+        (Status::NeedsSignIn, HelpOff::SignIn),
+        (Status::Replaced, HelpOff::Replaced),
+        (
+            Status::Refused {
+                reason: "wrong password".into(),
+            },
+            HelpOff::Refused,
+        ),
         (connected, HelpOff::Unsupported),
     ] {
         relay.seen().no_help = off == HelpOff::Unsupported;
@@ -427,6 +435,12 @@ fn need_help_says_why_it_cannot_call() {
         assert!(!e.message.contains("Start sharing"), "{}", e.message);
     }
     assert!(relay.seen().helps.is_empty());
+    // Sharing switched on, but Live telemetry off: nothing is sent, and the key says so.
+    relay.set_status(relay.status_now());
+    h.set_telemetry_on(false);
+    assert_eq!(h.team().help.why_off, Some(HelpOff::Blocked));
+    // The plugin off: the empty answer says not sharing, as the field's doc does.
+    assert_eq!(RelayTeam::default().help.why_off, Some(HelpOff::NotSharing));
 }
 
 #[test]

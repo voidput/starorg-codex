@@ -292,7 +292,7 @@ export interface RelayTeam {
 }
 
 /** Why Need help cannot call now (`HelpOff` in contract/relay.rs). */
-export type RelayHelpOff = 'not_sharing' | 'not_connected' | 'unsupported';
+export type RelayHelpOff = 'not_sharing' | 'blocked' | 'not_connected' | 'sign_in' | 'replaced' | 'refused' | 'unsupported';
 
 /** Payload of `RELAY_EVENT`. */
 export interface RelayEvent {

@@ -466,10 +466,15 @@ export function countText(t: RelayTeam | null, shown: number): string {
   return n > MAX_TEAM_ROWS ? `${Math.min(shown, MAX_TEAM_ROWS)} of ${n}` : String(n);
 }
 
-/** Why the key cannot call now, in words (relay.rs `HelpOff::words`). */
-const HELP_OFF: Readonly<Record<RelayHelpOff, string>> = {
+
+/** Why the key cannot call now, in words (contract/relay.rs `HelpOff::words`, shorter). */
+export const HELP_OFF: Readonly<Record<RelayHelpOff, string>> = {
   not_sharing: 'Start sharing to call for help',
+  blocked: 'Sharing is on but sends nothing now',
   not_connected: 'Not connected to your room',
+  sign_in: 'Sign in to the relay again to call for help',
+  replaced: 'Another connection with your account took over',
+  refused: 'The relay refused the connection',
   unsupported: 'This relay does not carry calls for help',
 };
 

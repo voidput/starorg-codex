@@ -16,6 +16,7 @@
  */
 import type * as T from './types';
 import type * as R from './relay';
+import { HELP_OFF } from '../designer/team.ts';
 
 export interface RelayMockData {
   /** The Rust mock's status with everything off (the groups and their fields). */
@@ -592,7 +593,7 @@ export function createRelayMock(data: RelayMockData, ctx: RelayMockCtx) {
     relay_need_help: ({ req }) => {
       needPlugin();
       const t = team();
-      if (req.on && !t.help.ready) ctx.fail('invalid', 'Start sharing to call for help.');
+      if (req.on && !t.help.ready) ctx.fail('invalid', `${HELP_OFF[t.help.why_off ?? 'not_sharing'] ?? HELP_OFF.not_sharing}.`);
       helpUntil = req.on ? Date.now() + 120_000 : 0;
       for (const cb of teamListeners) cb();
       return team();
