@@ -66,7 +66,7 @@ export default builtinDesign({
       forms: {
         strip: { vitals: [0, 0, 9, 7], law: [0, 7, 9, 5], actions: [9, 0, 15, 6], emotes: [9, 6, 15, 6] },
         wide: { vitals: [0, 0, 8, 6], law: [0, 6, 8, 6], actions: [8, 0, 16, 6], emotes: [8, 6, 16, 6] },
-        desk: { vitals: [0, 0, 14, 4], law: [14, 0, 10, 4], actions: [0, 4, 24, 4], emotes: [0, 8, 24, 4] },
+        desk: { vitals: [0, 0, 14, 6], law: [14, 0, 10, 6], actions: [0, 6, 24, 3], emotes: [0, 9, 24, 3] },
         tall: { vitals: [0, 0, 24, 3], law: [0, 3, 24, 2], actions: [0, 5, 24, 4], emotes: [0, 9, 24, 3] },
         column: { vitals: [0, 0, 24, 3], law: [0, 3, 24, 2], actions: [0, 5, 24, 3], emotes: [0, 8, 24, 4] },
       },

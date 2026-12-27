@@ -31,7 +31,10 @@ export default builtinDesign({
   pages: [
     combat,
     seatPage(combat, 'gunner', 'Gunner', { actions: 'builtin-gunner-actions', speed: 'builtin-fuel' }),
-    seatPage(combat, 'passenger', 'Passenger', { guns: 'builtin-fuel', gunlist: 'builtin-contract', actions: 'builtin-jump-view', speed: 'builtin-zone' }),
+    // On an upright phone the jump view takes the room of the keys and the gun rows, and the contract a row of its own, whole.
+    seatPage(combat, 'passenger', 'Passenger', { guns: 'builtin-fuel', gunlist: 'builtin-contract', actions: 'builtin-jump-view', speed: 'builtin-zone' }, {
+      tall: { threats: [0, 0, 12, 2], cm: [12, 0, 12, 2], ship: [0, 2, 14, 3], guns: [14, 2, 10, 3], actions: [0, 5, 24, 5], gunlist: [0, 10, 24, 2] },
+    }),
   ],
   rules: [
     { when: seatIs('gunner'), page: 'gunner' },

@@ -39,7 +39,10 @@ export default builtinDesign({
   sample: 'ship',
   pages: [
     tactical,
-    seatPage(tactical, 'aboard', 'Aboard', { ship: 'builtin-jump-view', actions: 'builtin-shields-large', speed: 'builtin-hull' }),
+    // On the desk shape the shields take the wide place beside the jump, where the narrow key column would cut their figures.
+    seatPage(tactical, 'aboard', 'Aboard', { ship: 'builtin-jump-view', actions: 'builtin-shields-large', speed: 'builtin-hull' }, {
+      desk: { threats: [0, 0, 24, 2], ship: [0, 2, 11, 6], actions: [11, 2, 13, 6], speed: [0, 8, 6, 4], heading: [6, 8, 6, 4], fuel: [12, 8, 12, 4] },
+    }),
   ],
   rules: [
     { when: seatIs('gunner', 'crew'), page: 'aboard' },

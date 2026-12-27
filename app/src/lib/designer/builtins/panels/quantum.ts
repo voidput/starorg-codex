@@ -271,6 +271,19 @@ export default panels({
             ),
           ],
         },
+        // Near square (an upright phone's page, full width): the picture over the rest, the bars side by side and whole.
+        desk: {
+          elements: [
+            { ...phases, at: [0, 0, 24, 4] },
+            view([0, 4, 24, 12]),
+            halves(
+              [0, 16, 24, 8],
+              [news([0, 16, 24, 3]), bar(spool, [0, 19, 12, 5]), bar(calibration, [12, 19, 12, 5])],
+              [{ ...distance, at: [0, 16, 12, 8] }, bar(done, [12, 16, 12, 8])],
+              [dial(fuel, [0, 16, 24, 8])],
+            ),
+          ],
+        },
         tall: {
           elements: [
             { ...phases, at: [0, 0, 24, 3] },

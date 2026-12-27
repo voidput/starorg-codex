@@ -261,8 +261,9 @@ export default panels({
             { ...oxygen, size: 'l', at: [12, 0, 12, 12] },
             { ...pulse, size: 'xl', at: [1, 12, 13, 6] },
             { ...body, size: 'l', at: [15, 12, 9, 6] },
-            { ...food, at: [1, 18, 22, 3] },
-            { ...drink, at: [1, 21, 22, 3] },
+            // Side by side and twice as high as stacked: a bar's name is 30 % of its height at most.
+            { ...food, at: [1, 18, 11, 6] },
+            { ...drink, at: [13, 18, 11, 6] },
           ],
         },
         column: {
