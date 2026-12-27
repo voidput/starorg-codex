@@ -6,9 +6,13 @@
 //! ([`ConfigOptions::set_legacy`]): until its table exists, its options read as that value.
 //! The first write of any of them, or [`ConfigOptions::freeze`], saves them all with their
 //! current values first, so nothing flips later.
+//!
+//! An unreadable `config.toml` reads as no saved values and is not read again until the file
+//! changes (time or size) or [`RETRY`] has passed: a plugin may ask every moment.
 
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant, SystemTime};
 
 use starorg_core::appdirs::AppDirs;
 use starorg_core::config::{self, Config};
@@ -25,6 +29,21 @@ pub struct ConfigOptions {
     legacy: Mutex<BTreeMap<String, (Vec<String>, bool)>>,
     /// Per plugin, its saved choices (text values), read at its first call.
     choices: Mutex<BTreeMap<String, BTreeMap<String, String>>>,
+    /// The last read that failed: when, and the file as it was then.
+    failed: Mutex<Option<(Instant, Option<Stamp>)>>,
+    /// How long a failed read stands while the file does not change.
+    retry: Duration,
+}
+
+/// After a failed read, `config.toml` is read again no sooner than this unless it changed.
+pub const RETRY: Duration = Duration::from_secs(5);
+
+/// What tells a changed file: its modification time and size.
+type Stamp = (SystemTime, u64);
+
+fn stamp(path: &std::path::Path) -> Option<Stamp> {
+    let m = std::fs::metadata(path).ok()?;
+    Some((m.modified().ok()?, m.len()))
 }
 
 impl ConfigOptions {
@@ -35,6 +54,31 @@ impl ConfigOptions {
             seen: Mutex::default(),
             legacy: Mutex::default(),
             choices: Mutex::default(),
+            failed: Mutex::default(),
+            retry: RETRY,
+        }
+    }
+
+    /// `config.toml` for the read side, or `None` while it is unreadable. A failure is kept:
+    /// the file is not read (nor parsed) again until it changes or `retry` has passed.
+    fn load(&self) -> Option<Config> {
+        let now = stamp(&self.dirs.config_toml());
+        let mut failed = self.failed.lock().unwrap_or_else(|e| e.into_inner());
+        if let Some((at, was)) = &*failed
+            && *was == now
+            && at.elapsed() < self.retry
+        {
+            return None;
+        }
+        match Config::load(&self.dirs) {
+            Ok(c) => {
+                *failed = None;
+                Some(c)
+            }
+            Err(_) => {
+                *failed = Some((Instant::now(), now));
+                None
+            }
         }
     }
 
@@ -68,8 +112,8 @@ impl ConfigOptions {
         if let Some(t) = seen.get(id) {
             return t.clone();
         }
-        // An unreadable file is not remembered: the next call reads again.
-        let cfg = Config::load(&self.dirs).ok()?;
+        // An unreadable file is not kept per plugin: once it changes it is read again.
+        let cfg = self.load()?;
         let t = config::plugin_options(&cfg, id);
         seen.insert(id.to_string(), t.clone());
         t
@@ -141,8 +185,8 @@ impl OptionStore for ConfigOptions {
     fn get_choice(&self, plugin: &str, key: &str) -> Option<String> {
         let mut c = self.choices.lock().unwrap_or_else(|e| e.into_inner());
         if !c.contains_key(plugin) {
-            // An unreadable file is not remembered: the next call reads again.
-            let cfg = Config::load(&self.dirs).ok()?;
+            // An unreadable file is not kept per plugin: once it changes it is read again.
+            let cfg = self.load()?;
             c.insert(plugin.to_string(), config::plugin_choices(&cfg, plugin));
         }
         c.get(plugin)?.get(key).cloned()
@@ -296,6 +340,52 @@ mod tests {
         // A plugin without legacy switches: the choice alone.
         again.set_choice("test.plain", "mode", "slow").unwrap();
         assert_eq!(again.get("test.plain", "one"), None);
-        assert_eq!(again.get_choice("test.plain", "mode").as_deref(), Some("slow"));
+        assert_eq!(
+            again.get_choice("test.plain", "mode").as_deref(),
+            Some("slow")
+        );
+    }
+
+    /// An unreadable config.toml (the nav thread asks every 250 ms) is read once; not again
+    /// while the file is the same, again once it changes or the back-off has passed.
+    #[test]
+    fn an_unreadable_file_is_not_read_again_until_it_changes() {
+        let dir = tempfile::tempdir().unwrap();
+        let dirs = AppDirs::under(dir.path());
+        let path = dirs.config_toml();
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        let bad = "[plugins.\"test.p\"\nmode = 'x'\n";
+        let good = "[plugins.\"test.p\"]\nmode = \"x\"";
+        assert_eq!(bad.len(), good.len(), "same size: only the time tells");
+        std::fs::write(&path, bad).unwrap();
+        let then = std::fs::metadata(&path).unwrap().modified().unwrap();
+        let o = ConfigOptions::new(dirs.clone(), Arc::default());
+        assert_eq!(o.get_choice("test.p", "mode"), None);
+        // Mended behind its back, same size and time: the failure stands (not read again).
+        std::fs::write(&path, good).unwrap();
+        let f = std::fs::File::options().write(true).open(&path).unwrap();
+        f.set_modified(then).unwrap();
+        assert_eq!(o.get_choice("test.p", "mode"), None);
+        assert_eq!(o.get("test.p", "other"), None);
+        // The file changes: read again.
+        f.set_modified(then + Duration::from_secs(2)).unwrap();
+        assert_eq!(o.get_choice("test.p", "mode").as_deref(), Some("x"));
+
+        // With no back-off, the same unchanged file is read again at once.
+        std::fs::write(&path, bad).unwrap();
+        let then = std::fs::metadata(&path).unwrap().modified().unwrap();
+        let o = ConfigOptions {
+            retry: Duration::ZERO,
+            ..ConfigOptions::new(dirs.clone(), Arc::default())
+        };
+        assert_eq!(o.get_choice("test.p", "mode"), None);
+        std::fs::write(&path, good).unwrap();
+        std::fs::File::options()
+            .write(true)
+            .open(&path)
+            .unwrap()
+            .set_modified(then)
+            .unwrap();
+        assert_eq!(o.get_choice("test.p", "mode").as_deref(), Some("x"));
     }
 }
