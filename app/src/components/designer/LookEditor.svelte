@@ -55,8 +55,9 @@
         values: {
           ...s.values,
           'ship.hull': 0.22,
-          'ship.shields': [0.24, 0.88, 0.82, 0.46],
-          'ship.quantum_fuel': 0.14,
+          'ship.shield': 0.24,
+          'ship.shield.faces': [0.24, 0.88, 0.82, 0.46],
+          'ship.fuel.quantum': 0.14,
         },
       };
     }
