@@ -402,7 +402,7 @@ fn draft(dirs: &AppDirs, a: &Args<'_>) -> ToolResult<Value> {
     let kept = replaced.as_ref().map_or(&[][..], |e| &e.not_included);
     let mut found = check::check(kind, &document, kept);
     let mut advice = if kind == Kind::Overlay {
-        check::overlay_advice(&document)
+        check::advice_for_overlays(&document)
     } else {
         Vec::new()
     };
