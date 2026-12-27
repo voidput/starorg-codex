@@ -1,7 +1,9 @@
 <script lang="ts">
   /**
-   * Sidebar (spec 9.3): grouped nav, collapses to icons, resizable 168-384 px by drag or arrow keys
-   * on the handle. Alt+1..9 jump from anywhere (App).
+   * Sidebar (spec 9.3): grouped nav, collapses to icons, resizable by drag (mouse, touch, pen) or
+   * arrow keys and Home/End on the handle, double-click for the default; the limits and the stored
+   * value are lib/sidebarWidth.ts, and a narrow window shows the saved width clamped without
+   * changing it. A cog in the foot opens Settings. Alt+1..9 jump from anywhere (App).
    * A group's heading is a button that folds it. Sharing holds pages: it opens its own page, and a
    * separate arrow beside it opens or closes its branch. Both are remembered, and going to a page
    * unfolds the group and opens the branch it is in, or its own. Up and Down move over the shown
@@ -54,6 +56,7 @@
   import { DropdownMenu } from 'bits-ui';
   import { NAV_FOLDED_KEY, NAV_OPEN_KEY, findNav, flatItems, groupKey, groupOf, groupOfKey, sidebarGroups, parentOf, parseFoldedGroups, parseOpenBranches, shownItems, type GroupId, type NavGroup, type NavItem, type NavOff, type NavParts, type ScreenId } from '@/lib/nav';
   import { stepTree } from '@/lib/navTree';
+  import { SIDEBAR_DEFAULT, SIDEBAR_KEY, SIDEBAR_MIN, clampWidth, keyWidth, maxWidthFor, parseSidebar } from '@/lib/sidebarWidth';
   import { cn } from '@/lib/utils';
 
   let {
@@ -125,22 +128,13 @@
     last = now;
     reveal(now);
   });
-  const MIN = 168;
-  const MAX = 384;
-  const KEY = 'starorg:sidebar';
-
-  const saved = (() => {
-    try {
-      return JSON.parse(localStorage.getItem(KEY) ?? 'null') as { w: number; collapsed: boolean } | null;
-    } catch {
-      return null;
-    }
-  })();
-  let width = $state(saved?.w ?? 208);
-  let collapsed = $state(saved?.collapsed ?? false);
+  const saved = parseSidebar(load(SIDEBAR_KEY));
+  /** The player's width; the window may show less of it (`shownWidth`). */
+  let width = $state(saved.w);
+  let collapsed = $state(saved.collapsed);
   $effect(() => {
     try {
-      localStorage.setItem(KEY, JSON.stringify({ w: width, collapsed }));
+      localStorage.setItem(SIDEBAR_KEY, JSON.stringify({ w: width, collapsed }));
     } catch {
       /* fine */
     }
@@ -150,6 +144,9 @@
   const NARROW = 768;
   let vw = $state(typeof window === 'undefined' ? 1200 : window.innerWidth);
   const narrow = $derived(vw < NARROW);
+  /** The saved width within what this window allows; the saved value itself stays. */
+  const shownWidth = $derived(clampWidth(width, vw));
+  const maxWidth = $derived(maxWidthFor(vw));
   /** Opened over the page in a narrow window; this session only. */
   let peek = $state(false);
   $effect(() => {
@@ -210,19 +207,39 @@
   const notes = (i: NavItem) => [i.badge?.toLowerCase(), i.off && 'off'].filter(Boolean).join(', ');
   const named = (i: NavItem) => (notes(i) ? `${i.label} (${notes(i)})` : i.label);
 
-  let dragging = false;
+  /** Where a drag started: the pointer's x and the width then. */
+  let drag0 = $state<{ id: number; x: number; w: number } | null>(null);
   function startDrag(e: PointerEvent) {
-    dragging = true;
-    (e.target as HTMLElement).setPointerCapture(e.pointerId);
+    if (e.button !== 0) return;
+    e.preventDefault();
+    drag0 = { id: e.pointerId, x: e.clientX, w: shownWidth };
+    (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
   }
   function drag(e: PointerEvent) {
-    if (dragging) width = Math.min(MAX, Math.max(MIN, e.clientX));
+    if (drag0?.id === e.pointerId) width = clampWidth(drag0.w + e.clientX - drag0.x, vw);
   }
+  function endDrag(e: PointerEvent) {
+    if (drag0?.id !== e.pointerId) return;
+    drag0 = null;
+    const el = e.currentTarget as HTMLElement;
+    if (el.hasPointerCapture(e.pointerId)) el.releasePointerCapture(e.pointerId);
+  }
+  // No text gets selected on the page while the handle is dragged, wherever the pointer goes.
+  $effect(() => {
+    if (!drag0) return;
+    const body = document.body;
+    const was = [body.style.userSelect, body.style.cursor];
+    body.style.userSelect = 'none';
+    body.style.cursor = 'col-resize';
+    return () => {
+      [body.style.userSelect, body.style.cursor] = was;
+    };
+  });
   function handleKey(e: KeyboardEvent) {
-    if (e.key === 'ArrowLeft') width = Math.max(MIN, width - 16);
-    else if (e.key === 'ArrowRight') width = Math.min(MAX, width + 16);
-    else return;
+    const w = keyWidth(e.key, e.shiftKey, shownWidth, vw);
+    if (w === null || e.altKey || e.ctrlKey || e.metaKey) return;
     e.preventDefault();
+    width = w;
   }
 </script>
 
@@ -313,7 +330,7 @@
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
 <aside
   class={cn('bg-sidebar text-sidebar-foreground border-sidebar-border relative flex shrink-0 flex-col border-r', overlay && 'absolute inset-y-0 left-0 z-40 shadow-xl')}
-  style="width: {rail ? 52 : overlay ? Math.min(width, vw - 24) : width}px"
+  style="width: {rail ? 52 : overlay ? Math.min(width, vw - 24) : shownWidth}px"
   aria-label="Main"
   onkeydown={(e) => {
     if (overlay && e.key === 'Escape') {
@@ -376,14 +393,26 @@
       </div>
     {/each}
   </nav>
-  <div class={cn('border-sidebar-border flex items-center gap-2.5 border-t px-3 py-3', rail && 'justify-center px-0')}>
+  <div class={cn('border-sidebar-border flex items-center gap-2.5 border-t px-3 py-3', rail && 'flex-col justify-center gap-2 px-0')}>
     <img src="/logo.png" alt="" class="size-7" width="28" height="28" />
     {#if !rail}
-      <div class="min-w-0">
+      <div class="min-w-0 flex-1">
         <div class="truncate text-[12px] font-semibold">StarOrg Codex</div>
         <div class="text-muted-foreground mono text-[11px]">{version ? `v${version}` : ''}</div>
       </div>
     {/if}
+    <!-- Settings from any section that has a sidebar; current (and lit) while Settings is open. -->
+    <Button
+      variant="ghost"
+      size="icon-sm"
+      class="aria-[current=page]:bg-sidebar-accent aria-[current=page]:text-sidebar-primary shrink-0 pointer-coarse:size-11"
+      aria-label="Settings"
+      title="Settings"
+      aria-current={current === 'settings' ? 'page' : undefined}
+      onclick={() => pick('settings')}
+    >
+      <Settings aria-hidden="true" />
+    </Button>
   </div>
   {#if !rail && !narrow}
     <!-- A focusable separator is a widget (WAI-ARIA window splitter); Svelte does not know it. -->
@@ -392,14 +421,19 @@
       role="separator"
       aria-orientation="vertical"
       aria-label="Resize sidebar"
-      aria-valuemin={MIN}
-      aria-valuemax={MAX}
-      aria-valuenow={width}
+      aria-valuemin={SIDEBAR_MIN}
+      aria-valuemax={maxWidth}
+      aria-valuenow={shownWidth}
+      aria-valuetext="{shownWidth} pixels wide"
+      title="Drag to resize, double-click for the default width"
       tabindex="0"
-      class="hover:bg-primary/40 focus-visible:bg-primary/60 absolute top-0 -right-[3px] z-10 h-full w-[6px] cursor-col-resize outline-none"
+      class={cn('hover:bg-primary/40 focus-visible:bg-primary/60 focus-visible:ring-sidebar-foreground/70 absolute top-0 -right-[3px] z-10 h-full w-[6px] cursor-col-resize touch-none outline-none select-none transition-colors duration-[120ms] focus-visible:ring-2 motion-reduce:transition-none pointer-coarse:-right-[8px] pointer-coarse:w-4', drag0 && 'bg-primary/60')}
       onpointerdown={startDrag}
       onpointermove={drag}
-      onpointerup={() => (dragging = false)}
+      onpointerup={endDrag}
+      onpointercancel={endDrag}
+      onlostpointercapture={() => (drag0 = null)}
+      ondblclick={() => (width = SIDEBAR_DEFAULT)}
       onkeydown={handleKey}
     ></div>
   {/if}
