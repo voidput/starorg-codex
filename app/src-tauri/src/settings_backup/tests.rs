@@ -4,7 +4,7 @@ use std::cell::Cell;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use super::files::{Patience, Read, ReadFile, read, valid_path};
+use super::files::{Patience, Read, ReadFile, USER_CFG, read, valid_path};
 use super::restore::{Change, Refusal, Restore, Restored, Target, compare};
 use super::store::{self, About, Copy, FileRecord, Manifest, Saved};
 use super::*;
@@ -332,6 +332,32 @@ fn a_link_loop_and_a_link_into_a_left_out_folder_are_not_followed() {
 }
 
 // --- the copies on disk ---------------------------------------------------------------------
+
+/// A channel with its own `user/` and no `USER.cfg`: a `USER.cfg` added or deleted after a copy taken
+/// before a restore is listed as changed.
+#[test]
+fn after_a_copy_before_a_restore_an_added_or_deleted_file_is_listed() {
+    let g = game();
+    let cfg = g.root.join("LIVE/USER.cfg");
+    std::fs::remove_file(&cfg).unwrap();
+    let new_at = |now| match g.save_at("LIVE", Reason::Manual, now) {
+        Saved::New(c) => c,
+        _ => panic!("no new copy"),
+    };
+    let first = new_at(NOW);
+    put(&g.maps("LIVE"), "new");
+    let before = g.restore(&first, "LIVE", None).unwrap().before.unwrap();
+    assert!(before.find(USER_CFG).is_none());
+    put(&cfg, "r_Example = 2");
+    let added = new_at(NOW + 200);
+    assert!(store::changed(Some(&before), &added).contains(&USER_CFG.to_string()));
+    put(&g.maps("LIVE"), "newer");
+    let before = g.restore(&added, "LIVE", None).unwrap().before.unwrap();
+    assert!(before.find(USER_CFG).is_some());
+    std::fs::remove_file(&cfg).unwrap();
+    let deleted = new_at(NOW + 300);
+    assert!(store::changed(Some(&before), &deleted).contains(&USER_CFG.to_string()));
+}
 
 #[test]
 fn an_unchanged_copy_moves_the_time_and_a_change_makes_a_new_one() {

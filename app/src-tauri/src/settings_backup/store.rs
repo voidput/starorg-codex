@@ -378,25 +378,18 @@ pub fn changed(before: Option<&Copy>, copy: &Copy) -> Vec<String> {
         return Vec::new();
     };
     let (mut old, mut new) = (map(before), map(copy));
-    // A copy taken before a restore holds the channel's `USER.cfg` and the `user/` folder it shares
-    // with other channels, the set's other copies only the first: only what both hold is compared.
-    if [before, copy]
-        .iter()
-        .any(|c| c.manifest.reason == Reason::BeforeRestore)
-    {
-        let kinds = |m: &BTreeMap<String, String>| {
-            (m.contains_key(USER_CFG), m.keys().any(|p| p != USER_CFG))
-        };
-        let (a, b) = (kinds(&old), kinds(&new));
-        let both = |p: &String| {
-            if p == USER_CFG {
-                a.0 && b.0
-            } else {
-                a.1 && b.1
-            }
-        };
-        old.retain(|p, _| both(p));
-        new.retain(|p, _| both(p));
+    // A copy taken before a restore into a channel that shares its `user/` folder holds that folder
+    // too (it names the channels sharing it); the channel's own copies hold its `USER.cfg` alone.
+    // Between such two only `USER.cfg` is compared: the folder is not one of the set's files.
+    let wide =
+        |c: &Copy| c.manifest.reason == Reason::BeforeRestore && c.manifest.channels.len() > 1;
+    let narrow = |c: &Copy| {
+        c.manifest.reason != Reason::BeforeRestore
+            && c.manifest.files.iter().all(|f| f.path == USER_CFG)
+    };
+    if (wide(before) && narrow(copy)) || (narrow(before) && wide(copy)) {
+        old.retain(|p, _| p == USER_CFG);
+        new.retain(|p, _| p == USER_CFG);
     }
     let mut out: BTreeSet<String> = new
         .iter()
