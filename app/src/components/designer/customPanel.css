@@ -861,6 +861,18 @@
 .cp-gauge-tip {
   fill: var(--cp-hot-core);
 }
+/* The tip turns to the level as one layer, stepping with the arc (a dash repaints each frame it moves). */
+.cp-gauge-pip {
+  transform-origin: 50px 50px;
+}
+.cp-gauge-pip[data-glide] {
+  transition: transform var(--panel-tick) var(--panel-step), opacity var(--panel-tick) var(--panel-step);
+  will-change: transform;
+}
+/* Empty: no tip, only the start mark (GaugeElement keeps the pip so a fall to 0 slides there). */
+.cp-gauge-pip[data-empty] {
+  opacity: 0;
+}
 .cp-gauge-zero {
   stroke: var(--cp-hot-core);
   stroke-width: 2.4;

@@ -92,11 +92,18 @@
   const near = $derived(phase.t === 'traveling' ? phase.near : 0);
   const running = $derived(!still && showPic && onScreen && pageShown && moves(phase));
   let frame = $state(0);
-  let drawn = $state(0);
+  /** The outline as far as the trace has drawn it; opened mid-calibration it starts where the reading is. */
+  let drawn = $state(untrack(() => target));
   /** Seconds of the tunnel run so far, slower as the arrival nears. */
   let travel = $state(0);
   $effect(() => {
-    if (!running) return;
+    // Stopped (another phase, hidden, off screen): the trace stays with the reading, so it goes on
+    // from there when the loop starts again instead of running back to where it stopped.
+    if (!running) {
+      const t = target;
+      untrack(() => (drawn = t));
+      return;
+    }
     let id = 0;
     let last = 0;
     const tick = (ms: number) => {
@@ -105,7 +112,7 @@
       const dt = last ? Math.min(ms - last, 100) : 0;
       last = ms;
       travel += (dt / 1000) * (1 - 0.75 * near);
-      drawn = follow(drawn, target, dt);
+      if (phase.t === 'calibrating') drawn = follow(drawn, target, dt);
       frame = ms;
     };
     id = requestAnimationFrame(tick);
@@ -195,7 +202,8 @@
               <circle class="cp-jump-dot" cx={dot[0]} cy={dot[1]} r="2.2" />
             {/if}
             {#if phase.t === 'cooldown'}
-              <g class="cp-jump-marker"><path class="cp-jump-mark" d={d.diamond} /><path class="cp-jump-fine" d={d.ticks} /><circle class="cp-jump-spot" r={MARKER.dot} /></g>
+              <!-- As large as the arrival left it (`0.3 + 0.9 * near` at its end): it dims, it does not shrink. -->
+              <g class="cp-jump-marker" transform="scale(1.2)"><path class="cp-jump-mark" d={d.diamond} /><path class="cp-jump-fine" d={d.ticks} /><circle class="cp-jump-spot" r={MARKER.dot} /></g>
             {/if}
           </g>
           {#key flare}

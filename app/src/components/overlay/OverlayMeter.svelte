@@ -25,8 +25,8 @@
     <div class="ovg-mbar">
       <div class="ovg-mfill" style:transform="scaleX({known ? clamp01(value) : 0})"></div>
     </div>
-    <!-- The fill's leading cap: a layer of its own moved to the level (the fill is scaled, the cap never stretches). -->
-    {#if known && clamp01(value) > 0}<div class="ovg-mclip" aria-hidden="true"><div class="ovg-mcap" style:transform="translateX({((clamp01(value) - 1) * 100).toFixed(2)}%)"></div></div>{/if}
+    <!-- The fill's leading cap: a layer of its own moved to the level (the fill is scaled, the cap never stretches). At 0 it waits out of sight past the start, so a fill rising from empty takes it along. -->
+    {#if known}<div class="ovg-mclip" aria-hidden="true"><div class="ovg-mcap" style:transform="translateX({((clamp01(value) - 1) * 100).toFixed(2)}%)"></div></div>{/if}
     {#if kind === 'hull'}
       {#each [0.25, 0.5, 0.75] as t (t)}<span class="ovg-tick" style:left="{t * 100}%"></span>{/each}
       {#if showLowMark(value, low)}<span class="ovg-tick ovg-tick-low" style:left="{low * 100}%"></span>{/if}

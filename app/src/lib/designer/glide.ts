@@ -10,15 +10,30 @@
 
 /** A change of this share of the scale slides: about three pixels of a middling bar. */
 export const GLIDE_FROM = 0.01;
+/**
+ * How long a slide holds its `data-glide` after a seen change: longer than the slide itself
+ * (`--panel-base` 200 ms, `--panel-tick` 160 ms). A hair's reading in the middle of a slide only
+ * moves its end; taking the attribute away there would drop the transition and snap the level to
+ * its end in one frame.
+ */
+export const GLIDE_HOLD_MS = 240;
+
+const clock = () => (typeof performance !== 'undefined' ? performance.now() : Date.now());
 
 /** The last level of each part of one element. */
 export class Glide {
   #last = new Map<string | number, number | null>();
-  /** Notes the level now; true when it is far enough from the one before (undefined: no attribute). */
-  of(part: string | number, level: number | null): true | undefined {
+  #until = new Map<string | number, number>();
+  /** Notes the level now; true when it is far enough from the one before, or a slide is still on (undefined: no attribute). */
+  of(part: string | number, level: number | null, now = clock()): true | undefined {
     const before = this.#last.get(part) ?? null;
     this.#last.set(part, level);
-    return before !== null && level !== null && Math.abs(level - before) >= GLIDE_FROM ? true : undefined;
+    if (before === null || level === null) {
+      this.#until.delete(part);
+      return undefined;
+    }
+    if (Math.abs(level - before) >= GLIDE_FROM) this.#until.set(part, now + GLIDE_HOLD_MS);
+    return now < (this.#until.get(part) ?? -Infinity) ? true : undefined;
   }
 }
 
@@ -31,8 +46,9 @@ export function unwrap(before: number, next: number, period = 360): number {
 /** A heading that turns: its angle the short way round from the last one, and whether it slides there. */
 export class Turn {
   #last: number | null = null;
+  #until = -Infinity;
   /** `deg` as drawn (unbounded, so a CSS turn goes the short way); null while there is none. */
-  of(deg: number | null): { deg: number; glide: true | undefined } | null {
+  of(deg: number | null, now = clock()): { deg: number; glide: true | undefined } | null {
     if (deg === null || !Number.isFinite(deg)) {
       this.#last = null;
       return null;
@@ -40,7 +56,9 @@ export class Turn {
     const before = this.#last;
     const at = before === null ? deg : unwrap(before, deg);
     this.#last = at;
-    return { deg: at, glide: before !== null && Math.abs(at - before) >= 0.5 ? true : undefined };
+    if (before === null) this.#until = -Infinity;
+    else if (Math.abs(at - before) >= 0.5) this.#until = now + GLIDE_HOLD_MS;
+    return { deg: at, glide: now < this.#until ? true : undefined };
   }
 }
 
@@ -54,7 +72,8 @@ export class Turn {
 export class Scroll {
   #last: number | null = null;
   #anchor = 0;
-  of(v: number | null, span: number, period?: number): { anchor: number; at: number; shift: number; glide: true | undefined } | null {
+  #until = -Infinity;
+  of(v: number | null, span: number, period?: number, now = clock()): { anchor: number; at: number; shift: number; glide: true | undefined } | null {
     if (v === null || !Number.isFinite(v) || !(span > 0)) {
       this.#last = null;
       return null;
@@ -65,8 +84,10 @@ export class Scroll {
     const anew = !near || Math.abs(at - this.#anchor) > span;
     if (anew) this.#anchor = at;
     this.#last = at;
-    const glide = !anew && before !== null && Math.abs(at - before) >= span * GLIDE_FROM;
-    return { anchor: this.#anchor, at, shift: (at - this.#anchor) / span, glide: glide || undefined };
+    // Drawn anew: no slide, nor one still on; a seen change starts one, a hair within it keeps it.
+    if (anew || before === null) this.#until = -Infinity;
+    else if (Math.abs(at - before) >= span * GLIDE_FROM) this.#until = now + GLIDE_HOLD_MS;
+    return { anchor: this.#anchor, at, shift: (at - this.#anchor) / span, glide: now < this.#until ? true : undefined };
   }
 }
 

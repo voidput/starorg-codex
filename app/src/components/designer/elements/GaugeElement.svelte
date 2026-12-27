@@ -21,8 +21,9 @@
   const track = $derived(arcPath(50, 50, 40, start, start + sweep));
   const calRing = $derived(arcPath(50, 50, 46.5, start, start + sweep));
   /** Active arc end angle: from start for unipolar, or outward from 0 deg (top center) for bipolar. */
-  const tipAngle = $derived(level === null ? null : start + level * sweep);
-  const tip = $derived(tipAngle === null || (bipolar ? Math.abs(level! - 0.5) < 0.01 : level! <= 0) ? null : polar(50, 50, 40, tipAngle));
+  const tipAngle = $derived(level === null ? null : start + Math.min(1, Math.max(0, level)) * sweep);
+  /** No level to point at: empty from the start, or at the middle of a bipolar one. */
+  const tipEmpty = $derived(level === null || (bipolar ? Math.abs(level - 0.5) < 0.01 : level <= 0));
   const bipolarArc = $derived.by(() => {
     if (!bipolar || level === null || tipAngle === null || Math.abs(level - 0.5) < 0.005) return null;
     return tipAngle >= 0 ? arcPath(50, 50, 40, 0, tipAngle) : arcPath(50, 50, 40, tipAngle, 0);
@@ -58,12 +59,18 @@
       <path class="cp-gauge-track" d={track} />
       {#if bipolar}
         {#if bipolarArc}<path class="cp-gauge-fill" d={bipolarArc} />{/if}
-      {:else if level !== null && level > 0}
+      {:else if level !== null}
+        <!-- Drawn at 0 too (an empty dash): a level falling to empty slides there instead of vanishing. -->
         <path class="cp-gauge-fill" data-glide={glide} d={track} pathLength="100" stroke-dasharray="100 100" stroke-dashoffset={(100 - level * 100).toFixed(1)} />
       {/if}
     {/if}
     {#if bipolar}<line class="cp-gauge-zero" x1="50" y1="3" x2="50" y2="17" />{/if}
-    {#if tip && !segments.length}<circle class="cp-gauge-tip" cx={tip[0]} cy={tip[1]} r="2.8" />{/if}
+    <!-- The tip of the level: turned to it as one layer, stepping with the arc; at empty (the start, or the middle when bipolar) it fades out there. -->
+    {#if tipAngle !== null && !segments.length}
+      <g class="cp-gauge-pip" data-glide={glide} data-empty={tipEmpty || undefined} style:transform="rotate({tipAngle.toFixed(1)}deg)">
+        <circle class="cp-gauge-tip" cx="50" cy="10" r="2.8" />
+      </g>
+    {/if}
     <!-- Its start while it is empty, and marks along the track: an empty gauge still reads as one. -->
     {#each notches as n (n.a)}{#if n.a !== start || (!level && !bipolar)}<line class={n.a === start ? 'cp-gauge-start' : 'cp-gauge-notch'} x1={n.p[0]} y1={n.p[1]} x2={n.q[0]} y2={n.q[1]} />{/if}{/each}
   </svg>
