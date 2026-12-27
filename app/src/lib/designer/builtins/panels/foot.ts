@@ -162,7 +162,7 @@ export default panels({
     'builtin-vitals': {
       name: 'Vitals',
       title: 'Vitals',
-      size: { default: [8, 4], min: [8, 3], max: [16, 8] },
+      size: { default: [9, 4], min: [9, 4], max: [16, 8] },
       elements: [
         withInjuries(
           [0, 0, 16, 24],
@@ -171,18 +171,41 @@ export default panels({
             { ...oxygen, at: [8, 0, 8, 24] },
           ],
           [
-            { ...health, at: [0, 0, 8, 19] },
-            { ...oxygen, at: [8, 0, 8, 19] },
+            { ...health, at: [0, 0, 8, 18] },
+            { ...oxygen, at: [8, 0, 8, 18] },
           ],
-          // Parts, the longer of the two, the wider: at eight columns its names keep 11 px.
-          [0, 20, 4, 4],
-          [4, 20, 12, 4],
+          // Parts, the longer of the two, the wider; six rows keep both names at 11 px on a tablet.
+          [0, 18, 4, 6],
+          [4, 18, 12, 6],
         ),
         { ...pulse, size: 'l', at: [17, 0, 7, 9] },
         { ...body, at: [17, 9, 7, 7] },
         ...foodAndWater([17, 16, 7, 4], [17, 20, 7, 4]),
       ],
       shapes: {
+        // Near square (its usual size on a tablet or a phone lying down): the gauges side by side over
+        // the figures, the injury line under them, so no name has a seventh of the width.
+        desk: {
+          elements: [
+            withInjuries(
+              [0, 0, 24, 17],
+              [
+                { ...health, at: [0, 0, 12, 17] },
+                { ...oxygen, at: [12, 0, 12, 17] },
+              ],
+              // A gauge's name is 12 % of its box: half the rows keep it whole.
+              [
+                { ...health, at: [0, 0, 12, 12] },
+                { ...oxygen, at: [12, 0, 12, 12] },
+              ],
+              [0, 12, 7, 5],
+              [7, 12, 17, 5],
+            ),
+            { ...pulse, at: [0, 17, 6, 7] },
+            { ...body, at: [6, 17, 6, 7] },
+            ...foodAndWater([12, 17, 6, 7], [18, 17, 6, 7]),
+          ],
+        },
         tall: {
           elements: [
             withInjuries(
@@ -290,7 +313,7 @@ export default panels({
       shapes: {
         strip: { elements: [figure([0, 0, 4, 24]), { ...health, at: [4, 0, 6, 24] }, { ...oxygen, at: [10, 0, 6, 24] }, worstBodyAlert([16, 0, 8, 24])] },
         // The dials as wide as the figure leaves: a ring's name is 12 % of its box, 11 px from a 92 px box.
-        tall: { elements: [figure([0, 0, 10, 24]), { ...health, at: [10, 0, 14, 9] }, { ...oxygen, at: [10, 9, 14, 9] }, worstBodyAlert([10, 18, 14, 6])] },
+        tall: { elements: [figure([0, 0, 10, 24]), { ...health, at: [10, 0, 14, 10] }, { ...oxygen, at: [10, 10, 14, 10] }, worstBodyAlert([10, 20, 14, 4])] },
         column: {
           elements: [
             figure([0, 0, 24, 13]),
@@ -327,7 +350,7 @@ export default panels({
     'builtin-food-drink': {
       name: 'Food and drink',
       title: 'Food and drink',
-      size: { default: [6, 3], min: [6, 2], max: [14, 6] },
+      size: { default: [6, 3], min: [6, 3], max: [14, 6] },
       elements: [
         { ...food, at: [0, 1, 24, 11] },
         { ...drink, at: [0, 13, 24, 11] },

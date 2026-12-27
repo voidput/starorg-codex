@@ -12,6 +12,8 @@
  * | high | full levels and the longest figures and state words |
  * | nofix, stale, arrived | in a ship, Navigation with no fix yet, a fix too old to follow, there |
  * | hidden | in a ship, the position not allowed on this screen: no `nav.*` at all |
+ * | noship | on foot: every ship value reads NO SHIP (the foot sample, named for a ship's panel) |
+ * | old | in a ship, the game's link gone quiet: every panel marked STALE |
  * | qoff, qspool, qcal, qready, qarrive, qblind, qcool | a quantum jump, phase by phase: drive off, spooling, calibrating (60 %), ready, the last seconds, in a jump without figures, cooling down |
  */
 import type { SignalWire, TelemetrySignals } from '../../src/lib/contract/telemetry.ts';
@@ -19,7 +21,7 @@ import type { FollowPage } from '../../src/lib/followPage.ts';
 import { SIGNALS, type SignalDef } from '../../src/lib/designer/signals.ts';
 import { PREVIEW_T, sampleValues } from '../../src/lib/designer/viewer.ts';
 
-export const SAMPLES = ['foot', 'ship', 'quantum', 'ground', 'mining', 'salvage', 'combat', 'none', 'na', 'low', 'high', 'nofix', 'stale', 'arrived', 'hidden', 'qoff', 'qspool', 'qcal', 'qready', 'qarrive', 'qblind', 'qcool'] as const;
+export const SAMPLES = ['foot', 'ship', 'quantum', 'ground', 'mining', 'salvage', 'combat', 'none', 'na', 'low', 'high', 'nofix', 'stale', 'arrived', 'hidden', 'noship', 'old', 'qoff', 'qspool', 'qcal', 'qready', 'qarrive', 'qblind', 'qcool'] as const;
 export type SampleName = (typeof SAMPLES)[number];
 export interface Sample {
   values: TelemetrySignals | null;
@@ -96,6 +98,11 @@ export function sampleOf(name: SampleName, now = NOW): Sample {
   if (name === 'none') return { values: null, context: null };
   if (name === 'qoff' || name === 'qspool' || name === 'qcal' || name === 'qready' || name === 'qarrive' || name === 'qblind' || name === 'qcool') return jumpPhase(name, now);
   if (name === 'nofix' || name === 'stale' || name === 'arrived' || name === 'hidden') return navState(name, now);
+  if (name === 'noship') return { values: sampleValues('foot', PREVIEW_T, now), context: 'foot' };
+  if (name === 'old') {
+    const base = sampleValues('ship', PREVIEW_T, now);
+    return { values: { ...base, values: { ...base.values, 'game.link': state('stale') } }, context: 'ship' };
+  }
   if (name === 'na' || name === 'low' || name === 'high') {
     const base = sampleValues('ship', PREVIEW_T, now);
     const values: Record<string, SignalWire> = { ...base.values };

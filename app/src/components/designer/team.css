@@ -600,6 +600,8 @@ ul[data-size='strip']:not([data-one]) > .cp-tm-more {
   border-radius: var(--look-radius);
   cursor: pointer;
   touch-action: none;
+  /* WebKitGTK (the app on Linux) knows only the prefixed one: a long press there would select the name. */
+  -webkit-user-select: none;
   user-select: none;
 }
 .cp[data-corner='square'] .cp-tm-key,

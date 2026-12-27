@@ -23,6 +23,51 @@ export interface Job {
   backdrops?: ('dark' | 'light')[];
   /** One more sheet per screen with every page of the chosen designs, to see the set as one. */
   overview?: boolean;
+  /** The sizes a panel alone is drawn at (`CELLS`); default `full`. */
+  cells?: CellSet;
+}
+
+/**
+ * The sizes of a panel alone, per screen:
+ * - `full`: its usual (default) and its smallest size on every screen but an upright phone, its largest
+ *   on a wide one, and the whole width of an upright phone;
+ * - `every`: `full` and its usual and smallest size on an upright phone as well. A phone held upright
+ *   draws a design's tall arrangement in 390 px, a column 15 px: a size in cells made for a
+ *   1080 px screen is a third of that there (8 columns: 120 px). Not clean: what to do there is open;
+ * - `lean`: the matrix before `full` (usual on wide, strip, tall and column, smallest on desk, those two
+ *   extras), about half the tiles;
+ * - `default`: its usual size only, on the screens of `full` (for the states of the game: N/A, no ship, old).
+ */
+export const CELLS = ['full', 'every', 'lean', 'default'] as const;
+export type CellSet = (typeof CELLS)[number];
+
+type Size = { default: readonly [number, number]; min: readonly [number, number]; max: readonly [number, number] };
+type Cell = [frame: string, word: string, size: readonly [number, number]];
+
+/** The panel sizes a grid gives (cockpit/grid.ts clampToRange: inside its range and the 24 by 12 page). */
+export function panelCells(s: Size, set: CellSet): Cell[] {
+  const g = (v: readonly [number, number]): [number, number] => [Math.max(1, Math.min(24, v[0])), Math.max(1, Math.min(12, v[1]))];
+  const [def, min] = [g(s.default), g(s.min)];
+  // Half its usual height, never under its smallest (a grid holds no panel under that).
+  const fullWidth: Cell = ['phone-up', 'full width', g([Math.min(24, s.max[0]), Math.min(s.max[1], Math.max(2, s.min[1], Math.ceil(s.default[1] / 2)))])];
+  // Its largest, at most 16 by 8 (two of them side by side), never under its smallest.
+  const largest: Cell = ['wide', 'largest', g([Math.max(s.min[0], Math.min(16, s.max[0])), Math.max(s.min[1], Math.min(8, s.max[1]))])];
+  if (set === 'lean') return [['wide', 'default', def], ['strip', 'default', def], ['desk', 'smallest', min], ['tall', 'default', def], ['column', 'default', def], fullWidth, largest];
+  const both = (f: string): Cell[] => (set === 'default' || (min[0] === def[0] && min[1] === def[1]) ? [[f, 'default', def]] : [[f, 'default', def], [f, 'smallest', min]]);
+  const out = Object.keys(FRAMES).filter((f) => set === 'every' || f !== 'phone-up').flatMap(both);
+  return set === 'default' ? out : [...out, fullWidth, largest];
+}
+
+/**
+ * A panel's tile on a screen as the page draws it (DesignPage, DesignViewer): 6 px around the page,
+ * the page's 24 columns and 12 rows of `pageHeight` (a phone lying down scrolls), 8 px between
+ * cells on a touch screen and 6 with a pointer; a one-page design, so no tabs.
+ */
+export function tilePx(fr: { w: number; h: number }, cw: number, ch: number, input: InputKind): { w: number; h: number; scale: number } {
+  const gap = input === 'touch' ? 8 : 6;
+  const tall = pageHeight(fr.w, fr.h);
+  const span = (room: number, n: number, k: number) => Math.round(((room - (n - 1) * gap) / n) * k + (k - 1) * gap);
+  return { w: span(fr.w - 12, 24, cw), h: span(tall - 12, 12, ch), scale: surfaceScale(fr.w - 12, tall - 12) };
 }
 
 export interface Tile {
@@ -83,26 +128,17 @@ export function plan(job: Job): SheetPlan[] {
       if (!want(job.panels, g.id, id)) continue;
       const own = SAMPLE_OF[p.needs?.context[0] ?? (g.id === 'foot' ? 'foot' : g.id === 'quantum' ? 'quantum' : g.id === 'mining' ? 'mining' : g.id === 'ground' ? 'ground' : 'ship')];
       const auto = g.id === 'quantum' || id.includes('jump') ? 'quantum' : g.id === 'mining' ? 'mining' : g.id === 'ground' ? 'ground' : g.id === 'combat' || /banner|ship-status/.test(id) ? 'ship' : own;
-      const cells: [string, string, readonly [number, number]][] = [
-        ['wide', 'default', p.size.default],
-        ['strip', 'default', p.size.default],
-        ['desk', 'smallest', p.size.min],
-        ['tall', 'default', p.size.default],
-        ['column', 'default', p.size.default],
-        // Half its usual height, never under its smallest (a grid holds no panel under that: cockpit/grid.ts clampToRange).
-        ['phone-up', 'full width', [24, Math.min(p.size.max[1], Math.max(2, p.size.min[1], Math.ceil(p.size.default[1] / 2)))]],
-        ['wide', 'largest', [Math.min(16, p.size.max[0]), Math.min(8, p.size.max[1])]],
-      ];
+      const cells = panelCells(p.size, job.cells ?? 'full');
       for (const look of looks.length ? looks : ['hud']) {
         for (const s of job.samples) {
           const tiles: Tile[] = [];
           for (const [f, word, [cw, ch]] of cells) {
             if (!frames(f)) continue;
             const fr = FRAMES[f]!;
-            const w = Math.round((fr.w / 24) * cw);
-            const h = Math.round((fr.h / 12) * Math.min(12, ch));
+            const input = job.input ?? fr.input;
+            const { w, h, scale } = tilePx(fr, cw, ch, input);
             const sample = (s === 'auto' ? auto : s) as SampleName;
-            tiles.push({ title: `${f}, ${word}, ${sample}${looks.length > 1 ? `, ${look}` : ''}`, kind: 'panel', id, page: 0, look, w, h, scale: surfaceScale(fr.w, fr.h), sample, input: job.input ?? fr.input });
+            tiles.push({ title: `${f}, ${word} ${cw}x${ch}, ${sample}${looks.length > 1 ? `, ${look}` : ''}`, kind: 'panel', id, page: 0, look, w, h, scale, sample, input });
           }
           out.push({ name: `panel-${id.replace('builtin-', '')}-${s}${looks.length > 1 ? `-${look}` : ''}`, zoom: 0.7, width: 2400, tiles });
         }

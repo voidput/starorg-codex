@@ -33,7 +33,7 @@ export default panels({
     },
     'builtin-fleet': {
       name: 'Fleet list',
-      size: { default: [8, 5], min: [5, 3], max: [24, 12] },
+      size: { default: [8, 5], min: [6, 3], max: [24, 12] },
       elements: [{ kind: 'fleet', at: [0, 0, 24, 24], size: 'full' }],
     },
     'builtin-called-target': {

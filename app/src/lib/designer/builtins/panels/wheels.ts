@@ -42,14 +42,14 @@ export default panels({
       name: 'Emote wheel',
       title: 'Emotes',
       // Six columns at least: at five, two keys across leave "Disagree" under 11 px in a wide face.
-      size: { default: [6, 6], min: [6, 5], max: [12, 12] },
+      size: { default: [6, 6], min: [6, 6], max: [12, 12] },
       elements: [{ ...emotes, at: [0, 0, 24, 24] }],
     },
     'builtin-ship-wheel': {
       name: 'Ship wheel',
       title: 'Ship',
       needs: pilotSeat,
-      size: { default: [6, 6], min: [5, 5], max: [12, 12] },
+      size: { default: [6, 6], min: [5, 6], max: [12, 12] },
       elements: [{ ...ship, at: [0, 0, 24, 24] }],
     },
   },

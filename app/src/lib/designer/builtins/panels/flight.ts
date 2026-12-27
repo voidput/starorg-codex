@@ -234,7 +234,7 @@ export default panels({
     'builtin-boost': {
       name: 'Boost',
       title: 'Boost',
-      size: { default: [6, 4], min: [5, 3], max: [12, 8] },
+      size: { default: [6, 4], min: [6, 3], max: [12, 8] },
       needs: pilotSeat,
       elements: [{ ...boost, label: 'Left', size: 'l', at: [0, 0, 14, 24] }, burn([15, 3, 9, 18], 'l')],
       shapes: {
@@ -245,7 +245,7 @@ export default panels({
     'builtin-assists': {
       name: 'Flight assists',
       title: 'Assists',
-      size: { default: [8, 4], min: [6, 3], max: [16, 6] },
+      size: { default: [8, 4], min: [7, 3], max: [16, 6] },
       needs: pilotSeat,
       elements: assists(2),
       shapes: { column: { elements: assists(1) } },
@@ -269,7 +269,7 @@ export default panels({
     'builtin-landing': {
       name: 'Landing',
       title: 'Landing',
-      size: { default: [14, 6], min: [10, 5], max: [24, 12] },
+      size: { default: [14, 6], min: [11, 5], max: [24, 12] },
       needs: pilotSeat,
       elements: LANDING.main,
       shapes: shapesOf(LANDING),
