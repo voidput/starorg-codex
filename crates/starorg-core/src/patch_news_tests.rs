@@ -267,12 +267,18 @@ fn recipes_and_prices_compare_when_both_builds_have_them() {
         prices: Some(HashMap::from([("bp-1".to_string(), price)])),
     };
     let mut f = file(vec![summary("1.0", &data())]);
-    assert!(f.add_costs("1.0", costs(&[("Frame", "iron:1"), ("Wire", "gold:1")], 1000.0)));
+    assert!(f.add_costs(
+        "1.0",
+        costs(&[("Frame", "iron:1"), ("Wire", "gold:1")], 1000.0)
+    ));
     f.note(summary("1.1", &data()));
     let r = f.report("1.1", &all()).unwrap();
     assert_eq!(r.not_compared, [Part::Recipe, Part::Price]);
     assert!(!f.add_costs("9.9", Costs::default()));
-    f.add_costs("1.1", costs(&[("Wire", "gold:1"), ("Frame", "iron:2")], 1005.0));
+    f.add_costs(
+        "1.1",
+        costs(&[("Wire", "gold:1"), ("Frame", "iron:2")], 1005.0),
+    );
     let r = f.report("1.1", &all()).unwrap();
     assert!(r.not_compared.is_empty());
     assert_eq!(
@@ -283,7 +289,10 @@ fn recipes_and_prices_compare_when_both_builds_have_them() {
         ],
         "half a percent on a price is noise"
     );
-    f.add_costs("1.1", costs(&[("Wire", "gold:1"), ("Frame", "iron:1")], 1500.0));
+    f.add_costs(
+        "1.1",
+        costs(&[("Wire", "gold:1"), ("Frame", "iron:1")], 1500.0),
+    );
     let r = f.report("1.1", &all()).unwrap();
     assert_eq!(
         lines(&r)[1],
@@ -412,7 +421,10 @@ fn every_item_number_has_a_label() {
     for s in by_guid(&gd).into_values().flatten() {
         assert!(STATS.iter().any(|(k, ..)| *k == s.key), "{}", s.key);
     }
-    assert_eq!(value_text("driveSpeed", 283_046_000.0, Some("m/s")), "283,046 km/s");
+    assert_eq!(
+        value_text("driveSpeed", 283_046_000.0, Some("m/s")),
+        "283,046 km/s"
+    );
     assert_eq!(value_text("craft", 0.5, Some("s")), "1 s");
     assert_eq!(value_text("craft", 0.2, Some("s")), "0.2 s");
     assert_eq!(value_text("lockTime", 1.25, Some("s")), "1.25 s");
