@@ -26,7 +26,7 @@ use std::path::{Path, PathBuf};
 /// Version of what a summary holds and how it is worked out. Bump it when a kept value
 /// changes meaning: summaries of another version (or of another [`GAMEDATA_SCHEMA`]) are
 /// dropped, so an app update never shows as a change of the game.
-pub const FACTS: u32 = 1;
+pub const FACTS: u32 = 2;
 /// Builds kept per channel.
 pub const MAX_BUILDS: usize = 3;
 /// Largest file kept per channel, compressed.
@@ -81,13 +81,20 @@ struct BlueprintFacts {
     grade: Option<String>,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     stats: BTreeMap<String, f64>,
-    /// Mission title -> its odds.
+    /// By the mission's record id (two missions may share a title).
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
-    sources: BTreeMap<String, String>,
+    sources: BTreeMap<String, Source>,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     recipe: Recipe,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     price: Option<f64>,
+}
+
+/// A mission that awards a blueprint.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+struct Source {
+    title: String,
+    odds: String,
 }
 
 /// A recipe by slot; no order in it.
@@ -372,7 +379,20 @@ impl Summary {
                 .earn
                 .unwrap_or_default()
                 .into_iter()
-                .map(|e| (e.mission.title.unwrap_or(e.mission.record), e.odds))
+                .map(|e| {
+                    // Its contracts' smallest id: the same mission in every build.
+                    let m = e.mission;
+                    let id = m.contract_ids.0.iter().min().cloned();
+                    let id = id.unwrap_or_else(|| m.record.clone());
+                    let title = m.title.unwrap_or(m.record);
+                    (
+                        id,
+                        Source {
+                            title,
+                            odds: e.odds,
+                        },
+                    )
+                })
                 .collect();
             out.blueprints.insert(
                 id,
@@ -799,15 +819,18 @@ fn blueprint_changes(
         }
     }
     if from.missions && to.missions {
-        for (title, c) in diff(&a.sources, &b.sources) {
-            let odds = |v: &Option<Value>| v.as_ref().and_then(Value::as_str).map(str::to_string);
-            out.push(text_change(
-                Part::Sources,
-                &title,
-                odds(&c.old).as_deref(),
-                odds(&c.new).as_deref(),
-            ));
-        }
+        let ids: BTreeSet<&String> = a.sources.keys().chain(b.sources.keys()).collect();
+        let mut sources: Vec<Change> = ids
+            .into_iter()
+            .filter_map(|id| {
+                let (x, y) = (a.sources.get(id), b.sources.get(id));
+                let (ox, oy) = (x.map(|s| s.odds.as_str()), y.map(|s| s.odds.as_str()));
+                let title = &y.or(x)?.title;
+                (ox != oy).then(|| text_change(Part::Sources, title, ox, oy))
+            })
+            .collect();
+        sources.sort_by(|p, q| p.label.cmp(&q.label));
+        out.extend(sources);
     }
     if let (Some(x), Some(y)) = (a.price, b.price)
         && x > 0.0

@@ -73,7 +73,7 @@ builds, and per ship or blueprint its changes as text. Nothing is sent anywhere.
 
 ## As built (2026-12-26)
 
-- **Core:** `starorg_core::patch_news` (summary, file, comparison), as above. `FACTS = 1`.
+- **Core:** `starorg_core::patch_news` (summary, file, comparison), as above. `FACTS = 2` (2: missions are kept by their record id, two missions may share a title).
 - **Noting:** the app notes a build whenever it has the game data in hand: `loaded` (any screen
   or apply that reads the current build) and the Blueprints catalogue read from the cache. Once
   per install, channel and cache key per run; the same build read again keeps its recipes.

@@ -13,7 +13,8 @@ item_NameShieldA=Filler Shield\r\n\
 item_NameCoolerA=Filler Cooler\r\n\
 item_NameTwin=Filler Twin\r\n\
 title_a=Filler Patrol\r\n\
-title_b=Filler Escort\r\n";
+title_b=Filler Escort\r\n\
+title_c=Filler Patrol\r\n";
 
 fn stock() -> StockIni {
     StockIni::parse(STOCK.to_vec())
@@ -389,6 +390,7 @@ fn the_file_round_trips_drops_other_rules_and_keeps_to_its_cap() {
     many.contracts = (0..400)
         .map(|i| Contract {
             title_key: None,
+            id: format!("c-{i}"),
             debug_name: format!("dbg_{}", fsutil::sha256_hex(&[i as u8, (i >> 8) as u8])),
             ..contract("x", 1.0)
         })
@@ -539,4 +541,29 @@ fn an_older_cached_build_goes_before_the_current_one() {
     assert!(!f.note_earlier(summary("1.1", &data()), "1.1"));
     assert!(!f.note_earlier(summary("1.0", &patch), "1.1"));
     assert_eq!(f.get("1.0").unwrap(), &summary("1.0", &data()));
+}
+
+#[test]
+fn two_missions_with_one_title_stay_two() {
+    let mut old = data();
+    old.contracts = vec![contract("title_a", 1.0), contract("title_c", 1.0)];
+    let mut new = old.clone();
+    new.contracts[1] = contract("title_c", 0.25);
+    let f = file(vec![summary("1.0", &old), summary("1.1", &new)]);
+    assert_eq!(f.builds[0].blueprints["bp-1"].sources.len(), 2);
+    let r = f.report("1.1", &all()).unwrap();
+    assert_eq!(
+        lines(&r),
+        [
+            "Filler Shield: Changed",
+            "  Sources Filler Patrol: Guaranteed > 25%"
+        ]
+    );
+    // The other way round: the change is still the one mission's.
+    let mut swapped = old.clone();
+    swapped.contracts[0] = contract("title_a", 0.25);
+    let r = file(vec![summary("1.0", &old), summary("1.1", &swapped)])
+        .report("1.1", &all())
+        .unwrap();
+    assert_eq!(lines(&r).len(), 2);
 }
