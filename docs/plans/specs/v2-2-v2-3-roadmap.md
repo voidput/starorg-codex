@@ -2,7 +2,7 @@
 title: "2.2 and 2.3: gaps from a companion-app comparison"
 tags: [docs, plans, specs]
 status: draft
-updated: 2026-12-25
+updated: 2026-12-27
 ---
 
 # 2.2 and 2.3: gaps from a companion-app comparison
@@ -66,7 +66,7 @@ backlinks and the remaining Lab links; [alert sounds on a paired device](alert-s
 | StarOrg Tools panels | [timers and links](v21-timers-sounds-links.md) | sign-in, bot scopes |
 | Ship deck map | [ship deck map](ship-deck-map.md) | the 2.2 trial |
 | Private patch repos ([#64](https://github.com/voidput/starorg-codex/issues/64)) | - | - |
-| Ordnance, paints and law text (built, in-game check left) | [item text data](item-text-data.md) | - |
+| Ordnance, paints and law text (built on `feat/item-text-ordnance-paints-law-22`, in-game check left) | [item text data](item-text-data.md) | - |
 | Mining auto-read | [mining auto-read](mining-auto-read.md) | the `screen` permission in the [threat model](v2-threat-model.md) |
 
 Any release, when unblocked: community packs

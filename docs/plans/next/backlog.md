@@ -1,7 +1,7 @@
 ---
 title: Next
 tags: [docs, plans, next]
-updated: 2026-12-25
+updated: 2026-12-27
 ---
 
 # Next
@@ -11,7 +11,7 @@ info, app screens, releases and the updater); see [CHANGELOG.md](../../../CHANGE
 
 - On `dev` for 2.1, trial on Windows left: an assistant drafts and edits cockpit designs over MCP; the player saves ([#158](https://github.com/voidput/starorg-codex/issues/158)) — [[specs/mcp-cockpit-designs]] ([plain](../specs/mcp-cockpit-designs.md))
 - StarOrg Tools sign-in and blueprint pull/push: built in the app, waiting for the host to enable sign-in ([#18](https://github.com/voidput/starorg-codex/issues/18))
-- Ordnance, paints, law, food and storage lines in item text: built, each its own switch (on in Everything). Left: check the lines in game, and one real `game-paints` read ([spec](../specs/item-text-data.md))
+- Ordnance, paints, law, food and storage lines in item text: built on `feat/item-text-ordnance-paints-law-22`, each its own switch (on in Everything). Left: check the lines in game, and one real `game-paints` read ([spec](../specs/item-text-data.md))
 - Flight model blocks (draft spec, 2026-12-13, tracking issue to be created): ship boost values come from the parameter block of a flight model the game has switched off; fix with sc-gamedata's `game-ships@2`, this app's release first, gated on the in-game Gladius roll test ([spec](../specs/flight-model-blocks.md))
 - Crafting data (active spec; tracking issue to be created): the `blueprint` MCP tool and the crafting list in `diff` are built. Left, waiting for sc-gamedata fields: starter blueprints, scenario rewards, fabricators, property units; and the owner's check of the choices in the spec ([spec](../specs/crafting-data.md))
 - Repair time in component text: the line and its switch shipped (`repair_time`, #88). Left: check in game that `timeToRepair` is the time players mean, the app's line list, the tag builder's `repair` choice, the user guide
