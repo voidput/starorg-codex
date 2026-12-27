@@ -1552,6 +1552,8 @@ mod sound_tests {
         assert_eq!(gst_hint(&[none, dir]), None);
     }
 
+    // A Linux launcher's list, joined with ':' (Windows joins with ';').
+    #[cfg(unix)]
     #[test]
     fn a_system_path_from_the_launcher_stands_in_for_the_systems_folders() {
         use std::ffi::OsStr;
