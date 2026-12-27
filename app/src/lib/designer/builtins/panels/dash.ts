@@ -118,7 +118,7 @@ export default panels({
     'builtin-you': {
       name: 'You, compact',
       title: 'You',
-      size: { default: [8, 2], min: [8, 2], max: [24, 6] },
+      size: { default: [9, 2], min: [9, 2], max: [24, 6] },
       elements: you.elements,
       shapes: { desk: you.down, tall: you.down, column: you.down },
     },
@@ -132,7 +132,7 @@ export default panels({
     'builtin-ship-notes': {
       name: 'Decoys, zone and what is off',
       title: 'Status',
-      size: { default: [8, 2], min: [8, 2], max: [24, 6] },
+      size: { default: [10, 2], min: [10, 2], max: [24, 6] },
       needs: inShip,
       elements: [{ ...decoys, at: [0, 0, 5, 24] }, { ...noise, at: [5, 0, 5, 24] }, law([10, 0, 7, 24]), switchedOff([17, 2, 7, 20])],
       shapes: {

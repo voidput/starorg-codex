@@ -152,13 +152,14 @@ export default panels({
     'builtin-shields-large': {
       name: 'Shields and hull, large',
       title: 'Shields and hull',
-      size: { default: [10, 7], min: [9, 5], max: [24, 12] },
+      size: { default: [10, 7], min: [10, 5], max: [24, 12] },
       needs: inShip,
       elements: [{ ...ship, at: [0, 0, 13, 24] }, total([13, 0, 11, 12], 'xl', 'start', 'Shields'), { ...hull, at: [13, 12, 11, 12] }],
       shapes: {
         strip: { elements: [{ ...ship, at: [0, 0, 12, 24] }, total([13, 0, 11, 12], 'xl', 'start', 'Shields'), { ...hull, at: [13, 12, 11, 12] }] },
         desk: { elements: [{ ...ship, at: [0, 0, 24, 17] }, total([1, 17, 12, 7], 'xl', 'start', 'Shields'), { ...hull, at: [13, 17, 11, 7] }] },
-        tall: { elements: [{ ...ship, at: [0, 0, 24, 15] }, total([1, 15, 12, 9], 'xl', 'start', 'Shields'), { ...hull, at: [13, 15, 11, 9] }] },
+        // The figures one over the other: side by side their xl type outgrew half the width at 10x5.
+        tall: { elements: [{ ...ship, at: [0, 0, 24, 14] }, total([1, 14, 23, 5], 'xl', 'start', 'Shields'), { ...hull, at: [1, 19, 23, 5] }] },
         column: { elements: [{ ...ship, at: [0, 0, 24, 13] }, total([1, 13, 23, 5], 'xl', 'start', 'Shields'), { ...hull, at: [1, 18, 23, 6] }] },
       },
     },
@@ -198,7 +199,7 @@ export default panels({
     'builtin-countermeasures': {
       name: 'Countermeasures',
       title: 'Countermeasures',
-      size: { default: [6, 3], min: [5, 2], max: [12, 4] },
+      size: { default: [6, 3], min: [6, 2], max: [12, 4] },
       needs: inShip,
       elements: [counters([0, 0, 24, 24], [0, 0, 12, 24], [12, 0, 12, 24])],
       shapes: {

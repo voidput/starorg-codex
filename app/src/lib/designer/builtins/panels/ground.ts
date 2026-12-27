@@ -95,7 +95,7 @@ export default panels({
     'builtin-vehicle': {
       name: 'Vehicle',
       title: 'Vehicle',
-      size: { default: [10, 4], min: [8, 3], max: [20, 8] },
+      size: { default: [10, 4], min: [9, 3], max: [20, 8] },
       needs: driving,
       elements: [
         { ...hull, at: [0, 0, 8, 24] },

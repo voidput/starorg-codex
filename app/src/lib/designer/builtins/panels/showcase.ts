@@ -279,7 +279,7 @@ export default panels({
     'builtin-page-keys': {
       name: 'Page keys',
       title: 'Pages',
-      size: { default: [10, 2], min: [9, 1], max: [24, 4] },
+      size: { default: [10, 2], min: [10, 2], max: [24, 4] },
       elements: pageKeys,
       shapes: under(pageKeys, [8, 8, 8]),
     },

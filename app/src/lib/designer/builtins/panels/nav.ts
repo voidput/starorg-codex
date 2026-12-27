@@ -26,14 +26,14 @@ export default panels({
     'builtin-nav-radar': {
       name: 'Planet radar',
       title: 'Around you',
-      size: { default: [8, 8], min: [4, 4], max: [16, 12] },
+      size: { default: [8, 8], min: [5, 4], max: [16, 12] },
       elements: [{ kind: 'nav_radar', at: [0, 0, 24, 24] }],
     },
     // Needs no /showlocation: the destination alone.
     'builtin-nav-light': {
       name: 'Light at a place',
       title: 'Light at a place',
-      size: { default: [8, 3], min: [4, 2], max: [16, 6] },
+      size: { default: [8, 3], min: [6, 2], max: [16, 6] },
       elements: [{ kind: 'daylight', at: [0, 0, 24, 24] }],
     },
   },

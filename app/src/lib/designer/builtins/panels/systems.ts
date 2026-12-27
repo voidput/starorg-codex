@@ -205,7 +205,7 @@ export default panels({
     'builtin-switched-off': {
       name: 'What is off',
       title: 'Power',
-      size: { default: [8, 3], min: [8, 2], max: [16, 5] },
+      size: { default: [8, 3], min: [8, 3], max: [24, 5] },
       needs: inShip,
       elements: switchedOff(4),
       shapes: { strip: { elements: switchedOff(4) }, tall: { elements: switchedOff(2) }, column: { elements: switchedOff(1) } },
