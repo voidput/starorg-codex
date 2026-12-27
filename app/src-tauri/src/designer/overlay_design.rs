@@ -376,6 +376,61 @@ impl Serving {
     fn has(&self, p: &Page, x: &Part) -> bool {
         x.panel.is_none() || self.ids.contains_key(&(p.id.clone(), x.id.clone()))
     }
+
+    /// Whether a part that shows over the live game draws anything there, with `read` the values
+    /// its page gets. It draws nothing as a panel of Navigation parts with nothing to guide by and
+    /// no title of the player's own (nav.ts `navGone`, `ownNavTitle`), or as an untitled panel of
+    /// team parts while `team` says the room is not live or holds nobody else (team.ts
+    /// `teamHidden`, panel.ts `isBare`). Asked only for such a panel.
+    pub fn draws(
+        &self,
+        page: &str,
+        part: &str,
+        read: &BTreeMap<String, Json>,
+        team: &dyn Fn() -> bool,
+    ) -> bool {
+        let of = |v: &Json, id: &str| {
+            v.as_array()
+                .and_then(|a| a.iter().find(|x| x["id"].as_str() == Some(id)))
+                .cloned()
+        };
+        let Some(n) = of(&self.config["pages"], page)
+            .and_then(|p| of(&p["parts"], part))
+            .and_then(|x| x["panel"].as_u64())
+        else {
+            return true;
+        };
+        let panel = &self.config["panels"][n as usize];
+        let shapes = panel["shapes"].as_object().into_iter().flatten();
+        let kinds: Vec<&str> = std::iter::once(&panel["elements"])
+            .chain(shapes.map(|(_, s)| &s["elements"]))
+            .filter_map(Json::as_array)
+            .flatten()
+            .map(|e| e["kind"].as_str().unwrap_or(""))
+            .collect();
+        let title = panel["title"].as_str().filter(|t| !t.is_empty());
+        if kinds.is_empty() {
+            return true;
+        }
+        if kinds
+            .iter()
+            .all(|k| matches!(*k, "nav_strip" | "nav_radar"))
+        {
+            let gone = |k: &str| match k {
+                "nav_strip" => !read.get("nav.dest").is_some_and(Json::is_string),
+                _ => !read
+                    .get("nav.quality")
+                    .and_then(|q| q["key"].as_str())
+                    .is_some_and(|k| k != "none"),
+            };
+            let own = title.is_some_and(|t| !["Way to go", "Around you"].contains(&t));
+            return own || !kinds.iter().all(|k| gone(k));
+        }
+        let teamed = kinds
+            .iter()
+            .all(|k| super::panel_overlay::TEAM_KINDS.contains(k));
+        !(teamed && title.is_none() && !team())
+    }
 }
 
 /// A design projected for its page. Panels are named by a number, so a page's config holds each

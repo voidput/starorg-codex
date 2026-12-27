@@ -15,6 +15,8 @@ struct World {
     values: BTreeMap<String, Json>,
     /// Navigation's "Show my position over the game".
     position: bool,
+    /// The relay's room is live with somebody else in it.
+    team_here: bool,
     link: &'static str,
     alerts: Vec<HubAlert>,
     game: Vec<u32>,
@@ -181,6 +183,9 @@ impl Source for Fake {
     fn position(&self) -> bool {
         lock(&self.0).position
     }
+    fn team_here(&self) -> bool {
+        lock(&self.0).team_here
+    }
     fn link(&self) -> &'static str {
         lock(&self.0).link
     }
@@ -285,6 +290,7 @@ impl Rig {
                 ("control.lights".to_owned(), json!(true)),
             ]),
             position: false,
+            team_here: true,
             link: "streaming",
             alerts: Vec::new(),
             game: Vec::new(),
@@ -1078,6 +1084,55 @@ fn navigation_parts_show_over_the_game_and_the_position_only_as_the_app_gives_it
         r.ask(Ask::Switch(Switch::Toggle)).unwrap();
         r.go(260);
     }
+}
+
+/// Over the live game Navigation's parts with nothing to guide by, and an untitled team part with
+/// nobody in the room, draw nothing: they do not keep the window up nor say "Showing".
+#[test]
+fn parts_that_draw_nothing_over_the_game_do_not_keep_it_up() {
+    let mut r = Rig::on();
+    {
+        let mut w = r.world();
+        (w.game, w.team_here) = (vec![7], false);
+        let d = w.doc.as_mut().unwrap();
+        let mates = json!({"format": "starorg-codex-panel", "version": 1, "name": "Mates",
+            "size": {"default": [8, 6]}, "elements": [{"kind": "party", "at": [0, 0, 12, 12]}]});
+        d.panels.insert("p-2".into(), mates);
+        let design = d.overlay_designs.get_mut("overlay-1").unwrap();
+        design["pages"][0]["parts"] = json!([
+            {"id": "way", "x": 0.3, "y": 0.0, "w": 0.4, "h": 0.15, "panel": "builtin-nav-strip"},
+            {"id": "radar", "x": 0.8, "y": 0.7, "w": 0.2, "h": 0.3, "panel": "builtin-nav-radar"},
+            {"id": "mates", "x": 0.0, "y": 0.4, "w": 0.2, "h": 0.3, "panel": "p-2"},
+        ]);
+    }
+    r.go(0);
+    r.e.page_ready();
+    r.go(10);
+    assert!(!r.visible());
+    assert_eq!(r.reason(), Some(NotShown::NothingToShow));
+    // A destination: the way draws.
+    r.world()
+        .values
+        .insert("nav.dest".into(), json!("Synthetic Outpost"));
+    r.go(260);
+    assert!(r.visible());
+    assert_eq!(r.reason(), None);
+    r.world().values.remove("nav.dest");
+    r.go(1_000);
+    assert!(!r.visible());
+    // A fix: the radar draws.
+    r.world()
+        .values
+        .insert("nav.quality".into(), json!({"key": "good"}));
+    r.go(260);
+    assert!(r.visible());
+    r.world().values.remove("nav.quality");
+    r.go(1_000);
+    assert!(!r.visible());
+    // Somebody in the room: the team part draws.
+    r.world().team_here = true;
+    r.go(260);
+    assert!(r.visible());
 }
 
 /// Identity signals never reach the page, whatever the bus says.
