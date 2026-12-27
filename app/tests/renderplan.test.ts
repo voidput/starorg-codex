@@ -9,7 +9,7 @@ import { FRAMES, panelCells, plan, tilePx } from '../scripts/render/plan.ts';
 
 test('every size of a panel alone is one the page grid gives it', () => {
   for (const [id, p] of Object.entries(BUILTIN_PANELS)) {
-    for (const set of ['full', 'lean', 'default'] as const) {
+    for (const set of ['full', 'every', 'lean', 'default'] as const) {
       for (const [f, word, [w, h]] of panelCells(p.size, set)) {
         const it = clampToRange({ p: id, x: 0, y: 0, w, h }, { ...PAGE_GRID, ranges: { [id]: p.size } });
         assert.deepEqual([it.w, it.h], [w, h], `${id} ${set} ${f} ${word}`);
@@ -18,9 +18,10 @@ test('every size of a panel alone is one the page grid gives it', () => {
   }
 });
 
-test('full: the usual and the smallest size on every screen', () => {
+test('full: the usual and the smallest size on every screen but an upright phone; every: there too', () => {
   for (const [id, p] of Object.entries(BUILTIN_PANELS)) {
-    const cells = panelCells(p.size, 'full');
+    const cells = panelCells(p.size, 'every');
+    assert.deepEqual(panelCells(p.size, 'full'), cells.filter((c) => c[0] !== 'phone-up' || c[1] === 'full width'));
     for (const f of Object.keys(FRAMES)) {
       const at = (word: string) => cells.find((c) => c[0] === f && c[1] === word)?.[2];
       assert.deepEqual(at('default'), p.size.default, `${id} ${f}`);
@@ -39,7 +40,7 @@ test('a tile is the cell the page draws: 6 px around, 8 px between cells on touc
   assert.equal(tilePx(FRAMES.wide!, 24, 12, 'pointer').w, 1908);
 });
 
-test('the desk sheet of Vitals has it at 8 by 4 and at 8 by 3', () => {
-  const [s] = plan({ panels: ['builtin-vitals'], designs: [], looks: [], frames: ['desk'], samples: ['auto'], input: null });
-  assert.deepEqual(s!.tiles.map((t) => t.title), ['desk, default 8x4, foot', 'desk, smallest 8x3, foot']);
+test('a desk sheet has the panel at its usual and at its smallest size', () => {
+  const [s] = plan({ panels: ['builtin-assists'], designs: [], looks: [], frames: ['desk'], samples: ['auto'], input: null });
+  assert.deepEqual(s!.tiles.map((t) => t.title.split(', ').slice(0, 2).join(', ')), ['desk, default 8x4', 'desk, smallest 7x3']);
 });

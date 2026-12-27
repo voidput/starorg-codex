@@ -29,13 +29,16 @@ export interface Job {
 
 /**
  * The sizes of a panel alone, per screen:
- * - `full`: its usual (default) and its smallest size on every screen, its largest on a wide one, and
- *   the whole width of an upright phone;
+ * - `full`: its usual (default) and its smallest size on every screen but an upright phone, its largest
+ *   on a wide one, and the whole width of an upright phone;
+ * - `every`: `full` and its usual and smallest size on an upright phone as well. A phone held upright
+ *   draws a design's tall arrangement in 390 px, a column 15 px: a size in cells made for a
+ *   1080 px screen is a third of that there (8 columns: 120 px). Not clean: what to do there is open;
  * - `lean`: the matrix before `full` (usual on wide, strip, tall and column, smallest on desk, those two
  *   extras), about half the tiles;
- * - `default`: its usual size on every screen only (for the states of the game: N/A, no ship, old).
+ * - `default`: its usual size only, on the screens of `full` (for the states of the game: N/A, no ship, old).
  */
-export const CELLS = ['full', 'lean', 'default'] as const;
+export const CELLS = ['full', 'every', 'lean', 'default'] as const;
 export type CellSet = (typeof CELLS)[number];
 
 type Size = { default: readonly [number, number]; min: readonly [number, number]; max: readonly [number, number] };
@@ -51,7 +54,7 @@ export function panelCells(s: Size, set: CellSet): Cell[] {
   const largest: Cell = ['wide', 'largest', g([Math.max(s.min[0], Math.min(16, s.max[0])), Math.max(s.min[1], Math.min(8, s.max[1]))])];
   if (set === 'lean') return [['wide', 'default', def], ['strip', 'default', def], ['desk', 'smallest', min], ['tall', 'default', def], ['column', 'default', def], fullWidth, largest];
   const both = (f: string): Cell[] => (set === 'default' || (min[0] === def[0] && min[1] === def[1]) ? [[f, 'default', def]] : [[f, 'default', def], [f, 'smallest', min]]);
-  const out = Object.keys(FRAMES).flatMap(both);
+  const out = Object.keys(FRAMES).filter((f) => set === 'every' || f !== 'phone-up').flatMap(both);
   return set === 'default' ? out : [...out, fullWidth, largest];
 }
 
