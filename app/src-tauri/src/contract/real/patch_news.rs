@@ -97,33 +97,38 @@ fn recipe_of(need: &Need) -> Recipe {
     let Some(r) = &need.recipe else {
         return out;
     };
-    for (i, p) in r.parts.iter().enumerate() {
-        let base = p
-            .label
-            .clone()
-            .or_else(|| p.options.first().map(|o| o.what.name.clone()))
-            .unwrap_or_else(|| format!("Part {}", i + 1));
+    let mut slots: Vec<(String, Slot)> = r
+        .parts
+        .iter()
+        .enumerate()
+        .map(|(i, p)| {
+            let base = p
+                .label
+                .clone()
+                .or_else(|| p.options.first().map(|o| o.what.name.clone()))
+                .unwrap_or_else(|| format!("Part {}", i + 1));
+            let mut ids: Vec<String> = p.options.iter().map(|o| amount_id(&o.what)).collect();
+            ids.sort();
+            let texts: Vec<String> = p.options.iter().map(|o| amount_text(&o.what)).collect();
+            let text = if p.options.len() > 1 {
+                format!("choose {} of: {}", p.pick, texts.join(", "))
+            } else {
+                texts.join("")
+            };
+            let id = format!("{}/{}", p.pick, ids.join("|"));
+            (base, Slot { id, text })
+        })
+        .collect();
+    // Parts of one label are numbered by what they ask for, never by their place.
+    slots.sort_by(|a, b| (&a.0, &a.1.id).cmp(&(&b.0, &b.1.id)));
+    for (base, slot) in slots {
         let mut label = base.clone();
         let mut n = 2;
         while out.contains_key(&label) {
             label = format!("{base} ({n})");
             n += 1;
         }
-        let mut ids: Vec<String> = p.options.iter().map(|o| amount_id(&o.what)).collect();
-        ids.sort();
-        let texts: Vec<String> = p.options.iter().map(|o| amount_text(&o.what)).collect();
-        let text = if p.options.len() > 1 {
-            format!("choose {} of: {}", p.pick, texts.join(", "))
-        } else {
-            texts.join("")
-        };
-        out.insert(
-            label,
-            Slot {
-                id: format!("{}/{}", p.pick, ids.join("|")),
-                text,
-            },
-        );
+        out.insert(label, slot);
     }
     out
 }
@@ -432,8 +437,16 @@ mod tests {
         swapped.options.reverse();
         let s = recipe_of(&made(vec![swapped, frame.clone()]));
         assert_eq!(s["ASPECT"].id, r["ASPECT"].id, "options in another order");
-        let twice = recipe_of(&made(vec![frame.clone(), frame]));
+        let twice = recipe_of(&made(vec![frame.clone(), frame.clone()]));
         assert_eq!(twice.keys().collect::<Vec<_>>(), ["FRAME", "FRAME (2)"]);
+        // Two parts of one label: numbered by what they ask for, not by their place.
+        let other = Part {
+            options: vec![need("Tin", 1.0, "SCU", None)],
+            ..frame.clone()
+        };
+        let a = recipe_of(&made(vec![frame.clone(), other.clone()]));
+        let b = recipe_of(&made(vec![other, frame.clone()]));
+        assert_eq!(a, b, "the same parts in another order");
         assert!(recipe_of(&need("Raw", 1.0, "SCU", None)).is_empty());
     }
 }
