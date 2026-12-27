@@ -19,14 +19,14 @@
   const b = $derived(bodyOf(values));
   const hurt = (p: BodyPart): PartInjury | undefined => (b.t === 'body' ? b.parts[p] : undefined);
 
-  /** The figure's own drawing on a 100 by 212 grid: head, torso, two arms, two legs, a gap between each. */
+  /** The figure's own drawing on a 100 by 212 grid: chamfered tactical silhouette, six injury zones. */
   const SHAPES: Readonly<Record<BodyPart, { d: string; at: [number, number] }>> = {
-    head: { d: 'M50 5 A14 14 0 1 1 49.99 5 Z', at: [50, 19] },
-    torso: { d: 'M33 38 H67 Q72 38 71.5 43 L68 96 Q67.5 101 62.5 101 H37.5 Q32.5 101 32 96 L28.5 43 Q28 38 33 38 Z', at: [50, 70] },
-    left_arm: { d: 'M19 39 A6 6 0 0 1 25 45 V99 A6 6 0 0 1 13 99 V45 A6 6 0 0 1 19 39 Z', at: [19, 72] },
-    right_arm: { d: 'M81 39 A6 6 0 0 1 87 45 V99 A6 6 0 0 1 75 99 V45 A6 6 0 0 1 81 39 Z', at: [81, 72] },
-    left_leg: { d: 'M41 104 A7.5 7.5 0 0 1 48.5 111.5 V188.5 A7.5 7.5 0 0 1 33.5 188.5 V111.5 A7.5 7.5 0 0 1 41 104 Z', at: [41, 150] },
-    right_leg: { d: 'M59 104 A7.5 7.5 0 0 1 66.5 111.5 V188.5 A7.5 7.5 0 0 1 51.5 188.5 V111.5 A7.5 7.5 0 0 1 59 104 Z', at: [59, 150] },
+    head: { d: 'M42 6 L58 6 L63 12 L63 26 L57 32 L43 32 L37 26 L37 12 Z', at: [50, 19] },
+    torso: { d: 'M33 38 L67 38 L72 46 L68 96 L61 103 L39 103 L32 96 L28 46 Z', at: [50, 72] },
+    left_arm: { d: 'M17 42 L25 42 L24 102 L16 102 L12 95 L13 48 Z', at: [19, 72] },
+    right_arm: { d: 'M75 42 L83 42 L87 48 L88 95 L84 102 L76 102 Z', at: [81, 72] },
+    left_leg: { d: 'M34 108 L48 108 L47 192 L40 198 L33 192 L32 118 Z', at: [40, 152] },
+    right_leg: { d: 'M52 108 L66 108 L68 118 L67 192 L60 198 L53 192 Z', at: [60, 152] },
   };
   const VB_W = 100;
   const VB_H = 212;
@@ -64,10 +64,12 @@
   <span class="cp-sr">{spoken}</span>
   {#if s > 0}
     <svg width={VB_W * s} height={VB_H * s} viewBox="0 0 {VB_W} {VB_H}" aria-hidden="true">
+      <line class="cp-doll-axis" x1="50" y1="4" x2="50" y2="202" />
       {#each BODY_PARTS as p (p)}
         {@const i = hurt(p)}
         <path class="cp-doll-part" data-part={p} data-tone={i?.look} data-gone={b.t === 'missing' || undefined} d={SHAPES[p].d} />
       {/each}
+      <line class="cp-doll-seam" x1="34" y1="54" x2="66" y2="54" />
       {#if showTier}
         {#each BODY_PARTS as p (p)}
           {@const i = hurt(p)}

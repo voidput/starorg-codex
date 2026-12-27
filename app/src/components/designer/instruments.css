@@ -136,24 +136,26 @@
 }
 .cp-row-track {
   grid-column: 1 / -1;
+  position: relative;
   height: clamp(6px, 0.75em, 14px);
-  background: var(--look-track);
+  background: color-mix(in srgb, var(--cp-well) 65%, var(--look-track));
   border-radius: calc(var(--look-radius) / 2);
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--look-edge) 45%, transparent);
+  box-shadow: inset 0 1px 3px color-mix(in srgb, #000 38%, transparent), inset 0 0 0 1px color-mix(in srgb, var(--look-edge) 45%, transparent);
   overflow: hidden;
 }
 .cp-row-track > span {
+  position: absolute;
+  inset: 0;
   display: block;
-  height: 100%;
-  background: var(--look-accent);
-  transform-origin: left;
-  transform: scaleX(var(--cp-level));
+  background: linear-gradient(90deg, color-mix(in srgb, var(--look-accent) 72%, var(--cp-well)), var(--look-accent));
+  transform: translateX(calc((var(--cp-level) - 1) * 100%));
+  box-shadow: inset -2px 0 0 var(--cp-hot-core);
 }
 .cp-level-row[data-tone='warn'] .cp-row-track > span {
-  background: var(--look-warn);
+  background: linear-gradient(90deg, color-mix(in srgb, var(--look-warn) 72%, var(--cp-well)), var(--look-warn));
 }
 .cp-level-row[data-tone='danger'] .cp-row-track > span {
-  background: var(--look-danger);
+  background: linear-gradient(90deg, color-mix(in srgb, var(--look-danger) 72%, var(--cp-well)), var(--look-danger));
 }
 .cp-swatch {
   flex: none;
@@ -206,17 +208,17 @@
   position: relative;
   width: min(56%, max(54px, 8cqw));
   height: 100%;
-  background: var(--look-track);
+  background: color-mix(in srgb, var(--cp-well) 65%, var(--look-track));
   border-radius: calc(var(--look-radius) / 2);
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--look-edge) 45%, transparent);
+  box-shadow: inset 0 1px 3px color-mix(in srgb, #000 38%, transparent), inset 0 0 0 1px color-mix(in srgb, var(--look-edge) 45%, transparent);
   overflow: hidden;
 }
 .cp-col-fill {
   position: absolute;
   inset: 0;
-  background: var(--look-accent);
-  transform-origin: bottom;
-  transform: scaleY(var(--cp-level));
+  background: linear-gradient(0deg, color-mix(in srgb, var(--look-accent) 72%, var(--cp-well)), var(--look-accent));
+  transform: translateY(calc((1 - var(--cp-level)) * 100%));
+  box-shadow: inset 0 2.5px 0 var(--cp-hot-core);
 }
 .cp-row-track > span[data-glide],
 .cp-col-fill[data-glide] {
@@ -224,10 +226,10 @@
   will-change: transform;
 }
 .cp-level-col[data-tone='warn'] .cp-col-fill {
-  background: var(--look-warn);
+  background: linear-gradient(0deg, color-mix(in srgb, var(--look-warn) 72%, var(--cp-well)), var(--look-warn));
 }
 .cp-level-col[data-tone='danger'] .cp-col-fill {
-  background: var(--look-danger);
+  background: linear-gradient(0deg, color-mix(in srgb, var(--look-danger) 72%, var(--cp-well)), var(--look-danger));
 }
 .cp[data-bar='segments'] .cp-col-track::after {
   content: '';
@@ -288,8 +290,17 @@
   position: absolute;
   pointer-events: none;
 }
+.cp-dial-well {
+  fill: var(--cp-well);
+  stroke: color-mix(in srgb, var(--look-edge) 55%, transparent);
+  stroke-width: 1;
+}
 .cp-needle path {
   fill: var(--look-accent);
+}
+.cp-needle-core {
+  stroke: var(--cp-hot-core);
+  stroke-width: 1.2;
 }
 .cp-dial[data-tone='warn'] .cp-needle path {
   fill: var(--look-warn);
@@ -302,15 +313,18 @@
   transition: transform var(--panel-base) var(--panel-follow);
 }
 .cp-hub {
-  fill: var(--look-accent);
-  stroke: var(--look-text);
+  fill: var(--look-surface);
+  stroke: var(--look-accent);
   stroke-width: 2;
 }
+.cp-hub-core {
+  fill: var(--cp-hot-core);
+}
 .cp-dial[data-tone='warn'] .cp-hub {
-  fill: var(--look-warn);
+  stroke: var(--look-warn);
 }
 .cp-dial[data-tone='danger'] .cp-hub {
-  fill: var(--look-danger);
+  stroke: var(--look-danger);
 }
 .cp-dial-words .cp-missing,
 .cp-dial-plain .cp-missing,
@@ -857,6 +871,28 @@
   gap: 4px;
   /* The figure and the words are sized to the box (BodyElement.svelte); nothing spills over it. */
   overflow: hidden;
+}
+.cp-ring-wash {
+  fill: none;
+  stroke: color-mix(in srgb, var(--look-danger) 48%, transparent);
+  stroke-dasharray: 3 3;
+}
+.cp-nav-fov {
+  fill: color-mix(in srgb, var(--look-accent) 11%, transparent);
+}
+.cp-nav-axis {
+  stroke: color-mix(in srgb, var(--look-muted) 16%, transparent);
+  stroke-width: 1;
+}
+.cp-doll-axis {
+  stroke: color-mix(in srgb, var(--look-muted) 18%, transparent);
+  stroke-width: 1;
+  stroke-dasharray: 2 3;
+}
+.cp-doll-seam {
+  stroke: color-mix(in srgb, var(--look-muted) 35%, transparent);
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
 }
 .cp-doll-part {
   fill: color-mix(in srgb, var(--look-muted) 18%, transparent);

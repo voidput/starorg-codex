@@ -35,7 +35,14 @@
   {:else}
     <span class="cp-sr">{spokenRadar(v)}</span>
     {#if d >= 24}
+      {@const fovL = at(-30, 1)}
+      {@const fovR = at(30, 1)}
       <svg width={d} height={d} aria-hidden="true" data-approx={v.approx || undefined}>
+        {#if v.headingUp}
+          <path class="cp-nav-fov" d="M{d / 2} {d / 2} L{fovL[0]} {fovL[1]} A{R} {R} 0 0 1 {fovR[0]} {fovR[1]} Z" />
+        {/if}
+        <line class="cp-nav-axis" x1={d / 2} y1={d / 2 - R} x2={d / 2} y2={d / 2 + R} />
+        <line class="cp-nav-axis" x1={d / 2 - R} y1={d / 2} x2={d / 2 + R} y2={d / 2} />
         {#each v.rings as g (g.r)}
           <circle class="cp-nav-ring" cx={d / 2} cy={d / 2} r={R * g.r} />
           {#if d >= 110}<text class="cp-nav-range" x={d / 2} y={d / 2 + R * g.r - px * 0.35} font-size={px * 0.92} text-anchor="middle">{g.text}</text>{/if}

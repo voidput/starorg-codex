@@ -28,6 +28,7 @@
     hidden,
     selected,
     picture = null,
+    backdrop = 'checker',
     maxHeight = 520,
     panels = undefined,
     looks = undefined,
@@ -45,6 +46,8 @@
     selected: string | null;
     /** A picture behind it, as a data URL. */
     picture?: string | null;
+    /** Synthetic canvas backdrop behind transparent parts when no picture is picked. */
+    backdrop?: 'checker' | 'space' | 'split';
     maxHeight?: number;
     /** The panels and looks the design may name; the designer's own when not given. */
     panels?: Readonly<Record<string, { panel: Panel }>>;
@@ -166,7 +169,7 @@
   <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
   <div
     bind:this={area}
-    class="oc-area {bare ? '' : 'dz-see-through rounded-md border'}"
+    class="oc-area {bare ? '' : `${backdrop === 'space' ? 'dz-backdrop-space' : backdrop === 'split' ? 'dz-backdrop-split' : 'dz-see-through'} rounded-md border`}"
     data-bare={bare || undefined}
     style:width="{width}px"
     style:height="{(width * d.h) / d.w}px"

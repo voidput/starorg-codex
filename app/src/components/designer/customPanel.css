@@ -21,6 +21,10 @@
   padding: var(--look-pad);
   gap: calc(var(--look-gap) / 2);
   isolation: isolate;
+  /* Derived optical depth tokens (zero-blur hardware hierarchy, 100% from the look's colours). */
+  --cp-well: color-mix(in srgb, var(--look-surface) 68%, #000 32%);
+  --cp-raised: color-mix(in srgb, var(--look-surface) 88%, var(--look-text) 12%);
+  --cp-hot-core: color-mix(in srgb, var(--look-text) 92%, var(--look-accent) 8%);
 }
 /*
  * Motion (docs/plans/specs/ui-ux-redesign.md 3.4): the one place its timings are set, so a look
@@ -169,7 +173,12 @@
 }
 /* Glow on the edges only, or on the values too; 0 under reduced motion and performance mode. */
 .cp {
-  box-shadow: 0 0 calc(var(--look-glow) * 14px) calc(var(--look-glow) * 2px) color-mix(in srgb, var(--look-accent) calc(var(--look-glow) * 60%), transparent);
+  box-shadow:
+    inset 0 1px 0 color-mix(in srgb, var(--look-text) 8%, transparent),
+    0 0 calc(var(--look-glow) * 14px) calc(var(--look-glow) * 2px) color-mix(in srgb, var(--look-accent) calc(var(--look-glow) * 60%), transparent);
+}
+.cp:not([data-frame='none'], [data-bare], [data-stale]) {
+  background-image: linear-gradient(180deg, color-mix(in srgb, var(--look-text) 4.5%, transparent) 0%, transparent 36%);
 }
 .cp[data-glow-on='all'] .cp-value {
   text-shadow: 0 0 calc(var(--look-glow) * 8px) color-mix(in srgb, var(--look-accent) calc(var(--look-glow) * 80%), transparent);
@@ -256,6 +265,9 @@
 }
 .cp-title {
   margin: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
   color: var(--look-heading);
   font-size: var(--look-label-size);
   font-weight: 600;
@@ -265,6 +277,13 @@
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+.cp[data-title-at='inside']:not([data-frame='elbow'], [data-frame='underline'], [data-bare]) .cp-title::before {
+  content: '';
+  flex: none;
+  width: 3px;
+  height: 0.92em;
+  background: var(--look-accent);
 }
 /* Title in the frame's bar: set on the band, right-aligned, in the on-accent ink. */
 .cp[data-title-at='bar'] .cp-head {
@@ -612,29 +631,104 @@
   position: relative;
   display: block;
   min-height: 6px;
-  background: var(--look-track);
+  background: color-mix(in srgb, var(--cp-well) 65%, var(--look-track));
   border-radius: calc(var(--look-radius) / 2);
-  /* The track is a shape of its own, empty or full: a hairline of the edge round it. */
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--look-edge) 45%, transparent);
+  /* Recessed instrument well with hairline border and subtle internal quarter-scale ticks. */
+  box-shadow: inset 0 1px 3px color-mix(in srgb, #000 40%, transparent), inset 0 0 0 1px color-mix(in srgb, var(--look-edge) 50%, transparent);
   overflow: hidden;
+}
+.cp-track::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 2;
+  background:
+    linear-gradient(color-mix(in srgb, var(--look-text) 14%, transparent), color-mix(in srgb, var(--look-text) 14%, transparent)) 25% 0 / 1px 100% no-repeat,
+    linear-gradient(color-mix(in srgb, var(--look-text) 20%, transparent), color-mix(in srgb, var(--look-text) 20%, transparent)) 50% 0 / 1px 100% no-repeat,
+    linear-gradient(color-mix(in srgb, var(--look-text) 14%, transparent), color-mix(in srgb, var(--look-text) 14%, transparent)) 75% 0 / 1px 100% no-repeat;
+}
+.cp-bar[data-dir='up'] .cp-track::before {
+  background:
+    linear-gradient(color-mix(in srgb, var(--look-text) 14%, transparent), color-mix(in srgb, var(--look-text) 14%, transparent)) 0 25% / 100% 1px no-repeat,
+    linear-gradient(color-mix(in srgb, var(--look-text) 20%, transparent), color-mix(in srgb, var(--look-text) 20%, transparent)) 0 50% / 100% 1px no-repeat,
+    linear-gradient(color-mix(in srgb, var(--look-text) 14%, transparent), color-mix(in srgb, var(--look-text) 14%, transparent)) 0 75% / 100% 1px no-repeat;
 }
 .cp-fill {
   position: absolute;
   inset: 0;
-  background: var(--look-accent);
+  background: linear-gradient(90deg, color-mix(in srgb, var(--look-accent) 72%, var(--cp-well)), var(--look-accent));
   border-radius: inherit;
   /*
    * Drawn full and slid in from the start to the level: a layer of its own moves without painting
-   * the bar again, and its leading end keeps its shape (a scale would squash it): a brighter edge
-   * says where the level is.
+   * the bar again, and its leading end keeps its shape (a scale would squash it): a crisp 2.5px
+   * hot-core cap marks the exact reading.
    */
   transform: translateX(calc((var(--cp-level) - 1) * 100%));
-  box-shadow: inset -2px 0 0 color-mix(in srgb, var(--look-text) 45%, transparent);
+  box-shadow: inset -2.5px 0 0 var(--cp-hot-core);
 }
 /* Only a change that is seen slides (lib/designer/glide.ts), on a layer of its own while it does; a hair's change is simply set. */
 .cp-fill[data-glide] {
   transition: transform var(--panel-base) var(--panel-follow);
   will-change: transform;
+}
+/* Bipolar center-zero bar: expands symmetrically from the 50% datum tick. */
+.cp-bar-zero {
+  position: absolute;
+  left: 50%;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  transform: translateX(-50%);
+  background: var(--cp-hot-core);
+  z-index: 3;
+  pointer-events: none;
+}
+.cp-bar[data-dir='up'] .cp-bar-zero {
+  left: 0;
+  right: 0;
+  top: 50%;
+  bottom: auto;
+  width: auto;
+  height: 2px;
+  transform: translateY(-50%);
+}
+.cp-bar[data-bipolar] .cp-fill-half {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 50%;
+  overflow: hidden;
+}
+.cp-bar[data-bipolar] .cp-fill-half[data-side='pos'] {
+  left: 50%;
+}
+.cp-bar[data-bipolar] .cp-fill-half[data-side='neg'] {
+  left: 0;
+}
+.cp-bar[data-bipolar] .cp-fill-half[data-side='neg'] .cp-fill {
+  background: linear-gradient(270deg, color-mix(in srgb, var(--look-accent) 72%, var(--cp-well)), var(--look-accent));
+  transform: translateX(calc((1 - var(--cp-level)) * 100%));
+  box-shadow: inset 2.5px 0 0 var(--cp-hot-core);
+}
+.cp-bar[data-bipolar][data-dir='up'] .cp-fill-half {
+  left: 0;
+  right: 0;
+  width: auto;
+  height: 50%;
+}
+.cp-bar[data-bipolar][data-dir='up'] .cp-fill-half[data-side='pos'] {
+  top: 0;
+  bottom: auto;
+}
+.cp-bar[data-bipolar][data-dir='up'] .cp-fill-half[data-side='neg'] {
+  top: 50%;
+  bottom: auto;
+}
+.cp-bar[data-bipolar][data-dir='up'] .cp-fill-half[data-side='neg'] .cp-fill {
+  background: linear-gradient(180deg, color-mix(in srgb, var(--look-accent) 72%, var(--cp-well)), var(--look-accent));
+  transform: translateY(calc((var(--cp-level) - 1) * 100%));
+  box-shadow: inset 0 -2.5px 0 var(--cp-hot-core);
 }
 .cp-bar[data-dir='up'] {
   grid-template-columns: minmax(6px, calc(22px * var(--cp-k, 1))) minmax(0, 1fr);
@@ -645,11 +739,15 @@
   order: -1;
 }
 .cp-bar[data-dir='up'] .cp-fill {
+  background: linear-gradient(0deg, color-mix(in srgb, var(--look-accent) 72%, var(--cp-well)), var(--look-accent));
   transform: translateY(calc((1 - var(--cp-level)) * 100%));
-  box-shadow: inset 0 2px 0 color-mix(in srgb, var(--look-text) 45%, transparent);
+  box-shadow: inset 0 2.5px 0 var(--cp-hot-core);
 }
 .cp-bar[data-tone='warn'] .cp-fill {
-  background: var(--look-warn);
+  background: linear-gradient(90deg, color-mix(in srgb, var(--look-warn) 72%, var(--cp-well)), var(--look-warn));
+}
+.cp-bar[data-tone='warn'][data-dir='up'] .cp-fill {
+  background: linear-gradient(0deg, color-mix(in srgb, var(--look-warn) 72%, var(--cp-well)), var(--look-warn));
 }
 /* Too low: the whole track says so, not only the sliver that is left; the value large beside its name. */
 .cp-bar[data-tone='danger'] .cp-track {
@@ -664,7 +762,10 @@
   line-height: 1;
 }
 .cp-bar[data-tone='danger'] .cp-fill {
-  background: var(--look-danger);
+  background: linear-gradient(90deg, color-mix(in srgb, var(--look-danger) 72%, var(--cp-well)), var(--look-danger));
+}
+.cp-bar[data-tone='danger'][data-dir='up'] .cp-fill {
+  background: linear-gradient(0deg, color-mix(in srgb, var(--look-danger) 72%, var(--cp-well)), var(--look-danger));
 }
 /* Segments cut the track, not the fill: they stay in place while the level slides along them. */
 .cp[data-bar='segments'] .cp-track,
@@ -723,6 +824,19 @@
 }
 .cp-gauge-fill[data-tone='ok'] {
   stroke: var(--look-ok);
+}
+.cp-gauge-cal {
+  fill: none;
+  stroke: color-mix(in srgb, var(--look-muted) 28%, transparent);
+  stroke-width: 1.2;
+  stroke-dasharray: 2 4;
+}
+.cp-gauge-tip {
+  fill: var(--cp-hot-core);
+}
+.cp-gauge-zero {
+  stroke: var(--cp-hot-core);
+  stroke-width: 2.4;
 }
 .cp-gauge-start {
   stroke: var(--look-accent);
@@ -856,15 +970,22 @@
   transform: translateY(-50%);
   padding-right: 4px;
 }
+.cp-compass-value {
+  background: var(--cp-well);
+  border: 1px solid color-mix(in srgb, var(--look-accent) 65%, transparent);
+  padding: 1px 6px;
+  clip-path: polygon(4px 0, calc(100% - 4px) 0, 100% 4px, 100% calc(100% - 4px), calc(100% - 4px) 100%, 4px 100%, 0 calc(100% - 4px), 0 4px);
+}
 .cp-tape-value {
   grid-area: 1 / 1;
   place-self: start center;
   font-size: var(--tape-px);
   line-height: 1.2;
-  background: var(--look-surface);
-  border: 1px solid var(--look-accent);
+  background: var(--cp-well);
+  border: 1.5px solid var(--look-accent);
   border-radius: calc(var(--look-radius) / 2);
-  padding: 0 5px;
+  padding: 0 6px;
+  box-shadow: 0 1px 4px color-mix(in srgb, #000 45%, transparent);
   position: relative;
   z-index: 1;
 }
