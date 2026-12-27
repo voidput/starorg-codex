@@ -119,6 +119,13 @@ impl GitHubPatchRepos {
     /// GET `url` and read at most `max` bytes. `api`: send GitHub's API headers and the token
     /// (only to the API host).
     fn get(&self, url: &str, max: u64, api: Option<Ask>) -> Result<Vec<u8>, RepoError> {
+        // A transport that holds a token asks its API host and nothing else, with the API's
+        // headers: a file address on the raw host, or any other, is refused unsent.
+        if self.auth.is_some() && (api.is_none() || !url.starts_with(&format!("{}/", self.api))) {
+            return Err(RepoError::Refused(
+                "a private repository is read from GitHub's API only".into(),
+            ));
+        }
         let mut req = self.agent.get(url);
         if let Some(ask) = api {
             req = req
@@ -833,6 +840,30 @@ mod tests {
             assert!(text.contains(words), "{status}: {text}");
             assert!(!text.contains("Rd9_"), "{status}: {text}");
         }
+    }
+
+    /// Review fix (7): a transport that holds a token asks nothing but its API host, whatever
+    /// address a caller builds.
+    #[test]
+    fn a_transport_with_a_token_asks_only_its_api_host() {
+        let srv = Server::start(repo_routes("fix.patch.toml"));
+        let mut t = srv.transport();
+        t.auth = Some((
+            addr(),
+            RepoToken::parse(&format!("github_pat_{}", "Ah4_".repeat(20))).unwrap(),
+        ));
+        for url in [
+            format!("{}/raw/someorg/their-patches/{C}/patch-repo.toml", srv.base),
+            format!("{}/api.evil/x", srv.base),
+            "http://127.0.0.1:9/api/repos/someorg/their-patches".to_string(),
+        ] {
+            for ask in [None, Some(Ask::Json), Some(Ask::RawFile)] {
+                let e = t.get(&url, 100, ask).unwrap_err();
+                assert!(matches!(&e, RepoError::Refused(_)), "{url}: {e:?}");
+                assert!(!format!("{e:?}").contains("Ah4_"));
+            }
+        }
+        assert!(srv.seen().is_empty(), "nothing was asked");
     }
 
     #[test]
