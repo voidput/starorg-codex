@@ -121,3 +121,18 @@ test('an element never takes a class of the panel around it: the panel body grid
   assert.doesNotMatch(doll, /cp-body/);
   assert.match(read('instruments.css'), /^\.cp-doll \{/m);
 });
+
+test('a level that empties or fills from empty moves: its cap and its arc stay drawn at 0 (scripts/render-motion.cjs)', () => {
+  // A cap drawn only above 0 came back at the new level at once while its fill slid up from the start.
+  assert.match(read('elements/TeamBar.svelte'), /<\/span>\s*<span class="cp-tm-cap" data-glide=\{glide\}/);
+  assert.doesNotMatch(read('elements/TeamBar.svelte'), /\{#if v\.level > 0\}<span class="cp-tm-cap"/);
+  const meter = readFileSync(new URL('../overlay/OverlayMeter.svelte', dir), 'utf8');
+  assert.match(meter, /\{#if known\}<div class="ovg-mclip"/);
+  // A ring or arc dropped at 0 vanished instead of sliding there; the gauge's pip fades on the start.
+  const gauge = read('elements/GaugeElement.svelte');
+  assert.match(gauge, /\{#if level !== null\}\s*<path class="cp-gauge-fill"/);
+  assert.match(gauge, /data-empty=\{level <= 0 \|\| undefined\}/);
+  assert.match(read('customPanel.css'), /\.cp-gauge-pip\[data-empty\] \{\s*opacity: 0;/);
+  assert.match(read('elements/LevelsElement.svelte'), /\{#if x\.level !== null\}<path class="cp-ring-fill"/);
+  assert.match(read('elements/ProgressElement.svelte'), /\{#if p\.share !== null\}<path class="cp-ring-fill"/);
+});

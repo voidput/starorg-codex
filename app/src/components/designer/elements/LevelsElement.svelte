@@ -51,7 +51,7 @@
           {@const path = arcPath(lay.d / 2, lay.d / 2, r, 0, 270)}
           <path class="cp-ring-track" d={path} stroke-width={lay.stroke} />
           <path class="cp-ring-start" d="M{lay.d / 2} {lay.d / 2 - r - lay.stroke / 2} V{lay.d / 2 - r + lay.stroke / 2}" />
-          {#if x.level}<path class="cp-ring-fill" data-glide={x.glide} data-tone={x.tone ?? undefined} data-depth={x.i} d={path} stroke-width={lay.stroke} pathLength="100" stroke-dasharray="100 100" stroke-dashoffset={(100 - x.level * 100).toFixed(1)} />{/if}
+          {#if x.level !== null}<path class="cp-ring-fill" data-glide={x.glide} data-tone={x.tone ?? undefined} data-depth={x.i} d={path} stroke-width={lay.stroke} pathLength="100" stroke-dasharray="100 100" stroke-dashoffset={(100 - x.level * 100).toFixed(1)} />{/if}
           {#if variant === 'segments'}
             {#each Array.from({ length: 11 }, (_, k) => k + 1) as k (k)}
               {@const a = ((k * 270) / 12 - 90) * (Math.PI / 180)}

@@ -818,8 +818,12 @@
   transform-origin: 50px 50px;
 }
 .cp-gauge-pip[data-glide] {
-  transition: transform var(--panel-tick) var(--panel-step);
+  transition: transform var(--panel-tick) var(--panel-step), opacity var(--panel-tick) var(--panel-step);
   will-change: transform;
+}
+/* Empty: no tip, only the start mark (GaugeElement keeps the pip so a fall to 0 slides there). */
+.cp-gauge-pip[data-empty] {
+  opacity: 0;
 }
 .cp-gauge-halo {
   fill: var(--g-tone);

@@ -40,13 +40,14 @@
       {/each}
     {:else}
       <path class="cp-gauge-track" d={track} />
-      {#if level !== null && level > 0}
+      <!-- Drawn at 0 too (an empty dash): a level falling to empty slides there instead of vanishing. -->
+      {#if level !== null}
         <path class="cp-gauge-fill" data-glide={glide} d={track} pathLength="100" stroke-dasharray="100 100" stroke-dashoffset={(100 - level * 100).toFixed(1)} />
       {/if}
     {/if}
-    <!-- The tip of the level: a bright pip over a static halo, turned to the level as one layer, stepping with the arc. -->
-    {#if !segments.length && level !== null && level > 0}
-      <g class="cp-gauge-pip" data-glide={glide} style:transform="rotate({(start + sweep * Math.min(1, level)).toFixed(1)}deg)">
+    <!-- The tip of the level: a bright pip over a static halo, turned to the level as one layer, stepping with the arc; at 0 it fades out on the start. -->
+    {#if !segments.length && level !== null}
+      <g class="cp-gauge-pip" data-glide={glide} data-empty={level <= 0 || undefined} style:transform="rotate({(start + sweep * Math.min(1, level)).toFixed(1)}deg)">
         <circle class="cp-gauge-halo" cx="50" cy="10" r="5.4" />
         <circle class="cp-gauge-tip" cx="50" cy="10" r="2.6" />
       </g>
