@@ -154,7 +154,7 @@ test('nothing of a panel moves without end over the game', () => {
     assert.ok(!/\banimate-(spin|pulse|ping|bounce)\b/.test(src), `${f}: a class that moves without end`);
     return rules(f.endsWith('.css') ? src : (src.split('<style>')[1] ?? '')).filter((r) => /animation[^;]*\binfinite\b/.test(r.body)).flatMap((r) => r.on);
   });
-  assert.ok(moving.length >= 3, moving.join());
+  assert.ok(moving.length >= 2, moving.join());
   const page = readFileSync(new URL('../src/GameOverlayApp.svelte', import.meta.url), 'utf8').split('<style>')[1]!.replace(/:global\(([^)]*)\)/g, '$1');
   const still = rules(page).filter((r) => /animation: none !important/.test(r.body)).flatMap((r) => r.on);
   for (const m of moving) assert.ok(still.includes(m), `${m} moves without end; stop it in GameOverlayApp.svelte`);

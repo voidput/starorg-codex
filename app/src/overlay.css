@@ -3,10 +3,13 @@
  * the app's theme, tokens or Tailwind. Transparent everywhere outside a widget; legible over
  * game footage (a 1 px dark outline with no plate, a plate at `bg` opacity otherwise). No
  * filter, backdrop-filter, blur, infinite animation or width/height transition; transitions only
- * on opacity, transform and the quantum ring's dash, `--ov-move` (180 ms) with one easing, so a
- * value that arrives several times a second eases to its new reading and is never queued behind
- * the last (a transition restarts from where it is). Numbers do not count up: they change at once, in
- * tabular figures. Parts and alert cards come and go with lib/overlay/motion.ts.
+ * on opacity, transform and the quantum ring's dash. The timings are the cockpit's (`--panel-*`,
+ * ui-ux-redesign.md 3.4): a state 120 ms on the one curve; a streamed level on transform 200 ms
+ * linear, so a value that arrives several times a second moves on evenly and is never queued
+ * behind the last (a transition restarts from where it is); a dash level steps (160 ms, three
+ * jumps); a flash 700 ms once; a LOW or critical pulse 1.4 s three times, adding, then steady.
+ * Numbers do not count up: they change at once, in tabular figures. Parts and alert cards come
+ * and go with lib/overlay/motion.ts.
  */
 @font-face {
   font-family: 'Overlay Inter';
@@ -40,8 +43,20 @@ body {
   --ov-edge: rgba(82, 214, 255, 0.55);
   --ov-outline: 0 0 1px #000, 0 1px 1px #000, 1px 0 1px #000, -1px 0 1px #000, 0 -1px 1px #000;
   /* One duration and easing for every value that moves (fills, arcs, step cells). */
-  --ov-move: 180ms;
-  --ov-ease: cubic-bezier(0.2, 0.7, 0.3, 1);
+  /* A state (a cell lighting, a tone): fast, on the one curve. */
+  --ov-fast: 120ms;
+  --ov-ease: cubic-bezier(0.2, 0, 0, 1);
+  /* A streamed level on transform: even speed over the time to the next reading. */
+  --ov-move: 200ms;
+  --ov-follow: linear;
+  /* A level drawn by a dash: three steps, not a slide repainted every frame. */
+  --ov-tick: 160ms;
+  --ov-step: steps(3, end);
+  /* The page coming or going: a leave's 180 ms, ease-out. */
+  --ov-leave: 180ms;
+  /* A one-off flash, and one beat of a LOW or critical pulse (three beats, then steady). */
+  --ov-flash: 700ms;
+  --ov-pulse: 1.4s;
   position: absolute;
   top: 0;
   left: 0;
@@ -52,7 +67,7 @@ body {
   font-feature-settings: 'tnum' 1;
   color: var(--ov-text);
   line-height: 1.2;
-  transition: opacity 150ms ease-out;
+  transition: opacity var(--ov-leave) ease-out;
 }
 .ov-root[data-theme='dark'] {
   --ov-text: #f2f4f7;
@@ -182,7 +197,7 @@ body {
   height: 100%;
   background: var(--ov-accent);
   transform-origin: left center;
-  transition: transform var(--ov-move) var(--ov-ease);
+  transition: transform var(--ov-move) var(--ov-follow);
 }
 .ov-low .ov-fill { background: var(--ov-danger); }
 
@@ -256,7 +271,7 @@ body {
   border-radius: inherit;
   opacity: 0;
   pointer-events: none;
-  animation: ov-crit 1400ms ease-in-out 3;
+  animation: ov-crit var(--ov-pulse) ease-in-out 3;
 }
 @keyframes ov-crit { 50% { opacity: 0.9; } }
 .ov-card-text { font-size: calc(14px * var(--ov-k)); color: var(--ov-dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -411,12 +426,12 @@ body {
    and the speed arc (new values several times a second), about doubled the page's work at 4 Hz.
    Only the quantum ring eases (below): it moves only while the drive spools. */
 .ovg-arc { stroke: var(--t); }
-.ovg-hit { stroke: #fff; stroke-width: 11; opacity: 0; animation: ovg-flash 450ms ease-out 1; }
+.ovg-hit { stroke: #fff; stroke-width: 11; opacity: 0; animation: ovg-flash var(--ov-flash) ease-out 1; }
 .ovg-ship-shape { fill: rgba(var(--ov-plate-rgb), 0.5); stroke: var(--ov-text); stroke-width: 1.4; stroke-linejoin: round; opacity: 0.85; }
 /* Room for the total under the ship on the card and the big diagram. */
 .ovg-shield:not([data-size='mini']) .ovg-ship-shape { transform: translateY(-4px); }
 @keyframes ovg-flash { from { opacity: 0.95; } to { opacity: 0; } }
-@keyframes ovg-pulse { 50% { opacity: 0.45; } }
+@keyframes ovg-pulse { 50% { opacity: 0.35; } }
 
 /* Shield diagram. */
 .ovg-shield { position: relative; flex: none; }
@@ -487,15 +502,15 @@ body {
   inset: 0;
   background: var(--t);
   transform-origin: left center;
-  transition: transform var(--ov-move) var(--ov-ease);
+  transition: transform var(--ov-move) var(--ov-follow);
 }
 .ovg-tick { position: absolute; bottom: 0; width: 1px; height: calc(2px * var(--ov-k)); background: var(--ov-dim); }
 /* The low mark (only near it): a notch through the bar's lower edge, under the fill. It stays
    inside the gauge's own box (the bar's edge is 2 px above the box's), so a hull or health near
    its low mark is not measured as spilling out (which lowered the page's scale). */
 .ovg-tick-low { bottom: 0; height: calc(6px * var(--ov-k)); width: 2px; margin-left: -1px; background: var(--ov-danger); }
-/* LOW: the tag stays solid (always readable); the fill pulses a few beats. */
-.ovg-meter[data-low] .ovg-mfill { animation: ovg-pulse 700ms ease-in-out 4; }
+/* LOW: the tag stays solid (always readable); the fill brightens three beats, adding to it, then holds still. */
+.ovg-meter[data-low] .ovg-mfill::after { content: ''; position: absolute; inset: 0; background: #fff; opacity: 0; animation: ovg-pulse var(--ov-pulse) ease-in-out 3; }
 .ovg-meters { display: grid; gap: calc(4px * var(--ov-k)); min-width: 0; }
 
 /* Speed: a dial with the number, G beside it. */
@@ -515,7 +530,7 @@ body {
 .ovg-g { display: flex; align-items: flex-end; gap: calc(5px * var(--ov-k)); }
 .ovg-gbar { position: relative; overflow: hidden; width: calc(7px * var(--ov-k)); height: calc(40px * var(--ov-k)); background: var(--ovg-track); border-radius: 2px; }
 .ovg-speed[data-size='big'] .ovg-gbar { width: calc(9px * var(--ov-k)); height: calc(96px * var(--ov-k)); }
-.ovg-gfill { position: absolute; inset: 0; background: var(--t); transform-origin: center bottom; transition: transform var(--ov-move) var(--ov-ease); }
+.ovg-gfill { position: absolute; inset: 0; background: var(--t); transform-origin: center bottom; transition: transform var(--ov-move) var(--ov-follow); }
 .ovg-gtext { display: flex; flex-direction: column; line-height: 1.1; }
 
 /* Quantum ring. */
@@ -524,7 +539,7 @@ body {
 .ovg-qt-ring svg { display: block; width: 100%; height: 100%; }
 .ovg-qt-ring .ovg-arc-track,
 .ovg-qt-ring .ovg-arc { stroke-width: 10; }
-.ovg-qt-ring .ovg-arc { transition: stroke-dasharray var(--ov-move) var(--ov-ease); }
+.ovg-qt-ring .ovg-arc { transition: stroke-dasharray var(--ov-tick) var(--ov-step); }
 .ovg-qt-word { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: calc(14px * var(--ov-k)); font-weight: 800; }
 .ovg-qt-text { display: flex; flex-direction: column; line-height: 1.15; }
 
@@ -632,10 +647,10 @@ body {
 }
 .ovg-step { position: relative; background: var(--ovg-track); }
 /* A cell done lights up (opacity, so the cell's box never changes). */
-.ovg-step::after { content: ''; position: absolute; inset: 0; background: var(--t); opacity: 0; transition: opacity var(--ov-move) var(--ov-ease); }
+.ovg-step::after { content: ''; position: absolute; inset: 0; background: var(--t); opacity: 0; transition: opacity var(--ov-fast) var(--ov-ease); }
 .ovg-step[data-on]::after { opacity: 1; }
 .ovg-steps-bar[data-many] { display: block; overflow: hidden; background: var(--ovg-track); }
-.ovg-step-fill { position: absolute; inset: 0; background: var(--t); transform-origin: left center; transition: transform var(--ov-move) var(--ov-ease); }
+.ovg-step-fill { position: absolute; inset: 0; background: var(--t); transform-origin: left center; transition: transform var(--ov-move) var(--ov-follow); }
 
 /* Session: tiles. */
 .ovg-session {

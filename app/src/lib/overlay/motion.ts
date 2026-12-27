@@ -1,16 +1,37 @@
-// Motion of the stream overlay (docs/plans/specs/ui-ux-redesign.md 3.4): short, meaningful,
-// cheap. A part that comes or goes fades with a small slide (opacity and transform only, about
-// 160 ms), never when the page opens (nothing moves until the overlay has settled) and never
-// with anim=off or the system's reduced motion. Svelte's transitions run as Web Animations, which
-// the overlay CSS's `animation: none` does not reach: each is asked here when it starts.
-import { cubicOut } from 'svelte/easing';
+// Motion of the stream overlay (docs/plans/specs/ui-ux-redesign.md 3.4, the same vocabulary as
+// the cockpit's `--panel-*` and the shell's lib/motion.ts): short, meaningful, cheap. A part or a
+// card coming in takes a message's 240 ms on the one curve (quick out, soft landing); anything
+// leaving 180 ms ease-out; the stack's re-flow a state's 200 ms. Opacity and transform only, never
+// when the page opens (nothing moves until the overlay has settled) and never with anim=off or the
+// system's reduced motion. Svelte's transitions run as Web Animations, which the overlay CSS's
+// `animation: none` does not reach: each is asked here when it starts.
 import type { AnimationConfig } from 'svelte/animate';
 import type { TransitionConfig } from 'svelte/transition';
+import { MOTION, bezier } from '../motion.ts';
 
-/** How long a part takes to come or go, and the stack's re-flow (flip). */
-export const PART_MS = 160;
-export const ALERT_IN_MS = 200;
-export const ALERT_OUT_MS = 180;
+/** A part coming or going (one transition both ways: the shorter, leaving time). */
+export const PART_MS = MOTION.leave;
+/** A card coming in: a message's cross-fade time. */
+export const ALERT_IN_MS = MOTION.slow;
+/** A card leaving. */
+export const ALERT_OUT_MS = MOTION.leave;
+/** The stack's re-flow: a state changing. */
+export const MOVE_MS = MOTION.base;
+/** The one curve (cubic-bezier(0.2, 0, 0, 1): quick out, soft landing), and CSS ease-out for what leaves. */
+export const easeState = bezier(0.2, 0, 0, 1);
+export const easeLeave = bezier(0, 0, 0.58, 1);
+
+/** A shield face flashes for a hit at most once in this time: a face that keeps dropping does not keep flashing. */
+export const HIT_GAP_MS = 2000;
+
+/**
+ * Which faces flash for this reading: a face that dropped (`hit`) and has not flashed in the last
+ * `gap` ms. `last` is when each face last flashed (ms); the new list comes back with the flashes.
+ */
+export function gateHits(hit: readonly boolean[], last: readonly number[], now: number, gap = HIT_GAP_MS): { flash: boolean[]; last: number[] } {
+  const flash = hit.map((h, i) => h && !(now - (last[i] ?? Number.NEGATIVE_INFINITY) < gap));
+  return { flash, last: hit.map((_, i) => (flash[i] ? now : (last[i] ?? Number.NEGATIVE_INFINITY))) };
+}
 
 /** Motion is off: the system asks for reduced motion, or the overlay's anim=off. */
 export function stillAt(node: Element): boolean {
@@ -29,7 +50,7 @@ export function settledAt(node: Element): boolean {
  */
 export function part(node: Element, { y = 4, duration = PART_MS }: { y?: number; duration?: number } = {}): TransitionConfig {
   if (stillAt(node) || !settledAt(node)) return { duration: 0 };
-  return { duration, easing: cubicOut, css: (t, u) => `opacity: ${t}; transform: translateY(${(u * y).toFixed(2)}px)` };
+  return { duration, easing: easeLeave, css: (t, u) => `opacity: ${t}; transform: translateY(${(u * y).toFixed(2)}px)` };
 }
 
 /**
@@ -91,13 +112,14 @@ export function alertCard(node: Element, { x = 0, y = 0, duration = ALERT_IN_MS,
   // No entrance before the overlay settled (a card there when the source opens just shows).
   if (stillAt(node) || (!leave && !settledAt(node))) return { duration: 0 };
   const dx = (u: number) => `translate(${(u * x).toFixed(2)}px, ${(u * y).toFixed(2)}px)`;
-  if (!leave) return { duration, easing: cubicOut, css: (t, u) => `opacity: ${t}; transform: ${dx(u)}` };
+  // Coming in it is drawn over the cards it pushes aside, never under them.
+  if (!leave) return { duration, easing: easeState, css: (t, u) => `opacity: ${t}; transform: ${dx(u)}; z-index: 1` };
   // A card dropped while still coming in leaves from where its entrance had got to.
   const cs = getComputedStyle(node);
   const held = cs.transform && cs.transform !== 'none' ? `${cs.transform} ` : '';
   const o = Number.parseFloat(cs.opacity);
   const from = Number.isFinite(o) ? o : 1;
-  return { duration, easing: cubicOut, css: (t, u) => `opacity: ${(t * from).toFixed(3)}; transform: ${held}${dx(u)}` };
+  return { duration, easing: easeLeave, css: (t, u) => `opacity: ${(t * from).toFixed(3)}; transform: ${held}${dx(u)}` };
 }
 
 /**
@@ -105,9 +127,9 @@ export function alertCard(node: Element, { x = 0, y = 0, duration = ALERT_IN_MS,
  * place. By the `translate` property, not `transform`, so it adds to a card's entrance instead of
  * freezing it. Instant with motion off.
  */
-export function alertMove(node: Element, { from, to }: { from: DOMRect; to: DOMRect }, { duration = ALERT_IN_MS }: { duration?: number } = {}): AnimationConfig {
+export function alertMove(node: Element, { from, to }: { from: DOMRect; to: DOMRect }, { duration = MOVE_MS }: { duration?: number } = {}): AnimationConfig {
   const x = from.left - to.left;
   const y = from.top - to.top;
   if (stillAt(node) || (!x && !y)) return { duration: 0 };
-  return { duration, easing: cubicOut, css: (_t, u) => `translate: ${(u * x).toFixed(2)}px ${(u * y).toFixed(2)}px` };
+  return { duration, easing: easeState, css: (_t, u) => `translate: ${(u * x).toFixed(2)}px ${(u * y).toFixed(2)}px` };
 }

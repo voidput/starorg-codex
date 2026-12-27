@@ -25,7 +25,7 @@
     if (pos === null || !(step > 0)) return [];
     const from = Math.ceil((pos.anchor - span * 1.5) / step);
     const to = Math.min(Math.floor((pos.anchor + span * 1.5) / step), from + 199);
-    // At most about six labels in view, on whole multiples of steps, none under the pointer value's box at the mark.
+    // At most about six labels in view, on whole multiples of steps, none on the mark (or under the value's box on a ladder).
     const every = Math.max(1, Math.ceil(Math.floor(span / step + 1e-9) / 6));
     const out: { t: number; at: number; label: string; labelled: boolean }[] = [];
     for (let n = from; n <= to; n++) {
@@ -48,8 +48,11 @@
   /** The pointer value's size: the label size, within the tape's height. */
   // Never under the least type size (11 px): a low tape keeps its value readable and drops its scale labels.
   const px = $derived(Math.max(11, Math.min(labelPx, (ladder ? h / 4 : h / 2.6) || labelPx)));
-  // Labels keep clear of the value's box: across, by its width; up and down, by its height.
-  const gap = $derived(ladder ? Math.min(50, ((px * 0.75 + 8) / Math.max(1, h)) * 100) : tapeGap(w, text.length, px));
+  // Labels keep clear of the value's box up and down, by its height. Across the box sits on the row
+  // above the labels, so a label keeps clear of the mark only, by its own width (a heading of 034
+  // still shows its 30).
+  const labelChars = $derived(unit === 'deg' ? 3 : String(Math.round(Math.abs(pos?.anchor ?? 0) + span)).length);
+  const gap = $derived(ladder ? Math.min(50, ((px * 0.75 + 8) / Math.max(1, h)) * 100) : tapeGap(w, labelChars, px));
   /** Labels keep off the ends, where half of one would be cut. */
   const edge = $derived(ladder ? ((px * 0.6) / Math.max(1, h)) * 100 : ((px * 1.6) / Math.max(1, w)) * 100);
   /** Room for a band of scale labels at all (across: under the value's row). */

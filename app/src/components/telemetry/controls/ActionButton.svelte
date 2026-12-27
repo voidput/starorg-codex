@@ -53,6 +53,7 @@
     blocked = null,
     guard = null,
     name = null,
+    tip = null,
     class: klass = '',
   }: {
     cell: ButtonCell;
@@ -79,6 +80,8 @@
     guard?: (() => boolean) | null;
     /** The spoken name when the drawing has none of its own. */
     name?: string | null;
+    /** The tooltip in place of the action's id (a panel's key: why it cannot be pressed now). */
+    tip?: string | null;
     class?: string;
   } = $props();
 
@@ -211,7 +214,7 @@
         v.pending && 'border-primary ring-primary/50 border-2 ring-2 ring-inset',
         v.disabled && 'border-dashed',
       )}
-      title={v.note ? `${v.note} (${cell.action})` : cell.action}
+      title={tip ?? (v.note ? `${v.note} (${cell.action})` : cell.action)}
       aria-label={name ?? undefined}
       aria-disabled={v.disabled || v.pending || blocked !== null ? 'true' : undefined}
       aria-busy={v.pending || undefined}

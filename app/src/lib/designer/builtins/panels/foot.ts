@@ -140,8 +140,8 @@ const agree = sign('emote_agree', 'Agree', 'circle-check');
 const disagree = sign('emote_disagree', 'Disagree', 'circle-x');
 /** Point across the top, Come and Wait under it, Agree and Disagree at the bottom. */
 const SIGNALS_STACKED: ButtonEl[] = [point([0, 0, 24, 8]), come([0, 8, 12, 8]), hold([12, 8, 12, 8]), agree([0, 16, 12, 8]), disagree([12, 16, 12, 8])];
-/** One row, Wait in the middle. */
-const SIGNALS_ROW: ButtonEl[] = [come([0, 0, 5, 24]), point([5, 0, 5, 24]), hold([10, 0, 4, 24]), agree([14, 0, 5, 24]), disagree([19, 0, 5, 24])];
+/** One row, Wait in the middle; the longest name the widest key, so a phone keeps it whole at 11 px. */
+const SIGNALS_ROW: ButtonEl[] = [come([0, 0, 5, 24]), point([5, 0, 4, 24]), hold([9, 0, 4, 24]), agree([13, 0, 5, 24]), disagree([18, 0, 6, 24])];
 /** One above the other, Point first, Wait in the middle. */
 const SIGNALS_COLUMN: ButtonEl[] = [point([0, 0, 24, 5]), come([0, 5, 24, 5]), hold([0, 10, 24, 4]), agree([0, 14, 24, 5]), disagree([0, 19, 24, 5])];
 
@@ -278,6 +278,18 @@ export default panels({
         },
       },
     },
+    'builtin-body-figure': {
+      name: 'Body figure',
+      title: 'Body',
+      // Beside large vitals (the On foot design): the figure large and the worst alert, no second
+      // health and oxygen.
+      size: { default: [4, 8], min: [3, 5], max: [10, 12] },
+      elements: [figure([0, 0, 24, 18]), worstBodyAlert([0, 18, 24, 6])],
+      shapes: {
+        strip: { elements: [figure([0, 0, 10, 24]), worstBodyAlert([10, 0, 14, 24])] },
+        wide: { elements: [figure([0, 0, 12, 24]), worstBodyAlert([12, 0, 12, 24])] },
+      },
+    },
     'builtin-body-warnings': {
       name: 'Body warnings',
       title: 'Warnings',
@@ -358,7 +370,7 @@ export default panels({
       title: 'Actions',
       size: { default: [10, 5], min: [10, 4], max: [24, 6] },
       elements: keys(3),
-      shapes: { strip: { elements: keys(6) }, tall: { elements: keys(2) }, column: { elements: keys(1) } },
+      shapes: { tall: { elements: keys(2) }, column: { elements: keys(1) } },
     },
     'builtin-signals': {
       name: 'Signals',

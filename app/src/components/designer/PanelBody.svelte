@@ -74,6 +74,7 @@
   import ClockElement from './elements/ClockElement.svelte';
   import ShipElement from './elements/ShipElement.svelte';
   import BodyElement from './elements/BodyElement.svelte';
+  import { provideKeysOff } from '@/lib/designer/keysOff.svelte';
   import './customPanel.css';
   import './instruments.css';
   import './palette.css';
@@ -212,6 +213,9 @@
     const room = w - used - 16 - (stale ? 70 * k : 0);
     return [silent, SILENT_SHORT[silent] ?? silent].find((t) => textWidth(t.length, 11) * wide <= room) ?? '';
   });
+  /** Why some of its keys cannot be pressed now, once for the panel (the keys only dim): "Not available now". */
+  const keysOff = provideKeysOff();
+  const offNote = $derived(keysOff.words.filter((t) => t !== silent).join(' · '));
   /** Over the live game every element is a Navigation part that draws nothing now. */
   const navAway = $derived(game === 'live' && !preview && shown.length > 0 && shown.every((e) => (e.kind === 'nav_strip' || e.kind === 'nav_radar') && navGone(e.kind, values, true)));
   /** Where the Timers part is quiet (timersPart.ts `timersGone`): over the live game, and where team parts are (a stream). */
@@ -266,6 +270,7 @@
   <header class={bare ? 'cp-sr' : 'cp-head'}>
     <h3 id="{uid}-title" class="cp-title" style:font-size="{wordPx(title.length, titleW / (titlePlain ? 1 : wide), labelPx)}px" style:font-family={titlePlain ? FACE_STACK.inter : undefined}>{title}</h3>
     {#if note !== null}<span class={note ? 'cp-nodata' : 'cp-sr'}>{note || silent}</span>{/if}
+    {#if offNote && !bare}<span class="cp-nodata" data-keys-off>{offNote}</span>{/if}
     {#if stale}<span class="cp-stale">STALE</span>{/if}
   </header>
   <div class="cp-body" style={bodyFace} bind:clientWidth={w} bind:clientHeight={h}>

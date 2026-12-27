@@ -1,5 +1,5 @@
 /*
- * The instruments of a panel (elements/Levels, Dial, Steps, Progress, Chart, Banner, Clock, Ship, Body):
+ * The instruments of a panel (elements/Levels, Dial, Steps, Progress, Chart, Banner, Clock, Ship, Body as cp-doll):
  * every colour from the look's variables, as customPanel.css. Sizes come from the elements, which
  * measure their own cell.
  */
@@ -71,7 +71,7 @@
   transition: stroke var(--panel-fast) var(--panel-ease);
 }
 .cp-ring-fill[data-glide] {
-  transition: stroke var(--panel-fast) var(--panel-ease), stroke-dashoffset var(--panel-base) var(--panel-follow), stroke-dasharray var(--panel-base) var(--panel-follow);
+  transition: stroke var(--panel-fast) var(--panel-ease), stroke-dashoffset var(--panel-tick) var(--panel-step), stroke-dasharray var(--panel-tick) var(--panel-step);
 }
 /* Words sized by their element. */
 .cp-levels .cp-label,
@@ -148,7 +148,6 @@
   background: var(--look-accent);
   transform-origin: left;
   transform: scaleX(var(--cp-level));
-  will-change: transform;
 }
 .cp-level-row[data-tone='warn'] .cp-row-track > span {
   background: var(--look-warn);
@@ -218,7 +217,6 @@
   background: var(--look-accent);
   transform-origin: bottom;
   transform: scaleY(var(--cp-level));
-  will-change: transform;
 }
 .cp-row-track > span[data-glide],
 .cp-col-fill[data-glide] {
@@ -615,18 +613,32 @@
 .cp-banner[data-tone='danger'] {
   --tone: var(--look-danger);
 }
-/* A slow breath of the tone, far from a flash: the one endless motion a panel has, for a warning only. */
+/*
+ * A danger message: a ring of its tone swells over the edge three times (--panel-pulse each) and
+ * fades, adding to the resting look (edge and wash), which then stays as it is. Opacity and
+ * transform of a layer of its own only: nothing is laid out or painted again.
+ */
 .cp-banner[data-tone='danger']::before {
   content: '';
   position: absolute;
   inset: 0;
-  background: var(--tone);
-  opacity: 0.22;
-  animation: cp-breathe var(--panel-pulse) ease-in-out infinite alternate;
+  border: 4px solid var(--tone);
+  border-radius: inherit;
+  opacity: 0;
+  pointer-events: none;
+  animation: cp-swell var(--panel-pulse) var(--panel-ease) 3 backwards;
 }
-@keyframes cp-breathe {
-  to {
-    opacity: 0.04;
+@keyframes cp-swell {
+  0% {
+    opacity: 0;
+    transform: scale(0.97, 0.8);
+  }
+  30% {
+    opacity: 0.9;
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1);
   }
 }
 .cp[data-motion='none'] .cp-banner::before {
@@ -683,10 +695,39 @@
   color: var(--look-muted);
   font-weight: 600;
 }
-/* A message line drawn bare (panel.ts isBare): its calm words keep the look's own plate, the surface their colour was chosen for, never the game or the page behind it. */
-.cp[data-bare] .cp-banner[data-calm]:not([data-tone]) {
+/* Calm words in a low line: at the start, readable (never under 14 px), an "ok" dot when all is well; no outline across the page. */
+.cp-banner[data-line] {
+  justify-content: flex-start;
+  padding-inline: 4px;
+}
+.cp-banner[data-line] .cp-banner-words {
+  text-align: start;
+}
+.cp-banner[data-line] .cp-banner-text {
+  /* 14 px or the look's label size, but never taller than the line it sits in (a 480 px strip). */
+  font-size: min(max(14px, var(--look-label-size)), var(--cp-line-h, 99px));
+  line-height: 1;
+  white-space: nowrap;
+}
+.cp-banner[data-line] > .cp-banner-was {
+  place-items: center start;
+  padding-inline: 4px;
+}
+.cp-banner[data-ok] .cp-banner-text::before {
+  content: '';
+  display: inline-block;
+  width: 0.5em;
+  height: 0.5em;
+  margin-right: 0.45em;
+  border-radius: 999px;
+  background: var(--look-ok);
+  vertical-align: 0.08em;
+}
+/* A message line drawn bare (panel.ts isBare): its calm words keep the look's own plate, the surface their colour was chosen for, never the game or the page behind it; the plate holds the words only. */
+.cp[data-bare] .cp-banner[data-calm]:not([data-tone]) .cp-banner-words {
   background: var(--look-surface);
-  border: var(--look-edge-width) solid var(--look-edge);
+  border-radius: calc(var(--look-radius) / 2);
+  padding: 0 8px;
 }
 .cp-banner-note {
   font-weight: 600;
@@ -720,9 +761,6 @@
 .cp-hull-fill {
   fill: var(--look-accent);
   transition: fill var(--panel-fast) var(--panel-ease);
-}
-.cp-hull-level {
-  will-change: transform;
 }
 .cp-hull-level[data-glide] {
   transition: transform var(--panel-base) var(--panel-follow);
@@ -817,6 +855,8 @@
   place-items: center;
   align-content: center;
   gap: 4px;
+  /* The figure and the words are sized to the box (BodyElement.svelte); nothing spills over it. */
+  overflow: hidden;
 }
 .cp-doll-part {
   fill: color-mix(in srgb, var(--look-muted) 18%, transparent);
@@ -864,6 +904,9 @@
   text-align: center;
 }
 .cp-doll-word {
+  max-width: 100%;
+  overflow: hidden;
+  white-space: nowrap;
   color: var(--look-muted);
 }
 .cp-doll-word[data-tone='warn'] {

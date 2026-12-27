@@ -2,14 +2,15 @@
   /**
    * `body`: a plain figure, seen from behind (your left on the left), each part toned by the
    * injury Game.log last reported for it, its tier on it ("T1"), so the word says it and never the
-   * colour alone (drawn too small for the tiers, the injured parts are listed as words under it).
+   * colour alone (drawn too small for the tiers, the injured parts are listed as words under it, whole
+   * rows only, the rest counted). The figure scales to fit its box.
    * Its source is fixed (lib/designer/body.ts); a part with nothing reported keeps
    * the quiet outline. Without its data the outline stays and the words under it say why, the
    * switch to turn on included.
    */
   import type { BodyEl } from '@/lib/designer/panel';
   import type { TelemetrySignals } from '@/lib/contract/telemetry';
-  import { BODY_PARTS, bodyOf, bodySpoken, partWords, type BodyPart, type PartInjury } from '@/lib/designer/body';
+  import { BODY_LINE, BODY_PARTS, bodyOf, bodySpoken, fitBodyLines, partWords, type BodyPart, type PartInjury } from '@/lib/designer/body';
   import { MISSING_WORD, whyMissing } from '@/lib/designer/values';
 
   let { el, values, labelPx = 14 }: { el: BodyEl; values: TelemetrySignals | null; labelPx?: number } = $props();
@@ -44,12 +45,15 @@
     return out;
   });
   const rowPx = $derived(Math.max(11, Math.min(labelPx, 18)));
-  const capOf = (n: number): number => (n ? n * rowPx * 1.35 + 4 : 0);
+  /** The words' height, the grid's 4 px gap included. */
+  const capOf = (n: number): number => (n ? n * rowPx * BODY_LINE + 4 : 0);
   const scaleOf = (n: number): number => Math.max(0, Math.min((h - capOf(n)) / VB_H, w / VB_W));
   const tierPx = 13;
   const tierFits = (scale: number): boolean => tierPx * scale >= 9;
   /** Too small for the tier on each part: the injured parts as words too, so the colour is never alone. */
-  const lines: Line[] = $derived(tierFits(scaleOf(baseLines.length)) ? baseLines : [...partWords(b).map((p) => ({ text: p.text, tone: p.look })), ...baseLines]);
+  const wanted: Line[] = $derived(tierFits(scaleOf(baseLines.length)) ? baseLines : [...partWords(b).map((p) => ({ text: p.text, tone: p.look })), ...baseLines]);
+  /** Whole rows only: what does not fit is counted ("+2 more"), never cut (body.ts `fitBodyLines`). */
+  const lines: Line[] = $derived(fitBodyLines(wanted, h, rowPx, (n) => ({ text: `+${n} more` })));
   const s = $derived(scaleOf(lines.length));
   const showTier = $derived(tierFits(s));
   const showSides = $derived(10 * s >= 9);

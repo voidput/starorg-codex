@@ -135,7 +135,7 @@ export default panels({
       title: 'Game',
       size: { default: [8, 2], min: [8, 2], max: [24, 6] },
       elements: more.elements,
-      shapes: { desk: more.down, tall: more.down, column: more.down },
+      shapes: { wide: more.down, desk: more.down, tall: more.down, column: more.down },
     },
   },
 });

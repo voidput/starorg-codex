@@ -195,47 +195,52 @@ Rules:
 
 ### 3.4 Motion and game assets
 
-- Fewer animations. Allowed: hover and press feedback, a drawer or dialog entering and leaving, a
-  spinner while work runs, a meter following a live value. Not allowed: loops, pulsing icons,
-  shimmer, parallax, entrance animation on page change.
-- Cockpits, MFD panels and overlays (stream overlay, game overlay) go further, at the owner's ask
-  of 2026-12-27 ("more refined, add animations"), but motion must carry meaning: a meter, bar,
-  needle, ring or tape easing to its new live value; a message, lamp, step or button state
-  changing; press feedback; a part or an alert card coming and going (a short fade and slide,
-  cards in a stack moving to their new places, never jumping). One slow pulse is allowed, for a
-  critical (danger) message only; it adds emphasis (a ring that swells), never dims the mark,
-  and on the stream overlay it runs a few beats and stops. Still no idle loops, shimmer,
-  parallax or entrance animation when a page or overlay opens. Transitions of 120-250 ms on
-  transform, translate or opacity; an arc's dash (`stroke-dasharray` or `stroke-dashoffset`)
-  only where the value does not stream, since it runs on the main thread (on the stream
-  overlay's shield faces and speed arc at 4 Hz it about doubled the page's work, so they step).
-  Nothing that lays the page out on every frame, never queued: a new value restarts the move
-  from where it is. Numbers use tabular figures and change at once, never counting digit by
-  digit. An OBS browser source animates no blur, filter or shadow.
-- Every remaining `animate-*` use honours reduced motion.
-- **Cockpits, MFD panels and overlays** (owner, 2026-12-27: "make them more refined, add
-  animations"; widens the rule above for these only). Motion must carry meaning:
-  - a meter, bar, needle, ring, compass or tape easing to its new live value; a lamp, key, step or
-    message changing state; press feedback. One slow pulse is allowed, for a danger message only.
-  - No idle loops otherwise, no shimmer, no parallax, no entrance animation when a page opens or a
-    stack turns over.
-  - Cheap: transform, opacity and stroke-dashoffset where possible; nothing that lays the page out
-    again on a frame, no box-shadow, blur or filter on the move. A value that repaints its
-    instrument (an arc's dash, a clip) slides only on a change that is seen (`data-glide`,
-    `lib/designer/glide.ts`). Live values arrive five times a second: slides take 120 to 250 ms,
-    never queue, and numbers use tabular figures and change at once, never digit by digit. A value
-    following its readings moves at an even speed over about one reading (`--panel-follow`,
-    linear), so a steady change reads as one movement; the ease-out is for state changes. A lamp
-    that turns worse is washed once, and not again while its tone hovers on a limit.
-  - The timings live in one place, `--panel-ease`, `--panel-follow`, `--panel-fast`, `--panel-base`,
-    `--panel-slow`, `--panel-flash` and `--panel-pulse` on `.cp` (`customPanel.css`), so a look
-    could tune them; the system's reduce motion, a look with `motion: none` and the overlay's
-    performance mode set them to none, and every state is still shown. Over the game the endless
-    ones stand still too (`GameOverlayApp.svelte`). `tests/designerrender.test.ts` checks the
-    rules.
-  - Existing endless motion kept, because it says a state that lasts: the striped edge of a key
-    on its way and the blinking edge of a new team call, both stopped over the game and under
-    reduced motion.
+Motion carries meaning or it does not happen. The app's own pages keep to hover and press
+feedback, a drawer or dialog entering and leaving, a spinner while work runs and a meter following
+a live value; every `animate-*` use there honours reduced motion. Cockpits, MFD panels and the
+overlays (stream overlay, game overlay) go further, at the owner's ask of 2026-12-27 ("more
+refined, add animations"), with one vocabulary for all of them:
+
+| What moves | How long | Curve | What may move |
+|---|---|---|---|
+| A state changing (press, lamp, key, tone, a cell lighting) | 120 ms | `cubic-bezier(0.2, 0, 0, 1)` | colour, opacity, transform |
+| A streamed level (bar, needle, compass, tape, meter) | 200 ms | `linear` | transform only |
+| A level drawn by a dash or a clip (ring, gauge arc, team bar, quantum ring) | 160 ms | `steps(3, end)` | `stroke-dasharray`, `stroke-dashoffset`, `clip-path` |
+| A message changing (cross-fade), a part or an alert card coming in | 240 ms | `cubic-bezier(0.2, 0, 0, 1)` | opacity, transform |
+| Anything leaving | 180 ms | `ease-out` | opacity, transform |
+| A flash (a lamp turning worse, a shield face hit) | 700 ms, once, then a 3 s hold (no second flash for the same lamp; a shield face at most once in 2 s) | `ease-out` | opacity |
+| A critical pulse (a danger message, a LOW meter, a critical alert card) | 1.4 s, three beats, then steady | `ease-in-out` | opacity and transform of an added ring or layer |
+
+- **Where the timings live.** Cockpit panels: `--panel-ease`, `--panel-fast` (120 ms),
+  `--panel-base` (200 ms) with `--panel-follow` (linear), `--panel-tick` (160 ms) with
+  `--panel-step` (`steps(3, end)`), `--panel-slow` (240 ms), `--panel-flash` (700 ms) and
+  `--panel-pulse` (1.4 s) on `.cp` (`customPanel.css`). Stream overlay: the same values as
+  `--ov-*` in `overlay.css` and the card and part timings in `lib/overlay/motion.ts`, which take
+  `MOTION` from `lib/motion.ts` (the shell's). Build on screen: `--arr-fast` and `--arr-ease`
+  (`ArrangeLayer.svelte`), the same 120 ms and curve.
+- **Cheap beside a running game.** Live values arrive five times a second. A transform moves a
+  layer without painting, so a streamed level slides evenly over about one reading and a new
+  reading takes over from where it is: nothing queues. A dash or a clip repaints its shape on every
+  frame it moves, so it steps (three jumps) instead of sliding. A value slides only on a change
+  that is seen (`data-glide`, `lib/designer/glide.ts`), and only then is it its own layer
+  (`will-change: transform` under `[data-glide]`, never all the time). Nothing lays the page out
+  again on a frame; no box-shadow, blur or filter on the move (a glow is a layer drawn once whose
+  opacity changes). Numbers use tabular figures and change at once, never digit by digit.
+- **Emphasis adds, never dims.** A critical pulse swells a ring or brightens a layer over the
+  resting look for three beats and then holds that look; the mark itself never fades. A lamp that
+  turns worse is washed once and not again within 3 s while its tone hovers on a limit
+  (`RISE_HOLD_MS`); a shield face flashes at most once in 2 s however often it drops
+  (`gateHits`). An alert card coming in is drawn over the cards it
+  pushes aside.
+- **Nothing moves when a page or an overlay opens**, or when a stack turns over; no idle loops,
+  shimmer or parallax. The endless motion kept says a state that lasts: the striped edge of a key
+  on its way and the blinking edge of a new team call, both stopped over the game.
+- **Off means off.** The system's reduce motion, a look with `motion: none`, the overlay's
+  `anim=off` and performance mode set every timing to none: zero running animations, and every
+  state is still shown at once. Over the game the endless ones stand still too
+  (`GameOverlayApp.svelte`). An OBS browser source animates no blur, filter or shadow.
+- Checked by `tests/designerrender.test.ts` (panels), `tests/overlaymotion.test.ts` (overlay and
+  Build on screen) and `tests/motion.test.ts` (shell).
 - No game art: no CIG logos, fonts, ship art, UI art, audio or video in the app, its docs, site or
   store listing. Ships and items are shown with text, stats and our own icons.
 - Texture, sound and model previews stay in Developer mode, read from the player's install, never

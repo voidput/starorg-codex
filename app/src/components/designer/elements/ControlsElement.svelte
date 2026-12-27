@@ -20,6 +20,7 @@
   import KeyStill from './KeyStill.svelte';
   import { inUtc } from '@/lib/designer/zone';
   import MissingFace from './MissingFace.svelte';
+  import FigureText from './FigureText.svelte';
   import '../controls.css';
 
   type El = ToggleEl | SelectorEl | StepperEl | PageEl | WheelEl;
@@ -129,7 +130,7 @@
     <span class="cp-stepper-mid">
       {#if el.label && valueFit.label}<span class="cp-label" style:font-size="{valueFit.labelPx}px">{el.label}</span>{/if}
       {#if r && isMissing(r)}<MissingFace {r} compact />
-      {:else if value}<span class="cp-value" style:font-size="{valueFit.valuePx}px">{value}{#if unit && valueFit.unit}<span class="cp-unit">{unit}</span>{/if}</span>{/if}
+      {:else if value}<span class="cp-value" style:font-size="{valueFit.valuePx}px"><FigureText text={value} {unit} showUnit={valueFit.unit} /></span>{/if}
       {#if shut}<span class="cp-stepper-why">{shut}</span>{/if}
     </span>
     {@render key(el.plus, { look: 'plain', tone: null, label: '', word: '', icon: 'plus' }, `${el.label ?? ''} more`.trim(), null, null, false)}

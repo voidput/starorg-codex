@@ -159,14 +159,38 @@ export interface TouchIssue {
  * in the arrangement the tile's own shape uses. For a touch frame; a pointer frame need not call it.
  */
 export function touchIssues(panel: TouchPanel, tile: number | { w: number; h: number }): TouchIssue[] {
+  const out: TouchIssue[] = [];
+  for (const k of keyCells(panel, tile)) {
+    // Sub-pixel sizes are floored: 43.9 px is under 44.
+    const w = Math.floor(k.w + 1e-9);
+    const h = Math.floor(k.h + 1e-9);
+    if (w < TOUCH_MIN_PX || h < TOUCH_MIN_PX) out.push({ path: k.path, kind: 'small_button', w, h, fix: `Make it at least ${TOUCH_MIN_PX} px each way: more cells, or a bigger tile` });
+  }
+  return out;
+}
+
+/** One key of a panel on a tile: where it is in the panel, its element, and its size in CSS px. */
+export interface KeyCell<E extends TouchElement = TouchElement> {
+  path: string;
+  el: E;
+  w: number;
+  h: number;
+}
+
+/**
+ * Every key a panel draws on a tile of `tile` CSS px (a number: a square tile), in the arrangement
+ * the tile's own shape uses, each the size it gets: a selector's choices, a wheel's keys and a
+ * stepper's ends as drawn. What `touchIssues` and the key-label fit check measure.
+ */
+export function keyCells<E extends TouchElement>(panel: { elements: readonly E[]; shapes?: Readonly<Partial<Record<Shape, { elements: readonly E[] }>>> }, tile: number | { w: number; h: number }): KeyCell<E>[] {
   const tw = typeof tile === 'number' ? tile : tile.w;
   const th = typeof tile === 'number' ? tile : tile.h;
   if (!(tw > 0 && th > 0)) return [];
   const shape = shapeOf(tw, th);
   const inner = shape ? panel.shapes?.[shape] : undefined;
   const root = inner ? `shapes.${shape}.elements` : 'elements';
-  const out: TouchIssue[] = [];
-  const walk = (list: readonly TouchElement[], path: string) => {
+  const out: KeyCell<E>[] = [];
+  const walk = (list: readonly E[], path: string) => {
     list.forEach((e, i) => {
       const p = `${path}.${i}`;
       if (PRESSED.includes(e.kind) && e.at.length === 4) {
@@ -186,13 +210,10 @@ export function touchIssues(panel: TouchPanel, tile: number | { w: number; h: nu
           if (ch > cw * 1.1) ch = Math.min(ch * 0.32, cw * 0.8);
           else cw = Math.min(cw * 0.3, ch * 1.2);
         }
-        // Sub-pixel sizes are floored: 43.9 px is under 44.
-        const w = Math.floor(cw + 1e-9);
-        const h = Math.floor(ch + 1e-9);
-        if (w < TOUCH_MIN_PX || h < TOUCH_MIN_PX) out.push({ path: p, kind: 'small_button', w, h, fix: `Make it at least ${TOUCH_MIN_PX} px each way: more cells, or a bigger tile` });
+        out.push({ path: p, el: e, w: cw, h: ch });
       }
-      e.cases?.forEach((c, j) => walk(c.elements, `${p}.cases.${j}.elements`));
-      if (e.else) walk(e.else, `${p}.else`);
+      e.cases?.forEach((c, j) => walk(c.elements as readonly E[], `${p}.cases.${j}.elements`));
+      if (e.else) walk(e.else as readonly E[], `${p}.else`);
     });
   };
   walk(inner ? inner.elements : panel.elements, root);

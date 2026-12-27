@@ -73,20 +73,11 @@
   const flickerAtMount = untrack(() => flicker);
   const lossShown = $derived(loss && lossN > lossAtMount ? loss : null);
   let barEl = $state<HTMLDivElement | null>(null);
-  const GLOW = '0 0 0 1px var(--color-destructive), 0 0 8px 1px color-mix(in srgb, var(--color-destructive) 70%, transparent)';
   $effect(() => {
     const f = flicker;
     if (f <= flickerAtMount || !barEl || typeof barEl.animate !== 'function') return;
     if (typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches) return;
     const a = barEl.animate([{ opacity: 1 }, { opacity: 1, offset: 0.499 }, { opacity: 0.35, offset: 0.5 }, { opacity: 0.35 }], { duration: FLICKER_STEP_MS * 2, iterations: HULL_FLICKERS / 2 });
-    return () => a.cancel();
-  });
-  // The hit's glow: a ring around the bar that fades with the segment (a shadow, no layout).
-  $effect(() => {
-    const n = lossN;
-    if (n <= lossAtMount || !barEl || typeof barEl.animate !== 'function') return;
-    if (typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-    const a = barEl.animate([{ boxShadow: GLOW }, { boxShadow: GLOW, offset: 0.35 }, { boxShadow: 'none' }], { duration: 500, iterations: 1 });
     return () => a.cancel();
   });
 
@@ -109,11 +100,15 @@
     {/if}
   </div>
   <span class={cn('gauge-value mono inline-block min-w-[4ch] leading-none font-semibold break-words', size === 'xl' ? 'gauge-xl text-[32px]' : 'text-[28px]')}>{text}</span>
-  <div bind:this={barEl} class="gauge-bar bg-muted relative h-2.5 overflow-hidden rounded-full" data-critical={critical || undefined} role="meter" aria-label={label} aria-valuemin={0} aria-valuemax={100} aria-valuenow={now} aria-valuetext={isLowNow ? `${text}, low` : text}>
-    <div class={cn('meter-fill', critical ? 'bg-destructive' : bar[hue])} style="transform: scaleX({barScale(value)})"></div>
-    {#if lossShown}
-      {#key lossN}<div class="gauge-lost bg-destructive absolute inset-y-0" style="left: min({lossShown.to * 100}%, 100% - 6px); width: max({(lossShown.from - lossShown.to) * 100}%, 6px)" aria-hidden="true" data-lost></div>{/key}
-    {/if}
+  <div class="relative">
+    <div bind:this={barEl} class="gauge-bar bg-muted relative h-2.5 overflow-hidden rounded-full" data-critical={critical || undefined} role="meter" aria-label={label} aria-valuemin={0} aria-valuemax={100} aria-valuenow={now} aria-valuetext={isLowNow ? `${text}, low` : text}>
+      <div class={cn('meter-fill', critical ? 'bg-destructive' : bar[hue])} style="transform: scaleX({barScale(value)})"></div>
+      {#if lossShown}
+        {#key lossN}<div class="gauge-lost bg-destructive absolute inset-y-0" style="left: min({lossShown.to * 100}%, 100% - 6px); width: max({(lossShown.from - lossShown.to) * 100}%, 6px)" aria-hidden="true" data-lost></div>{/key}
+      {/if}
+    </div>
+    <!-- The hit's glow: a ring around the bar, drawn once, that fades with the segment (opacity only: nothing is painted again). -->
+    {#if lossShown}{#key lossN}<span class="gauge-ring" aria-hidden="true"></span>{/key}{/if}
   </div>
   {#if pressable && control}<CockpitButton {control} look="overlay" label="{label} switch" />{/if}
 </div>
@@ -121,6 +116,17 @@
 <style>
   /* The part just lost: bright, then gone in 0.5 s (once; nothing loops). */
   .gauge-lost {
+    opacity: 0;
+    animation: gauge-lost 500ms linear 1 both;
+  }
+  .gauge-ring {
+    position: absolute;
+    inset: -1px;
+    border-radius: 9999px;
+    pointer-events: none;
+    box-shadow:
+      0 0 0 1px var(--color-destructive),
+      0 0 8px 1px color-mix(in srgb, var(--color-destructive) 70%, transparent);
     opacity: 0;
     animation: gauge-lost 500ms linear 1 both;
   }
@@ -137,6 +143,9 @@
   }
   @media (prefers-reduced-motion: reduce) {
     .gauge-lost {
+      display: none;
+    }
+    .gauge-ring {
       display: none;
     }
   }

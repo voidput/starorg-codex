@@ -186,15 +186,16 @@
   padding-right: 0.28em;
   box-sizing: border-box;
 }
-/* Not possible now: the face dims, the reason does not. */
+/* Not possible now: the face dims (its name at 60 %) behind a dashed edge; the reason is its tooltip and is said once in the panel's head. */
 .cp-key[data-dim] .cp-kf-icon,
 .cp-key[data-dim] .cp-kf-label,
 .cp-key[data-dim] .cp-kf-word,
 .cp-key[data-dim] .cp-knob {
-  opacity: 0.5;
+  opacity: 0.6;
 }
 .cp-key[data-dim] .ab-btn {
   box-shadow: none;
+  border-style: dashed;
 }
 .cp-key[data-dim][data-look='on'] {
   --key-fill: color-mix(in srgb, var(--look-accent) 30%, var(--look-surface));
@@ -227,6 +228,18 @@
 .cp-kf[data-stack] .cp-kf-in {
   flex-direction: column;
   gap: 0;
+}
+/* A small key (a strip squeezed into the Live page, a phone) gives its words the face's margin
+   before they shrink: a name and its state stay 11 px on two lines (keys.ts `keyFit`). */
+@container (max-height: 44px) {
+  .cp-kf-in {
+    inset: 2px 4px;
+  }
+}
+@container (max-width: 80px) {
+  .cp-kf-in {
+    inset-inline: 4px;
+  }
 }
 .cp-kf-icon {
   display: grid;

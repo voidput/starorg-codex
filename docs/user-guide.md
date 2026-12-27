@@ -2208,6 +2208,11 @@ If you used the display in 1.x, it opens Full dashboard once instead of the page
 app says so. Those pages are **Classic pages**, last in the menu beside the button and on Cockpits.
 What you pick stays, Classic pages too.
 
+A key on a cockpit that cannot be pressed now is drawn dimmed with a dashed edge. Its panel says
+why once, beside its title (*Not available now*, *On the PC only*...), and the key's tooltip says
+it too. A panel whose values stopped coming shows **STALE** beside its title, a dashed edge and
+quieter colours; its words and numbers stay as readable as before.
+
 #### Several displays and display sets
 
 Up to three displays can be open, each with its own cockpit, size, place and mode. The

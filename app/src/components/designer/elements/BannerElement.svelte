@@ -3,8 +3,9 @@
    * `banner`: one large message while its rule holds, the first of the list that does; otherwise its
    * calm words, or nothing. Values nobody has are not calm: they say so. A new message fades in over
    * the one before as that fades out (lib/designer/glide.ts `Swap`; not when the page opens). A
-   * warning breathes slowly (never a blink; still under reduced motion, in looks without motion and
-   * over the game).
+   * danger message swells a ring over its edge three times and then holds still (never a blink; none
+   * under reduced motion, in looks without motion and over the game). Calm words in a low line sit at
+   * the start beside an "ok" dot, at least 14 px.
    * In a replay (context `cockpit-replay`, set by the Live telemetry page) a value with no data is
    * one the recording lacks (alerts are never recorded), not a game that sends nothing.
    */
@@ -31,22 +32,24 @@
   const iconW = $derived(icon && h >= 34 && w >= 170 ? Math.min(h * 0.5, w * 0.16, 72) : 0);
   /** A row across a page: its words fill the height it has. */
   const line = $derived(b.t === 'on' && !b.item.note && h > 0 && w / h >= 9);
-  const swaps = new Swap<{ text: string; px: number }>();
+  const swaps = new Swap<{ text: string; px: number | undefined }>();
   const fit = $derived(bannerFit({ w: w - 24 - (iconW ? iconW + 10 : 0), h: line ? h : h < 44 ? h - 2 : h - 10, text, note: b.t === 'on' && !!b.item.note, wide, line: line ? { goal, caps } : undefined }));
-  const px = $derived(b.t === 'on' ? fit.px : Math.min(fit.px, h < 60 ? Math.max(11, h * 0.42) : Math.max(26, h * 0.3)));
+  /** Calm words in a low line are set by the stylesheet (at least 14 px, the look's label size), at the start with an "ok" dot. */
+  const calmLine = $derived(b.t !== 'on' && h > 0 && h < 60);
+  const px = $derived(b.t === 'on' ? fit.px : calmLine ? undefined : Math.min(fit.px, Math.max(26, h * 0.3)));
   /** The words changing: a key for the new one's fade in, and the old ones fading out under them. */
   const swap = $derived(swaps.of(`${b.t} ${text}`, { text, px }));
 </script>
 
-<div class="cp-banner" data-tone={tone ?? undefined} data-calm={b.t !== 'on' || undefined} bind:clientWidth={w} bind:clientHeight={h} role="status">
+<div class="cp-banner" data-tone={tone ?? undefined} data-calm={b.t !== 'on' || undefined} data-line={calmLine || undefined} data-ok={b.t === 'calm' || undefined} style:--cp-line-h={calmLine ? `${Math.max(11, h - 2)}px` : undefined} bind:clientWidth={w} bind:clientHeight={h} role="status">
   {#if b.t === 'missing' && !why}
     <MissingFace r={b.r} compact />
   {:else}
     {#if iconW}<Alert aria-hidden="true" class="cp-banner-icon" style="width: {iconW}px; height: {iconW}px" />{/if}
     {#key swap.n}
-      {#if swap.was?.text}<span class="cp-banner-was" aria-hidden="true"><span class="cp-banner-text" style:font-size="{swap.was.px}px">{swap.was.text}</span></span>{/if}
+      {#if swap.was?.text}<span class="cp-banner-was" aria-hidden="true"><span class="cp-banner-text" style:font-size={swap.was.px === undefined ? undefined : `${swap.was.px}px`}>{swap.was.text}</span></span>{/if}
       <span class="cp-banner-words" data-in={swap.n > 0 || undefined}>
-        {#if text}<span class="cp-banner-text" style:font-size="{px}px">{text}</span>{/if}
+        {#if text}<span class="cp-banner-text" style:font-size={px === undefined ? undefined : `${px}px`}>{text}</span>{/if}
         {#if b.t === 'on' && b.item.note}<span class={fit.note ? 'cp-banner-note' : 'cp-sr'} style:font-size="{fit.note}px">{b.item.note}</span>{/if}
         {#if tone && tone !== 'dim'}<span class="cp-sr">, {TONE_WORD[tone]}</span>{/if}
       </span>

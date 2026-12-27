@@ -120,3 +120,21 @@ export function bodySpoken(b: BodyState): string {
   const more = b.unnamed ? `${said.length ? '; ' : ''}${b.unnamed} more not named` : '';
   return `Injuries last reported: ${said.join('; ')}${more}`;
 }
+
+/** The height of one line of words under the figure, at `rowPx`. */
+export const BODY_LINE = 1.35;
+/** The share of the box the words may take; the figure keeps the rest. */
+export const BODY_WORDS_SHARE = 0.45;
+
+/**
+ * The lines under the figure that fit a box `h` px high at `rowPx`: whole rows only, never a cut
+ * one. When not all fit, the last row that fits says how many more there are (`more(n)`); the
+ * spoken text still names every part. None at all when not even one row fits.
+ */
+export function fitBodyLines<T>(lines: readonly T[], h: number, rowPx: number, more: (n: number) => T): T[] {
+  if (!(h > 0) || !(rowPx > 0)) return [];
+  const room = Math.max(0, Math.floor((h * BODY_WORDS_SHARE - 4) / (rowPx * BODY_LINE)));
+  if (lines.length <= room) return [...lines];
+  if (room === 0) return [];
+  return [...lines.slice(0, room - 1), more(lines.length - room + 1)];
+}

@@ -249,7 +249,7 @@
 }
 /* A seen change slides (lib/designer/glide.ts; timings: customPanel.css `--panel-*`). */
 .cp-tm-track .cp-tm-fill[data-glide] {
-  transition: clip-path var(--panel-base) var(--panel-follow);
+  transition: clip-path var(--panel-tick) var(--panel-step);
   will-change: auto;
 }
 .cp-tm-value[data-tone='ok'] .cp-tm-fill {

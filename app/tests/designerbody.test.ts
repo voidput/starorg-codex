@@ -4,7 +4,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { BODY_PARTS, BODY_SIGNALS, INJURY_TEXT_MAX, bodyOf, bodySpoken, lookOfTier, parseInjuries, partWords } from '../src/lib/designer/body.ts';
+import { BODY_LINE, BODY_PARTS, BODY_SIGNALS, BODY_WORDS_SHARE, INJURY_TEXT_MAX, bodyOf, bodySpoken, fitBodyLines, lookOfTier, parseInjuries, partWords } from '../src/lib/designer/body.ts';
 import { warnings } from '../src/lib/designer/builtins/_panels.ts';
 import { PANEL_FORMAT, parsePanel, signalsOf, walk, type Element, type Panel } from '../src/lib/designer/panel.ts';
 import { signalDef } from '../src/lib/designer/signals.ts';
@@ -159,6 +159,8 @@ test('body: too small for tiers, each injured part is listed as words in its ton
 });
 
 test('On foot design: Body joins the vitals on every shape, nothing it had left out', () => {
+  // Its Body is the figure alone: the large vitals beside it already show health and oxygen.
+  assert.deepEqual(BUILTIN_PANELS['builtin-body-figure']!.elements.map((e) => e.kind), ['body', 'stack']);
   const d = builtinDesignOf('builtin-design-on-foot')!;
   const p = d.pages[0]!;
   const key = (id: string) => p.panels.find((x) => x.panel === id)!.id;
@@ -172,11 +174,26 @@ test('On foot design: Body joins the vitals on every shape, nothing it had left 
   assert.equal(key('builtin-vitals-large'), 'vitals', 'the large vitals stay');
   for (const s of SHAPES) {
     const placed = (p.forms[s] ?? []).map((it) => it.p);
-    assert.ok(placed.includes(key('builtin-body')), `${s}: no Body`);
+    assert.ok(placed.includes(key('builtin-body-figure')), `${s}: no Body`);
     for (const k of had[s]!) assert.ok(placed.includes(k), `${s}: ${k} left out`);
     const at = (k: string) => p.forms[s]!.find((it) => it.p === k)!;
-    // Beside the vitals, on their row.
-    assert.equal(at(key('builtin-body')).y, at('vitals').y, s);
-    assert.equal(at(key('builtin-body')).h, at('vitals').h, s);
+    // Beside the vitals, on their row; on the strip it stands taller, beside the warnings too.
+    assert.equal(at(key('builtin-body-figure')).y, at('vitals').y, s);
+    assert.ok(at(key('builtin-body-figure')).h >= at('vitals').h, s);
+  }
+});
+
+test('the words under the figure: whole rows only, the rest counted, nothing when no row fits', () => {
+  const more = (n: number) => `+${n} more`;
+  const five = ['Torso T1', 'L arm T3', 'R leg T2', 'Head T1', 'Other T2'];
+  // 200 px at 14 px: 45 % of it holds 4 rows of 18.9 px.
+  assert.deepEqual(fitBodyLines(five, 200, 14, more), ['Torso T1', 'L arm T3', 'R leg T2', '+2 more']);
+  assert.deepEqual(fitBodyLines(five.slice(0, 2), 200, 14, more), ['Torso T1', 'L arm T3']);
+  assert.deepEqual(fitBodyLines(five, 60, 14, more), ['+5 more']);
+  assert.deepEqual(fitBodyLines(five, 40, 14, more), []);
+  assert.deepEqual(fitBodyLines(five, 0, 14, more), []);
+  for (let h = 0; h <= 400; h += 7) {
+    const got = fitBodyLines(five, h, 13, more);
+    assert.ok(got.length * 13 * BODY_LINE + 4 <= h * BODY_WORDS_SHARE || got.length === 0, `${h}`);
   }
 });
