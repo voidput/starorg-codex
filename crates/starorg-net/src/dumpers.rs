@@ -66,6 +66,9 @@ pub enum DumpersError {
     Refused(u16),
     /// The answer is not what the protocol says.
     Bad(String),
+    /// The run's "still on" check said no (the plugin was turned off mid-run): no further
+    /// request was made.
+    Stopped,
 }
 
 impl std::fmt::Display for DumpersError {
@@ -84,6 +87,7 @@ impl std::fmt::Display for DumpersError {
             Self::RateLimited => write!(f, "Dumper's Repo asks to slow down; try again later."),
             Self::Refused(s) => write!(f, "Dumper's Repo answered with HTTP {s}."),
             Self::Bad(m) => write!(f, "Dumper's Repo sent something unexpected: {m}"),
+            Self::Stopped => write!(f, "Stopped: the plugin was turned off."),
         }
     }
 }
@@ -369,6 +373,10 @@ fn pending<'a>(
 /// and `again` is off. Stops at the first error; the ledger keeps what went through, so the
 /// next run carries on. `pause` is waited between single uploads.
 ///
+/// `on` is asked before every request (and after every pause): once it says no, the run ends
+/// with [`DumpersError::Stopped`] and no further request. The ledger then holds only the
+/// answers that came back; the item that was next is left for a later run.
+///
 /// More than [`BATCH_OVER`] to send go as one batch first. The site answers a batch with
 /// counts only, so the account is read again and whatever it does not show (by record key,
 /// or by a display name only one of its blueprints has) is then asked one by one, which
@@ -380,10 +388,21 @@ pub fn sync(
     ledger: &mut Ledger,
     again: bool,
     pause: Duration,
+    on: &dyn Fn() -> bool,
 ) -> (Report, Option<DumpersError>) {
     let mut report = Report::default();
     if !again && pending(items, ledger, None, false).is_empty() {
         return (report, None);
+    }
+    let still_on = || {
+        if on() {
+            Ok(())
+        } else {
+            Err(DumpersError::Stopped)
+        }
+    };
+    if let Err(e) = still_on() {
+        return (report, Some(e));
     }
     let mut remote = match acquired(t, key) {
         Ok(r) => r,
@@ -404,11 +423,17 @@ pub fn sync(
             .map(|i| record_of(i).unwrap_or_else(|| i.name.clone()))
             .collect();
         let names: Vec<&str> = names.iter().map(String::as_str).collect();
+        if let Err(e) = still_on() {
+            return (report, Some(e));
+        }
         match post_batch(t, key, &names) {
             Ok(b) => {
                 report.added += b.added;
                 report.already += b.duplicate;
                 batched = missing.iter().map(|i| i.key.as_str()).collect();
+                if let Err(e) = still_on() {
+                    return (report, Some(e));
+                }
                 remote = match acquired(t, key) {
                     Ok(r) => r,
                     Err(e) => return (report, Some(e)),
@@ -431,9 +456,15 @@ pub fn sync(
         if !std::mem::take(&mut first) {
             std::thread::sleep(pause);
         }
+        if let Err(e) = still_on() {
+            return (report, Some(e));
+        }
         let mut posted = post(t, key, record.as_deref().unwrap_or(&item.name));
         // The site's table may lag behind the game data: fall back to the name.
         if posted == Ok(Posted::Unknown) && record.is_some() {
+            if let Err(e) = still_on() {
+                return (report, Some(e));
+            }
             posted = post(t, key, &item.name);
         }
         let done = match posted {
@@ -558,7 +589,7 @@ mod tests {
         l: &mut Ledger,
         again: bool,
     ) -> (Report, Option<DumpersError>) {
-        sync(f, "k", items, l, again, Duration::ZERO)
+        sync(f, "k", items, l, again, Duration::ZERO, &|| true)
     }
 
     #[test]
@@ -672,6 +703,58 @@ mod tests {
             (*f.gets.lock().unwrap(), f.batches.lock().unwrap().len()),
             (2, 1)
         );
+    }
+
+    /// The plugin turned off mid-run: no request after that, the ledger holds only the answers
+    /// that came back, and the run says it was stopped.
+    #[test]
+    fn turned_off_mid_run_stops_before_the_next_request() {
+        let f = Fake::default();
+        let items = [
+            item("A", Some("BP_CRAFT_a")),
+            item("B", Some("BP_CRAFT_b")),
+            item("C", Some("BP_CRAFT_c")),
+        ];
+        let mut l = Ledger::default();
+        let on = || f.posts.lock().unwrap().is_empty();
+        let (r, e) = sync(&f, "k", &items, &mut l, false, Duration::ZERO, &on);
+        assert_eq!(e, Some(DumpersError::Stopped));
+        assert_eq!(
+            e.unwrap().to_string(),
+            "Stopped: the plugin was turned off."
+        );
+        assert_eq!(*f.posts.lock().unwrap(), ["a"]);
+        assert_eq!(r.added, 1);
+        assert_eq!(l.entries.len(), 1);
+        assert_eq!(l.entries["a"], Done::Sent("a".into()));
+
+        // Off before the run: not even the account is read.
+        let f = Fake::default();
+        let (_, e) = sync(
+            &f,
+            "k",
+            &items,
+            &mut Ledger::default(),
+            true,
+            Duration::ZERO,
+            &|| false,
+        );
+        assert_eq!(e, Some(DumpersError::Stopped));
+        assert_eq!(*f.gets.lock().unwrap(), 0);
+
+        // Off once the batch went: the account is not read again, nothing asked one by one.
+        let f = Fake::default();
+        let many: Vec<Item> = ["A", "B", "C", "D", "E"]
+            .iter()
+            .map(|n| item(n, Some(&format!("BP_CRAFT_{}", n.to_lowercase()))))
+            .collect();
+        let on = || f.batches.lock().unwrap().is_empty();
+        let mut l = Ledger::default();
+        let (_, e) = sync(&f, "k", &many, &mut l, false, Duration::ZERO, &on);
+        assert_eq!(e, Some(DumpersError::Stopped));
+        assert_eq!(*f.gets.lock().unwrap(), 1);
+        assert!(f.posts.lock().unwrap().is_empty());
+        assert!(l.entries.is_empty());
     }
 
     #[test]

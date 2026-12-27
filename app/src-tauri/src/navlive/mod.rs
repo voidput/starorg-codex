@@ -37,14 +37,15 @@ pub const OPT_OVERLAY: &str = "overlay";
 pub const OPT_ARRIVE: &str = "arrive";
 
 /// Metres of a value of [`OPT_ARRIVE`]; `None`: Off. A value this build does not know is the
-/// default, as [`starorg_nav::live::ARRIVED_M`].
+/// default, as [`starorg_nav::live::STOP_M`]. Only for ending guidance: "You are there" is
+/// [`starorg_nav::live::ARRIVED_M`] whatever this says.
 pub fn arrive_m(choice: Option<&str>) -> Option<f64> {
     match choice {
         Some("Off") => None,
         Some("500 m") => Some(500.0),
         Some("1 km") => Some(1_000.0),
         Some("5 km") => Some(5_000.0),
-        _ => Some(starorg_nav::live::ARRIVED_M),
+        _ => Some(starorg_nav::live::STOP_M),
     }
 }
 

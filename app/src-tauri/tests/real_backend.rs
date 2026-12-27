@@ -4742,6 +4742,76 @@ fn dumpers_plugin_keeps_the_2_1_switch_and_off_sends_nothing() {
     assert_eq!(site.site.0.lock().unwrap().len(), 2);
 }
 
+/// Turns the Dumper's Repo plugin off as its first upload goes through, as a player would
+/// mid-run; then answers as [`FakeDumpers`].
+#[derive(Default)]
+struct OffMidRun {
+    backend: std::sync::OnceLock<std::sync::Weak<RealBackend>>,
+    site: FakeDumpers,
+}
+
+impl starorg_net::dumpers::DumpersTransport for OffMidRun {
+    fn send(
+        &self,
+        key: &str,
+        body: Option<&str>,
+    ) -> Result<starorg_net::dumpers::Answer, starorg_net::dumpers::DumpersError> {
+        let a = self.site.send(key, body)?;
+        if body.is_some()
+            && let Some(b) = self.backend.get().and_then(std::sync::Weak::upgrade)
+        {
+            let mut s = b.get_settings().unwrap();
+            s.network.dumpers = false;
+            b.save_settings(s).unwrap();
+        }
+        Ok(a)
+    }
+}
+
+/// Off mid-run: the rest is not sent; the run ends as stopped, not as a failure, and the next
+/// run (on again) sends only what did not go.
+#[test]
+fn dumpers_turned_off_mid_run_sends_nothing_more() {
+    if elevated() {
+        return;
+    }
+    let m = starorg_server();
+    let Fake { _t, backend, .. } = starorg_fake(&m);
+    let site = Arc::new(OffMidRun::default());
+    let b = Arc::new(
+        Arc::into_inner(backend)
+            .unwrap()
+            .with_dumpers(DumpersDeps::with(site.clone(), std::time::Duration::ZERO)),
+    );
+    site.backend.set(Arc::downgrade(&b)).unwrap();
+    b.set_dumpers_key(DumpersKeyRequest {
+        key: Some(format!("tp_{}", "d".repeat(48))),
+    })
+    .unwrap();
+    let mut s = b.get_settings().unwrap();
+    s.network.dumpers = true;
+    b.save_settings(s).unwrap();
+    let e = b.dumpers_sync().unwrap_err();
+    assert!(matches!(e.code, ErrorCode::NetworkOff), "{e:?}");
+    assert_eq!(e.message, "Stopped: the plugin was turned off.");
+    assert_eq!(
+        site.site.0.lock().unwrap().len(),
+        1,
+        "one went, the rest stopped"
+    );
+    let status = b.dumpers_status().unwrap();
+    assert_eq!(status.last_error, None, "a stop is not a failure");
+
+    // On again (the automatic run is not held back by a stop): only the one left goes.
+    site.site.0.lock().unwrap().clear();
+    let mut s = b.get_settings().unwrap();
+    s.network.dumpers = true;
+    s.network.dumpers_auto = true;
+    b.save_settings(s).unwrap();
+    b.dumpers_auto_tick();
+    assert_eq!(site.site.0.lock().unwrap().len(), 1);
+}
+
 // ---- The update from 1.13 (docs/release.md) -----------------------------------------------
 
 #[cfg(not(windows))]

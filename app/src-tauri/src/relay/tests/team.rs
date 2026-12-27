@@ -175,6 +175,42 @@ fn stop_sharing_ends_the_card_and_goes_on_seeing() {
     assert_eq!(relay.seen().spawned, spawned);
 }
 
+/// A player who only watches the team (See my team on, not sharing) is in the room: the status
+/// and the `relay` event say `connected` (no member name), so the part conditions
+/// (lib/designer/partConditions.ts, `publisher.state === 'connected'`) count them in. The real
+/// publisher says so for a view (starorg_relay's `a_view_never_sends_state`); this is the host
+/// passing it on unchanged.
+#[test]
+fn watching_the_team_only_reads_as_connected() {
+    let (h, relay, _) = seeing(false, ship(), true);
+    assert_eq!(last_mode(&relay), Some(Mode::View));
+    let events = Arc::new(Mutex::new(Vec::<RelayEvent>::new()));
+    let e = events.clone();
+    h.set_emitter(Arc::new(move |ev| lock(&e).push(ev)));
+    let st = h.settled_status();
+    assert_eq!(st.team.mode, RelayTeamMode::View);
+    assert!(
+        matches!(&st.publisher, Status::Connected { member: None, .. }),
+        "{:?}",
+        st.publisher
+    );
+    assert_eq!(
+        serde_json::to_value(&st.publisher).unwrap()["state"],
+        "connected"
+    );
+    // The event the overlay windows read (`factsFromRelay`) says the same.
+    relay.set_status(Status::Connected {
+        room: "alpha".into(),
+        member: None,
+        members: None,
+    });
+    until("a connected event while only watching", || {
+        lock(&events)
+            .iter()
+            .any(|ev| matches!(ev.publisher, Status::Connected { member: None, .. }))
+    });
+}
+
 /// The stop holds from the press on, also while a reconcile sits in a keyring prompt.
 #[test]
 fn see_my_team_off_stops_before_the_wait() {

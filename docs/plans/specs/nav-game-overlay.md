@@ -102,13 +102,19 @@ As built (`crates/starorg-nav/src/live.rs`):
 
 - The estimate runs only on frames of the running game, never a replay. With none for 60 seconds the
   position counts as poor. On foot nothing moves it.
-- **Arrival** (`ARRIVED_M` = 2 km, the plugin's choice `arrive`: Off, 500 m, 1 km, 2 km, 5 km; read every
-  turn of the guidance thread, so a change counts at once): within it, in a straight line with the height
-  (`Way::straight`), guidance ends as "End guidance" does and `View::arrived` (the page's "Arrived at
-  <place>") holds the name until the next destination. Only on a real position (fix or estimate, never
-  poor) and only once the way was seen longer than the distance since the destination was picked
-  (`armed`): a place picked from within it shows "You are there" and stays. Off: "You are there" within
-  2 km, no end. Over the game the way parts then draw nothing (no destination).
+- **There** (`ARRIVED_M` = 500 m, fixed): within it, in a straight line with the height
+  (`Way::straight`; along the ground alone would say "there" while flying high over the place), the step
+  is `arrived` ("You are there"); the way stays in the view (the page still shows the distance and height). Up to it the step is `fly`
+  with the full way, whatever the stop distance.
+- **Stop distance** (`STOP_M` = 2 km by default, the plugin's choice `arrive`: Off, 500 m, 1 km, 2 km,
+  5 km; read every turn of the guidance thread, so a change counts at once) is used only to end guidance
+  by itself: within it, in a straight line, guidance ends as "End guidance" does and `View::arrived` (the
+  page's "Arrived at <place>") holds the name until the next destination. Only on a real position (fix or
+  estimate, never poor) and only once the way was seen longer than the distance since the destination was
+  picked (`armed`): a place picked from within it keeps full guidance (and "You are there" within 500 m)
+  until the player has been outside it once; coming back within it then ends guidance. Off: guidance all
+  the way in, "You are there" within 500 m, never ends by itself. Over the game the way parts draw
+  nothing once guidance ended (no destination).
 - Joining or leaving a server drops the fix as well. A change of system is seen only through a jump, a
   spawn or the next fix: nothing the app reads names the system.
 - **I am here** needs a fix that has not moved since, within 4 km of the place. It keeps the correction in
@@ -319,7 +325,7 @@ overlay](game-overlay.md) like any other.
   the truth about what the window will show.
 - **States** (`nav.ts` `stripOf`, the same for both strips): no fix: "Type /showlocation", "No fix yet: type
   it in the game's chat"; a fix too old to follow: "Type /showlocation again" with the last distance (≈);
-  on the way: turn, distance, time; within the stop distance (picked there, or Off): "You are there"; not
+  on the way: turn, distance, time; within 500 m in a straight line: "You are there"; not
   allowed here: "Position is hidden".
 - **Ready-made overlay** "Navigation": the strip at the top, the radar at the lower right. Its text says it
   is for the game overlay; a stream leaves both parts out.

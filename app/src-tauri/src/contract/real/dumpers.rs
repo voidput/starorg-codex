@@ -244,6 +244,8 @@ impl RealBackend {
         let before = ledger.clone();
         let job =
             manual.then(|| self.job_start(JobKind::Sync, None, 1, "Uploading to Dumper's Repo"));
+        // The plugin's switch, asked again before every request: off mid-run stops the rest.
+        let still_on = || self.settings().network.dumpers;
         let (rep, failed) = net::sync(
             self.dumpers.transport.as_ref(),
             &key,
@@ -251,6 +253,7 @@ impl RealBackend {
             &mut ledger,
             manual,
             self.dumpers.pause,
+            &still_on,
         );
         // Kept before the failure is reported: what went through is not sent again.
         if ledger != before {
@@ -273,6 +276,15 @@ impl RealBackend {
             rep.ambiguous.len(),
             rep.unknown.len()
         );
+        // Turned off mid-run: a plain stop, not a failure (no hold, no error kept on the card).
+        if failed == Some(DumpersError::Stopped) {
+            let msg = DumpersError::Stopped.to_string();
+            self.log(LogLevel::Info, Some(JobKind::Sync), None, &msg);
+            if let Some(j) = job {
+                self.job_end(j, JobPhase::Cancelled, &msg, None);
+            }
+            return Err(err(ErrorCode::NetworkOff, msg));
+        }
         let quiet = !manual && failed.is_none() && rep == net::Report::default();
         if !quiet {
             let mut a = self.app_file();

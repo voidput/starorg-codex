@@ -34369,7 +34369,7 @@
               "2 km",
               "5 km"
             ],
-            "help": "Guidance ends by itself this close to the destination, in a straight line, and says you arrived; only on a real position, after you were farther once. Off: it goes on until you end it.",
+            "help": "Ends guidance by itself this close, in a straight line, once you were farther since you picked the place. Off: guidance goes on until you end it. \"You are there\" shows within 500 m.",
             "key": "arrive",
             "label": "Stop guiding when this close",
             "on": false,
@@ -35005,7 +35005,7 @@
                 "2 km",
                 "5 km"
               ],
-              "help": "Guidance ends by itself this close to the destination, in a straight line, and says you arrived; only on a real position, after you were farther once. Off: it goes on until you end it.",
+              "help": "Ends guidance by itself this close, in a straight line, once you were farther since you picked the place. Off: guidance goes on until you end it. \"You are there\" shows within 500 m.",
               "key": "arrive",
               "label": "Stop guiding when this close",
               "on": false,
@@ -35627,7 +35627,7 @@
                 "2 km",
                 "5 km"
               ],
-              "help": "Guidance ends by itself this close to the destination, in a straight line, and says you arrived; only on a real position, after you were farther once. Off: it goes on until you end it.",
+              "help": "Ends guidance by itself this close, in a straight line, once you were farther since you picked the place. Off: guidance goes on until you end it. \"You are there\" shows within 500 m.",
               "key": "arrive",
               "label": "Stop guiding when this close",
               "on": false,
@@ -36254,7 +36254,7 @@
                 "2 km",
                 "5 km"
               ],
-              "help": "Guidance ends by itself this close to the destination, in a straight line, and says you arrived; only on a real position, after you were farther once. Off: it goes on until you end it.",
+              "help": "Ends guidance by itself this close, in a straight line, once you were farther since you picked the place. Off: guidance goes on until you end it. \"You are there\" shows within 500 m.",
               "key": "arrive",
               "label": "Stop guiding when this close",
               "on": false,
@@ -36876,7 +36876,7 @@
                 "2 km",
                 "5 km"
               ],
-              "help": "Guidance ends by itself this close to the destination, in a straight line, and says you arrived; only on a real position, after you were farther once. Off: it goes on until you end it.",
+              "help": "Ends guidance by itself this close, in a straight line, once you were farther since you picked the place. Off: guidance goes on until you end it. \"You are there\" shows within 500 m.",
               "key": "arrive",
               "label": "Stop guiding when this close",
               "on": false,
@@ -37516,7 +37516,7 @@
               "2 km",
               "5 km"
             ],
-            "help": "Guidance ends by itself this close to the destination, in a straight line, and says you arrived; only on a real position, after you were farther once. Off: it goes on until you end it.",
+            "help": "Ends guidance by itself this close, in a straight line, once you were farther since you picked the place. Off: guidance goes on until you end it. \"You are there\" shows within 500 m.",
             "key": "arrive",
             "label": "Stop guiding when this close",
             "on": false,
@@ -38332,7 +38332,7 @@
               "2 km",
               "5 km"
             ],
-            "help": "Guidance ends by itself this close to the destination, in a straight line, and says you arrived; only on a real position, after you were farther once. Off: it goes on until you end it.",
+            "help": "Ends guidance by itself this close, in a straight line, once you were farther since you picked the place. Off: guidance goes on until you end it. \"You are there\" shows within 500 m.",
             "key": "arrive",
             "label": "Stop guiding when this close",
             "on": false,
@@ -38948,7 +38948,7 @@
               "2 km",
               "5 km"
             ],
-            "help": "Guidance ends by itself this close to the destination, in a straight line, and says you arrived; only on a real position, after you were farther once. Off: it goes on until you end it.",
+            "help": "Ends guidance by itself this close, in a straight line, once you were farther since you picked the place. Off: guidance goes on until you end it. \"You are there\" shows within 500 m.",
             "key": "arrive",
             "label": "Stop guiding when this close",
             "on": false,

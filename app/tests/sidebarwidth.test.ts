@@ -12,14 +12,18 @@ test('the default sits inside the limits', () => {
 test('stored value: a good one is kept, junk reads as the default width and expanded', () => {
   assert.deepEqual(parseSidebar(JSON.stringify({ w: 260, collapsed: true })), { w: 260, collapsed: true });
   assert.deepEqual(parseSidebar(JSON.stringify({ w: 250.6, collapsed: false })), { w: 251, collapsed: false });
-  for (const raw of [null, '', 'not json', 'null', '[]', '42', '"x"', '{"w":"300"}', '{"w":1e9}', '{"w":20}', '{"w":null}', '{"collapsed":"yes"}']) {
+  for (const raw of [null, '', 'not json', 'null', '[]', '42', '"x"', '{"w":"300"}', '{"w":null}', '{"w":true}', '{"collapsed":"yes"}']) {
     const r = parseSidebar(raw);
     assert.equal(r.w, SIDEBAR_DEFAULT, String(raw));
     assert.equal(r.collapsed, false, String(raw));
   }
-  // A width from before the limits changed (an older maximum) is out of range: the default.
-  assert.equal(parseSidebar('{"w":470,"collapsed":false}').w, SIDEBAR_DEFAULT);
-  assert.equal(parseSidebar('{"w":168}').w, SIDEBAR_DEFAULT);
+  // A width from before the limits changed (an older maximum or minimum) clamps to the nearest
+  // limit, so a sidebar kept narrow (168-179 was valid before) stays narrow.
+  assert.deepEqual(parseSidebar('{"w":470,"collapsed":true}'), { w: SIDEBAR_MAX, collapsed: true });
+  assert.equal(parseSidebar('{"w":168}').w, SIDEBAR_MIN);
+  assert.equal(parseSidebar('{"w":20}').w, SIDEBAR_MIN);
+  assert.equal(parseSidebar('{"w":1e9}').w, SIDEBAR_MAX);
+  assert.equal(parseSidebar('{"w":-5}').w, SIDEBAR_MIN);
 });
 
 test('maximum: the absolute cap in a wide window, 40% or the page minimum in narrower ones, never under the minimum', () => {
@@ -54,4 +58,16 @@ test('keys: arrows step (Shift bigger), Home and End go to the ends, others do n
   assert.equal(keyWidth('ArrowRight', false, 232, 800), 240);
   assert.equal(keyWidth('ArrowUp', false, 208, 1500), null);
   assert.equal(keyWidth('a', false, 208, 1500), null);
+});
+
+test('a drag ends when its handle goes away: collapse or a narrow window clear it, so the body lets go of its no-select and resize cursor', async () => {
+  const { readFileSync } = await import('node:fs');
+  const side = readFileSync(new URL('../src/components/shell/Sidebar.svelte', import.meta.url), 'utf8');
+  // The handle is shown only when neither is so...
+  assert.match(side, /\{#if !rail && !narrow\}\s*<!-- A focusable separator/);
+  // ...and the drag state is cleared as soon as one is.
+  assert.match(side, /\$effect\(\(\) => \{\s*if \(rail \|\| narrow\) drag0 = null;\s*\}\);/);
+  // The body's styles hang on the drag state and are put back by the effect's cleanup, which also
+  // runs when the sidebar unmounts.
+  assert.match(side, /\$effect\(\(\) => \{\s*if \(!drag0\) return;[\s\S]*?return \(\) => \{\s*\[body\.style\.userSelect, body\.style\.cursor\] = was;/);
 });
