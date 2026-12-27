@@ -75,7 +75,7 @@
   });
   function setLook(id: string) {
     if (!d) return;
-    const next: OverlayDesign = id === THEME_MAKER ? { ...d, follow_maker: true } : { ...d, look: id, follow_maker: false };
+    const next: OverlayDesign = id === THEME_MAKER ? { ...d, follow_maker: true } : (({ follow_maker: _f, ...rest }) => ({ ...rest, look: id }))(d);
     const label = lookChoices.find((c) => c.id === id)?.label ?? id;
     commit(next, `Look set to ${label}.`);
   }

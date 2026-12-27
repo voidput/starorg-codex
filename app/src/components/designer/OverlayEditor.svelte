@@ -403,7 +403,7 @@
         onremove={takeOff}
       />
       <p class="sr-only" aria-live="polite">{say}</p>
-      <p class="text-muted-foreground min-h-[1.2em] text-[12px]" aria-hidden="true">{say || `${d.w} x ${d.h}, drawn with made-up values. The checkerboard is see-through, on stream and over the game.`}</p>
+      <p class="text-muted-foreground min-h-[1.2em] text-[12px]" aria-hidden="true">{say || `${d.w} x ${d.h}, drawn with made-up values. The backdrop is not part of the overlay: that area is see-through on stream and over the game.`}</p>
 
       <PageLogicEditor design={d} surface="overlay" onchange={(l, key) => commit(l ? { ...d, logic: l } : (({ logic: _l, ...rest }) => rest)(d), '', key ?? null)} />
     </section>
