@@ -486,7 +486,7 @@
     <span class="text-[12px] font-medium">Shows while</span>
     <RuleBuilder label="{names(p)}: shows while" rule={p.show} values={sample} onchange={(show) => commit(patchPart(d, at, p.id, { show }))} />
     {#if p.show}<p class="text-muted-foreground text-[11.5px]" data-part-now>{ruleWords(p.show)}. {partShows(p, values) ? 'It shows' : 'It does not show'} with the values drawn now.</p>{/if}
-    {#if p.alerts}<p class="text-muted-foreground text-[11.5px]">Empty while there is no alert. Which alerts there are is set under Notifications.</p>{/if}
+    {#if p.alerts}<p class="text-muted-foreground text-[11.5px]">Empty while there is no alert. It shows alerts of Warning and up while Notifications are on: no session alerts (server, ping, connection), none that name a place, and CrimeStat ones only with Show CrimeStat on stream ticked.</p>{/if}
   </div>
   <div class="flex flex-wrap gap-1.5">
     <Button size="sm" variant="outline" disabled={i >= page.parts.length - 1} onclick={() => commit(orderPart(d, at, p.id, 1), `${names(p)} moved over the next part.`)}>Bring forward</Button>

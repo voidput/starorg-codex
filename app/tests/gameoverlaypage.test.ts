@@ -4,11 +4,12 @@ import assert from 'node:assert/strict';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { gzipSync } from 'node:zlib';
 import { test } from 'node:test';
-import type { GameOverlayMessage, GameOverlayPlace, GameOverlayPrefs, GameOverlayStatus } from '../src/lib/contract/gameOverlay.ts';
+import type { GameOverlayMessage, GameOverlayPatch, GameOverlayPlace, GameOverlayPrefs, GameOverlayStatus } from '../src/lib/contract/gameOverlay.ts';
 import { EMPTY_GAME_OVERLAY, gameOverlayPage, holdsTeam, nextLook, placedParts, readPlace, readsTeam, showsLive, type GameOverlayView } from '../src/lib/designer/gameOverlayPage.ts';
 import { EMPTY_DESIGN, designPage } from '../src/lib/designer/designOverlay.ts';
 import { chosenMonitor, desktopLine, gameOverlayLine, monitorOptions, pickMonitor, sameShape, screenPicture } from '../src/lib/gameOverlayCard.ts';
 import type { Card } from '../src/lib/overlay/cards.ts';
+import { showInGameWith } from '../src/lib/showInGame.ts';
 
 const json = (p: string) => JSON.parse(readFileSync(new URL(p, import.meta.url), 'utf8'));
 const LIST = json('../../fixtures/game-overlay-page.json') as GameOverlayMessage[];
@@ -250,4 +251,44 @@ test('bundle budget: the game overlay page is small, silent and loads no screen 
   const kb = Math.round([...files].reduce((n, f) => n + gzipSync(readFileSync(new URL(f, dist))).length, 0) / 1024);
   assert.ok(kb <= 200, `${kb} KB gzip`);
   t.diagnostic(`${kb} KB gzip in ${files.size} files`);
+});
+
+test('Show in game with Live telemetry off: the preview shows now, and it says Live telemetry must go on', async () => {
+  const scene = (k: string) => samples.game_overlay_scenes[k]!;
+  /** The store over made-up answers: what the switch gets, then what the preview gets. */
+  const host = (afterSet: string, afterPreview: string) => {
+    const asked: string[] = [];
+    const h = {
+      status: null as GameOverlayStatus | null,
+      error: null as string | null,
+      async set(p: GameOverlayPatch) {
+        asked.push(`set ${p.design} ${p.enabled}`);
+        h.status = scene(afterSet);
+        return true;
+      },
+      async preview() {
+        asked.push('preview');
+        h.status = scene(afterPreview);
+        return true;
+      },
+    };
+    return { h, asked };
+  };
+  const d = { id: 'overlay-2', name: 'Combat' };
+  const off = host('telemetry-off', 'preview');
+  const n = await showInGameWith(d, off.h);
+  assert.deepEqual(off.asked, ['set overlay-2 true', 'preview']);
+  assert.equal(n?.tone, 'warning');
+  assert.equal(n?.title, 'Combat shows for 20 seconds only');
+  assert.match(n!.text!, /preview now.*Turn on Live telemetry/i);
+  assert.ok(!/whenever the game runs/.test(n!.text!), 'never the promise it will show with the game');
+  // Live telemetry on: the promise stands.
+  const on = await showInGameWith(d, host('game-not-running', 'preview').h);
+  assert.deepEqual([on?.tone, on?.text], ['success', 'A preview for 20 seconds now, then whenever the game runs.']);
+  // No preview: why not, in the card's words.
+  const no = await showInGameWith(d, host('telemetry-off', 'telemetry-off').h);
+  assert.deepEqual([no?.tone, no?.text], ['warning', gameOverlayLine(scene('telemetry-off'), { design: 'Combat', monitor: null }).text]);
+  // Refused: the store's words.
+  const refused = { ...host('off', 'off').h, error: 'No.', set: async () => false };
+  assert.deepEqual(await showInGameWith(d, refused), { tone: 'error', title: 'Not shown over the game', text: 'No.' });
 });
