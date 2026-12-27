@@ -8,7 +8,7 @@
  * - The order is the client's own (the urgent first): nothing is sorted here.
  * - `aged`: seconds since the answer came, so times run on between two answers.
  */
-import type { RelayTeam, RelayTeamMember, RelayTeamSquad } from '../contract/relay.ts';
+import type { RelayHelpOff, RelayTeam, RelayTeamMember, RelayTeamSquad } from '../contract/relay.ts';
 import { MAX_TEAM_ROWS, type TeamSize, type Tone } from './panel.ts';
 
 /**
@@ -466,12 +466,19 @@ export function countText(t: RelayTeam | null, shown: number): string {
   return n > MAX_TEAM_ROWS ? `${Math.min(shown, MAX_TEAM_ROWS)} of ${n}` : String(n);
 }
 
+/** Why the key cannot call now, in words (relay.rs `HelpOff::words`). */
+const HELP_OFF: Readonly<Record<RelayHelpOff, string>> = {
+  not_sharing: 'Start sharing to call for help',
+  not_connected: 'Not connected to your room',
+  unsupported: 'This relay does not carry calls for help',
+};
+
 /** The key of the help part: its face, and what a press does. */
 export function helpKey(t: RelayTeam | null, aged = 0): { state: 'ready' | 'calling' | 'off'; label: string; sub: string } {
   const h = t?.help;
   const left = num(h?.left_s) ? h.left_s - aged : 0;
   if (left > 0) return { state: 'calling', label: 'Cancel help', sub: `${sinceText(left)} left` };
-  if (!h?.ready) return { state: 'off', label: 'Need help', sub: 'Start sharing to call for help' };
+  if (!h?.ready) return { state: 'off', label: 'Need help', sub: HELP_OFF[h?.why_off ?? 'not_sharing'] ?? HELP_OFF.not_sharing };
   const place = words(h.place) || words(h.system);
   return { state: 'ready', label: 'Need help', sub: place ? `Hold: sends your place, ${place}` : 'Hold: your place is not known yet' };
 }

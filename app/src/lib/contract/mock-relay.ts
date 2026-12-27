@@ -275,7 +275,7 @@ function sends(groups: R.RelayGroups, info: R.RelayGroupInfo): boolean {
 
 /** `relay_team` with nobody to show. */
 function emptyTeam(): R.RelayTeam {
-  return { link: 'off', me: null, count: 0, members: [], fleet: [], target: null, squads: [], my_squad: null, help: { ready: false, left_s: null, place: null, system: null } };
+  return { link: 'off', me: null, count: 0, members: [], fleet: [], target: null, squads: [], my_squad: null, help: { ready: false, left_s: null, place: null, system: null, why_off: 'not_sharing' } };
 }
 
 export function createRelayMock(data: RelayMockData, ctx: RelayMockCtx) {

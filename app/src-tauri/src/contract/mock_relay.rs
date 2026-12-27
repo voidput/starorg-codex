@@ -99,6 +99,7 @@ pub fn sample_team() -> RelayTeam {
             left_s: None,
             place: Some("Area18".into()),
             system: Some("Stanton".into()),
+            why_off: None,
         },
     }
 }

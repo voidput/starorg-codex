@@ -1030,6 +1030,18 @@ fn with_life(frame: Arc<Value>, life: &LifeTracker, now: f64, team: bool) -> Arc
     Arc::new(f)
 }
 
+/// Why Need help cannot call now; `None`: it can.
+fn help_off(run: Option<&Run>) -> Option<HelpOff> {
+    match run.filter(|r| r.key.mode.sends()) {
+        Some(r) if r.port.help_ready() => None,
+        None => Some(HelpOff::NotSharing),
+        Some(r) if matches!(r.port.status(), Status::Connected { .. }) => {
+            Some(HelpOff::Unsupported)
+        }
+        Some(_) => Some(HelpOff::NotConnected),
+    }
+}
+
 /// See my team in the status: no count, no name.
 fn team_status(run: Option<&Run>, on: bool) -> RelayTeamStatus {
     let run = run.filter(|r| r.key.mode.receives());
@@ -2795,6 +2807,7 @@ impl RelayHost {
                 left_s: left,
                 place: call.place().map(str::to_string),
                 system: call.system().map(str::to_string),
+                why_off: help_off(run),
             },
         }
     }
@@ -2807,10 +2820,9 @@ impl RelayHost {
         {
             let mut s = self.state();
             let now = Instant::now();
-            let ready = s.run.as_ref().is_some_and(|r| r.port.help_ready());
             if on {
-                if !ready {
-                    return Err(err(ErrorCode::Invalid, "Start sharing to call for help."));
+                if let Some(off) = help_off(s.run.as_ref()) {
+                    return Err(err(ErrorCode::Invalid, off.words()));
                 }
                 if s.called_at.is_some_and(|t| now - t < HELP_EVERY) {
                     return Err(err(
@@ -3446,6 +3458,8 @@ pub mod fake {
         pub team_changed: bool,
         pub pulses: Pulses,
         pub helps: Vec<Option<HelpCall>>,
+        /// The relay carries no calls for help.
+        pub no_help: bool,
         /// The room id each publisher's hello would carry.
         pub room_ids: Vec<Option<String>>,
         /// What the welcome says about the room's id (`None`: no welcome read yet).
@@ -3512,7 +3526,9 @@ pub mod fake {
             lock(&self.seen).helps.push(call);
         }
         fn help_ready(&self) -> bool {
-            self.mode.sends() && matches!(self.status(), Status::Connected { .. })
+            !lock(&self.seen).no_help
+                && self.mode.sends()
+                && matches!(self.status(), Status::Connected { .. })
         }
     }
 

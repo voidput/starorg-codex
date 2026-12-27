@@ -41881,7 +41881,8 @@
       "left_s": null,
       "place": "Area18",
       "ready": true,
-      "system": "Stanton"
+      "system": "Stanton",
+      "why_off": null
     },
     "link": "live",
     "me": "Test Pilot",
@@ -43578,7 +43579,8 @@
       "left_s": null,
       "place": "Area18",
       "ready": true,
-      "system": "Stanton"
+      "system": "Stanton",
+      "why_off": null
     },
     "link": "live",
     "me": "Test Pilot",
@@ -43911,7 +43913,8 @@
       "left_s": null,
       "place": null,
       "ready": false,
-      "system": null
+      "system": null,
+      "why_off": "not_sharing"
     },
     "link": "off",
     "me": null,

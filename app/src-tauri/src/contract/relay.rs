@@ -479,6 +479,31 @@ pub struct RelayHelpKey {
     /// The names the call would carry (none known: it carries none).
     pub place: Option<String>,
     pub system: Option<String>,
+    /// Why a press would not call now; `None` while it would.
+    pub why_off: Option<HelpOff>,
+}
+
+/// Why Need help cannot call now.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum HelpOff {
+    /// No connection that shares.
+    NotSharing,
+    /// Sharing, but not in the room now: connecting, in its lobby, or trying again.
+    NotConnected,
+    /// In the room, on a relay that does not carry calls for help.
+    Unsupported,
+}
+
+impl HelpOff {
+    /// The refusal of a press, in words.
+    pub fn words(self) -> &'static str {
+        match self {
+            HelpOff::NotSharing => "Start sharing to call for help.",
+            HelpOff::NotConnected => "Not connected to your room: try again once it is.",
+            HelpOff::Unsupported => "This relay does not carry calls for help.",
+        }
+    }
 }
 
 /// Never the place.

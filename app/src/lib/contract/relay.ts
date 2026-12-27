@@ -287,9 +287,12 @@ export interface RelayTeam {
   squads?: RelayTeamSquad[];
   /** The own squad's id. */
   my_squad?: string | null;
-  /** The Need help key: whether a press would go out now, the seconds the own call still runs, and the names it carries. */
-  help: { ready: boolean; left_s: number | null; place: string | null; system: string | null };
+  /** The Need help key: whether a press would go out now, the seconds the own call still runs, the names it carries, and why a press would not call (null while it would; absent from older builds). */
+  help: { ready: boolean; left_s: number | null; place: string | null; system: string | null; why_off?: RelayHelpOff | null };
 }
+
+/** Why Need help cannot call now (`HelpOff` in contract/relay.rs). */
+export type RelayHelpOff = 'not_sharing' | 'not_connected' | 'unsupported';
 
 /** Payload of `RELAY_EVENT`. */
 export interface RelayEvent {

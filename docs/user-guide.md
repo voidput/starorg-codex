@@ -2637,7 +2637,8 @@ Squads are never shown on a stream, a paired device, LAN view or to the MCP serv
 
 **Need help**: hold the key. It sends the name of the place you are at to your room, never
 coordinates, and only when you hold it. Press again to take it back; it also ends by itself. It works while
-you share. An overlay has no key: overlays take no clicks (the game overlay only while you arrange it, and it has no key then either).
+you share and are in the room; when it cannot call, the key says why (not sharing, not connected to
+your room, or a relay that does not carry calls for help). An overlay has no key: overlays take no clicks (the game overlay only while you arrange it, and it has no key then either).
 
 The team's data stays in this PC's memory and is gone when you stop. It never goes to a phone or
 tablet. A [stream overlay](telemetry-overlay.md#panel-overlay-sources-your-own-panels) shows it only
