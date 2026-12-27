@@ -77,7 +77,8 @@ shows any design over the game), and, if the owner wants, as an OBS overlay sour
 Built 2026-12-27 on `feat/deck-map-trial` (from `local/2.2`). Developer command only: no app
 page, no Developer mode switch, no new dependency, no dataset cache key changed (the code is in
 `starorg_data::deckmap`, outside the extraction modules `crates/starorg-mcp/build.rs` hashes).
-Tested on synthetic geometry only; **never run on a real ship yet** (the game was running).
+First built on synthetic geometry only; tuned the same day against the owner's real Carrack
+export (`fix/deck-map-real-ship-tuning`, numbers at the end).
 
 **What it does.** `dev deckmap` exports the ship like `dev export-model`, but geometry only:
 the hull, the interior containers and the items the loadout fits (seats, beds, doors), no
@@ -86,28 +87,40 @@ materials, no lights. Then:
 1. Floor = triangles facing up (within 10 degrees); steeper up to 40 degrees = ramps, counted,
    never a deck. By default only the interior containers' triangles are used; when they hold
    no floor, all triangles (`--geometry auto|interior|all`).
-2. Floor area is binned by height (0.2 m bins); bins with 2 m² or more, less than 1 m apart,
-   form a band (so bed tops and desks join their deck; stair steps do not make decks).
-3. A band with 8 m² or more (`--min-deck-area`) and 3 % of the largest is a deck, "Deck 1"
-   bottom up; its level is its fullest height bin.
-4. Each deck's floor is drawn from above in 0.25 m cells, cracks closed, patches and holes under
-   1 m² dropped, then traced into outline rings (holes kept) and simplified to 0.3 m.
-5. Markers are nodes whose names say what they are (door, elevator, ladder, bed, seat,
-   terminal, cargo, extinguisher, fuse, toilet, medical, locker); item ports are the
+2. Seen from above in 0.25 m cells, every surface that is not a wall is sampled; surfaces less
+   than 5 cm apart in a cell are one (duplicates count once). A floor is **walkable** when the
+   next surface above it is at least 1.8 m higher: table, bed and crate tops, stacked plates
+   and the tops of lower rooms' ceilings drop out.
+3. Deck levels are the peaks of walkable area by height (0.2 m bins, smoothed over 0.3 m),
+   fullest first, each at least 2 m from the others. Walkable floor within 1.5 m of a level
+   belongs to the nearest one; a level needs 8 m² (`--min-deck-area`) and 5 % of the largest,
+   else its floor is loose (stairs, landings).
+4. A level that lies mostly beside (at most 25 % over or under) a bigger level at most 4 m
+   away is that deck's sub-level (the Carrack's cargo pods beside its vehicle bay). "Deck 1" is
+   the lowest deck.
+5. Each deck's walkable cells are its outline: cracks closed, patches and holes under 1 m²
+   dropped, traced into rings (holes kept) and simplified to 0.3 m.
+6. Markers are nodes whose name words say what they are (door, elevator, ladder, bed, seat,
+   terminal, cargo, extinguisher, fuse, toilet, medical, locker); words of building parts and
+   pieces (wall, floor, frame, beams, screen, anim, ...) never make one. One marker per object:
+   not below another marker's node, not within 1 m of one of its kind. Item ports are the
    `hardpoint_*` nodes (power plant, cooler, shield, quantum drive and the like marked
-   `component`). Each goes on the highest deck at or below it whose floor lies under it, else
-   the highest deck below, else the lowest.
+   `component`). Each goes on the deck of the walkable floor under it (within 1 m across, up to
+   3 m below), else the deck whose level is the highest below it.
 
 **Owner run (game closed; about 4 GB free; a Linux path for the output):**
 
 ```sh
-starorg-codex dev deckmap RSI_Constellation_Andromeda --out ~/deckmap-trial --svg --keep-glb
+starorg-codex dev deckmap RSI_Constellation_Andromeda_GS --out ~/deckmap-trial --svg --keep-glb
 starorg-codex dev deckmap ANVL_Carrack --out ~/deckmap-trial --svg --keep-glb
 # Idris, if the files have it:
 starorg-codex dev deckmap AEGS_Idris_M --out ~/deckmap-trial --svg
 ```
 
-A name that does not match: try the full record name or the GUID (`starorg-codex dev record
+The Constellations were renamed in 4.10.197 (`RSI_Constellation_Andromeda` is now
+`RSI_Constellation_Andromeda_GS`, see `crates/starorg-gamedata/README.md`); the first run used the
+old name and failed with `no record`, which now suggests the `_GS` name. A name that does not
+match: try the full record name or the GUID (`starorg-codex dev record
 <name>` shows it). Each run prints the decks (level, floor area, markers), the marker counts,
 the time taken and the peak memory, and writes into `~/deckmap-trial`:
 
@@ -130,7 +143,8 @@ the components are.
 **Not known until that run:** whether StarBreaker names interior placements by their mesh in a
 way the marker words catch (the trial assumes node or mesh names such as `door_*`, `bed_*`);
 whether "fore" is +y in the export; whether interior floors are one-sided and face up; the
-real time and memory (the memory guard assumes about three Print shells, 3.6 to 4.8 GB).
+real time and memory (the memory guard assumed about three Print shells, 3.6 to 4.8 GB; now
+one Print shell and a quarter, see the Carrack run below).
 
 **The owner's four questions, plainly:**
 
@@ -142,3 +156,25 @@ real time and memory (the memory guard assumes about three Print shells, 3.6 to 
    toilets, medical beds and beds, terminals, doors and elevators, cargo grids, components?
 4. Only big ships (a size rule), or any ship with two or more decks?
 
+**First real run, Carrack (2026-12-27, game closed, LOD 1).** Export 3.1 s, all 3.9 s, peak
+1.42 GB: the same as its Print shell export (1.41-1.43 GB), so the memory guard now asks for
+one Print shell and a quarter (Carrack 2.0 GB, was 4.8 GB). The GLB is 112 MB, 5,149,000
+triangles (3,692,327 interior), 8,151 nodes.
+
+| Carrack | First cut (single-linkage bands) | Tuned (walkable peaks) |
+|---|---|---|
+| Decks | 2: -15.00 (655 m²), -2.51 spanning -12.6 to 5.3 (7,323 m²) | 4: -11.77 with sub-level -15.01 (682 m²), -6.01 (1,110 m²), -2.00 (1,032 m²), 3.99 (262 m²) |
+| Floor | 7,987 m² floor faces | 8,108 m² floor surfaces seen from above, 3,201 m² walkable, 114 m² loose |
+| Markers | 1,211 (230 elevator, 214 medical, 225 cargo, 255 door) | 183 (80 door, 28 elevator, 19 seat, 13 locker, 9 fuse, 8 ladder, 7 extinguisher, 6 terminal, 4 medical, 3 bed, 3 cargo, 3 toilet) |
+| Cutting only (`--glb`) | | 1.1 s, 0.47 GB |
+
+What the data showed: exact duplicate floor triangles are negligible (2 m² of 7,990), but half
+the up-facing area has no head room (crate and cargo-wall tops, under-floor plates, lower
+ceilings' tops); walkable floor sits in clean bands 3 to 6 m apart, each spread over up to
+1.5 m (raised and sunken rooms), joined only by stairs and landings, which chained the first
+cut's bands. Interior containers are flat lists of meshes named after kit pieces
+(`anvl_crk_cargo_wall_low_a`, `anvl_crk_lift_beams_mod`) and props (`medical_box__needle_a`);
+objects are placements named by their geometry file (`.../doors/anvl_crk_door_single_window.cga`)
+or attached items with a subtree (`door_rn_roomconnector_*`, `relay_demo_fuse`). No node carries
+an entity class except the ship's root. +y is the nose (the bridge seats are at +y). Before/after pictures:
+`scratchpad/shots/deckmap/` of the tuning session (not kept in the repo).
