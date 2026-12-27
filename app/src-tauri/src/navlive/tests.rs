@@ -409,7 +409,7 @@ fn north(metres: f64) -> Vec3 {
 }
 
 /// "Stop guiding when this close": 2 km by default, another value and Off reach the engine at once,
-/// and an arrival ends guidance on the bus as "End guidance" does.
+/// and an arrival ends guidance on the bus as "End guidance" does. Off guides all the way in.
 #[test]
 fn the_stop_distance_is_the_players_choice_and_read_live() {
     assert_eq!(arrive_m(None), Some(2_000.0), "a config without it");
@@ -432,9 +432,13 @@ fn the_stop_distance_is_the_players_choice_and_read_live() {
     r.options.set_choice(NAV_ID, OPT_ARRIVE, "5 km").unwrap();
     trip(50_000.0, 4_000.0);
     until("arrived at 5 km", || r.text("nav.step") == "pick");
-    // Off: it says arrived and goes on.
+    // Off: guided all the way in (1 km out is still on the way), "You are there" within 500 m,
+    // and it goes on.
     r.options.set_choice(NAV_ID, OPT_ARRIVE, "Off").unwrap();
-    trip(50_000.0, 300.0);
+    trip(50_000.0, 1_000.0);
+    std::thread::sleep(Duration::from_millis(600));
+    assert_eq!(r.text("nav.step"), "fly", "1 km out with Off");
+    r.nav.fix(north(300.0), now_ms(), None).unwrap();
     until("there", || r.text("nav.step") == "arrived");
     std::thread::sleep(Duration::from_millis(600));
     assert_eq!(r.text("nav.dest"), DEST, "still guided");

@@ -3133,8 +3133,10 @@ opens on Nyx I.
    **Off**, under **Stop guiding when this close** in Settings > Add-ons > Plugins > Navigation; a change
    counts at once. It stops only on a real position (a line you read, or the estimate from it while it
    is good, never one the app asks you to renew), and only after you were farther away once: a place
-   you pick while already that close shows "You are there" and stays until you end it. With **Off** it
-   says "You are there" within 2 km and goes on.
+   you pick while already that close is guided as any other (direction and distance) until you have
+   been farther away, and coming back that close then ends it. Within 500 m in a straight line the
+   app says "You are there"; the page still shows the distance. With **Off** you are guided
+   all the way in, "You are there" within 500 m, and guidance goes on until you end it.
 
 **If it leads you to the side of the place:** the app's clock of how far the planet has turned can be some
 km off. Stand at the place, type `/showlocation`, then press **I am here** (without Live telemetry, within
