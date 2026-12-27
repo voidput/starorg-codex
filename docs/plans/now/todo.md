@@ -16,6 +16,8 @@ Release 2.2
 
 Owner checks for what is on `local/2.2` (short, in a real install):
 
+- [ ] Tester guide for the 2.2 test build: owner and testers run [[what-to-test-2.2]] ([plain](../../what-to-test-2.2.md)) on `StarOrg-Codex-2.2-test.AppImage` and report by block and step; its "Never seen in the real app yet" list goes first
+
 - [ ] What changed this patch: after a game patch (two builds read), open Home, find the **What changed this patch** card, open a line for one of your ships and one of your blueprints and compare with the game — [[specs/patch-news]] ([plain](../specs/patch-news.md))
 - [ ] Navigation over the game: pick a place on the Navigation page, turn on **Show my position over the game**, add the Navigation parts to the game overlay, type `/showlocation` in the game; the heading strip, Way to a place and radar show over the game. End guidance: the strip and Way to a place vanish. Set **Stop guiding when this close** (Settings > Add-ons > Plugins > Navigation) to 1 km and fly in: guidance ends by itself and the parts vanish — [[specs/nav-game-overlay]] ([plain](../specs/nav-game-overlay.md))
 - [ ] Team parts when alone: with See my team on and a team part over the game and on a stream, sit alone in a relay room: nothing is drawn; a teammate joins: the parts show — [[specs/relay-party-fleet]] ([plain](../specs/relay-party-fleet.md))

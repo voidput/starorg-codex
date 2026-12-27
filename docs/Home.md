@@ -33,6 +33,7 @@ updated: 2026-12-27
 - [[ci|CI and security checks]] ([plain](ci.md))
 - [[windows-test-checklist|Windows real-install test checklist]] ([plain](windows-test-checklist.md))
 - [[windows-overlay-test-checklist|Windows overlay test checklist (2.2, draft)]] ([plain](windows-overlay-test-checklist.md))
+- [[what-to-test-2.2|What to test in the 2.2 test build]] ([plain](what-to-test-2.2.md))
 - [[store-listing|Microsoft Store listing draft]] ([plain](store-listing.md))
 
 ## Plans
