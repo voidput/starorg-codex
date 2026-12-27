@@ -326,6 +326,8 @@ pub fn run() {
                     let _ = handle.emit(contract::timers::TIMER_ALERTS_EVENT, a);
                 }),
             );
+            // The same timers as `timers.*` on the signal bus, for the Designer's Timers part.
+            timers::signals::start(std::sync::Arc::downgrade(&app.state::<BackendState>().0));
         }
         // Device lights (crate::devices): a device came, went or changed state, or a light's
         // shown state changed; the window reads the list again.
