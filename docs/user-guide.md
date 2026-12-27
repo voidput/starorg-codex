@@ -3427,7 +3427,8 @@ recordings, performance captures and files over 16 MB. Turning it on takes the f
 - **Unchanged files make no new copy;** the newest copy's time moves to now.
 - **Where to see them:** **Backups > Game settings**, newest first, each with its time, why it was
   taken, the game build and what changed since the copy before. Channels that share one `user` folder
-  show one list for it.
+  show one list for it. A copy taken before a restore is listed with the channel it was for and holds
+  the shared folder too, so it says which channels putting it back changes.
 - **Put a copy back:** close the game (it saves its settings when it closes). **Put this copy back**
   takes every file, **Choose files...** some of them, **Put into another channel...** takes, for
   example, your LIVE keybinds to PTU. A window shows which files are replaced and what you lose, and

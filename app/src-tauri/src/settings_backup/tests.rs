@@ -305,6 +305,15 @@ fn a_shared_user_folder_is_copied_once_under_its_own_name() {
     assert_eq!(before.manifest.set, "PTU");
     assert_eq!(before.read(MAPS).unwrap(), b"new");
     assert!(before.find("USER.cfg").is_some());
+    assert_eq!(
+        before.manifest.channels,
+        ["PTU", "LIVE"],
+        "LIVE's files too"
+    );
+    // PTU's own next copy (its USER.cfg alone) is compared only on what both hold: nothing.
+    let next = g.save("PTU");
+    assert_eq!(next.manifest.files.len(), 1);
+    assert!(store::changed(Some(&before), &next).is_empty());
     // The link is still a link.
     assert!(g.root.join("PTU/user").is_symlink());
 }

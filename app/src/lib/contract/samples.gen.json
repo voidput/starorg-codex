@@ -44902,6 +44902,9 @@
         "user/client/0/Profiles/default/attributes.xml",
         "user/client/0/spawnscreen/lastspawn.json"
       ],
+      "channels": [
+        "LIVE"
+      ],
       "files": 9,
       "id": "20261113-201000-exit",
       "left_out": 1,
@@ -45021,6 +45024,9 @@
             "changed": [
               "user/client/0/Profiles/default/actionmaps.xml"
             ],
+            "channels": [
+              "LIVE"
+            ],
             "files": 9,
             "id": "20261114-151000-before-restore",
             "left_out": 0,
@@ -45041,6 +45047,9 @@
               "user/client/0/Profiles/default/attributes.xml",
               "user/client/0/spawnscreen/lastspawn.json"
             ],
+            "channels": [
+              "LIVE"
+            ],
             "files": 9,
             "id": "20261113-201000-exit",
             "left_out": 1,
@@ -45059,6 +45068,9 @@
             "bytes": 153810,
             "changed": [
               "user/client/0/Profiles/default/attributes.xml"
+            ],
+            "channels": [
+              "LIVE"
             ],
             "files": 9,
             "id": "20261112-201000-start",
@@ -45079,6 +45091,9 @@
             "changed": [
               "user/client/0/Profiles/default/actionmaps.xml"
             ],
+            "channels": [
+              "LIVE"
+            ],
             "files": 9,
             "id": "20261108-201000-manual",
             "left_out": 0,
@@ -45096,6 +45111,9 @@
             },
             "bytes": 153810,
             "changed": [],
+            "channels": [
+              "LIVE"
+            ],
             "files": 9,
             "id": "20261105-201000-app",
             "left_out": 0,
@@ -45155,6 +45173,9 @@
               "changed": [
                 "user/client/0/Profiles/default/actionmaps.xml"
               ],
+              "channels": [
+                "LIVE"
+              ],
               "files": 9,
               "id": "20261114-151000-before-restore",
               "left_out": 0,
@@ -45175,6 +45196,9 @@
                 "user/client/0/Profiles/default/attributes.xml",
                 "user/client/0/spawnscreen/lastspawn.json"
               ],
+              "channels": [
+                "LIVE"
+              ],
               "files": 9,
               "id": "20261113-201000-exit",
               "left_out": 1,
@@ -45193,6 +45217,9 @@
               "bytes": 153810,
               "changed": [
                 "user/client/0/Profiles/default/attributes.xml"
+              ],
+              "channels": [
+                "LIVE"
               ],
               "files": 9,
               "id": "20261112-201000-start",
@@ -45213,6 +45240,9 @@
               "changed": [
                 "user/client/0/Profiles/default/actionmaps.xml"
               ],
+              "channels": [
+                "LIVE"
+              ],
               "files": 9,
               "id": "20261108-201000-manual",
               "left_out": 0,
@@ -45230,6 +45260,9 @@
               },
               "bytes": 153810,
               "changed": [],
+              "channels": [
+                "LIVE"
+              ],
               "files": 9,
               "id": "20261105-201000-app",
               "left_out": 0,
@@ -45271,6 +45304,9 @@
               },
               "bytes": 153810,
               "changed": [],
+              "channels": [
+                "PTU"
+              ],
               "files": 9,
               "id": "20261111-201000-app",
               "left_out": 0,

@@ -64,10 +64,12 @@ impl Target {
     }
 
     /// Everything of this channel, its shared `user/` too: what the copy before a restore holds.
+    /// Filed with the channel's own copies, it names every channel whose files it holds: putting
+    /// it back changes those that share the `user/` folder too.
     fn set(&self) -> Set {
         Set {
             key: super::key_of(&self.channel.name),
-            channels: vec![self.channel.name.clone()],
+            channels: self.with.iter().map(|c| c.name.clone()).collect(),
             user: self.user.clone(),
             cfg_dir: Some(self.channel.dir.clone()),
         }
