@@ -6,7 +6,7 @@
  */
 import type { ButtonEl, Element, LampEl, ReadoutEl, Rect, StackEl, TapeEl } from '../../panel.ts';
 import type { Rule } from '../../rules.ts';
-import { inShip, panels } from '../_panels.ts';
+import { gunSeat, panels, pilotSeat } from '../_panels.ts';
 
 const height = { kind: 'readout', signal: 'ship.altitude_radar', label: 'To ground', format: 'distance' } satisfies Omit<ReadoutEl, 'at'>;
 // The drift, on a scale round zero: still is what a hover wants.
@@ -96,7 +96,7 @@ export default panels({
       name: 'Hover',
       title: 'Hover',
       size: { default: [9, 5], min: [9, 5], max: [14, 9] },
-      needs: inShip,
+      needs: pilotSeat,
       elements: [
         hover(
           [
@@ -148,7 +148,7 @@ export default panels({
       name: 'Mining controls',
       title: 'Mining controls',
       size: { default: [16, 7], min: [16, 3], max: [24, 9] },
-      needs: inShip,
+      needs: gunSeat,
       ...rows([mine, scan, ping, fly], [laser, use(1), use(2), use(3)]),
       shapes: { desk: MINE_TWO, tall: MINE_TWO, column: rows([mine], [scan], [ping], [fly], [laser], [use(1)], [use(2)], [use(3)]) },
     },
@@ -156,7 +156,7 @@ export default panels({
       name: 'Salvage controls',
       title: 'Salvage controls',
       size: { default: [18, 7], min: [18, 4], max: [24, 9] },
-      needs: inShip,
+      needs: gunSeat,
       ...rows([salvage, left, both, right], [gimbal, axis, fracture, dust]),
       shapes: { desk: SALVAGE_TWO, tall: SALVAGE_TWO, column: rows([salvage], [left], [both], [right], [gimbal], [axis], [fracture], [dust]) },
     },

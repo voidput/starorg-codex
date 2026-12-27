@@ -79,7 +79,7 @@ import assetData from './mock-assets.gen.json';
 import { mockLootDetail, mockLootList, type LootMockData } from './mock-loot';
 import lootData from './mock-loot.gen.json';
 import { fullActionList } from './mock-actions';
-import { AWAY_DEMO_STATES, CONTEXT_DEMO_STATES, createTelemetryMock, holdDemo, MISSIONS_DEMO_STATES, QT_DEMO_STATES, type AwayDemo, type ContextDemo, type MissionsDemo, type QtDemo } from './mock-telemetry';
+import { AWAY_DEMO_STATES, CONTEXT_DEMO_STATES, createTelemetryMock, holdDemo, MISSIONS_DEMO_STATES, QT_DEMO_STATES, SEAT_DEMO_STATES, type AwayDemo, type ContextDemo, type MissionsDemo, type QtDemo, type SeatDemo } from './mock-telemetry';
 import { DEMO_JOIN_LINK, createRelayMock } from './mock-relay';
 import { createLanMock, lanMockFor } from './mock-lan';
 import { createOverlayMock, overlayMockFor } from './mock-overlay';
@@ -113,6 +113,8 @@ const missionsDemo = (p: string | null): MissionsDemo | null => (MISSIONS_DEMO_S
 const awayDemo = (p: string | null): AwayDemo | null => (AWAY_DEMO_STATES as readonly string[]).includes(p ?? '') ? (p as AwayDemo) : null;
 /** `?context=<state>`: one of CONTEXT_DEMO_STATES, else the sample's pilot seat. */
 const contextDemo = (p: string | null): ContextDemo | null => (CONTEXT_DEMO_STATES as readonly string[]).includes(p ?? '') ? (p as ContextDemo) : null;
+/** `?seat=<seat>`: one of SEAT_DEMO_STATES, else the sample's pilot seat. */
+const seatDemo = (p: string | null): SeatDemo | null => ((SEAT_DEMO_STATES as readonly string[]).includes(p ?? '') ? (p as SeatDemo) : null);
 /** `?qt=<state>`: one of QT_DEMO_STATES, else none. */
 const qtDemo = (p: string | null): QtDemo | null => (QT_DEMO_STATES as readonly string[]).includes(p ?? '') ? (p as QtDemo) : null;
 const SAMPLES = samples as unknown as {
@@ -1122,7 +1124,7 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
     return e;
   };
   const telemetry = createTelemetryMock(
-    { status: SAMPLES.telemetry_status, actions: params.get('actions') === 'full' || params.get('list') === 'full' ? { ...SAMPLES.telemetry_actions, actions: fullActionList() } : SAMPLES.telemetry_actions, frame: params.get('ship') ? shipDemo(SAMPLES.telemetry_event_frame, params.get('ship')) : shipDemo(SAMPLES.telemetry_event_frame, makerDemo ? DEMO_CLASS[makerDemo] : null, makerDemo ? DEMO_NAME[makerDemo] : undefined), maker: makerDemo ? (makerDemo === 'unknown' ? 'other' : makerDemo) : undefined, recordings: SAMPLES.telemetry_recordings, alerts: SAMPLES.telemetry_alerts, gamelog: SAMPLES.telemetry_gamelog, sessions: SAMPLES.telemetry_sessions, usage: SAMPLES.telemetry_usage, missions: SAMPLES.telemetry_missions_joined ?? SAMPLES.telemetry_missions, missionCooldowns: SAMPLES.telemetry_mission_cooldowns, controlStates: SAMPLES.telemetry_control_states, missionsNow: true, missionsDemo: missionsDemo(params.get('missions')), awayDemo: awayDemo(params.get('away')), contextDemo: contextDemo(params.get('context')), qtDemo: qtDemo(params.get('qt')), hitDemo: params.get('hit') === '1', gunsDemo: Math.min(24, Number(params.get('guns')) || 0) || undefined, position: params.get('nav') === 'shown', holdLink: holdDemo(params.get('hold')), freezeAfterS: params.get('feed') === 'stale' ? 2 : null },
+    { status: SAMPLES.telemetry_status, actions: params.get('actions') === 'full' || params.get('list') === 'full' ? { ...SAMPLES.telemetry_actions, actions: fullActionList() } : SAMPLES.telemetry_actions, frame: params.get('ship') ? shipDemo(SAMPLES.telemetry_event_frame, params.get('ship')) : shipDemo(SAMPLES.telemetry_event_frame, makerDemo ? DEMO_CLASS[makerDemo] : null, makerDemo ? DEMO_NAME[makerDemo] : undefined), maker: makerDemo ? (makerDemo === 'unknown' ? 'other' : makerDemo) : undefined, recordings: SAMPLES.telemetry_recordings, alerts: SAMPLES.telemetry_alerts, gamelog: SAMPLES.telemetry_gamelog, sessions: SAMPLES.telemetry_sessions, usage: SAMPLES.telemetry_usage, missions: SAMPLES.telemetry_missions_joined ?? SAMPLES.telemetry_missions, missionCooldowns: SAMPLES.telemetry_mission_cooldowns, controlStates: SAMPLES.telemetry_control_states, missionsNow: true, missionsDemo: missionsDemo(params.get('missions')), awayDemo: awayDemo(params.get('away')), contextDemo: contextDemo(params.get('context')), seatDemo: seatDemo(params.get('seat')), qtDemo: qtDemo(params.get('qt')), hitDemo: params.get('hit') === '1', gunsDemo: Math.min(24, Number(params.get('guns')) || 0) || undefined, position: params.get('nav') === 'shown', holdLink: holdDemo(params.get('hold')), freezeAfterS: params.get('feed') === 'stale' ? 2 : null },
     {
       fail: (c, m) => fail(c, m),
       log: (m, ch) => addLog('info', null, ch, m),

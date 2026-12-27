@@ -4,13 +4,23 @@
  * design names them). Pure data: no import but this file.
  */
 import { aboutAction } from '../keys.ts';
-import type { BannerEl, BannerItem, Element, Panel, StackEl, StepsEl } from '../panel.ts';
+import type { BannerEl, BannerItem, Element, Panel, Seat, StackEl, StepsEl } from '../panel.ts';
 import type { Rule } from '../rules.ts';
 
 /** `needs` of a panel about a vehicle: hidden on foot, with the reason. */
 export const inShip: NonNullable<Panel['needs']> = { context: ['ship', 'ground', 'quantum', 'mining', 'salvage'], empty: 'No ship' };
 /** `needs` of a panel about the body: it stays on in a seat too, so none. Of one that only makes sense on foot: */
 export const onFoot: NonNullable<Panel['needs']> = { context: ['foot'], empty: 'On foot only' };
+/**
+ * `needs` of a panel for some seats only, in the activities of `of` (lib/designer/seat.ts): its own
+ * words go, so another seat reads "Pilot seat only" and the like. Keys and what only the seat
+ * that flies (or shoots) acts on; ship state anyone can read needs no seat.
+ */
+export const forSeat = (of: NonNullable<Panel['needs']>, ...seat: Seat[]): NonNullable<Panel['needs']> => ({ context: of.context, seat });
+/** The pilot's seat (a ground vehicle's driver too). */
+export const pilotSeat = forSeat(inShip, 'pilot');
+/** A seat with guns or a tool head: the pilot's or a turret's (mining and salvage turrets are `gunner` too). */
+export const gunSeat = forSeat(inShip, 'pilot', 'gunner');
 
 const DRIVE = 'ship.quantum.state';
 /** The drive before a jump. The game spools in `idle` on some builds and in `aligning` on others: both count. */

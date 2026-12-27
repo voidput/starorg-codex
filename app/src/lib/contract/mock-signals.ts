@@ -35,6 +35,8 @@ export interface MockSignalsInput {
   guns?: number;
   /** The player's position is shown here (`nav.*`), as the real answer has it only then. */
   position?: boolean;
+  /** `&seat=`: the seat in a vehicle (`game.mode`); left out: the pilot's. */
+  seat?: 'pilot' | 'gunner' | 'crew';
 }
 
 /** The sample moment the made-up light counts from (the designer's samples draw at a fixed `now`). */
@@ -137,7 +139,7 @@ export function mockSignals(i: MockSignalsInput): L.TelemetrySignals {
   v['game.link'] = state('streaming');
   v['game.running'] = true;
   v['game.channel'] = 'PTU';
-  v['game.mode'] = state(foot ? 'onfoot' : 'pilot');
+  v['game.mode'] = state(foot ? 'onfoot' : (i.seat ?? 'pilot'));
   v['game.in_ship'] = !foot;
   v['game.on_foot'] = foot;
   v['game.locomotion'] = foot ? 'walking' : 'seated';

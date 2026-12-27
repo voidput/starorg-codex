@@ -5,7 +5,7 @@
  */
 import type { ButtonEl, DialEl, GaugeEl, LampsEl, ReadoutEl, Rect, StackEl, TapeEl } from '../../panel.ts';
 import type { Rule } from '../../rules.ts';
-import { panels } from '../_panels.ts';
+import { forSeat, panels } from '../_panels.ts';
 
 const driving = { context: ['ground'], empty: 'No ground vehicle' } satisfies { context: 'ground'[]; empty: string };
 
@@ -50,7 +50,7 @@ export default panels({
       name: 'Drive, large',
       title: 'Drive',
       size: { default: [12, 8], min: [9, 6], max: [24, 12] },
-      needs: driving,
+      needs: forSeat(driving, 'pilot'),
       elements: [
         speedDial([0, 0, 13, 17]),
         { ...heading, at: [13, 0, 11, 8] },

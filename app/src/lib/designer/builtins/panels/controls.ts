@@ -10,7 +10,7 @@
  *   and none is a toggle.
  */
 import type { ButtonEl, Element, ReadoutEl, Rect, StepperEl } from '../../panel.ts';
-import { inShip, panels } from '../_panels.ts';
+import { panels, pilotSeat } from '../_panels.ts';
 
 type Key = Omit<ButtonEl, 'at'>;
 const key = (action: string, icon?: ButtonEl['icon'], state?: string): Key => ({ kind: 'button', action, ...(icon ? { icon } : {}), ...(state ? { state } : {}) });
@@ -89,7 +89,7 @@ export default panels({
       name: 'Gear and lights',
       title: 'Gear and lights',
       size: { default: [8, 3], min: [7, 3], max: [16, 8] },
-      needs: inShip,
+      needs: pilotSeat,
       elements: keys([gear, lights], 2),
       shapes: { tall: { elements: keys([gear, lights], 1) }, column: { elements: keys([gear, lights], 1) } },
     },
@@ -97,7 +97,7 @@ export default panels({
       name: 'Master mode',
       title: 'Master mode',
       size: { default: [8, 4], min: [8, 4], max: [16, 7] },
-      needs: inShip,
+      needs: pilotSeat,
       elements: [{ ...mode, at: [0, 0, 24, 9] }, ...keys([nav, scm, ready], 3, [0, 9, 24, 15])],
       shapes: {
         strip: { elements: [{ ...mode, at: [0, 0, 7, 24] }, ...keys([nav, scm], 2, [7, 0, 12, 24]), { ...ready, at: [19, 0, 5, 24] }] },
@@ -109,7 +109,7 @@ export default panels({
       name: 'Operator modes',
       title: 'Operator mode',
       size: { default: [14, 7], min: [10, 5], max: [24, 12] },
-      needs: inShip,
+      needs: pilotSeat,
       elements: [{ ...seat, at: [0, 0, 12, 6] }, { ...flight, at: [12, 0, 12, 6] }, ...keys(JOBS, 2, [0, 6, 24, 18])],
       shapes: {
         strip: { elements: [{ ...seat, at: [0, 0, 6, 12] }, ...keys([flight, ...JOBS.slice(0, 2)], 3, [6, 0, 18, 12]), ...keys(JOBS.slice(2), 4, [0, 12, 24, 12])] },
@@ -122,7 +122,7 @@ export default panels({
       name: 'Ship switches, large',
       title: 'Switches',
       size: { default: [12, 7], min: [12, 6], max: [24, 12] },
-      needs: inShip,
+      needs: pilotSeat,
       elements: pairs(SWITCHES, 14),
       shapes: {
         strip: { elements: keys(SWITCHES, 4) },
@@ -144,7 +144,7 @@ export default panels({
       name: 'Ship switches',
       title: 'Switches',
       size: { default: [6, 5], min: [6, 3], max: [16, 8] },
-      needs: inShip,
+      needs: pilotSeat,
       elements: keys(SWITCHES.slice(0, 4), 2),
       shapes: { strip: { elements: keys(SWITCHES.slice(0, 4), 4) }, column: { elements: keys(SWITCHES.slice(0, 4), 1) } },
     },
@@ -152,7 +152,7 @@ export default panels({
       name: 'Doors',
       title: 'Doors',
       size: { default: [7, 4], min: [6, 4], max: [16, 8] },
-      needs: inShip,
+      needs: pilotSeat,
       elements: keys(DOORS, 2),
       shapes: { strip: { elements: keys(DOORS, 4) }, tall: { elements: keys(DOORS, 1) }, column: { elements: keys(DOORS, 1) } },
     },
@@ -160,7 +160,7 @@ export default panels({
       name: 'Scan and hail',
       title: 'Scan and hail',
       size: { default: [8, 6], min: [6, 5], max: [16, 10] },
-      needs: inShip,
+      needs: pilotSeat,
       elements: keys(CALLS, 2),
       shapes: {
         strip: { elements: keys(CALLS, 4) },

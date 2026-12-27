@@ -227,6 +227,7 @@ const FIELDS: &[&str] = &[
     "max",
     "needs",
     "context",
+    "seat",
     "empty",
     "elements",
     "shapes",

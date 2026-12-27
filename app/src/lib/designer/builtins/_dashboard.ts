@@ -12,6 +12,8 @@ const ATTACKED: Rule = { any: [{ signal: 'alert.missile_incoming', is: true }, M
 export const DASHBOARD_RULES: readonly PageRule[] = [
   // A gunner's seat has its own page, whatever the pilot does.
   { when: { signal: 'game.mode', is: 'gunner' }, page: 'gunner' },
+  // A passenger's too: what the ship and the trip are doing, nothing for the pilot's hands.
+  { when: { signal: 'game.mode', is: 'crew' }, page: 'passenger' },
   { when: { all: [FLYING, ATTACKED] }, page: 'combat' },
   // On the way down the height and the gear matter, whatever the seat is set to: the Ship page's
   // flight panel turns to the landing.
