@@ -9,6 +9,7 @@ import type { MockSignalStep } from '../../contract/mock-signals.ts';
 import { OVERLAY_KIND, fitRect, type Effect, type OverlayDesign, type OverlayPart } from '../overlayDesigns.ts';
 import { FOLLOW_RULES } from '../pageLogic.ts';
 import type { Rule } from '../rules.ts';
+import { MISSILE_LAMP } from './_panels.ts';
 
 export interface BuiltinOverlay {
   design: OverlayDesign;
@@ -29,7 +30,9 @@ const when = (context: string): Rule => FOLLOW_RULES.find((r) => r.context === c
 const on = (...ids: string[]): Rule => ({ any: ids.map((signal) => ({ signal, is: true })) });
 const IN_SHIP = when('ship');
 const JUMPING = when('quantum');
-const DANGER = on('alert.missile_incoming', 'alert.missile_locked', 'alert.missile_lock', 'alert.hull_critical', 'alert.shield_face_down', 'alert.oxygen_low');
+/** A lock from the missile lamp, which holds as long as the lock (the lock alerts fire on the way in only: _panels.ts `MISSILE_LAMP`). */
+const LOCKED: Rule = { any: [MISSILE_LAMP.locked, MISSILE_LAMP.warning] };
+const DANGER: Rule = { any: [on('alert.missile_incoming', 'alert.hull_critical', 'alert.shield_face_down', 'alert.oxygen_low'), LOCKED] };
 const TRACKED: Rule = { signal: 'mission.tracked.present', is: true };
 const REFINED: Rule = { signal: 'alert.refinery_done', is: true };
 
@@ -53,14 +56,14 @@ export const BUILTIN_OVERLAYS: readonly BuiltinOverlay[] = [
   {
     about: 'Shields and hull at the lower left, guns and countermeasures at the lower right, threats and alerts at the top when there are any.',
     sample: 'ship',
-    alerts: ['alert.missile_locked'],
+    alerts: ['alert.missile_incoming'],
     design: design('combat-corners', 'Combat corners', {
       pages: one(
         at('shields', 'shields', 32, 728, 270, 320, { show: IN_SHIP }),
         at('hull', 'hull', 318, 798, 200, 250, { show: IN_SHIP }),
         at('guns', 'guns', 1388, 848, 500, 200, { show: IN_SHIP }),
         at('countermeasures', 'countermeasures', 1588, 682, 300, 150, { show: IN_SHIP }),
-        at('threats', 'threats', 660, 32, 600, 200, { show: on('alert.missile_incoming', 'alert.missile_locked', 'alert.missile_lock', 'alert.hit_warning', 'alert.proximity_warning'), effect: 'slide' }),
+        at('threats', 'threats', 660, 32, 600, 200, { show: { any: [on('alert.missile_incoming', 'alert.hit_warning', 'alert.proximity_warning'), LOCKED] }, effect: 'slide' }),
         at('alerts', 'alerts', 1408, 32, 480, 300),
       ),
     }),
