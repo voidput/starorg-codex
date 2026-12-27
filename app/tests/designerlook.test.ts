@@ -242,3 +242,41 @@ test('keycap button variant and StarOrg Instrument built-in look parse cleanly a
   const h = parseLook({ ...BUILTIN_LOOKS.hud, variants: { ...BUILTIN_LOOKS.hud.variants, button: 'keycap' } });
   assert.ok(h.ok && h.look.variants.button === 'keycap' && h.issues.length === 0);
 });
+
+test('keycap: the face is built from the key fill, so a lit or a dim lit key keeps its ink readable', () => {
+  const css = readFileSync(new URL('../src/components/designer/controls.css', import.meta.url), 'utf8');
+  const keycap = css.slice(css.indexOf('Tactile keycap'), css.indexOf('/* On: lit. */'));
+  // No keycap rule paints a face of its own colour: every face is the key's fill.
+  assert.match(keycap, /\.ab-btn::before \{[^}]*background: linear-gradient\(180deg, color-mix\(in srgb, var\(--key-fill\) 88%, var\(--look-text\) 12%\) 0%, var\(--key-fill\) 100%\)/);
+  assert.doesNotMatch(keycap, /background: linear-gradient\([^;]*var\(--look-accent\)/);
+  assert.doesNotMatch(keycap, /#000|#fff|rgba?\(/);
+  // The lit key's halo follows the look's glow (none under reduced motion, in performance mode, over the game).
+  assert.match(keycap, /0 0 calc\(var\(--look-glow\) \* 10px\)/);
+  for (const [id, l] of Object.entries(BUILTIN_LOOKS)) {
+    if (l.variants.button !== 'keycap') continue;
+    const c = l.colour;
+    const surface = c.surface.slice(0, 7);
+    // On: the accent face (the top 12 % toward the text) under the on-accent ink; dim and on: the face 30 % accent, the text on it.
+    for (const [fill, ink, what] of [[c.accent, c.on_accent, 'on'], [mixColours(c.accent, surface, 0.3), c.text, 'dim on']] as const) {
+      for (const face of [fill, mixColours(c.text, fill, 0.12)]) assert.ok(contrastRatio(ink, face) >= 4.5, `${id} ${what}: ${contrastRatio(ink, face).toFixed(2)}`);
+    }
+  }
+});
+
+test('hazard stripes are one switch, off for every look: a solid tone mark unless --hazard-gap is set', () => {
+  const files = ['components/designer/controls.css', 'components/designer/customPanel.css', 'components/designer/instruments.css', 'components/designer/jumpView.css', 'components/designer/team.css', 'overlay.css'];
+  for (const f of files) {
+    // Its comments say how to turn it on; the rules themselves never do.
+    const css = readFileSync(new URL(`../src/${f}`, import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+    // Nothing turns it on.
+    assert.doesNotMatch(css, /--hazard-gap\s*:/, f);
+    // Every stripe in a hazard tone falls back to that same tone (solid) while the switch is unset.
+    for (const m of css.matchAll(/repeating-linear-gradient\(([^;]*)/g)) {
+      const g = m[1]!;
+      if (!/--look-danger|--ov-danger|--key-tone|--tone\b/.test(g)) continue;
+      const tone = /var\((--look-danger|--ov-danger|--key-tone|--tone)\)/.exec(g)![1];
+      assert.ok(g.includes(`var(--hazard-gap, var(${tone}))`), `${f}: ${g}`);
+    }
+  }
+  for (const l of Object.values(BUILTIN_LOOKS)) assert.equal(lookToCssVars(l)['--hazard-gap'], undefined, l.name);
+});

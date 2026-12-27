@@ -630,10 +630,14 @@
 .cp-banner[data-tone='danger'] {
   --tone: var(--look-danger);
   /*
-   * A hazard edge, still (never moving): stripes of the tone down both ends, inside the margin the
+   * A hazard edge, still (never moving): a bar of the tone down both ends, inside the margin the
    * words keep (BannerElement.svelte fits them 12 px in from each side), so the eye catches it first.
+   * Solid by default. Hazard stripes are one switch for every panel and the overlay: set
+   * `--hazard-gap: transparent` (on :root, or on one look's `.cp`) and each solid hazard mark
+   * (this edge, a keycap's danger strip, a critical alert card's corner) turns striped. Nothing sets
+   * it now: the StarOrg looks draw no hatch (owner's rule) until the owner says otherwise.
    */
-  --hz: repeating-linear-gradient(135deg, var(--tone) 0 4px, transparent 4px 8px);
+  --hz: repeating-linear-gradient(135deg, var(--tone) 0 4px, var(--hazard-gap, var(--tone)) 4px 8px);
   background:
     var(--hz) left / 8px 100% no-repeat,
     var(--hz) right / 8px 100% no-repeat,

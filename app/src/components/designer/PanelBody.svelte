@@ -35,7 +35,7 @@
   import { pressable as canPress, shapeOf, type InputKind } from '@/lib/designer/shapes';
   import { signalDef, type SignalDef } from '@/lib/designer/signals';
   import type { ChartHistory } from '@/lib/designer/instruments';
-  import { FACE_WIDTH, MIN_WORD_PX, SIZE_FACTOR, labelSize, namesTight, wordPx, textWidth } from '@/lib/designer/fit';
+  import { FACE_WIDTH, MIN_WORD_PX, SIZE_FACTOR, labelSize, namesTight, wordPx, textWidth, titleNotch, titleRoom } from '@/lib/designer/fit';
   import type { RuleValues } from '@/lib/designer/rules';
   import { NO_TEAM, type HelpHost, type TeamFeed } from '@/lib/designer/team';
   import { navGone, ownNavTitle } from '@/lib/designer/nav';
@@ -174,7 +174,7 @@
   const cellWide = $derived(plain ? 1 : wide);
   const bodyFace = $derived(plain ? `--look-face: ${FACE_STACK.inter}; --look-value-face: ${FACE_STACK.inter}; --cp-face: 1; font-family: ${FACE_STACK.inter}` : undefined);
   const title = $derived(panel.title ?? panel.name);
-  const titleW = $derived(w - (stale ? 70 * k : 0) - (look.frame?.frame === 'tab' ? 16 : 0));
+  const titleW = $derived(titleRoom(w, look.frame, stale ? 70 * k : 0));
   /** The title too, where even 11 px of the wide face would cut it. */
   const titlePlain = $derived(wide > 1 && w > 0 && textWidth(title.length, MIN_WORD_PX, true) * wide > titleW);
   const pressable = $derived(canPress(input));
@@ -213,7 +213,7 @@
     // A message says it itself, and so do the navigation parts.
     if (!silent || shown.every((e) => e.kind === 'banner' || e.kind === 'nav_strip' || e.kind === 'nav_radar' || e.kind === 'timers' || e.kind === 'daylight')) return null;
     const used = textWidth(title.length, labelPx, true) * wide;
-    const room = w - used - 16 - (stale ? 70 * k : 0);
+    const room = w - used - titleNotch(look.frame) - 16 - (stale ? 70 * k : 0);
     return [silent, SILENT_SHORT[silent] ?? silent].find((t) => textWidth(t.length, 11) * wide <= room) ?? '';
   });
   /** Why some of its keys cannot be pressed now, once for the panel (the keys only dim): "Not available now". */

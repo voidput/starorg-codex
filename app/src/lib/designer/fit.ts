@@ -32,6 +32,22 @@ export const warningHeight = (row: number, limit: number, px: number): number =>
 /** Smallest type a small cell shrinks its words to; under it they are cut with an ellipsis. */
 export const MIN_WORD_PX = 11;
 
+/** The accent notch before a title set inside the frame (customPanel.css `.cp-title::before`): 3 px and a 6 px gap. */
+export const TITLE_NOTCH = 9;
+/**
+ * The room a panel's title has on a body `w` wide: less the STALE tag (`staleW`), a tab's slant and
+ * padding (16), and the notch where the look draws one (title inside, not on an elbow, underline or
+ * tab frame).
+ */
+export function titleRoom(w: number, frame: { frame?: string; title_at?: string } | undefined, staleW = 0): number {
+  return w - staleW - (frame?.frame === 'tab' ? 16 : 0) - titleNotch(frame);
+}
+/** The px the title's notch takes in this frame: TITLE_NOTCH, or 0 where none is drawn. */
+export function titleNotch(frame: { frame?: string; title_at?: string } | undefined): number {
+  const f = frame?.frame;
+  return (frame?.title_at ?? 'inside') === 'inside' && f !== 'elbow' && f !== 'underline' && f !== 'tab' ? TITLE_NOTCH : 0;
+}
+
 /** What an element's `size` does to the look's value and label size. */
 export const SIZE_FACTOR: Readonly<Record<TextSize, { value: number; label: number }>> = {
   m: { value: 1, label: 1 },

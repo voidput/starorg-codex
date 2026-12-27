@@ -636,7 +636,8 @@ body {
   width: calc(28px * var(--ov-k));
   height: calc(6px * var(--ov-k));
   pointer-events: none;
-  background: repeating-linear-gradient(-45deg, var(--ov-danger) 0 4px, transparent 4px 8px);
+  /* A solid tab of the tone; striped only where `--hazard-gap` is set (the one hazard switch, designer/instruments.css `.cp-banner`). */
+  background: repeating-linear-gradient(-45deg, var(--ov-danger) 0 calc(4px * var(--ov-k)), var(--hazard-gap, var(--ov-danger)) calc(4px * var(--ov-k)) calc(8px * var(--ov-k)));
 }
 /* "No tracked contract" (empty=show) framed: the block's own padding. */
 .ov-block.ovg-frame { --py: calc(9px * var(--ov-k)); --px: calc(13px * var(--ov-k)); }
@@ -735,7 +736,8 @@ body {
   border-color: transparent;
   box-shadow: none;
 }
-.ov-root[data-maker] .ov-alerts[data-graphic] .ov-card.ovg-frame { --c: var(--ov-tone); }
+/* A maker's shape draws the card's edge: no straight tone rail inside it. */
+.ov-root[data-maker] .ov-alerts[data-graphic] .ov-card.ovg-frame { --c: var(--ov-tone); border-left: 0; }
 .ov-root[data-maker-glass] .ovg-frame { background-image: linear-gradient(var(--maker-glass), var(--maker-glass)); }
 .ov-root[data-maker] .ovg-frame::after { background: none; }
 

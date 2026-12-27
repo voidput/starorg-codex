@@ -270,9 +270,6 @@
 }
 .cp-title {
   margin: 0;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
   color: var(--look-heading);
   font-size: var(--look-label-size);
   font-weight: 600;
@@ -283,11 +280,19 @@
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.cp[data-title-at='inside']:not([data-frame='elbow'], [data-frame='underline'], [data-bare]) .cp-title::before {
+/*
+ * The accent notch before a title set inside the frame: 3 px and a 6 px gap, which PanelBody takes
+ * off the title's room (fit.ts `TITLE_NOTCH`, `titleRoom`). Not on a frame whose title is already on
+ * the accent (tab) or which marks it otherwise (elbow, underline). The title stays a block, so a long
+ * one still ends in an ellipsis.
+ */
+.cp[data-title-at='inside']:not([data-frame='elbow'], [data-frame='underline'], [data-frame='tab'], [data-bare]) .cp-title::before {
   content: '';
-  flex: none;
+  display: inline-block;
   width: 3px;
   height: 0.92em;
+  margin-right: 6px;
+  vertical-align: -0.1em;
   background: var(--look-accent);
 }
 /* Title in the frame's bar: set on the band, right-aligned, in the on-accent ink. */
@@ -323,7 +328,7 @@
   border-style: dashed;
   background: linear-gradient(var(--look-surface), var(--look-surface)), linear-gradient(var(--look-surface), var(--look-surface)), var(--look-surface);
 }
-.cp[data-stale] :is(.cp-fill, .cp-ring-fill, .cp-gauge-fill, .cp-row-track > span, .cp-col-fill, .cp-tm-fill, .cp-tm-seg > span, .cp-hull-fill, .cp-dial-band, .cp-swatch, .cp-chart-line, .cp-chart-area, .cp-mark-fill, .cp-doll-part, .cp-lamp-dot) {
+.cp[data-stale] :is(.cp-fill, .cp-ring-fill, .cp-gauge-fill, .cp-row-track > span, .cp-col-fill, .cp-tm-fill, .cp-tm-seg > span, .cp-hull-fill, .cp-dial-band, .cp-swatch, .cp-chart-line, .cp-chart-area, .cp-mark-fill, .cp-doll-part, .cp-lamp-dot, .cp-ring-wash) {
   --look-accent: var(--st-accent);
   --look-ok: var(--st-ok);
   --look-warn: var(--st-warn);
@@ -715,14 +720,17 @@
 .cp-bar[data-bipolar] .cp-fill-half[data-side='neg'] {
   left: 0;
 }
-/* The negative half takes the bar's tone too (warn, danger), as the positive half does through the rules below. */
-.cp-bar {
+/*
+ * The negative half takes the bar's tone too (warn, danger), as the positive half does through the
+ * rules below. Set on the fill itself, so a stale panel's muted tones (`.cp[data-stale] .cp-fill`) reach it.
+ */
+.cp-bar .cp-fill {
   --cp-bar-tone: var(--look-accent);
 }
-.cp-bar[data-tone='warn'] {
+.cp-bar[data-tone='warn'] .cp-fill {
   --cp-bar-tone: var(--look-warn);
 }
-.cp-bar[data-tone='danger'] {
+.cp-bar[data-tone='danger'] .cp-fill {
   --cp-bar-tone: var(--look-danger);
 }
 .cp-bar[data-bipolar] .cp-fill-half[data-side='neg'] .cp-fill {
