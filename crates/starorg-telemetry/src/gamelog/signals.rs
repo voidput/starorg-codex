@@ -24,6 +24,11 @@
 //! - **Refinery done**: the HUD notice `A Refinery Work Order has been Completed at <station>`
 //!   ([`classify_refinery`]): one `refinery_done` event naming the station. The game names the
 //!   station, never the order. The counted plural is UNVERIFIED (read, never seen in a log).
+//! - **Injuries**: the HUD notice `<Severity> Injury Detected - <part> - Tier <n> Treatment
+//!   Required : ` ([`super::injuries`]): one `injury` event when it is news, and the injuries
+//!   per body part in the view. Cleared by a `<MED BED HEAL>` line (its parts), your own death
+//!   notice, any spawn, back at the menu or a new log; a part is no longer shown
+//!   [`super::injuries::INJURY_MAX_MS`] after its last notice.
 //! - **ATC hint**: `<Connection Flow> CSCCommsComponent::DoEstablishCommunicationCommon: ...
 //!   communication partner AImodule_ATC_<Name>_<id>`: the ATC you hailed, a hint at the landing
 //!   zone or station near you ([`atc_name`]). Only a hint: the UI shows it only when the
@@ -32,6 +37,7 @@
 //!
 //! Entity ids are used inside this state only (de-duplication, own-ship exclusion).
 
+use super::injuries::{self, Injuries, InjuryView};
 use super::{Ev, EventData, EventKind, between, display_class, ev, split_entity};
 use serde::Serialize;
 use std::collections::{HashMap, HashSet, VecDeque};
@@ -121,6 +127,9 @@ pub struct SignalsView {
     pub vehicles_destroyed: u32,
     /// The ATC you last hailed ([`AtcHint`]); `None` when there is none or it ended.
     pub atc: Option<AtcHint>,
+    /// Injuries the game reported, one per body part, worst first ([`super::injuries`]); empty
+    /// when there are none (or none recent).
+    pub injuries: Vec<InjuryView>,
 }
 
 #[derive(Debug, Clone)]
@@ -189,10 +198,13 @@ pub struct SignalsState {
     atc: Option<AtcHint>,
     /// ATC calls read since the reader started (kept across resets).
     atc_calls: u32,
+    /// Kept across a shard change: the body goes with you.
+    injuries: Injuries,
 }
 
 /// HUD notice text -> (kind, text, armistice on/off, jurisdiction) or `None` when it is not
-/// about a zone (hangar, injuries, calibration...).
+/// about a zone (hangar, injuries, calibration...). Injuries are read before this
+/// ([`super::injuries::parse_notice`]).
 pub fn classify_zone(text: &str) -> Option<(&'static str, String, Option<bool>, Option<String>)> {
     let t = text
         .trim_end_matches(|c: char| c.is_whitespace() || c == ':')
@@ -317,12 +329,25 @@ fn word(s: &str) -> Option<&str> {
 impl SignalsState {
     /// A new shard (join, change, leave): ships, zone and route of the old one are history.
     /// Deaths and respawns are counted for the whole Game.log.
+    /// Injuries go with you (see [`Self::clear_injuries`] for the menu).
     pub fn reset_shard(&mut self) {
         let (deaths, respawns, destroyed) = (self.deaths, self.respawns, self.destroyed);
+        let injuries = std::mem::take(&mut self.injuries);
         self.reset_log();
         self.deaths = deaths;
         self.respawns = respawns;
         self.destroyed = destroyed;
+        self.injuries = injuries;
+    }
+
+    /// Back at the menu: what the game reported about your body is no longer shown.
+    pub fn clear_injuries(&mut self) -> bool {
+        self.injuries.clear()
+    }
+
+    /// The `game.log.injuries*` summary at log time `last_t`.
+    pub(super) fn injuries_summary(&self, last_t: Option<i64>) -> injuries::Summary {
+        self.injuries.summary(last_t)
     }
 
     /// A new launch or a new Game.log: everything but the telemetry vehicle starts over.
@@ -609,6 +634,18 @@ impl SignalsState {
             let rest = &body[i + "<SHUDEvent_OnNotification> Added notification \"".len()..];
             // Up to the quote before the toast id: a station or zone name may hold quotes.
             let text = starorg_core::blueprints::logscan::toast_text(rest)?;
+            if let Some(n) = injuries::parse_notice(text) {
+                let (detail, data) = (n.line(), injury_data(&n));
+                if self.injuries.notice(n, t) {
+                    out.push(ev(EventKind::Injury, t, detail).with(data));
+                }
+                return Some(out);
+            }
+            if is_own_death_notice(text) {
+                // Dead: the injuries end with the body (the respawn clears them too).
+                self.injuries.clear();
+                return Some(out);
+            }
             if let Some((count, station)) = classify_refinery(text) {
                 let d = if count == 1 {
                     format!("Refinery work order ready at {station}")
@@ -710,8 +747,14 @@ impl SignalsState {
             c.touched = true;
             return Some(out);
         }
+        if let Some(parts) = injuries::healed_parts(body) {
+            self.injuries.heal(&parts);
+            return Some(out);
+        }
         if body.contains("[CSessionManager::OnClientSpawned] Spawned!") {
             out.extend(self.flush_corpse());
+            // A fresh body: no injury of the old one is shown.
+            self.injuries.clear();
             self.spawns += 1;
             if self.spawns == 1 {
                 self.last_corpse = None;
@@ -848,6 +891,24 @@ impl SignalsState {
                     _ => true,
                 })
                 .cloned(),
+            injuries: self.injuries.view(last_t),
         }
+    }
+}
+
+/// `Standby, Local Emergency Services Are En Route`: you died and a respawn is pending (your
+/// own death only; seen to 4.10.201 and on LIVE 5.0.205).
+pub fn is_own_death_notice(text: &str) -> bool {
+    text.trim()
+        .to_ascii_lowercase()
+        .starts_with("standby, local emergency services are en route")
+}
+
+fn injury_data(n: &injuries::Notice) -> EventData {
+    EventData::Injury {
+        severity: n.severity.key().into(),
+        part: n.part.key().into(),
+        part_text: n.part_words(),
+        tier: n.tier.map(u32::from),
     }
 }

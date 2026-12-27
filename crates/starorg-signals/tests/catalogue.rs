@@ -229,7 +229,8 @@ fn version_3_adds_81_plain_log_signals() {
         assert!(d.from_log() && d.family == Family::Game, "{}", d.id);
         assert_eq!(d.class, Class::Plain, "{}", d.id);
     }
-    assert_eq!(signals().iter().filter(|d| d.from_log()).count(), 81);
+    // And version 5's three injury signals.
+    assert_eq!(signals().iter().filter(|d| d.from_log()).count(), 84);
     // The only text is one of a fixed list of words.
     let texts: Vec<_> = added
         .iter()
@@ -253,6 +254,27 @@ fn version_4_adds_two_plain_alerts() {
     }
 }
 
+#[test]
+fn version_5_adds_the_injury_alerts_and_signals_all_plain() {
+    let added: Vec<_> = signals().iter().filter(|d| d.since == 5).collect();
+    let ids: Vec<_> = added.iter().map(|d| d.id).collect();
+    assert_eq!(
+        ids,
+        [
+            "alert.injury_severe",
+            "alert.injury_moderate",
+            "alert.injury_minor",
+            "game.log.injuries",
+            "game.log.injuries.count",
+            "game.log.injuries.worst",
+        ]
+    );
+    for d in added {
+        assert_eq!(d.class, Class::Plain, "{}", d.id);
+        assert!(!d.needs_ship, "{}", d.id);
+    }
+}
+
 /// Free text can hold a name. Every text signal is identity class, except these,
 /// whose values come from a closed or build-defined list (spec Open 9; threat model R19).
 #[test]
@@ -262,6 +284,9 @@ fn text_signals_are_identity_unless_listed() {
         "game.channel",
         "game.locomotion",
         "game.log.last_event",
+        // Body parts and tiers from a fixed list ("TORSO T1 · L ARM T3"; a part the app does
+        // not know reads OTHER).
+        "game.log.injuries",
         // Ship gun models: game data's names, or the class without the item's number.
         "ship.gun1.name",
         "ship.gun2.name",
