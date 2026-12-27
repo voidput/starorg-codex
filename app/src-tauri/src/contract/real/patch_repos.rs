@@ -27,11 +27,11 @@
 
 use super::convert::err;
 use super::*;
+use crate::tokens::{Slot, TokenStore};
 use starorg_core::source::patch_repo::{
     self as repo, CheckResult, OFFICIAL_KEY, PatchRepoTransport, PinRef, RepoAddr, RepoDiff,
     RepoError, RepoRecord, RepoSet, RepoState, RepoStore, RepoTarget, RepoToken,
 };
-use crate::tokens::{Slot, TokenStore};
 use std::collections::HashMap;
 
 /// The official repo's heading: fixed, its declared name is never shown.
@@ -42,8 +42,7 @@ pub const CHECK_BUDGET: std::time::Duration = std::time::Duration::from_secs(60)
 pub const DOWNLOAD_OFF: &str = "Turn on \"Download text fixes from patch repositories\" under Settings > Online and privacy first.";
 
 /// The error of a private repo whose token is not on this PC.
-const TOKEN_MISSING: &str =
-    "its access token is not on this PC; paste it again with Change token";
+const TOKEN_MISSING: &str = "its access token is not on this PC; paste it again with Change token";
 
 /// The access tokens of private repos.
 pub(super) struct RepoTokens {
@@ -360,7 +359,13 @@ impl RealBackend {
     pub(super) fn patch_repos_view(&self) -> CmdResult<PatchReposView> {
         let cfg = self.repo_config()?;
         let st = self.repo_state()?;
-        let mut repos = vec![self.repo_row(&st, OFFICIAL_KEY, &RepoAddr::official(), cfg.official, false)];
+        let mut repos = vec![self.repo_row(
+            &st,
+            OFFICIAL_KEY,
+            &RepoAddr::official(),
+            cfg.official,
+            false,
+        )];
         let (added, bad) = cfg.added();
         for (addr, on) in &added {
             repos.push(self.repo_row(&st, &addr.key(), addr, *on, cfg.is_private(addr)));
@@ -878,6 +883,62 @@ impl RealBackend {
             ),
         );
         self.patch_repos_view()
+    }
+
+    /// Test a listed repo's access with the token given, or with the saved one when none is
+    /// given: two requests (the repository, its newest commit), nothing stored but a rate
+    /// limit GitHub reports (so no other request is made before its reset).
+    pub(super) fn test_repo_token(&self, req: RepoTokenRequest) -> CmdResult<String> {
+        let addr = added_addr(&req.key)?;
+        let cfg = self.repo_config()?;
+        if !cfg.download {
+            return Err(err(ErrorCode::NetworkOff, DOWNLOAD_OFF));
+        }
+        if !cfg.added().0.iter().any(|(a, _)| *a == addr) {
+            return Err(err(
+                ErrorCode::NotFound,
+                format!("{} is not in the list.", req.key),
+            ));
+        }
+        let now = fsutil::unix_now();
+        if let Some(until) = repo::rate_limited_until(&self.repo_state()?, now) {
+            return Err(repo_err(RepoError::RateLimited { reset: Some(until) }));
+        }
+        let transport = match token_arg(req.token.as_deref())? {
+            Some(t) => self
+                .cfg
+                .source
+                .private_patch_repo_transport(addr.clone(), t)
+                .ok_or_else(|| {
+                    err(
+                        ErrorCode::NetworkOff,
+                        "No network transport for patch repos.",
+                    )
+                })?,
+            None if cfg.is_private(&addr) => self.transport(&addr)?,
+            None => return Err(invalid("Paste the access token to test.")),
+        };
+        let asked = transport
+            .repo(&addr)
+            .and_then(|_| transport.head_commit(&addr));
+        match asked {
+            Ok(c) => Ok(format!(
+                "GitHub let the token read {}: newest commit {} ({}).",
+                req.key,
+                repo::short_commit(&c.sha),
+                if c.date.is_empty() {
+                    "no date"
+                } else {
+                    c.date.as_str()
+                }
+            )),
+            Err(e) => {
+                if matches!(e, RepoError::RateLimited { .. }) {
+                    repo::record_failure(self.dirs(), &req.key, now, &e).map_err(io)?;
+                }
+                Err(repo_err(e))
+            }
+        }
     }
 
     pub(super) fn copy_to_own(&self, req: PatchRef) -> CmdResult<PatchView> {

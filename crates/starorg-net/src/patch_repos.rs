@@ -131,8 +131,9 @@ impl GitHubPatchRepos {
                 )
                 .header("X-GitHub-Api-Version", "2022-11-28");
             if let Some((_, token)) = &self.auth {
-                let mut v = ureq::http::HeaderValue::from_str(&format!("Bearer {}", token.reveal()))
-                    .map_err(|_| RepoError::Refused("the access token is not usable".into()))?;
+                let mut v =
+                    ureq::http::HeaderValue::from_str(&format!("Bearer {}", token.reveal()))
+                        .map_err(|_| RepoError::Refused("the access token is not usable".into()))?;
                 v.set_sensitive(true);
                 req = req.header("Authorization", v);
             }
@@ -148,7 +149,12 @@ impl GitHubPatchRepos {
         };
         let remaining = header("x-ratelimit-remaining").and_then(|v| v.parse().ok());
         let reset = header("x-ratelimit-reset").and_then(|v| v.parse().ok());
-        classify(resp.status().as_u16(), remaining, reset, self.auth.is_some())?;
+        classify(
+            resp.status().as_u16(),
+            remaining,
+            reset,
+            self.auth.is_some(),
+        )?;
         let mut body = Vec::new();
         resp.into_body()
             .into_reader()
@@ -425,6 +431,15 @@ mod tests {
             )
         );
         assert!(raw_url(RAW, &a, C, REPO_TOML).is_ok());
+        // A private repo's file: on the API host, at the commit, with the same checks.
+        assert_eq!(
+            contents_url(API, &a, C, "patches/name-fixes.patch.toml").unwrap(),
+            format!(
+                "https://api.github.com/repos/someorg/their-patches/contents/patches/name-fixes.patch.toml?ref={C}"
+            )
+        );
+        assert!(contents_url(API, &a, C, "../x").is_err());
+        assert!(contents_url(API, &a, "HEAD", REPO_TOML).is_err());
         // Both suffixes the core takes.
         for s in starorg_core::patch::PATCH_SUFFIXES {
             assert!(raw_url(RAW, &a, C, &format!("patches/x{s}")).is_ok(), "{s}");
@@ -506,9 +521,15 @@ mod tests {
             ));
         }
         // With a token the words name it.
-        assert!(matches!(classify(401, None, None, true), Err(RepoError::Refused(m)) if m.contains("access token")));
-        assert!(matches!(classify(403, None, None, true), Err(RepoError::Refused(m)) if m.contains("Read-only")));
-        assert!(matches!(classify(404, None, None, true), Err(RepoError::NotFound(m)) if m.contains("access token")));
+        assert!(
+            matches!(classify(401, None, None, true), Err(RepoError::Refused(m)) if m.contains("access token"))
+        );
+        assert!(
+            matches!(classify(403, None, None, true), Err(RepoError::Refused(m)) if m.contains("Read-only"))
+        );
+        assert!(
+            matches!(classify(404, None, None, true), Err(RepoError::NotFound(m)) if m.contains("access token"))
+        );
         assert!(matches!(
             classify(403, Some(0), None, true),
             Err(RepoError::RateLimited { reset: None })
@@ -562,9 +583,9 @@ mod tests {
                                 continue;
                             };
                             let api = req.header("x-github-api-version") == Some("2022-11-28");
-                            au.lock().unwrap().push(
-                                req.header("authorization").unwrap_or_default().to_string(),
-                            );
+                            au.lock()
+                                .unwrap()
+                                .push(req.header("authorization").unwrap_or_default().to_string());
                             sn.lock().unwrap().push((req.path.clone(), api));
                             let (status, extra, body) = routes.get(&req.path).cloned().unwrap_or((
                                 404,
@@ -705,7 +726,9 @@ mod tests {
             let a = routes
                 .remove(&format!("/raw/someorg/their-patches/{C}/{f}"))
                 .unwrap();
-            routes.insert(format!("{r}/contents/{f}?ref={C}"), a);
+            // The stand-in routes by path; the `?ref=<commit>` query is checked by
+            // `contents_url` in `url_parts_are_checked`.
+            routes.insert(format!("{r}/contents/{f}"), a);
         }
         let srv = Server::start(routes);
         let secret = format!("github_pat_{}", "x1Y_".repeat(20));
@@ -717,7 +740,10 @@ mod tests {
         core_repo::fetch(&t, &store, &a, &a.key(), None, &[], None, &|| Ok(())).unwrap();
         let seen = srv.seen();
         assert_eq!(seen.len(), 6, "{seen:?}");
-        assert!(seen.iter().all(|(p, api)| *api && p.starts_with(r)), "{seen:?}");
+        assert!(
+            seen.iter().all(|(p, api)| *api && p.starts_with(r)),
+            "{seen:?}"
+        );
         let sent = srv.auth.lock().unwrap().clone();
         assert!(sent.iter().all(|h| *h == format!("Bearer {secret}")));
 
@@ -760,6 +786,53 @@ mod tests {
         assert!(srv.seen().iter().any(|(p, api)| {
             !api && *p == format!("/raw/someorg/their-patches/{C}/patches/fix.patch2.toml")
         }));
+    }
+
+    /// A private repo's token never follows a redirect: a 302 (or 301, 307, 308) to another
+    /// host is "repository moved", and that host is never asked; GitHub's refusals name the
+    /// token without repeating it.
+    #[test]
+    fn a_token_is_never_sent_across_a_redirect_and_never_echoed() {
+        let secret = format!("github_pat_{}", "Rd9_".repeat(20));
+        let elsewhere = Server::start(BTreeMap::new());
+        let r = "/api/repos/someorg/their-patches";
+        for status in [301, 302, 307, 308] {
+            let srv = Server::start(BTreeMap::from([(
+                r.to_string(),
+                (
+                    status,
+                    vec![(
+                        "Location".to_string(),
+                        format!("{}/api/repos/someorg/their-patches", elsewhere.base),
+                    )],
+                    Vec::new(),
+                ),
+            )]));
+            let mut t = srv.transport();
+            t.auth = Some((addr(), RepoToken::parse(&secret).unwrap()));
+            let e = t.repo(&addr()).unwrap_err();
+            assert!(matches!(&e, RepoError::Moved(_)), "{status}: {e:?}");
+            assert_eq!(srv.seen().len(), 1, "{status}");
+            assert_eq!(*srv.auth.lock().unwrap(), [format!("Bearer {secret}")]);
+        }
+        assert!(
+            elsewhere.seen().is_empty(),
+            "the other host was never asked"
+        );
+        assert!(elsewhere.auth.lock().unwrap().is_empty());
+
+        for (status, words) in [(401, "refused"), (403, "Read-only"), (404, "not found")] {
+            let srv = Server::start(BTreeMap::from([(
+                r.to_string(),
+                (status, Vec::new(), b"{}".to_vec()),
+            )]));
+            let mut t = srv.transport();
+            t.auth = Some((addr(), RepoToken::parse(&secret).unwrap()));
+            let e = t.repo(&addr()).unwrap_err();
+            let text = format!("{e} {e:?}");
+            assert!(text.contains(words), "{status}: {text}");
+            assert!(!text.contains("Rd9_"), "{status}: {text}");
+        }
     }
 
     #[test]

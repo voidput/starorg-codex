@@ -2927,6 +2927,14 @@ impl Backend for MockBackend {
         Ok(s.repos.view(s.settings.patch_repos.download))
     }
 
+    fn test_patch_repo_token(&self, req: RepoTokenRequest) -> CmdResult<String> {
+        let s = self.lock();
+        if !s.settings.patch_repos.download {
+            return Err(AppError::new(ErrorCode::NetworkOff, PATCH_REPOS_OFF));
+        }
+        s.repos.test_token(&req.key, req.token.as_deref())
+    }
+
     fn set_patch_repo_token(&self, req: RepoTokenRequest) -> CmdResult<PatchReposView> {
         let mut s = self.lock();
         s.repos.set_token(&req.key, req.token.as_deref())?;

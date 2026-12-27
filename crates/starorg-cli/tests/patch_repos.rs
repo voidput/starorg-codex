@@ -151,6 +151,30 @@ fn remove_of_the_official_address_fails_and_remove_drops_the_entry() {
     );
 }
 
+/// A private repo (added in the app, `private = true` in `config.toml`): listed as such, and
+/// not removed here, since only the app can delete its access token from the keyring.
+#[test]
+fn a_private_repo_is_listed_as_private_and_removed_only_in_the_app() {
+    let f = Fake::new();
+    assert_eq!(
+        f.run(&["patches", "repos", "add", URL]).status.code(),
+        Some(0)
+    );
+    let path = dirs(&f).config_toml();
+    let text = config_text(&f).replace("enabled = false", "enabled = false\nprivate = true");
+    std::fs::write(&path, text).unwrap();
+    let (code, v) = f.json(&["patches", "repos"]);
+    assert_eq!(code, 0, "{v}");
+    assert_eq!(v["repos"][1]["private"], true);
+    assert_eq!(v["repos"][0]["private"], false);
+    let o = f.run(&["patches", "repos"]);
+    assert!(String::from_utf8_lossy(&o.stdout).contains("(private)"));
+    let o = f.run(&["patches", "repos", "remove", CANON]);
+    assert_eq!(o.status.code(), Some(1), "{o:?}");
+    assert!(String::from_utf8_lossy(&o.stderr).contains("remove it in the app"));
+    assert!(config_text(&f).contains(CANON), "still listed");
+}
+
 #[test]
 fn accept_shows_the_review_and_changes_nothing_without_yes() {
     let f = Fake::new();

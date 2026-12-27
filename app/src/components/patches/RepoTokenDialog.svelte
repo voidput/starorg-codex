@@ -1,8 +1,9 @@
 <script lang="ts">
   /**
-   * Patches -> a repository -> Access token (spec patch-repos, Private repositories): save a new
-   * token for a listed repo, which is then read as private, or delete the saved one. The saved
-   * token is never shown; nothing is requested here.
+   * Patches -> a repository -> Access token (spec private-patch-repos): save a new token for a
+   * listed repo, which is then read as private, delete the saved one, or Test a token (the typed
+   * one, else the saved one) with two requests to GitHub that save nothing. The saved token is
+   * never shown.
    */
   import * as Dialog from '@/components/ui/dialog';
   import { Button } from '@/components/ui/button';
@@ -20,15 +21,35 @@
   let draft = $state('');
   let problem = $state<string | null>(null);
   let busy = $state(false);
+  /** Test's answer, shown under the field until the next action. */
+  let tested = $state<string | null>(null);
 
   function close() {
     draft = '';
     problem = null;
+    tested = null;
     repo = null;
+  }
+
+  async function test() {
+    if (!repo) return;
+    const typed = draft.trim();
+    tested = null;
+    problem = typed ? tokenProblem(typed) : repo.private ? null : 'Paste the access token to test.';
+    if (problem) return;
+    busy = true;
+    try {
+      tested = await api.testPatchRepoToken({ key: repo.key, token: typed || null });
+    } catch (e) {
+      problem = toContractError(e).message;
+    } finally {
+      busy = false;
+    }
   }
 
   async function set(token: string | null) {
     if (!repo) return;
+    tested = null;
     problem = token === null ? null : tokenProblem(token);
     if (problem) return;
     busy = true;
@@ -57,9 +78,11 @@
         <RepoTokenHelp id="repo-new-token-hint" />
       </div>
       {#if problem}<p role="alert" class="text-destructive text-[12.5px]">{problem}</p>{/if}
+      {#if tested}<p role="status" class="text-[12.5px]">{tested}</p>{/if}
       <Dialog.Footer>
         {#if repo?.private}<ConfirmButton variant="ghost" confirmLabel="Delete? Press again" disabled={busy} onconfirm={() => void set(null)}>Delete token</ConfirmButton>{/if}
         <Button variant="ghost" type="button" onclick={close}>Cancel</Button>
+        <Button variant="outline" type="button" disabled={busy} title={draft.trim() ? 'Test the token typed above' : 'Test the saved token'} onclick={() => void test()}>Test</Button>
         <Button type="submit" disabled={busy}>Save</Button>
       </Dialog.Footer>
     </form>

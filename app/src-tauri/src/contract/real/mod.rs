@@ -3874,6 +3874,10 @@ impl Backend for RealBackend {
         self.set_repo_token(req)
     }
 
+    fn test_patch_repo_token(&self, req: RepoTokenRequest) -> CmdResult<String> {
+        self.test_repo_token(req)
+    }
+
     fn copy_patch_to_own(&self, req: PatchRef) -> CmdResult<PatchView> {
         self.copy_to_own(req)
     }

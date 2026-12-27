@@ -103,6 +103,13 @@ export function createRepoMock(params: URLSearchParams) {
     check: (key: string | null) => {
       for (const r of repos) if (r.enabled && (key === null || key === r.key)) Object.assign(r, { checked_at: CHECKED, error: null });
     },
+    /** Test: the token's shape is checked as in Rust; nothing is asked or kept. */
+    testToken: (key: string, token: string | null): string => {
+      if (key === OFFICIAL) fail('invalid', 'The official repository is public.');
+      const r = get(key);
+      if (!given(token) && !r.private) fail('invalid', 'Paste the access token to test.');
+      return `GitHub let the token read ${key}: newest commit 1a2b3c4 (2026-11-14).`;
+    },
     setToken: (key: string, token: string | null) => {
       if (key === OFFICIAL) fail('invalid', 'The official repository is public.');
       get(key).private = given(token);

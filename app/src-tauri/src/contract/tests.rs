@@ -562,6 +562,21 @@ fn mock_patch_repos_add_review_accept_remove() {
             .is_err()
         );
     }
+    // Test answers in a sentence that holds no token; a bad one is refused without repeating it.
+    let said = b
+        .test_patch_repo_token(RepoTokenRequest {
+            key: "a/b".into(),
+            token: None,
+        })
+        .unwrap();
+    assert!(said.contains("a/b") && !said.contains("Zq7_"), "{said}");
+    let e = b
+        .test_patch_repo_token(RepoTokenRequest {
+            key: "a/b".into(),
+            token: Some("ghp_secretclassic".into()),
+        })
+        .unwrap_err();
+    assert!(!e.message.contains("ghp_secretclassic"), "{}", e.message);
     // Remove drops the repo and its switches; the official one cannot be removed.
     b.set_patch_enabled(PatchToggle {
         target: live(),

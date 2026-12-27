@@ -357,6 +357,26 @@ impl RepoMock {
         Ok(())
     }
 
+    /// What Test answers: the token's shape is checked, nothing is asked or kept.
+    pub fn test_token(&self, key: &str, token: Option<&str>) -> CmdResult<String> {
+        if key == OFFICIAL_KEY {
+            return Err(invalid("The official repository is public."));
+        }
+        let r = self
+            .repos
+            .iter()
+            .find(|r| r.view.key == key)
+            .ok_or_else(|| {
+                AppError::new(ErrorCode::NotFound, format!("{key} is not in the list."))
+            })?;
+        if !given_token(token)? && !r.view.private {
+            return Err(invalid("Paste the access token to test."));
+        }
+        Ok(format!(
+            "GitHub let the token read {key}: newest commit 1a2b3c4 (2026-11-14)."
+        ))
+    }
+
     pub fn preview(&mut self, url: &str, token: Option<&str>) -> CmdResult<RepoReview> {
         let private = given_token(token)?;
         let addr = RepoAddr::parse(url.trim()).map_err(invalid)?;

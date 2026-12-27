@@ -1894,6 +1894,10 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
       addLog('info', null, null, `Accepted the update of ${req.key} (${req.commit.slice(0, 7)})`);
       return reposView();
     },
+    test_patch_repo_token: ({ req }) => {
+      if (!settings.patch_repos.download) fail('network-off', 'Turn on "Download text fixes from patch repositories" under Settings > Online and privacy first.');
+      return repoMock.testToken(req.key, req.token);
+    },
     set_patch_repo_token: ({ req }) => {
       repoMock.setToken(req.key, req.token);
       return reposView();
