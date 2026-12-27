@@ -16,10 +16,14 @@ export const MCP_PLUGIN = 'tools.starorg.mcp';
 /** The MCP server's own settings: their anchor (`MCP_SETUP` in plugins/mod.rs). */
 export const MCP_ROW = 'mcp-server';
 
-/** The Options section's line while it is closed: how many of a plugin's options are on. */
+/**
+ * The Options section's line while it is closed: how many of a plugin's options are on. Empty
+ * (no line) when it has no switches, only choices.
+ */
 export function optionsSummary(all: readonly { on: boolean; choices?: readonly string[] }[]): string {
   // The switches only: a choice is neither on nor off.
   const options = all.filter((o) => !o.choices?.length);
+  if (options.length === 0) return '';
   const n = options.filter((o) => o.on).length;
   return n === 0 ? 'All off' : n === options.length ? (n === 1 ? 'On' : 'All on') : `${n} of ${options.length} on`;
 }

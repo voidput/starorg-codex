@@ -116,6 +116,9 @@ test('options: the closed section says how many are on, and the mock keeps a cha
   assert.equal(optionsSummary([{ on: true }, { on: true }]), 'All on');
   assert.equal(optionsSummary([{ on: true }]), 'On');
   assert.equal(optionsSummary([{ on: true }, { on: false, choices: ['Off', '2 km'] }]), 'On', 'a choice is not counted');
+  // Choices only (no switch): nothing to count, so no summary rather than "All off".
+  assert.equal(optionsSummary([{ on: false, choices: ['Off', '2 km'] }]), '');
+  assert.equal(optionsSummary([]), '');
   const m = createPluginsMock(structuredClone(list), undefined);
   const panel = (l: PluginList) => l.plugins.find((p) => p.id === 'com.example.panel')!;
   assert.deepEqual(panel(m.handlers.plugins_list()).options.map((o) => [o.key, o.on]), [['compact', false], ['seconds', true]]);
