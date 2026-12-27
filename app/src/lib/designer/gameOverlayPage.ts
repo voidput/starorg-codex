@@ -62,7 +62,10 @@ function arranged(at: ArrangeView | null, kind: unknown, data: unknown): { arran
  */
 export function gameOverlayPage(set: (v: GameOverlayView) => void, clock: () => number, alert: (a: AlertData) => void): (message: unknown) => void {
   let v = EMPTY_GAME_OVERLAY;
-  const page = designPage((d) => set((v = { ...v, ...d })), clock, { alert });
+  // The player's own screen: `nav.*` stays, as the app sends it only with "Show my position over
+  // the game" on. Read as a stream page reads, it was dropped and every Navigation part said
+  // "Position is hidden".
+  const page = designPage((d) => set((v = { ...v, ...d })), clock, { alert, position: true });
   return (m) => {
     const { kind, data } = (m && typeof m === 'object' ? m : {}) as { kind?: unknown; data?: unknown };
     const a = arranged(v.arrange, kind, data);
