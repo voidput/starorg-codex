@@ -41,7 +41,8 @@ export default panels({
     'builtin-emote-wheel': {
       name: 'Emote wheel',
       title: 'Emotes',
-      size: { default: [6, 6], min: [5, 5], max: [12, 12] },
+      // Six columns at least: at five, two keys across leave "Disagree" under 11 px in a wide face.
+      size: { default: [6, 6], min: [6, 5], max: [12, 12] },
       elements: [{ ...emotes, at: [0, 0, 24, 24] }],
     },
     'builtin-ship-wheel': {
