@@ -5,13 +5,14 @@
    * from the app's fixed table, never from game text. The graphic look frames each card and puts
    * the icon on a severity badge.
    *
-   * Motion (lib/overlay/motion.ts; transform and opacity only, none with anim=off or reduced
-   * motion): a new card slides in towards its corner and fades in, a card leaves with a shorter
-   * fade back the way it came, and the cards that stay move to their new places (flip) instead of
-   * jumping. A critical card's badge pulses slowly a few beats (overlay.css), never endlessly.
+   * Motion (lib/overlay/motion.ts; transform, translate and opacity only, none with anim=off or
+   * reduced motion): a new card slides in towards its corner and fades in, a card leaves held at
+   * its place with a shorter fade, and the cards that stay move to their new places instead of
+   * jumping. The transitions are global, so the first card in and the last card out move too
+   * (the stack's box comes with the first and goes once the last has faded). A critical card's
+   * badge rings slowly a few beats (overlay.css), never endlessly.
    */
-  import { flip } from 'svelte/animate';
-  import { ALERT_IN_MS, ALERT_OUT_MS, alertCard } from '@/lib/overlay/motion';
+  import { ALERT_IN_MS, ALERT_OUT_MS, alertCard, alertMove, noteSlots } from '@/lib/overlay/motion';
   import type { Card } from '@/lib/overlay/state.svelte';
 
   let { cards, fromBottom, graphic = false, side = 'right', motion = true }: { cards: Card[]; fromBottom: boolean; graphic?: boolean; side?: 'left' | 'center' | 'right'; motion?: boolean } = $props();
@@ -22,14 +23,21 @@
   const dx = $derived(side === 'left' ? 24 : side === 'right' ? -24 : 0);
   const dy = $derived(side === 'center' ? (fromBottom ? -14 : 14) : 0);
   const inn = $derived({ x: dx, y: dy, duration: ALERT_IN_MS });
-  const out = $derived({ x: dx / 3, y: dy / 3, duration: ALERT_OUT_MS });
+  const out = $derived({ x: dx / 3, y: dy / 3, duration: ALERT_OUT_MS, leave: true });
   const move = $derived({ duration: still ? 0 : ALERT_IN_MS });
+
+  let box: HTMLElement | undefined = $state();
+  // Before the cards change: note where each sits, so one that leaves is held at its place.
+  $effect.pre(() => {
+    void cards.map((c) => c.seq).join();
+    if (box) noteSlots(box);
+  });
 </script>
 
 {#if cards.length > 0}
-  <div class="ov-alerts" data-from={fromBottom ? 'bottom' : 'top'} data-widget="alerts" data-graphic={graphic ? '' : undefined}>
+  <div class="ov-alerts" bind:this={box} data-from={fromBottom ? 'bottom' : 'top'} data-widget="alerts" data-graphic={graphic ? '' : undefined}>
     {#each cards as c (c.seq)}
-      <div class={['ov-card', { 'ovg-frame': graphic }]} data-sev={c.severity} data-maker-pos={side} in:alertCard={inn} out:alertCard={out} animate:flip={move}>
+      <div class={['ov-card', { 'ovg-frame': graphic }]} data-sev={c.severity} data-maker-pos={side} in:alertCard|global={inn} out:alertCard|global={out} animate:alertMove={move}>
         <span class="ov-badge">
           <svg class="ov-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             {#if c.severity === 'critical'}

@@ -160,7 +160,8 @@
     const el = root;
     if (!el) return;
     let live = true;
-    // A card sliding in, leaving (taken out of the flow while it fades) or moving up, or a part
+    // A card sliding in, leaving (taken out of the flow while it fades) or moving to its new place
+    // (`translate`), or a part
     // fading in, is outside its box for a moment: measure once the movement is over, never mid-way
     // (that would lower the scale for good). A transition starts as an empty placeholder
     // animation (no keyframes) and then runs its own: both count as moving.
@@ -169,7 +170,7 @@
       const moving = (el.getAnimations?.({ subtree: true }) ?? []).filter((a) => {
         if (a.playState !== 'running' || !(a.effect instanceof KeyframeEffect)) return false;
         const frames = a.effect.getKeyframes();
-        return frames.length === 0 || frames.some((k) => 'transform' in k);
+        return frames.length === 0 || frames.some((k) => 'transform' in k || 'translate' in k);
       });
       // A card on its way out is held in place out of the flow (absolute) until it has gone.
       if (el.querySelector('.ov-card[style*="absolute"]')) {

@@ -3,9 +3,9 @@
  * the app's theme, tokens or Tailwind. Transparent everywhere outside a widget; legible over
  * game footage (a 1 px dark outline with no plate, a plate at `bg` opacity otherwise). No
  * filter, backdrop-filter, blur, infinite animation or width/height transition; transitions only
- * on opacity, transform and an arc's dash, `--ov-move` (180 ms) with one easing, so a value that
- * arrives several times a second eases to its new reading and is never queued behind the last
- * (a transition restarts from where it is). Numbers do not count up: they change at once, in
+ * on opacity, transform and the quantum ring's dash, `--ov-move` (180 ms) with one easing, so a
+ * value that arrives several times a second eases to its new reading and is never queued behind
+ * the last (a transition restarts from where it is). Numbers do not count up: they change at once, in
  * tabular figures. Parts and alert cards come and go with lib/overlay/motion.ts.
  */
 @font-face {
@@ -242,10 +242,23 @@ body {
 .ov-card[data-sev='warn'] { --ov-tone: var(--ov-warn); }
 .ov-card[data-sev='info'] { --ov-tone: var(--ov-accent); }
 .ov-icon { width: calc(20px * var(--ov-k)); height: calc(20px * var(--ov-k)); color: var(--ov-tone); }
-/* A critical card: its badge breathes slowly for a few beats, then holds (the one pulse the
-   overlay allows; opacity only, never endless, off with anim=off and reduced motion). */
-.ov-card[data-sev='critical'] .ov-badge { animation: ov-crit 1400ms ease-in-out 3; }
-@keyframes ov-crit { 50% { opacity: 0.5; } }
+/* A critical card: a ring round its badge swells slowly a few beats, then goes (the one pulse
+   the overlay allows; the badge itself stays at full strength; opacity only, never endless, off
+   with anim=off and reduced motion: no ring at all then). */
+.ov-card[data-sev='critical'] .ov-badge { position: relative; }
+.ov-card[data-sev='critical'] .ov-badge::after {
+  content: '';
+  position: absolute;
+  /* An outline, not a larger box: it adds no overflow, so the fit check never sees it. */
+  inset: 0;
+  outline: calc(2px * var(--ov-k)) solid var(--ov-danger);
+  outline-offset: calc(2px * var(--ov-k));
+  border-radius: inherit;
+  opacity: 0;
+  pointer-events: none;
+  animation: ov-crit 1400ms ease-in-out 3;
+}
+@keyframes ov-crit { 50% { opacity: 0.9; } }
 .ov-card-text { font-size: calc(14px * var(--ov-k)); color: var(--ov-dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ov-times { font-size: calc(14px * var(--ov-k)); font-weight: 700; color: var(--ov-tone); }
 
@@ -394,7 +407,10 @@ body {
 .ovg-arc-track { stroke: var(--ovg-track); }
 /* A face under its low mark: its whole track turns red (dimmed), so a dropped face is seen. */
 .ovg-arc-track[data-tone='danger'] { stroke: color-mix(in srgb, var(--ov-danger) 45%, transparent); }
-.ovg-arc { stroke: var(--t); transition: stroke-dasharray var(--ov-move) var(--ov-ease); }
+/* Arcs step to a new reading: a dash transition runs on the main thread and, on the shield faces
+   and the speed arc (new values several times a second), about doubled the page's work at 4 Hz.
+   Only the quantum ring eases (below): it moves only while the drive spools. */
+.ovg-arc { stroke: var(--t); }
 .ovg-hit { stroke: #fff; stroke-width: 11; opacity: 0; animation: ovg-flash 450ms ease-out 1; }
 .ovg-ship-shape { fill: rgba(var(--ov-plate-rgb), 0.5); stroke: var(--ov-text); stroke-width: 1.4; stroke-linejoin: round; opacity: 0.85; }
 /* Room for the total under the ship on the card and the big diagram. */
@@ -508,6 +524,7 @@ body {
 .ovg-qt-ring svg { display: block; width: 100%; height: 100%; }
 .ovg-qt-ring .ovg-arc-track,
 .ovg-qt-ring .ovg-arc { stroke-width: 10; }
+.ovg-qt-ring .ovg-arc { transition: stroke-dasharray var(--ov-move) var(--ov-ease); }
 .ovg-qt-word { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: calc(14px * var(--ov-k)); font-weight: 800; }
 .ovg-qt-text { display: flex; flex-direction: column; line-height: 1.15; }
 
