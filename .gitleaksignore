@@ -16,3 +16,6 @@ e02aeef7311b16dee0bc843378bf6affd59c03f9:app/src-tauri/src/contract/tests_packs.
 e02aeef7311b16dee0bc843378bf6affd59c03f9:app/src-tauri/src/contract/tests_packs.rs:generic-api-key:103
 e02aeef7311b16dee0bc843378bf6affd59c03f9:app/src/lib/contract/samples.gen.json:generic-api-key:25569
 e02aeef7311b16dee0bc843378bf6affd59c03f9:app/src/lib/contract/samples.gen.json:generic-api-key:25638
+# Made-up tokens in RepoToken::parse's refused list (counting placeholders 0123...), never real credentials.
+d6a7df6fc29fb16502e50624094d57b8dddfa681:crates/starorg-core/src/source/patch_repo.rs:github-pat:2126
+f062ca3340ba6e6992e047d0248dd7f081a6ec97:crates/starorg-core/src/source/patch_repo.rs:github-pat:2126
