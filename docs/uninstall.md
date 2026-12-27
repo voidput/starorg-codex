@@ -113,6 +113,13 @@ for the app also stays: remove it under Windows Security -> Firewall & network p
 Allow an app through firewall. The stream overlay stores nothing but its settings in
 `config.toml`.
 
+### Added a private patch repository?
+
+**Remove** it on the Patches screen before you uninstall: that also deletes its access token from
+the system keyring. Uninstalling does not; if you skipped it, delete the `starorg-codex` entries
+named `patch-repo-...` in Credential Manager (Windows Credentials) or with your keyring app on
+Linux, and revoke the token on GitHub if nobody else uses it.
+
 ### Used the local MCP server?
 
 The app never edits your AI client's settings; you added the entry yourself
@@ -181,7 +188,7 @@ no longer want; **keep the data folder if you may still need a backup** of a gam
 
 | Folder | Holds |
 |---|---|
-| `~/.config/starorg-codex/` | Settings and profiles (`config.toml`), the LAN view paired device list (`lan-devices.json`), the StarOrg Tools token file if there was no keyring (`starorg-tokens/`) |
+| `~/.config/starorg-codex/` | Settings and profiles (`config.toml`), the LAN view paired device list (`lan-devices.json`), the StarOrg Tools token file if there was no keyring (`starorg-tokens/`, which also holds private patch repositories' access tokens then) |
 | `~/.local/share/starorg-codex/` | **Backups** of game files (per install and channel), the `USER.cfg` records Remove uses, your patches, blueprints, fleet and ship names, launch hook script backups (`hooks/backups/`), update state |
 | `~/.cache/starorg-codex/` | Extracted game text and game data, the Developer mode asset cache (`assets/`), MCP datasets (`mcp/`). Safe to delete, rebuilt when needed |
 | `~/.local/share/tools.starorg.codex/`, `~/.cache/tools.starorg.codex/` | The app window's storage (remembered layout and filters) |
@@ -194,7 +201,7 @@ no longer want; **keep the data folder if you may still need a backup** of a gam
 
 | Folder | Holds |
 |---|---|
-| `%APPDATA%\StarOrg Tools\Codex\config\` | Settings and profiles (`config.toml`), the LAN view paired device list (`lan-devices.json`), the StarOrg Tools token file if there was no keyring (`starorg-tokens\`) |
+| `%APPDATA%\StarOrg Tools\Codex\config\` | Settings and profiles (`config.toml`), the LAN view paired device list (`lan-devices.json`), the StarOrg Tools token file if there was no keyring (`starorg-tokens\`, which also holds private patch repositories' access tokens then) |
 | `%APPDATA%\StarOrg Tools\Codex\data\` | **Backups** of game files (per install and channel), the `USER.cfg` records Remove uses, your patches, blueprints, fleet and ship names, update state |
 | `%LOCALAPPDATA%\StarOrg Tools\Codex\cache\` | Extracted game text and game data, the Developer mode asset cache (`assets\`), MCP datasets (`mcp\`). Safe to delete, rebuilt when needed |
 | `%LOCALAPPDATA%\tools.starorg.codex\` | The app window's storage (WebView2) |

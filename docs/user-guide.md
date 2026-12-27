@@ -385,7 +385,7 @@ wins.
 
 ### Patch repositories
 
-Fixes can also come from public GitHub repositories of patch files, so a fix reaches you
+Fixes can also come from GitHub repositories of patch files, so a fix reaches you
 without an app update. A repository's patches change text only: no code, no game data. The list
 groups patches by where they come from: *Built-in*, the official repository, each repository
 you added (headed `<owner>/<name>`), and *Your own patches*.
@@ -422,6 +422,22 @@ you added (headed `<owner>/<name>`), and *Your own patches*.
   the new review is shown. A file that could not be read because it needs a newer app version is
   not accepted with the rest: once you update the app, it shows *Update waiting* again and that
   file applies only after you review and accept it.
+- **Private repositories** (2.3). An org can keep its patches in a private GitHub repository.
+  In **Add repository**, tick **This repository is private** and paste an access token: a
+  *fine-grained* GitHub token (it starts with `github_pat_`) made for that one repository, with
+  the permission *Contents: Read-only*. Other kinds of token and SSH keys are refused, because
+  they can do more than read one repository. The token is kept in your system's keyring
+  (Windows Credential Manager, or the Secret Service on Linux; a private file in the app's
+  settings folder when there is none), never in `config.toml`, and it is sent to GitHub's API
+  only, for that repository only. The repository's header shows *Private* and **Access token**,
+  where you can paste a new token, **Test** one (two requests to GitHub; nothing is saved) or
+  **Delete token** (the repository is then read as public). Reviews, updates and switches work
+  as for a public repository. When the token is not on this PC (another computer, a reset
+  keyring), the repository is not asked at all and its header says to paste the token again.
+  When GitHub refuses it, the header says whether the token was refused (expired or deleted),
+  may not read the repository (it needs *Contents: Read-only*) or does not cover it. **Remove**
+  also deletes the token. Everyone who has a shared token can read the repository with it, and
+  GitHub sees which account's token read it; tokens expire on the date set when they were made.
 - **Each header** also has the date of the version in use and its patch count, **Check now**
   (the reason shows below it when it cannot be pressed), the last check's error, files that
   were skipped (with why), and for an added repository the name it gives itself (*Calls itself
@@ -450,7 +466,8 @@ Command line: `starorg-codex patches --channel LIVE` shows each patch's origin a
 (`official/<id>`, `<owner>/<name>/<id>`); `patches repos` lists the repositories with their
 version in use, waiting updates, errors and skipped files; `repos add <url>` records one,
 switched off and not reviewed (review it in the app); `repos enable|disable <url>` (also for the
-official address; an added repository must be reviewed first); `repos remove <url>`; `repos
+official address; an added repository must be reviewed first); `repos remove <url>` (a private repository is removed in the app, which also deletes its
+token; the list marks it *(private)*); `repos
 accept <url>` prints the review of a waiting update and changes nothing; `--commit <sha> --yes`
 accepts it (the commit from the review, its first 7 or more hex digits are enough; another
 waiting update is refused).

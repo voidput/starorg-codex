@@ -65,7 +65,7 @@ backlinks and the remaining Lab links; [alert sounds on a paired device](alert-s
 | Ops calendar through the Discord bot | [ops calendar](ops-calendar.md) | sign-in, an ops API |
 | StarOrg Tools panels | [timers and links](v21-timers-sounds-links.md) | sign-in, bot scopes |
 | Ship deck map | [ship deck map](ship-deck-map.md) | the 2.2 trial |
-| Private patch repos ([#64](https://github.com/voidput/starorg-codex/issues/64)) | - | - |
+| Private patch repos ([#64](https://github.com/voidput/starorg-codex/issues/64)), built on `feat/private-patch-repos-22` | [private patch repos](private-patch-repos.md) | owner's check with a real private repo and token, and the keyring on a Store install |
 | Ordnance, paints and law text | - | - |
 | Mining auto-read | [mining auto-read](mining-auto-read.md) | the `screen` permission in the [threat model](v2-threat-model.md) |
 
