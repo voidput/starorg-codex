@@ -2494,6 +2494,11 @@ Then open the ready-made screen **Team**, or add one of the ready-made panels to
 - **Called target**: the target the room called, who called it and how long ago.
 - **Need help**: who called for help, where, and how long the call still runs, and your own key.
 
+Over the game and on a stream overlay a team part draws nothing while there is nothing to show: no
+room, the relay not connected, nobody in the room but you, no target or no call. In the app, on a
+cockpit screen and on a device it says why instead, unless its **Draw nothing while there is nothing
+to show** is ticked.
+
 What a row can say instead of numbers:
 
 | It says | It means |

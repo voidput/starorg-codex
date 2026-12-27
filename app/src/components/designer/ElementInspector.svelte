@@ -299,7 +299,7 @@
         {@render textInput('label', 'Label', el.label, MAX_LABEL)}
         {#if el.kind === 'party' || el.kind === 'fleet'}{@render pickSelect('size', 'Size', el.size, TEAM_SIZES, { full: 'Full: two lines each', compact: 'Compact: one line each', strip: 'Strip: a chip each' })}{/if}
         {#if el.kind !== 'target' && el.kind !== 'squad'}<div class="grid gap-1">{@render field(`${uid}-max`, 'At most', `1 to ${MAX_TEAM_ROWS}, empty: as many as fit`)}<Input id="{uid}-max" type="number" min="1" max={MAX_TEAM_ROWS} disabled={readonly} value={el.max ?? ''} onchange={(e) => onpatch({ max: e.currentTarget.value === '' ? undefined : int(e.currentTarget.value, 1, MAX_TEAM_ROWS, 5) })} /></div>{/if}
-        <label class="flex items-center gap-2 text-[12.5px]"><input type="checkbox" disabled={readonly} checked={el.hide_empty === true} onchange={(e) => onpatch({ hide_empty: e.currentTarget.checked || undefined })} /> Draw nothing while there is nothing to show</label>
+        <label class="flex items-center gap-2 text-[12.5px]"><input type="checkbox" disabled={readonly} checked={el.hide_empty === true} onchange={(e) => onpatch({ hide_empty: e.currentTarget.checked || undefined })} /> Draw nothing while there is nothing to show (always so over the game and on a stream)</label>
         {#if el.kind === 'party'}
           <div class="grid gap-0.5">
             <label class="flex items-center gap-2 text-[12.5px]"><input type="checkbox" disabled={readonly} checked={el.hide_me === true} aria-describedby="{uid}-hide-me" onchange={(e) => onpatch({ hide_me: e.currentTarget.checked || undefined })} /> Leave me out of the list</label>

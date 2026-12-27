@@ -457,7 +457,7 @@ palette group of their own, **Team** (`PALETTE_GROUPS`). They bind no signal.
 |---|---|---|
 | `size` | party, fleet | `full`, `compact`, `strip` |
 | `max` | party, fleet, help | 1 to 12 |
-| `hide_empty` | all | draw nothing with no team, no target or no call |
+| `hide_empty` | all | draw nothing with no team, no target or no call. Always so over the game and on a stream (2026-12-26, `TeamFeed.quiet`, set by `DesignOverlayView.svelte` and `PanelOverlayApp.svelte`; `team.ts` `teamHidden`): there a part also goes while the link is not `live`, and a party or fleet that lists nobody but the player (or only rows that left). The help key keeps its part where it can be pressed; over the game and on a stream it cannot. Editor, arrange and previews draw the made-up team |
 | `hide_me` | party | "Leave me out of the list" (2026-12-26, off when absent): the own row (`me`) is not listed. The header count stays the people in the room (you too); "+N more" counts the rows listed; alone, the empty line. Older builds drop the field and list you |
 | `label` | all | the header word; default PARTY, FLEET, TARGET, NEED HELP |
 

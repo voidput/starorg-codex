@@ -30,11 +30,13 @@
 
   const rule = $derived(toRuleValues(view.values));
   const stale = $derived(isStale(view, now));
+  /** On a stream an empty team part draws nothing (lib/designer/team.ts `teamHidden`). */
+  const team = $derived({ ...view.team, quiet: true });
 </script>
 
 {#if view.source?.panel}
   <div class="pov" style:width="{view.source.w}px" style:height="{view.source.h}px">
-    <PanelBody panel={view.source.panel} look={view.source.look} values={view.values} {rule} now={Math.floor(now / 1000) * 1000} {stale} team={view.team} teamNow={now} input="view" />
+    <PanelBody panel={view.source.panel} look={view.source.look} values={view.values} {rule} now={Math.floor(now / 1000) * 1000} {stale} {team} teamNow={now} input="view" />
   </div>
 {/if}
 

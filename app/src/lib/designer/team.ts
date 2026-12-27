@@ -20,6 +20,11 @@ export interface TeamFeed {
   team: RelayTeam | null;
   /** When `team` came, ms (the clock of `now`). */
   at: number;
+  /**
+   * Over the game and on a stream (DesignOverlayView.svelte, PanelOverlayApp.svelte): an empty part
+   * draws nothing, whatever its `hide_empty` says (`teamHidden`).
+   */
+  quiet?: boolean;
 }
 export const NO_TEAM: TeamFeed = { state: 'ok', team: null, at: 0 };
 
@@ -410,6 +415,20 @@ export function emptyText(part: TeamPart, f: TeamFeed, n: number): string | null
   if (part === 'squad' && f.team && !Array.isArray(f.team.squads)) return 'Not shown on a stream';
   if (part === 'squad') return !squadsOf(f.team).length ? 'This room has no squads' : 'You are in no squad';
   return { party: 'No teammates yet', fleet: 'No ships yet', target: 'No target called', help: 'No calls for help' }[part];
+}
+
+/**
+ * Whether a team part draws nothing at all. `empty`: its `emptyText` (null: something to show);
+ * `rows`: what a party or fleet lists. Elsewhere only an empty part with `hide_empty` goes. Over the
+ * game and on a stream (`quiet`) a part goes while the room is not live (off, connecting, lost,
+ * unsupported), while it has nothing to show, and a party or fleet that lists nobody but the
+ * player. A help part with its key (`keyed`) always stays: the key is what it is there for.
+ */
+export function teamHidden(part: TeamPart, f: TeamFeed, empty: string | null, o: { hide_empty?: boolean; keyed?: boolean; rows?: readonly Pick<TeamRow, 'me' | 'lamp'>[] } = {}): boolean {
+  if (o.keyed) return false;
+  if (!f.quiet) return !!empty && o.hide_empty === true;
+  if (empty !== null || f.state !== 'ok' || f.team?.link !== 'live') return true;
+  return (part === 'party' || part === 'fleet') && !!o.rows && o.rows.every((r) => r.me || r.lamp === 'left');
 }
 
 /** "5", or "12 of 15" when the room has more than the client hands on. */
