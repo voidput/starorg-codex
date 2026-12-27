@@ -5012,12 +5012,21 @@ fn a_1_13_profile_keeps_everything_and_nothing_new_is_on() {
     assert_eq!(relay().was_on, cfg!(feature = "relay"), "asked once");
     // Meant to change: sharing goes off, the profile's number goes up (1.13 reads it without a
     // complaint: docs/release.md), and the copied log has another time than the one scanned.
+    // The Game.log scan read the profile's logs with blueprint line parser 1: a newer parser
+    // reads each log once more and only adds the lines parser 1 skipped (logscan.rs
+    // `SCAN_PARSER`; the store is backed up first), so `scan.json` notes the new number. Every
+    // other field of `scan.json` stays.
+    let parser_moved = format!(
+        "scan.json.parser: 1 -> {}",
+        starorg_core::blueprints::logscan::SCAN_PARSER
+    );
     let unexpected = |f: &Fake| -> Vec<String> {
         files_lost(f)
             .into_iter()
             .filter(|l| {
                 l != "config.toml.relay.enabled: true -> gone"
                     && l != "profile.toml.schema: 3 -> 4"
+                    && *l != parser_moved
                     && !l.starts_with("scan.json.files.Game.log.mtime_ns:")
             })
             .collect()
