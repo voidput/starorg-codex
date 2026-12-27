@@ -37,6 +37,9 @@ fn written(d: &Design) -> Json {
                     if x.scale != 1.0 {
                         j["scale"] = json!(x.scale);
                     }
+                    if let Some(o) = x.party {
+                        j["party"] = o.to_json();
+                    }
                     j
                 })
                 .collect();
@@ -195,6 +198,36 @@ fn a_config_says_no_rule_no_action_and_leaves_out_a_panel_that_is_gone() {
     assert_eq!(s.config["sound"], true);
     // The built-in panel's own document came from the app's list.
     assert_eq!(s.config["panels"][1]["name"], "Speed");
+}
+
+/// A part's own party options reach the page as written (Build on screen); without them, none.
+#[test]
+fn a_parts_own_party_options_reach_the_page() {
+    let at = |id: &str, more: Json| {
+        let mut v =
+            json!({"id": id, "panel": "builtin-speed", "x": 0.1, "y": 0.1, "w": 0.2, "h": 0.2});
+        for (k, x) in more.as_object().unwrap() {
+            v[k] = x.clone();
+        }
+        v
+    };
+    let d = design(
+        json!([
+            at(
+                "own",
+                json!({"party": {"hide_me": true, "my_squad_only": true}})
+            ),
+            at("plain", json!({}))
+        ]),
+        json!({}),
+    );
+    let s = serve(d, &BTreeMap::new(), &BTreeMap::new());
+    let parts = &s.config["pages"][0]["parts"];
+    assert_eq!(
+        parts[0]["party"],
+        json!({"hide_me": true, "squads": true, "my_squad_first": true, "my_squad_only": true})
+    );
+    assert!(parts[1].get("party").is_none());
 }
 
 /// A design serves no part about a relay's teammates, whatever its document asks for.

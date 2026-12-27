@@ -77,6 +77,16 @@
     }
   });
 
+  /** Asked from elsewhere while this tab is open (Build on screen's Open in editor): that overlay's editor, unless one with unsaved changes is open. */
+  $effect(() => {
+    const next = designer.editNext;
+    if (!isOverlaySlot(next) || !designer.loaded) return;
+    designer.editNext = null;
+    const d = designer.data.overlayDesigns[next];
+    if (!d || editing?.slot === next || app.draft) return;
+    open(next, d);
+  });
+
   /** A ready-made overlay in the theme it is shown in. */
   function themed(d: OverlayDesign): OverlayDesign {
     if (!theme) return d;

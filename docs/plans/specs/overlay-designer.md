@@ -61,7 +61,7 @@ Designer > **Overlays**: a canvas the size of the stream (1920 x 1080 to start w
    there. A **corner** drag scales the part: box and `scale` by one factor, the box's shape and the
    opposite corner kept, the factor taken along the diagonal, snapping on the nearer axis. A **side**
    drag, Shift on a corner, the pixel fields and Shift with arrows size the box alone, as before,
-   and the panel lays itself out again in it. The **Size** stepper (Arrange on screen, 5 % a press)
+   and the panel lays itself out again in it. The **Size** stepper (Build on screen's inspector, 5 % a press)
    and the **Size (%)** field (the editor) set it around the part's middle. Each change is one step
    to undo. Chosen over a box-only corner drag because a panel's labels and gaps are fixed in px:
    a smaller box squeezed them instead of shrinking the panel. Rust reads it as TypeScript does
@@ -157,7 +157,7 @@ the design.
 
 ## Parts list
 
-(2026-12-26.) The editor's Parts column and Add panel over the game share
+(2026-12-26.) The editor's Parts column and Build on screen's parts drawer share
 `app/src/lib/designer/partList.ts`: the rows in groups made of where each panel comes from
 (`panelOffers`' `from`): **Alerts** (what is no panel) first, then **Your panels**, then the
 built-in groups (`PANEL_GROUPS`' labels, their order) and one group a pack. A row's sub-line keeps
@@ -169,10 +169,11 @@ folds case and accents and needs every word in the name, the group or the old su
   search runs every group with a hit shows open and nothing is folded or unfolded; no hit: "No part
   matches" and **Clear search**. Heading and search stay in view while the column scrolls. Tab order
   only (the list has no roving focus).
-- Over the game (`ArrangeBar.svelte`): headings and counts, no folding (a short pick that the
-  search narrows), the search only where keys reach the window, focused when the list opens. Esc
-  with text clears it; empty, it ends arranging as before (`ArrangeLayer.svelte`). It is the
-  arranging window's one text field.
+- Over the game (Build on screen's drawer, `ArrangeDrawer.svelte`): the same headings, counts and
+  folding (the same localStorage key, so a group folded in one is folded in the other), the search
+  only where keys reach the window, focused when the drawer opens. Esc with text clears it; empty,
+  it closes what is open, then ends building (`ArrangeLayer.svelte`). It is that window's one text
+  field. A row is clicked to add, or dragged onto the screen.
 
 ## What is built
 

@@ -12,6 +12,7 @@
   import Eye from '@lucide/svelte/icons/eye';
   import EyeOff from '@lucide/svelte/icons/eye-off';
   import Pencil from '@lucide/svelte/icons/pencil';
+  import Plus from '@lucide/svelte/icons/plus';
   import RotateCw from '@lucide/svelte/icons/rotate-cw';
   import * as Card from '@/components/ui/card';
   import { Button } from '@/components/ui/button';
@@ -29,6 +30,8 @@
   import { putOverlayDesign } from '@/lib/designer/layouts';
   import { MAX_OVERLAYS, freeOverlaySlot, type OverlayDesign, type OverlaySlot } from '@/lib/designer/overlayDesigns';
   import { designer } from '@/lib/designer/store.svelte';
+  import { monitorPixels } from '@/lib/display';
+  import { toast } from '@/lib/stores/toast.svelte';
   import { chosenMonitor, desktopLine, gameOverlayLine, monitorOptions, pickMonitor, type StatusStep } from '@/lib/gameOverlayCard';
   import { onWindows } from '@/lib/platform';
   import { app } from '@/lib/stores/app.svelte';
@@ -67,6 +70,21 @@
     const m = at !== null ? monitors[at] : monitors.find((x) => x.primary);
     return m ? { w: m.width, h: m.height } : null;
   });
+  /** The monitor it shows on in its own pixels: a new overlay's canvas. */
+  const screenPixels = $derived.by(() => {
+    const m = at !== null ? monitors[at] : monitors.find((x) => x.primary);
+    return m ? monitorPixels(m) : null;
+  });
+  let making = $state(false);
+  /** New overlay on screen: an empty one, built over the game at once. */
+  async function buildNew() {
+    making = true;
+    try {
+      if (!(await gameOverlay.buildNew(screenPixels))) toast('error', 'Not built on screen', gameOverlay.error);
+    } finally {
+      making = false;
+    }
+  }
   const full = $derived(freeOverlaySlot(designer.data.overlayDesigns, designer.data.unread.overlayDesigns) === null);
 
   const STEPS: Record<StatusStep, { label: string; run: () => void }> = {
@@ -232,6 +250,10 @@
         </ul>
         {#if full}<p class="text-muted-foreground mt-2">You have {MAX_OVERLAYS} overlays: delete one in the Designer to add another.</p>{/if}
       </details>
+      <div class="flex flex-wrap items-center gap-2">
+        <Button size="sm" variant="outline" class={ROW} disabled={full || making || !!s.arrange} title={full ? `You have ${MAX_OVERLAYS} overlays: delete one in the Designer first` : s.arrange ? 'Not while you build an overlay on screen' : "An empty overlay of this monitor's shape, built over the game"} onclick={() => void buildNew()}><Plus aria-hidden="true" /> New overlay on screen</Button>
+        <span class="text-muted-foreground">Starts empty, with the parts drawer open over the game.</span>
+      </div>
       {#if addError}<p class="text-destructive" role="alert">{addError}</p>{/if}
     </Card.Content>
   </Card.Root>

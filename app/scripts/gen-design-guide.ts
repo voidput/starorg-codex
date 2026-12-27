@@ -230,6 +230,12 @@ export const OVERLAY: Fields = {
       show: rule('Shown only while it holds. A part whose rule cannot be read is left out.'),
       effect: oneOf(EFFECTS, 'How it comes and goes; fade unless given.'),
       scale: number(PART_SCALE[0], PART_SCALE[1], 'The part\'s own size: its panel\'s type, bars, icons and gaps drawn this much larger, on top of the canvas\'s type size. 1 unless given; 0.85 is 85 %. Make the box larger or smaller by the same factor with it, so the panel keeps its layout. Older builds draw it at 1.'),
+      party: object({
+        hide_me: bool('Your own row is not listed.'),
+        squads: bool('Rows under their squad\'s name; true unless given.'),
+        my_squad_first: bool('Your squad first; true unless given.'),
+        my_squad_only: bool('Only your squad.'),
+      }, 'This part\'s own party list options, put on every party list of its panel; the panel\'s own unless given. The overlay reads all four when it is there.'),
     }, 'Drawn in this order: a later one lies over an earlier one.')),
   }, undefined, 1)),
   logic: DESIGN.logic!,

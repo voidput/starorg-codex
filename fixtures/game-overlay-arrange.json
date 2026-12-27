@@ -1,5 +1,5 @@
 {
-  "about": "The contract of Arrange on screen (docs/plans/specs/game-overlay.md, Arrange on screen), written by hand with the spec. Rust reads every entry into its contract types and writes it back unchanged (contract/tests_game_overlay.rs); node reads the same entries with the page's readers (app/tests/gameoverlayarrange.test.ts). `screen`: the canvas a design gets on a monitor and one part's place on it; Rust lays that canvas out on that monitor at scale 1 and must find `rect` again within half a pixel. Synthetic values only.",
+  "about": "The contract of Arrange on screen, now Build on screen (docs/plans/specs/game-overlay.md, Arrange on screen), written by hand with the spec. Rust reads every entry into its contract types and writes it back unchanged (contract/tests_game_overlay.rs); node reads the same entries with the page's readers (app/tests/gameoverlayarrange.test.ts). `screen`: the canvas a design gets on a monitor and one part's place on it; Rust lays that canvas out on that monitor at scale 1 and must find `rect` again within half a pixel. Synthetic values only.",
   "requests": {
     "game_overlay_arrange": {
       "slot": "overlay-2",
@@ -188,12 +188,19 @@
         ]
       },
       "copy": false,
-      "force": false
+      "force": false,
+      "open": false
     },
-    "game_overlay_arrange_end": {
-      "session": 7,
-      "why": "esc"
-    }
+    "game_overlay_arrange_end": [
+      {
+        "session": 7,
+        "why": "esc"
+      },
+      {
+        "session": 7,
+        "why": "editor"
+      }
+    ]
   },
   "to_page": [
     {
@@ -371,7 +378,8 @@
           ]
         },
         "copy": false,
-        "force": false
+        "force": false,
+        "open": false
       }
     },
     {
@@ -380,6 +388,14 @@
         "slot": "overlay-2",
         "why": "idle",
         "draft": true
+      }
+    },
+    {
+      "kind": "ended",
+      "data": {
+        "slot": "overlay-2",
+        "why": "editor",
+        "draft": false
       }
     }
   ],
@@ -415,6 +431,7 @@
     "saved",
     "cancel",
     "esc",
+    "editor",
     "stopped",
     "flag",
     "switch-off",

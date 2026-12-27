@@ -33,6 +33,9 @@ pages: its button, a drag with the pointer, Save, Esc and continue, Save as a co
 arranging, and what the app saved). `app/scripts/render-arrange.cjs` tries the bar's other answers
 against the mock in a headless Chromium. Not tried: a real desktop or game, Windows, X11.
 
+**[Build on screen](#build-on-screen)** (2026-12-26): Arrange on screen renamed, with a parts drawer,
+an inspector and Open in editor.
+
 ## Decisions
 
 1. **Its own transport**: Tauri commands and events. It works with the Stream overlay switch off,
@@ -479,6 +482,7 @@ Every end (`ArrangeEnd`), and whether the unsaved arrangement is kept in the hos
 |---|---|---|
 | `saved` | the main window saved it | no |
 | `cancel` | **Cancel** on the bar | no |
+| `editor` | **Open in editor** on the bar, nothing to save or not saved on purpose ([Build on screen](#build-on-screen)) | no |
 | `esc` | Esc in the window | yes |
 | `stopped` | **Stop arranging** in the app (`game_overlay_arrange_stop`) | yes |
 | `flag` | `--overlay hide` or `toggle` | yes |
@@ -566,7 +570,7 @@ equal edits join without a conflict); Rust mirrors it in `contract/game_overlay.
 
 ```ts
 export type GameOverlayState = 'off' | 'waiting' | 'shown' | 'preview' | 'arrange';
-export type ArrangeEnd = 'saved' | 'cancel' | 'esc' | 'stopped' | 'flag' | 'switch-off' | 'settings' | 'monitor-gone' | 'design-gone' | 'idle' | 'page-quiet' | 'page-ended' | 'window-gone' | 'error';
+export type ArrangeEnd = 'saved' | 'cancel' | 'esc' | 'editor' | 'stopped' | 'flag' | 'switch-off' | 'settings' | 'monitor-gone' | 'design-gone' | 'idle' | 'page-quiet' | 'page-ended' | 'window-gone' | 'error';
 /** In `GameOverlayStatus`: `arrange: GameOverlayArrange | null; arrange_draft: string | null` (the place whose arrangement is kept). */
 export interface GameOverlayArrange { session: number; slot: string; phase: 'starting' | 'on' | 'saving'; idle_left_s: number | null }
 /** What the window draws and adds from. Built and read in TypeScript only; Rust passes it on. */
@@ -576,15 +580,15 @@ export type ArrangeOutcome = { ok: true; slot: string } | { ok: false; why: 'con
 export interface ArrangeStart { session: number; slot: string; monitor: { name: string | null; w: number; h: number }; k: number; page: string; rects: Record<string, Record<string, [number, number, number, number]>>; keys: boolean; idle_s: number; kit: ArrangeKit; draft: unknown | null }
 export const GAME_OVERLAY_ARRANGE_EVENT = 'game-overlay-arrange';
 export type GameOverlayArrangeMessage =
-  | { kind: 'save'; data: { session: number; slot: string; design: unknown; copy: boolean; force: boolean } }
+  | { kind: 'save'; data: { session: number; slot: string; design: unknown; copy: boolean; force: boolean; open: boolean } }
   | { kind: 'ended'; data: { slot: string; why: ArrangeEnd; draft: boolean } };
 // GameOverlayCommandMap, in this order after game_overlay_ready (GAME_OVERLAY_COMMAND_NAMES too):
 //  game_overlay_arrange:       [{ req: { slot: string; kit: ArrangeKit; resume: boolean } }, GameOverlayStatus];
 //  game_overlay_arrange_stop:  [Record<string, never>, GameOverlayStatus];
 //  game_overlay_arrange_saved: [{ req: { session: number; outcome: ArrangeOutcome } }, GameOverlayStatus];
 //  game_overlay_arrange_beat:  [{ req: { session: number; active: boolean; draft: unknown | null } }, null];
-//  game_overlay_arrange_save:  [{ req: { session: number; design: unknown; copy: boolean; force: boolean } }, null];
-//  game_overlay_arrange_end:   [{ req: { session: number; why: 'cancel' | 'esc' } }, null];
+//  game_overlay_arrange_save:  [{ req: { session: number; design: unknown; copy: boolean; force: boolean; open: boolean } }, null];
+//  game_overlay_arrange_end:   [{ req: { session: number; why: 'cancel' | 'esc' | 'editor' } }, null];
 ```
 
 `session` is a `u32` the host counts up at each start. `GameOverlayStatus.state` is `arrange` in
@@ -744,7 +748,75 @@ focused; is the focus back after Save). Never tried: Windows, X11.
 
 Rules, looks, effects, page logic, names and panel contents (the editor); typing; touch gestures
 beyond one pointer; a part across two monitors; a layout per monitor; a key grabbed from the system
-to start or end it; anything on the LAN, in OBS pages or over MCP.
+to start or end it; anything on the LAN, in OBS pages or over MCP. Parts of this list moved into
+[Build on screen](#build-on-screen): adding parts, effects, simple show rules and a part's party
+options.
+
+## Build on screen
+
+**Status: built 2026-12-26** on `feat/overlay-build-on-screen` (from `local/2.2`). Owner ask
+(2026-12-26): "the overlays should not just have an arrange in that shows on your main monitor but a
+full overlay builder like the arrange". Arrange on screen becomes **Build on screen**: the same mode,
+the same window, host, keys, clocks, save and privacy as [Arrange on screen](#arrange-on-screen),
+and on top of moving and sizing the player builds the overlay there: adds, removes, duplicates and
+orders parts, and sets what a part does, over the real game.
+
+### What changes for the player
+
+| | |
+|---|---|
+| Name | Every button and text says **Build on screen**, **Build on screen (continue)**, **Stop building**; status "Building (name) on (monitor)". Code, commands, events, the `arrange` state, the fixture and this spec's `#arrange-on-screen` anchor keep the old name: nothing stored or scripted changes |
+| Parts drawer | **Parts** on the bar opens a drawer: the editor's list (`partList.ts`: the same groups, the same folded groups in `starorg:overlay-parts-folded`, the same search), team parts as the editor offers them. A click adds the part; a drag (6 px) carries it and a drop on the screen puts its middle there. A new part gets its default size (`partSize`) and the first free place from the upper left inside the safe margin that lies over no part **and not over the middle 30 % x 40 % of the screen, the bar or the drawer** (`addPart(.., keepCentre, avoid)`); with no such place, the first free of parts and chrome, then of parts; then the middle. It is selected at once |
+| Inspector | A selected part opens a small plate: **Size** (- and +, 5 % a step), **Comes and goes with** (No effect, Fade, Slide), **Shows** (Always, or one of the page logic's contexts: In a ship, On foot, Ground vehicle, Quantum travel, Mining, Salvage; a rule made in the editor reads "Your own rule (from the editor)" with its words and stays until another choice), for a panel with a party list **Party list** (Own settings for this part; Leave me out, Group by squad, My squad first, My squad only, worded as in the panel editor), **Duplicate**, **Bring forward**, **Send back**, **Remove** |
+| Keys | Delete or Backspace removes the selected part, Ctrl+D duplicates it, Ctrl+Z / Ctrl+Shift+Z / Ctrl+Y undo and redo, arrows as before. **Esc**, in this order: clears the drawer's search, closes the inspector (unselects), closes the drawer, then ends as before (keeps what was changed). No text field but the search: the inspector is checkboxes, radios, one select |
+| History | One history of 50 steps for everything in the mode: moves, sizes, adds, removes, duplicates, order, inspector changes. Undo and Redo on the bar |
+| Open in editor | On the bar. Nothing changed: ends (`editor`), and the app opens the overlay editor on it and comes to the front. Changed: asks **Save and open** (a save with `open`; the OBS question as for Save), **Open without saving**, **Keep building** |
+| New overlay on screen | On the Game overlay page. Makes an empty overlay ("My overlay", the next free place) with the canvas of the chosen monitor, and starts the mode on it with the drawer open (the page opens the drawer by itself when the page shown has no parts). Ended without a save and without anything kept, the empty overlay is deleted again. Not when the eight places are taken |
+| Chrome | The bar, the drawer and the inspector each have a grip (pointer or arrow keys), stay on the screen, and keep their place while the app runs (module memory of the window's page). The drawer folds to its title row; at most 340 px wide and 70 % of the screen high, the inspector 320 px and 70 %; both scroll. The inspector starts on the side away from the selected part. The live overlay stays hidden under the copy, the game keeps running |
+
+### What stays in the editor, and why
+
+| What | Why |
+|---|---|
+| Pages: add, duplicate, rename, order, remove; page logic | A new page shows only by page logic: that needs the rule table, a wide form |
+| The overlay's look, a page's look, follow the maker, CrimeStat, sound, canvas size | Overlay-wide: they change every part at once; the canvas is the monitor's here by design |
+| Rules beyond the six contexts | `RuleBuilder` is a tree of selects and number fields made for the main window's styles; a rule made there is kept and named |
+| Exact X, Y, W, H in pixels | Typing fields; drag, arrows and Size do it here |
+| A panel's own contents (elements, labels, the party list's size and rows) | The panel editor's; the party list's four switches are the part's own (below) |
+| Share, Add to OBS, Copy for another size, the picture behind | Main window things |
+
+### A part's own party options
+
+`OverlayPart.party?: { hide_me, squads, my_squad_first, my_squad_only }`, four booleans, all four
+written when present; absent: as the panel says. Read by allowlist in `overlayDesigns.ts` and
+`designer/overlay_design.rs` (`fixtures/overlay-design.json` case "a part's own party options"),
+served with the part only when present, and drawn by putting them on every party element of that
+part's panel, stacks included (`partOptions.ts` `withParty`), in the editor, over the game and on the
+design page. It changes how the room is listed, not who may see it: team parts stay out of every OBS
+design page and LAN screen as before.
+
+### Contract changes
+
+No new command. Narrow changes, `fixtures/game-overlay-arrange.json` with them (`samples.gen.json` and `game-overlay-page.json` are unchanged: no message to the page changed):
+
+- `game_overlay_arrange_save` and the `save` message to the main window: `open: boolean` (default
+  false). The host keeps it with the save under way.
+- `game_overlay_arrange_end` `why`: `editor` besides `cancel` and `esc`; `ArrangeEnd` gets `editor`,
+  not kept.
+- The host brings the main window to the front (`Desk::focus_main`: unminimize, show, focus) after
+  an end with `editor` and after a save asked with `open`, once the window is click-through and hidden.
+  The main window opens the overlay editor on that place (`designer.editNext`).
+
+### Tests
+
+| What | Where |
+|---|---|
+| A new part's place: free of parts, the middle and the chrome, inside the canvas, default size; a full page; a drop at a point; a new overlay's canvas | `app/tests/buildonscreen.test.ts` |
+| Duplicate, order, remove and the inspector's edits as one undo step each; the plates' places | `app/tests/buildonscreen.test.ts` |
+| Show presets found again; party options read, written, served and drawn; TS and Rust read the shared case alike | `app/tests/buildonscreen.test.ts`, `overlaydesigns.test.ts` (fixture), `designer::overlay_design_tests` (fixture, `a_parts_own_party_options_reach_the_page`) |
+| `open` and `editor` through the contract; the end not kept; the main window brought forward | `contract/tests_game_overlay.rs`, `game_overlay/arrange.rs`, `game_overlay/host_tests.rs` (`open_in_editor_brings_the_app_forward_after_the_window_let_go`), `gameoverlayarrange.test.ts` (mock host, label and input rules) |
+| Drawer, adding, inspector on a party list, 1280 x 720, 5120 x 2160, a light look, Esc order, Open in editor | `app/scripts/render-arrange.cjs` |
+| New overlay on screen and Open in editor with the real host | `scripts/game-overlay-proof.py arrange-page`, off-screen KWin only |
 
 ## Privacy: where anything goes
 

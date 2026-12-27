@@ -2040,7 +2040,7 @@ not too many parts at once. Its pictures show made-up teammates, never your team
 
 Then it is your turn, as for any draft: on **Overlays & screens > Cockpits**, **Save as new** (or
 **Replace**). Then on **Overlays & screens > Designer > Overlays**, the overlay's card has **Show in game**,
-and **Arrange on screen** to move and size its parts over the game. The assistant cannot save, show or
+and **Build on screen** to add, move, size and set its parts over the game. The assistant cannot save, show or
 arrange an overlay or turn anything on. Teammates, CrimeStat and alert sounds stay yours to turn on.
 
 ### Cockpit display (second screen)
@@ -2755,7 +2755,7 @@ The game overlay is **off until you turn it on**.
 
 It shows one of [your own overlays](#your-own-stream-overlay) on top of the running game, on your
 own screen. It is see-through and takes no click and no key: everything goes on to the game
-(except while you [arrange it on screen](#arrange-on-screen)).
+(except while you [build it on screen](#build-on-screen)).
 Nothing is put into the game, and neither its memory nor its picture is read. It needs Live
 telemetry on; the Stream overlay switch and OBS are not needed.
 
@@ -2799,37 +2799,56 @@ the worst as a word (**Severe** in red, **Moderate** in amber, **Minor** plain) 
 with their treatment tier, worst first ("TORSO T1 · L ARM T3"). With none, the gauges keep their
 whole height.
 
-#### Arrange on screen
+#### Build on screen
 
-**Arrange on screen** (on an overlay's card, in the overlay editor and on the Game overlay page)
-lets you place the parts where you will see them, over the game or the desktop. Only this button
-starts it.
+<a id="arrange-on-screen"></a>
+**Build on screen** (on an overlay's card, in the overlay editor and on the Game overlay page; it
+was called Arrange on screen) builds the overlay where you will see it, over the game or the
+desktop: add and remove parts, place and size them, and set each part. Only this button and **New
+overlay on screen** start it.
 
 - Every part gets a frame and shows made-up values and teammates, also parts that a rule hides
   right now. The live overlay is not drawn at all meanwhile, so nothing shows twice; it comes back
-  at its saved (or kept) place when arranging ends. Drag a part to move it. A corner scales it, text
+  at its saved (or kept) place when building ends. Drag a part to move it. A corner scales it, text
   and all; a side sizes its box only (so does Shift on a corner). It snaps to the screen's edges and
   centre and to the other parts (hold Alt to place freely). The picked part shows its place, its
-  size in pixels and its scale (for example `X 318 Y 798 W 200 H 250 85%`); **Size** - and + in the
-  bar change the scale by 5 %, from 40 % to 300 %. The overlay's own Size setting still applies on
-  top.
-- A small bar, which you can drag out of the way, has **Save**, **Save as a copy**, **Cancel**,
-  **Undo**, **Redo**, **Add panel**, **Size**, **Remove**, and the pages when the overlay has several.
-  **Add panel** lists the panels in the same groups, with **Search parts** on top when the keys
-  reach the overlay (Esc there clears the search first; with an empty search it ends arranging).
+  size in pixels and its scale (for example `X 318 Y 798 W 200 H 250 85%`). The overlay's own Size
+  setting still applies on top.
+- A small bar, which you can drag out of the way, has **Save**, **Save as a copy**, **Open in
+  editor**, **Cancel**, **Undo**, **Redo**, **Parts**, and the pages when the overlay has several.
+- **Parts** opens the parts drawer: the editor's parts list, in the same groups (a group you fold
+  stays folded, here and in the editor), with **Search parts** on top when the keys reach the
+  overlay. Click a part to add it: it lands in a free place away from the middle of the screen. Or
+  drag it onto the screen and let go where you want it. The drawer can be moved by its grip and
+  folded to its title row; it stays where you put it until you close the app.
+- Click a part for its settings, in a small panel beside it: **Size** - and + (5 % a press, from
+  40 % to 300 %), how it **comes and goes** (no effect, fade, slide), when it **Shows** (always, or
+  only in a ship, on foot, in a ground vehicle, in quantum travel, mining or salvaging; a rule you
+  made in the editor is named and kept until you pick another), and **Duplicate**, **Bring
+  forward**, **Send back** and **Remove**. On a party list you can also give this part its own
+  **Leave me out of the list**, **Group by squad**, **My squad first** and **My squad only**
+  (tick **Own settings for this part** first). Every change can be undone with **Undo** or Ctrl+Z
+  (Ctrl+Shift+Z or Ctrl+Y redoes). With the keys: Delete removes the picked part, Ctrl+D copies it.
+- Pages, looks, page rules and the overlay's own settings stay in the overlay editor. **Open in
+  editor** goes there: with nothing changed at once, else it asks first: **Save and open**, **Open
+  without saving** or **Keep building**.
+- **New overlay on screen** on the Game overlay page starts an empty overlay with your monitor's
+  shape and the parts drawer open. If you end without saving anything, it is deleted again.
 - While it is on, the window takes the mouse and the keys (on some desktops the keys only once
-  you clicked it): the game gets neither.
-  It ends with Save, Cancel, Esc, **Stop arranging** in the app, your show and hide command, or two
-  minutes without input (the bar counts the last 30 seconds down). Then every click goes to the
-  game again. What you had not saved is offered again by **Arrange on screen (continue)**, except
-  after Cancel or when you had undone every change; it is kept until you close the app.
+  you clicked it): the game gets neither. Esc closes what is open first (the search's words, a
+  part's settings, the drawer), then ends building.
+  It ends with Save, Cancel, Esc, Open in editor, **Stop building** in the app, your show and hide
+  command, or two minutes without input (the bar counts the last 30 seconds down). Then every click
+  goes to the game again. What you had not saved is offered again by **Build on screen
+  (continue)**, except after Cancel or Open in editor or when you had undone every change; it is
+  kept until you close the app.
 - **Save** gives the overlay your monitor's shape and leaves every part where and as large as you
   see it; the size setting of this page goes back to 100 %. If the overlay is also on your stream,
   the bar asks first, because its shape changes there too: **Save for both**, **Save as a copy** or
-  **Keep arranging**. With the stream overlay off it asks only when the shape changes, in case the
+  **Keep building**. With the stream overlay off it asks only when the shape changes, in case the
   overlay is a source in OBS. **Save as a copy** leaves the original as it is and shows the copy in game.
 - If the overlay was changed in the app meanwhile, nothing is written over it until you press
-  **Save over it**. In the overlay editor, unsaved changes are saved before arranging starts.
+  **Save over it**. In the overlay editor, unsaved changes are saved before building starts.
 
 **A key for it.** The app takes no key of its own. The page shows a command that shows and hides the
 overlay, with **Copy**; *Game overlay* in the tray menu does the same. Bind the command to a shortcut of your desktop (KDE: System Settings > Keyboard >

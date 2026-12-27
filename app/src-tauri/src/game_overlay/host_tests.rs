@@ -122,6 +122,9 @@ impl Desk for Fake {
         w.log.push(kind.into());
         w.to_main.push(m.clone());
     }
+    fn focus_main(&mut self) {
+        let _ = self.did("focus main");
+    }
     fn show(&mut self) -> Result<(), String> {
         lock(&self.0).visible = true;
         self.did("show")
@@ -1117,12 +1120,18 @@ impl Rig {
     }
 
     fn save(&mut self, design: Json) -> CmdResult<GameOverlayStatus> {
+        self.save_open(design, false)
+    }
+
+    /// Save, or Save and open (Build on screen's Open in editor).
+    fn save_open(&mut self, design: Json, open: bool) -> CmdResult<GameOverlayStatus> {
         let session = self.session();
         self.ask(Ask::ArrangeSave(GameOverlayArrangeSaveRequest {
             session,
             design,
             copy: false,
             force: false,
+            open,
         }))
     }
 
@@ -1471,7 +1480,8 @@ fn save_goes_through_the_main_window_and_shows_what_was_placed() {
             slot: "overlay-1".into(),
             design: json!({"w": 7}),
             copy: false,
-            force: false
+            force: false,
+            open: false
         }
     );
     assert!(r.save(json!({})).is_err(), "one at a time");
@@ -1516,6 +1526,52 @@ fn save_goes_through_the_main_window_and_shows_what_was_placed() {
     assert!(r.answer(ArrangeOutcome::Saved("panel-1".into())).is_err());
     assert!(!r.world().takes);
     assert_eq!(r.world().prefs.design.as_deref(), Some("overlay-1"));
+}
+
+/// Build on screen's Open in editor: the end keeps nothing, and only once the window lets clicks
+/// through and is hidden is the main window brought forward; a save asked with `open` does the same,
+/// and a plain save or any other end does not.
+#[test]
+fn open_in_editor_brings_the_app_forward_after_the_window_let_go() {
+    let mut r = Rig::arranged();
+    r.leave(ArrangeLeave::Editor).unwrap();
+    let log = r.done();
+    assert_eq!(log[..6], OUT);
+    assert_eq!(log[6], "focus main", "right after the news");
+    assert_eq!(log.iter().filter(|l| *l == "focus main").count(), 1);
+    assert_eq!(r.ended(), Some((ArrangeEnd::Editor, false)));
+    assert_eq!(r.draft(), None, "nothing kept");
+
+    let mut r = Rig::arranged();
+    r.save_open(json!({"w": 7}), true).unwrap();
+    assert!(matches!(
+        r.world().to_main[0],
+        GameOverlayArrangeMessage::Save { open: true, .. }
+    ));
+    assert!(
+        !r.done().contains(&"focus main".to_owned()),
+        "not before the answer"
+    );
+    r.answer(ArrangeOutcome::Saved("overlay-1".into())).unwrap();
+    let log = r.done();
+    assert_eq!(
+        (&log[..6], log[6].as_str()),
+        (&OUT.map(str::to_owned)[..], "focus main")
+    );
+
+    // Refused, then a plain save: no editor.
+    let mut r = Rig::arranged();
+    r.save_open(json!({"w": 7}), true).unwrap();
+    let no = ArrangeOutcome::Refused(ArrangeRefusal::Conflict, "Changed.".into());
+    r.answer(no).unwrap();
+    r.save(json!({"w": 7})).unwrap();
+    r.answer(ArrangeOutcome::Saved("overlay-1".into())).unwrap();
+    assert!(!r.done().contains(&"focus main".to_owned()));
+    for why in [ArrangeLeave::Cancel, ArrangeLeave::Esc] {
+        let mut r = Rig::arranged();
+        r.leave(why).unwrap();
+        assert!(!r.done().contains(&"focus main".to_owned()), "{why:?}");
+    }
 }
 
 impl Rig {

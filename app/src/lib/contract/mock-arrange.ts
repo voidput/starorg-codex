@@ -2,8 +2,10 @@
  * What the game overlay's own page is sent in the in-browser mock when it is asked to arrange:
  * `game-overlay.html?arrange` plays the shared fixture's message; `?arrange=<ready-made overlay>`
  * one of the ready-made overlays (`stream`: any id of builtins/overlays.ts without its prefix) on
- * the browser's own window as the monitor. `&obs`: the stream overlay is on (`&obs=off`: the build has it, its switch is off); `&answer=conflict|full|error`: what a save
- * is answered; `&idle=<s>`: the time without input; `&nokeys`; `&draft`: something was kept.
+ * the browser's own window as the monitor; `?arrange=new` an empty one (New overlay on screen);
+ * `&look=<id>` another look for it. `&obs`: the stream overlay is on (`&obs=off`: the build has it,
+ * its switch is off); `&answer=conflict|full|error`: what a save is answered; `&idle=<s>`: the
+ * time without input; `&nokeys`; `&draft`: something was kept.
  * `&live`: first the live overlay as the host sends it (fixtures/game-overlay-page.json), and arranging
  * only when `__arrangeNow()` is called, with the host's `gone` before it; after its end a round as ever.
  */
@@ -42,8 +44,11 @@ async function start(which: string, params: URLSearchParams): Promise<ArrangeSta
   }
   const { BUILTIN_OVERLAYS } = await import('../designer/builtins/overlays');
   const { arrangeKit, toScreen } = await import('../designer/overlayArrange');
-  const d = { ...structuredClone(BUILTIN_OVERLAYS.find((b) => b.design.id === `builtin-overlay-${which}`)?.design ?? BUILTIN_OVERLAYS[0]!.design), id: 'overlay-2' };
+  const { newOnScreen } = await import('../designer/overlayDesigns');
   const monitor = { name: 'DP-2', w: window.innerWidth, h: window.innerHeight };
+  // `new`: New overlay on screen, an empty one of the monitor's shape.
+  const d = which === 'new' ? newOnScreen('overlay-2', 'My overlay', monitor) : { ...structuredClone(BUILTIN_OVERLAYS.find((b) => b.design.id === `builtin-overlay-${which}`)?.design ?? BUILTIN_OVERLAYS[0]!.design), id: 'overlay-2' };
+  if (params.get('look')) d.look = params.get('look')!;
   // As game_overlay/fit.rs with "keep" in the middle of the monitor, whole.
   const k = Math.min(monitor.w / d.w, monitor.h / d.h);
   const left = (monitor.w - d.w * k) / 2;
