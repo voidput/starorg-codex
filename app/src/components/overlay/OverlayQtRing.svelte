@@ -1,6 +1,11 @@
 <script lang="ts">
-  /** Quantum travel (graphic look): a ring filled by the spool while spooling or aligning, full while travelling, with the time to arrival. Hidden otherwise. */
+  /**
+   * Quantum travel (graphic look): a ring filled by the spool while spooling or aligning, full
+   * while travelling, with the time to arrival. Hidden otherwise; it fades in and out
+   * (lib/overlay/motion.ts) and its ring eases to the spool's new value (overlay.css).
+   */
   import { arcPath, dash, qtRing } from '@/lib/overlay/graphic';
+  import { part } from '@/lib/overlay/motion';
   import type { BarData } from '@/lib/overlay/types';
 
   let { bar }: { bar: BarData | null } = $props();
@@ -9,7 +14,7 @@
 </script>
 
 {#if q}
-  <div class="ovg-qt">
+  <div class="ovg-qt" transition:part={{ y: 0 }}>
     <div class="ovg-qt-ring">
       <svg viewBox="0 0 100 100" aria-hidden="true">
         <path class="ovg-arc-track" {d} />

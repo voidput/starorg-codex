@@ -4,9 +4,11 @@
    * (2 lines), progress, time left (updated once a second, only while shown) and rewards.
    * Nothing tracked: hidden, or "No tracked contract" with `empty=show`. The graphic look frames
    * it and draws the objectives as a segmented progress bar (no countdown bar: the projection
-   * has the end time, not the start).
+   * has the end time, not the start). A contract tracked while the overlay runs fades in
+   * (lib/overlay/motion.ts); a step done lights its cell (overlay.css).
    */
   import { overlayMissionView } from '@/lib/overlay/items';
+  import { part } from '@/lib/overlay/motion';
   import type { MissionData } from '@/lib/overlay/types';
 
   let { mission, showEmpty, plate, graphic = false, pos = 'left' }: { mission: MissionData | null; showEmpty: boolean; plate: boolean; graphic?: boolean; pos?: 'left' | 'center' | 'right' } = $props();
@@ -25,7 +27,7 @@
 </script>
 
 {#if view && graphic}
-  <div class="ov-w ovg-frame ovg-mission" data-maker-pos={pos} data-widget="mission">
+  <div class="ov-w ovg-frame ovg-mission" data-maker-pos={pos} data-widget="mission" in:part>
     <div class="ovg-mission-head">
       <span class="ov-label">Contract</span>
       {#if view.left}<span class="ovg-mval">{view.left}</span>{/if}
@@ -47,7 +49,7 @@
     {#if view.rewards}<div class="ov-meta"><span>{view.rewards}</span></div>{/if}
   </div>
 {:else if view}
-  <div class="ov-w ov-block" data-plate={plate ? '' : undefined} data-widget="mission">
+  <div class="ov-w ov-block" data-plate={plate ? '' : undefined} data-widget="mission" in:part>
     <div class="ov-title">{view.title}</div>
     {#if view.objective}<div class="ov-objective">{view.objective}</div>{/if}
     {#if view.progress || view.left || view.rewards}
@@ -59,7 +61,7 @@
     {/if}
   </div>
 {:else if showEmpty && mission}
-  <div class="ov-w ov-block" class:ovg-frame={graphic} data-plate={plate ? '' : undefined} data-maker-pos={pos} data-widget="mission">
+  <div class={['ov-w ov-block', { 'ovg-frame': graphic }]} data-plate={plate ? '' : undefined} data-maker-pos={pos} data-widget="mission">
     <div class="ov-title">No tracked contract</div>
   </div>
 {/if}

@@ -198,6 +198,20 @@ Rules:
 - Fewer animations. Allowed: hover and press feedback, a drawer or dialog entering and leaving, a
   spinner while work runs, a meter following a live value. Not allowed: loops, pulsing icons,
   shimmer, parallax, entrance animation on page change.
+- Cockpits, MFD panels and overlays (stream overlay, game overlay) go further, at the owner's ask
+  of 2026-12-27 ("more refined, add animations"), but motion must carry meaning: a meter, bar,
+  needle, ring or tape easing to its new live value; a message, lamp, step or button state
+  changing; press feedback; a part or an alert card coming and going (a short fade and slide,
+  cards in a stack moving to their new places, never jumping). One slow pulse is allowed, for a
+  critical (danger) message only; it adds emphasis (a ring that swells), never dims the mark,
+  and on the stream overlay it runs a few beats and stops. Still no idle loops, shimmer,
+  parallax or entrance animation when a page or overlay opens. Transitions of 120-250 ms on
+  transform, translate or opacity; an arc's dash (`stroke-dasharray` or `stroke-dashoffset`)
+  only where the value does not stream, since it runs on the main thread (on the stream
+  overlay's shield faces and speed arc at 4 Hz it about doubled the page's work, so they step).
+  Nothing that lays the page out on every frame, never queued: a new value restarts the move
+  from where it is. Numbers use tabular figures and change at once, never counting digit by
+  digit. An OBS browser source animates no blur, filter or shadow.
 - Every remaining `animate-*` use honours reduced motion.
 - **Cockpits, MFD panels and overlays** (owner, 2026-12-27: "make them more refined, add
   animations"; widens the rule above for these only). Motion must carry meaning:
