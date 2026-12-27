@@ -770,6 +770,45 @@ pub enum DevCmd {
         #[command(flatten)]
         test_p4k: TestP4kArg,
     },
+    /// Ship deck map, trial (2.2 spike): cut a ship's interior into decks by floor height and
+    /// place markers (doors, beds, seats, terminals, ...) and item ports on them. Writes
+    /// `<ship>-deckmap.json` (and with --svg one SVG per deck) into DIR, and reports the
+    /// time taken and the peak memory. Reads Data.p4k like `export-model` (a big ship needs
+    /// several GB: close the game first), or with --glb an existing GLB and no game files.
+    Deckmap {
+        /// A GUID, a record name or its short name (`RSI_Constellation_Andromeda`); with
+        /// --glb, only the name the output files carry.
+        #[arg(value_name = "GUID|NAME")]
+        what: String,
+        #[arg(long, value_name = "DIR")]
+        out: PathBuf,
+        /// Read this GLB (one `export-model` or `--keep-glb` wrote) instead of Data.p4k.
+        #[arg(long, value_name = "FILE")]
+        glb: Option<PathBuf>,
+        /// Also write the exported GLB into DIR (to look at, or to rerun with --glb).
+        #[arg(long)]
+        keep_glb: bool,
+        /// Also write one SVG per deck (outline and markers, seen from above).
+        #[arg(long)]
+        svg: bool,
+        /// Level of detail of the export, 0 = most.
+        #[arg(long, value_name = "N", default_value_t = 1)]
+        lod: u32,
+        /// The ship's up axis in the export (StarBreaker's GLB read back: z).
+        #[arg(long, value_name = "AXIS", default_value = "z", value_parser = ["x", "y", "z"])]
+        up: String,
+        /// Which triangles can be floor: the interior containers', all, or auto (the
+        /// interior's, all when it holds no floor).
+        #[arg(long, value_name = "WHICH", default_value = "auto", value_parser = ["auto", "interior", "all"])]
+        geometry: String,
+        /// Floor area a deck needs, m².
+        #[arg(long, value_name = "M2", default_value_t = 8.0)]
+        min_deck_area: f32,
+        #[arg(long, value_name = "NAME", default_value = "LIVE")]
+        channel: String,
+        #[command(flatten)]
+        test_p4k: TestP4kArg,
+    },
     /// A record's sounds (its audio triggers and its default loadout's) as standard audio
     /// files: Vorbis .ogg, PCM and IMA ADPCM .wav, Opus .opus; other codecs stay .wem.
     ExportSounds {

@@ -2,7 +2,7 @@
 //!
 //! - [`starbreaker`]: the adapter; the only module that names StarBreaker types, apart from
 //!   [`assets`] (Developer mode asset export, which drives StarBreaker's model, texture and
-//!   audio crates directly).
+//!   audio crates directly) and [`deckmap`] (the ship deck map trial, `dev deckmap`).
 //! - [`eocd`]: our own reader of the declared entry count (spec 3.3 step 2).
 //! - [`directory`]: names and checksums of chosen entries, read from the central directory
 //!   without building StarBreaker's index (the MCP cache's archive identity).
@@ -14,6 +14,7 @@
 
 pub mod assets;
 pub mod assetworker;
+pub mod deckmap;
 pub mod devworker;
 pub mod directory;
 pub mod eocd;

@@ -547,3 +547,109 @@ fn print_glb_writes_the_stl_and_3mf_of_a_glb_through_the_pipeline() {
         String::from_utf8_lossy(&o.stderr)
     );
 }
+
+#[test]
+fn deckmap_cuts_a_glb_into_decks_and_refuses_what_is_no_ship() {
+    let t = tempfile::tempdir().unwrap();
+    let glb = t.path().join("ship.glb");
+    std::fs::write(&glb, starorg_data::deckmap::fixture::two_deck_ship()).unwrap();
+    let dir = t.path().join("out");
+    let o = run(
+        t.path(),
+        &[
+            "--json",
+            "dev",
+            "deckmap",
+            "Test Ship",
+            "--glb",
+            glb.to_str().unwrap(),
+            "--out",
+            dir.to_str().unwrap(),
+            "--svg",
+        ],
+    );
+    assert_eq!(
+        o.status.code(),
+        Some(0),
+        "{}",
+        String::from_utf8_lossy(&o.stderr)
+    );
+    let j = json(&o);
+    assert_eq!(j["decks"], 2);
+    assert_eq!(j["levels"], serde_json::json!([0.0, 3.5]));
+    assert_eq!(j["markers"], serde_json::json!({"bed": 1, "door": 1}));
+    assert_eq!(j["ports"], 1);
+    let doc: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(dir.join("Test_Ship-deckmap.json")).unwrap())
+            .unwrap();
+    assert_eq!(doc["source"], "glb");
+    assert_eq!(doc["map"]["decks"][1]["name"], "Deck 2");
+    assert_eq!(doc["map"]["markers"][1]["deck"], 1);
+    assert!(
+        doc["map"]["decks"][0]["outline"][0]["points"]
+            .as_array()
+            .unwrap()
+            .len()
+            >= 4
+    );
+    assert!(doc["ms"].is_u64());
+    assert!(dir.join("Test_Ship-deck1.svg").exists() && dir.join("Test_Ship-deck2.svg").exists());
+    // A bad axis is a usage error; a missing GLB is not found.
+    let o = run(
+        t.path(),
+        &[
+            "dev",
+            "deckmap",
+            "x",
+            "--glb",
+            "nope.glb",
+            "--out",
+            dir.to_str().unwrap(),
+            "--up",
+            "w",
+        ],
+    );
+    assert_eq!(o.status.code(), Some(2));
+    let o = run(
+        t.path(),
+        &[
+            "dev",
+            "deckmap",
+            "x",
+            "--glb",
+            "nope.glb",
+            "--out",
+            dir.to_str().unwrap(),
+        ],
+    );
+    assert_eq!(
+        o.status.code(),
+        Some(4),
+        "{}",
+        String::from_utf8_lossy(&o.stderr)
+    );
+    // From the archive: a record that is no entity is refused, nothing written.
+    let a = p4k(t.path()).display().to_string();
+    let item = dcb::guid_text(1, 2);
+    let none = t.path().join("none");
+    let o = run(
+        t.path(),
+        &[
+            "dev",
+            "deckmap",
+            &item,
+            "--out",
+            none.to_str().unwrap(),
+            "--test-p4k",
+            &a,
+        ],
+    );
+    assert_eq!(
+        o.status.code(),
+        Some(2),
+        "{}",
+        String::from_utf8_lossy(&o.stderr)
+    );
+    assert!(String::from_utf8_lossy(&o.stderr).contains("not an entity"));
+    assert!(!none.exists());
+}
