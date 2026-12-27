@@ -1,9 +1,9 @@
 <script lang="ts">
   /**
    * Overlays & screens > Game overlay (docs/plans/specs/game-overlay.md): one of the player's overlays over the
-   * running game. Top to bottom: the switch with what is happening now, Preview and Hide; the KWin
-   * rule where the desktop needs one; the overlay; where it shows; what it shows; the command to
-   * bind to a key. Every change saves at once through the one store (`gameOverlay`).
+   * running game. Top to bottom: the switch with what is happening now in its row, Preview and Hide;
+   * the overlay; the KWin rule where the desktop needs one; where it shows; what it shows; the
+   * command to bind to a key. Long notes sit behind "How this works". Every change saves at once through the one store (`gameOverlay`).
    *
    * Nothing here writes a desktop setting but the rule card's own two buttons.
    */
@@ -151,14 +151,16 @@
       <SwitchRow
         id="game-overlay-on"
         label="Show over the game"
-        hint="One of your overlays on top of the running game. It is see-through and takes no click and no key: everything goes on to the game, but for the time you arrange it. Nothing is put into the game or read from its memory or picture."
+        hint="One of your overlays on top of the running game. See-through; clicks and keys go to the game."
         checked={p.enabled}
         onchange={(on) => void gameOverlay.set({ enabled: on })}
-      />
-      <div class="flex flex-wrap items-center gap-2" role="status" data-game-overlay-status={s.reason ?? s.state}>
-        <ToneBadge tone={line.tone} label={line.label} />
-        <span class="min-w-0 flex-1 basis-64 [overflow-wrap:anywhere]">{line.text}</span>
-      </div>
+      >
+        <!-- UI redesign: the state sits in the switch's row. -->
+        <div class="flex max-w-[55%] min-w-0 flex-wrap items-center justify-end gap-x-2 gap-y-1 text-right" role="status" data-game-overlay-status={s.reason ?? s.state}>
+          <ToneBadge tone={line.tone} label={line.label} />
+          <span class="min-w-0 [overflow-wrap:anywhere]">{line.text}</span>
+        </div>
+      </SwitchRow>
       <div class="flex flex-wrap items-center gap-2">
         {#if line.step}{const step = $derived(STEPS[line.step])}<Button size="sm" class={ROW} onclick={step.run}>{#if line.step === 'show'}<Eye aria-hidden="true" />{:else}<RotateCw aria-hidden="true" />{/if} {step.label}</Button>{/if}
         <Button size="sm" variant="outline" class={ROW} disabled={!p.design || !!s.arrange} title={!p.design ? 'Pick an overlay first' : s.arrange ? 'Not while you arrange an overlay' : undefined} onclick={() => void gameOverlay.preview()}><Eye aria-hidden="true" /> {s.state === 'preview' ? 'Preview again' : 'Preview for 20 s'}</Button>
@@ -173,29 +175,16 @@
       </div>
       {#if gameOverlay.error && !s.arrange}<p class="text-destructive" role="alert">{gameOverlay.error}</p>{/if}
       {#if s.monitor_missing}<p class="text-warning" role="status">The monitor you chose is not connected, so the main one is used until it is back.</p>{/if}
-      <p class="text-muted-foreground">A screen capture of this monitor shows this window, teammates and CrimeStat included. A game capture does not.{onWindows ? ' Run the game in borderless: exclusive full screen may cover this window.' : ''}</p>
+      <!-- UI redesign: the explanation is one click away, so the switch and its state come first. -->
+      <details class="group">
+        <summary class="text-muted-foreground hover:text-foreground w-fit cursor-pointer rounded-sm">How this works</summary>
+        <div class="mt-2 grid gap-1.5">
+          <p class="text-muted-foreground">The overlay takes no click and no key: everything goes on to the game, but for the time you arrange it. Nothing is put into the game or read from its memory or picture.</p>
+          <p class="text-muted-foreground">A screen capture of this monitor shows this window, teammates and CrimeStat included. A game capture does not.{onWindows ? ' Run the game in borderless: exclusive full screen may cover this window.' : ''}</p>
+        </div>
+      </details>
     </Card.Content>
   </Card.Root>
-
-  {#if s.rule_installed !== null}
-    <Card.Root aria-labelledby="{uid}-rule">
-      <Card.Header>
-        <Card.Title id="{uid}-rule">Let KWin keep it on top</Card.Title>
-        <Card.Description>{desktopLine(s.route)} Installing gtk-layer-shell is the other way, and changes no desktop setting.</Card.Description>
-      </Card.Header>
-      <Card.Content class="grid gap-3 text-[12.5px]">
-        <p>Adds one rule, <span class="mono">starorg-codex-overlay</span>, to your KWin window rules and its name to their order, then asks KWin to read them. KWin tidies that file when it reads it and drops rules that force nothing. Nothing is added unless you press the button. Once it is there, the app keeps the place and size in it right when you change the monitor, the size or the overlay. <b>Remove</b> takes ours out again.</p>
-        <div class="flex flex-wrap items-center gap-3">
-          {#if s.rule_installed}
-            <ToneBadge tone="success" label="Added" />
-            <Button size="sm" variant="outline" class={ROW} onclick={() => void gameOverlay.rule(false)}>Remove the rule</Button>
-          {:else}
-            <Button size="sm" class={ROW} onclick={() => void gameOverlay.rule(true)}>Add the rule</Button>
-          {/if}
-        </div>
-      </Card.Content>
-    </Card.Root>
-  {/if}
 
   <Card.Root aria-labelledby="{uid}-which">
     <Card.Header>
@@ -223,10 +212,12 @@
       {/if}
       <details class="group" open={designer.loaded && !designer.overlays.length}>
         <summary class="text-primary focus-visible:ring-ring/60 w-fit cursor-pointer rounded-sm outline-none focus-visible:ring-2 pointer-coarse:min-h-11">Ready-made overlays ({BUILTIN_OVERLAYS.length})</summary>
+        <!-- What "Use this" does (useReadyMade): a copy goes to your overlays and becomes the one shown. -->
+        <p id="{uid}-use-copy" class="text-muted-foreground mt-2">Use this adds a copy to your overlays, yours to change, and picks it to show over the game.</p>
         <ul class="mt-3 grid grid-cols-[repeat(auto-fill,minmax(min(100%,290px),1fr))] gap-3" aria-label="Ready-made overlays">
           {#each BUILTIN_OVERLAYS as b (b.design.id)}
             <OverlayCard design={b.design} about={b.about} sample={b.sample} alerts={b.alerts}>
-              <div><Button size="sm" variant="outline" class={ROW} aria-label="Use {b.design.name}" disabled={full} onclick={() => void useReadyMade(b.design)}><Copy aria-hidden="true" /> Use this</Button></div>
+              <div><Button size="sm" variant="outline" class={ROW} aria-label="Use {b.design.name}" aria-describedby="{uid}-use-copy" disabled={full} onclick={() => void useReadyMade(b.design)}><Copy aria-hidden="true" /> Use this</Button></div>
             </OverlayCard>
           {/each}
         </ul>
@@ -235,6 +226,29 @@
       {#if addError}<p class="text-destructive" role="alert">{addError}</p>{/if}
     </Card.Content>
   </Card.Root>
+
+  {#if s.rule_installed !== null}
+    <Card.Root aria-labelledby="{uid}-rule">
+      <Card.Header>
+        <Card.Title id="{uid}-rule">Let KWin keep it on top</Card.Title>
+        <Card.Description>{desktopLine(s.route)} Installing gtk-layer-shell is the other way, and changes no desktop setting.</Card.Description>
+      </Card.Header>
+      <Card.Content class="grid gap-3 text-[12.5px]">
+        <div class="flex flex-wrap items-center gap-3">
+          {#if s.rule_installed}
+            <ToneBadge tone="success" label="Added" />
+            <Button size="sm" variant="outline" class={ROW} onclick={() => void gameOverlay.rule(false)}>Remove the rule</Button>
+          {:else}
+            <Button size="sm" class={ROW} onclick={() => void gameOverlay.rule(true)}>Add the rule</Button>
+          {/if}
+        </div>
+        <details class="group">
+          <summary class="text-muted-foreground hover:text-foreground focus-visible:ring-ring/60 w-fit cursor-pointer rounded-sm outline-none focus-visible:ring-2 pointer-coarse:min-h-11">How this works</summary>
+          <p class="text-muted-foreground mt-2">Adds one rule, <span class="mono">starorg-codex-overlay</span>, to your KWin window rules and its name to their order, then asks KWin to read them. KWin tidies that file when it reads it and drops rules that force nothing. Nothing is added unless you press the button. Once it is there, the app keeps the place and size in it right when you change the monitor, the size or the overlay. <b>Remove</b> takes ours out again.</p>
+        </details>
+      </Card.Content>
+    </Card.Root>
+  {/if}
 
   <Card.Root aria-labelledby="{uid}-where">
     <Card.Header>

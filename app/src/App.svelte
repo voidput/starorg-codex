@@ -11,6 +11,8 @@
   import { onMount, tick } from 'svelte';
   import * as Tooltip from '@/components/ui/tooltip';
   import Sidebar from '@/components/shell/Sidebar.svelte';
+  import TopBar from '@/components/shell/TopBar.svelte';
+  import FlowStrip from '@/components/shell/FlowStrip.svelte';
   import AppHeader from '@/components/shell/AppHeader.svelte';
   import FooterBar from '@/components/shell/FooterBar.svelte';
   import Toaster from '@/components/shell/Toaster.svelte';
@@ -37,7 +39,7 @@
   import FullEmpty from '@/components/common/FullEmpty.svelte';
   import { Button } from '@/components/ui/button';
   import Wand from '@lucide/svelte/icons/wand-sparkles';
-  import { findNav, isCockpitScreen, isShareScreen, isCommoditiesScreen, isDevScreen, isTelemetryScreen, navItems, type NavOff, type ScreenId } from '@/lib/nav';
+  import { findNav, flatItems, groupOf, sidebarGroups, isCockpitScreen, isShareScreen, isCommoditiesScreen, isDevScreen, isTelemetryScreen, navItems, type NavOff, type ScreenId } from '@/lib/nav';
   import ExplorerScreen from '@/components/screens/ExplorerScreen.svelte';
   import DatasetsScreen from '@/components/screens/DatasetsScreen.svelte';
   import DiffScreen from '@/components/screens/DiffScreen.svelte';
@@ -92,6 +94,9 @@
   const navPhase = $derived(plugins.phase(NAV_PLUGIN));
   const parts = $derived({ devices: devicesPhase === 'on', joysticks: joysticksPhase === 'on', nav: navPhase === 'on', without: share.without });
   /** Off, or not read yet: the sidebar says neither of the other. */
+  // UI redesign mock: the top bar lists the groups; the sidebar the pages of the open one.
+  const topGroups = $derived(sidebarGroups(devOn, telemetryOn, parts, navOff, screen));
+  const groupPages = $derived(flatItems(topGroups.filter((g) => g.items.some((i) => i.id === (screen === 'tele-view' ? 'tele-screens' : screen) || i.children?.some((c) => c.id === screen)))).length);
   const navOff = $derived<NavOff>({
     off: [...share.off, ...(gameOverlay.status && !gameOverlay.on ? (['game-overlay'] as const) : [])],
     unread: [...share.unread, ...(gameOverlay.status ? [] : (['game-overlay'] as const))],
@@ -209,12 +214,14 @@
 <Tooltip.Provider>
   <a href="#main" class="bg-primary text-primary-foreground sr-only z-50 rounded px-3 py-1 focus:not-sr-only focus:fixed focus:top-2 focus:left-2">Skip to content</a>
   <div class="flex h-full flex-col" inert={app.wizard}>
+    <TopBar groups={topGroups} current={screen === 'tele-view' ? 'tele-screens' : screen} ongo={(s) => go(s)} onsearch={() => (palette = true)} waiting={drafts.waiting} />
     <div class="relative flex min-h-0 flex-1">
-      <Sidebar bind:current={() => (screen === 'tele-view' ? 'tele-screens' : screen), (s) => go(s)} version={app.overview?.app_version ?? ''} dev={devOn} telemetry={telemetryOn} {parts} off={navOff} waiting={drafts.waiting} />
+      {#if groupPages > 1}<Sidebar scoped bind:current={() => (screen === 'tele-view' ? 'tele-screens' : screen), (s) => go(s)} version={app.overview?.app_version ?? ''} dev={devOn} telemetry={telemetryOn} {parts} off={navOff} waiting={drafts.waiting} />{/if}
       <div class="flex min-w-0 flex-1 flex-col">
         <AppHeader {page} />
         <main id="main" bind:this={main} tabindex="-1" aria-labelledby="page-title" class="min-h-0 flex-1 overflow-y-auto px-3 py-4 outline-none sm:px-6 sm:py-5">
           <UpdateBanner />
+          {#if groupOf(screen === 'tele-view' ? 'tele-screens' : screen) === 'screens' && screen !== 'tele-view'}<FlowStrip {screen} ongo={(s) => go(s)} />{/if}
           {#if needsSetup && app.channel}
             <FullEmpty icon={Wand} title={`${app.channel.channel} is not set up`}>
               Set up {app.channel.channel} to see its {page.label.toLowerCase()}. Setup asks before anything is written to the game.

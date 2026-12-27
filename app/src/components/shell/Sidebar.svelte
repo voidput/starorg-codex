@@ -64,11 +64,15 @@
     parts = undefined,
     off = undefined,
     waiting = 0,
-  }: { current: ScreenId; version?: string; dev?: boolean; /** Live telemetry is on (Live and Overlays & screens show), off or not known yet (neither). */ telemetry?: boolean | null; /** What depends on a plugin or the build (lib/nav.ts). */ parts?: NavParts; /** Pages of things that are off, or not read yet. */ off?: NavOff; /** Drafts of the player's assistant that wait on the Cockpits page. */ waiting?: number } = $props();
+    scoped = false,
+  }: {
+    /** UI redesign mock: only the pages of the open page's group (the top bar picks the group). */
+    scoped?: boolean; current: ScreenId; version?: string; dev?: boolean; /** Live telemetry is on (Live and Overlays & screens show), off or not known yet (neither). */ telemetry?: boolean | null; /** What depends on a plugin or the build (lib/nav.ts). */ parts?: NavParts; /** Pages of things that are off, or not read yet. */ off?: NavOff; /** Drafts of the player's assistant that wait on the Cockpits page. */ waiting?: number } = $props();
   const mark = (id: ScreenId) => (id === 'tele-screens' && waiting ? `${waiting} ${waiting === 1 ? 'draft waits' : 'drafts wait'}` : null);
 
   const icons = { home: House, enhancements: Sparkles, strings: Table2, patches: Wrench, blueprints: BookOpenCheck, ships: Rocket, shops: Store, commodities: Boxes, mining: Gem, loot: PackageOpen, wikelo: Gift, nav: Compass, telemetry: Gauge, 'tele-missions': ClipboardList, 'tele-sharing': Share2, 'share-bridge': AppWindow, 'share-relay': Radio, 'share-lan': Smartphone, 'share-overlay': Cast, 'game-overlay': Layers, 'tele-screens': MonitorSmartphone, 'tele-view': MonitorSmartphone, 'tele-designer': PencilRuler, devices: Lightbulb, joysticks: Joystick, backups: Archive, activity: ScrollText, settings: Settings, explorer: Binary, datasets: Sheet, diff: GitCompare, files: FolderTree } as const;
-  const NAV = $derived(sidebarGroups(dev, telemetry, parts, off, current));
+  const ALL = $derived(sidebarGroups(dev, telemetry, parts, off, current));
+  const NAV = $derived(scoped ? ALL.filter((g) => g.items.some((i) => i.id === current || i.children?.some((c) => c.id === current))) : ALL);
   const NAV_ITEMS = $derived(flatItems(NAV));
 
   function load(key: string): string | null {
@@ -86,16 +90,18 @@
     }
   }
   let open = $state<ScreenId[]>(parseOpenBranches(load(NAV_OPEN_KEY)));
-  let folded = $state<GroupId[]>(parseFoldedGroups(load(NAV_FOLDED_KEY)));
+  let foldedSaved = $state<GroupId[]>(parseFoldedGroups(load(NAV_FOLDED_KEY)));
+  /** With one group shown, it is never folded. */
+  const folded = $derived<GroupId[]>(scoped ? [] : foldedSaved);
   function setOpen(id: ScreenId, on: boolean) {
     if (on === open.includes(id)) return;
     open = on ? [...open, id] : open.filter((x) => x !== id);
     save(NAV_OPEN_KEY, open);
   }
   function setFolded(id: GroupId, on: boolean) {
-    if (on === folded.includes(id)) return;
-    folded = on ? [...folded, id] : folded.filter((x) => x !== id);
-    save(NAV_FOLDED_KEY, folded);
+    if (on === foldedSaved.includes(id)) return;
+    foldedSaved = on ? [...foldedSaved, id] : foldedSaved.filter((x) => x !== id);
+    save(NAV_FOLDED_KEY, foldedSaved);
   }
   /** The branch a page is in, or its own. */
   function branchOf(id: ScreenId): ScreenId | null {
@@ -317,7 +323,8 @@
   }}
 >
   <div class={cn('flex h-12 items-center gap-2 px-3', rail && 'justify-center px-0')}>
-    {#if !rail}<span class="eyebrow text-primary flex-1 truncate">StarOrg Codex</span>{/if}
+    <!-- Scoped: no title, the open top bar tab already names the section (a long one was cut here). -->
+    {#if !rail}<span class="eyebrow text-primary flex-1 truncate">{scoped ? '' : 'StarOrg Codex'}</span>{/if}
     <Button bind:ref={toggleBtn} variant="ghost" size="icon-sm" aria-label={rail ? 'Expand sidebar' : 'Collapse sidebar'} aria-expanded={!rail} onclick={toggle}>
       {#if rail}<PanelLeftOpen aria-hidden="true" />{:else}<PanelLeftClose aria-hidden="true" />{/if}
     </Button>
@@ -327,7 +334,9 @@
     {#each NAV as group (group.id)}
       {const shut = $derived(!rail && group.id !== null && folded.includes(group.id))}
       <div class="flex flex-col gap-0.5">
-        {#if group.id !== null && !rail}
+        {#if scoped}
+          <!-- The group's name is the bar above the list. -->
+        {:else if group.id !== null && !rail}
           {@render heading(group, group.id)}
         {:else if group.label}
           <div class="bg-sidebar-border mx-2 my-1 h-px" aria-hidden="true"></div>

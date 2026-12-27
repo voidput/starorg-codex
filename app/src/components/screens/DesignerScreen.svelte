@@ -2,9 +2,12 @@
   /**
    * Overlays & screens > Designer (docs/plans/specs/v2-panel-designer.md 5, decision 1): make your own panels,
    * looks, screen designs and stream overlays. Five tabs: Panels (the panel editor), Looks (the look editor),
-   * Screens (designs: pages of panels per screen shape, input kind and look; 5.4), Overlays (whole stream overlays; docs/plans/specs/overlay-designer.md), Notifications (alerts and their sounds, the settings of Live telemetry, the same
+   * Screens (designs: pages of panels per screen shape, input kind and look; 5.4), Overlays (whole stream overlays; docs/plans/specs/overlay-designer.md), Alerts (id `notifications`: alerts and their sounds, the settings of Live telemetry, the same
    * ones as under Settings > Add-ons). A design is
    * shown live on Cockpit view or the display window.
+   *
+   * The tabs sit under the steps strip (components/shell/FlowStrip.svelte), which is the first level:
+   * Make shows Panels, Looks and Alerts, Arrange shows Screens and Overlays (lib/designer/flow.ts).
    *
    * Deep links for renders: `?screen=tele-designer&dtab=panels|looks|screens|overlays|notifications&dedit=<id>|new`.
    */
@@ -27,23 +30,30 @@
   import { isOverlaySlot } from '@/lib/designer/overlayDesigns';
   import { designer } from '@/lib/designer/store.svelte';
   import { app } from '@/lib/stores/app.svelte';
+  import { flow, startTab, stepOfTab, tabsOfStep, type DesignerTab } from '@/lib/designer/flow.svelte';
   import '@/components/designer/designer.css';
 
-  type Tab = 'panels' | 'looks' | 'screens' | 'overlays' | 'notifications';
+  type Tab = DesignerTab;
   const TABS: { id: Tab; label: string; icon: typeof Boxes }[] = [
     { id: 'panels', label: 'Panels', icon: Boxes },
     { id: 'looks', label: 'Looks', icon: Palette },
+    { id: 'notifications', label: 'Alerts', icon: Volume2 },
     { id: 'screens', label: 'Screens', icon: MonitorSmartphone },
     { id: 'overlays', label: 'Overlays', icon: Layers },
-    { id: 'notifications', label: 'Notifications', icon: Volume2 },
   ];
   const params = new URLSearchParams(typeof window === 'undefined' ? '' : window.location.search);
   const want = params.get('dtab');
   // Screens > Edit: that design, in the Screens tab.
   const asked = designer.editNext;
   designer.editNext = null;
-  let tab = $state<Tab>(isOverlaySlot(asked) && !designer.designs.some((d) => d.id === asked) ? 'overlays' : asked ? 'screens' : want === 'looks' || want === 'screens' || want === 'overlays' || want === 'notifications' ? want : 'panels');
+  // The steps strip asked for a tab on the way here (lib/designer/flow.svelte.ts).
+  const stepAsk = flow.ask;
+  flow.ask = null;
+  let tab = $state<Tab>(startTab({ ask: stepAsk, editNext: asked, newOverlay: isOverlaySlot(asked) && !designer.designs.some((d) => d.id === asked), dtab: want }));
   const edit = params.get('dedit');
+  // The steps strip above is the first level; this row shows only the tabs of the open step.
+  const step = $derived(stepOfTab(tab));
+  const shown = $derived(tabsOfStep(step).map((id) => TABS.find((x) => x.id === id)!));
 
   designer.ensure();
   $effect(() => designer.watchLocalPacks());
@@ -54,15 +64,26 @@
     if (app.draft) app.pending = { kind: 'leave', what: `open ${TABS.find((x) => x.id === t)!.label}`, proceed: () => (tab = t) };
     else tab = t;
   }
+  // The strip shows the open tab's step, and asks for a tab while this page is open.
+  $effect(() => {
+    flow.tab = tab;
+    flow.last[stepOfTab(tab)] = tab;
+  });
+  $effect(() => {
+    const t = flow.ask;
+    if (!t) return;
+    flow.ask = null;
+    switchTab(t);
+  });
 </script>
 
 <div class="dz grid max-w-[1600px] gap-3">
   <DzTabs
     idBase="dz-main"
-    label="Designer"
+    label={step === 'make' ? 'Make' : 'Arrange'}
     value={tab}
     onselect={switchTab}
-    tabs={TABS}
+    tabs={shown}
   />
   {#if telemetry.status && !telemetry.enabled}<PluginOff plugin={TELEMETRY_PLUGIN} name="Live telemetry" text={tab === 'notifications' ? 'Alerts and their sounds come from it.' : telemetryOffText('tele-designer')} />{/if}
   <DesignerFileNotice />

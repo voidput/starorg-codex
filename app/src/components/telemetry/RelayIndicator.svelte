@@ -15,13 +15,18 @@
   import { relay } from '@/lib/stores/relay.svelte';
   import { cn } from '@/lib/utils';
 
-  /** `id`: the button's (the drawer returns focus to it); `controls`: the drawer's id. */
-  let { id, controls }: { id: string; controls: string } = $props();
+  /**
+   * `id`: the button's (the drawer returns focus to it); `controls`: the drawer's id. `part`: the
+   * state pill, the "Relay settings" button, or both (the Live page shows the pill with the other
+   * states and the button with the other actions).
+   */
+  let { id, controls, part = 'all' }: { id: string; controls: string; part?: 'all' | 'pill' | 'button' } = $props();
 
   // Read again when the game link changes (live or not is part of the relay's start conditions);
   // the connection itself comes through the relay event.
   const linkState = $derived(telemetry.link.state);
   $effect(() => {
+    if (part === 'button') return;
     void linkState;
     untrack(() => void relay.load(true));
   });
@@ -36,13 +41,13 @@
   } as const;
 </script>
 
-{#if view}
+{#if view && part !== 'button'}
   <span class={cn('inline-flex min-h-5 items-center gap-1 rounded-full border px-2 text-[11.5px] font-medium', cls[view.tone])} title={view.hint}>
     <Radio class="size-3 shrink-0" aria-hidden="true" />
     {view.label}
   </span>
 {/if}
-{#if relay.on}
+{#if relay.on && part !== 'pill'}
   <Button
     {id}
     size="sm"

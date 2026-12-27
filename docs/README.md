@@ -52,6 +52,7 @@ updated: 2026-12-23
 - [Wikelo trades: what he wants, what he gives, what changed](plans/specs/wikelo-trades.md)
 - [Port sc-telemetry and its local bridge into the app](plans/specs/sc-telemetry-port.md)
 - [Telemetry relay: share chosen live data with a team's own relay](plans/specs/telemetry-relay.md)
+- [UI/UX redesign: research and proposal](plans/specs/ui-ux-redesign.md)
 - [Live telemetry page: more live info (ship, location, farm, session, long-term stats)](plans/specs/telemetry-xeon-port.md)
 - [Telemetry display: a second window for the Corsair Xeneon Edge](plans/specs/telemetry-display-window.md)
 - [LAN view: Live telemetry on your own phone or tablet (opt-in actions per device)](plans/specs/telemetry-lan-view.md)

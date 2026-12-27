@@ -44,10 +44,11 @@
   let keySeq = 0;
   const sample = sampleValues('ship', 30);
   const onFoot = sampleValues('foot', 30);
-  /** A built-in at its usual place on a 1920x1080 page, and how far it shrinks into a 236 by 140 card. */
+  /** A built-in at its usual place on a 1920x1080 page, and how far it shrinks (or grows) into a 236 by 140 card. */
   function drawn(p: Panel): { w: number; h: number; fit: number } {
     const [w, h] = [p.size.default[0] * 80, p.size.default[1] * 90];
-    return { w, h, fit: Math.min(1, 236 / w, 140 / h) };
+    // UI redesign: a small panel is drawn larger, so every card is filled the same way.
+    return { w, h, fit: Math.min(2.4, 236 / w, 140 / h) };
   }
 
   const mine = $derived(Object.entries(designer.data.panels).map(([id, p]) => ({ id, panel: p.panel })));

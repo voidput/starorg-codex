@@ -6,19 +6,30 @@
    * App.svelte keeps it mounted while you switch between them, so the stream, the view state and
    * the badges' "seen" marks are one, never copied.
    *
-   * Top (both pages): the status strip (channel, link or Replay badge, relay pill and the "Relay settings"
-   * button, the game context in one word, frame number, Mute, "Telemetry settings", "Open
-   * telemetry display" for the second window, Start/Stop), the privacy note and one
+   * Top (both pages): one status row, the states on the left (channel, link or Replay badge,
+   * relay pill, the game context in one word, frame number, and "How this works": the privacy
+   * note folded in a native disclosure) and the actions on the right (Mute, "Relay settings",
+   * "Telemetry settings", "Pair a device", "Open cockpit" for the second window, Start/Stop); one
    * short live line (replay, recording), and the port notice when the game's log names a port
-   * other than the one chosen in Settings (PortNotice.svelte). Then the page's tabs, each page's
+   * other than the one chosen in Settings (PortNotice.svelte). Then, on Live telemetry, the quick
+   * bar (brief while nothing can be pressed: the cockpit says why by its buttons), and the page's tabs right above their content, each page's
    * last one remembered (`TELEMETRY_TAB_KEYS`; an old Live value naming a moved tab moves to
    * Missions & stats once, `loadPageTabs`), each with a badge when something new or alerting
    * happened there ([`tabBadges`]); while a tab of the other page has one, a link to that page
-   * shows beside the tabs with the same dot ([`otherPageBadge`]). Live telemetry:
-   * - Now: the replay controls and the Cockpit (always there: while there is no frame it says
-   *   what the screen waits for, or, away from the PU, the game closed, the main menu or loading
-   *   with a few long-term numbers), Alerts, History;
-   * - Actions: the game's actions.
+   * shows beside the tabs with the same dot ([`otherPageBadge`]).
+   * Live telemetry is the control room: under the status row a "Connected" line says what receives
+   * the live data now (cockpit windows, phones and tablets, the team relay, programs on this PC;
+   * each links to its page, lib/liveRoom.ts `connectedParts`), then the tabs.
+   * - Now: "Shown here" (the cockpit this page draws, its own pick, Full dashboard by default;
+   *   "Open in window", "Open cockpit" and "All cockpits" beside it), the replay controls and the
+   *   live data drawn by the one cockpit renderer (DesignViewer.svelte, in the theme picked on
+   *   Cockpits) while there is a frame (`liveBody`), sized to the room under it on open
+   *   (`liveFrameHeight`), its page tabs kept in a replay or with "Cockpit buttons" off
+   *   (`embedded`), and above it the seat, and a note when the seat does not get the pilot's
+   *   instruments (`seatView`); while there is none, the standby block
+   *   (Cockpit.svelte: what the screen waits for, or, away from the PU, the game closed, the main
+   *   menu or loading with a few long-term numbers). Then Alerts, History;
+   * - Actions: every action the game lists (the cockpit and the quick bar carry a few).
    * Missions & stats:
    * - Missions: open contracts, cooldowns, earnings, server;
    * - Session (id `events`): this session, the server, Game.log events and People; Stats: Play
@@ -54,7 +65,7 @@
    * 10 a second into one raw state; each panel reads only its values from it. Only the shown
    * tab's panels are mounted. With the mock backend the frames are synthetic.
    */
-  import { onDestroy, onMount, untrack } from 'svelte';
+  import { onDestroy, onMount, setContext, untrack } from 'svelte';
   import Gauge from '@lucide/svelte/icons/gauge';
   import Play from '@lucide/svelte/icons/play';
   import Square from '@lucide/svelte/icons/square';
@@ -114,6 +125,23 @@
   import { DISPLAY_COCKPIT_BUTTONS_KEY, cockpitButtonsOn, parseCockpitButtons } from '@/lib/display';
   import { telemetryApi } from '@/lib/contract/telemetry';
   import { cn } from '@/lib/utils';
+  import AppWindow from '@lucide/svelte/icons/app-window';
+  import TriangleAlert from '@lucide/svelte/icons/triangle-alert';
+  import DesignViewer from '@/components/designer/DesignViewer.svelte';
+  import ShipModelCard from '@/components/telemetry/ShipModelCard.svelte';
+  import { designer } from '@/lib/designer/store.svelte';
+  import { screenGroups } from '@/lib/designer/screenGroups';
+  import { viewHere } from '@/lib/designer/show';
+  import { readTheme } from '@/lib/designer/themes';
+  import { GALLERY_THEME_KEY } from '@/lib/designer/viewer';
+  import { LIVE_DESIGN_KEY, LIVE_WIN, connectedParts, liveBody, liveDesign, liveDesignGone, liveFrameHeight, liveInput } from '@/lib/liveRoom';
+  import { followPage } from '@/lib/followPage';
+  import { displayWin } from '@/lib/stores/displayWin.svelte';
+  import { bridge } from '@/lib/stores/bridge.svelte';
+  import { shipModelWhat } from '@/lib/shipmodel';
+  import { arenaChip } from '@/lib/usage';
+  import { placeText, seatLine, seatView, shipLabel } from '@/lib/telemetry';
+  import '@/components/designer/designer.css';
 
   /** Which sidebar page shows: Live telemetry or Missions & stats. */
   let { page = 'live' }: { page?: TelemetryPage } = $props();
@@ -224,6 +252,8 @@
   });
   /** The privacy note: this PC only, the relay (a build with it) and LAN view while they send. */
   const note = $derived(liveNote(sharingNote(relay.status), relay.status?.host ?? null, lan.sharing));
+  /** Data leaves this PC (relay sending or LAN view on): the note is shown, never folded away. */
+  const sending = $derived(sharingNote(relay.status) === 'sharing' || lan.sharing);
   const openSettings = () => ((app.settingsSection = 'telemetry'), app.go('settings'));
 
   // Leaving the screen lets go of the stream: it stops unless the telemetry display holds it.
@@ -349,6 +379,89 @@
   const usageRev = $derived(v.usageRev);
   const away = $derived(v.away);
   const arena = $derived(v.arena);
+
+  // ---- The cockpit on Now: one renderer for the live data (lib/liveRoom.ts) -------------------
+  // The page only draws it: the stream is the page's own (`createTelemetryView` above, held once and
+  // let go on leaving); the viewer adds the window's counted signals poll (`signals.hold`), as in
+  // Cockpit view, never a second start.
+  designer.ensure();
+  function readChoice(): string | null {
+    try {
+      return localStorage.getItem(LIVE_DESIGN_KEY);
+    } catch {
+      return null;
+    }
+  }
+  let liveChoice = $state(readChoice());
+  /** The look picked on Cockpits, as a cockpit opened from there has (read again each time the page opens). */
+  const liveTheme = readTheme('gallery', GALLERY_THEME_KEY);
+  const liveShown = $derived(liveDesign(designer.shown, liveChoice));
+  const liveGone = $derived(liveDesignGone(designer.shown, liveChoice, designer.loaded));
+  const liveGroups = $derived(screenGroups(designer.designs, designer.packItems));
+  function pickLive(id: string) {
+    liveChoice = id;
+    try {
+      localStorage.setItem(LIVE_DESIGN_KEY, id);
+    } catch {
+      /* storage blocked: for this visit only */
+    }
+  }
+  const coarse = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches;
+  const inShip = $derived(!!frame?.snapshot.ship);
+  const body = $derived(liveBody({ hasFrame, hero: !!hero, away: away?.kind ?? null, inShip }));
+  const liveIn = $derived(liveInput({ buttons: cockpitButtons, replay: inReplay, coarse }));
+  const liveContext = $derived(followPage(inReplay ? null : telemetry.context, frame?.snapshot));
+  /** The lines the standby block's live body had over the figures: where, the match, a stale link. */
+  const livePlace = $derived(placeText(frame?.snapshot.place));
+  const liveCrime = $derived(frame?.snapshot.actor?.crime_stat ?? null);
+  const liveArena = $derived(arenaChip(arena));
+  const liveModel = $derived(inShip ? shipModelWhat(frame?.snapshot.ship?.class_name, inReplay ? null : telemetry.context?.ship) : null);
+  const liveShipName = $derived(shipLabel(frame?.snapshot.ship?.name));
+  /** The seat and operator mode, as the standby block's header has them (Cockpit.svelte). */
+  const liveSeat = $derived(inShip ? seatLine(inReplay ? null : telemetry.context, frame?.snapshot.actor ?? null).seat : null);
+  /** Another seat reads 0 for the pilot's instruments: the cockpit draws them raw, so the line says so (`seatView`). */
+  const liveBlind = $derived(seatView(frame?.snapshot, inReplay ? null : (telemetry.context?.mode ?? null)).blind);
+  // In a replay a value with no data is one the recording lacks, not a silent game (BannerElement.svelte).
+  setContext('cockpit-replay', () => inReplay);
+  /** The cockpit's height: the room under it with the page at its top (`liveFrameHeight`), so it shows whole on open. */
+  let liveFrameH = $state<number | null>(null);
+  function fitFrame(node: HTMLElement) {
+    const area = document.getElementById('main');
+    const root = node.closest<HTMLElement>('[data-tele-root]');
+    if (!area || typeof ResizeObserver !== 'function') return;
+    const fit = () => {
+      // The viewer's page area (DesignPage.svelte): its width, and the frame's height around it.
+      const pg = node.querySelector<HTMLElement>('.dz-scroll');
+      const page = pg && pg.clientHeight > 0 ? { width: pg.clientWidth, chrome: node.clientHeight - pg.clientHeight } : null;
+      const h = liveFrameHeight({ areaTop: area.getBoundingClientRect().top, areaHeight: area.clientHeight, scrollTop: area.scrollTop, frameTop: node.getBoundingClientRect().top, below: 12, page });
+      if (h !== liveFrameH) liveFrameH = h;
+    };
+    fit();
+    // The scroll area's size, and the page above the cockpit (a line coming or going).
+    const o = new ResizeObserver(fit);
+    o.observe(area);
+    if (root) o.observe(root);
+    // The viewer drawn (or another cockpit picked): its page area is measured then.
+    const pages = new MutationObserver(fit);
+    pages.observe(node, { childList: true });
+    return { destroy: () => (o.disconnect(), pages.disconnect()) };
+  }
+  /** Why the embedded cockpit presses nothing, when the reason is this page's (the quick bar says the rest). */
+  const liveViewWhy = $derived(liveIn !== 'view' ? null : inReplay ? 'Buttons off: a replay is playing, nothing is sent to the game.' : 'Buttons off: "Cockpit buttons" is off (Cockpits > Display settings).');
+
+  // ---- Connected: what receives the live data now (Live telemetry only) ----------------------
+  $effect(() => displayWin.watch());
+  $effect(() => {
+    if (page === 'live') return bridge.watch();
+  });
+  const connectedNow = $derived(
+    connectedParts({
+      windows: displayWin.openSlots.length,
+      devices: lan.available && lan.status && Array.isArray(lan.status.devices) ? lan.status.devices : null,
+      relay: relay.on && relay.status ? { sending: sharingNote(relay.status) === 'sharing', connected: relay.status.publisher?.state === 'connected' } : null,
+      bridge: bridge.st ? { state: bridge.st.state, streams: bridge.st.streams } : null,
+    }),
+  );
 </script>
 
 {#if !st?.settings.enabled}
@@ -359,54 +472,123 @@
 {:else if offered.length === 0}
   <FullEmpty icon={Gauge} title="No 5.0 channel">None of your channels runs game version 5.0 or newer yet. Live telemetry is offered for those only.</FullEmpty>
 {:else}
-  <div class="@container/tele grid grid-cols-[minmax(0,1fr)] gap-3" style:padding-right={reserve ? `${reserve}px` : undefined}>
-    <div class="flex flex-wrap items-center gap-2">
-      <ToneBadge tone="warning" label="Experimental" />
-      {#if replay}
-        <ToneBadge tone="info" label="Replay" hint="A recording plays instead of the game" />
-      {:else}
-        <ToneBadge tone={view.tone} label={view.label} />
-      {/if}
-      {#if offered.length > 1 && target}
-        <span class="text-muted-foreground text-[12px]">Channel</span>
-        <SelectField ariaLabel="Channel" options={offered.map((c) => ({ id: key(c), label: c.channel }))} value={targetKey} onchange={(v) => (telemetry.picked = v)} />
-      {:else if target}
-        <span class="text-[12px]"><span class="text-muted-foreground">Channel</span>{' '}<span class="font-medium">{target.channel}</span></span>
-      {/if}
-      <RelayIndicator id={relayBtnId} controls={drawerId} />
-      <span class="flex-1"></span>
-      {#if gameContext}<span class="text-[12px]" title={gameContext.hint} aria-label={`Now: ${gameContext.hint}`}><span class="text-muted-foreground">Now:</span>{' '}<span class="font-medium">{gameContext.word}</span></span>{/if}
-      {#if frame}<span class="mono text-muted-foreground text-[12px]">Frame {frame.seq}</span>{/if}
-      <SoundMuteButton />
-      <QuickSettingsButton id={quickBtnId} controls={quickId} />
-      {#if lan.available}<PairButton id={pairBtnId} controls={pairId} />{/if}
-      <DisplayButton />
-      {#if !replay}
-        <Button size="sm" variant="outline" onclick={toggle} disabled={!target || telemetry.starting}>
-          {#if running}<Square aria-hidden="true" /> Stop{:else if telemetry.starting}<Play aria-hidden="true" /> Starting…{:else}<Play aria-hidden="true" /> Start{/if}
-        </Button>
-      {/if}
+  <div class="@container/tele grid grid-cols-[minmax(0,1fr)] gap-3" data-tele-root style:padding-right={reserve ? `${reserve}px` : undefined}>
+    <!-- One status row: the states on the left (with "How this works", the privacy note, folded
+         while nothing leaves this PC and shown in full while the relay or LAN view sends),
+         the page's actions on the right. -->
+    <div class="flex flex-wrap items-center gap-x-4 gap-y-2" data-tele-status>
+      <div class="flex min-w-0 flex-[1_1_22rem] flex-wrap items-center gap-2" role="group" aria-label="Status">
+        <ToneBadge tone="warning" label="Experimental" />
+        {#if replay}
+          <ToneBadge tone="info" label="Replay" hint="A recording plays instead of the game" />
+        {:else}
+          <ToneBadge tone={view.tone} label={view.label} />
+        {/if}
+        {#if offered.length > 1 && target}
+          <span class="text-muted-foreground text-[12px]">Channel</span>
+          <SelectField ariaLabel="Channel" options={offered.map((c) => ({ id: key(c), label: c.channel }))} value={targetKey} onchange={(v) => (telemetry.picked = v)} />
+        {:else if target}
+          <span class="text-[12px]"><span class="text-muted-foreground">Channel</span>{' '}<span class="font-medium">{target.channel}</span></span>
+        {/if}
+        <RelayIndicator part="pill" id={relayBtnId} controls={drawerId} />
+        {#if gameContext}<span class="text-[12px]" title={gameContext.hint} aria-label={`Now: ${gameContext.hint}`}><span class="text-muted-foreground">Now:</span>{' '}<span class="font-medium">{gameContext.word}</span></span>{/if}
+        {#if frame}<span class="mono text-muted-foreground text-[12px]">Frame {frame.seq}</span>{/if}
+        {#if sending}
+          <p class="basis-full max-w-[90ch] text-[12px]" role="note">{note}</p>
+        {:else}
+          <details class="tele-how text-[12px]">
+            <summary class="text-muted-foreground hover:text-foreground focus-visible:ring-ring/60 cursor-pointer rounded-sm transition-colors duration-[120ms] outline-none focus-visible:ring-2 motion-reduce:transition-none">How this works</summary>
+            <p class="mt-1 max-w-[90ch]" role="note">{note}</p>
+          </details>
+        {/if}
+      </div>
+      <div class="ml-auto flex flex-wrap items-center justify-end gap-2" role="group" aria-label="Live telemetry actions">
+        <SoundMuteButton />
+        <RelayIndicator part="button" id={relayBtnId} controls={drawerId} />
+        <QuickSettingsButton id={quickBtnId} controls={quickId} />
+        {#if lan.available}<PairButton id={pairBtnId} controls={pairId} />{/if}
+        <!-- On Now it sits beside "Shown here", with the other ways to open a cockpit. -->
+        {#if !(page === 'live' && tab === 'now')}<DisplayButton />{/if}
+        {#if !replay}
+          <Button size="sm" onclick={toggle} disabled={!target || telemetry.starting}>
+            {#if running}<Square aria-hidden="true" /> Stop{:else if telemetry.starting}<Play aria-hidden="true" /> Starting…{:else}<Play aria-hidden="true" /> Start{/if}
+          </Button>
+        {/if}
+      </div>
     </div>
-    <p class="max-w-[90ch] text-[12px]" role="note">
-      {note}
-    </p>
     <p class={cn('text-muted-foreground -mt-1 max-w-[90ch] text-[12px]', !statusLine && 'sr-only')} aria-live="polite">{statusLine}</p>
     {#if !replay}<PortNotice />{/if}
     <!-- "Reconnect to the last room?" and the game-closed clock: a quiet notice, never a dialog. -->
     <RelayAskNotice />
+    {#if page === 'live' && connectedNow.length}
+      <!-- What receives the live data now: each part from its own store, linking to its page. -->
+      <ul class="text-muted-foreground -mt-1 flex flex-wrap items-baseline gap-x-4 gap-y-1 text-[12px]" aria-label="Connected" data-tele-connected>
+        <li class="text-foreground font-medium" aria-hidden="true">Connected</li>
+        {#each connectedNow as c (c.id)}
+          <li>
+            <button type="button" class="hover:text-foreground focus-visible:ring-ring/60 cursor-pointer rounded-sm underline-offset-2 transition-colors duration-[120ms] outline-none hover:underline focus-visible:ring-2 motion-reduce:transition-none" onclick={() => app.go(c.screen)} data-connected={c.id}>
+              {c.label}: <span class={c.active ? 'text-foreground font-medium' : ''}>{c.value}</span>
+            </button>
+          </li>
+        {/each}
+      </ul>
+    {/if}
 
-    <!-- The tab list and the glance bar stay at the top while the page scrolls. -->
+    <!-- The quick bar, the tab list and the glance bar stay at the top while the page scrolls; the
+         tabs sit right above their content. On the main window the bar is brief while nothing can be
+         pressed: the cockpit and the Actions tab say why beside their own buttons. -->
     <div class="bg-background sticky -top-4 z-10 -mx-3 px-3 sm:-top-5 sm:-mx-6 sm:px-6">
+      {#if page === 'live'}<QuickBar surface="main" brief class="-mx-1 border-x-0 border-t-0 border-b" />{/if}
       <TelemetryTabs {page} {tab} {badges} idBase={uid} onselect={selectTab} onother={(p) => app.go(PAGE_SCREEN[p])} />
-      {#if page === 'live'}<QuickBar surface="main" class="-mx-1 rounded-b-lg border-x-0 border-t-0 border-b" />{/if}
       {#if tab !== 'now'}<GlanceBar {frame} mode={replay ? null : (telemetry.context?.mode ?? null)} {warnings} onopen={() => showTab('now')} />{/if}
     </div>
 
     <div id="{uid}-panel" role="tabpanel" aria-labelledby="{uid}-tab-{tab}" tabindex="0" class="focus-visible:ring-ring/60 grid gap-3 rounded-xl outline-none focus-visible:ring-2">
       {#if tab === 'now'}
+        <!-- "Shown here": the cockpit this page draws, and the ways to open one elsewhere. -->
+        <div class="flex flex-wrap items-end gap-x-3 gap-y-2" role="group" aria-label="Cockpit on this page" data-live-picker>
+          <div class="grid gap-1 @min-[860px]/tele:flex @min-[860px]/tele:items-center @min-[860px]/tele:gap-2">
+            <label for="{uid}-shown" class="text-[12px] font-medium">Shown here</label>
+            <select id="{uid}-shown" class="border-input bg-background focus-visible:ring-ring/60 h-8 max-w-[min(20rem,70vw)] rounded-md border px-2 text-[13px] outline-none focus-visible:ring-2" value={liveShown.id} onchange={(e) => pickLive(e.currentTarget.value)} aria-describedby={liveGone ? `${uid}-shown-gone` : undefined}>
+              {#each liveGroups as g (g.key)}
+                <optgroup label={g.label}>{#each g.screens as s (s.id)}<option value={s.id}>{s.name}</option>{/each}</optgroup>
+              {/each}
+            </select>
+          </div>
+          <Button size="sm" variant="outline" onclick={() => viewHere(liveShown.id, false, liveTheme)}><AppWindow aria-hidden="true" /> Open in window</Button>
+          <DisplayButton />
+          <Button size="sm" variant="link" class="px-1" onclick={() => app.go('tele-screens')}>All cockpits</Button>
+          {#if liveGone}
+            <p id="{uid}-shown-gone" class="text-muted-foreground flex basis-full flex-wrap items-baseline gap-x-2 text-[12px]" role="status">
+              The cockpit picked here is gone. Full dashboard shows in its place.
+              <Button size="sm" variant="link" class="h-auto px-0 py-0 text-[12px]" onclick={() => pickLive(liveShown.id)}>Keep Full dashboard</Button>
+            </p>
+          {/if}
+        </div>
         <div class="grid">
           {#if replay}<ReplayBar class="rounded-t-xl rounded-b-none border-b-0" {replay} onlive={() => void backToLive()} />{/if}
-          <Cockpit class={replay ? 'rounded-t-none' : ''} buttons={cockpitButtons} replay={inReplay} stale={linkStale} {frame} context={replay ? null : telemetry.context} {hero} {where} starting={telemetry.starting} canStart={!!target} onstart={() => void startFresh()} onsettings={openSettings} {away} {arena} onstats={() => showTab('stats')} injuries={gamelogOn && !inReplay ? (telemetry.gamelog?.signals?.injuries ?? null) : null} />
+          {#if body === 'standby'}
+            <Cockpit class={replay ? 'rounded-t-none' : ''} buttons={cockpitButtons} replay={inReplay} stale={linkStale} {frame} context={replay ? null : telemetry.context} {hero} {where} starting={telemetry.starting} canStart={!!target} onstart={() => void startFresh()} onsettings={openSettings} {away} {arena} onstats={() => showTab('stats')} injuries={gamelogOn && !inReplay ? (telemetry.gamelog?.signals?.injuries ?? null) : null} />
+          {:else}
+            <section aria-label="Cockpit" class={cn('bg-card grid gap-2 rounded-xl border p-2', replay && 'rounded-t-none')} data-live-cockpit={liveShown.id} data-stale={linkStale || undefined}>
+              {#if livePlace || where || liveArena || linkStale || liveViewWhy || liveSeat || liveBlind || (liveCrime !== null && liveCrime >= 1)}
+                <div class="flex flex-wrap items-baseline gap-x-3 gap-y-1 px-1 text-[12px]">
+                  {#if linkStale}<span class="text-foreground inline-flex items-center gap-1.5 font-semibold" role="status"><TriangleAlert class="text-warning size-[1.05em] shrink-0" aria-hidden="true" />Link stale: no new data, the values are the last ones.</span>{/if}
+                  {#if liveSeat}<span class="text-foreground font-medium">{liveSeat}</span>{/if}
+                  {#if liveBlind}<span class="text-foreground">Not the pilot's seat: fuel reads 0 here and is unknown, and so are speed, heading, vertical speed and G while they read 0.</span>{/if}
+                  {#if livePlace}<span class="text-muted-foreground break-words"><span class="@max-[860px]/tele:hidden">{livePlace.full}</span><span class="@min-[860px]/tele:hidden">{livePlace.short}</span></span>{:else if where}<span class="text-muted-foreground break-words">{where}</span>{/if}
+                  {#if frame?.snapshot.place?.armistice === true}<span class="border-info/40 text-info rounded-md border px-1.5 py-px text-[11.5px]">Armistice zone</span>{/if}
+                  {#if liveCrime !== null && liveCrime >= 1}<span class="border-warning/50 bg-warning/10 text-warning rounded-md border px-1.5 py-px text-[11.5px] font-semibold">CrimeStat {liveCrime}</span>{/if}
+                  {#if liveArena}<span><span class="text-info font-medium">{liveArena.text}</span> <span class="text-muted-foreground">This match: {liveArena.counts}</span></span>{/if}
+                  {#if liveViewWhy}<span class="text-muted-foreground ml-auto">{liveViewWhy}</span>{/if}
+                </div>
+              {/if}
+              <div class="dz dz-frame h-[clamp(18rem,62dvh,40rem)]" style:height={liveFrameH ? `${liveFrameH}px` : undefined} use:fitFrame>
+                {#key liveShown.id}<DesignViewer design={liveShown} theme={liveTheme} win={LIVE_WIN} input={liveIn} context={liveContext} embedded />{/key}
+              </div>
+              {#if liveModel}<ShipModelCard what={liveModel} name={liveShipName} />{/if}
+            </section>
+          {/if}
         </div>
         {#if perfLineShown(card('missions'), pcItems.length, perfNote)}<ThisPcLine items={pcItems} note={perfNote} />{/if}
         {#if showAlerts}<AlertsPanel />{/if}
@@ -478,3 +660,10 @@
     <PairDrawer id={pairId} returnTo={pairBtnId} bind:reserve={pairReserve} />
   {/if}
 {/if}
+
+<style>
+  /* "How this works" open: the note takes the row's full width under the states. */
+  .tele-how[open] {
+    flex-basis: 100%;
+  }
+</style>
