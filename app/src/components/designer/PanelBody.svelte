@@ -272,7 +272,7 @@
           {:else if e.kind === 'guns'}
             <GunsElement el={e} {values} labelPx={typeOf(e).label} />
           {:else if e.kind === 'nav_strip'}
-            <NavStripElement {values} labelPx={typeOf(e).label} valuePx={typeOf(e).value} wide={cellWide} />
+            <NavStripElement {values} plain={e.plain} labelPx={typeOf(e).label} valuePx={typeOf(e).value} wide={cellWide} />
           {:else if e.kind === 'nav_radar'}
             <NavRadarElement {values} labelPx={typeOf(e).label} wide={cellWide} />
           {:else if e.kind === 'party' || e.kind === 'fleet'}

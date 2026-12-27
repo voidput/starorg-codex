@@ -257,6 +257,8 @@ export interface GunsEl extends Base {
 /** The way to the destination (nav.ts), a fixed source: turn, distance, time and height under a heading scale. */
 export interface NavStripEl extends Base {
   kind: 'nav_strip';
+  /** Words only, no heading scale: the compact "way to a place". */
+  plain?: boolean;
 }
 /** The destination and the places around the pilot (nav.ts), a fixed source. */
 export interface NavRadarEl extends Base {
@@ -1080,8 +1082,9 @@ function element(v: unknown, path: string, within: Rect, depth: number, ctx: Ctx
     case 'guns':
       return set({ kind, ...base } as GunsEl, { rows: bounded(o, 'rows', 1, 8, true, path, ctx) });
     case 'nav_strip':
+      return set({ kind, ...base } as NavStripEl, { plain: flag(o, 'plain', path, ctx) });
     case 'nav_radar':
-      return set({ kind, ...base } as NavStripEl | NavRadarEl, {});
+      return set({ kind, ...base } as NavRadarEl, {});
     case 'button': {
       const action = own(o, 'action');
       if (!validActionName(action)) {

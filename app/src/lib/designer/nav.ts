@@ -1,8 +1,9 @@
 /**
  * What the two navigation parts draw (`nav_strip`, `nav_radar`; docs/plans/specs/nav-game-overlay.md):
  * the way to the destination and the places around the pilot, from `nav.*`. Where the player is, is
- * private: an answer holds `nav.*` only where the player shows it, and no stream ever does
- * (src-tauri/src/designer/panel_overlay.rs drops both parts). Pure; tests/designernav.test.ts.
+ * private: an answer holds `nav.*` only where the player shows it (this PC's cockpit, paired devices,
+ * over the game: a switch each), and no stream ever does (src-tauri/src/designer/panel_overlay.rs
+ * drops both parts there and keeps them only for the game overlay). Pure; tests/designernav.test.ts.
  */
 import type { TelemetrySignals } from '../contract/telemetry.ts';
 import { distanceText, isMissing, readSignal, whyMissing, type MissingReading, type Reading } from './values.ts';
@@ -30,7 +31,7 @@ export function stepWords(step: string, dest: string | null, body: string | null
     case 'pick':
       return { head: 'Pick a destination', note: 'On the Navigation page of the app' };
     case 'locate':
-      return { head: 'Type /showlocation', note: 'In the game’s chat, so the way can start' };
+      return { head: 'Type /showlocation', note: 'No fix yet: type it in the game’s chat' };
     case 'travel':
       return { head: `Go to ${body ?? 'the planet'}`, note: `Then type /showlocation${dest ? `. For ${dest}` : ''}` };
     case 'again':

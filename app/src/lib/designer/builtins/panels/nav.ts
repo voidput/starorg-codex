@@ -1,7 +1,8 @@
 /**
  * Built-in panels: Navigation (docs/plans/specs/nav-game-overlay.md). They read `nav.*`, where the
- * player is: "Position is hidden" until Navigation is on and shows it on that screen, and never on a
- * stream. Read-only data; one author at a time owns this file.
+ * player is: "Position is hidden" until Navigation is on and shows it on that screen (the cockpit,
+ * paired devices and the game overlay each have their own switch), and never on a stream.
+ * Read-only data; one author at a time owns this file.
  */
 import { panels } from '../_panels.ts';
 
@@ -15,6 +16,12 @@ export default panels({
       title: 'Way to go',
       size: { default: [12, 4], min: [6, 2], max: [24, 8] },
       elements: [{ kind: 'nav_strip', at: [0, 0, 24, 24] }],
+    },
+    'builtin-nav-way': {
+      name: 'Way to a place',
+      title: 'Way to go',
+      size: { default: [8, 3], min: [4, 2], max: [16, 6] },
+      elements: [{ kind: 'nav_strip', at: [0, 0, 24, 24], plain: true }],
     },
     'builtin-nav-radar': {
       name: 'Planet radar',

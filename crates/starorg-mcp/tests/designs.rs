@@ -293,7 +293,7 @@ fn lists_and_reads_the_players_items_as_the_app_shares_them() {
             json!([{"id": "overlay-2", "name": "My stream", "canvas": [1920, 1080],
                 "pages": fixture()["exports"]["overlay"]["document"]["overlays"][0]["pages"].as_array().unwrap().len()}])
         );
-        assert_eq!(l["ready_made"]["overlays"].as_array().unwrap().len(), 6);
+        assert_eq!(l["ready_made"]["overlays"].as_array().unwrap().len(), 7);
         assert!(
             l["ready_made"]["panels"]
                 .as_str()

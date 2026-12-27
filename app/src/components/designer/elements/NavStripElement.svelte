@@ -3,19 +3,20 @@
    * `nav_strip`: the way to the destination (lib/designer/nav.ts). A compass scale that moves under a
    * fixed mark, the destination on it, then the turn in words, how far, how long and the height.
    * Without a heading (no Live telemetry) the scale is left out and the bearing stands in words.
-   * "≈" marks what was worked out since the last /showlocation.
+   * "≈" marks what was worked out since the last /showlocation. `plain`: words only, never the scale
+   * (the compact "way to a place").
    */
   import type { TelemetrySignals } from '@/lib/contract/telemetry';
   import { textWidth } from '@/lib/designer/fit';
   import { missingWords, spokenStrip, stripOf, stripPlace, stripTicks } from '@/lib/designer/nav';
 
-  let { values, labelPx = 14, valuePx = 18, wide = 1 }: { values: TelemetrySignals | null; labelPx?: number; valuePx?: number; wide?: number } = $props();
+  let { values, plain = false, labelPx = 14, valuePx = 18, wide = 1 }: { values: TelemetrySignals | null; plain?: boolean; labelPx?: number; valuePx?: number; wide?: number } = $props();
   let w = $state(0);
   let h = $state(0);
   const v = $derived(stripOf(values));
   const words = $derived(v.t === 'missing' ? missingWords(v.r) : { head: v.head, note: v.t === 'words' ? v.note : v.dest });
   const fit = (chars: number, px: number) => Math.max(11, Math.min(px, w / wide / textWidth(Math.max(1, chars), 1)));
-  const scale = $derived(v.t === 'way' && v.heading !== null && v.turn !== null && h >= 88 && w >= 150);
+  const scale = $derived(!plain && v.t === 'way' && v.heading !== null && v.turn !== null && h >= 88 && w >= 150);
   /** The words grow with the room they have, as the head does. */
   const small = $derived(Math.max(11, Math.min(labelPx, h / 5), Math.min(labelPx * 1.8, h / 9, w / wide / 24)));
   const scaleH = $derived(scale ? Math.min(h * 0.3, 120) : 0);

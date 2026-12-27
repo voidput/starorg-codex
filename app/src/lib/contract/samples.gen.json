@@ -34244,6 +34244,12 @@
             "on": false
           },
           {
+            "help": "Lets the Navigation parts of the game overlay show the way. A screen capture of that monitor shows it too; a game capture does not. Stream overlays never get it.",
+            "key": "overlay",
+            "label": "Show my position over the game",
+            "on": false
+          },
+          {
             "help": "Lets cockpit screens and the display window show the way to your destination. Who sees the screen can tell where you are. Stream overlays never get it.",
             "key": "screens",
             "label": "Show my position on this PC's cockpit",
@@ -34772,6 +34778,12 @@
               "on": false
             },
             {
+              "help": "Lets the Navigation parts of the game overlay show the way. A screen capture of that monitor shows it too; a game capture does not. Stream overlays never get it.",
+              "key": "overlay",
+              "label": "Show my position over the game",
+              "on": false
+            },
+            {
               "help": "Lets cockpit screens and the display window show the way to your destination. Who sees the screen can tell where you are. Stream overlays never get it.",
               "key": "screens",
               "label": "Show my position on this PC's cockpit",
@@ -35283,6 +35295,12 @@
               "help": "The same for phones and tablets you paired with the LAN view, on the screens you share with them.",
               "key": "devices",
               "label": "Show my position on paired devices",
+              "on": false
+            },
+            {
+              "help": "Lets the Navigation parts of the game overlay show the way. A screen capture of that monitor shows it too; a game capture does not. Stream overlays never get it.",
+              "key": "overlay",
+              "label": "Show my position over the game",
               "on": false
             },
             {
@@ -35805,6 +35823,12 @@
               "on": false
             },
             {
+              "help": "Lets the Navigation parts of the game overlay show the way. A screen capture of that monitor shows it too; a game capture does not. Stream overlays never get it.",
+              "key": "overlay",
+              "label": "Show my position over the game",
+              "on": false
+            },
+            {
               "help": "Lets cockpit screens and the display window show the way to your destination. Who sees the screen can tell where you are. Stream overlays never get it.",
               "key": "screens",
               "label": "Show my position on this PC's cockpit",
@@ -36316,6 +36340,12 @@
               "help": "The same for phones and tablets you paired with the LAN view, on the screens you share with them.",
               "key": "devices",
               "label": "Show my position on paired devices",
+              "on": false
+            },
+            {
+              "help": "Lets the Navigation parts of the game overlay show the way. A screen capture of that monitor shows it too; a game capture does not. Stream overlays never get it.",
+              "key": "overlay",
+              "label": "Show my position over the game",
               "on": false
             },
             {
@@ -36848,6 +36878,12 @@
             "help": "The same for phones and tablets you paired with the LAN view, on the screens you share with them.",
             "key": "devices",
             "label": "Show my position on paired devices",
+            "on": false
+          },
+          {
+            "help": "Lets the Navigation parts of the game overlay show the way. A screen capture of that monitor shows it too; a game capture does not. Stream overlays never get it.",
+            "key": "overlay",
+            "label": "Show my position over the game",
             "on": false
           },
           {
@@ -37559,6 +37595,12 @@
             "on": false
           },
           {
+            "help": "Lets the Navigation parts of the game overlay show the way. A screen capture of that monitor shows it too; a game capture does not. Stream overlays never get it.",
+            "key": "overlay",
+            "label": "Show my position over the game",
+            "on": false
+          },
+          {
             "help": "Lets cockpit screens and the display window show the way to your destination. Who sees the screen can tell where you are. Stream overlays never get it.",
             "key": "screens",
             "label": "Show my position on this PC's cockpit",
@@ -38064,6 +38106,12 @@
             "help": "The same for phones and tablets you paired with the LAN view, on the screens you share with them.",
             "key": "devices",
             "label": "Show my position on paired devices",
+            "on": false
+          },
+          {
+            "help": "Lets the Navigation parts of the game overlay show the way. A screen capture of that monitor shows it too; a game capture does not. Stream overlays never get it.",
+            "key": "overlay",
+            "label": "Show my position over the game",
             "on": false
           },
           {

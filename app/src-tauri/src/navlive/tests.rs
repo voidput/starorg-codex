@@ -222,6 +222,8 @@ fn a_fix_and_telemetry_fill_the_signals_and_a_jump_empties_them() {
     );
     until("the jump", || r.text("nav.quality") == "none");
     assert_eq!(r.text("nav.step"), "locate");
+    // The destination stays for the next /showlocation: nothing to pick again in the app.
+    assert_eq!(r.text("nav.dest"), DEST);
     assert_eq!(r.get("nav.near1.name"), Value::NotAvailable);
     assert_eq!(r.bus.rejected(), 0);
 }
@@ -399,26 +401,36 @@ fn the_position_is_hidden_until_it_is_switched_on_for_each_place() {
         [
             nav(b.telemetry_signals().unwrap()),
             nav(b.telemetry_signals_device().unwrap()),
+            b.telemetry_position_values(Show::Overlay).len(),
             nav(b.telemetry_signals_served().unwrap()),
         ]
     };
-    assert_eq!(counts(), [0, 0, 0], "hidden by default");
+    assert_eq!(counts(), [0, 0, 0, 0], "hidden by default");
     let set = |key: &str, on: bool| {
         b.plugins_host().set_option(NAV_ID, key, on).unwrap();
     };
     set(OPT_SCREENS, true);
-    assert_eq!(counts(), [30, 0, 0]);
+    assert_eq!(counts(), [30, 0, 0, 0]);
     set(OPT_SCREENS, false);
     set(OPT_DEVICES, true);
-    assert_eq!(counts(), [0, 30, 0]);
+    assert_eq!(counts(), [0, 30, 0, 0]);
+    set(OPT_DEVICES, false);
+    set(OPT_OVERLAY, true);
+    assert_eq!(counts(), [0, 0, 30, 0], "over the game: its own switch");
+    assert!(
+        b.telemetry_position_values(Show::Overlay)
+            .keys()
+            .all(|k| k.starts_with("nav.")),
+        "nothing else of the own screens' answer"
+    );
     b.plugins_host().set_enabled(NAV_ID, false, true);
-    assert_eq!(counts(), [0, 0, 0], "off with the plugin");
+    assert_eq!(counts(), [0, 0, 0, 0], "off with the plugin");
 }
 
 #[test]
 fn streams_reports_and_logs_never_have_the_position() {
     let (b, pos) = app();
-    for key in [OPT_SCREENS, OPT_DEVICES] {
+    for key in [OPT_SCREENS, OPT_DEVICES, OPT_OVERLAY] {
         b.plugins_host().set_option(NAV_ID, key, true).unwrap();
     }
     // The stream overlay reads this one, whatever the switches say.

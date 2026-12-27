@@ -314,10 +314,18 @@ impl Source for AppSource {
 
     fn values(&self) -> BTreeMap<String, Json> {
         self.with(|b| {
-            b.telemetry_signals_served()
+            let mut v = b
+                .telemetry_signals_served()
                 .map(|s| s.values)
-                .unwrap_or_default()
+                .unwrap_or_default();
+            // Where the player is: only with Navigation's "Show my position over the game" on.
+            v.extend(b.telemetry_position_values(crate::navlive::Show::Overlay));
+            v
         })
+    }
+
+    fn position(&self) -> bool {
+        self.with(|b| b.telemetry_position(crate::navlive::Show::Overlay))
     }
 
     fn link(&self) -> &'static str {

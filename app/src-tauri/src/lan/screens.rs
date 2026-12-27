@@ -272,6 +272,8 @@ const FIELDS: &[&str] = &[
     "zone",
     "seconds",
     "hull",
+    // nav_strip: words only
+    "plain",
 ];
 const TEXT_MAX: usize = 200;
 const DEPTH_MAX: usize = 48;

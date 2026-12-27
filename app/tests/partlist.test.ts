@@ -54,3 +54,14 @@ test('the folded groups as saved: strings only, junk none', () => {
   assert.deepEqual(toggleFolded(toggleFolded([], 'a'), 'b'), ['a', 'b']);
   assert.deepEqual(toggleFolded(['a', 'b'], 'a'), ['b']);
 });
+
+test('Navigation: its three parts in a group of their own, in the editor and on screen alike, each saying where it shows', () => {
+  const offers = panelOffers({}, []).map((o) => ({ ref: o.ref, name: o.panel.name, from: o.from }));
+  const nav = partGroups(offers).find((g) => g.id === 'built-in:Navigation');
+  assert.ok(nav);
+  assert.deepEqual(nav!.rows.map((r) => [r.it.ref, r.it.name]), [['builtin-nav-strip', 'Heading strip'], ['builtin-nav-way', 'Way to a place'], ['builtin-nav-radar', 'Planet radar']]);
+  assert.ok(nav!.rows.every((r) => r.note === 'Over the game; never on a stream'));
+  // The search finds them by the group's name; the drawer's catalogue is the same list.
+  assert.equal(searchParts([nav!], 'navigation').hits, 3);
+  assert.equal(searchParts(partGroups(offers), 'radar planet').groups[0]!.id, 'built-in:Navigation');
+});

@@ -76,7 +76,7 @@ export function surfaceReport(panel: Panel, serves: SurfaceServes = DEFAULT_SERV
         ...(charts ? ['A chart starts empty and fills while the source is open: the history is not sent'] : []),
         ...(count(panel, ['sounds']) ? ['The Alert sounds control is left out: it is set in the app'] : []),
         ...(count(panel, ['map']) ? ['The map key is left out: where your contract is stays off the stream'] : []),
-        ...(place ? ['Where you are is left out: it never goes to a stream'] : []),
+        ...(place ? ['Where you are is left out: it never goes to a stream. Over the game it shows while Navigation is on and "Show my position over the game" is on'] : []),
         ...(count(panel, TEAM_KINDS) ? ["The team parts only with this source's Teammates switch on"] : []),
         ...(pages ? ['Page buttons are left out: a source shows one panel or page'] : []),
       ];

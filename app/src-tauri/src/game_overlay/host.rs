@@ -9,7 +9,9 @@
 //! by allowlist, the page and parts that show, their values. What differs is set in
 //! [`Engine::project`]: a relay's teammates' parts show (this is the player's own screen;
 //! the teammates themselves never pass here, the page asks `relay_team`), CrimeStat is this
-//! window's own choice, and there is no sound.
+//! window's own choice, and there is no sound. Navigation's parts are drawn too; where the player
+//! is reaches them only through [`Source::values`], with Navigation's "Show my position over the
+//! game" on (docs/plans/specs/nav-game-overlay.md, "Over the game").
 //!
 //! While the player arranges it on screen ([`Engine::arrange`]) there is no feed: the page draws
 //! made-up values by itself, and the window takes the pointer. [`Engine::end_arrange`] is the only
@@ -30,7 +32,7 @@ use crate::contract::game_overlay::{
 };
 use crate::contract::types::{AppError, CmdResult, ErrorCode};
 use crate::designer::overlay_design::{self, Follow, Serving, is_live, serve, view_values};
-use crate::designer::panel_overlay::{PanelPrivacy, sample_values};
+use crate::designer::panel_overlay::{PanelPrivacy, nav_sample_values, sample_values};
 use crate::overlay::designs::PageState;
 use crate::telemetry_hub::HubAlert;
 use serde_json::{Map, Value as Json, json};
@@ -163,7 +165,11 @@ pub trait Source {
     fn telemetry_on(&self) -> bool;
     /// `None`: it could not be read now, or its file is damaged or a newer version's.
     fn doc(&self) -> Option<CockpitDoc>;
+    /// The bus's served values, plus `nav.*` only while Navigation shows the position here.
     fn values(&self) -> BTreeMap<String, Json>;
+    /// Navigation's "Show my position over the game" is on (with the plugin): a Preview then
+    /// draws made-up `nav.*` too.
+    fn position(&self) -> bool;
     fn link(&self) -> &'static str;
     fn last_alert(&self) -> u64;
     fn alerts(&self, seen: u64, last: u64) -> Vec<HubAlert>;
@@ -1222,6 +1228,9 @@ impl<D: Desk, S: Source> Engine<D, S> {
             d.privacy = PanelPrivacy {
                 crime_stat: self.prefs.crime_stat,
                 teammates: true,
+                // The Navigation parts are drawn; their values come only as `Source::values`
+                // holds them, so they read "Position is hidden" until the player shows it here.
+                position: true,
             };
             d.sound = false;
             let doc = self.doc.as_ref()?;
@@ -1367,11 +1376,11 @@ impl<D: Desk, S: Source> Engine<D, S> {
                     crate::overlay::preview_card(self.count << 20 | now as u64 & 0xf_ffff)
                 });
                 let t = (now - p.since) as f64 / 1000.0;
-                (
-                    sample_values(t, crate::overlay::now_ms()),
-                    "sample",
-                    card.into_iter().collect(),
-                )
+                let mut v = sample_values(t, crate::overlay::now_ms());
+                if self.src.position() {
+                    v.extend(nav_sample_values(t));
+                }
+                (v, "sample", card.into_iter().collect())
             }
             None => (
                 self.src.values(),

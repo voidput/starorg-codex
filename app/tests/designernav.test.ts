@@ -10,6 +10,7 @@ import { surfaceReport } from '../src/lib/designer/surfaces.ts';
 import { readSignal, readingText, toRuleValues, whySilent } from '../src/lib/designer/values.ts';
 import { sampleValues } from '../src/lib/designer/viewer.ts';
 import { parsePanel, signalsOf, type Panel } from '../src/lib/designer/panel.ts';
+import { BUILTIN_PANELS } from '../src/lib/designer/builtins/index.ts';
 
 const NA = { special: 'na' } as const;
 const state = (key: string): SignalWire => ({ key, on: null, pending: false, caution: false });
@@ -156,4 +157,38 @@ test('six places around the pilot; the PC drops both parts from a stream', () =>
   // The Rust side drops both parts from a stream overlay.
   const rs = readFileSync(new URL('../src-tauri/src/designer/panel_overlay.rs', import.meta.url), 'utf8');
   assert.match(rs, /"map" \| "nav_strip" \| "nav_radar" => return None/);
+});
+
+test('the way to a place, words only: no fix, an old fix, on the way, arrived, hidden', () => {
+  const way = BUILTIN_PANELS['builtin-nav-way'];
+  assert.ok(way);
+  assert.deepEqual(way!.elements, [{ kind: 'nav_strip', at: [0, 0, 24, 24], plain: true }]);
+  const read = (more: Record<string, SignalWire>) => stripOf(of({ ...WAY, ...more }));
+  // No fix yet: what to type, and where.
+  assert.deepEqual(read({ 'nav.step': state('locate'), 'nav.quality': state('none'), 'nav.distance': NA }), { t: 'words', head: 'Type /showlocation', note: 'No fix yet: type it in the game’s chat' });
+  // The fix is too old to follow: the last distance, marked "≈".
+  assert.deepEqual(read({ 'nav.step': state('again'), 'nav.quality': state('poor') }), { t: 'words', head: 'Type /showlocation again', note: 'Synthetic Outpost, ≈12.3 km', tone: 'warn' });
+  // On the way: destination, turn, distance and time to go.
+  const on = read({});
+  assert.ok(on.t === 'way');
+  if (on.t === 'way') assert.deepEqual([on.dest, on.head, on.distance, on.eta], ['Synthetic Outpost', 'Turn left ≈20°', '≈12.3 km', '≈4 min']);
+  assert.deepEqual(read({ 'nav.step': state('arrived'), 'nav.quality': state('fix') }), { t: 'words', head: 'You are there', note: 'Synthetic Outpost', tone: 'ok' });
+  // Not shown here: the answer has no nav.* at all.
+  assert.deepEqual(stripOf(of({ 'game.link': state('streaming') })), { t: 'missing', r: { t: 'hidden' } });
+  // An option the panel file keeps; a wrong one is an issue, not a crash.
+  const p = (plain: unknown) => parsePanel({ format: 'starorg-codex-panel', version: 1, name: 'N', size: { default: [8, 3] }, elements: [{ kind: 'nav_strip', at: [0, 0, 24, 24], plain }] });
+  const ok = p(true);
+  assert.ok(ok.ok && ok.panel.elements[0]!.kind === 'nav_strip' && (ok.panel.elements[0] as { plain?: boolean }).plain === true);
+  const bad = p('yes');
+  assert.ok(bad.ok && bad.issues.some((i) => i.code === 'bad_value'));
+});
+
+test('over the game the position has its own switch, and the PC keeps the parts only there', () => {
+  const toml = readFileSync(new URL('../src-tauri/src/plugins/nav/plugin.toml', import.meta.url), 'utf8');
+  assert.match(toml, /\[settings\.overlay\]\ntype = "bool"\nlabel = "Show my position over the game"[\s\S]*?default = false/);
+  const rs = readFileSync(new URL('../src-tauri/src/designer/panel_overlay.rs', import.meta.url), 'utf8');
+  assert.match(rs, /"nav_strip" \| "nav_radar" if cx\.position =>/);
+  const p: Panel = { format: 'starorg-codex-panel', version: 1, name: 'N', size: { default: [8, 6] }, elements: [{ kind: 'nav_strip', at: [0, 0, 24, 24] }] } as Panel;
+  const overlay = surfaceReport(p).find((r) => r.surface === 'overlay')!;
+  assert.match(overlay.reasons.join(' '), /Show my position over the game/);
 });

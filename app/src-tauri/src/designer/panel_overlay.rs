@@ -15,7 +15,10 @@
 //!   looked at counts, kept or not, so a hostile document costs a bounded time.
 //! - Bindings: catalogue ids only; an element bound to an id this build lacks keeps its place as a
 //!   placeholder. **Identity-class signals are never served**: an element bound
-//!   to one keeps its place and reads "Not shown here" on the page.
+//!   to one keeps its place and reads "Not shown here" on the page. One exception, the player's
+//!   own screen over the game only ([`PanelPrivacy::position`]): the two Navigation parts are
+//!   kept and may get `nav.*`, where the player is, when the answer holds it (it does only with
+//!   Navigation's "Show my position over the game" on). A stream never sets it.
 //! - [`served_ids`]: the signals a source's stream may carry, the panel's own bindings and rule
 //!   reads, minus identity-class ones, minus what the source's privacy switches keep back (CrimeStat
 //!   off by default), plus `game.link` (stale state). With CrimeStat off the alert summaries leave
@@ -215,6 +218,8 @@ struct Ctx {
     teammates: bool,
     /// A teammates' part was kept.
     team: bool,
+    /// The Navigation parts are kept ([`PanelPrivacy::position`]).
+    position: bool,
 }
 
 impl Ctx {
@@ -236,9 +241,15 @@ impl Ctx {
         let mut ids = Vec::new();
         rules::signals(r, &mut ids);
         for id in ids.iter().filter_map(|id| SignalId::of(id)) {
-            if id.def().class != Class::Identity {
-                self.reads(id.as_str());
-            }
+            self.reads_bound(id.as_str(), id.def().class == Class::Identity);
+        }
+    }
+
+    /// A bound signal: read unless it is identity class, but `nav.*` where the source shows the
+    /// player's position ([`PanelPrivacy::position`]).
+    fn reads_bound(&mut self, id: &'static str, identity: bool) {
+        if !identity || (self.position && id.starts_with("nav.")) {
+            self.reads(id);
         }
     }
 
@@ -284,9 +295,7 @@ fn bound_item(io: &Map<String, Json>, cx: &mut Ctx) -> Option<Map<String, Json>>
     let Some(Bound::Known { id, identity }) = binding(io.get("signal")) else {
         return None;
     };
-    if !identity {
-        cx.reads(id);
-    }
+    cx.reads_bound(id, identity);
     let mut m = Map::new();
     m.insert("signal".into(), json!(id));
     text_field(io, "label", 24, &mut m);
@@ -296,9 +305,7 @@ fn bound_item(io: &Map<String, Json>, cx: &mut Ctx) -> Option<Map<String, Json>>
 /// A second signal of an element (a peak, a goal, a time).
 fn second(o: &Map<String, Json>, k: &str, cx: &mut Ctx, out: &mut Map<String, Json>) {
     if let Some(Bound::Known { id, identity }) = binding(o.get(k)) {
-        if !identity {
-            cx.reads(id);
-        }
+        cx.reads_bound(id, identity);
         out.insert(k.into(), json!(id));
     }
 }
@@ -357,9 +364,29 @@ fn placeholder(at: [i64; 4], wanted: &str) -> Json {
 }
 
 /// The kinds with a text size, and the sizes (panel.ts `SIZED_KINDS`, `SIZES`).
-const SIZED: [&str; 20] = [
-    "readout", "text", "bar", "gauge", "tape", "compass", "lamp", "lamps", "shield", "timer",
-    "list", "levels", "dial", "steps", "progress", "chart", "banner", "clock", "ship", "guns",
+const SIZED: [&str; 22] = [
+    "readout",
+    "text",
+    "bar",
+    "gauge",
+    "tape",
+    "compass",
+    "lamp",
+    "lamps",
+    "shield",
+    "timer",
+    "list",
+    "levels",
+    "dial",
+    "steps",
+    "progress",
+    "chart",
+    "banner",
+    "clock",
+    "ship",
+    "guns",
+    "nav_strip",
+    "nav_radar",
 ];
 
 /// The instruments' and controls' caps (panel.ts `MAX_*`).
@@ -563,9 +590,7 @@ fn element(o: &Map<String, Json>, at: [i64; 4], depth: usize, cx: &mut Ctx) -> O
             let label = o.get("label").and_then(|v| clean_text(v, 24));
             match binding(o.get("signal")) {
                 Some(Bound::Known { id, identity }) => {
-                    if !identity {
-                        cx.reads(id);
-                    }
+                    cx.reads_bound(id, identity);
                     out.insert("kind".into(), json!("readout"));
                     out.insert("signal".into(), json!(id));
                     text_field(o, "unit", 12, &mut out);
@@ -583,6 +608,24 @@ fn element(o: &Map<String, Json>, at: [i64; 4], depth: usize, cx: &mut Ctx) -> O
                         json!(label.unwrap_or_else(|| "Value".into())),
                     );
                     out.insert("role".into(), json!("label"));
+                }
+            }
+        }
+        // Where the player is, over the game only ([`PanelPrivacy::position`]). Its signals are
+        // identity class: [`served_ids`] and the design's `may_serve` let them pass only there.
+        "nav_strip" | "nav_radar" if cx.position => {
+            out.insert("kind".into(), json!(kind));
+            if kind == "nav_strip" {
+                flag(o, "plain", &mut out);
+            }
+            let ids = if kind == "nav_strip" {
+                NAV_STRIP_SIGNALS.to_vec()
+            } else {
+                nav_radar_signals()
+            };
+            for id in ids {
+                if let Some(id) = SignalId::of(id) {
+                    cx.reads(id.as_str());
                 }
             }
         }
@@ -702,9 +745,7 @@ fn element(o: &Map<String, Json>, at: [i64; 4], depth: usize, cx: &mut Ctx) -> O
                 out.insert("role".into(), json!("label"));
                 return Some(Json::Object(out));
             };
-            if !identity {
-                cx.reads(id);
-            }
+            cx.reads_bound(id, identity);
             out.insert("signal".into(), json!(id));
             if let Some(l) = label {
                 out.insert("label".into(), json!(l));
@@ -757,9 +798,7 @@ fn element(o: &Map<String, Json>, at: [i64; 4], depth: usize, cx: &mut Ctx) -> O
                 let Some(Bound::Known { id, identity }) = binding(io.get("signal")) else {
                     continue;
                 };
-                if !identity {
-                    cx.reads(id);
-                }
+                cx.reads_bound(id, identity);
                 let mut m = Map::new();
                 m.insert("signal".into(), json!(id));
                 text_field(io, "label", 24, &mut m);
@@ -819,9 +858,7 @@ fn element(o: &Map<String, Json>, at: [i64; 4], depth: usize, cx: &mut Ctx) -> O
                 // Its place, which the page says needs a newer version.
                 Bound::Unknown => return Some(placeholder(at, kind)),
             };
-            if !identity {
-                cx.reads(id);
-            }
+            cx.reads_bound(id, identity);
             out.insert("signal".into(), json!(id));
             match kind {
                 "readout" => {
@@ -1003,6 +1040,19 @@ pub fn project_panel(v: &Json) -> Option<Projected> {
 
 /// [`project_panel`], with the teammates' parts when `teammates` says so.
 pub fn project_panel_with(v: &Json, teammates: bool) -> Option<Projected> {
+    project_panel_for(
+        v,
+        PanelPrivacy {
+            teammates,
+            ..PanelPrivacy::default()
+        },
+    )
+}
+
+/// [`project_panel`] for a source with these switches: the teammates' parts with `teammates`, the
+/// Navigation parts with `position`. CrimeStat is the served values' business.
+pub fn project_panel_for(v: &Json, privacy: PanelPrivacy) -> Option<Projected> {
+    let teammates = privacy.teammates;
     let o = v.as_object()?;
     if o.get("format").and_then(Json::as_str) != Some("starorg-codex-panel")
         || o.get("version").and_then(Json::as_u64) != Some(1)
@@ -1016,6 +1066,7 @@ pub fn project_panel_with(v: &Json, teammates: bool) -> Option<Projected> {
         budget: SCAN_BUDGET,
         teammates,
         team: false,
+        position: privacy.position,
     };
     let grid = [0, 0, GRID, GRID];
     let mut out = Map::new();
@@ -1171,6 +1222,51 @@ pub struct PanelPrivacy {
     pub crime_stat: bool,
     /// The team parts and the relay's teammates in them.
     pub teammates: bool,
+    /// The Navigation parts are drawn, and `nav.*` passes where the answer holds it. Only the
+    /// game overlay, the player's own screen, sets it; that answer holds `nav.*` only with
+    /// Navigation's "Show my position over the game" on. No stream, LAN screen or relay has it.
+    pub position: bool,
+}
+
+/// What the heading strip reads (`nav.ts` `STRIP_SIGNALS`).
+pub const NAV_STRIP_SIGNALS: [&str; 10] = [
+    "nav.step",
+    "nav.quality",
+    "nav.dest",
+    "nav.dest.body",
+    "nav.distance",
+    "nav.bearing",
+    "nav.turn",
+    "nav.eta",
+    "nav.altitude_diff",
+    "nav.heading",
+];
+
+/// What the planet radar reads (`nav.ts` `RADAR_SIGNALS`).
+pub fn nav_radar_signals() -> Vec<&'static str> {
+    let mut out = vec![
+        "nav.step",
+        "nav.quality",
+        "nav.dest",
+        "nav.dest.body",
+        "nav.distance",
+        "nav.bearing",
+        "nav.heading",
+    ];
+    out.extend(
+        SignalId::all()
+            .map(SignalId::as_str)
+            .filter(|id| id.starts_with("nav.near")),
+    );
+    out
+}
+
+/// A signal a source with these switches may carry: never identity class, but `nav.*` with
+/// `position`; CrimeStat only with its switch.
+pub fn may_serve(id: &str, privacy: PanelPrivacy) -> bool {
+    SignalId::of(id).is_some_and(|i| {
+        i.def().class != Class::Identity || (privacy.position && i.as_str().starts_with("nav."))
+    }) && (privacy.crime_stat || !CRIME_STAT_SIGNALS.contains(&id))
 }
 
 /// The signals a source's stream may carry: the panel's reads (never identity class), minus what
@@ -1179,8 +1275,7 @@ pub fn served_ids(p: &Projected, privacy: PanelPrivacy) -> BTreeSet<String> {
     let mut s: BTreeSet<String> = p
         .signals
         .iter()
-        .filter(|id| SignalId::of(id).is_some_and(|i| i.def().class != Class::Identity))
-        .filter(|id| privacy.crime_stat || !CRIME_STAT_SIGNALS.contains(&id.as_str()))
+        .filter(|id| may_serve(id, privacy))
         .cloned()
         .collect();
     s.insert("game.link".into());
@@ -1300,6 +1395,50 @@ pub fn sample_values(t: f64, now_ms: i64) -> BTreeMap<String, Json> {
     out
 }
 
+/// Made-up `nav.*` for a Preview over the game (the twin of `mock-signals.ts` `mockWay`): flying to
+/// a made-up place, worked out since the last reading. Only for a source with
+/// [`PanelPrivacy::position`], and only while the player shows the position there.
+pub fn nav_sample_values(t: f64) -> BTreeMap<String, Json> {
+    let left = 9400.0 - (t * 45.0) % 8000.0;
+    let turn = (18.0 * (t / 9.0).sin()).round();
+    let heading = (t * 3.0).rem_euclid(360.0).round();
+    let mut out = BTreeMap::from([
+        ("nav.quality".to_owned(), state("estimate", None)),
+        ("nav.step".to_owned(), state("fly", None)),
+        ("nav.dest".to_owned(), json!("Sample Farmstead")),
+        ("nav.dest.body".to_owned(), json!("Sample Moon")),
+        ("nav.distance".to_owned(), json!(left.round())),
+        (
+            "nav.bearing".to_owned(),
+            json!((heading + turn).rem_euclid(360.0)),
+        ),
+        ("nav.turn".to_owned(), json!(turn)),
+        ("nav.eta".to_owned(), json!((left / 180.0).round())),
+        (
+            "nav.altitude_diff".to_owned(),
+            json!(-(1500.0 + 800.0 * (t / 11.0).sin()).round()),
+        ),
+        ("nav.fix_age".to_owned(), json!((t % 180.0).round())),
+        ("nav.heading".to_owned(), json!(heading)),
+        (
+            "nav.speed".to_owned(),
+            json!((180.0 + 120.0 * (t / 7.0).sin()).round()),
+        ),
+    ]);
+    let near = [
+        ("Sample Outpost", 1400.0, 40.0),
+        ("Sample Cave", 2600.0, 155.0),
+        ("Sample Guild Hall", 3100.0, 250.0),
+    ];
+    for (i, (name, d, b)) in near.into_iter().enumerate() {
+        out.insert(format!("nav.near{}.name", i + 1), json!(name));
+        out.insert(format!("nav.near{}.distance", i + 1), json!(d));
+        out.insert(format!("nav.near{}.bearing", i + 1), json!(b));
+    }
+    out.retain(|k, _| SignalId::of(k).is_some());
+    out
+}
+
 /// One panel overlay source as saved in the layouts document's `overlays` map.
 #[derive(Debug, Clone, PartialEq)]
 pub struct PanelSource {
@@ -1356,6 +1495,8 @@ pub fn sources(overlays: &BTreeMap<String, Json>) -> Vec<PanelSource> {
             privacy: PanelPrivacy {
                 crime_stat: o.get("crime_stat") == Some(&Json::Bool(true)),
                 teammates: o.get("teammates") == Some(&Json::Bool(true)),
+                // A stream: never where the player is.
+                position: false,
             },
         });
     }
@@ -1695,6 +1836,7 @@ mod tests {
                 PanelPrivacy {
                     crime_stat,
                     teammates,
+                    position: false,
                 },
             );
             assert!(!ids.is_empty() && ids.iter().all(|id| !id.starts_with("nav.")));
@@ -1704,6 +1846,93 @@ mod tests {
                 .filter(|id| id.as_str().starts_with("nav."))
                 .all(|id| id.def().class == Class::Identity)
         );
+    }
+
+    /// The game overlay, the player's own screen: both Navigation parts are kept with their
+    /// options, and they and a readout of the position read `nav.*`, the only identity class that
+    /// passes. A stream keeps none of it.
+    #[test]
+    fn over_the_game_the_navigation_parts_are_kept_and_nothing_else_of_identity() {
+        let own = PanelPrivacy {
+            teammates: true,
+            position: true,
+            ..PanelPrivacy::default()
+        };
+        let p = project_panel_for(
+            &panel(json!([
+                {"kind": "nav_strip", "at": [0, 0, 12, 6], "size": "l", "plain": true, "turn": "x"},
+                {"kind": "nav_radar", "at": [12, 0, 12, 6]},
+                {"kind": "readout", "at": [0, 6, 6, 6], "signal": "identity.handle"},
+                {"kind": "readout", "at": [6, 6, 6, 6], "signal": "ship.speed"},
+                {"kind": "readout", "at": [12, 6, 6, 6], "signal": "nav.speed"},
+            ])),
+            own,
+        )
+        .unwrap();
+        let els = p.panel["elements"].as_array().unwrap();
+        assert_eq!(
+            els[0],
+            json!({"at": [0, 0, 12, 6], "kind": "nav_strip", "size": "l", "plain": true})
+        );
+        assert_eq!(els[1]["kind"], "nav_radar");
+        let ids = served_ids(&p, own);
+        for id in NAV_STRIP_SIGNALS.iter().copied().chain(nav_radar_signals()) {
+            assert!(ids.contains(id), "{id}");
+        }
+        assert!(ids.contains("nav.near6.bearing") && ids.contains("ship.speed"));
+        assert!(!ids.iter().any(|id| id.starts_with("identity.")), "{ids:?}");
+        // The values, from an answer that holds the position: those it reads, nothing more.
+        let mut values = sample_values(1.0, 0);
+        values.extend(nav_sample_values(1.0));
+        values.insert("identity.handle".into(), json!("CANARY"));
+        let got = served_values(&values, &ids, own);
+        assert!(got.contains_key("nav.distance") && got.contains_key("nav.speed"));
+        assert!(!got.contains_key("nav.fix_age"), "read by no part");
+        assert!(!serde_json::to_string(&got).unwrap().contains("CANARY"));
+        // The same panel for a stream, whatever its other switches: no part, no value.
+        let stream = PanelPrivacy {
+            crime_stat: true,
+            teammates: true,
+            position: false,
+        };
+        let s = project_panel_for(
+            &panel(json!([{"kind": "nav_strip", "at": [0, 0, 12, 6]}])),
+            stream,
+        )
+        .unwrap();
+        assert!(!s.panel.to_string().contains("nav_"));
+        assert!(
+            served_ids(&s, stream)
+                .iter()
+                .all(|id| !id.starts_with("nav."))
+        );
+        assert!(
+            served_values(&values, &served_ids(&s, stream), stream)
+                .keys()
+                .all(|k| !k.starts_with("nav."))
+        );
+    }
+
+    /// A stream source as saved can never ask for the position, whatever its file says.
+    #[test]
+    fn a_saved_stream_source_never_shows_the_position() {
+        let doc = BTreeMap::from([(
+            "panel-1".to_owned(),
+            json!({"panel": "p-1", "teammates": true, "crime_stat": true, "position": true}),
+        )]);
+        let src = sources(&doc);
+        assert!(src[0].privacy.teammates && !src[0].privacy.position);
+    }
+
+    #[test]
+    fn the_made_up_way_is_all_navigation_and_in_the_catalogue() {
+        let v = nav_sample_values(30.0);
+        assert!(v.len() >= 20);
+        for k in v.keys() {
+            let id = SignalId::of(k).unwrap_or_else(|| panic!("{k}"));
+            assert_eq!(id.def().class, Class::Identity, "{k}");
+        }
+        assert_eq!(v["nav.step"]["key"], "fly");
     }
 
     #[test]

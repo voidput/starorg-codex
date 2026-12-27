@@ -150,8 +150,8 @@ export const ELEMENTS: Record<ElementKind, { about: string; fields: Fields }> = 
   target: { about: 'The target someone in the room called. As `party`.', fields: { hide_empty: bool(), label } },
   help: { about: 'Who in the room called for help and where, and the key that calls (held 0.6 s; it sends the name of the player\'s place to the room, nothing to the game).', fields: { max: int(1, MAX_TEAM_ROWS), hide_empty: bool(), label } },
   guns: { about: 'The seat\'s guns by name with their state.', fields: { rows: int(1, 8) } },
-  nav_strip: { about: 'Which way to turn to the destination of the Navigation page, with distance, time and height. Hidden until the player shows their position there; never on a stream.', fields: {} },
-  nav_radar: { about: 'The destination and the places around the player on a radar. Hidden like nav_strip.', fields: {} },
+  nav_strip: { about: 'Which way to turn to the destination of the Navigation page, with distance, time and height; "Type /showlocation" while there is no fix. Where the player is: "Position is hidden" on each screen until the player shows it there with its own switch of the plugin Navigation (this PC\'s cockpit, paired devices, over the game). Shows on the game overlay; never on a stream or OBS page.', fields: { plain: bool('Words only, no heading scale: the compact "way to a place".') } },
+  nav_radar: { about: 'The destination and the places around the player on a radar. Hidden and shown like nav_strip; never on a stream.', fields: {} },
 };
 
 /** The fields every element has. */

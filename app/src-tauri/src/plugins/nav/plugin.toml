@@ -47,3 +47,9 @@ type = "bool"
 label = "Show my position on paired devices"
 help = "The same for phones and tablets you paired with the LAN view, on the screens you share with them."
 default = false
+
+[settings.overlay]
+type = "bool"
+label = "Show my position over the game"
+help = "Lets the Navigation parts of the game overlay show the way. A screen capture of that monitor shows it too; a game capture does not. Stream overlays never get it."
+default = false

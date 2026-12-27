@@ -10,8 +10,8 @@
 //! **The position stays here.** It is never written to a file, a log or the diagnostics report; it
 //! goes with the plugin's switch. The only thing saved is the player's corrections: degrees per
 //! planet or moon. `nav.*` signals are identity class, so no stream overlay, relay, light or other
-//! plugin gets them; the player's own screens and paired devices do when the player says so
-//! ([`Show`]).
+//! plugin gets them; the player's own screens, the game overlay and paired devices do when the
+//! player says so, each by its own switch ([`Show`]).
 
 pub mod clipboard;
 
@@ -32,6 +32,7 @@ use clipboard::Reader;
 pub const OPT_CLIPBOARD: &str = "clipboard";
 pub const OPT_SCREENS: &str = "screens";
 pub const OPT_DEVICES: &str = "devices";
+pub const OPT_OVERLAY: &str = "overlay";
 
 /// Where the player's position may be shown.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -40,6 +41,8 @@ pub enum Show {
     Screens,
     /// The LAN view's paired devices.
     Devices,
+    /// The game overlay: the window over the game on this PC (crate::game_overlay).
+    Overlay,
 }
 
 impl Show {
@@ -48,6 +51,7 @@ impl Show {
         match self {
             Show::Screens => OPT_SCREENS,
             Show::Devices => OPT_DEVICES,
+            Show::Overlay => OPT_OVERLAY,
         }
     }
 }

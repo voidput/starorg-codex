@@ -1537,6 +1537,25 @@ pub trait TelemetryBackend {
     fn telemetry_position(&self, _show: crate::navlive::Show) -> bool {
         false
     }
+    /// Only the `nav.*` values, and only while [`Self::telemetry_position`] allows `show`; else
+    /// empty. For a reader that takes [`Self::telemetry_signals_served`] and adds the position
+    /// where the player shows it (the game overlay). Not a command.
+    fn telemetry_position_values(
+        &self,
+        show: crate::navlive::Show,
+    ) -> std::collections::BTreeMap<String, serde_json::Value> {
+        if !self.telemetry_position(show) {
+            return std::collections::BTreeMap::new();
+        }
+        self.telemetry_signals_own(show)
+            .map(|s| {
+                s.values
+                    .into_iter()
+                    .filter(|(k, _)| k.starts_with("nav."))
+                    .collect()
+            })
+            .unwrap_or_default()
+    }
     /// [`Self::telemetry_signals`] as the bus has them: never `nav.*`, and the alerts read `N/A`
     /// while Notifications is Off (the stream overlay's panel sources, `crate::overlay::panels`). Not a command.
     fn telemetry_signals_served(&self) -> CmdResult<TelemetrySignals> {
