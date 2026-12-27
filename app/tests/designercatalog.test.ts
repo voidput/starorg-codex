@@ -17,7 +17,8 @@ test('groups by family; identity never offered; filters and search narrow it', (
   assert.ok(all.length >= 3);
   assert.ok(!all.some((g) => g.family === 'identity'));
   assert.ok(!all.flatMap((g) => g.signals).some((d) => d.identity && d.family !== 'nav'));
-  assert.equal(all.find((g) => g.family === 'nav')?.signals.length, 30, 'where the player is may be bound: it stays hidden until they show it');
+  assert.equal(all.find((g) => g.family === 'nav')?.signals.length, 34, 'where the player is may be bound: it stays hidden until they show it');
+  assert.equal(all.find((g) => g.family === 'timers')?.signals.length, 23, 'the timers, worked out with Live telemetry off');
   const bars = pickableSignals((d) => accepts('bar', d)).flatMap((g) => g.signals);
   assert.ok(bars.length > 0 && bars.every((d) => accepts('bar', d)));
   const fuel = pickableSignals(() => true, 'fuel hydro').flatMap((g) => g.signals.map((d) => d.id));

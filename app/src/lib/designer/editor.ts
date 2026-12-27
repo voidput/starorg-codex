@@ -59,7 +59,8 @@ export const FULL: Rect = [0, 0, PANEL_GRID, PANEL_GRID];
 export const PALETTE_GROUPS: readonly { label: string; kinds: readonly ElementKind[] }[] = [
   { label: 'Values', kinds: ['readout', 'bar', 'gauge', 'tape', 'compass', 'lamp', 'lamps', 'timer', 'list', 'guns'] },
   { label: 'Instruments', kinds: ['levels', 'dial', 'steps', 'progress', 'chart', 'spark', 'banner', 'ship', 'shield', 'clock'] },
-  { label: 'Navigation', kinds: ['nav_strip', 'nav_radar'] },
+  { label: 'Navigation', kinds: ['nav_strip', 'nav_radar', 'daylight'] },
+  { label: 'Timers', kinds: ['timers'] },
   { label: 'Controls', kinds: ['button', 'toggle', 'selector', 'stepper', 'wheel', 'page', 'sounds', 'map'] },
   { label: 'Team', kinds: ['party', 'squad', 'fleet', 'target', 'help'] },
   { label: 'Words and logic', kinds: ['text', 'frame', 'stack'] },
@@ -100,6 +101,8 @@ export const KIND_LABEL: Readonly<Record<ElementKind | 'placeholder', string>> =
   wheel: 'Wheel',
   nav_strip: 'Heading strip',
   nav_radar: 'Planet radar',
+  daylight: 'Light at a place',
+  timers: 'Timers',
   party: 'Party',
   fleet: 'Fleet list',
   target: 'Called target',
@@ -142,6 +145,8 @@ export const KIND_HINT: Readonly<Record<ElementKind, string>> = {
   wheel: 'Two to twelve actions round a ring: emotes, ship keys',
   nav_strip: 'Which way to turn to your destination, how far and how long',
   nav_radar: 'Your destination and the places around you',
+  daylight: 'Light or night at your destination, how long it lasts, the next hours as a bar',
+  timers: 'The executive hangars and the timers you started, counting down',
   party: 'Your room\'s members: hull, shield, health, who is down',
   fleet: 'Your room\'s ships, the worst hull first',
   target: 'The target someone in your room called',
@@ -182,6 +187,8 @@ export const DEFAULT_SIZE: Readonly<Record<ElementKind, [number, number]>> = {
   wheel: [12, 24],
   nav_strip: [24, 12],
   nav_radar: [16, 24],
+  daylight: [24, 8],
+  timers: [24, 10],
   party: [24, 24], fleet: [24, 16], target: [24, 6], help: [24, 8], squad: [24, 8],
 };
 
@@ -285,6 +292,8 @@ export function newElement(kind: ElementKind, at: Rect, signal?: string): Elemen
     case 'guns':
     case 'nav_strip':
     case 'nav_radar':
+    case 'timers':
+    case 'daylight':
       return { kind, at };
     case 'button':
       return { kind, at, action: '' };

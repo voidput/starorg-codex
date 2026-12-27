@@ -280,6 +280,8 @@ const FIELDS: &[&str] = &[
     "hull",
     // nav_strip: words only
     "plain",
+    // timers: only the timers the player started
+    "started",
 ];
 const TEXT_MAX: usize = 200;
 const DEPTH_MAX: usize = 48;

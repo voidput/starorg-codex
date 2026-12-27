@@ -32,6 +32,8 @@
   import type { RuleValues } from '@/lib/designer/rules';
   import { NO_TEAM, type HelpHost, type TeamFeed } from '@/lib/designer/team';
   import { navGone, ownNavTitle } from '@/lib/designer/nav';
+  import { READY_TIMERS_TITLE, timersGone } from '@/lib/designer/timersPart';
+  import { READY_DAYLIGHT_TITLE, daylightGone } from '@/lib/designer/daylightPart';
   import { SILENT_SHORT, neverShown, readSignal, toneFor, whySilent, type Reading } from '@/lib/designer/values';
   import { cn } from '@/lib/utils';
   import ReadoutElement from './elements/ReadoutElement.svelte';
@@ -51,6 +53,8 @@
   import GunsElement from './elements/GunsElement.svelte';
   import NavStripElement from './elements/NavStripElement.svelte';
   import NavRadarElement from './elements/NavRadarElement.svelte';
+  import TimersElement from './elements/TimersElement.svelte';
+  import DaylightElement from './elements/DaylightElement.svelte';
   import ListElement from './elements/ListElement.svelte';
   import FrameElement from './elements/FrameElement.svelte';
   import PlaceholderElement from './elements/PlaceholderElement.svelte';
@@ -196,15 +200,24 @@
   /** That line as far as it fits beside the title: whole, short, or for screen readers only. */
   const note = $derived.by(() => {
     // A message says it itself, and so do the navigation parts.
-    if (!silent || shown.every((e) => e.kind === 'banner' || e.kind === 'nav_strip' || e.kind === 'nav_radar')) return null;
+    if (!silent || shown.every((e) => e.kind === 'banner' || e.kind === 'nav_strip' || e.kind === 'nav_radar' || e.kind === 'timers' || e.kind === 'daylight')) return null;
     const used = textWidth(title.length, labelPx, true) * wide;
     const room = w - used - 16 - (stale ? 70 * k : 0);
     return [silent, SILENT_SHORT[silent] ?? silent].find((t) => textWidth(t.length, 11) * wide <= room) ?? '';
   });
   /** Over the live game every element is a Navigation part that draws nothing now. */
   const navAway = $derived(game === 'live' && !preview && shown.length > 0 && shown.every((e) => (e.kind === 'nav_strip' || e.kind === 'nav_radar') && navGone(e.kind, values, true)));
+  /** Where the Timers part is quiet (timersPart.ts `timersGone`): over the live game, and where team parts are (a stream). */
+  const quiet = $derived((game === 'live' && !preview) || !!team.quiet);
+  /** The same for the Timers and Light at a place parts: every element is one that draws nothing now. */
+  const partsAway = $derived(
+    shown.length > 0 &&
+      shown.every((e) => (e.kind === 'timers' && timersGone(values, now, !!e.started, quiet)) || (e.kind === 'daylight' && daylightGone(values, game === 'live' && !preview)) || ((e.kind === 'nav_strip' || e.kind === 'nav_radar') && game === 'live' && !preview && navGone(e.kind, values, true))) &&
+      shown.some((e) => e.kind === 'timers' || e.kind === 'daylight'),
+  );
+  const ownTitle = $derived(ownNavTitle(panel.title) && panel.title !== READY_TIMERS_TITLE && panel.title !== READY_DAYLIGHT_TITLE);
   /** Page keys, and a message line without a title, say what they are: no title and no plate. So does such a Navigation part. */
-  const bare = $derived(isBare(panel) || (navAway && !ownNavTitle(panel.title)));
+  const bare = $derived(isBare(panel) || (navAway && !ownNavTitle(panel.title)) || (partsAway && !ownTitle));
   // Keyed by place, kind and signal: another element at the same place (a tile that changed shape, a
   // stack that turned over) is drawn anew. By place alone the old drawing was fed the new element's
   // fields on its way out, and Svelte's list update threw ("reading 'e'").
@@ -286,6 +299,10 @@
             <NavStripElement {values} plain={e.plain} labelPx={typeOf(e).label} valuePx={typeOf(e).value} wide={cellWide} where={game ? 'game' : 'own'} live={game === 'live' && !preview} />
           {:else if e.kind === 'nav_radar'}
             <NavRadarElement {values} labelPx={typeOf(e).label} wide={cellWide} where={game ? 'game' : 'own'} live={game === 'live' && !preview} />
+          {:else if e.kind === 'timers'}
+            <TimersElement el={e} {values} {now} labelPx={typeOf(e).label} wide={cellWide} {quiet} />
+          {:else if e.kind === 'daylight'}
+            <DaylightElement {values} {now} labelPx={typeOf(e).label} valuePx={typeOf(e).value} wide={cellWide} where={game ? 'game' : 'own'} live={game === 'live' && !preview} />
           {:else if e.kind === 'party' || e.kind === 'fleet'}
             <PartyElement el={e} feed={team} now={teamNow ?? now} labelPx={typeOf(e).label} wide={cellWide} />
           {:else if e.kind === 'target'}
