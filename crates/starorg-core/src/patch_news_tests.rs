@@ -120,16 +120,22 @@ fn summary(build: &str, gd: &GameData) -> Summary {
     Summary::of(build, build, gd, &stock())
 }
 
+fn owned_entry(name: &str, ids: Vec<String>, ambiguous: bool) -> OwnedEntry {
+    OwnedEntry {
+        name: name.to_string(),
+        ids,
+        ambiguous,
+        favorite: false,
+        sources: Vec::new(),
+    }
+}
+
 fn owned(names: &[(&str, &[&str])]) -> Owned {
     let mut set = OwnedSet::new(Some("1"));
     for (name, ids) in names {
         set.entries.insert(
             normalize(name),
-            OwnedEntry {
-                name: name.to_string(),
-                ids: ids.iter().map(|i| i.to_string()).collect(),
-                ..OwnedEntry::default()
-            },
+            owned_entry(name, ids.iter().map(|i| i.to_string()).collect(), false),
         );
     }
     let mut o = Owned::default();
@@ -335,12 +341,7 @@ fn ownership_follows_the_blueprints_page() {
         "a name two blueprints have says nothing"
     );
     assert_eq!(ids(&owned(&[("Filler Twin", &["BP-4"])])), ["bp-4"]);
-    let entry = |id: &str, ambiguous| OwnedEntry {
-        name: "Filler Shield".into(),
-        ids: vec![id.into()],
-        ambiguous,
-        ..OwnedEntry::default()
-    };
+    let entry = |id: &str, ambiguous| owned_entry("Filler Shield", vec![id.into()], ambiguous);
     let mut set = OwnedSet::new(None);
     set.entries
         .insert("filler shield".into(), entry("bp-1", true));
