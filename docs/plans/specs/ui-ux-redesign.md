@@ -139,6 +139,14 @@ Target: release 2.2. Intuitive first; looks second.
 - Outside design systems are research only: no tokens, faces, corner rules or component CSS taken
   from them.
 - Solid surfaces in the main window. Glass only where the game is behind (game overlay, cockpits).
+- Cockpit and MFD panels (2026-12-27 refinement), styled only through the look's variables so
+  every look and every player's panel gains: a tile's title sits over a hairline of the edge led by
+  a short accent stroke; one type scale for every element kind (label, value, unit by the look's
+  sizes times `m` / `l` / `xl`; a lamp's words never grow with its cell, they only shrink to fit,
+  11 px least); bars, level rows and progress tracks are thin tracks with a hairline and a fill
+  whose leading end is marked; done steps are a quiet trail and only the lit step is filled; a
+  key with only its name gets a face of its own (name over a short accent stroke). A message line
+  with no title is drawn bare, a stack of messages included.
 
 ### 3.2 Structure
 

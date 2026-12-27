@@ -220,13 +220,32 @@
   gap: 8px;
   min-width: 0;
 }
+/*
+ * The title over its content: a hairline of the edge under it, led by a short stroke of the accent,
+ * so a tile reads as a heading and what it heads. Not where the frame already draws the title's band
+ * (bar, elbow) or its line (underline), and not on a bare part. Drawn in the gap under the title:
+ * it takes no height from the body (keys keep their 44 px).
+ */
+.cp[data-title-at='inside']:not([data-frame='elbow'], [data-frame='underline'], [data-bare]) .cp-head {
+  position: relative;
+}
+.cp[data-title-at='inside']:not([data-frame='elbow'], [data-frame='underline'], [data-bare]) .cp-head::after {
+  content: '';
+  position: absolute;
+  inset: auto 0 calc(var(--look-gap) / -4 - 0.5px) 0;
+  height: 1px;
+  pointer-events: none;
+  background:
+    linear-gradient(var(--look-accent), var(--look-accent)) left / min(22px, 18%) 100% no-repeat,
+    color-mix(in srgb, var(--look-edge) 70%, transparent);
+}
 .cp-title {
   margin: 0;
   color: var(--look-heading);
   font-size: var(--look-label-size);
   font-weight: 600;
   line-height: 1.12;
-  letter-spacing: 0.04em;
+  letter-spacing: 0.06em;
   text-transform: var(--look-caps);
   white-space: nowrap;
   overflow: hidden;
@@ -540,7 +559,8 @@
 /* ---- bar: solid or segments, right or up ---- */
 .cp-bar {
   display: grid;
-  grid-template-rows: auto minmax(6px, calc(26px * var(--cp-k, 1)));
+  /* A track, not a block: thick enough to read a level at a glance, thin beside its words. */
+  grid-template-rows: auto minmax(6px, calc(14px * var(--cp-k, 1)));
   align-content: center;
   gap: 3px;
   min-width: 0;
@@ -561,15 +581,22 @@
   min-height: 6px;
   background: var(--look-track);
   border-radius: calc(var(--look-radius) / 2);
+  /* The track is a shape of its own, empty or full: a hairline of the edge round it. */
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--look-edge) 45%, transparent);
   overflow: hidden;
 }
 .cp-fill {
   position: absolute;
   inset: 0;
   background: var(--look-accent);
-  /* Drawn full and scaled to the level: a layer of its own slides without painting the bar again. */
-  transform-origin: left;
-  transform: scaleX(var(--cp-level));
+  border-radius: inherit;
+  /*
+   * Drawn full and slid in from the start to the level: a layer of its own moves without painting
+   * the bar again, and its leading end keeps its shape (a scale would squash it): a brighter edge
+   * says where the level is.
+   */
+  transform: translateX(calc((var(--cp-level) - 1) * 100%));
+  box-shadow: inset -2px 0 0 color-mix(in srgb, var(--look-text) 45%, transparent);
   will-change: transform;
 }
 /* Only a change that is seen slides (lib/designer/glide.ts); a hair's change is simply set. */
@@ -586,8 +613,8 @@
   order: -1;
 }
 .cp-bar[data-dir='up'] .cp-fill {
-  transform-origin: bottom;
-  transform: scaleY(var(--cp-level));
+  transform: translateY(calc((1 - var(--cp-level)) * 100%));
+  box-shadow: inset 0 2px 0 color-mix(in srgb, var(--look-text) 45%, transparent);
 }
 .cp-bar[data-tone='warn'] .cp-fill {
   background: var(--look-warn);
@@ -607,11 +634,13 @@
 .cp-bar[data-tone='danger'] .cp-fill {
   background: var(--look-danger);
 }
-.cp[data-bar='segments'] .cp-fill {
+/* Segments cut the track, not the fill: they stay in place while the level slides along them. */
+.cp[data-bar='segments'] .cp-track,
+.cp[data-bar='segments'] .cp-progress-track:not([data-parts]) {
   -webkit-mask: repeating-linear-gradient(90deg, #000 0 8%, transparent 8% 10%);
   mask: repeating-linear-gradient(90deg, #000 0 8%, transparent 8% 10%);
 }
-.cp[data-bar='segments'] .cp-bar[data-dir='up'] .cp-fill {
+.cp[data-bar='segments'] .cp-bar[data-dir='up'] .cp-track {
   -webkit-mask: repeating-linear-gradient(0deg, #000 0 8%, transparent 8% 10%);
   mask: repeating-linear-gradient(0deg, #000 0 8%, transparent 8% 10%);
 }
@@ -897,8 +926,8 @@
   border-style: dashed;
 }
 .cp-lamp-word {
-  /* A large lamp gets large words: they grow with the cell, as a ring's figure does. */
-  font-size: min(max(var(--look-label-size), min(21cqh, calc(var(--look-label-size) * 1.4))), 34cqh, max(11px, calc((100cqw - 20px * var(--cp-k, 1)) / (var(--m, 1) * 0.84 * var(--cp-face, 1)))));
+  /* The type scale of every element: its state at the label's size (bolder), never larger with the cell; smaller only to fit. */
+  font-size: min(var(--look-label-size), 42cqh, max(11px, calc((100cqw - 20px * var(--cp-k, 1)) / (var(--m, 1) * 0.84 * var(--cp-face, 1)))));
   font-weight: 700;
   color: var(--look-text);
   letter-spacing: 0.03em;
@@ -916,7 +945,7 @@
   color: var(--look-muted);
 }
 .cp-lamp > .cp-label {
-  font-size: min(max(var(--look-label-size), min(18cqh, calc(var(--look-label-size) * 1.2))), 30cqh, max(var(--least, 9.5px), calc((100cqw - 20px * var(--cp-k, 1)) / (var(--n, 1) * 0.79 * var(--cp-face, 1)))));
+  font-size: min(var(--look-label-size), 40cqh, max(var(--least, 9.5px), calc((100cqw - 20px * var(--cp-k, 1)) / (var(--n, 1) * 0.79 * var(--cp-face, 1)))));
 }
 /* From here a name of seven letters fits at 11 px. */
 @container (min-width: 79px) {

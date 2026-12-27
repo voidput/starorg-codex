@@ -248,6 +248,26 @@
 .cp-kf-icon {
   transition: color var(--panel-fast) var(--panel-ease);
 }
+/*
+ * A key with only its name (no icon, no state): a face of its own, the name in the key's ink over a
+ * short stroke of its icon colour, so it reads as a key beside keys with an icon, not as a blank tile.
+ */
+.cp-kf[data-text] .cp-kf-in {
+  flex-direction: column;
+  gap: 0.35em;
+}
+.cp-kf[data-text] .cp-kf-label {
+  color: var(--key-ink);
+  letter-spacing: 0.02em;
+}
+.cp-kf[data-text] .cp-kf-in::after {
+  content: '';
+  flex: none;
+  width: min(calc(16px * var(--cp-k, 1)), 40%);
+  height: 2px;
+  background: var(--key-icon);
+  opacity: 0.85;
+}
 .cp-kf-label {
   max-width: 100%;
   overflow: hidden;

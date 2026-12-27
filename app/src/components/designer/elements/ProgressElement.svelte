@@ -42,8 +42,9 @@
   const subPx = $derived(Math.min(Math.max(labelPx, D * 0.05), D * 0.1));
   const nameIn = $derived(wordPx(name.length, inner / wide, Math.max(11, Math.min(Math.max(labelPx, D * 0.06), D * 0.11))));
   // The bar: words over a thick track, the time under it with room.
-  const barFig = $derived(Math.max(11, Math.min(Math.max(valuePx, h * 0.13), h * 0.34, (w * 0.55) / wide / textWidth(text.length || 7, 1))));
-  const barName = $derived(wordPx(name.length, (w - textWidth(text.length || 7, barFig) * wide - 10) / wide, Math.max(11, Math.min(Math.max(labelPx, h * 0.07), h * 0.3))));
+  // The track is thin (instruments.css): the words may take more of a low cell, up to the sizes of the readouts beside it.
+  const barFig = $derived(Math.max(11, Math.min(Math.max(valuePx, h * 0.13), h * 0.4, (w * 0.55) / wide / textWidth(text.length || 7, 1))));
+  const barName = $derived(wordPx(name.length, (w - textWidth(text.length || 7, barFig) * wide - 10) / wide, Math.max(11, Math.min(Math.max(labelPx, h * 0.07), labelPx, h * 0.36))));
   const barLeft = $derived(!!left && h >= 58 + labelPx);
 </script>
 

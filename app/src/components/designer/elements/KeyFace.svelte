@@ -39,7 +39,7 @@
   const fit = $derived(keyFit({ w, h, label: sized.length, word: face.word.length, sub: sub.length, icon: !!face.icon || knob !== null, px, wide, longest: Math.max(...sized.split(' ').map((x) => x.length)) }));
 </script>
 
-<span class="cp-kf" data-stack={fit.stack || undefined}>
+<span class="cp-kf" data-stack={fit.stack || undefined} data-text={(!face.icon && knob === null && !face.word) || undefined}>
   <span class="cp-kf-in" bind:clientWidth={w} bind:clientHeight={h}>
     {#if fit.icon}
       {#if knob !== null}

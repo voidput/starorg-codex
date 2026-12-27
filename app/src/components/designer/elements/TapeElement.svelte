@@ -46,7 +46,8 @@
   const ladder = $derived(variant === 'ladder' && h >= w * 0.7);
   const text = $derived(v === null ? '' : readingText(r, def, { utc }));
   /** The pointer value's size: the label size, within the tape's height. */
-  const px = $derived(Math.max(9, Math.min(labelPx, (ladder ? h / 4 : h / 2.6) || labelPx)));
+  // Never under the least type size (11 px): a low tape keeps its value readable and drops its scale labels.
+  const px = $derived(Math.max(11, Math.min(labelPx, (ladder ? h / 4 : h / 2.6) || labelPx)));
   // Labels keep clear of the value's box: across, by its width; up and down, by its height.
   const gap = $derived(ladder ? Math.min(50, ((px * 0.75 + 8) / Math.max(1, h)) * 100) : tapeGap(w, text.length, px));
   /** Labels keep off the ends, where half of one would be cut. */
