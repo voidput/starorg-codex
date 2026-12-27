@@ -571,6 +571,20 @@
 .cp-wheel-slot .ab-btn {
   border-radius: 50%;
 }
+/* Where the ring has no room for the names: the same keys in a grid, in ring order (wheel.ts wheelForm, WHEEL_GRID_GAP). */
+.cp-wheel-grid {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  grid-template-columns: repeat(var(--cols), minmax(0, 1fr));
+  grid-template-rows: repeat(var(--rows), minmax(0, 1fr));
+  gap: 6px;
+}
+.cp-wheel-cell {
+  display: grid;
+  min-width: 0;
+  min-height: 0;
+}
 .cp-wheel-label {
   position: absolute;
   transform: translate(-50%, -50%);

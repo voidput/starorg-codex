@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { MAX_SLICES, PANEL_FORMAT, actionsOf, parsePanel, signalsOf, type PanelParse, type WheelEl } from '../src/lib/designer/panel.ts';
 import { touchIssues } from '../src/lib/designer/shapes.ts';
-import { wheelHit, wheelLayout, wheelStep } from '../src/lib/designer/wheel.ts';
+import { wheelForm, wheelHit, wheelKeyNeed, wheelLayout, wheelStep } from '../src/lib/designer/wheel.ts';
 import wheels from '../src/lib/designer/builtins/panels/wheels.ts';
 import { PANEL_FILES } from '../src/lib/designer/builtins/panels.gen.ts';
 
@@ -83,9 +83,33 @@ test('every slice is an action of the element; its rules are signals the panel r
 test('touch check measures a slice key, not the whole wheel', () => {
   const p = { elements: [{ kind: 'wheel', at: [0, 0, 24, 24], items: Array.from({ length: 12 }, () => ({})) }] };
   assert.equal(touchIssues(p, 400).length, 0);
-  const small = touchIssues(p, 150);
+  const small = touchIssues(p, 100);
   assert.equal(small.length, 1);
-  assert.equal(small[0].w, Math.floor(wheelLayout(12, 150, 150).key));
+  const f = wheelForm(p.elements[0].items, 100, 100);
+  assert.equal(small[0].w, Math.floor(f.form === 'ring' ? f.ring.key : f.w));
+});
+
+const names = (...l: string[]) => l.map((label) => ({ label }));
+
+test('form: the ring while every key has room for its name, else a grid of larger keys', () => {
+  const emotes = names('Wave', 'Salute', 'Point', 'Come', 'Agree', 'Disagree', 'Wait', 'Cheer');
+  // A key holds its longest name at 11 px and is 44 px at least; a wider face needs more.
+  assert.ok(wheelKeyNeed(names('Go', 'Up')) === 44);
+  assert.ok(wheelKeyNeed(emotes, 1.22) > wheelKeyNeed(emotes, 1));
+  assert.ok(wheelKeyNeed([{ label: 'Go', when: {} }]) > wheelKeyNeed(names('Go')), 'a key that lights says ACTIVE');
+  // Large: the ring.
+  assert.equal(wheelForm(emotes, 420, 420).form, 'ring');
+  // A narrow column, a low strip and a small square: a grid, every key larger than the ring's would be.
+  for (const [w, h] of [[160, 1200], [360, 170], [195, 280]] as const) {
+    const f = wheelForm(emotes, w, h);
+    assert.equal(f.form, 'grid', `${w}x${h}`);
+    if (f.form !== 'grid') continue;
+    assert.ok(f.cols * f.rows >= emotes.length);
+    assert.ok(Math.min(f.w, f.h) > wheelLayout(8, w, h).key);
+    assert.ok(Math.min(f.w, f.h) >= 44, `${w}x${h}: ${f.w} by ${f.h}`);
+  }
+  // Where a grid is no better, the ring stays.
+  assert.equal(wheelForm(names(...Array.from({ length: 12 }, (_, i) => `Key${i}`)), 40, 40).form, 'ring');
 });
 
 test('built-in wheels: listed, parse clean, emotes stateless and the ship wheel lit by state', () => {
