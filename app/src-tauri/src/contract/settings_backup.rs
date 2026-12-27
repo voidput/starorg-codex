@@ -296,7 +296,7 @@ pub fn refused(r: &Refusal, channel: &str) -> AppError {
         Refusal::Link => (
             ErrorCode::Invalid,
             format!(
-                "A link in {channel}'s settings folder leads out of the game's folder. {NOTHING}"
+                "A link in {channel}'s settings folder leads out of the game's folder and its user folder. {NOTHING}"
             ),
         ),
         Refusal::Unreadable => (

@@ -610,11 +610,20 @@ fn a_link_out_of_the_game_folder_is_refused() {
     std::fs::remove_file(&out).unwrap();
     assert_eq!(g.restore(&c, "LIVE", None), Err(Refusal::Link));
     assert!(!out.exists());
-    // One user/ of one channel somewhere else is no shared folder.
+    // One user/ of one channel on another drive (a link): its own folder, restored into.
     std::fs::remove_file(g.maps("LIVE")).unwrap();
     std::fs::rename(g.root.join("LIVE/user"), g.base.join("moved")).unwrap();
     std::os::unix::fs::symlink(g.base.join("moved"), g.root.join("LIVE/user")).unwrap();
+    g.restore(&c, "LIVE", None).unwrap();
+    assert_eq!(text(&g.base.join("moved").join(&MAPS[5..])), "maps LIVE");
+    // A link inside it that leads elsewhere is still refused.
+    let moved_maps = g.base.join("moved").join(&MAPS[5..]);
+    std::fs::remove_file(&moved_maps).unwrap();
+    put(&out, "outside");
+    std::os::unix::fs::symlink(&out, &moved_maps).unwrap();
     assert_eq!(g.restore(&c, "LIVE", None), Err(Refusal::Link));
+    assert_eq!(text(&out), "outside");
+    std::fs::remove_file(&moved_maps).unwrap();
     // Inside the install a link is followed, and stays one.
     std::fs::remove_file(g.root.join("LIVE/user")).unwrap();
     std::fs::rename(g.base.join("moved"), g.root.join("kept-user")).unwrap();

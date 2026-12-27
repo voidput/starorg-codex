@@ -3289,7 +3289,8 @@ recordings, performance captures and files over 16 MB. Turning it on takes the f
   asks for a tick. Your files as they are now are copied first, and **Undo** in the message afterwards
   brings that copy up. Files the copy does not have stay as they are.
 - **Refused, with nothing changed:** while the game runs, when a file of the copy is damaged, when a
-  link leads out of the game's folder, when the first copy could not be made, or when the files changed
+  link leads out of the game's folder (a `user/` folder that is itself a link, for example to
+  another drive, is fine), when the first copy could not be made, or when the files changed
   while you were looking.
 - **Also copy to a folder** (off by default): every new copy goes into a folder you pick as well, under
   this PC's name. The copies hold the names of your controllers, and a synced folder takes them to that

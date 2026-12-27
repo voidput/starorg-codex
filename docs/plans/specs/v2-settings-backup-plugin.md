@@ -114,8 +114,9 @@ Per channel folder (LIVE, PTU, HOTFIX, EPTU, TECH-PREVIEW, whatever the install 
   is written.
 - Each file is written to a temporary name beside the target, then renamed over it. A file
   that is a link (a shared `user/`) is written to the link's target, after checking that the
-  target is inside the install or the player's shared folder: a link pointing elsewhere is
-  refused.
+  target is inside the install or the channel's own `user/` folder (followed when it is a link,
+  shared or not, for example to another drive): a link pointing elsewhere, also one inside that
+  `user/` folder, is refused.
 - Files in the channel that the copy does not have are left alone (a restore does not delete).
 - Across channels: "Put into another channel" copies a LIVE copy into PTU, for example. Same
   steps, same before-restore copy of the target channel.
@@ -225,7 +226,8 @@ its own confirm.
 - An unchanged copy only moves the newest copy's time.
 - Keep rules over 60 synthetic days of copies; before-restore copies survive 30 days.
 - Restore: refused while a fake game runs; writes a before-restore copy first and nothing when
-  that fails; writes through a link inside the install and refuses one that points outside;
+  that fails; writes through a link inside the install and into a channel's `user/` linked to
+  another drive, and refuses a link that points anywhere else;
   never deletes extra files; Undo puts the previous files back byte for byte.
 - Across channels: a LIVE copy into PTU leaves LIVE untouched.
 - Folder target: missing folder (one Activity line, no error), a folder with foreign files (kept).
