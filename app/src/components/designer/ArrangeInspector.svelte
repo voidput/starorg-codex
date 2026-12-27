@@ -102,7 +102,7 @@
       {#if shows === 'own'}<option value="own" disabled>Your own rule (from the editor)</option>{/if}
     </select>
     <p class="arr-p" id="{uid}-show-now">{#if shows === 'own' && part.show}{ruleWords(part.show)}. Another choice here replaces it; the editor builds others.{:else if part.show}Over the game only then. Here it is drawn faintly while the made-up values do not match.{:else}Shows whenever its page does.{/if}</p>
-    {#if part.alerts}<p class="arr-p">Empty while there is no alert. Which alerts there are is set under Notifications.</p>{/if}
+    {#if part.alerts}<p class="arr-p">Empty while there is no alert. It shows alerts of Warning and up while Notifications are on: no session alerts (server, ping, connection), none that name a place, and CrimeStat ones only with the game overlay's CrimeStat switch on.</p>{/if}
 
     {#if party}
       <fieldset class="set" {disabled} aria-describedby="{uid}-party">
