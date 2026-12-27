@@ -1999,7 +1999,7 @@ impl RealBackend {
                 Some(JobKind::Import),
                 Some(&ch.name),
                 &format!(
-                    "Read {} blueprint name{} with quotes whole (logs read again once)",
+                    "Read {} blueprint name{} an older version missed (logs read again once)",
                     r.backfilled,
                     if r.backfilled == 1 { "" } else { "s" },
                 ),

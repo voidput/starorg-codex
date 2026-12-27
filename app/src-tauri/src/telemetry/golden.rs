@@ -552,7 +552,7 @@ fn bridge_goldens(run: &Run) {
     bridge.attach_backend(weak);
     bridge.sync(Some(0));
     let port = bridge.status().port.expect("listening");
-    let gets: [(&str, &str); 15] = [
+    let gets: [(&str, &str); 16] = [
         ("api-snapshot", "/api/snapshot"),
         ("api-session", "/api/session"),
         ("api-signals", "/api/signals"),
@@ -561,6 +561,7 @@ fn bridge_goldens(run: &Run) {
         ("api-action-states", "/api/action-states"),
         ("api-control-states", "/api/control-states"),
         ("api-context", "/api/context"),
+        ("api-medical", "/api/medical"),
         ("api-ship", "/api/ship"),
         ("api-ships", "/api/ships"),
         ("api-ships-class", "/api/ships?class=MOCK_Gladius"),
