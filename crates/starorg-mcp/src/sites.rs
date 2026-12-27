@@ -298,24 +298,34 @@ fn word_in(name: &str, w: &str) -> bool {
         .any(|x| x == w)
 }
 
-/// A site id as asked: `s:Nyx1:4b6f7792ed` (the map's place id) or the bare `4b6f7792ed`.
-fn as_id(q: &str) -> Option<(Option<&str>, &str)> {
-    let hex = |s: &str| {
-        (6..=32).contains(&s.len())
-            && s.bytes()
-                .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
-    };
+/// A site id as asked: `s:Nyx1:4b6f7792ed` (the map's place id) or the bare `4b6f7792ed`, in
+/// any case; the id comes back in lower case, as the data holds it.
+fn as_id(q: &str) -> Option<(Option<&str>, String)> {
+    let hex = |s: &str| (6..=32).contains(&s.len()) && s.bytes().all(|b| b.is_ascii_hexdigit());
     let q = q.trim();
-    if let Some(rest) = q.strip_prefix("s:") {
+    if let Some(rest) = q
+        .get(..2)
+        .filter(|p| p.eq_ignore_ascii_case("s:"))
+        .and(q.get(2..))
+    {
         let (body, id) = rest.split_once(':')?;
-        return hex(id).then_some((Some(body), id));
+        return hex(id).then(|| (Some(body), id.to_ascii_lowercase()));
     }
-    hex(q).then_some((None, q))
+    hex(q).then(|| (None, q.to_ascii_lowercase()))
 }
 
-/// Sites for a question: by id, else by exact name, else by every word of the name. Sorted by
-/// name, body and id.
-pub fn find<'d>(data: &'d Data, query: &str, f: &Filter<'_>) -> Vec<(&'d Body, &'d Site)> {
+/// What a question found: the sites to answer, and how many more hold its words when one
+/// site has exactly the name asked (it is answered alone).
+#[derive(Debug, Default)]
+pub struct Found<'d> {
+    pub hits: Vec<(&'d Body, &'d Site)>,
+    pub also_by_words: usize,
+}
+
+/// Sites for a question: by id; else the sites whose name holds every word, those named exactly
+/// as asked first. One exact name is answered alone, with the others counted. Each part sorted
+/// by name, body and id.
+pub fn find<'d>(data: &'d Data, query: &str, f: &Filter<'_>) -> Found<'d> {
     let bodies: Vec<&Body> = match f.body {
         Some(b) => bodies_named(data, b),
         None => data.bodies.iter().collect(),
@@ -330,40 +340,55 @@ pub fn find<'d>(data: &'d Data, query: &str, f: &Filter<'_>) -> Vec<(&'d Body, &
             .flat_map(|b| b.sites.iter().map(move |s| (*b, s)))
             .filter(|(_, s)| f.kind.is_none_or(|k| s.c == k))
     };
-    let mut hits: Vec<(&Body, &Site)> = match as_id(query) {
-        Some((body, id)) => pool()
-            .filter(|(b, s)| s.id == id && body.is_none_or(|x| x.eq_ignore_ascii_case(&b.id)))
-            .collect(),
-        None => Vec::new(),
-    };
-    if hits.is_empty() {
-        hits = pool()
-            .filter(|(_, s)| s.n.eq_ignore_ascii_case(query.trim()))
-            .collect();
-    }
-    if hits.is_empty() {
-        let w = words(query);
-        hits = pool()
-            .filter(|(_, s)| {
-                let n = s.n.to_lowercase();
-                !w.is_empty() && w.iter().all(|x| n.contains(x.as_str()))
-            })
-            .collect();
-    }
     let order: HashMap<&str, usize> = data
         .bodies
         .iter()
         .enumerate()
         .map(|(i, b)| (b.id.as_str(), i))
         .collect();
-    hits.sort_by(|a, b| {
-        a.1.n
-            .to_lowercase()
-            .cmp(&b.1.n.to_lowercase())
-            .then(order[a.0.id.as_str()].cmp(&order[b.0.id.as_str()]))
-            .then(a.1.id.cmp(&b.1.id))
-    });
-    hits
+    let sort = |v: &mut Vec<(&Body, &Site)>| {
+        v.sort_by(|a, b| {
+            a.1.n
+                .to_lowercase()
+                .cmp(&b.1.n.to_lowercase())
+                .then(order[a.0.id.as_str()].cmp(&order[b.0.id.as_str()]))
+                .then(a.1.id.cmp(&b.1.id))
+        })
+    };
+    if let Some((body, id)) = as_id(query) {
+        let mut hits: Vec<(&Body, &Site)> = pool()
+            .filter(|(b, s)| s.id == id && body.is_none_or(|x| x.eq_ignore_ascii_case(&b.id)))
+            .collect();
+        if !hits.is_empty() {
+            sort(&mut hits);
+            return Found {
+                hits,
+                also_by_words: 0,
+            };
+        }
+    }
+    let asked = query.trim();
+    let w = words(query);
+    let (mut exact, mut rest): (Vec<(&Body, &Site)>, Vec<(&Body, &Site)>) = pool()
+        .filter(|(_, s)| {
+            let n = s.n.to_lowercase();
+            s.n.eq_ignore_ascii_case(asked)
+                || (!w.is_empty() && w.iter().all(|x| n.contains(x.as_str())))
+        })
+        .partition(|(_, s)| s.n.eq_ignore_ascii_case(asked));
+    sort(&mut exact);
+    sort(&mut rest);
+    if exact.len() == 1 {
+        return Found {
+            hits: exact,
+            also_by_words: rest.len(),
+        };
+    }
+    exact.extend(rest);
+    Found {
+        hits: exact,
+        also_by_words: 0,
+    }
 }
 
 // ---------------------------------------------------------------- answers
@@ -391,6 +416,8 @@ pub fn row(b: &Body, s: &Site) -> Value {
         r["cluster"] = json!(c);
     }
     r["id"] = json!(place_id(b, s));
+    let (lat, lon, _) = lat_lon(s.loc, b.radius);
+    r["latLong"] = json!(fmt_lat_lon(lat, lon));
     r
 }
 
@@ -956,9 +983,14 @@ mod tests {
     fn ids_names_and_categories() {
         assert_eq!(
             as_id("s:Nyx1:4b6f7792ed"),
-            Some((Some("Nyx1"), "4b6f7792ed"))
+            Some((Some("Nyx1"), "4b6f7792ed".into()))
         );
-        assert_eq!(as_id(" 4b6f7792ed "), Some((None, "4b6f7792ed")));
+        assert_eq!(as_id(" 4B6F7792ED "), Some((None, "4b6f7792ed".into())));
+        assert_eq!(
+            as_id("S:Nyx1:4b6f7792ed").map(|x| x.1),
+            Some("4b6f7792ed".into())
+        );
+        assert_eq!(as_id("é:x"), None);
         assert_eq!(as_id("Sigma"), None);
         assert_eq!(as_id("s:Nyx1:zz"), None);
         assert_eq!(category("Compounds"), Some("compound"));

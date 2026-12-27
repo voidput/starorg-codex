@@ -200,7 +200,8 @@ fn several_matches_are_rows_to_pick_from() {
     assert_eq!(
         m["rows"][0],
         json!({"name": "Liberated Stronghold Ainsley", "kind": "Compound", "body": "Nyx I", "system": "Nyx",
-               "region": m["rows"][0]["region"], "cluster": m["rows"][0]["cluster"], "id": m["rows"][0]["id"]})
+               "region": m["rows"][0]["region"], "cluster": m["rows"][0]["cluster"], "id": m["rows"][0]["id"],
+               "latLong": m["rows"][0]["latLong"]})
     );
     for r in m["rows"].as_array().unwrap() {
         assert!(r["id"].as_str().unwrap().starts_with("s:Nyx1:"), "{r}");
@@ -303,4 +304,71 @@ fn the_site_tool_needs_no_game_install() {
     assert_eq!(v["site"]["cluster"], "Last Junction");
     assert!(v.get("game").is_none());
     assert_eq!(w.fake.runs.load(Ordering::SeqCst), 0);
+}
+
+#[test]
+fn a_generic_exact_name_does_not_hide_the_word_matches() {
+    let w = World::new();
+    let s = w.server();
+    // One site is named exactly "Terraformer", 62 hold the word: the one in full, the rest counted.
+    let v = site(&s, json!({"query": "terraformer"}));
+    assert_eq!(v["site"]["name"], "Terraformer");
+    assert_eq!(v["alsoByWords"], 61);
+    assert!(v["note"].as_str().unwrap().contains("alsoByWords"), "{v}");
+    // A unique full name has nothing more to say.
+    let one = site(&s, json!({"query": "Liberated Stronghold Sigma"}));
+    assert!(one.get("alsoByWords").is_none());
+    // 27 named exactly "Cave" come first, then the other 763 names that hold the word.
+    let v = site(&s, json!({"query": "cave", "limit": 50}));
+    let m = &v["matches"];
+    assert_eq!(m["total"], 790);
+    let rows = m["rows"].as_array().unwrap();
+    assert!(rows[..27].iter().all(|r| r["name"] == "Cave"), "{m}");
+    assert_ne!(rows[27]["name"], "Cave");
+}
+
+#[test]
+fn an_unknown_channel_is_no_error_for_baked_data() {
+    let w = World::new();
+    let mut cfg = w.config();
+    cfg.channels.clear();
+    let s = starorg_mcp::server(cfg, None);
+    let v = site(
+        &s,
+        json!({"query": "Liberated Stronghold Sigma", "channel": "LIVE"}),
+    );
+    assert_eq!(v["site"]["name"], "Liberated Stronghold Sigma");
+    assert!(v.get("game").is_none());
+    // With an install, a channel it lacks is left out too.
+    let v = site(
+        &w.server(),
+        json!({"query": "4b6f7792ed", "channel": "EPTU"}),
+    );
+    assert!(v.get("game").is_none(), "{v}");
+}
+
+#[test]
+fn match_rows_carry_their_position() {
+    let w = World::new();
+    let s = w.server();
+    let v = site(&s, json!({"query": "Rock cave", "body": "Pyro I"}));
+    let rows = v["matches"]["rows"].as_array().unwrap();
+    assert!(rows.len() > 1);
+    let mut seen = std::collections::HashSet::new();
+    for r in rows {
+        let ll = r["latLong"].as_str().unwrap();
+        assert!(ll.contains('°'), "{r}");
+        assert!(seen.insert(ll.to_string()), "two rows at {ll}");
+    }
+    assert!(v["note"].as_str().unwrap().contains("latLong"), "{v}");
+}
+
+#[test]
+fn ids_are_read_in_any_case() {
+    let w = World::new();
+    let s = w.server();
+    for q in ["S:Nyx1:4B6F7792ED", "s:nyx1:4b6f7792ed", "4B6F7792ED"] {
+        let v = site(&s, json!({"query": q}));
+        assert_eq!(v["site"]["name"], "Liberated Stronghold Sigma", "{q}");
+    }
 }

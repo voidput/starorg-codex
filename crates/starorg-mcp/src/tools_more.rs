@@ -1146,11 +1146,12 @@ pub(super) fn site(store: &crate::store::Store, a: &Args<'_>) -> ToolResult<Valu
         system: a.str("system"),
         kind,
     };
-    let hits = sites::find(d, q, &filter);
-    // The channel asked (or the default one), to say how its build compares; none without an
-    // install, and an unknown channel is an error as everywhere.
+    let found = sites::find(d, q, &filter);
+    let hits = found.hits;
+    // The channel asked (or the default one), to say how its build compares. The tool needs no
+    // install: a channel this computer lacks only leaves `game` out.
     let game = match a.str("channel") {
-        Some(c) => Some(store.channel(Some(c))?),
+        Some(c) => store.channel(Some(c)).ok(),
         None => store.default_channel(),
     };
     let mut out = Map::new();
@@ -1177,17 +1178,27 @@ pub(super) fn site(store: &crate::store::Store, a: &Args<'_>) -> ToolResult<Valu
             let rec = sites::record(d, b, s);
             let with_loot = rec.get("loot").is_some() || rec.get("missions").is_some();
             out.insert("site".into(), rec);
+            if found.also_by_words > 0 {
+                out.insert("alsoByWords".into(), json!(found.also_by_words));
+            }
             out.insert("source".into(), sites::source(d, with_loot));
             if let Some(gap) = sites::loot_gap(d, b, s) {
                 out.insert("lootNote".into(), json!(gap));
             }
-            out.insert("note".into(), json!(SITE_NOTE));
+            let note = if found.also_by_words > 0 {
+                format!(
+                    "{SITE_NOTE}. alsoByWords: this site has exactly the name asked, and that many other sites hold its words in their names (ask with more words, or with body or kind, for a list)"
+                )
+            } else {
+                SITE_NOTE.to_string()
+            };
+            out.insert("note".into(), json!(note));
         }
         many => {
             let rows: Vec<Value> = many.iter().map(|(b, s)| sites::row(b, s)).collect();
             out.insert("matches".into(), page(&rows, a)?);
             out.insert("source".into(), sites::source(d, false));
-            out.insert("note".into(), json!("several sites match: ask again with one's `id` (or narrow with body, system or kind) for the site in full. Names without one of their own (\"Rock cave\", \"Bunker\") repeat across a body; region and cluster tell them apart where the data has them. From StarOrg Lab's baked map data, not this computer's Data.p4k"));
+            out.insert("note".into(), json!("several sites match: ask again with one's `id` (or narrow with body, system or kind) for the site in full. Sites named exactly as asked come first. Names without one of their own (\"Rock cave\", \"Bunker\") repeat across a body; latLong (latitude and longitude as the map prints them) tells them apart, and so do region and cluster where the data has them. From StarOrg Lab's baked map data, not this computer's Data.p4k"));
         }
     }
     if let Some(ch) = game {
