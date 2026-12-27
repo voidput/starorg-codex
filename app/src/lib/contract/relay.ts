@@ -191,6 +191,20 @@ export interface RelayTeamMember {
   system: string | null;
   armistice: boolean | null;
   help: RelayHelp | null;
+  /** The id of the member's squad (one of `RelayTeam.squads`); absent on a stream and from older builds. */
+  squad?: string | null;
+  /** The squad's lead, one a squad at most. */
+  lead?: boolean;
+}
+
+/** One of the room's squads, from the relay's shared `squads` topic (docs/plans/specs/relay-squads.md). */
+export interface RelayTeamSquad {
+  id: string;
+  name: string;
+  type: 'command' | 'flight' | 'ground' | 'support' | 'logistics';
+  /** The id of the squad it reports to; null at the top. */
+  parent: string | null;
+  depth: number;
 }
 
 /** The room's priority target. */
@@ -213,6 +227,10 @@ export interface RelayTeam {
   /** Indexes into `members`, in fleet order (worst hull first). */
   fleet: number[];
   target: RelayTeamTarget | null;
+  /** At most 16, in the order of the relay's Fleet view; absent or empty: the room has none (and on a stream). */
+  squads?: RelayTeamSquad[];
+  /** The own squad's id. */
+  my_squad?: string | null;
   /** The Need help key: whether a press would go out now, the seconds the own call still runs, and the names it carries. */
   help: { ready: boolean; left_s: number | null; place: string | null; system: string | null };
 }
