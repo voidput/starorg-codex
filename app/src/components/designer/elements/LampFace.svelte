@@ -26,8 +26,8 @@
   const pending = $derived(!unverified && r.t === 'state' && r.pending);
   const shown = $derived(unverified || wrong || isMissing(r) ? null : tone);
   const rises = new Rise();
-  /** How many times it turned worse since it was drawn: each one starts its wash again. */
-  const rose = $derived(rises.of(shown));
+  /** How many times it turned worse since it was drawn: each one starts its wash again. No reading (null) keeps the tone before; a lamp without a tone is calm. */
+  const rose = $derived(rises.of(unverified || wrong || isMissing(r) ? null : (tone ?? 'none')));
 </script>
 
 <span class="cp-lamp" data-short={label.length <= 7 || undefined} data-lit={lit || undefined} data-alert={r.t === 'alert' || undefined} data-tone={unverified ? undefined : (tone ?? undefined)} data-unverified={unverified || undefined} style:--n={label.length + (icon ? 2 : 0)} style:--m={wordLength}>

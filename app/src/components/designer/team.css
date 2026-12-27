@@ -249,7 +249,7 @@
 }
 /* A seen change slides (lib/designer/glide.ts; timings: customPanel.css `--panel-*`). */
 .cp-tm-track .cp-tm-fill[data-glide] {
-  transition: clip-path var(--panel-base) var(--panel-ease);
+  transition: clip-path var(--panel-base) var(--panel-follow);
   will-change: auto;
 }
 .cp-tm-value[data-tone='ok'] .cp-tm-fill {
@@ -281,7 +281,7 @@
   transform: scaleX(var(--cp-level));
 }
 .cp-tm-seg > span[data-glide] {
-  transition: transform var(--panel-base) var(--panel-ease);
+  transition: transform var(--panel-base) var(--panel-follow);
   will-change: transform;
 }
 .cp-tm-num {

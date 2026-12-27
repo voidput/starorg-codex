@@ -73,18 +73,33 @@ export class Scroll {
 /** How bad a tone is: a lamp that rises on this is marked once. */
 const RANK: Record<string, number> = { warn: 1, danger: 2 };
 
+/** A lamp that was this bad this recently is not washed again when it returns: a reading hovering on a limit does not blink it. */
+export const RISE_HOLD_MS = 3000;
+
 /**
  * Counts the times a lamp turned worse (to caution, or from caution to warning) after it was first
  * drawn: a key for a one-off mark (LampFace). The first tone is only noted, so a page that opens on
- * a warning does not flash, nor does a stack that turns over to one.
+ * a warning does not flash, nor does a stack that turns over to one. A tone it already had within
+ * the last `RISE_HOLD_MS` does not count again, so a reading jittering across a limit washes it
+ * once. No reading (null) is not a tone: the lamp keeps the one before, and its return to it is
+ * no rise.
  */
 export class Rise {
   #last: number | null = null;
+  /** When the lamp was last at least as bad as each rank (index 1 caution, 2 warning). */
+  #seen: (number | null)[] = [null, null, null];
   #n = 0;
-  of(tone: string | null | undefined): number {
-    const rank = RANK[tone ?? ''] ?? 0;
-    if (this.#last !== null && rank > this.#last) this.#n++;
+  of(tone: string | null | undefined, now = Date.now()): number {
+    // The tone before held until now.
+    if (this.#last !== null) for (let k = 1; k <= this.#last; k++) this.#seen[k] = now;
+    if (tone === null || tone === undefined) return this.#n;
+    const rank = RANK[tone] ?? 0;
+    if (this.#last !== null && rank > this.#last) {
+      const was = this.#seen[rank] ?? null;
+      if (was === null || now - was >= RISE_HOLD_MS) this.#n++;
+    }
     this.#last = rank;
+    for (let k = 1; k <= rank; k++) this.#seen[k] = now;
     return this.#n;
   }
 }

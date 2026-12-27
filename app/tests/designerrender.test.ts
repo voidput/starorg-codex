@@ -52,7 +52,7 @@ test('cheap beside a running game: motion that means something, from one set of 
   const css = CSS.map(read).join('\n').replace(/\/\*[\s\S]*?\*\//g, '');
   // The timings are set in one place, and one switch turns them all to none (ui-ux-redesign.md 3.4).
   const cp = read('customPanel.css');
-  for (const t of ['--panel-ease', '--panel-fast', '--panel-base', '--panel-slow', '--panel-flash', '--panel-pulse']) assert.match(cp, new RegExp(`\\.cp \\{[^}]*${t}:`), t);
+  for (const t of ['--panel-ease', '--panel-follow', '--panel-fast', '--panel-base', '--panel-slow', '--panel-flash', '--panel-pulse']) assert.match(cp, new RegExp(`\\.cp \\{[^}]*${t}:`), t);
   for (const off of [/\.cp\[data-motion='none'\] \{([^}]*)\}/, /@media \(prefers-reduced-motion: reduce\) \{\s*\.cp \{([^}]*)\}/]) {
     const body = off.exec(cp)?.[1] ?? '';
     for (const t of ['--panel-fast', '--panel-base', '--panel-slow', '--panel-flash']) assert.match(body, new RegExp(`${t}: 0ms`), `${off} ${t}`);
@@ -71,6 +71,8 @@ test('cheap beside a running game: motion that means something, from one set of 
       assert.match(prop!, CHEAP, `${sel.trim()}: ${prop}`);
       assert.ok(rest.length && rest.every((x) => !/^\d/.test(x)), `${sel.trim()}: ${part} takes its timing from --panel-*`);
       assert.match(rest[0]!, /^var\(--panel-/, `${sel.trim()}: ${part}`);
+      // A value following its readings moves at an even speed, not in a surge and a stop per reading.
+      if (rest[0] === 'var(--panel-base)') assert.equal(rest[1], 'var(--panel-follow)', `${sel.trim()}: ${part}`);
       if (LIVE.test(prop!)) for (const s of sel.split(',')) assert.match(s, /\[data-glide\]/, `${s.trim()}: ${prop} slides on a seen change only`);
       // A transform that follows a value moves as a layer of its own; a key moves only under a finger.
       if (prop === 'transform' && !/cp-key|cp-knob|cp-step-lit/.test(sel)) assert.match(body, /will-change: transform/, sel.trim());

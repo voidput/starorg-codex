@@ -70,7 +70,7 @@
   transition: stroke var(--panel-fast) var(--panel-ease);
 }
 .cp-ring-fill[data-glide] {
-  transition: stroke var(--panel-fast) var(--panel-ease), stroke-dashoffset var(--panel-base) var(--panel-ease), stroke-dasharray var(--panel-base) var(--panel-ease);
+  transition: stroke var(--panel-fast) var(--panel-ease), stroke-dashoffset var(--panel-base) var(--panel-follow), stroke-dasharray var(--panel-base) var(--panel-follow);
 }
 /* Words sized by their element. */
 .cp-levels .cp-label,
@@ -221,7 +221,7 @@
 }
 .cp-row-track > span[data-glide],
 .cp-col-fill[data-glide] {
-  transition: transform var(--panel-base) var(--panel-ease);
+  transition: transform var(--panel-base) var(--panel-follow);
   will-change: transform;
 }
 .cp-level-col[data-tone='warn'] .cp-col-fill {
@@ -300,7 +300,7 @@
 }
 .cp-needle {
   will-change: transform;
-  transition: transform var(--panel-base) var(--panel-ease);
+  transition: transform var(--panel-base) var(--panel-follow);
 }
 .cp-hub {
   fill: var(--look-accent);
@@ -682,6 +682,11 @@
   color: var(--look-muted);
   font-weight: 600;
 }
+/* A message line drawn bare (panel.ts isBare): its calm words keep the look's own plate, the surface their colour was chosen for, never the game or the page behind it. */
+.cp[data-bare] .cp-banner[data-calm]:not([data-tone]) {
+  background: var(--look-surface);
+  border: var(--look-edge-width) solid var(--look-edge);
+}
 .cp-banner-note {
   font-weight: 600;
   line-height: 1.3;
@@ -719,7 +724,7 @@
   will-change: transform;
 }
 .cp-hull-level[data-glide] {
-  transition: transform var(--panel-base) var(--panel-ease);
+  transition: transform var(--panel-base) var(--panel-follow);
   will-change: transform;
 }
 .cp-hull-fill[data-tone='warn'] {

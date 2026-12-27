@@ -31,12 +31,18 @@
  * still shown, at once. Over the game the endless ones stand still too (GameOverlayApp.svelte).
  */
 .cp {
-  /* Quick out, soft landing: a value arrives, it does not bounce. */
+  /* A state changing (a press, a lamp, a step, a message): quick out, soft landing, no bounce. */
   --panel-ease: cubic-bezier(0.2, 0, 0, 1);
+  /*
+   * A value following its readings (a bar, needle, ring, compass, tape): even speed over about the
+   * time to the next reading, so a value that keeps changing moves on smoothly instead of lurching
+   * and stopping five times a second. A new reading takes over from where it is: nothing queues.
+   */
+  --panel-follow: linear;
   /* A press, a lamp's colour, a key's state. */
   --panel-fast: 120ms;
-  /* A level, a needle, a scale: shorter than the 200 ms between two readings, so slides never queue. */
-  --panel-base: 180ms;
+  /* A level, a needle, a scale: about the 200 ms between two readings. */
+  --panel-base: 200ms;
   /* A message or a step changing. */
   --panel-slow: 240ms;
   /* The one-off mark of a lamp that turned worse. */
@@ -601,7 +607,7 @@
 }
 /* Only a change that is seen slides (lib/designer/glide.ts); a hair's change is simply set. */
 .cp-fill[data-glide] {
-  transition: transform var(--panel-base) var(--panel-ease);
+  transition: transform var(--panel-base) var(--panel-follow);
   will-change: transform;
 }
 .cp-bar[data-dir='up'] {
@@ -636,7 +642,9 @@
 }
 /* Segments cut the track, not the fill: they stay in place while the level slides along them. */
 .cp[data-bar='segments'] .cp-track,
-.cp[data-bar='segments'] .cp-progress-track:not([data-parts]) {
+.cp[data-bar='segments'] .cp-progress-track:not([data-parts]),
+/* A team bar keeps its start mark on the track: the fill, as wide as the track and clipped at the level (team.css), is cut instead. */
+.cp[data-bar='segments'] .cp-tm-fill {
   -webkit-mask: repeating-linear-gradient(90deg, #000 0 8%, transparent 8% 10%);
   mask: repeating-linear-gradient(90deg, #000 0 8%, transparent 8% 10%);
 }
@@ -677,7 +685,7 @@
   transition: stroke var(--panel-fast) var(--panel-ease);
 }
 .cp-gauge-fill[data-glide] {
-  transition: stroke var(--panel-fast) var(--panel-ease), stroke-dashoffset var(--panel-base) var(--panel-ease), stroke-dasharray var(--panel-base) var(--panel-ease);
+  transition: stroke var(--panel-fast) var(--panel-ease), stroke-dashoffset var(--panel-base) var(--panel-follow), stroke-dasharray var(--panel-base) var(--panel-follow);
 }
 .cp-gauge[data-tone='warn'] .cp-gauge-fill,
 .cp-gauge-fill[data-tone='warn'] {
@@ -756,7 +764,7 @@
 }
 .cp-compass-ring[data-glide],
 .cp-compass-ring[data-glide] .cp-compass-card {
-  transition: transform var(--panel-base) var(--panel-ease);
+  transition: transform var(--panel-base) var(--panel-follow);
   will-change: transform;
 }
 .cp-compass-card {
@@ -801,7 +809,7 @@
 }
 .cp-tape-strip[data-glide],
 .cp-tape-ticks[data-glide] {
-  transition: transform var(--panel-base) var(--panel-ease);
+  transition: transform var(--panel-base) var(--panel-follow);
   will-change: transform;
 }
 /* Across: the pointer value in a box on the top row, the scale labels on the row under it. */

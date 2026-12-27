@@ -4,7 +4,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { Glide, Rise, Scroll, Swap, Turn, unwrap } from '../src/lib/designer/glide.ts';
+import { Glide, RISE_HOLD_MS, Rise, Scroll, Swap, Turn, unwrap } from '../src/lib/designer/glide.ts';
 import { MISSING_WORD, decodeWire, formatNumber, isStale, levelOf, readSignal, readingText, ruleValue, sameWire, toRuleValues, toneFor, type Reading } from '../src/lib/designer/values.ts';
 import { Poller } from '../src/lib/designer/poller.ts';
 import { elementsFor, parsePanel } from '../src/lib/designer/panel.ts';
@@ -241,14 +241,35 @@ test("a tape's scale slides under its mark, and is drawn anew after a jump", () 
 
 test('a lamp is marked once each time it turns worse, never for how it opens', () => {
   const r = new Rise();
-  assert.equal(r.of('danger'), 0, 'a page that opens on a warning does not flash');
-  assert.equal(r.of('ok'), 0);
-  assert.equal(r.of('warn'), 1);
-  assert.equal(r.of('warn'), 1, 'still caution: no second mark');
-  assert.equal(r.of('danger'), 2, 'caution to warning');
-  assert.equal(r.of('warn'), 2, 'better is not marked');
-  assert.equal(r.of(null), 2);
-  assert.equal(r.of('danger'), 3);
+  let t = 0;
+  const at = (tone: string | null, dt = 10_000) => r.of(tone, (t += dt));
+  assert.equal(at('danger'), 0, 'a page that opens on a warning does not flash');
+  assert.equal(at('ok'), 0);
+  assert.equal(at('warn'), 1);
+  assert.equal(at('warn'), 1, 'still caution: no second mark');
+  assert.equal(at('danger'), 2, 'caution to warning');
+  assert.equal(at('warn'), 2, 'better is not marked');
+  assert.equal(at(null), 2, 'no reading');
+  assert.equal(at('warn'), 2, 'back from no reading to the same tone: no rise');
+  assert.equal(at('danger'), 3);
+});
+
+test('a lamp hovering on a limit is washed once, not on every crossing', () => {
+  const r = new Rise();
+  let t = 0;
+  const at = (tone: string | null, dt: number) => r.of(tone, (t += dt));
+  assert.equal(at('ok', 0), 0);
+  assert.equal(at('warn', 200), 1);
+  for (let i = 0; i < 20; i++) {
+    at('ok', 200);
+    assert.equal(at('warn', 200), 1, 'a jitter across the limit at 5 Hz');
+  }
+  // Long at caution, a moment ok, caution again: it was that bad a moment ago.
+  assert.equal(at('ok', 30_000), 1);
+  assert.equal(at('warn', 500), 1);
+  assert.equal(at('ok', 200), 1);
+  assert.equal(at('warn', RISE_HOLD_MS + 1), 2, 'calm for longer than the hold: marked again');
+  assert.equal(at('danger', 200), 3, 'worse than it has been: marked at once');
 });
 
 test('a message that changes fades over the one before, never when it is first drawn', () => {

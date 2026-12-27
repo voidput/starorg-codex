@@ -77,8 +77,7 @@ const nearby = (at: Rect): StackEl => ({
 });
 
 const thirds = (a: (at: Rect) => Element, b: (at: Rect) => Element, c: (at: Rect) => Element) => ({
-  // Near-even thirds with a column between them: the last (a timer, a figure) no longer narrower than the others.
-  elements: [a([0, 0, 7, 24]), b([8, 0, 7, 24]), c([16, 0, 8, 24])],
+  elements: [a([0, 0, 8, 24]), b([9, 0, 8, 24]), c([18, 0, 6, 24])],
   down: { elements: [a([0, 0, 24, 8]), b([0, 8, 24, 8]), c([0, 16, 24, 8])] },
 });
 const at = <T extends object>(e: T) => (r: Rect) => ({ ...e, at: r }) as unknown as Element;

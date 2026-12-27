@@ -209,8 +209,11 @@ Rules:
     again on a frame, no box-shadow, blur or filter on the move. A value that repaints its
     instrument (an arc's dash, a clip) slides only on a change that is seen (`data-glide`,
     `lib/designer/glide.ts`). Live values arrive five times a second: slides take 120 to 250 ms,
-    never queue, and numbers use tabular figures and change at once, never digit by digit.
-  - The timings live in one place, `--panel-ease`, `--panel-fast`, `--panel-base`,
+    never queue, and numbers use tabular figures and change at once, never digit by digit. A value
+    following its readings moves at an even speed over about one reading (`--panel-follow`,
+    linear), so a steady change reads as one movement; the ease-out is for state changes. A lamp
+    that turns worse is washed once, and not again while its tone hovers on a limit.
+  - The timings live in one place, `--panel-ease`, `--panel-follow`, `--panel-fast`, `--panel-base`,
     `--panel-slow`, `--panel-flash` and `--panel-pulse` on `.cp` (`customPanel.css`), so a look
     could tune them; the system's reduce motion, a look with `motion: none` and the overlay's
     performance mode set them to none, and every state is still shown. Over the game the endless
