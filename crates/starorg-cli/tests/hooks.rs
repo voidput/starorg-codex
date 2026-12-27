@@ -837,7 +837,12 @@ fn a_block_from_before_the_rename_is_only_removed() {
     let (_, v) = f.json(&["hook", "status", "--prefix", prefix]);
     assert_eq!(v["scripts"][0]["result"], "broken", "{v}");
     let why = v["scripts"][0]["reason"].as_str().unwrap();
-    assert!(why.contains("remove the hooks"), "{why}");
+    assert!(why.contains("written before version 0.3"), "{why}");
+    assert!(
+        why.contains("remove it and install the hook again"),
+        "{why}"
+    );
+    assert!(!why.contains("no longer installed"), "{why}");
     let (code, v) = f.json(&["hook", "install", "--prefix", prefix, "--bin", BIN]);
     assert_eq!(code, 1, "{v}");
     assert_eq!(v["scripts"][0]["result"], "refused", "{v}");

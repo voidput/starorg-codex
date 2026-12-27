@@ -306,10 +306,15 @@ chmod 0755 "$CLI_DEST.new"
 mv -f "$CLI_DEST.new" "$CLI_DEST"
 say "installed $CLI_DEST ($("$CLI_DEST" --version 2>/dev/null || echo "version unknown"))"
 if [ -e "$LEGACY_CLI_DEST" ] || [ -L "$LEGACY_CLI_DEST" ]; then
-    # Launch hooks from 0.2 may still call it: kept, so they do not stop without a word.
-    say "note: $LEGACY_CLI_DEST is the old name and is no longer installed or updated."
-    say "  Remove the launch hooks and install them again (starorg-codex hook uninstall, then"
-    say "  hook install), then delete it."
+    # The name before 0.3, made by an older run of this script. It is kept (launch hooks from
+    # 0.2 call it) and not made any more; a link to $CLI_DEST runs the new version.
+    if [ -L "$LEGACY_CLI_DEST" ]; then
+        say "note: $LEGACY_CLI_DEST (the name before 0.3) is a link that runs $CLI_DEST."
+    else
+        say "note: $LEGACY_CLI_DEST (the name before 0.3) is an old copy and is not updated."
+    fi
+    say "  Launch hooks written before 0.3 call it: remove them and install them again"
+    say "  (starorg-codex hook uninstall, then hook install), then delete it."
 fi
 
 if [ "$WANT_APP" = 1 ]; then

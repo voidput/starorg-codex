@@ -113,9 +113,11 @@ Until 0.3.0 everything was called `starorg-strings`: the CLI, the app binary
 - **The CLI's old name is gone** from the tarball and the installer script. An old
   `starorg-strings` link the script made stays and works (it points at `starorg-codex`) until you
   delete it; `--uninstall` removes it.
-- **Launch hooks:** blocks written by 0.2 (`# >>> starorg-strings hook >>>`) show as
-  *Broken* in Settings > Game > Launch hooks and in `starorg-codex hook status`. They are not
-  updated: remove them (the button, or `starorg-codex hook uninstall`), then install them again.
+- **Launch hooks:** blocks written by 0.2 (`# >>> starorg-strings hook >>>`) may still run
+  (through the old link) but are not updated. Settings > Game > Launch hooks shows them as
+  *Old block*; `starorg-codex hook status` reports `broken` with the reason "written before
+  version 0.3: remove it and install the hook again". Remove them (the button, or
+  `starorg-codex hook uninstall`), then install them again.
 - **Packages:** the .deb/.rpm replace `/usr/bin/starorg-strings-app` with
   `/usr/bin/starorg-codex-app` (same package, `star-org-codex`). The installer script with
   `--app` replaces the old `starorg-strings-app.desktop` menu alias and icon.
@@ -296,7 +298,7 @@ lookup) shows as *Outdated*; install again to pin the path. If you move the CLI 
 block shows as *Outdated* again.
 
 `hook uninstall` removes the block again. A block written by 0.2 (old `starorg-strings`
-markers) is reported as broken: `hook install` refuses it, `hook uninstall` removes it. Use `--prefix` (or `--prelaunch-script` /
+markers) is reported as `broken`, "written before version 0.3" (*Old block* in the app): `hook install` refuses it, `hook uninstall` removes it. Use `--prefix` (or `--prelaunch-script` /
 `--postexit-script`) when the prefix is not found automatically.
 
 A hook never holds up the launcher: `--timeout` (60 s before launch, 120 s after exit by

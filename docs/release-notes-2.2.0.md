@@ -24,7 +24,9 @@ the `starorg-codex` folders (every install that started version 0.3 to 2.0 once)
   start version 2.0 once (it moves them), or move the folders by hand. **Start fresh anyway**
   (after a second question) starts with empty settings instead. The old folders are never read,
   moved or deleted.
-- The `starorg-strings` command is no longer installed; call `starorg-codex`.
-- Launch hooks written by 0.2 show as Broken: press Remove hooks, then install them again.
+- The installer no longer makes the `starorg-strings` command (an old link it made still runs
+  `starorg-codex` until you delete it); call `starorg-codex`.
+- Launch hooks written before 0.3 show as *Old block*: press Remove hooks, then install them
+  again.
 
 <!-- notes end -->
