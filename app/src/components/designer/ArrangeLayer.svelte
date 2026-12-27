@@ -438,6 +438,7 @@
     /* Not quite see-through: Windows hands a click on nothing at all to the window below. */
     background: rgb(4 8 13 / 0.02);
     font-family: 'Inter Variable', system-ui, sans-serif;
+    -webkit-user-select: none;
     user-select: none;
   }
   /* The edge of the screen says that the mouse is not the game's now. */
