@@ -26,6 +26,7 @@
 //! | `string` | strings-english; the channel's applied `global.ini` |
 //! | `diff` | one dataset, in two channels or two cached builds |
 //! | `status` | none (what is cached, memory) |
+//! | `site` | none: StarOrg Lab's surface sites, baked into the crate ([`crate::sites`]) |
 
 use crate::owned;
 
@@ -353,6 +354,24 @@ pub fn definitions(channels: &[String]) -> Vec<ToolDef> {
                     "ground": {"type": "string", "description": "Words in a ground layer or spawn group, e.g. \"granite\", \"harvestables\"."}
                 }),
                 &["body"],
+            ),
+        ),
+        d(
+            "site",
+            "Surface sites of the Lab map",
+            "A surface site of StarOrg Lab's map (settlement, outpost, compound, outlaw stash, cave, bunker, derelict...) by words of its name or its map id: type, size, body and system, region with its biome, cluster, latitude and longitude, altitude, who holds it and whether hostile by default, the site plan as tile counts, and where the data has it (Nyx I) the loot: ship component pools with each component's chance per slot and of at least one in the pool's slots, other containers, and the board contracts that can send a player there; `map` opens the Lab map on it. Several matches answer rows (name, kind, body, region, cluster, id) to pick from. The data is the Lab's, of one LIVE build (`source`), baked into this server: not read from this install's Data.p4k.",
+            schema(
+                channels,
+                merge(
+                    json!({
+                        "query": {"type": "string", "description": "Words of the site's name, e.g. \"Liberated Stronghold Sigma\", or its map id (\"s:Nyx1:4b6f7792ed\", from a previous answer)."},
+                        "body": {"type": "string", "description": "Only sites on this planet or moon, e.g. \"Nyx I\", \"Daymar\"."},
+                        "system": {"type": "string", "description": "Only sites in this system: Stanton, Pyro or Nyx."},
+                        "kind": {"type": "string", "description": "Only this kind of site, e.g. \"compound\", \"outlaw stash\", \"cave\", \"bunker\"."}
+                    }),
+                    paging(),
+                ),
+                &["query"],
             ),
         ),
         d(
@@ -5000,6 +5019,10 @@ impl Tools {
         }
         if name == "builds" {
             return builds_tool(&self.store, &a);
+        }
+        // Baked data: answers without a game install.
+        if name == "site" {
+            return more::site(&self.store, &a);
         }
         if name.starts_with("uex_") {
             return uex_tool(&self.store, name, &a);

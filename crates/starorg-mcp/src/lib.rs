@@ -11,6 +11,7 @@
 //! - [`owned`]: owned blueprints from the app's store, for `how_to_obtain`;
 //! - [`sources`]: the app explorer's Sources card (loot containers, where an ore is mined);
 //! - [`shops`]: the shop browser (what each UEX terminal sells, by category);
+//! - [`sites`]: surface sites of StarOrg Lab's map, baked into the crate (the `site` tool);
 //! - [`commodities`]: the commodity browser (every tradable resource, one in full on request);
 //! - [`designs`]: cockpit designs for an assistant to read, and its drafts (behind a switch);
 //! - [`hints`]: the same rows as obtain hints for `global.ini` descriptions;
@@ -43,6 +44,7 @@ pub mod protocol;
 pub mod rss;
 pub mod setup;
 pub mod shops;
+pub mod sites;
 pub mod sources;
 pub mod stamps;
 pub mod stdio;

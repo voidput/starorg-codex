@@ -588,6 +588,7 @@ fn lifecycle_and_schemas() {
             "rules",
             "voice_guide",
             "planet",
+            "site",
             "reward_pools",
             "how_to_obtain",
             "blueprint",
@@ -3287,3 +3288,5 @@ fn reputation_law_refine_travel_cargo_and_rules() {
 mod hardening;
 #[path = "tools/recipes.rs"]
 mod recipes;
+#[path = "tools/sites.rs"]
+mod sites;
