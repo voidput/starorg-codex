@@ -1033,6 +1033,32 @@ mod tests {
         assert_eq!(rule_key("game-loot"), rule_key("game-loot"));
     }
 
+    /// A local extraction is stamped with a version this app also takes from a dump, so the
+    /// two sources of one build never differ by stamp alone (`starorg_gamedata::schemas`).
+    #[test]
+    fn local_schema_versions_are_ones_the_dump_rows_accept() {
+        let all = crate::worker::extractable();
+        for d in &all {
+            let n = starorg_gamedata::schemas::version(d)
+                .unwrap_or_else(|| panic!("{d} has no local schema version"));
+            if let Some(u) = dump_use(d) {
+                assert!(
+                    u.schemas.contains(&n),
+                    "{d}@{n} is not in its row's {:?}",
+                    u.schemas
+                );
+                let stamped = json!({"_build": TAG, "_schema": format!("{d}@{n}")});
+                assert!(
+                    !u.accepts(&stamped, TAG, None, None)
+                        .err()
+                        .unwrap_or_default()
+                        .contains("schema"),
+                    "{d}"
+                );
+            }
+        }
+    }
+
     fn tags(extra: Value) -> Value {
         let mut v = json!({"_source": "x", "_build": TAG, "_schema": "game-item-tags@1", "items": [], "summary": {"items": 0, "withAmmo": 0, "tags": 0}});
         for (k, x) in extra.as_object().unwrap() {
