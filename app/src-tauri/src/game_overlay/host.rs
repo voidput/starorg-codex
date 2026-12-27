@@ -422,9 +422,7 @@ impl<D: Desk, S: Source> Engine<D, S> {
         // The last status: the page, its quick settings and the tray no longer say "Showing".
         let _ = catch_unwind(AssertUnwindSafe(|| {
             (self.arrange, self.preview) = (None, None);
-            self.error =
-                Some("it stopped by a fault in it. Restart the app to use it again.".into());
-            self.publish(Err(NotShown::Error), now());
+            self.publish(Err(NotShown::Stopped), now());
         }));
     }
 

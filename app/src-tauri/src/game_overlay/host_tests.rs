@@ -846,8 +846,11 @@ fn a_fault_in_the_thread_takes_the_window_with_it() {
     // Every window is told: no "Showing" left for the rest of the session.
     let st = w.status.as_ref().unwrap();
     assert_ne!(st.state, State::Shown);
-    assert_eq!(st.reason, Some(NotShown::Error));
-    assert!(st.error.as_ref().unwrap().contains("Restart the app"));
+    assert_eq!(st.reason, Some(NotShown::Stopped));
+    assert!(
+        !crate::tray::overlay_item(st).enabled,
+        "the tray item goes grey"
+    );
 }
 
 #[test]
