@@ -467,8 +467,10 @@ mod tests {
         assert_eq!(l.old.len(), 5, "{:?}", l.old);
         assert!(l.old.iter().any(|p| p.old == old));
         assert!(
-            l.old.iter().any(|p| p.old == t.path().join(".cache/tools.starorg.strings")
-                && p.new == t.path().join(".cache/tools.starorg.codex"))
+            l.old
+                .iter()
+                .any(|p| p.old == t.path().join(".cache/tools.starorg.strings")
+                    && p.new == t.path().join(".cache/tools.starorg.codex"))
         );
         // Windows: the roaming and local roots and the webview; one root is listed once.
         let (roaming, local) = (t.path().join("Roaming"), t.path().join("Local"));
@@ -481,7 +483,10 @@ mod tests {
         )
         .unwrap();
         assert_eq!(two.old.len(), 3, "{:?}", two.old);
-        assert_eq!(two.old[0].old, roaming.join("StarOrg Tools").join("Strings"));
+        assert_eq!(
+            two.old[0].old,
+            roaming.join("StarOrg Tools").join("Strings")
+        );
         assert_eq!(two.dirs().data, roaming.join("StarOrg Tools/Codex/data"));
     }
 
