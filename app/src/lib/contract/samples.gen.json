@@ -52631,9 +52631,87 @@
         ],
         "unit": null,
         "verified": true
+      },
+      {
+        "bindable": true,
+        "class": "plain",
+        "family": "alert",
+        "id": "alert.injury_severe",
+        "kind": "alert_pulse",
+        "needs_ship": false,
+        "severity": "critical",
+        "states": [],
+        "unit": null,
+        "verified": true
+      },
+      {
+        "bindable": true,
+        "class": "plain",
+        "family": "alert",
+        "id": "alert.injury_moderate",
+        "kind": "alert_pulse",
+        "needs_ship": false,
+        "severity": "warn",
+        "states": [],
+        "unit": null,
+        "verified": true
+      },
+      {
+        "bindable": true,
+        "class": "plain",
+        "family": "alert",
+        "id": "alert.injury_minor",
+        "kind": "alert_pulse",
+        "needs_ship": false,
+        "severity": "info",
+        "states": [],
+        "unit": null,
+        "verified": true
+      },
+      {
+        "bindable": true,
+        "class": "plain",
+        "family": "game",
+        "id": "game.log.injuries",
+        "kind": "text",
+        "needs_ship": false,
+        "severity": null,
+        "states": [],
+        "unit": null,
+        "verified": true
+      },
+      {
+        "bindable": true,
+        "class": "plain",
+        "family": "game",
+        "id": "game.log.injuries.count",
+        "kind": "count",
+        "needs_ship": false,
+        "severity": null,
+        "states": [],
+        "unit": null,
+        "verified": true
+      },
+      {
+        "bindable": true,
+        "class": "plain",
+        "family": "game",
+        "id": "game.log.injuries.worst",
+        "kind": "state",
+        "needs_ship": false,
+        "severity": null,
+        "states": [
+          "none",
+          "minor",
+          "other",
+          "moderate",
+          "severe"
+        ],
+        "unit": null,
+        "verified": true
       }
     ],
-    "version": 4
+    "version": 5
   },
   "starorg_pull": {
     "added": [
@@ -54769,6 +54847,75 @@
         "verified": false
       },
       {
+        "cooldown_s": 5.0,
+        "debounce_s": 0.0,
+        "default_cooldown_s": 5.0,
+        "default_enabled": true,
+        "default_rearm": null,
+        "default_threshold": null,
+        "description": "Game.log: a severe injury (the HUD notice names the body part and the treatment tier; not written by every game build)",
+        "enabled": true,
+        "id": "injury_severe",
+        "kind": "event",
+        "message": "{detail}",
+        "op": null,
+        "path": null,
+        "rearm": null,
+        "scope": "any",
+        "severity": "critical",
+        "sound": "critical",
+        "speech": "Severe injury, {part_text}",
+        "threshold": null,
+        "unit": null,
+        "verified": true
+      },
+      {
+        "cooldown_s": 5.0,
+        "debounce_s": 0.0,
+        "default_cooldown_s": 5.0,
+        "default_enabled": true,
+        "default_rearm": null,
+        "default_threshold": null,
+        "description": "Game.log: a moderate injury (the HUD notice names the body part and the treatment tier; not written by every game build)",
+        "enabled": true,
+        "id": "injury_moderate",
+        "kind": "event",
+        "message": "{detail}",
+        "op": null,
+        "path": null,
+        "rearm": null,
+        "scope": "any",
+        "severity": "warn",
+        "sound": "warn",
+        "speech": "Moderate injury, {part_text}",
+        "threshold": null,
+        "unit": null,
+        "verified": true
+      },
+      {
+        "cooldown_s": 5.0,
+        "debounce_s": 0.0,
+        "default_cooldown_s": 5.0,
+        "default_enabled": false,
+        "default_rearm": null,
+        "default_threshold": null,
+        "description": "Game.log: a minor injury (the HUD notice names the body part and the treatment tier; not written by every game build). Off by default",
+        "enabled": false,
+        "id": "injury_minor",
+        "kind": "event",
+        "message": "{detail}",
+        "op": null,
+        "path": null,
+        "rearm": null,
+        "scope": "any",
+        "severity": "info",
+        "sound": "info",
+        "speech": "Minor injury, {part_text}",
+        "threshold": null,
+        "unit": null,
+        "verified": true
+      },
+      {
         "cooldown_s": 10.0,
         "debounce_s": 0.0,
         "default_cooldown_s": 10.0,
@@ -56224,6 +56371,75 @@
         "threshold": 160.0,
         "unit": "value",
         "verified": false
+      },
+      {
+        "cooldown_s": 5.0,
+        "debounce_s": 0.0,
+        "default_cooldown_s": 5.0,
+        "default_enabled": true,
+        "default_rearm": null,
+        "default_threshold": null,
+        "description": "Game.log: a severe injury (the HUD notice names the body part and the treatment tier; not written by every game build)",
+        "enabled": true,
+        "id": "injury_severe",
+        "kind": "event",
+        "message": "{detail}",
+        "op": null,
+        "path": null,
+        "rearm": null,
+        "scope": "any",
+        "severity": "critical",
+        "sound": "critical",
+        "speech": "Severe injury, {part_text}",
+        "threshold": null,
+        "unit": null,
+        "verified": true
+      },
+      {
+        "cooldown_s": 5.0,
+        "debounce_s": 0.0,
+        "default_cooldown_s": 5.0,
+        "default_enabled": true,
+        "default_rearm": null,
+        "default_threshold": null,
+        "description": "Game.log: a moderate injury (the HUD notice names the body part and the treatment tier; not written by every game build)",
+        "enabled": true,
+        "id": "injury_moderate",
+        "kind": "event",
+        "message": "{detail}",
+        "op": null,
+        "path": null,
+        "rearm": null,
+        "scope": "any",
+        "severity": "warn",
+        "sound": "warn",
+        "speech": "Moderate injury, {part_text}",
+        "threshold": null,
+        "unit": null,
+        "verified": true
+      },
+      {
+        "cooldown_s": 5.0,
+        "debounce_s": 0.0,
+        "default_cooldown_s": 5.0,
+        "default_enabled": false,
+        "default_rearm": null,
+        "default_threshold": null,
+        "description": "Game.log: a minor injury (the HUD notice names the body part and the treatment tier; not written by every game build). Off by default",
+        "enabled": false,
+        "id": "injury_minor",
+        "kind": "event",
+        "message": "{detail}",
+        "op": null,
+        "path": null,
+        "rearm": null,
+        "scope": "any",
+        "severity": "info",
+        "sound": "info",
+        "speech": "Minor injury, {part_text}",
+        "threshold": null,
+        "unit": null,
+        "verified": true
       },
       {
         "cooldown_s": 10.0,
@@ -57703,6 +57919,75 @@
         "threshold": 160.0,
         "unit": "value",
         "verified": false
+      },
+      {
+        "cooldown_s": 5.0,
+        "debounce_s": 0.0,
+        "default_cooldown_s": 5.0,
+        "default_enabled": true,
+        "default_rearm": null,
+        "default_threshold": null,
+        "description": "Game.log: a severe injury (the HUD notice names the body part and the treatment tier; not written by every game build)",
+        "enabled": true,
+        "id": "injury_severe",
+        "kind": "event",
+        "message": "{detail}",
+        "op": null,
+        "path": null,
+        "rearm": null,
+        "scope": "any",
+        "severity": "critical",
+        "sound": "critical",
+        "speech": "Severe injury, {part_text}",
+        "threshold": null,
+        "unit": null,
+        "verified": true
+      },
+      {
+        "cooldown_s": 5.0,
+        "debounce_s": 0.0,
+        "default_cooldown_s": 5.0,
+        "default_enabled": true,
+        "default_rearm": null,
+        "default_threshold": null,
+        "description": "Game.log: a moderate injury (the HUD notice names the body part and the treatment tier; not written by every game build)",
+        "enabled": true,
+        "id": "injury_moderate",
+        "kind": "event",
+        "message": "{detail}",
+        "op": null,
+        "path": null,
+        "rearm": null,
+        "scope": "any",
+        "severity": "warn",
+        "sound": "warn",
+        "speech": "Moderate injury, {part_text}",
+        "threshold": null,
+        "unit": null,
+        "verified": true
+      },
+      {
+        "cooldown_s": 5.0,
+        "debounce_s": 0.0,
+        "default_cooldown_s": 5.0,
+        "default_enabled": false,
+        "default_rearm": null,
+        "default_threshold": null,
+        "description": "Game.log: a minor injury (the HUD notice names the body part and the treatment tier; not written by every game build). Off by default",
+        "enabled": false,
+        "id": "injury_minor",
+        "kind": "event",
+        "message": "{detail}",
+        "op": null,
+        "path": null,
+        "rearm": null,
+        "scope": "any",
+        "severity": "info",
+        "sound": "info",
+        "speech": "Minor injury, {part_text}",
+        "threshold": null,
+        "unit": null,
+        "verified": true
       },
       {
         "cooldown_s": 10.0,
@@ -60480,6 +60765,32 @@
         },
         {
           "data": {
+            "part": "torso",
+            "part_text": "torso",
+            "severity": "severe",
+            "tier": 1,
+            "type": "injury"
+          },
+          "detail": "Severe injury: torso. Tier 1 treatment",
+          "kind": "injury",
+          "seq": 17,
+          "t_ms": 1795123381789
+        },
+        {
+          "data": {
+            "part": "left_arm",
+            "part_text": "left arm",
+            "severity": "minor",
+            "tier": 3,
+            "type": "injury"
+          },
+          "detail": "Minor injury: left arm. Tier 3 treatment",
+          "kind": "injury",
+          "seq": 18,
+          "t_ms": 1795123386789
+        },
+        {
+          "data": {
             "class": null,
             "classes": [
               "DRAK_Cutlass_Black",
@@ -60492,7 +60803,7 @@
           },
           "detail": "5 new ships: DRAK Cutlass Black, AEGS Avenger Titan, MISC Freelancer…",
           "kind": "nearby_ship",
-          "seq": 17,
+          "seq": 19,
           "t_ms": 1795123426789
         }
       ],
@@ -60620,6 +60931,26 @@
           "since_ms": 1795123396789
         },
         "deaths": 1,
+        "injuries": [
+          {
+            "first_ms": 1795123381789,
+            "last_ms": 1795123381789,
+            "part": "torso",
+            "part_text": "Torso",
+            "severity": "severe",
+            "severity_text": "Severe",
+            "tier": 1
+          },
+          {
+            "first_ms": 1795123386789,
+            "last_ms": 1795123386789,
+            "part": "left_arm",
+            "part_text": "Left arm",
+            "severity": "minor",
+            "severity_text": "Minor",
+            "tier": 3
+          }
+        ],
         "jurisdiction": null,
         "location": "Mock Planet One",
         "nearby": [
@@ -60876,6 +61207,32 @@
       },
       {
         "data": {
+          "part": "torso",
+          "part_text": "torso",
+          "severity": "severe",
+          "tier": 1,
+          "type": "injury"
+        },
+        "detail": "Severe injury: torso. Tier 1 treatment",
+        "kind": "injury",
+        "seq": 17,
+        "t_ms": 1795123381789
+      },
+      {
+        "data": {
+          "part": "left_arm",
+          "part_text": "left arm",
+          "severity": "minor",
+          "tier": 3,
+          "type": "injury"
+        },
+        "detail": "Minor injury: left arm. Tier 3 treatment",
+        "kind": "injury",
+        "seq": 18,
+        "t_ms": 1795123386789
+      },
+      {
+        "data": {
           "class": null,
           "classes": [
             "DRAK_Cutlass_Black",
@@ -60888,7 +61245,7 @@
         },
         "detail": "5 new ships: DRAK Cutlass Black, AEGS Avenger Titan, MISC Freelancer…",
         "kind": "nearby_ship",
-        "seq": 17,
+        "seq": 19,
         "t_ms": 1795123426789
       }
     ],
@@ -61016,6 +61373,26 @@
         "since_ms": 1795123396789
       },
       "deaths": 1,
+      "injuries": [
+        {
+          "first_ms": 1795123381789,
+          "last_ms": 1795123381789,
+          "part": "torso",
+          "part_text": "Torso",
+          "severity": "severe",
+          "severity_text": "Severe",
+          "tier": 1
+        },
+        {
+          "first_ms": 1795123386789,
+          "last_ms": 1795123386789,
+          "part": "left_arm",
+          "part_text": "Left arm",
+          "severity": "minor",
+          "severity_text": "Minor",
+          "tier": 3
+        }
+      ],
       "jurisdiction": null,
       "location": "Mock Planet One",
       "nearby": [
@@ -63795,6 +64172,9 @@
       "alert.hunger_low": null,
       "alert.hydrogen_critical": null,
       "alert.hydrogen_low": null,
+      "alert.injury_minor": null,
+      "alert.injury_moderate": null,
+      "alert.injury_severe": null,
       "alert.leaving_armistice": null,
       "alert.missile_incoming": null,
       "alert.missile_lock": null,
@@ -63902,6 +64282,9 @@
       "game.log.disconnected.since": null,
       "game.log.disconnects": null,
       "game.log.in_session": null,
+      "game.log.injuries": null,
+      "game.log.injuries.count": null,
+      "game.log.injuries.worst": null,
       "game.log.jurisdiction_changed": null,
       "game.log.jurisdiction_changed.since": null,
       "game.log.last_event": null,
@@ -64055,7 +64438,7 @@
       "ship.vehicle_type": null,
       "ship.vertical_speed": null
     },
-    "version": 4
+    "version": 5
   },
   "telemetry_sound_data": {
     "data": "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",

@@ -1389,6 +1389,7 @@ const EVENT_TONE: Partial<Record<GameLogEventKind, StatusTone>> = {
   qt_route: 'info',
   zone: 'info',
   refinery_done: 'success',
+  injury: 'warning',
 };
 
 /** The tone of an event's badge. */
@@ -1417,6 +1418,7 @@ const EVENT_LABEL: Record<GameLogEventKind, string> = {
   spawned: 'Spawn',
   respawned: 'Respawn',
   refinery_done: 'Refinery',
+  injury: 'Injury',
 };
 
 export function eventLabel(kind: GameLogEventKind): string {

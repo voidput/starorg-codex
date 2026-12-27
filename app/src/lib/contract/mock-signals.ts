@@ -218,6 +218,10 @@ export function mockSignals(i: MockSignalsInput): L.TelemetrySignals {
   v['game.log.queue_position'] = NA;
   v['game.log.ships_nearby'] = 6;
   v['game.log.disconnects'] = 1;
+  // The two injuries of the Rust mock's Game.log (gamelog/mock.rs).
+  v['game.log.injuries'] = 'TORSO T1 · L ARM T3';
+  v['game.log.injuries.count'] = 2;
+  v['game.log.injuries.worst'] = state('severe');
   for (let n = 1; n <= 8; n++) {
     const set = i.watches?.includes(n) ?? true;
     // A watch that is not set up reads N/A, as in Rust.

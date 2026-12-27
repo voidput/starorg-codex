@@ -376,6 +376,18 @@ pub fn log_event_parts(ev: &LogEvent) -> (String, Map<String, Value>) {
             f.insert("count".into(), Value::from(*count));
             f.insert("text".into(), Value::from(station.clone()));
         }
+        // The player's own body, like the vitals the frame already serves: the severity, the
+        // part's key and the tier (never the notice's own words).
+        Some(EventData::Injury {
+            severity,
+            part,
+            tier,
+            ..
+        }) => {
+            f.insert("severity".into(), Value::from(severity.clone()));
+            f.insert("part".into(), Value::from(part.clone()));
+            f.insert("tier".into(), tier.map_or(Value::Null, Value::from));
+        }
         // Package C's typed fields are for the session card only: the bridge's events stay as
         // they were.
         Some(EventData::Respawned { .. })

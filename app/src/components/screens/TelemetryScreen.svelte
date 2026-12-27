@@ -403,7 +403,7 @@
       {#if tab === 'now'}
         <div class="grid">
           {#if replay}<ReplayBar class="rounded-t-xl rounded-b-none border-b-0" {replay} onlive={() => void backToLive()} />{/if}
-          <Cockpit class={replay ? 'rounded-t-none' : ''} buttons={cockpitButtons} replay={inReplay} stale={linkStale} {frame} context={replay ? null : telemetry.context} {hero} {where} starting={telemetry.starting} canStart={!!target} onstart={() => void startFresh()} onsettings={openSettings} {away} {arena} onstats={() => showTab('stats')} />
+          <Cockpit class={replay ? 'rounded-t-none' : ''} buttons={cockpitButtons} replay={inReplay} stale={linkStale} {frame} context={replay ? null : telemetry.context} {hero} {where} starting={telemetry.starting} canStart={!!target} onstart={() => void startFresh()} onsettings={openSettings} {away} {arena} onstats={() => showTab('stats')} injuries={gamelogOn && !inReplay ? (telemetry.gamelog?.signals?.injuries ?? null) : null} />
         </div>
         {#if perfLineShown(card('missions'), pcItems.length, perfNote)}<ThisPcLine items={pcItems} note={perfNote} />{/if}
         {#if showAlerts}<AlertsPanel />{/if}

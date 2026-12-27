@@ -679,8 +679,9 @@ fn notifications_are_off_by_default_and_their_own_choice() {
     assert_eq!(a.settings.sounds, TelemetrySoundSettings::default());
     assert_eq!(a.tones.len(), 10);
     assert!(a.event_sounds.iter().any(|e| e.kind == "qt_route"));
-    // Every rule on by default except sc-telemetry's own off one (a corpse nearby) and heart rate.
-    let off_by_default = ["corpse", "heart_rate_high"];
+    // Every rule on by default except sc-telemetry's own off one (a corpse nearby), heart rate
+    // and a minor injury.
+    let off_by_default = ["corpse", "heart_rate_high", "injury_minor"];
     assert!(
         a.rules.len() >= 15
             && a.rules
@@ -1236,6 +1237,7 @@ fn ts_mirror_lists_every_variant_and_command() {
             K::Spawned,
             K::Respawned,
             K::RefineryDone,
+            K::Injury,
         ])
     );
     assert_eq!(
