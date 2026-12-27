@@ -1145,7 +1145,7 @@ nothing running, and the page says so; your next change keeps the old file aside
   The timing is built into this version and the card says which game patch it was read on. A
   server restart can shift the cycle: when the doors open or close in the game, press **Just
   opened** or **Just closed**, or type an **Offset** in seconds (+ when the doors are ahead of
-  the page). The card then says it was corrected by hand and how long ago; **Built-in timing**
+  the built-in timing; it replaces a Just opened or Just closed fix). The card then says it was corrected by hand and how long ago; **Built-in timing**
   goes back. A correction made against older built-in values is dropped when a new version
   brings new ones.
 - **Countdowns:** the keycard printers (30 minutes) and the Carinite mine hole (2 hours), plus up
