@@ -256,14 +256,24 @@ fn version_6_adds_30_navigation_signals_and_none_is_plain() {
 fn version_7_adds_the_light_at_the_destination_and_the_timers() {
     let added: Vec<_> = signals().iter().filter(|d| d.since == 7).collect();
     assert_eq!(added.len(), 27);
-    let sun: Vec<_> = added.iter().filter(|d| d.family == Family::Nav).map(|d| d.id).collect();
-    assert_eq!(sun, ["nav.sun", "nav.sun.rise", "nav.sun.set", "nav.sun.day"]);
+    let sun: Vec<_> = added
+        .iter()
+        .filter(|d| d.family == Family::Nav)
+        .map(|d| d.id)
+        .collect();
+    assert_eq!(
+        sun,
+        ["nav.sun", "nav.sun.rise", "nav.sun.set", "nav.sun.day"]
+    );
     // The light at a place the player picked is that choice: identity like the way there.
     for d in added.iter().filter(|d| d.family == Family::Nav) {
         assert_eq!(d.class, Class::Identity, "{}", d.id);
     }
     // The timers need no game, no ship and no stream: plain, and a wildcard takes them.
-    let timers: Vec<_> = added.iter().filter(|d| d.family == Family::Timers).collect();
+    let timers: Vec<_> = added
+        .iter()
+        .filter(|d| d.family == Family::Timers)
+        .collect();
     assert_eq!(timers.len(), 23);
     for d in &timers {
         assert_eq!(d.class, Class::Plain, "{}", d.id);

@@ -136,7 +136,10 @@ const fn nav(id: &'static str, kind: Kind) -> SignalDef {
 
 /// Added in catalogue version 7 to the Navigation plugin's own family: identity like the rest of it.
 const fn nav7(id: &'static str, kind: Kind) -> SignalDef {
-    SignalDef { since: 7, ..nav(id, kind) }
+    SignalDef {
+        since: 7,
+        ..nav(id, kind)
+    }
 }
 
 /// Added in catalogue version 7: the hangar and zone timers, worked out from this PC's clock with no
