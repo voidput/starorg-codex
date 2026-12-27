@@ -94,9 +94,6 @@
   const navPhase = $derived(plugins.phase(NAV_PLUGIN));
   const parts = $derived({ devices: devicesPhase === 'on', joysticks: joysticksPhase === 'on', nav: navPhase === 'on', without: share.without });
   /** Off, or not read yet: the sidebar says neither of the other. */
-  // UI redesign mock: the top bar lists the groups; the sidebar the pages of the open one.
-  const topGroups = $derived(sidebarGroups(devOn, telemetryOn, parts, navOff, screen));
-  const groupPages = $derived(flatItems(topGroups.filter((g) => g.items.some((i) => i.id === (screen === 'tele-view' ? 'tele-screens' : screen) || i.children?.some((c) => c.id === screen)))).length);
   const navOff = $derived<NavOff>({
     off: [...share.off, ...(gameOverlay.status && !gameOverlay.on ? (['game-overlay'] as const) : [])],
     unread: [...share.unread, ...(gameOverlay.status ? [] : (['game-overlay'] as const))],
@@ -107,6 +104,9 @@
    * works without it.
    */
   const screen = $derived<ScreenId>(isDevScreen(app.screen) && !devOn ? 'home' : app.screen);
+  // UI redesign mock: the top bar lists the groups; the sidebar the pages of the open one.
+  const topGroups = $derived(sidebarGroups(devOn, telemetryOn, parts, navOff, screen));
+  const groupPages = $derived(flatItems(topGroups.filter((g) => g.items.some((i) => i.id === (screen === 'tele-view' ? 'tele-screens' : screen) || i.children?.some((c) => c.id === screen)))).length);
   const page = $derived(findNav(screen));
   /** Screens that work on one channel's files show "Set up <channel>" instead of an error. */
   const needsSetup = $derived(!!app.channel && !app.channel.set_up && ['enhancements', 'strings', 'patches', 'blueprints', 'ships', 'backups'].includes(app.screen));
