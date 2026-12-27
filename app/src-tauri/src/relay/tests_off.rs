@@ -379,6 +379,7 @@ fn the_watcher_starts_no_renewal_thread_without_the_relay() {
             door: Door::Password(Secret::new(PASSWORD.to_string())),
             member: None,
             mode: Mode::PublishReceive,
+            room_id: None,
         },
         told: Pulses::default(),
         relay: relay.clone(),

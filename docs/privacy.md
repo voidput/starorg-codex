@@ -812,6 +812,19 @@ left a room because the game was closed. **When the app starts: Reconnect by mys
 (`[relay] on_start = "reconnect"`; the default is to ask) turns it back on without the question,
 as earlier versions did.
 
+**On a relay with room ids** (a relay feature not released yet; older relays work as above),
+two more things are exchanged, both only with the relay address you set. When you join, the
+relay gives the room's id (a random code, not secret, nothing about you); the app keeps it in
+`config.toml` as `[relay] room_id` and sends it back the next time you join, so the relay can say
+when another room now has the name. It is dropped when you change the relay or the room. And at
+the moment the question above is asked, if you are signed in to that relay, the app sends one
+more HTTPS request instead of `/healthz`: `GET <relay>/rooms` with your relay sign-in token (to
+that relay only, never to another address, no redirect followed). It joins nothing and shows you
+to nobody. The relay answers with the rooms open right now that your account made or was let
+into: each room's id, name, number of accounts online, your rank there, and whether you host it
+or it is managed. The app uses the name, the id and the number online to word the question, and
+keeps none of it. Nothing of this is sent at any other time without a click.
+
 **When the game is closed** for 10 minutes (5, 10, 15 or Never: `[relay] leave_after_min`,
 default 10), the app leaves the room as **Stop sharing** does: sharing and See my team go off,
 the sign-in stays. A game started again before that cancels it; **Stay connected** cancels it

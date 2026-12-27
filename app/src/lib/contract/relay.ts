@@ -68,7 +68,11 @@ export type RelayAskWhy = 'launch' | 'game_back';
  * What was checked without joining: only whether the relay server answers (a room cannot be
  * asked about without joining it). `closed`: after Reconnect the relay refused the room.
  */
-export type RelayAskCheck = 'checking' | 'answers' | 'unreachable' | 'closed';
+/**
+ * `open`, `other_room`, `not_listed` and `sign_in` come from `GET /rooms` on a relay with room
+ * ids (unreleased relay side: the shapes may still change); older relays give `answers`.
+ */
+export type RelayAskCheck = 'checking' | 'answers' | 'unreachable' | 'closed' | 'open' | 'other_room' | 'not_listed' | 'sign_in';
 
 /** "Reconnect?" after a launch, or after the game came back. */
 export interface RelayAsk {
@@ -83,6 +87,12 @@ export interface RelayAsk {
   reason: string | null;
   /** A sign-in for this relay is kept on this PC (nothing sent to find out). */
   signed_in: boolean;
+  /** Accounts in the room (`check: open`). */
+  online: number | null;
+  /** The relay asked to wait this long before it is asked again (Retry-After). */
+  retry_in_s: number | null;
+  /** `other_room` came from the relay refusing the room from last time (close 4409). */
+  refused: boolean;
 }
 
 /** The game is closed and the app leaves the room soon, the user chose to stay, or it has left. */

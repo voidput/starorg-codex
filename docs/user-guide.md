@@ -2300,6 +2300,13 @@ If the relay cannot be reached, it says so, with **Try again**. If the room is g
 password changed), Reconnect shows "Room “test125” has closed." and **Dismiss** switches it off.
 Set **When the app starts** to **Reconnect by myself** to skip the question.
 
+A relay that knows room ids (newer relays; this part may still change) lets the app check the
+room for real when you are signed in: "Room “test125” is open, 3 online. Reconnect?"; "A different
+room uses the name “test125” now." (the room you were in closed and someone made another under the
+name: **Join the new room** only if you know it is yours); or "Room “test125” is closed, or you are
+no longer in it." with **Dismiss** only. If the relay refuses the room from last time when you
+reconnect, the same "different room" notice comes, and nothing retries by itself.
+
 **When the game is closed**, the app leaves the room after **Leave the room when the game has been
 closed for** (5, 10 or 15 minutes, or Never; 10 by default), as Stop sharing does: you stay signed
 in. Meanwhile the page says "Game closed. Leaving the room in 7 min." with **Stay connected** (stays

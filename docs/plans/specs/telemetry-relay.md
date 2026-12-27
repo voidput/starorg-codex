@@ -441,3 +441,46 @@ unchanged); a leave stops the publisher and its backoff with it.
 
 Deep links and the CLI are unchanged: a join link only fills in after its dialog (a click), and
 the CLI/MCP never link the relay crate.
+
+### Room ids and "my rooms" (built 2026-12-26; relay side unreleased)
+
+**The relay side is not released yet** (sc-tel-relay branch `feat/room-ids`, `docs/protocol.md`
+"Rooms"): the shapes below may still change. All of them live in one module,
+`crates/starorg-relay/src/rooms.rs` (cap name, hello field, close code 4409, `GET /rooms` body,
+timeouts), so a change there is one edit. Everything is gated on the relay: an older relay sends no
+`room_id` cap, ignores the hello field and answers `/rooms` with 404, and then the app behaves
+exactly as above.
+
+- **The id.** A relay with the `room_id` cap names the room's id (32 lowercase hex, made up by the
+  relay, never derived from the name) in `welcome.room_id`. The app keeps it in `config.toml` as
+  `[relay] room_id` beside `room` (not a secret), only when the welcome had the cap, and sends it
+  as `hello.room_id` on the next join. Keeping it does not restart the connection (the running
+  publisher's key takes the id). **It is dropped** when the user saves another relay address or
+  another room name (`session_saved`), when a join link names another relay or room, when the user
+  chooses the other room of that name ("Join the new room"), and on Dismiss of a room that is not
+  listed. Sign out keeps it (it says nothing about the account).
+- **The check at relaunch and at the game's return** (`check_ask`, the same two moments that ran
+  `healthz` before; nothing else is sent without a click): signed in to that relay,
+  `GET <relay>/rooms` with `Authorization: Bearer <token>` (the token only to the relay it was
+  issued for, no redirect followed, 8 s timeout, 256 KB body limit). It joins nothing and shows the
+  user to nobody. What comes back: the account's open rooms (`id`, `name`, `online`, `rank`, `host`,
+  `managed`); the app uses the name, the id and `online` only and keeps none of it.
+  - listed with the kept id, or no id kept yet (first run after the update) and listed by name:
+    `check: open`, "Room “x” is open, N online. Reconnect?";
+  - listed under the name with another id: `check: other_room`, "A different room uses the name
+    “x” now." Reconnect is labelled "Join the new room", is not the main button, and drops the
+    kept id (the user joins by name alone);
+  - not listed: `check: not_listed`, "Room “x” is closed, or you are no longer in it." with Dismiss
+    only; nothing is tried;
+  - 404: an older relay, `healthz` as before, today's wording;
+  - 401: `check: sign_in`, "sign in again to check";
+  - 429, 5xx, timeout: `check: unreachable` with Try again; a 429's `Retry-After` (capped at 10
+    minutes, 60 s without one) is honoured: Try again before then sends nothing (`retry_in_s`).
+  - No sign-in kept (or a sign-in of another relay): `healthz` only, as before.
+- **Close 4409** ("not the room from last time": it closed, maybe another has its name; said only
+  to someone who holds the room's key) is terminal in the publisher (`Refused` "another room has
+  this name now", blocked like a 1008; the backoff does not restart, nothing retries). The app turns
+  it into `check: other_room` with `refused: true` (switches stay on, the publisher waits): "Join
+  the new room" drops the id and connects by name; Dismiss switches off; Try again is not offered.
+- Managed rooms are not checked by the relay against the id (protocol); the app sends it anyway
+  and the relay ignores it.
