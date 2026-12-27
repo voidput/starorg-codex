@@ -93,15 +93,15 @@ than reading one repository; a private repo read without its token.
 
 ```sh
 # Rust: core, net transport, app contract and the real backend's patch-repo test
-bash heavy.sh cargo test --locked --no-fail-fast -p starorg-core -- source::patch_repo config::
+bash heavy.sh cargo test --locked --no-fail-fast -p starorg-core --lib -- source::patch_repo config::
 bash heavy.sh cargo test --locked --no-fail-fast -p starorg-net -- patch_repos
 bash heavy.sh cargo test --locked --no-fail-fast -p starorg-codex-app --lib -- contract:: tokens::
 bash heavy.sh cargo test --locked --no-fail-fast -p starorg-codex-app --test real_patch_repos
-bash heavy.sh cargo test --locked --no-fail-fast -p starorg-cli -- patch_repo
+bash heavy.sh cargo test --locked --no-fail-fast -p starorg-cli --test patch_repos
 bash heavy.sh cargo clippy --locked -p starorg-core -p starorg-net -p starorg-cli -p starorg-codex-app --all-targets -- -D warnings
 cargo fmt --all --check
 # Contract samples (generated, never hand-edited)
-UPDATE_CONTRACT_SAMPLES=1 bash heavy.sh cargo test --locked -p starorg-codex-app --lib -- contract::tests::samples
+UPDATE_CONTRACT_SAMPLES=1 bash heavy.sh cargo test --locked -p starorg-codex-app --lib -- contract::tests::samples_match_the_committed_file
 # App
 cd app && npm ci && npm run check && npm test
 ```
