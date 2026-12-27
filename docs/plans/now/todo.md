@@ -34,6 +34,8 @@ Apply, hooks and blueprints
 
 - [ ] Blueprint names with quotes are not imported from Game.log: fixed (#119); owner checks after updating that the Model-K2 / Verdict variants show as owned ([#118](https://github.com/voidput/starorg-codex/issues/118))
 
+- [ ] Blueprints received while the WHERE TO GET notes are applied are not imported from Game.log (the notice is written over several lines): fixed on `fix/telemetry-2.2-port-gaps`; owner checks after updating that Overrun Module and Deluge Module (HOTFIX, 2026-12-23) show as owned ([#188](https://github.com/voidput/starorg-codex/issues/188))
+
 - [ ] "Added in" on Blueprints: owner checks the chips, New in filter and Added in sort against a real install with the index downloaded ([#112](https://github.com/voidput/starorg-codex/issues/112)) — [[specs/first-seen-version]] ([plain](../specs/first-seen-version.md))
 - [ ] M1/M2 in-game checks (spec 13): owner plays a session with an applied LIVE file ([#10](https://github.com/voidput/starorg-codex/issues/10), [#14](https://github.com/voidput/starorg-codex/issues/14))
 - [ ] Blueprints Plan materials: on `dev`; owner checks the sum of two or three LIVE blueprints against their in-game recipes — [[specs/blueprint-plan-materials]] ([plain](../specs/blueprint-plan-materials.md))
