@@ -1703,7 +1703,8 @@ pub struct RepoCheckRequest {
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct RepoUrlRequest {
     pub url: String,
-    #[serde(default)]
+    /// Read from the window, never written back out.
+    #[serde(default, skip_serializing)]
     pub token: Option<String>,
 }
 
@@ -1721,6 +1722,8 @@ impl std::fmt::Debug for RepoUrlRequest {
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct RepoTokenRequest {
     pub key: String,
+    /// Read from the window, never written back out.
+    #[serde(default, skip_serializing)]
     pub token: Option<String>,
 }
 

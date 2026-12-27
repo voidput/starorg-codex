@@ -550,6 +550,16 @@ fn mock_patch_repos_add_review_accept_remove() {
         token: Some(token.clone()),
     };
     assert!(!format!("{req:?}").contains(&token));
+    // Review fix (11): read from the window, never written back out.
+    assert!(!serde_json::to_string(&req).unwrap().contains(&token));
+    let url_req = RepoUrlRequest {
+        url: "https://github.com/a/b".into(),
+        token: Some(token.clone()),
+    };
+    assert!(!serde_json::to_string(&url_req).unwrap().contains(&token));
+    let back: RepoTokenRequest =
+        serde_json::from_value(json!({ "key": "a/b", "token": token })).unwrap();
+    assert_eq!(back.token.as_deref(), Some(token.as_str()));
     let v = b.set_patch_repo_token(req).unwrap();
     assert!(v.repos.iter().find(|r| r.key == "a/b").unwrap().private);
     assert!(!json!(v).to_string().contains(&token));
