@@ -2,7 +2,7 @@
 title: "2.x plugin framework threat model"
 tags: [docs, plans, specs]
 status: draft
-updated: 2026-12-24
+updated: 2026-12-27
 ---
 
 # 2.x plugin framework threat model
@@ -149,7 +149,7 @@ Five places carry the model. Sketches show the shape, not final code. Owners are
 ### Threats
 
 Each threat: the scenario, the rule that stops it, the check that proves the rule, and what
-is left. Rule ids (R1 to R36; not the umbrella's research tasks R1 and R2) are listed per
+is left. Rule ids (R1 to R37; not the umbrella's research tasks R1 and R2) are listed per
 owning spec at the end. "2.0" or "P4"/"P5" says when the rule must hold.
 
 #### T1. Malicious third-party plugin (P5)
@@ -473,6 +473,28 @@ owning spec at the end. "2.0" or "P4"/"P5" says when the rule must hold.
   other tools the player gave it.
   A program with the user's rights could write the layouts file directly; drafts give it nothing more.
 
+#### T19. A private patch repo's access token leaking or reaching too far (2.3)
+
+- Scenario: the GitHub access token of a private patch repository ([private patch repos](private-patch-repos.md))
+  ends up in `config.toml`, a log or Activity line, a diagnostics report, a contract sample, a view sent to
+  the window or an error message; a redirect carries it to another host; the transport made for one repo
+  is used for another; a token that can do more than read one repository is pasted; or a repo marked
+  private is asked without its token, as a public one.
+- Rule: R37 the token lives only in the app's token store (OS keyring, or the owner-only file when
+  there is none) under a slot per repo; `config.toml` records `private = true` only. It is read only
+  where a transport is made, and sent only in the `Authorization` header of requests to `api.github.com`
+  over HTTPS, through a transport bound to that one repository (another address is refused before a
+  request). No redirect is followed. Only fine-grained tokens are taken; every type that holds one
+  prints `[redacted]`. A private repo without its token is not requested. Remove deletes the token
+  first and removes nothing if that fails. The CLI and MCP never open the store.
+- Check: `crates/starorg-net/src/patch_repos.rs` tests (token only to the API host, never across a
+  redirect, refused for another repo, 401/403/404 words without the token);
+  `app/src-tauri/tests/real_patch_repos.rs` (token in no file, view, diagnostics or log; missing token
+  means no request; Delete token and Remove delete it); `RepoToken::parse` tests.
+- Residual: anyone with the user's rights can read the keyring entry or the fallback file, as for every
+  other token the app keeps. A token shared across an org is readable by every member who has it, and
+  GitHub sees which account's token read the repository.
+
 ### What 2.0 must enforce, and what waits
 
 | Rule area | 2.0 (P1 to P3, built-ins only) | P4 | P5 |
@@ -570,6 +592,12 @@ and gates". Rule ids match the threats above.
 
 - R36 the assistant drafts, the player saves: a switch of its own, off by default; drafts read as
   imports; only the round the player saw is saved; the version before a Replace is kept.
+
+[private-patch-repos.md](private-patch-repos.md) (2.3)
+
+- R37 the access token in the token store only, sent to `api.github.com` only by a transport bound
+  to its repository, no redirect followed, fine-grained tokens only, redacted everywhere, no request
+  for a private repo without it, deleted before the repo is removed.
 
 [v2-virpil-leds.md](v2-virpil-leds.md)
 
