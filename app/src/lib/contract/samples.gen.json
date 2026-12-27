@@ -41462,7 +41462,10 @@
     "ask": {
       "check": "answers",
       "host": "relay.example.org",
+      "online": null,
       "reason": null,
+      "refused": false,
+      "retry_in_s": null,
       "room": "alpha",
       "share": true,
       "signed_in": true,

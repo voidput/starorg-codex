@@ -150,6 +150,17 @@ pub struct Welcome {
     /// What the relay can do; anything but a list of names reads as nothing.
     #[serde(default, deserialize_with = "names")]
     pub caps: Vec<String>,
+    /// The room's id, as the relay sent it (read with [`crate::rooms::WelcomeRoom::of`]).
+    #[serde(default, deserialize_with = "text")]
+    pub room_id: String,
+}
+
+/// A string, or nothing for anything else (an odd field never costs the welcome).
+fn text<'de, D: serde::Deserializer<'de>>(d: D) -> Result<String, D::Error> {
+    Ok(match Value::deserialize(d)? {
+        Value::String(s) => s.chars().take(64).collect(),
+        _ => String::new(),
+    })
 }
 
 /// A malformed `caps` never costs the welcome.
@@ -208,6 +219,7 @@ pub(crate) fn hello_json(
     room: &str,
     door: &Door,
     name: Option<&str>,
+    room_id: Option<&crate::rooms::RoomId>,
 ) -> String {
     let mut hello = json!({
         "op": "hello",
@@ -226,6 +238,10 @@ pub(crate) fn hello_json(
     }
     if mode == Mode::PublishReceive {
         m.insert("recv".into(), true.into());
+    }
+    // The room from last time: a relay with room ids refuses another room of this name (4409).
+    if let Some(id) = room_id {
+        m.insert(crate::rooms::HELLO_FIELD.into(), id.as_str().into());
     }
     hello.to_string()
 }
@@ -250,6 +266,7 @@ mod tests {
             "alpha",
             &Door::Invite(invite),
             Some("Zed"),
+            None,
         ))
         .unwrap();
         assert_eq!(
@@ -264,6 +281,7 @@ mod tests {
             &token,
             "alpha",
             &Door::Password(Secret::new("pw")),
+            None,
             None,
         ))
         .unwrap();
@@ -281,6 +299,7 @@ mod tests {
                 "alpha",
                 &Door::Password(Secret::new("pw")),
                 Some("Zed"),
+                None,
             )
         };
         // Byte for byte what a send-only publisher always sent.
@@ -302,6 +321,22 @@ mod tests {
             assert!(!hello(m).contains("create"), "{m:?}");
         }
         assert_eq!(Mode::default(), Mode::Publish);
+    }
+
+    #[test]
+    fn hello_names_the_room_from_last_time_only_when_known() {
+        let token = ClientToken::parse(&fake_token("client", 2_000_000_000)).unwrap();
+        let id = crate::rooms::RoomId::parse("0123456789abcdef0123456789abcdef").unwrap();
+        for mode in [Mode::Publish, Mode::PublishReceive, Mode::View] {
+            let pw = Door::Password(Secret::new("pw"));
+            let h: Value =
+                serde_json::from_str(&hello_json(mode, &token, "alpha", &pw, None, Some(&id)))
+                    .unwrap();
+            assert_eq!(h["room_id"], "0123456789abcdef0123456789abcdef");
+            assert!(h.get("create").is_none());
+            let h = hello_json(mode, &token, "alpha", &pw, None, None);
+            assert!(!h.contains("room_id"), "{h}");
+        }
     }
 
     #[test]

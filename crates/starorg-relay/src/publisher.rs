@@ -28,6 +28,7 @@ use crate::addr::RelayAddress;
 use crate::filter::{HELP_TTL_S, frame_data, help_data, session_data, signals_data};
 use crate::groups::Selection;
 use crate::protocol::{self, Door, Kind, Limits, Mode, ServerMsg, close};
+use crate::rooms::{self, RoomId, WelcomeRoom};
 use crate::secret::ClientToken;
 use crate::team::{Book, LOOK_EVERY, Pulses, TELL_EVERY, Team, TeamLink};
 use crate::{display_label, is_hidden_format};
@@ -314,6 +315,9 @@ pub struct PublisherConfig {
     pub member_name: Option<String>,
     /// Send only, unless the user asked to see the team.
     pub mode: Mode,
+    /// The room from last time ([`crate::rooms`]): sent in `hello` so that another room of
+    /// this name is refused (close 4409) instead of joined. `None`: by name alone.
+    pub room_id: Option<RoomId>,
 }
 
 /// What the publisher is doing, for the settings section.
@@ -407,6 +411,8 @@ pub struct Publisher {
     status: watch::Receiver<Status>,
     sent: Arc<AtomicU64>,
     /// The code of the relay's last close frame; 0: none ([`Publisher::close_code`]).
+    /// Close 4409 ([`crate::rooms::OTHER_ROOM`]) is [`Status::Refused`] with
+    /// [`crate::rooms::OTHER_ROOM_REASON`] and waits for the user.
     code: Arc<AtomicU16>,
     task: Option<tokio::task::JoinHandle<()>>,
     gate: Arc<HelloGate>,
@@ -419,6 +425,8 @@ pub(crate) struct Shared {
     team: TeamFeed,
     /// Connected as a publisher to a relay that takes the `help` kind.
     help_ready: AtomicBool,
+    /// What the last `welcome` said about the room's id.
+    welcomed: std::sync::Mutex<Option<WelcomeRoom>>,
 }
 
 impl Drop for Publisher {
@@ -598,6 +606,15 @@ impl Publisher {
     /// `frame` messages sent since start.
     pub fn frames_sent(&self) -> u64 {
         self.sent.load(Ordering::Relaxed)
+    }
+
+    /// What the last `welcome` said about the room's id (`None` before the first welcome).
+    pub fn welcome_room(&self) -> Option<WelcomeRoom> {
+        self.shared
+            .welcomed
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .clone()
     }
 
     /// The close code behind the last `Refused` or `Unreachable`, `None` when the relay sent no
@@ -890,7 +907,7 @@ async fn run<L, F, Fut>(
                 Outcome::Idle
                     | Outcome::Unusable(_)
                     | Outcome::Closed {
-                        code: Some(close::POLICY | close::ORIGIN),
+                        code: Some(close::POLICY | close::ORIGIN | rooms::OTHER_ROOM),
                         ..
                     }
             );
@@ -960,6 +977,18 @@ async fn run<L, F, Fut>(
             } => {
                 status.send_replace(Status::Refused {
                     reason: "origin not allowed".into(),
+                });
+                blocked = Some(gens);
+                continue;
+            }
+            // Not the room from last time: stop and tell the user, never by itself again (the
+            // backoff is left as it is).
+            Outcome::Closed {
+                code: Some(rooms::OTHER_ROOM),
+                ..
+            } => {
+                status.send_replace(Status::Refused {
+                    reason: rooms::OTHER_ROOM_REASON.into(),
                 });
                 blocked = Some(gens);
                 continue;
@@ -1053,6 +1082,7 @@ async fn session<L: Link>(
         &cfg.room,
         &cfg.door,
         cfg.member_name.as_deref(),
+        cfg.room_id.as_ref(),
     );
     // The commit point: a drop of the handle before it sends nothing, one after waits for it.
     let Some(on_its_way) = gate.begin() else {
@@ -1106,6 +1136,10 @@ async fn session<L: Link>(
         say_goodbye(link).await;
         return Outcome::Unusable("the relay's limits are too small to publish".into());
     };
+    *shared
+        .welcomed
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(WelcomeRoom::of(&welcome));
     // The room shown is the one the user chose, not the relay's claim; the relay's text is
     // shown only as a clean label.
     status.send_replace(Status::Connected {
@@ -1778,6 +1812,7 @@ mod tests {
             door: Door::Password(crate::Secret::new("pw")),
             member_name: Some("Zed".into()),
             mode,
+            room_id: None,
         };
         let (tx, mut rx) = watch::channel(Inputs::new(
             token.clone(),
@@ -1932,6 +1967,7 @@ mod tests {
                 door: Door::Password(crate::Secret::new("pw")),
                 member_name: Some("Zed".into()),
                 mode,
+                room_id: None,
             };
             let (tx, rx) = watch::channel(Inputs::new(token, Selection::none().with(Group::Pilot)));
             let (status_tx, mut status) = watch::channel(Status::Off);
@@ -2019,6 +2055,7 @@ mod tests {
                 door: Door::Password(crate::Secret::new("pw")),
                 member_name: None,
                 mode,
+                room_id: None,
             };
             let (entered_tx, entered) = tokio::sync::oneshot::channel();
             let (release, release_rx) = tokio::sync::oneshot::channel();
@@ -2072,6 +2109,7 @@ mod tests {
                 door: Door::Password(crate::Secret::new("pw")),
                 member_name: None,
                 mode,
+                room_id: None,
             };
             let (entered_tx, entered) = tokio::sync::oneshot::channel();
             let (release, release_rx) = tokio::sync::oneshot::channel();
@@ -2129,6 +2167,7 @@ mod tests {
             door: Door::Password(crate::Secret::new("pw")),
             member_name: None,
             mode: Mode::Publish,
+            room_id: None,
         };
         let (opened, opens) = mpsc::unbounded_channel();
         let p = Publisher::spawn_with(
@@ -2156,6 +2195,108 @@ mod tests {
         );
         let status = p.watch_status();
         (p, opens, status)
+    }
+
+    /// A relay with room ids: the hello names the room from last time; the room of that name is
+    /// another one (4409, before any welcome), or the room is welcomed with its id.
+    fn room_id_relay(
+        room_id: Option<RoomId>,
+        other_room: bool,
+    ) -> (Publisher, mpsc::UnboundedReceiver<String>) {
+        let relay = RelayAddress::parse_setting("wss://relay.example.org").unwrap();
+        let token = ClientToken::parse(&fake_token("client", 2_000_000_000))
+            .unwrap()
+            .for_relay(&relay);
+        let cfg = PublisherConfig {
+            relay,
+            room: "alpha".into(),
+            door: Door::Password(crate::Secret::new("pw")),
+            member_name: None,
+            mode: Mode::Publish,
+            room_id,
+        };
+        let (said, hellos) = mpsc::unbounded_channel();
+        let p = Publisher::spawn_with(
+            &tokio::runtime::Handle::current(),
+            cfg,
+            token,
+            Selection::none().with(Group::Pilot),
+            move |_| {
+                let said = said.clone();
+                let (out, mut sent) = mpsc::unbounded_channel();
+                let (inp_tx, inp) = mpsc::unbounded_channel();
+                tokio::spawn(async move {
+                    if let Some((_, Out::Text(hello))) = sent.recv().await {
+                        let _ = said.send(hello);
+                    }
+                    if other_room {
+                        let _ = inp_tx.send(In::Closed {
+                            code: Some(rooms::OTHER_ROOM),
+                            reason: "another room has this name now".into(),
+                        });
+                    } else {
+                        let welcome = json!({"op":"welcome","room":"alpha","name":"Zed",
+                            "caps":["state","room_id"],"room_id":"0123456789abcdef0123456789abcdef",
+                            "limits":{"msg":65536,"rate":60,"kinds":16}});
+                        let _ = inp_tx.send(In::Text(welcome.to_string()));
+                    }
+                    while sent.recv().await.is_some() {}
+                });
+                async move { Ok(ChanLink { out, inp }) }
+            },
+        );
+        (p, hellos)
+    }
+
+    /// Close 4409: refused with its own text, waits for the user, never tried again by itself.
+    #[tokio::test(start_paused = true)]
+    async fn another_room_of_the_name_stops_for_good() {
+        let id = RoomId::parse("ffffffffffffffffffffffffffffffff").unwrap();
+        let (p, mut hellos) = room_id_relay(Some(id), true);
+        let hello = hellos.recv().await.unwrap();
+        assert!(
+            hello.contains(r#""room_id":"ffffffffffffffffffffffffffffffff""#),
+            "{hello}"
+        );
+        let mut status = p.watch_status();
+        let st = status
+            .wait_for(|s| matches!(s, Status::Refused { .. }))
+            .await
+            .unwrap()
+            .clone();
+        assert_eq!(
+            st,
+            Status::Refused {
+                reason: rooms::OTHER_ROOM_REASON.into()
+            }
+        );
+        assert!(st.needs_user());
+        assert_eq!(p.close_code(), Some(rooms::OTHER_ROOM));
+        tokio::time::sleep(Duration::from_secs(600)).await;
+        assert!(hellos.try_recv().is_err(), "no second hello by itself");
+        // Only the user's retry connects again.
+        p.retry();
+        assert!(hellos.recv().await.is_some());
+    }
+
+    /// The welcome's id is kept for the app; without one the hello names no room id.
+    #[tokio::test(start_paused = true)]
+    async fn the_welcome_room_id_is_kept() {
+        let (p, mut hellos) = room_id_relay(None, false);
+        let hello = hellos.recv().await.unwrap();
+        assert!(!hello.contains("room_id"), "{hello}");
+        let mut status = p.watch_status();
+        status
+            .wait_for(|s| matches!(s, Status::Connected { .. }))
+            .await
+            .unwrap();
+        assert_eq!(
+            p.welcome_room(),
+            Some(WelcomeRoom {
+                cap: true,
+                id: RoomId::parse("0123456789abcdef0123456789abcdef"),
+            })
+        );
     }
 
     async fn gaps(opens: &mut mpsc::UnboundedReceiver<Instant>, n: usize) -> Vec<u64> {
@@ -2247,6 +2388,7 @@ mod tests {
                 door: Door::Password(crate::Secret::new("pw")),
                 member_name: None,
                 mode: Mode::Publish,
+                room_id: None,
             };
             let (stuck_tx, mut stuck) = mpsc::unbounded_channel();
             let gone = Arc::new(std::sync::atomic::AtomicBool::new(false));
@@ -2486,6 +2628,7 @@ mod tests {
             door: Door::Password(crate::Secret::new("pw")),
             member_name: Some("Zed".into()),
             mode,
+            room_id: None,
         };
         let welcome = json!({"op":"welcome","room":"alpha","name":"Zed","caps":caps,
             "limits":{"msg":65536,"rate":60,"kinds":kinds}});
