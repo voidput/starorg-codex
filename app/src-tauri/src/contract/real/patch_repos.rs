@@ -56,6 +56,10 @@ pub const WAITING_TOKEN_TTL: std::time::Duration = std::time::Duration::from_sec
 struct Waiting {
     token: Option<RepoToken>,
     at: std::time::Instant,
+    /// Which Fetch gave it ([`RepoTokens::wait`]).
+    fetch: u64,
+    /// The commit that Fetch showed; Add of another commit does not get this token.
+    commit: Option<String>,
 }
 
 /// The access tokens of private repos.
@@ -64,6 +68,8 @@ pub(super) struct RepoTokens {
     /// Given in the Add dialog, by repo key: not stored until Add, used by nothing else.
     waiting: Mutex<HashMap<String, Waiting>>,
     pub(super) ttl: std::time::Duration,
+    /// Numbers each Fetch, so one Fetch's end never touches a newer Fetch's token.
+    fetches: std::sync::atomic::AtomicU64,
 }
 
 impl RepoTokens {
@@ -72,6 +78,7 @@ impl RepoTokens {
             store,
             waiting: Mutex::default(),
             ttl: WAITING_TOKEN_TTL,
+            fetches: Default::default(),
         }
     }
 
@@ -79,8 +86,12 @@ impl RepoTokens {
         self.waiting.lock().unwrap_or_else(|p| p.into_inner())
     }
 
-    /// Fetch of `key` with `token`, or without one (what waited before is dropped).
-    fn wait(&self, key: &str, token: Option<RepoToken>) {
+    /// Fetch of `key` with `token`, or without one (what waited before is dropped). Returns
+    /// this Fetch's number, for [`Self::fetched`] and [`Self::fetch_failed`].
+    fn wait(&self, key: &str, token: Option<RepoToken>) -> u64 {
+        let fetch = self
+            .fetches
+            .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         let mut w = self.waiting();
         match token {
             Some(t) => {
@@ -89,12 +100,30 @@ impl RepoTokens {
                     Waiting {
                         token: Some(t),
                         at: std::time::Instant::now(),
+                        fetch,
+                        commit: None,
                     },
                 );
             }
             None => {
                 w.remove(key);
             }
+        }
+        fetch
+    }
+
+    /// Fetch `fetch` showed `commit`: its token is for an Add of that commit only.
+    fn fetched(&self, key: &str, fetch: u64, commit: &str) {
+        if let Some(w) = self.waiting().get_mut(key).filter(|w| w.fetch == fetch) {
+            w.commit = Some(commit.to_string());
+        }
+    }
+
+    /// Fetch `fetch` failed: its token goes, a newer Fetch's stays.
+    fn fetch_failed(&self, key: &str, fetch: u64) {
+        let mut w = self.waiting();
+        if w.get(key).is_some_and(|x| x.fetch == fetch) {
+            w.remove(key);
         }
     }
 
@@ -104,9 +133,12 @@ impl RepoTokens {
 
     /// Add's look: taken out (so it is forgotten whatever Add does). `None`: Fetch had no
     /// token; `Some(None)`: it had one that is no longer held.
-    fn take(&self, key: &str) -> Option<Option<RepoToken>> {
+    fn take(&self, key: &str, commit: &str) -> Option<Option<RepoToken>> {
         let w = self.waiting().remove(key)?;
-        Some(w.token.filter(|_| w.at.elapsed() < self.ttl))
+        Some(
+            w.token
+                .filter(|_| w.at.elapsed() < self.ttl && w.commit.as_deref() == Some(commit)),
+        )
     }
 
     /// A failed Add of a preview that had a token: a later Add of it is refused.
@@ -116,6 +148,8 @@ impl RepoTokens {
             Waiting {
                 token: None,
                 at: std::time::Instant::now(),
+                fetch: u64::MAX,
+                commit: None,
             },
         );
     }
@@ -741,12 +775,13 @@ impl RealBackend {
         let token = token_arg(req.token.as_deref())?;
         // This Fetch's token, or none: never one from an earlier try. It waits for Add only;
         // the Fetch itself is given it directly.
-        self.repo_tokens.wait(&key, token.clone());
+        let fetch = self.repo_tokens.wait(&key, token.clone());
         let got = self
             .fetch_candidate(&addr, token)
             .and_then(|rec| self.review_of(&key, &addr, &rec));
-        if got.is_err() {
-            self.repo_tokens.forget(&key);
+        match &got {
+            Ok(r) => self.repo_tokens.fetched(&key, fetch, &r.commit),
+            Err(_) => self.repo_tokens.fetch_failed(&key, fetch),
         }
         got
     }
@@ -761,7 +796,7 @@ impl RealBackend {
     /// Add fails, a later Add of the same preview is refused (it asks for the token again).
     pub(super) fn add_repo(&self, req: RepoCommitRequest) -> CmdResult<PatchReposView> {
         let addr = added_addr(&req.key)?;
-        let waiting = self.repo_tokens.take(&req.key);
+        let waiting = self.repo_tokens.take(&req.key, &req.commit);
         let had_token = waiting.is_some();
         let got = self.add_repo_with(&req, &addr, waiting);
         if got.is_err() && had_token {
@@ -1123,5 +1158,36 @@ impl RealBackend {
                 &format!("Patch repositories: {e}"),
             ),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn token(c: &str) -> RepoToken {
+        RepoToken::parse(&format!("github_pat_{}", c.repeat(24))).unwrap()
+    }
+
+    /// Review fix (3): a waiting token belongs to its own Fetch and the commit it showed.
+    #[test]
+    fn a_waiting_token_belongs_to_its_fetch_and_commit() {
+        let t = RepoTokens::new(Arc::new(crate::tokens::MemoryStore::default()));
+        let (a, b) = (token("a"), token("b"));
+        let first = t.wait("o/r", Some(a));
+        let second = t.wait("o/r", Some(b.clone()));
+        // The first Fetch fails after the second began: the second's token stays.
+        t.fetch_failed("o/r", first);
+        t.fetched("o/r", second, &"1".repeat(40));
+        assert_eq!(t.take("o/r", &"1".repeat(40)), Some(Some(b.clone())));
+        // Add of another commit than the one its Fetch showed: not this token.
+        let n = t.wait("o/r", Some(b));
+        t.fetched("o/r", n, &"1".repeat(40));
+        assert_eq!(t.take("o/r", &"2".repeat(40)), Some(None));
+        // The first Fetch's result arriving late changes nothing either.
+        let n = t.wait("o/r", Some(token("c")));
+        t.fetched("o/r", first, &"3".repeat(40));
+        t.fetched("o/r", n, &"4".repeat(40));
+        assert!(matches!(t.take("o/r", &"4".repeat(40)), Some(Some(_))));
     }
 }
