@@ -210,6 +210,23 @@ test('groups fold: all open at first, the folded ones are kept apart, a heading 
   assert.equal(groupOfKey('tele-sharing'), null);
 });
 
+test('scoped sidebar: no heading key, so Home, Up, Down and Left land on a drawn page or do nothing', () => {
+  // As Sidebar.svelte scopes it: the open page's group only; its name is the bar above the list.
+  const scope = navGroups(false, true, DEVICES).filter((g) => g.id === 'live');
+  const list = shownItems(scope, [], false, [], false);
+  assert.ok(list.length > 2);
+  assert.ok(!list.some((x) => x.key.startsWith('group:')), 'no heading key');
+  assert.ok(list.every((x) => x.parent === null || !x.parent.startsWith('group:')), 'top pages sit at the top');
+  const first = list[0]!.key;
+  const last = list[list.length - 1]!.key;
+  assert.deepEqual(stepTree(list, list[1]!.key, 'Home'), { focus: first });
+  assert.deepEqual(stepTree(list, first, 'ArrowUp'), { focus: last }, 'wraps as the unscoped list does');
+  assert.deepEqual(stepTree(list, last, 'ArrowDown'), { focus: first }, 'wraps as the unscoped list does');
+  assert.equal(stepTree(list, first, 'ArrowLeft'), null, 'a top page has no parent to go to: the key is not taken');
+  // With headings (the unscoped sidebar) the heading key is still there.
+  assert.equal(shownItems(scope, [])[0]!.key, 'group:live');
+});
+
 test('every page knows its group, so going to it unfolds that', () => {
   const at = (...ids: ScreenId[]) => ids.map(groupOf);
   assert.deepEqual(at('home', 'backups', 'blueprints', 'nav', 'share-lan', 'tele-designer', 'tele-view', 'joysticks', 'files', 'settings'), [null, 'text', 'mine', 'data', 'live', 'screens', 'screens', 'devices', 'dev', 'app']);

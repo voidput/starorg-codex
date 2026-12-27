@@ -1145,7 +1145,7 @@ nothing running, and the page says so; your next change keeps the old file aside
   The timing is built into this version and the card says which game patch it was read on. A
   server restart can shift the cycle: when the doors open or close in the game, press **Just
   opened** or **Just closed**, or type an **Offset** in seconds (+ when the doors are ahead of
-  the page). The card then says it was corrected by hand and how long ago; **Built-in timing**
+  the built-in timing; it replaces a Just opened or Just closed fix). The card then says it was corrected by hand and how long ago; **Built-in timing**
   goes back. A correction made against older built-in values is dropped when a new version
   brings new ones.
 - **Countdowns:** the keycard printers (30 minutes) and the Carinite mine hole (2 hours), plus up
@@ -1295,7 +1295,7 @@ stays after the main menu, another program may hold 2942 to 2945 (pin a free por
 optional `GRPC_CLIENT_SERVER_ENABLED=1`, and restart the game; when the `USER.cfg` echo is
 missing too, the game has not read the line (check it in Settings, restart the game).
 
-Then the sidebar shows two more groups ([below](#the-sidebar)): **Live**, with **Live telemetry**
+Then the top bar shows two more tabs ([below](#the-sidebar)): **Live**, with **Live telemetry**
 (experimental), **Missions & stats** and **Sharing**, and **Overlays & screens**, with the
 **Designer**, the two overlays and **Cockpits**. Opening Live telemetry or Missions &
 stats starts reading; leaving both stops (moving between the two keeps it running). A strip on
@@ -1909,23 +1909,29 @@ prices).
 
 ### The sidebar
 
-The sidebar is one list in groups, by what you are there to do. Home is on top, without a heading.
+The bar across the top holds one tab per section, by what you are there to do, and the search
+(**Search or jump to…**, Ctrl+K). **Home** is the first tab.
 
 - **Game text**: Enhancements, Strings, Patches, Backups
 - **My stuff**: Ships, Blueprints
-- **Game data**: Shops, Commodities, Mining, Loot, Wikelo, and Navigation while its plugin is on
+- **Game data**: Shops, Commodities, Mining, Loot, Wikelo, Timers, and Navigation while its plugin
+  is on
 - **Live**: Live telemetry, Missions & stats, and **Sharing** with Programs on this PC, Team relay
   and Phone or tablet under it
 - **Overlays & screens**: Designer, Game overlay, Stream overlay, Cockpits
 - **Devices**: **Lights**, only while the **Virpil LEDs** plugin is on ([Devices](#devices-experimental)),
   and **Joysticks**, only while the **Joystick slots** plugin is on
-  ([Joysticks](#joysticks-experimental)). Without either there is no such group
+  ([Joysticks](#joysticks-experimental)). Without either there is no such tab
 - **Dev**: Explorer, Datasets, Diff and Files, only with [Developer tools](#developer-tools) on
 - **App**: Activity, Settings
 
-Click a name to open its page, or a group's heading to fold the group away and to bring it back.
-The arrow beside Sharing opens or closes what is under it, without leaving the page you are on.
-What you folded or opened is kept for the next start. Going to a page unfolds its group and opens the
+A tab opens the page of its section you had open last while the app runs, else its first page.
+In a narrow window the tabs scroll sideways, and a fade at the edge says more are there.
+
+The sidebar on the left lists the pages of the open section only; the tab above says which
+section it is, so the list has no heading. A section with one page (Home) has no sidebar. Click a
+name to open its page. The arrow beside Sharing opens or closes what is under it, without leaving
+the page you are on; what you opened is kept for the next start, and going to a page opens the
 branch it is in, or its own.
 
 What is off is not in the list: a way of sharing shows there once it is on. The two overlays are the
@@ -1933,17 +1939,18 @@ exception. While Live telemetry is on, **Game overlay** and **Stream overlay** a
 dimmed and with the word **off** while they are off, and a click opens the page that turns them on.
 **Sharing** lists the ways to share with a way to each, and Ctrl+K finds every page.
 
-With the keyboard: Up and Down move over headings and pages, Right opens a group or a branch or steps
-into it, Left closes it or steps back up, Home and End. Collapsed to icons, every page shows without
-headings, a folded group's too; Sharing opens the pages under it as a menu when you click it, and an
-overlay that is off has a line through its icon. Ctrl+K finds each page with its place in the name
-where that helps, as **Go to Sharing: Team relay** or **Go to Devices: Lights**.
+With the keyboard: Up and Down move over the pages in the sidebar (from the last back to the
+first), Home and End go to the first and last, Right opens Sharing or steps into it, Left closes it
+or steps back up. Collapsed to icons, every page of the section shows; Sharing opens the pages
+under it as a menu when you click it, and an overlay that is off has a line through its icon.
+Ctrl+K finds each page with its place in the name where that helps, as **Go to Sharing: Team
+relay** or **Go to Devices: Lights**.
 
 Drag the sidebar's right edge to make it wider or narrower (or focus the edge with Tab and use Left
 and Right, Home and End); double-click the edge for the default width, and the width is kept for the
 next start. The cog at the bottom of the sidebar, beside the app's name, opens **Settings**.
 
-**While Live telemetry is off**, Live and Overlays & screens are not in the sidebar, and neither is
+**While Live telemetry is off**, Live and Overlays & screens have no tab, and Devices does not list
 Lights (Joysticks does not need it). Turn it on under Settings > Add-ons > **Plugins**. Ctrl+K still finds **Live
 telemetry**: its page says so in one line, with a button to where you turn it on, and one to the
 Designer, which works without it. An old link or shortcut to one of the other pages shows the same

@@ -167,7 +167,8 @@
   }
 
   let nav = $state<HTMLElement | null>(null);
-  const shown = $derived(shownItems(NAV, open, rail, folded));
+  // Scoped: the group's name is the bar above the list, not a heading the keys can reach.
+  const shown = $derived(shownItems(NAV, open, rail, folded, !scoped));
   /** The one item Tab reaches: the open page, or the closed branch or folded group it is in. */
   const tabStop = $derived.by(() => {
     const g = groupOf(current);

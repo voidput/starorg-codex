@@ -81,7 +81,11 @@
   <section class="bg-card grid gap-2.5 rounded-lg border px-3 py-2.5" aria-label="Guidance" data-nav-step={live.step} data-nav-clipboard={live.clipboard}>
     <div class="flex items-start gap-2.5">
       <div class="min-w-0 flex-1">
-        {#if !live.dest && live.arrived}<p class="text-success text-[12.5px] break-words" role="status">Arrived at {live.arrived}</p>{/if}
+        {#if !live.dest && live.arrived}
+          <p class="text-success text-[12.5px] break-words" role="status">Arrived at {live.arrived}</p>
+          <!-- Arriving ends the guidance, and I am here goes with it. -->
+          <p class="text-muted-foreground text-[12.5px]">To correct the position here, pick the place again and press I am here.</p>
+        {/if}
         {#if live.dest}<p class="text-muted-foreground text-[12.5px] break-words">To {live.dest.name}{live.dest_body_name ? `, ${live.dest_body_name}` : ''}</p>{/if}
         <h2 class="text-[20px] leading-tight font-semibold tabular-nums">{head}</h2>
         {#if words?.note && live.step !== 'arrived'}<p class="text-muted-foreground text-[12.5px]">{words.note}</p>{/if}
