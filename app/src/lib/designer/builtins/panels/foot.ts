@@ -245,6 +245,16 @@ export default panels({
             { ...drink, at: [19, 13, 5, 9] },
           ],
         },
+        // Near square (a phone's upright page beside the body): the rings side by side over the rest, as tall.
+        desk: {
+          elements: [
+            { ...health, size: 'l', at: [0, 0, 12, 13] },
+            { ...oxygen, size: 'l', at: [12, 0, 12, 13] },
+            { ...pulse, size: 'xl', at: [1, 13, 13, 5] },
+            { ...body, size: 'l', at: [15, 13, 9, 5] },
+            ...foodAndWater([0, 18, 12, 6], [12, 18, 12, 6]),
+          ],
+        },
         tall: {
           elements: [
             { ...health, size: 'l', at: [0, 0, 12, 12] },
