@@ -1,7 +1,7 @@
 ---
 title: "Squads from the relay in the team parts (2.2)"
 tags: [docs, plans, specs]
-status: active
+status: done
 updated: 2026-12-26
 ---
 
@@ -79,8 +79,11 @@ is kept within a squad, squads in Fleet view order, no squad last.
 ## 3. Privacy class
 
 Squad names and seats are teammates' data (relay-party-fleet.md section 8): over the game and in the
-player's own windows only. `panel_overlay.rs` drops the squad fields from the team it projects to a
-stream source, also with that source's Teammates switch on (a test); LAN view, the bridge, the MCP
+player's own windows only. A stream gets its teammates through `overlay/panels.rs` `stream_team`, an
+allowlist without `squads`, `my_squad` and a member's `squad` / `lead`, also with that source's
+Teammates switch on (a test); `panel_overlay.rs` keeps only the three options of a party and the
+`squad` part's own fields (the in-game overlay uses the same projection and asks `relay_team` for the
+whole team). LAN view, the bridge, the MCP
 server and the CLI get no team at all, as before. Alerts keep their fixed words: no name and no squad
 goes into an alert (section 6.3 there). The Need help part names the caller, and adds the squad.
 
@@ -91,22 +94,27 @@ goes into an alert (section 6.3 there). The Need help part names the caller, and
 
 | Field | Default | Label in the editor |
 |---|---|---|
-| `squads` | on (absent: on) | Group by squad: "Rows under their squad's name, when your room has squads" |
-| `my_squad_first` | on | My squad first |
-| `my_squad_only` | off | Only my squad: "Teammates of other squads are left out" |
+| `squads` | on (absent: on) | Group by squad (the fieldset's hint: when the room has squads; a strip has no headings) |
+| `my_squad_first` | on (absent: on) | My squad first: "Your squad at the top; when rows run short, the other squads fold to one line each." |
+| `my_squad_only` | off | My squad only: "Only your squad's members. In no squad, the part says so." |
 
 - Headings: the squad's name, its type as a word and as a tick in the type's colour (command
   `--look-warn`, flight `--look-accent`, ground `--look-ok`, support `--look-heading`, logistics
   `--look-muted`: the word is always there, so colour is never the only cue), and the count.
   Members without a squad come last under "No squad".
-- Fit: a heading takes a row's height of a compact row. When the room is short, my squad keeps its
-  rows; other squads collapse to one line `Bravo · flight 5: 1 down`; a member who is down, downed or
-  dead stays listed under a collapsed heading. Past that, "+N more" as before.
-- Header: `PARTY 9` stays; with squads and room: `PARTY 9 · ALPHA 4` (my squad and its count).
+- Fit (`fitGroups`): a heading is as high as the "+N more" line. When the part is short, the other
+  squads collapse to one line `Bravo · flight 5: 1 down`, the last first; a member who is down, downed
+  or dead stays listed under a collapsed heading. Still short: rows of members who are well go from the
+  end, the other squads' before mine, then any row, then whole groups; "+N more" counts the rows taken
+  (a collapsed squad's well members are said by its line, not counted). So who is down is the last to go.
+- Header: `PARTY 9` stays; grouped and at least 24 label widths wide: `PARTY 9 · ALPHA 4`.
+- My squad only, in no squad: the part reads "You are in no squad".
 - `hide_me` leaves my row out as before; my squad's heading stays.
 
 **Party strip, fleet list**: a tick in the squad's colour before each member or ship (with the squad
-name in its words for a screen reader), ordered by squad as above; no headings.
+name in its words for a screen reader), ordered by squad as above; no headings. The strip follows My
+squad first / only and `hide_me`. The fleet list goes by squad in the relay's order; the fleet strip
+keeps its three worst hulls in hull order.
 
 **My squad** (new element `squad`, built-in panel `builtin-my-squad` in the Team group): the squad's
 name and type, "reports to `<parent name>`", the lead, members up and down. Empty: "You are in no
@@ -136,6 +144,9 @@ arranging and MCP pictures show them.
   shown), the order, a stuffed topic leaks nothing else (the `FORBIDDEN` pattern).
 - `designerteam.test.ts`: grouping, my squad first and only, `hide_me`, fit with headings and collapse,
   down rows from a collapsed squad, header text, strip and fleet order, the My squad part's states.
-- Sinks: `panel_overlay.rs` strips squads with Teammates on; LAN drops the `squad` kind.
+- Sinks: `overlay/panels_tests.rs` `teammates_wait_for_their_switch`: no squad, lead or squad name in a
+  stream's team with Teammates on; `panel_overlay.rs` keeps the options and the `squad` part only with
+  the switch; LAN sends the `squad` part as its place alone, like the other team kinds (a device says
+  "Not shown on this device"); its exhaustive field test knows the options.
 - MCP: the guide lists the options and the new element; a draft with them has no finding.
 - Renders: `req-squad-*.png`.

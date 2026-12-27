@@ -2381,6 +2381,8 @@ Then open the ready-made screen **Team**, or add one of the ready-made panels to
   foot", and hull and shields in a ship or health on foot, each as a bar with its number.
   **Leave me out of the list** (in the element's settings, off by default) lists only your
   teammates; the heading still counts you, and alone in the room the part shows "No teammates yet".
+- **My squad**: your squad in the room, its type, the squad it reports to, its lead, and how many of
+  it are up and down. It says "You are in no squad" or "This room has no squads" otherwise.
 - **Fleet list**: who is in a ship, the worst hull first, with place and fuel.
 - **Called target**: the target the room called, who called it and how long ago.
 - **Need help**: who called for help, where, and how long the call still runs, and your own key.
@@ -2397,6 +2399,17 @@ What a row can say instead of numbers:
 | DISCONNECTED | They left the room a moment ago |
 
 Members who are down come first, then the dead, then the rest. At most 12 are shown; the heading counts all.
+
+**Squads.** When your room has squads (whoever may edit the room sets them on the relay's own web
+page; the app only reads them), the party lists its rows under a heading a squad: the name, the type
+as a word (command, flight, ground, support, logistics) with a small tick in a colour of your look,
+and how many are in it. Your squad comes first and the head reads, for example, "PARTY 9 · ALPHA 4";
+members in no squad come last under "No squad". When the part is too short, the other squads fold to
+one line each, such as "Bravo · flight 5: 1 down", and who is down or dead in them stays listed. The
+strip and the fleet list keep their order by squad with the tick beside each name, without headings.
+Need help names the squad beside the caller. In the element's settings: **Group by squad** (on),
+**My squad first** (on) and **My squad only** (off). A room without squads draws the list as before.
+Squads are never shown on a stream, a paired device, LAN view or to the MCP server.
 
 **Need help**: hold the key. It sends the name of the place you are at to your room, never
 coordinates, and only when you hold it. Press again to take it back; it also ends by itself. It works while

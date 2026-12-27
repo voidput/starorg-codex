@@ -143,11 +143,16 @@ is not what it presses says the real action under it.
 
 ### Team
 
-Four parts show the room of your relay while **See my team** is on
+Five parts show the room of your relay while **See my team** is on
 ([user guide](user-guide.md#see-my-team)). They read no signal of the game, so they need none.
 
 - **Party**: the members. **Size**: *Full* (two lines a member, bars and numbers), *Compact* (one line)
-  or *Strip* (a small tile a member, for a corner).
+  or *Strip* (a small tile a member, for a corner). Under **Squads**: **Group by squad** (on) puts the
+  rows under a heading a squad when the room has squads; **My squad first** (on) puts yours at the top
+  and, when rows run short, folds the others to one line each, who is down still listed; **My squad
+  only** (off) lists your squad alone. A strip has no headings: its tiles go by squad, each with a
+  tick in the squad type's colour.
+- **My squad**: your squad's name and type, who it reports to, its lead, members up and down.
 - **Fleet list**: the members in a ship, the worst hull first.
 - **Called target**: the target your room called.
 - **Need help**: the calls for help, and your own key on a screen that takes presses.
