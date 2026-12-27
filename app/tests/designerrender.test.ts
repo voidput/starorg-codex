@@ -136,3 +136,9 @@ test('a level that empties or fills from empty moves: its cap and its arc stay d
   assert.match(read('elements/LevelsElement.svelte'), /\{#if x\.level !== null\}<path class="cp-ring-fill"/);
   assert.match(read('elements/ProgressElement.svelte'), /\{#if p\.share !== null\}<path class="cp-ring-fill"/);
 });
+
+test("the jump view's trace goes on from the reading after its loop stood still, and opens where the reading is (scripts/render-motion.cjs)", () => {
+  const j = read('elements/JumpViewElement.svelte');
+  assert.match(j, /let drawn = \$state\(untrack\(\(\) => target\)\);/);
+  assert.match(j, /if \(!running\) \{\s*const t = target;\s*untrack\(\(\) => \(drawn = t\)\);\s*return;\s*\}/);
+});
