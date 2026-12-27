@@ -33,7 +33,7 @@
               : r.t === 'identity'
                 ? 'Names and the wallet are never shown in a panel'
               : r.t === 'hidden'
-                ? 'Turn on Navigation, then show your position on this screen, in Settings > Add-ons > Navigation'
+                ? 'Turn on Navigation, then show your position on this screen, in Settings > Add-ons > Plugins > Navigation'
                 : 'Not a value this version can read',
   );
 </script>

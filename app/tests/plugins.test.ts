@@ -115,12 +115,21 @@ test('options: the closed section says how many are on, and the mock keeps a cha
   assert.equal(optionsSummary([{ on: true }, { on: false }]), '1 of 2 on');
   assert.equal(optionsSummary([{ on: true }, { on: true }]), 'All on');
   assert.equal(optionsSummary([{ on: true }]), 'On');
+  assert.equal(optionsSummary([{ on: true }, { on: false, choices: ['Off', '2 km'] }]), 'On', 'a choice is not counted');
   const m = createPluginsMock(structuredClone(list), undefined);
   const panel = (l: PluginList) => l.plugins.find((p) => p.id === 'com.example.panel')!;
   assert.deepEqual(panel(m.handlers.plugins_list()).options.map((o) => [o.key, o.on]), [['compact', false], ['seconds', true]]);
   const after = m.handlers.plugin_set_option({ req: { id: 'com.example.panel', key: 'compact', on: true } });
   assert.ok(panel(after).options.find((o) => o.key === 'compact')!.on);
   assert.throws(() => m.handlers.plugin_set_option({ req: { id: 'com.example.panel', key: 'nope', on: true } }));
+  // A choice: Navigation's stop distance, 2 km until picked, only its own values.
+  const nav = (l: PluginList) => l.plugins.find((p) => p.id === 'tools.starorg.nav')?.options.find((o) => o.key === 'arrive');
+  const arrive = nav(m.handlers.plugins_list());
+  assert.deepEqual([arrive?.choices, arrive?.value, arrive?.on], [['Off', '500 m', '1 km', '2 km', '5 km'], '2 km', false]);
+  assert.equal(nav(m.handlers.plugin_set_option({ req: { id: 'tools.starorg.nav', key: 'arrive', on: false, value: 'Off' } }))?.value, 'Off');
+  assert.throws(() => m.handlers.plugin_set_option({ req: { id: 'tools.starorg.nav', key: 'arrive', on: true } }), 'a switch value is no choice');
+  const page = readFileSync(new URL('../src/components/settings/plugins/PluginOptions.svelte', import.meta.url), 'utf8');
+  assert.match(page, /pluginSwitch\.setChoice\(p, o\.key, v\)/);
 });
 
 test("two groups: the app's own first, then other services and makers; an empty one is left out", () => {

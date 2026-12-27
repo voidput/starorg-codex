@@ -20,10 +20,40 @@ export interface StepWords {
   note: string;
 }
 
-/** What a part says while it can read nothing. */
-export function missingWords(r: MissingReading): StepWords {
-  return { head: whyMissing(r), note: r.t === 'hidden' ? 'Settings > Add-ons > Navigation' : '' };
+/**
+ * Where a part is drawn, for the switch that hides the position there: `game` over the game (the
+ * overlay or its Preview: one switch of its own), `own` the cockpit, the display window, a paired
+ * device or the designer (a switch each; the part cannot tell which).
+ */
+export type NavWhere = 'game' | 'own';
+/** Where Navigation's switches are. */
+export const NAV_SETTINGS = 'Settings > Add-ons > Plugins > Navigation';
+export const NAV_GAME_SWITCH = 'Show my position over the game';
+
+/** What a part says while it can read nothing; the place of the switch only when that is the reason. */
+export function missingWords(r: MissingReading, where: NavWhere = 'own'): StepWords {
+  if (r.t !== 'hidden') return { head: whyMissing(r), note: '' };
+  return { head: whyMissing(r), note: where === 'game' ? `${NAV_SETTINGS}: ${NAV_GAME_SWITCH}` : NAV_SETTINGS };
 }
+
+/**
+ * Over the live game (not its Preview, nor anywhere else) a part draws nothing while it has nothing
+ * to guide by, as an empty team part does there (team.ts `teamHidden`): no words over the game for a
+ * switch left off or a way nobody asked for. The heading strip (and "Way to a place") goes while no
+ * destination is picked; with one and no fix yet it stays, for "No fix yet" says what to do. The
+ * radar needs no destination: it goes while there is no fix at all. A hidden position has neither.
+ */
+export function navGone(kind: 'nav_strip' | 'nav_radar', values: TelemetrySignals | null, live: boolean): boolean {
+  if (!live) return false;
+  if (kind === 'nav_strip') return readSignal(values, 'nav.dest').t !== 'text';
+  const q = readSignal(values, 'nav.quality');
+  return q.t !== 'state' || q.key === 'none';
+}
+
+/** The ready-made Navigation panels' titles (builtins/panels/nav.ts): not a title the player gave. */
+export const READY_NAV_TITLES: readonly string[] = ['Way to go', 'Around you'];
+/** A part's title the player gave it: kept, with its plate, over the game when the part draws nothing. */
+export const ownNavTitle = (title: string | undefined): boolean => !!title && !READY_NAV_TITLES.includes(title);
 
 /** What to do now, in words; null while there is a way to follow. */
 export function stepWords(step: string, dest: string | null, body: string | null): StepWords | null {

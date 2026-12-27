@@ -64,6 +64,21 @@ class PluginSwitch {
     }
   }
 
+  /** One of a plugin's choices; busy as an option is. */
+  async setChoice(p: PluginInfo, key: string, value: string): Promise<void> {
+    const k = `${p.id}#${key}`;
+    this.busy.add(k);
+    this.error = null;
+    try {
+      plugins.take(await pluginsApi.setChoice(p.id, key, value));
+    } catch (e) {
+      this.error = toContractError(e).message;
+      await plugins.load();
+    } finally {
+      this.busy.delete(k);
+    }
+  }
+
   async set(p: PluginInfo, on: boolean, ok = false): Promise<void> {
     if (on && !ok && p.id === MCP_PLUGIN) {
       this.mcpAsk = true;

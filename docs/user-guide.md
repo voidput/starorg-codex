@@ -3095,7 +3095,7 @@ are lost; you see that and confirm it first. When there is no such copy, the pag
 
 ## Navigation (experimental)
 
-A plugin, off by default (**Settings > Add-ons > Navigation**). Its page is in the **Game** group and
+A plugin, off by default (**Settings > Add-ons > Plugins > Navigation**). Its page is in the **Game** group and
 opens on Nyx I.
 
 - **Day and night:** regions, guild halls, caves and other places, those in light first, with the time
@@ -3112,7 +3112,7 @@ opens on Nyx I.
 
 1. Press **Go** on a place or a link's card. **End guidance** stops it.
 2. In the game, type `/showlocation`. Paste the line into the search box, or turn on **Read /showlocation
-   from the clipboard** in Settings > Add-ons > Navigation and the app picks it up by itself while the
+   from the clipboard** in Settings > Add-ons > Plugins > Navigation and the app picks it up by itself while the
    game runs. Any other text you copy is dropped at once.
 3. Fly. With **Live telemetry** on, the app works out your position from your heading and speed until the
    next line, and marks those figures with **≈**. Sideways flight is not seen, so the estimate gets worse
@@ -3121,6 +3121,13 @@ opens on Nyx I.
    tell whether you moved since, so after that it asks for `/showlocation` again (with Live telemetry
    too, when no reading comes for a minute).
 4. A quantum jump, a respawn or another server ends the position: type `/showlocation` again.
+5. Near the place guidance stops by itself, as **End guidance** does, and the page says **Arrived at**
+   the place: within 2 km in a straight line (height included) by default. Pick another distance, or
+   **Off**, under **Stop guiding when this close** in Settings > Add-ons > Plugins > Navigation; a change
+   counts at once. It stops only on a real position (a line you read, or the estimate from it while it
+   is good, never one the app asks you to renew), and only after you were farther away once: a place
+   you pick while already that close shows "You are there" and stays until you end it. With **Off** it
+   says "You are there" within 2 km and goes on.
 
 **If it leads you to the side of the place:** the app's clock of how far the planet has turned can be some
 km off. Stand at the place, type `/showlocation`, then press **I am here** (without Live telemetry, within
@@ -3133,7 +3140,7 @@ when none is there. The turn and the accuracy have **not been checked in the gam
 
 The ready-made screen **Navigation** and the Designer parts **Heading strip** and **Planet radar** show the
 same on a cockpit screen or a paired device. They tell where you are, so they read *Position is hidden*
-until you allow it in Settings > Add-ons > Navigation: **Show my position on this PC's cockpit** and
+until you allow it in Settings > Add-ons > Plugins > Navigation: **Show my position on this PC's cockpit** and
 **Show my position on paired devices**, each on its own. A stream overlay never shows them; the game
 overlay does with its own switch ([below](#the-way-over-the-game)).
 
@@ -3148,8 +3155,14 @@ need not leave it while you fly.
 2. **Pick a destination** on the Navigation page (press **Go** on a place), or open a place link from the
    Lab. You do this once in the app: the destination stays while Navigation is on, through jumps and lost
    fixes. It is not kept when you close the app.
-3. **Allow it over the game:** Settings > Add-ons > Navigation, **Show my position over the game**. It is
-   off until you turn it on, and it is separate from the cockpit's and the phones' switches.
+3. **Allow it over the game:** Settings > Add-ons > Plugins > Navigation, **Show my position over the game**. It is
+   off until you turn it on, and it is separate from the cockpit's and the phones' switches. Until then
+   the Navigation parts show nothing over the game; a **Preview** shows them with the place of the switch.
+   Over the game a part also stays away while it has nothing to guide by: **Way to a place** and the
+   **Heading strip** until you pick a destination (with one and no fix yet they show "No fix yet: type it
+   in the game's chat"), the **Planet radar** until you have a fix. Such a part then has no title and no
+   frame, unless you gave its panel a title of your own. The editor, Build on screen, the Preview, the
+   cockpit and paired devices always show the parts.
 4. **Add the parts.** In the overlay editor or in **Build on screen**, open the **Navigation** group of
    the Parts list, or start from the ready-made overlay **Navigation**. Both are listed only while the
    Navigation plugin is on:

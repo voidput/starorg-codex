@@ -116,12 +116,17 @@ export interface PluginAuditEntry {
   count: number;
 }
 
-/** One of a plugin's options: an extra switch on its Settings page, kept by the app. */
+/** One of a plugin's options: an extra switch, or a choice of a few values, on its Settings page, kept by the app. */
 export interface PluginOption {
   key: string;
   label: string;
   help: string | null;
+  /** A switch's value; false for a choice. */
   on: boolean;
+  /** A choice's values, in order; absent for a switch. */
+  choices?: string[];
+  /** A choice's value; absent for a switch. */
+  value?: string;
 }
 
 export interface PluginAudit {
@@ -133,7 +138,7 @@ export interface PluginCommandMap {
   plugin_set_enabled: [{ req: PluginSetRequest }, PluginSetResult];
   plugin_retry: [{ req: { id: string } }, PluginList];
   plugins_audit: [Record<string, never>, PluginAudit];
-  plugin_set_option: [{ req: { id: string; key: string; on: boolean } }, PluginList];
+  plugin_set_option: [{ req: { id: string; key: string; on: boolean; value?: string } }, PluginList];
 }
 
 /** Same order as `PLUGIN_COMMAND_NAMES` in contract/plugins.rs (a Rust test compares them). */
@@ -153,4 +158,6 @@ export const pluginsApi = {
   retry: (id: string) => call('plugin_retry', { req: { id } }),
   audit: () => call('plugins_audit', none),
   setOption: (id: string, key: string, on: boolean) => call('plugin_set_option', { req: { id, key, on } }),
+  /** A choice: one of the option's `choices`. */
+  setChoice: (id: string, key: string, value: string) => call('plugin_set_option', { req: { id, key, on: false, value } }),
 };

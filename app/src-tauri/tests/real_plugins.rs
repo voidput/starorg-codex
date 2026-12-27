@@ -407,6 +407,7 @@ fn a_new_user_turns_developer_tools_on_with_both_exports_off() {
             id: DEVTOOLS.into(),
             key: "model_exports".into(),
             on: true,
+            value: None,
         })
         .unwrap();
     assert_eq!(exports(&l)[0], ("model_exports".to_string(), true));

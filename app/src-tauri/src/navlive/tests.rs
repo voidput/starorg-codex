@@ -400,6 +400,46 @@ fn over_the_game_the_parts_get_a_fix_from_the_clipboard_after_a_session_starts()
     assert!(!got.keys().any(|k| k.starts_with("nav.")), "{got:?}");
 }
 
+/// `/showlocation` `metres` north of the destination at its height, now.
+fn north(metres: f64) -> Vec3 {
+    let b = atlas().body("Nyx1").unwrap();
+    let at = now_ms();
+    let p = starorg_nav::guide::step(dest().loc, b.radius, 0.0, metres, 0.0);
+    Clock::default().to_system(b, p, at).unwrap()
+}
+
+/// "Stop guiding when this close": 2 km by default, another value and Off reach the engine at once,
+/// and an arrival ends guidance on the bus as "End guidance" does.
+#[test]
+fn the_stop_distance_is_the_players_choice_and_read_live() {
+    assert_eq!(arrive_m(None), Some(2_000.0), "a config without it");
+    assert_eq!(arrive_m(Some("2 km")), Some(2_000.0));
+    assert_eq!(arrive_m(Some("Off")), None);
+    assert_eq!(arrive_m(Some("nonsense")), Some(2_000.0));
+    let r = rig(no_pc);
+    let trip = |far: f64, near: f64| {
+        r.nav.set_dest(Some(dest()));
+        r.nav.fix(north(far), now_ms(), None).unwrap();
+        until("on the way", || r.text("nav.step") == "fly");
+        r.nav.fix(north(near), now_ms(), None).unwrap();
+    };
+    // The default: within 2 km guidance ends.
+    trip(50_000.0, 1_500.0);
+    until("arrived", || r.text("nav.step") == "pick");
+    assert_eq!(r.get("nav.dest"), Value::NotAvailable);
+    assert_eq!(r.nav.now(now_ms()).view.arrived.as_deref(), Some(DEST));
+    // 5 km, live.
+    r.options.set_choice(NAV_ID, OPT_ARRIVE, "5 km").unwrap();
+    trip(50_000.0, 4_000.0);
+    until("arrived at 5 km", || r.text("nav.step") == "pick");
+    // Off: it says arrived and goes on.
+    r.options.set_choice(NAV_ID, OPT_ARRIVE, "Off").unwrap();
+    trip(50_000.0, 300.0);
+    until("there", || r.text("nav.step") == "arrived");
+    std::thread::sleep(Duration::from_millis(600));
+    assert_eq!(r.text("nav.dest"), DEST, "still guided");
+}
+
 /// Every file under a folder, as text.
 fn files(dir: &std::path::Path) -> String {
     let mut out = String::new();

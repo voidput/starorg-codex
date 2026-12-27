@@ -29955,6 +29955,7 @@
     "what": "guildhall"
   },
   "nav_live": {
+    "arrived": null,
     "at_ms": 1794687000000,
     "clipboard": "off",
     "corrections": [],
@@ -34325,6 +34326,20 @@
         ],
         "options": [
           {
+            "choices": [
+              "Off",
+              "500 m",
+              "1 km",
+              "2 km",
+              "5 km"
+            ],
+            "help": "Guidance ends by itself this close to the destination, in a straight line, and says you arrived; only on a real position, after you were farther once. Off: it goes on until you end it.",
+            "key": "arrive",
+            "label": "Stop guiding when this close",
+            "on": false,
+            "value": "2 km"
+          },
+          {
             "help": "When you type /showlocation, the game copies your position. With this on, Navigation reads it by itself while the game runs. Any other text is dropped at once: not kept, logged or sent.",
             "key": "clipboard",
             "label": "Read /showlocation from the clipboard",
@@ -34947,6 +34962,20 @@
           ],
           "options": [
             {
+              "choices": [
+                "Off",
+                "500 m",
+                "1 km",
+                "2 km",
+                "5 km"
+              ],
+              "help": "Guidance ends by itself this close to the destination, in a straight line, and says you arrived; only on a real position, after you were farther once. Off: it goes on until you end it.",
+              "key": "arrive",
+              "label": "Stop guiding when this close",
+              "on": false,
+              "value": "2 km"
+            },
+            {
               "help": "When you type /showlocation, the game copies your position. With this on, Navigation reads it by itself while the game runs. Any other text is dropped at once: not kept, logged or sent.",
               "key": "clipboard",
               "label": "Read /showlocation from the clipboard",
@@ -35554,6 +35583,20 @@
             }
           ],
           "options": [
+            {
+              "choices": [
+                "Off",
+                "500 m",
+                "1 km",
+                "2 km",
+                "5 km"
+              ],
+              "help": "Guidance ends by itself this close to the destination, in a straight line, and says you arrived; only on a real position, after you were farther once. Off: it goes on until you end it.",
+              "key": "arrive",
+              "label": "Stop guiding when this close",
+              "on": false,
+              "value": "2 km"
+            },
             {
               "help": "When you type /showlocation, the game copies your position. With this on, Navigation reads it by itself while the game runs. Any other text is dropped at once: not kept, logged or sent.",
               "key": "clipboard",
@@ -36168,6 +36211,20 @@
           ],
           "options": [
             {
+              "choices": [
+                "Off",
+                "500 m",
+                "1 km",
+                "2 km",
+                "5 km"
+              ],
+              "help": "Guidance ends by itself this close to the destination, in a straight line, and says you arrived; only on a real position, after you were farther once. Off: it goes on until you end it.",
+              "key": "arrive",
+              "label": "Stop guiding when this close",
+              "on": false,
+              "value": "2 km"
+            },
+            {
               "help": "When you type /showlocation, the game copies your position. With this on, Navigation reads it by itself while the game runs. Any other text is dropped at once: not kept, logged or sent.",
               "key": "clipboard",
               "label": "Read /showlocation from the clipboard",
@@ -36775,6 +36832,20 @@
             }
           ],
           "options": [
+            {
+              "choices": [
+                "Off",
+                "500 m",
+                "1 km",
+                "2 km",
+                "5 km"
+              ],
+              "help": "Guidance ends by itself this close to the destination, in a straight line, and says you arrived; only on a real position, after you were farther once. Off: it goes on until you end it.",
+              "key": "arrive",
+              "label": "Stop guiding when this close",
+              "on": false,
+              "value": "2 km"
+            },
             {
               "help": "When you type /showlocation, the game copies your position. With this on, Navigation reads it by itself while the game runs. Any other text is dropped at once: not kept, logged or sent.",
               "key": "clipboard",
@@ -37401,6 +37472,20 @@
           }
         ],
         "options": [
+          {
+            "choices": [
+              "Off",
+              "500 m",
+              "1 km",
+              "2 km",
+              "5 km"
+            ],
+            "help": "Guidance ends by itself this close to the destination, in a straight line, and says you arrived; only on a real position, after you were farther once. Off: it goes on until you end it.",
+            "key": "arrive",
+            "label": "Stop guiding when this close",
+            "on": false,
+            "value": "2 km"
+          },
           {
             "help": "When you type /showlocation, the game copies your position. With this on, Navigation reads it by itself while the game runs. Any other text is dropped at once: not kept, logged or sent.",
             "key": "clipboard",
@@ -38204,6 +38289,20 @@
         ],
         "options": [
           {
+            "choices": [
+              "Off",
+              "500 m",
+              "1 km",
+              "2 km",
+              "5 km"
+            ],
+            "help": "Guidance ends by itself this close to the destination, in a straight line, and says you arrived; only on a real position, after you were farther once. Off: it goes on until you end it.",
+            "key": "arrive",
+            "label": "Stop guiding when this close",
+            "on": false,
+            "value": "2 km"
+          },
+          {
             "help": "When you type /showlocation, the game copies your position. With this on, Navigation reads it by itself while the game runs. Any other text is dropped at once: not kept, logged or sent.",
             "key": "clipboard",
             "label": "Read /showlocation from the clipboard",
@@ -38805,6 +38904,20 @@
           }
         ],
         "options": [
+          {
+            "choices": [
+              "Off",
+              "500 m",
+              "1 km",
+              "2 km",
+              "5 km"
+            ],
+            "help": "Guidance ends by itself this close to the destination, in a straight line, and says you arrived; only on a real position, after you were farther once. Off: it goes on until you end it.",
+            "key": "arrive",
+            "label": "Stop guiding when this close",
+            "on": false,
+            "value": "2 km"
+          },
           {
             "help": "When you type /showlocation, the game copies your position. With this on, Navigation reads it by itself while the game runs. Any other text is dropped at once: not kept, logged or sent.",
             "key": "clipboard",

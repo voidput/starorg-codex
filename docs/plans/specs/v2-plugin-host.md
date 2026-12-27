@@ -588,6 +588,12 @@ manifest's `[settings]` table: `label`, optional `help`, `default`. Nothing new 
   switch row each (`PluginOptions.svelte`, anchor `<plugin anchor>-<key>`). An option may ask a
   question before it turns on (`optionQuestion` in `lib/plugins.ts`, a memory warning); its row
   reads on while the question is open.
+- **Choices** (2.2): an `enum` field is a row too, with a select of its `options`. Kept as text in the
+  same table (`plugin_choices`, `set_plugin_choice`; `OptionStore::{get_choice, set_choice}`); a saved
+  value the manifest no longer lists reads as the `default`. Read by `PluginCtx::choice(key)` and
+  `Host::choice(id, key)`; in `PluginInfo.options` it has `choices` and `value` (`on` false); changed by
+  `plugin_set_option { id, key, on, value }` (`Host::set_choice`; a value not in `options` is refused).
+  First user: Navigation's "Stop guiding when this close".
 
 ### 10. Plugins section in Settings
 

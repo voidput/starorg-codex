@@ -147,6 +147,8 @@ export interface NavLive {
   step: NavStep;
   dest: NavDest | null;
   dest_body_name: string | null;
+  /** The place guidance ended at by itself (within the stop distance); older samples lack it. */
+  arrived?: string | null;
   you: NavYou | null;
   /** Why the position was dropped. */
   lost: 'jump' | 'respawn' | null;

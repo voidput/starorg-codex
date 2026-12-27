@@ -39,6 +39,7 @@ pub(super) fn plugin_samples() -> Vec<(&'static str, Value)> {
             id: "com.example.panel".into(),
             key: "compact".into(),
             on: true,
+            value: None,
         })
         .unwrap();
     let audit = b.plugins_audit().unwrap();
@@ -221,6 +222,7 @@ fn options_show_on_the_row_and_change_without_starting_anything() {
             id: "com.example.panel".into(),
             key: "seconds".into(),
             on: false,
+            value: None,
         })
         .unwrap();
     let p = row(&l, "com.example.panel");
@@ -231,6 +233,7 @@ fn options_show_on_the_row_and_change_without_starting_anything() {
             id: "com.example.panel".into(),
             key: "nope".into(),
             on: true,
+            value: None,
         })
         .unwrap_err();
     assert_eq!(e.code, super::types::ErrorCode::Invalid);
@@ -238,6 +241,50 @@ fn options_show_on_the_row_and_change_without_starting_anything() {
         row(&b.plugins_list().unwrap(), "tools.starorg.mcp")
             .options
             .is_empty()
+    );
+}
+
+/// A choice (an `enum` field): Navigation's stop distance, 2 km until picked, only its own values.
+#[test]
+fn a_choice_shows_its_values_and_takes_only_one_of_them() {
+    let b = MockBackend::default().with_builtin_plugins();
+    let nav = |l: &PluginList| {
+        row(l, crate::plugins::NAV_ID)
+            .options
+            .iter()
+            .find(|o| o.key == "arrive")
+            .cloned()
+            .unwrap()
+    };
+    let o = nav(&b.plugins_list().unwrap());
+    assert_eq!(o.choices, ["Off", "500 m", "1 km", "2 km", "5 km"]);
+    assert_eq!((o.value.as_deref(), o.on), (Some("2 km"), false));
+    let set = |value: &str| {
+        b.plugin_set_option(PluginOptionRequest {
+            id: crate::plugins::NAV_ID.into(),
+            key: "arrive".into(),
+            on: false,
+            value: Some(value.into()),
+        })
+    };
+    assert_eq!(nav(&set("5 km").unwrap()).value.as_deref(), Some("5 km"));
+    assert_eq!(
+        set("3 km").unwrap_err().code,
+        super::types::ErrorCode::Invalid
+    );
+    assert_eq!(nav(&set("Off").unwrap()).value.as_deref(), Some("Off"));
+    let json = serde_json::to_value(&o).unwrap();
+    assert_eq!(json["value"], "2 km");
+    let l = b.plugins_list().unwrap();
+    let clip = row(&l, crate::plugins::NAV_ID)
+        .options
+        .iter()
+        .find(|o| o.key == "clipboard")
+        .unwrap();
+    let switch = serde_json::to_value(clip).unwrap();
+    assert!(
+        switch.get("choices").is_none() && switch.get("value").is_none(),
+        "a switch as before: {switch}"
     );
 }
 
@@ -430,6 +477,7 @@ fn developer_tools_is_developer_mode() {
             id: "tools.starorg.devtools".into(),
             key: "sound_exports".into(),
             on: true,
+            value: None,
         })
         .unwrap();
     assert!(

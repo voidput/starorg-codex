@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import type { SignalWire, TelemetrySignals } from '../src/lib/contract/telemetry.ts';
-import { RADAR_NOTE_MIN_H, RADAR_SIGNALS, STRIP_SIGNALS, bearingWords, climbText, etaText, radarAt, radarLabels, radarOf, radarRange, spokenRadar, spokenStrip, missingWords, stepWords, stripOf, stripPlace, stripTicks, turnText } from '../src/lib/designer/nav.ts';
+import { RADAR_NOTE_MIN_H, RADAR_SIGNALS, STRIP_SIGNALS, bearingWords, climbText, etaText, radarAt, radarLabels, radarOf, radarRange, spokenRadar, spokenStrip, missingWords, navGone, ownNavTitle, stepWords, stripOf, stripPlace, stripTicks, turnText } from '../src/lib/designer/nav.ts';
 import { readValues } from '../src/lib/designer/panelOverlay.ts';
 import { signalDef, SIGNALS } from '../src/lib/designer/signals.ts';
 import { surfaceReport } from '../src/lib/designer/surfaces.ts';
@@ -61,7 +61,7 @@ test('each other step says what to do', () => {
 test('hidden until the player shows it: absent from the answer is not "no data"', () => {
   const hidden = of({ 'game.link': state('streaming'), 'ship.speed': 3 });
   assert.deepEqual(stripOf(hidden), { t: 'missing', r: { t: 'hidden' } });
-  assert.deepEqual(missingWords({ t: 'hidden' }), { head: 'Position is hidden', note: 'Settings > Add-ons > Navigation' });
+  assert.deepEqual(missingWords({ t: 'hidden' }), { head: 'Position is hidden', note: 'Settings > Add-ons > Plugins > Navigation' });
   assert.deepEqual(radarOf(hidden), { t: 'missing', r: { t: 'hidden' } });
   assert.deepEqual(stripOf(null), { t: 'missing', r: { t: 'no_data' } });
   assert.equal(whySilent(['nav.distance'], ['nav.distance'], hidden), 'Position is hidden');
@@ -75,6 +75,40 @@ test('a readout of an estimate says "≈" too; heading and speed are read, not e
   assert.equal(words('nav.heading'), '010°');
   assert.ok(!words('nav.speed').includes('≈'));
   assert.equal(toRuleValues(of(WAY))['nav.distance'], 12_300, 'a rule may read it where it is shown');
+});
+
+test('over the game the hint names its own switch; over the live game a hidden part draws nothing, "No fix yet" still shows', () => {
+  const hidden = of({ 'game.link': state('streaming'), 'ship.speed': 3 });
+  assert.deepEqual(missingWords({ t: 'hidden' }, 'game'), { head: 'Position is hidden', note: 'Settings > Add-ons > Plugins > Navigation: Show my position over the game' });
+  assert.deepEqual(missingWords({ t: 'no_data' }, 'game').note, '', 'no switch is the reason');
+  const kinds = ['nav_strip', 'nav_radar'] as const;
+  for (const k of kinds) {
+    assert.ok(navGone(k, hidden, true), `${k}: hidden, live over the game`);
+    assert.ok(!navGone(k, hidden, false), `${k}: the editor, Build on screen, a Preview, the cockpit, a device`);
+    assert.ok(navGone(k, null, true), `${k}: nothing heard yet`);
+  }
+  // No destination: the way goes, the radar stays while there is a fix.
+  const noDest = (quality: string) => of({ 'nav.step': state('pick'), 'nav.quality': state(quality), 'nav.dest': { special: 'na' } as SignalWire });
+  assert.ok(navGone('nav_strip', noDest('fix'), true));
+  assert.ok(!navGone('nav_radar', noDest('fix'), true) && !navGone('nav_radar', noDest('estimate'), true));
+  assert.ok(navGone('nav_radar', noDest('none'), true), 'no fix at all');
+  assert.ok(!navGone('nav_strip', noDest('fix'), false), 'elsewhere it says "Pick a destination"');
+  // A destination and no fix yet: the way stays with its instruction, the radar goes.
+  const noFix = of({ 'nav.step': state('locate'), 'nav.quality': state('none'), 'nav.dest': 'Synthetic Outpost' });
+  assert.ok(!navGone('nav_strip', noFix, true) && navGone('nav_radar', noFix, true));
+  assert.equal((stripOf(noFix) as { note: string }).note, 'No fix yet: type it in the game’s chat');
+  assert.ok(!navGone('nav_strip', of(WAY), true) && !navGone('nav_radar', of(WAY), true), 'a way and a fix: both draw');
+  // Team-style: no title and no plate when it draws nothing, unless the player titled it.
+  const ready = Object.values(BUILTIN_PANELS).filter((p) => p.elements.every((e) => e.kind === 'nav_strip' || e.kind === 'nav_radar'));
+  assert.equal(ready.length, 3);
+  for (const p of ready) assert.ok(!ownNavTitle(p.title), p.name);
+  assert.ok(ownNavTitle('My way home') && !ownNavTitle(undefined) && !ownNavTitle(''));
+  const src = (f: string) => readFileSync(new URL(`../src/${f}`, import.meta.url), 'utf8');
+  assert.match(src('GameOverlayApp.svelte'), /game=\{madeUp \? 'made_up' : 'live'\}/);
+  assert.ok(!src('DesignOverlayApp.svelte').includes('game='), 'the OBS page is not over the game');
+  const body = src('components/designer/PanelBody.svelte');
+  assert.match(body, /live=\{game === 'live' && !preview\}/);
+  assert.match(body, /isBare\(panel\) \|\| \(navAway && !ownNavTitle\(panel\.title\)\)/);
 });
 
 test('a stream never draws it, whatever its event holds', () => {

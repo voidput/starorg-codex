@@ -251,9 +251,14 @@ export function createPluginsMock(start: T.PluginList, audit: T.PluginAudit | un
       return now();
     },
     plugins_audit: (): T.PluginAudit => structuredClone(audit ?? { entries: [] }),
-    plugin_set_option: ({ req }: { req: { id: string; key: string; on: boolean } }): T.PluginList => {
+    plugin_set_option: ({ req }: { req: { id: string; key: string; on: boolean; value?: string } }): T.PluginList => {
       const o = byId(req.id)?.options?.find((x) => x.key === req.key);
       if (!o) throw { code: 'invalid', message: `${req.key} is not an option of ${req.id}` };
+      if (req.value !== undefined || o.choices) {
+        if (!o.choices?.includes(req.value ?? '')) throw { code: 'invalid', message: `${req.value} is not one of the choices of ${req.key}` };
+        o.value = req.value;
+        return now();
+      }
       o.on = req.on;
       ctx?.options?.(req.id, req.key, req.on);
       return now();
