@@ -126,13 +126,14 @@ export function openDesignStream(url: string, h: DesignStreamHandlers, deps: Str
 /**
  * The page's state over its event stream. As on the panel overlay page, nothing old stays on
  * stream: no part shows once the connection breaks, and a failed reconnect clears the page.
+ * `on.position`: only the game overlay (gameOverlayPage.ts) keeps `nav.*`; the OBS page never.
  */
-export function designPage(set: (v: DesignPageView) => void, clock: () => number, on: { build?: (b: string) => void; alert?: (a: AlertData) => void } = {}): DesignStreamHandlers {
+export function designPage(set: (v: DesignPageView) => void, clock: () => number, on: { build?: (b: string) => void; alert?: (a: AlertData) => void; position?: boolean } = {}): DesignStreamHandlers {
   let v = EMPTY_DESIGN;
   let seq = 0;
   const put = (next: Partial<DesignPageView>) => set((v = { ...v, ...next }));
   const read = (raw: unknown) => {
-    const values = readValues(raw, ++seq, clock());
+    const values = readValues(raw, ++seq, clock(), on.position === true);
     const cls = values.values['ship.class'];
     // Between seats the last maker stays, as in the cockpit (viewer.ts `nextMaker`).
     return { values, maker: (typeof cls === 'string' ? lookMakerOf(cls) : null) ?? v.maker };
