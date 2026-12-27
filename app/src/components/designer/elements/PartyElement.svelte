@@ -7,7 +7,7 @@
    * clicks through, and leaving a room stays in the app.
    */
   import type { FleetEl, PartyEl } from '@/lib/designer/panel';
-  import { TEAM_LABEL, countText, emptyText, fitGroups, fleetRows, groupLine, listedRows, partyGroups, partyRows, squadCount, squadsOf, stripRows, teamFit, type TeamFeed } from '@/lib/designer/team';
+  import { TEAM_LABEL, countText, emptyText, fitGroups, fleetRows, groupLine, listedRows, partyGroups, partyRows, squadCount, squadsOf, stripRows, teamFit, teamHidden, type TeamFeed } from '@/lib/designer/team';
   import TeamHead from './TeamHead.svelte';
   import TeamMember from './TeamMember.svelte';
   import '../team.css';
@@ -46,7 +46,7 @@
   const count = $derived(empty ? '' : fleet ? String(rows.length) : groups && w / (px * wide) >= 24 ? squadCount(countText(feed.team, all.length), feed.team, all) : countText(feed.team, all.length));
 </script>
 
-{#if !(empty && el.hide_empty)}
+{#if !teamHidden(el.kind, feed, empty, { hide_empty: el.hide_empty, rows })}
   <div class="cp-team" style:--tm="{px}px" style:--tm-row="{rowH}px">
     <TeamHead label={el.label ?? TEAM_LABEL[el.kind]} {count} {feed} />
     <div class="cp-tm-list" bind:clientWidth={w} bind:clientHeight={h}>

@@ -9,7 +9,7 @@ import { PALETTE_GROUPS, newElement } from '../src/lib/designer/editor.ts';
 import { BUILTIN_LOOKS, BUILTIN_LOOK_IDS, LARGE_PX, contrastRatio, lookToCssVars } from '../src/lib/designer/look.ts';
 import { TEAM_KINDS, isBare, parsePanel, signalsOf, toStored } from '../src/lib/designer/panel.ts';
 import { surfaceReport } from '../src/lib/designer/surfaces.ts';
-import { NO_TEAM, SAMPLE_TEAM, SQUAD_TOKEN, countText, emptyText, fitGroups, fleetRows, groupLine, helpKey, helpRows, linkView, listedRows, mySquadView, partyGroups, partyRows, percent, sinceText, squadCount, squadsOf, stripRows, targetView, teamFit, teamRow, toneOf } from '../src/lib/designer/team.ts';
+import { NO_TEAM, SAMPLE_TEAM, SQUAD_TOKEN, countText, emptyText, fitGroups, fleetRows, groupLine, helpKey, helpRows, linkView, listedRows, mySquadView, partyGroups, partyRows, percent, sinceText, squadCount, squadsOf, stripRows, targetView, teamFit, teamHidden, teamRow, toneOf, type TeamFeed } from '../src/lib/designer/team.ts';
 
 const samples = JSON.parse(readFileSync(new URL('../src/lib/contract/samples.gen.json', import.meta.url), 'utf8')) as { relay_team: RelayTeam; relay_team_off: RelayTeam };
 const real = samples.relay_team;
@@ -102,6 +102,59 @@ test('nothing to show says why', () => {
   assert.equal(emptyText('party', { ...at('live'), state: 'device' }, 2), 'Not shown on this device');
   assert.equal(emptyText('party', { ...at('live'), state: 'absent' }, 2), 'Not in this version');
   assert.deepEqual([linkView(at('live'))!.word, linkView(at('lost'))!.word, linkView(NO_TEAM)!.word, linkView({ ...NO_TEAM, state: 'device' })], ['LIVE', 'LINK LOST', 'OFF', null]);
+});
+
+test('over the game and on a stream an empty team part draws nothing; elsewhere only with hide_empty', () => {
+  const me = real.members.find((m) => m.me)!;
+  const mate = real.members.find((m) => !m.me && m.row === 'ship')!;
+  const room = (link: RelayTeam['link'], members: RelayTeamMember[]): RelayTeam => ({ ...real, link, count: members.length, members, fleet: members.map((_, i) => i), target: null });
+  /** What the part decides, as its element works it out. */
+  const party = (f: TeamFeed, o: { hide_empty?: boolean } = {}) => {
+    const rows = partyRows(f.team);
+    return teamHidden('party', f, emptyText('party', f, rows.length), { ...o, rows });
+  };
+  const fleet = (f: TeamFeed) => {
+    const rows = fleetRows(f.team);
+    return teamHidden('fleet', f, emptyText('fleet', f, rows.length), { rows });
+  };
+  const quiet = (team: RelayTeam | null, x: Partial<TeamFeed> = {}): TeamFeed => ({ state: 'ok', team, at: 0, quiet: true, ...x });
+  const loud = (team: RelayTeam | null): TeamFeed => ({ state: 'ok', team, at: 0 });
+
+  // Over the game / on a stream: no room, the relay off, connecting, lost, unsupported.
+  assert.equal(party({ ...NO_TEAM, quiet: true }), true, 'no room');
+  for (const link of ['off', 'connecting', 'lost', 'unsupported'] as const) assert.equal(party(quiet(room(link, [me, mate]))), true, link);
+  assert.equal(party(quiet(null, { state: 'absent' })), true, 'a build without the relay');
+  // Only the player in the room: hidden, with or without hide_me; a teammate who left does not count.
+  assert.equal(party(quiet(room('live', [me]))), true, 'only me');
+  assert.equal(party(quiet(room('live', [me, { ...mate, row: 'left' }]))), true, 'me and one who left');
+  assert.equal(fleet(quiet(room('live', [{ ...me, row: 'ship', ship: 'RSI Perseus' }, { ...mate, row: 'foot' }]))), true, 'no ship but mine');
+  // One teammate: shown.
+  assert.equal(party(quiet(room('live', [me, mate]))), false, 'one teammate');
+  assert.equal(fleet(quiet(room('live', [me, mate]))), false, 'one other ship');
+  // Target, squad, help: nothing to show is nothing drawn.
+  const live = quiet(room('live', [me, mate]));
+  assert.equal(teamHidden('target', live, emptyText('target', live, targetView(live.team) ? 1 : 0)), true);
+  assert.equal(teamHidden('target', quiet(real), emptyText('target', quiet(real), targetView(real) ? 1 : 0)), false);
+  assert.equal(teamHidden('squad', live, emptyText('squad', live, 0)), true);
+  assert.equal(teamHidden('help', live, emptyText('help', live, 0)), true, 'over the game its key cannot be pressed');
+  assert.equal(teamHidden('help', live, emptyText('help', live, 0), { keyed: true }), false, 'where its key works it stays');
+
+  // Cockpit screens, the Live page, paired devices: as before, the empty line unless hide_empty.
+  for (const f of [loud(null), loud(room('connecting', [])), loud(room('live', [me]))]) assert.equal(party(f), false);
+  assert.equal(party(loud(null), { hide_empty: true }), true);
+  assert.equal(party(loud(room('connecting', [])), { hide_empty: true }), true);
+  assert.equal(party(loud(room('live', [me])), { hide_empty: true }), false, 'my own row is something to show there');
+  assert.equal(party({ state: 'device', team: null, at: 0 }), false, 'a paired device says why');
+
+  // Which surfaces are quiet: the game overlay and both stream pages, never the editor, arrange or a preview.
+  const app = (p: string) => readFileSync(new URL(`../src/${p}`, import.meta.url), 'utf8');
+  assert.match(app('components/designer/DesignOverlayView.svelte'), /quiet: true/, 'the game overlay and the design stream');
+  assert.match(app('PanelOverlayApp.svelte'), /quiet: true/, 'the panel stream');
+  for (const p of ['components/designer/OverlayFace.svelte', 'components/designer/OverlayCanvas.svelte', 'components/designer/CustomPanel.svelte', 'lib/designer/overlayArrange.ts', 'GameOverlayApp.svelte', 'lib/stores/team.svelte.ts']) assert.doesNotMatch(app(p), /quiet: true/, p);
+  // Their sample team is live and full: shown even where it were quiet.
+  assert.equal(party(quiet(SAMPLE_TEAM)), false);
+  // Every part decides through the one rule.
+  for (const f of ['PartyElement', 'TargetElement', 'HelpElement', 'SquadElement']) assert.match(src(`elements/${f}.svelte`), /\{#if !teamHidden\(/, f);
 });
 
 test('counts and what fits', () => {

@@ -4,7 +4,8 @@
    * look, coming and going with its effect: the one drawing of the OBS design page
    * (DesignOverlayApp.svelte) and the game overlay (GameOverlayApp.svelte). It reads no stream and
    * keeps no clock. View only: buttons are state lamps and nothing here presses. A part on its way
-   * out keeps what it last drew.
+   * out keeps what it last drew. Both are over a game or on a stream: an empty team part draws
+   * nothing (lib/designer/team.ts `teamHidden`).
    */
   import PanelBody from './PanelBody.svelte';
   import OverlayAlertsPart from './OverlayAlertsPart.svelte';
@@ -49,6 +50,7 @@
   const d = $derived.by(() => (last = view.design ?? last));
   const look = $derived(d ? designLook(d, view.page, view.maker) : null);
   const rule = $derived(toRuleValues(view.values));
+  const quiet = $derived<TeamFeed>({ ...team, quiet: true });
   const shown = $derived(parts.map((x) => ({ ...x, key: `${view.page} ${x.p.id}` })));
 </script>
 
@@ -57,7 +59,7 @@
     <div class="dov-at" data-part={p.id} style:left="{at[0]}px" style:top="{at[1]}px" style:width="{p.w * d.w}px" style:height="{p.h * d.h}px" style:transform={k === 1 ? undefined : `scale(${k})`}>
       <div class="dov-part" transition:partMotion|global={{ part: p, w: d.w, h: d.h, still }}>
         {#if p.panel}
-          <PanelBody panel={p.panel} {look} values={view.values} {rule} {now} {stale} {team} {teamNow} input="view" scale={overlayScale(d)} own={p.scale ?? 1} />
+          <PanelBody panel={p.panel} {look} values={view.values} {rule} {now} {stale} team={quiet} {teamNow} input="view" scale={overlayScale(d)} own={p.scale ?? 1} />
         {:else}
           <OverlayAlertsPart {cards} {look} {still} scale={partScale(d, p)} fromBottom={p.y + p.h / 2 > 0.5} />
         {/if}
