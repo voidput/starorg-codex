@@ -115,6 +115,20 @@ test('over the game the page keeps the position the app sends; a stream page nev
   assert.ok(!Object.keys(stream.values?.values ?? {}).some((k) => k.startsWith('nav.') || k.startsWith('identity.')), 'the OBS design page drops them');
 });
 
+test('the position switch off while the overlay is open: the next values replace the old ones, so no position lingers', () => {
+  const view = of('view').data as { values: Record<string, unknown> };
+  const nav = { 'nav.step': { key: 'fly' }, 'nav.distance': 3_900, 'nav.dest': 'Synthetic Outpost' };
+  const o = open();
+  for (const k of ['hello', 'place']) o.take(of(k));
+  o.take({ kind: 'view', data: { ...view, values: { ...view.values, ...nav } } });
+  assert.equal(o.view().values?.values['nav.distance'], 3_900);
+  // The host sends the whole set every time it changes (game_overlay/host_tests.rs): without nav.*.
+  o.take({ kind: 'values', data: { values: { ...view.values } } });
+  const got = o.view().values?.values ?? {};
+  assert.ok(!Object.keys(got).some((k) => k.startsWith('nav.')), JSON.stringify(got));
+  for (const [k, v] of Object.entries(view.values)) if (!k.startsWith('nav.') && !k.startsWith('identity.')) assert.deepEqual(got[k], v, k);
+});
+
 test('the page looks again only when a card runs out or the app goes quiet', () => {
   const card = (until: number) => ({ until }) as Card;
   assert.equal(nextLook(1000, [], 1000), 3001);
