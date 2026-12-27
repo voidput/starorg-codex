@@ -10,7 +10,7 @@ import { Poller } from '@/lib/designer/poller';
 import { signalDef } from '@/lib/designer/signals';
 import type { RuleValues } from '@/lib/designer/rules';
 import type { SignalWire } from '@/lib/contract/telemetry';
-import { isStale, ruleValue, sameWire, toRuleValues } from '@/lib/designer/values';
+import { isStale, neverShown, ruleValue, sameWire, toRuleValues } from '@/lib/designer/values';
 
 /** 5 Hz: under the bus's 10 Hz cap for numbers. */
 export const SIGNALS_POLL_MS = 200;
@@ -90,7 +90,7 @@ class Signals {
     for (const [id, cell] of this.#cells) {
       Object.defineProperty(read, id, { enumerable: true, get: () => cell.wire });
       const def = signalDef(id);
-      if (def && !def.identity) Object.defineProperty(rule, id, { enumerable: true, get: () => ruleValue(cell.wire) });
+      if (def && !neverShown(def)) Object.defineProperty(rule, id, { enumerable: true, get: () => ruleValue(cell.wire) });
     }
     this.live = { ...v, values: read };
     this.liveRule = rule;

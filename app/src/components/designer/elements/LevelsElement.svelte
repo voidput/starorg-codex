@@ -11,7 +11,7 @@
   import { levelsLayout } from '@/lib/designer/instruments';
   import { signalDef } from '@/lib/designer/signals';
   import { accepts } from '@/lib/designer/panel';
-  import { TONE_WORD, isMissing, levelOf, readSignal, readingText, toneFor } from '@/lib/designer/values';
+  import { TONE_WORD, isMissing, levelOf, neverShown, readSignal, readingText, toneFor } from '@/lib/designer/values';
   import { signalWords } from '@/lib/designer/catalog';
   import { Glide } from '@/lib/designer/glide';
   import { inUtc } from '@/lib/designer/zone';
@@ -27,7 +27,7 @@
     el.items.map((it, i) => {
       const def = signalDef(it.signal);
       const r = readSignal(values, it.signal);
-      const wrong = !!def && !def.identity && !accepts('level_item', def);
+      const wrong = !!def && !neverShown(def) && !accepts('level_item', def);
       const level = wrong ? null : levelOf(r, def);
       const missing = wrong || isMissing(r) || level === null;
       return { i, it, def, r, wrong, level, missing, glide: slides.of(i, level), tone: toneFor(r, it.tones, def), label: it.label ?? signalWords(it.signal), text: missing ? '\u2013' : readingText(r, def, { utc }) };

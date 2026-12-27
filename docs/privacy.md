@@ -191,9 +191,27 @@ built into the app: none is downloaded, and nothing in the list can add one.
 
 ## Navigation (experimental, off by default)
 
-Places and planet data come with the app; the page downloads and sends nothing. It gets your position
-only when you paste a `/showlocation` line into it. That is used for the answer on the page and is not
-saved, logged or shared. A place link (`starorg-codex://nav/go`) opens the page on a place and does
+Places and planet data come with the app; Navigation downloads and sends nothing. It knows where you are
+only from a `/showlocation` line: the one you paste, or, with the option below on, the one the game puts
+on the clipboard.
+
+- **Clipboard** (option **Read /showlocation from the clipboard**, off by default). The app looks at the
+  clipboard only while the option and Navigation are on and the game runs. Any text that is not that one
+  line is dropped at once: not kept, logged or sent. What was on the clipboard before is ignored. On
+  Wayland and Windows, what a password manager marks as secret is not read at all; the X11 tools do
+  not pass that mark on.
+- **Your position and destination** stay in memory. The position goes when you jump, respawn, change
+  server, press **Forget it**, turn Navigation off or close the app. Neither is written to a file, a log,
+  Activity, the diagnostics report or a recording.
+- **Who sees it:** the Navigation page. Cockpit screens and the display window only with **Show my
+  position on this PC's cockpit**; paired phones and tablets only with **Show my position on paired
+  devices**; the game overlay (the window over the game, on this PC only) only with **Show my position
+  over the game**. All three are off by default. A screen capture of the monitor the game overlay is on
+  shows it; a game capture does not. It never goes to a stream overlay or OBS page, the relay, the
+  bridge, device lights, another plugin or the MCP server.
+- **I am here** saves one thing: by how many degrees a planet or moon was off, in the app's data folder.
+
+A place link (`starorg-codex://nav/go`) opens the page on a place and does
 nothing else; Activity does not name the place.
 
 ## Joystick slots (experimental, off by default)
@@ -751,7 +769,8 @@ game ([details](user-guide.md#game-overlay-experimental)). It is off until you t
   game's memory nor its picture.
 - The window gets your design, the values that the parts showing right now read, and alerts in fixed
   words. Never a signal that says who you are, and CrimeStat only with this window's own switch on
-  (off by default).
+  (off by default). Where you are (Navigation's parts) only with Navigation's **Show my position over
+  the game** on (off by default; [Navigation](#navigation-experimental-off-by-default)).
 - Party, fleet, target and help parts show the teammates that your relay sends you
   ([See my team](#see-my-team-its-own-switch-off-by-default)). They are kept in memory only, and this
   window passes them on to nothing: overlay designs in OBS and paired devices do not get them.
@@ -760,8 +779,8 @@ game ([details](user-guide.md#game-overlay-experimental)). It is off until you t
   start: until you save, cancel, press Esc, open the editor or leave it alone for two minutes, the
   window takes the mouse and keys so you can add, move and set its parts. What you did not save is kept in memory until you close the app. It shows made-up values and teammates then, sends nothing, and the app itself makes it let
   clicks through again, also when its page stops.
-- **A capture of the whole monitor shows this window**, with teammates, and CrimeStat if you turned it
-  on: a screen share, or Display Capture in OBS. A capture of the game alone does not.
+- **A capture of the whole monitor shows this window**, with teammates, and CrimeStat and your position
+  if you turned them on: a screen share, or Display Capture in OBS. A capture of the game alone does not.
 - It looks at the list of running programs to know whether the game runs, as Live telemetry
   does, and, with **Only while the game is in front** on, at which window is in front: Windows
   says; on KDE Plasma (Wayland) a small script the app loads into KWin while the game runs (and

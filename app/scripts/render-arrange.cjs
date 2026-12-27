@@ -543,11 +543,34 @@ const PAGE = [
     await press(p, 'Parts');
     ok(await p.run(`!document.querySelector('#arr-drawer input')`), 'no search where keys do not reach');
   }],
+  // Navigation over the game (docs/plans/specs/nav-game-overlay.md): its ready-made overlay, and its
+  // group in the drawer with all three parts, each saying where it shows; dark and light.
+  ['nav', 'arrange=navigation', HD, (p, shoot) => navParts(p, shoot)],
+  ['nav-light', 'arrange=navigation&look=light', HD, (p, shoot) => navParts(p, shoot)],
   // Both plates open on small and very wide screens: whole on the screen, apart, not over the bar.
   ['tight', 'arrange=combat-corners', [1280, 720], (p, shoot) => plates(p, [1280, 720], shoot)],
   ['wide', 'arrange=combat-corners', [5120, 2160], (p, shoot) => plates(p, [5120, 2160], shoot)],
   ['light', 'arrange=combat-corners&look=light', HD, (p, shoot) => plates(p, HD, shoot)],
 ];
+
+/** The Navigation group of the drawer: its three parts, the words under them, one added. */
+async function navParts(p, shoot) {
+  const list = '#arr-drawer';
+  const n = () => p.run(`document.querySelectorAll('[data-arrange] [data-part]').length`);
+  ok((await n()) === 2, 'the ready-made Navigation: strip and radar');
+  await shoot('overlay');
+  await press(p, 'Parts');
+  await typeIn(p, `${list} [data-parts-search]`, 'navigation');
+  const hits = await shownOffers(p, list);
+  ok(JSON.stringify(hits) === JSON.stringify(['builtin-nav-strip', 'builtin-nav-way', 'builtin-nav-radar']), `the Navigation group: ${hits}`);
+  const notes = await p.run(`[...document.querySelectorAll('${list} [data-group="built-in:Navigation"] [data-part-offer] small')].map((e) => e.textContent.trim())`);
+  ok(notes.length === 3 && notes.every((t) => t === 'Over the game; never on a stream'), `each row says where it shows: ${notes}`);
+  await tap(p, `document.querySelector('${list} [data-part-offer="builtin-nav-way"]')`);
+  ok((await n()) === 3, 'Way to a place added');
+  await until(p, `document.querySelector('#arr-inspector')`, 'its inspector');
+  await wait(200);
+  await shoot('drawer');
+}
 
 /** The drawer and a party part's inspector open together. */
 async function plates(p, [w, h], shoot) {

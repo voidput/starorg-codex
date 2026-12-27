@@ -829,7 +829,9 @@ No new command. Narrow changes, `fixtures/game-overlay-arrange.json` with them (
 | `kwinrulesrc` | Title, layer, place, size | Added and removed only by the player's button; place and size kept up to date while it is there |
 | Relay, bridge, LAN, OBS pages | Nothing | Unchanged; their tests keep passing |
 
-Identity signals never reach the page. `nav.*`, when it comes, stays off here too until switched on.
+Identity signals never reach the page, but `nav.*` where the player is: Navigation's parts are drawn here
+and read it only with Navigation's own **Show my position over the game** on
+([nav spec](nav-game-overlay.md#over-the-game-22)); no OBS page or other sink gets it.
 
 ## From GameHail (the owner's own, MIT)
 

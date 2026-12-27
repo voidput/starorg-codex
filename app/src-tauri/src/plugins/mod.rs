@@ -317,12 +317,13 @@ mod tests {
         assert!(j.capabilities.signals.is_empty() && j.capabilities.publish.is_empty());
         assert!(j.capabilities.net.is_empty() && !j.capabilities.actions);
         assert!(!j.session_only);
-        // Navigation works from data in the app: it may do nothing at all.
+        // Navigation reads a few signals and publishes its own; the clipboard is an option.
         let n = Manifest::parse(NAV_MANIFEST).unwrap();
         assert_eq!(n.id.as_str(), NAV_ID);
-        assert!(n.depends.requires.is_empty() && n.depends.optional.is_empty());
+        assert!(n.depends.requires.is_empty() && !n.depends.holds);
         assert!(n.capabilities.trusted.is_empty() && n.capabilities.net.is_empty());
-        assert!(n.capabilities.signals.is_empty() && n.capabilities.publish.is_empty());
+        assert_eq!(n.capabilities.publish, [starorg_signals::Family::Nav]);
+        assert_eq!(n.capabilities.signals.len(), 9);
         assert!(!n.capabilities.actions && !n.session_only);
         let d = Manifest::parse(DEVTOOLS_MANIFEST).unwrap();
         assert_eq!(d.id.as_str(), DEVTOOLS_ID);

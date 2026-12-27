@@ -13,6 +13,8 @@ struct World {
     telemetry: bool,
     doc: Option<CockpitDoc>,
     values: BTreeMap<String, Json>,
+    /// Navigation's "Show my position over the game".
+    position: bool,
     link: &'static str,
     alerts: Vec<HubAlert>,
     game: Vec<u32>,
@@ -176,6 +178,9 @@ impl Source for Fake {
         assert!(!w.fault, "a fault in a round (this test's own)");
         w.values.clone()
     }
+    fn position(&self) -> bool {
+        lock(&self.0).position
+    }
     fn link(&self) -> &'static str {
         lock(&self.0).link
     }
@@ -279,6 +284,7 @@ impl Rig {
                 ("ship.g".to_owned(), json!(1.0)),
                 ("control.lights".to_owned(), json!(true)),
             ]),
+            position: false,
             link: "streaming",
             alerts: Vec::new(),
             game: Vec::new(),
@@ -989,6 +995,74 @@ fn the_page_gets_team_parts_and_no_sound_and_crime_stat_by_this_windows_switch()
     let cards = r.sent("alert");
     assert_eq!(cards.len(), 2, "{cards:?}");
     assert!(cards.iter().all(|c| c.get("sound").is_none()));
+}
+
+/// Navigation's parts over the game (docs/plans/specs/nav-game-overlay.md, "Over the game"): drawn
+/// on this window, never on a stream; their values come only as the app's answer holds them, which
+/// it does only with "Show my position over the game" on (`AppSource::values`); a Preview makes
+/// up a way only then.
+#[test]
+fn navigation_parts_show_over_the_game_and_the_position_only_as_the_app_gives_it() {
+    let r = Rig::on();
+    {
+        let mut w = r.world();
+        w.game = vec![7];
+        let d = w.doc.as_mut().unwrap();
+        let design = d.overlay_designs.get_mut("overlay-1").unwrap();
+        let parts = design["pages"][0]["parts"].as_array_mut().unwrap();
+        parts.push(json!({"id": "way", "x": 0.3, "y": 0.0, "w": 0.4, "h": 0.15, "panel": "builtin-nav-strip"}));
+        parts.push(json!({"id": "radar", "x": 0.8, "y": 0.7, "w": 0.2, "h": 0.3, "panel": "builtin-nav-radar"}));
+    }
+    let mut r = r;
+    r.go(0);
+    r.e.page_ready();
+    r.go(10);
+    let hello = r.sent("hello")[0].to_string();
+    assert!(
+        hello.contains("\"kind\":\"nav_strip\"") && hello.contains("\"kind\":\"nav_radar\""),
+        "{hello}"
+    );
+    let d = doc();
+    let mut stream = overlay_design::read(
+        "overlay-1",
+        &r.world().doc.as_ref().unwrap().overlay_designs["overlay-1"],
+    )
+    .unwrap();
+    assert!(!stream.privacy.position, "a design as read is for a stream");
+    stream.privacy.teammates = false;
+    let stream = serve(stream, &d.panels, &d.looks).config.to_string();
+    assert!(
+        !stream.contains("nav_strip") && !stream.contains("nav_radar"),
+        "{stream}"
+    );
+    let sent_nav = |r: &Rig| {
+        let w = r.world();
+        w.sent.iter().any(|(_, d)| d.to_string().contains("\"nav."))
+    };
+    assert!(!sent_nav(&r), "hidden: the app's answer has no nav.*");
+    // The answer with the switch on.
+    r.world()
+        .values
+        .insert("nav.distance".into(), json!(12_300.0));
+    r.world()
+        .values
+        .insert("nav.dest".into(), json!("Synthetic Outpost"));
+    r.go(260);
+    assert!(sent_nav(&r));
+    let last = r.sent("values").last().cloned().unwrap();
+    assert_eq!(last["values"]["nav.distance"], json!(12_300.0), "{last}");
+    // A Preview: made up, and only with the switch.
+    r.world().values.retain(|k, _| !k.starts_with("nav."));
+    for (position, made_up) in [(false, false), (true, true)] {
+        r.world().position = position;
+        r.world().sent.clear();
+        r.ask(Ask::Preview).unwrap();
+        r.go(260);
+        let text = format!("{:?}", r.world().sent);
+        assert_eq!(text.contains("Sample Farmstead"), made_up, "{text}");
+        r.ask(Ask::Switch(Switch::Toggle)).unwrap();
+        r.go(260);
+    }
 }
 
 /// Identity signals never reach the page, whatever the bus says.

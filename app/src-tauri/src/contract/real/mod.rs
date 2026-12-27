@@ -626,6 +626,8 @@ pub struct RealBackend {
     tray: crate::tray::TraySlot,
     /// The telemetry relay (real/relay.rs), fed by `telemetry`'s live game streams.
     relay: crate::relay::RelayHost,
+    /// Live navigation's state (crate::navlive).
+    nav: Arc<crate::navlive::NavHost>,
     /// "Added in": the index refresh and the local record (real/first_seen.rs).
     first_seen: first_seen::FirstSeenHost,
     /// What the screens' dataset stores say (a dataset not used and why, cache folders
@@ -845,6 +847,7 @@ impl RealBackend {
             official_repo_id: starorg_core::source::patch_repo::OFFICIAL_REPO_ID,
             tray: crate::tray::TraySlot::default(),
             relay,
+            nav: Arc::default(),
             first_seen: first_seen::FirstSeenHost::default(),
             store_notes: Arc::default(),
             plugins,

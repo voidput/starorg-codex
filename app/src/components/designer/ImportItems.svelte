@@ -13,6 +13,8 @@
   import { signalWords } from '@/lib/designer/catalog';
   import { BUILTIN_LOOKS } from '@/lib/designer/look';
   import { failureWords } from '@/lib/designer/lookEdit';
+  import { signalsOf } from '@/lib/designer/panel';
+  import { isPositionSignal } from '@/lib/designer/values';
   import type { LookPreview, PanelPreview } from '@/lib/designer/share';
   import type { TelemetrySignals } from '@/lib/contract/telemetry';
 
@@ -46,6 +48,9 @@
     {/if}
     {#if p.identity.length}
       <p class="text-[12.5px]">Binds who you are: {p.identity.filter((x) => x.signal).map((x) => signalWords(x.signal)).join(', ')}. These read "Not shown here" on every screen.</p>
+    {/if}
+    {#if signalsOf(p.panel).some(isPositionSignal)}
+      <p class="text-[12.5px]">Shows where you are in the game. It stays hidden until you allow it in Settings > Add-ons > Navigation, and a stream overlay never gets it.</p>
     {/if}
     {#if p.newer.length}
       <p class="text-warning text-[12.5px]">Needs a newer version: {p.newer.map((n) => (n.what === 'more' ? `${n.count} more` : n.name)).join(', ')}.</p>

@@ -1,6 +1,7 @@
 /**
  * The ready-made stream overlays (docs/plans/specs/overlay-designer.md): whole overlays of built-in
- * panels on a 1920 by 1080 canvas, in the HUD look until a theme is picked. Read-only: Designer >
+ * panels on a 1920 by 1080 canvas, in the HUD look until a theme is picked. Navigation is for the game
+ * overlay (docs/plans/specs/nav-game-overlay.md): a stream leaves its parts out. Read-only: Designer >
  * Overlays makes the player's own copy. The assistant's guide lists them
  * (scripts/gen-design-guide.ts). Node tests (tests/overlaybuiltins.test.ts).
  */
@@ -90,6 +91,13 @@ export const BUILTIN_OVERLAYS: readonly BuiltinOverlay[] = [
     sample: 'ship',
     design: design('mission-tracker', 'Mission tracker', {
       pages: one(at('tracker', 'tracker-large', 32, 32, 620, 310, { show: TRACKED, effect: 'slide' }), at('session', 'session', 32, 838, 420, 210)),
+    }),
+  },
+  {
+    about: 'For the game overlay: the way to your destination at the top and the planet radar at the lower right. Needs the plugin Navigation with "Show my position over the game" on; a stream leaves both parts out.',
+    sample: 'ship',
+    design: design('navigation', 'Navigation', {
+      pages: one(at('way', 'nav-strip', 660, 32, 600, 150), at('radar', 'nav-radar', 1588, 748, 300, 300)),
     }),
   },
   {

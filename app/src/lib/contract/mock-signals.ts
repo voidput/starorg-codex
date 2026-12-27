@@ -33,6 +33,36 @@ export interface MockSignalsInput {
   watches?: readonly number[];
   /** `&guns=12`: that many guns with long names, instead of the usual ones. */
   guns?: number;
+  /** The player's position is shown here (`nav.*`), as the real answer has it only then. */
+  position?: boolean;
+}
+
+/** Flying to a made-up place, the position worked out since the last reading. */
+function mockWay(t: number, heading: number, step: MockSignalStep): Record<string, L.SignalWire> {
+  const left = 9400 - ((t * 45) % 8000);
+  const turn = Math.round(18 * Math.sin(t / 9));
+  const spots: readonly (readonly [string, number, number])[] = [['Mock Mining Outpost', 1400, 40], ['Mock Cave', 2600, 155], ['Mock Guild Hall', 3100, 250], ['Mock Wreck', 5200, 310]];
+  const out: Record<string, L.SignalWire> = {
+    'nav.quality': state(step === 'foot' ? 'fix' : 'estimate'),
+    'nav.step': state('fly'),
+    'nav.dest': 'Mock Farmstead',
+    'nav.dest.body': 'Mock Moon',
+    'nav.distance': Math.round(left),
+    'nav.bearing': (((heading + turn) % 360) + 360) % 360,
+    'nav.turn': step === 'foot' ? NA : turn,
+    'nav.eta': step === 'foot' ? NA : Math.round(left / 180),
+    'nav.altitude_diff': -Math.round(1500 + 800 * Math.sin(t / 11)),
+    'nav.fix_age': Math.round(t % 180),
+    'nav.heading': step === 'foot' ? NA : heading,
+    'nav.speed': step === 'foot' ? NA : r0(180 + 120 * Math.sin(t / 7)),
+  };
+  for (let i = 0; i < 6; i++) {
+    const s = spots[i];
+    out[`nav.near${i + 1}.name`] = s?.[0] ?? NA;
+    out[`nav.near${i + 1}.distance`] = s?.[1] ?? NA;
+    out[`nav.near${i + 1}.bearing`] = s?.[2] ?? NA;
+  }
+  return out;
 }
 
 const NA = { special: 'na' } as const;
@@ -249,5 +279,6 @@ export function mockSignals(i: MockSignalsInput): L.TelemetrySignals {
   v['mission.session.disconnects'] = 0;
   v['mission.session.blueprints'] = 2;
   v['mission.session.ships_lost'] = 0;
+  if (i.position) Object.assign(v, mockWay(t, r0(((t * 6) % 360 + 360) % 360), i.step));
   return { version: CATALOGUE_VERSION, seq: i.seq, at_ms: i.now, values: v };
 }

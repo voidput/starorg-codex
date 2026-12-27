@@ -88,8 +88,8 @@ Privacy class: the player's own body, like the vitals: allowed where the vitals 
 the relay** (the relay protocol is fixed and `crates/starorg-relay` is unchanged) and nothing is
 written to disk.
 
-Catalogue version 5 is also used by `feat/nav-live` (`nav.*` signals): whichever merges second
-must renumber its block to 6 and regenerate the golden file.
+Catalogue version 5 was also claimed by `feat/nav-live` (`nav.*` signals); it merged second, so
+its block is version 6.
 
 ## 5. Alerts
 

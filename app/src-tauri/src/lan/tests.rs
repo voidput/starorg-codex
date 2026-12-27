@@ -3437,9 +3437,34 @@ fn a_device_s_signals_are_named_ones_and_hold_no_identity_crimestat_place_or_wat
     }
 }
 
-/// The catalogue's signals, and those a device never gets.
-const SIGNALS_ALL: usize = 292;
-const SIGNALS_HELD: usize = 49;
+/// The catalogue's signals, and those a device does not get (30 of them are `nav.*`, which needs
+/// Navigation's own switch).
+const SIGNALS_ALL: usize = 322;
+const SIGNALS_HELD: usize = 79;
+
+/// The player's position: only with Navigation's switch for devices, and only what was asked for.
+#[test]
+fn a_device_gets_the_way_only_when_navigation_says_so() {
+    use crate::contract::signals::{OwnScreens, tests::seeded_bus, view};
+    let bus = seeded_bus();
+    let ask = json!({"ids": ["nav.turn", "nav.dest", "identity.location"]});
+    let got = |position: bool| {
+        let own = OwnScreens {
+            alerts: &bus,
+            replay: false,
+            position,
+        };
+        let v = screens::signals(&view(&bus, Some(own), 5), &ask).unwrap();
+        v["values"]
+            .as_object()
+            .unwrap()
+            .keys()
+            .cloned()
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(got(false), ["game.link"]);
+    assert_eq!(got(true), ["game.link", "nav.dest", "nav.turn"]);
+}
 
 /// What a device gets of one made-up game; `hidden`: the same game with things in it that a device
 /// may not learn of (a CrimeStat and its alerts, a jurisdiction change, log watches that matched,

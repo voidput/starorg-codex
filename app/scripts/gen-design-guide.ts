@@ -44,6 +44,7 @@ import { RULE_MAX_DEPTH, RULE_MAX_LEAVES, RULE_MAX_TEXT } from '../src/lib/desig
 import { INPUT_KINDS, SHAPES, SHAPE_RATIO, TOUCH_MIN_PX } from '../src/lib/designer/shapes.ts';
 import { FILE_MAX_BYTES, MAX_FILE_LOOKS, MAX_FILE_PANELS, SHARE_FORMAT, SHARE_VERSION, buildPreview, exportDesign, exportLook, exportOverlay, exportPanel, readShareText, type ShareFile } from '../src/lib/designer/share.ts';
 import { SIGNALS } from '../src/lib/designer/signals.ts';
+import { neverShown } from '../src/lib/designer/values.ts';
 import { ACTION_WORDS, humanName } from '../src/lib/telemetry.ts';
 
 // ---- Field tables ---------------------------------------------------------------------------------
@@ -149,6 +150,8 @@ export const ELEMENTS: Record<ElementKind, { about: string; fields: Fields }> = 
   target: { about: 'The target someone in the room called. As `party`.', fields: { hide_empty: bool(), label } },
   help: { about: 'Who in the room called for help and where, and the key that calls (held 0.6 s; it sends the name of the player\'s place to the room, nothing to the game).', fields: { max: int(1, MAX_TEAM_ROWS), hide_empty: bool(), label } },
   guns: { about: 'The seat\'s guns by name with their state.', fields: { rows: int(1, 8) } },
+  nav_strip: { about: 'Which way to turn to the destination of the Navigation page, with distance, time and height; "Type /showlocation" while there is no fix. Where the player is: "Position is hidden" on each screen until the player shows it there with its own switch of the plugin Navigation (this PC\'s cockpit, paired devices, over the game). Shows on the game overlay; never on a stream or OBS page.', fields: { plain: bool('Words only, no heading scale: the compact "way to a place".') } },
+  nav_radar: { about: 'The destination and the places around the player on a radar. Hidden and shown like nav_strip; never on a stream.', fields: {} },
 };
 
 /** The fields every element has. */
@@ -540,9 +543,9 @@ export function guide(): Record<string, unknown> {
     },
     elements: Object.fromEntries(ELEMENT_KINDS.map((k) => [k, { about: ELEMENTS[k].about, ...(SIZED_KINDS.includes(k) ? { sized: true } : {}), fields: ELEMENTS[k].fields }])),
     families: Object.fromEntries([...new Set(SIGNALS.map((s) => s.family))].filter((f) => f !== 'identity').map((f) => [f, FAMILY_LABEL[f]])),
-    signals: Object.fromEntries(usable.filter((s) => !s.identity).map((s) => [s.id, `${signalWords(s.id)} (${kindWords(s)})`])),
-    identity: SIGNALS.filter((s) => s.identity).map((s) => s.id),
-    uses: Object.fromEntries(USES.map((u) => [u, usable.filter((s) => !s.identity && accepts(u, s)).map((s) => s.id)])),
+    signals: Object.fromEntries(usable.filter((s) => !neverShown(s)).map((s) => [s.id, `${signalWords(s.id)} (${kindWords(s)})`])),
+    identity: SIGNALS.filter(neverShown).map((s) => s.id),
+    uses: Object.fromEntries(USES.map((u) => [u, usable.filter((s) => !neverShown(s) && accepts(u, s)).map((s) => s.id)])),
     actions: Object.fromEntries(knownActions().map((a) => [a, humanName(a)])),
     dangerous: DANGEROUS_ACTIONS,
     icons: ICONS,

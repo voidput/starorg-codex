@@ -28,12 +28,19 @@ type Listed = { ref: string | null; name: string; from: string };
 const BUILT_IN = /^built-in, (.+)$/;
 const PACK = /^pack: (.+)$/;
 
+/**
+ * What every row of a built-in group says under its name, where that group shows differently.
+ * Navigation's parts show where the player is: over the game (with Navigation's own switch), never
+ * on a stream (docs/plans/specs/nav-game-overlay.md, "Over the game").
+ */
+export const GROUP_NOTES: Readonly<Record<string, string>> = { Navigation: 'Over the game; never on a stream' };
+
 /** The group a row belongs in, and what is left of its sub-line. */
 function groupOf(it: Listed): { id: string; name: string; note: string } {
   if (it.ref === null) return { id: 'alerts', name: 'Alerts', note: it.from };
   if (it.from === 'yours') return { id: 'yours', name: 'Your panels', note: '' };
   const b = BUILT_IN.exec(it.from);
-  if (b) return { id: `built-in:${b[1]}`, name: b[1]!, note: '' };
+  if (b) return { id: `built-in:${b[1]}`, name: b[1]!, note: GROUP_NOTES[b[1]!] ?? '' };
   const p = PACK.exec(it.from);
   if (p) return { id: `pack:${p[1]}`, name: `Pack: ${p[1]}`, note: '' };
   return { id: `from:${it.from}`, name: it.from || 'Other', note: '' };
