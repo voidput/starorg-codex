@@ -13,7 +13,9 @@ use starorg_codex_app::contract::settings_backup::*;
 use starorg_codex_app::contract::types::{ChannelRef, ErrorCode};
 use starorg_core::appdirs::AppDirs;
 use starorg_core::apply::Ctx;
+use starorg_core::config::Config;
 use starorg_core::discovery::{DiscoveryEnv, DiscoveryRequest};
+use starorg_core::fsutil;
 use starorg_core::source::GameSource;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
@@ -243,8 +245,15 @@ fn off_by_default_and_the_first_copy_comes_when_it_is_turned_on() {
     assert!(f.dirs.data.join("backups/settings").exists(), "copies stay");
 }
 
-/// An install with nothing to copy is never registered by a copy run: no id in config.toml
-/// for a game the player did not set up.
+/// An install with nothing to copy is never registered by a copy run, neither the one the plugin
+/// takes when it starts nor Back up now: no id in config.toml for a game the player did not set
+/// up. Once there is something, the install gets its id with the copy.
+///
+/// The switch is set on the backend and the plugin's start copy is called here, in order: a
+/// plugin started through the Plugins list takes that copy on its own thread, and when it came
+/// after `USER.cfg` was put back it made the copy this test counts (CI: made 0, same 1, the copy's
+/// reason App). Nothing here may ask the plugin host for a pass (`plugins_list`): it would start
+/// the plugin now that the switch is on.
 #[test]
 fn a_copy_run_registers_no_install_with_nothing_to_copy() {
     let f = fake();
@@ -252,24 +261,39 @@ fn a_copy_run_registers_no_install_with_nothing_to_copy() {
         std::fs::remove_file(f.game.join(ch).join("USER.cfg")).unwrap();
         std::fs::remove_dir_all(f.game.join(ch).join("user")).unwrap();
     }
-    f.switch(ID, true);
-    let made = f
+    f.backend.settings_backup_set_switch(true).unwrap();
+    // config.toml as the app reads it; paths compared as the app stores them (on Windows
+    // without the `\\?\` prefix, which `std::fs::canonicalize` adds).
+    let installs = || Config::load(&f.dirs).unwrap().installs;
+    let game = fsutil::canonicalize(&f.game).unwrap();
+    let start = f
+        .backend
+        .settings_backup_auto(SettingsCopyReason::App, None, Some(u64::MAX))
+        .unwrap();
+    let now = f
         .backend
         .settings_backup_now(SettingsBackupNowRequest { channel: None })
         .unwrap();
-    assert_eq!((made.made, made.same, made.failed), (0, 0, 0));
-    let cfg = std::fs::read_to_string(f.dirs.config_toml()).unwrap_or_default();
-    assert!(!cfg.contains("[[installs]]"), "{cfg}");
-    assert!(!cfg.contains(&f.game.display().to_string()), "{cfg}");
-    // Once there is something, the install gets its id with the copy.
+    for made in [start, now] {
+        assert_eq!((made.made, made.same, made.failed), (0, 0, 0), "{made:?}");
+    }
+    assert!(installs().is_empty(), "{:?}", installs());
+
     put(&f.game.join("PTU/USER.cfg"), "r_Example = 1\r\n");
     let made = f
         .backend
         .settings_backup_now(SettingsBackupNowRequest { channel: None })
         .unwrap();
-    assert_eq!(made.made, 1);
-    let cfg = std::fs::read_to_string(f.dirs.config_toml()).unwrap();
-    assert!(cfg.contains(&f.game.display().to_string()), "{cfg}");
+    assert_eq!((made.made, made.same, made.failed), (1, 0, 0), "{made:?}");
+    let all = installs();
+    assert!(
+        all.len() == 1 && fsutil::canonicalize(&all[0].path).is_ok_and(|p| p == game),
+        "{all:?}, game {game:?}"
+    );
+    assert_eq!(
+        f.list("PTU").sets[0].copies[0].reason,
+        SettingsCopyReason::Manual
+    );
 }
 
 #[test]
