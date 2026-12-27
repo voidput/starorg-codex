@@ -4,7 +4,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { BODY_PARTS, BODY_SIGNALS, INJURY_TEXT_MAX, bodyOf, bodySpoken, lookOfTier, parseInjuries } from '../src/lib/designer/body.ts';
+import { BODY_PARTS, BODY_SIGNALS, INJURY_TEXT_MAX, bodyOf, bodySpoken, lookOfTier, parseInjuries, partWords } from '../src/lib/designer/body.ts';
+import { warnings } from '../src/lib/designer/builtins/_panels.ts';
 import { PANEL_FORMAT, parsePanel, signalsOf, walk, type Element, type Panel } from '../src/lib/designer/panel.ts';
 import { signalDef } from '../src/lib/designer/signals.ts';
 import { MISSING_WORD } from '../src/lib/designer/values.ts';
@@ -111,6 +112,50 @@ test('Body panel: the figure, health, oxygen and the worst body alert in every l
     for (const id of ids) assert.ok(!id.startsWith('ship.') && !id.startsWith('control.'), `${shape}: ${id}`);
   }
   assert.ok(body.shapes?.strip && body.shapes?.tall && body.shapes?.column);
+});
+
+test('Body panel: every layout fills the whole 24 by 24 grid, no row left empty', () => {
+  for (const [shape, els] of layouts()) {
+    const cells = new Set<number>();
+    for (const e of els) {
+      const [x, y, w, h] = e.at;
+      for (let i = x; i < x + w; i++) for (let j = y; j < y + h; j++) {
+        assert.ok(!cells.has(j * 24 + i), `${shape}: ${i},${j} twice`);
+        cells.add(j * 24 + i);
+      }
+    }
+    assert.equal(cells.size, 576, shape);
+  }
+});
+
+test('Body panel: each body alert reads as the warning line says it, one message each', () => {
+  // alert id -> words, from every banner item that names alerts.
+  const said = (els: readonly Element[]): Map<string, string> => {
+    const out = new Map<string, string>();
+    walk(els, '', (e) => {
+      if (e.kind !== 'banner') return;
+      for (const it of e.items) {
+        const w = it.when as { signal?: string; any?: { signal?: string }[] };
+        for (const r of w.any ?? [w]) if (r.signal?.startsWith('alert.') && r.signal !== 'alert.active.severity') out.set(r.signal, it.text);
+      }
+    });
+    return out;
+  };
+  const line = said([warnings([0, 0, 24, 24])]);
+  const mine = said(body.elements);
+  assert.ok(mine.size >= 14, `${mine.size} body alerts`);
+  for (const [id, text] of mine) assert.equal(text, line.get(id), id);
+  assert.equal(mine.get('alert.body_cold_critical'), 'Freezing: get to shelter');
+  assert.equal(mine.get('alert.body_hot_critical'), 'Overheating: get to shelter');
+});
+
+test('body: too small for tiers, each injured part is listed as words in its tone', () => {
+  const b = bodyOf(answer({ 'game.log.injuries': 'TORSO T1 · L ARM T3', 'game.log.injuries.count': 2 }));
+  assert.deepEqual(partWords(b), [
+    { text: 'Torso T1', look: 'danger' },
+    { text: 'L arm T3', look: 'minor' },
+  ]);
+  assert.deepEqual(partWords(bodyOf(null)), []);
 });
 
 test('On foot design: Body joins the vitals on every shape, nothing it had left out', () => {

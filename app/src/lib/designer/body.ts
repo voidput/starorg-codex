@@ -96,6 +96,20 @@ export function bodyOf(values: TelemetrySignals | null): BodyState {
   return { t: 'body', parts, other, count: n, unnamed: Math.max(0, n - named) };
 }
 
+/** A part in a few letters, for the words under a figure too small to carry its tiers. */
+const PART_SHORT: Readonly<Record<BodyPart, string>> = { head: 'Head', torso: 'Torso', left_arm: 'L arm', right_arm: 'R arm', left_leg: 'L leg', right_leg: 'R leg' };
+/**
+ * Each injured part as words ("L arm T1"), in figure order, toned like the part: shown under the
+ * figure when it is drawn too small for the tier on each part, so the colour is never alone.
+ */
+export function partWords(b: BodyState): { text: string; look: InjuryLook }[] {
+  if (b.t === 'missing') return [];
+  return BODY_PARTS.flatMap((p) => {
+    const i = b.parts[p];
+    return i ? [{ text: `${PART_SHORT[p]} ${i.tier === null ? 'hurt' : `T${i.tier}`}`, look: i.look }] : [];
+  });
+}
+
 /** The whole figure in words: "Injuries last reported: torso severe, tier 1; left arm minor, tier 3". */
 export function bodySpoken(b: BodyState): string {
   if (b.t === 'missing') return 'Injuries: not known now';

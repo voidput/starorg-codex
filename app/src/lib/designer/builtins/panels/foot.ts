@@ -59,13 +59,17 @@ const withInjuries = (at: Rect, whole: Element[], short: Element[], worst: Rect,
  * ones first, then the warnings. Nothing about armour, the suit or a weapon: no signal says any.
  */
 const bodyAlert = (ids: string[], text: string, tone: 'warn' | 'danger'): BannerItem => ({ when: ids.length === 1 ? { signal: `alert.${ids[0]}`, is: true } : { any: ids.map((id) => ({ signal: `alert.${id}`, is: true })) }, text, tone });
+/** Seven critical ones and a banner holds six: two groups, in the warning line's order. */
 const BODY_CRITICAL: BannerItem[] = [
   bodyAlert(['oxygen_low'], 'Oxygen low: get to air', 'danger'),
   bodyAlert(['health_low'], 'Health low: heal now', 'danger'),
   bodyAlert(['radiation_critical'], 'Radiation critical: leave now', 'danger'),
-  bodyAlert(['body_cold_critical', 'body_hot_critical'], 'Body temperature: get to shelter', 'danger'),
   bodyAlert(['thirst_critical'], 'Dehydrated: drink now', 'danger'),
   bodyAlert(['hunger_critical'], 'Starving: eat now', 'danger'),
+];
+const BODY_TEMPERATURE: BannerItem[] = [
+  bodyAlert(['body_cold_critical'], 'Freezing: get to shelter', 'danger'),
+  bodyAlert(['body_hot_critical'], 'Overheating: get to shelter', 'danger'),
 ];
 const BODY_WARNING: BannerItem[] = [
   bodyAlert(['unbreathable'], 'No air here: helmet on', 'warn'),
@@ -76,12 +80,12 @@ const BODY_WARNING: BannerItem[] = [
   bodyAlert(['hunger_low'], 'Hungry: eat soon', 'warn'),
 ];
 const BODY_CALM = 'No body alert';
-const worstBodyAlert = (at: Rect, size?: BannerEl['size']): StackEl => {
-  const banner = (items: BannerItem[]): BannerEl => ({ kind: 'banner', at, ...(size ? { size } : {}), items, calm: BODY_CALM });
+const worstBodyAlert = (at: Rect): StackEl => {
+  const banner = (items: BannerItem[]): BannerEl => ({ kind: 'banner', at, items, calm: BODY_CALM });
   return {
     kind: 'stack',
     at,
-    cases: [{ when: { any: BODY_CRITICAL.map((i) => i.when) }, elements: [banner(BODY_CRITICAL)] }],
+    cases: [BODY_CRITICAL, BODY_TEMPERATURE].map((items) => ({ when: { any: items.map((i) => i.when) }, elements: [banner(items)] })),
     else: [banner(BODY_WARNING)],
   };
 };
@@ -260,7 +264,7 @@ export default panels({
       name: 'Body',
       title: 'Body',
       size: { default: [6, 5], min: [5, 4], max: [16, 10] },
-      elements: [figure([0, 0, 9, 24]), { ...health, at: [9, 0, 8, 16] }, { ...oxygen, at: [17, 0, 7, 16] }, worstBodyAlert([9, 17, 15, 7])],
+      elements: [figure([0, 0, 9, 24]), { ...health, at: [9, 0, 8, 16] }, { ...oxygen, at: [17, 0, 7, 16] }, worstBodyAlert([9, 16, 15, 8])],
       shapes: {
         strip: { elements: [figure([0, 0, 4, 24]), { ...health, at: [4, 0, 6, 24] }, { ...oxygen, at: [10, 0, 6, 24] }, worstBodyAlert([16, 0, 8, 24])] },
         tall: { elements: [figure([0, 0, 12, 24]), { ...health, at: [12, 0, 12, 8] }, { ...oxygen, at: [12, 8, 12, 8] }, worstBodyAlert([12, 16, 12, 8])] },
