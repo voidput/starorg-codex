@@ -438,6 +438,30 @@ export function wheelForm(items: readonly WheelName[], w: number, h: number, wid
   return flatTouch > touch ? flat : ring;
 }
 
+/** keys.ts keyFit's estimate of a character's width, em (its `run` and `CAPS`). */
+const KEY_EM = 0.7;
+const KEY_CAPS_EM = 0.82;
+
+/**
+ * The face width a wheel's keys are set in: the look's own (`wide`, FACE_WIDTH) while its form's
+ * face room holds every name and state word at 11 px as keys.ts keyFit sets them (0.7 em a
+ * character, 0.82 in capitals), else the plain face (1): a wide face (starorg's) would take them
+ * under 11 px where the plain one keeps them readable, as PanelBody does for a panel's names.
+ */
+export function wheelFace(items: readonly WheelName[], w: number, h: number, wide = 1, label = false): number {
+  if (wide <= 1 || !items.length) return wide;
+  const form = wheelForm(items, w, h, wide, label);
+  const names = form.form === 'unrolled' || form.names;
+  const across = Math.max(
+    ...items.map((c) => {
+      const words = names ? (c.label ?? '').split(/\s+/).filter(Boolean) : [];
+      const name = words.length > 1 && form.sectors[0]!.room.h >= 3 * LINE ? Math.max(...words.map((x) => x.length)) : (c.label ?? '').length;
+      return Math.max(names ? name * KEY_EM : 0, c.when ? wheelWord(names).length * KEY_CAPS_EM : 0);
+    }),
+  );
+  return form.sectors[0]!.room.w + 0.5 >= across * NAME_PX * wide ? wide : 1;
+}
+
 /** The touch a key of the form gets: its smallest key's circle, px. */
 export const wheelTouch = (f: WheelForm): number => Math.min(...f.sectors.map((s) => s.touch));
 

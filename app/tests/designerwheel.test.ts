@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { MAX_SLICES, PANEL_FORMAT, actionsOf, parsePanel, signalsOf, type PanelParse, type WheelEl } from '../src/lib/designer/panel.ts';
 import { touchIssues } from '../src/lib/designer/shapes.ts';
-import { WHEEL_CORNERS, wheelForm, wheelHit, wheelRing, wheelStep, wheelTouch, wheelUnrolled } from '../src/lib/designer/wheel.ts';
+import { WHEEL_CORNERS, wheelFace, wheelForm, wheelHit, wheelRing, wheelStep, wheelTouch, wheelUnrolled } from '../src/lib/designer/wheel.ts';
 import wheels from '../src/lib/designer/builtins/panels/wheels.ts';
 import { PANEL_FILES } from '../src/lib/designer/builtins/panels.gen.ts';
 
@@ -173,4 +173,19 @@ test('built-in wheels: listed, parse clean, emotes stateless and the ship wheel 
   assert.ok(emotes.items.every((c) => !c.when && c.action.startsWith('emote_')));
   const ship = wheels.panels['builtin-ship-wheel'].elements[0] as WheelEl;
   assert.ok(ship.items.every((c) => c.when));
+});
+
+test('face: a wide face where its names hold 11 px, else the plain one (a starorg ship wheel 5 wide on a phone)', () => {
+  const ship = (wheels.panels['builtin-ship-wheel'].elements[0] as WheelEl).items.map((c) => ({ label: c.label, when: c.when, icon: 'x' }));
+  const emotes = (wheels.panels['builtin-emote-wheel'].elements[0] as WheelEl).items.map((c) => ({ label: c.label, icon: 'x' }));
+  // Measured in render-builtins: 136 by 262 (phone, 5x6) set Quantum and ACTIVE at 9.9 and 9.8 px in Orbitron (1.22).
+  assert.equal(wheelFace(ship, 136, 262, 1.22, true), 1);
+  // 154 by 364 (an upright phone, 12x6): Disagree at 10 px.
+  assert.equal(wheelFace(emotes, 154, 364, 1.22, true), 1);
+  // Room enough: the look's own face stays (171 by 262 and 216 by 326 drew 11 px and more).
+  assert.equal(wheelFace(ship, 171, 262, 1.22, true), 1.22);
+  assert.equal(wheelFace(emotes, 216, 326, 1.22, true), 1.22);
+  assert.equal(wheelFace(ship, 420, 420, 1.22, true), 1.22);
+  // A plain look is never touched.
+  assert.equal(wheelFace(ship, 136, 262, 1, true), 1);
 });

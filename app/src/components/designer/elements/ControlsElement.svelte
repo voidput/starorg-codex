@@ -7,7 +7,8 @@
    */
   import { getContext } from 'svelte';
   import type { PageEl, SelectorEl, StepperEl, ToggleEl, WheelEl } from '@/lib/designer/panel';
-  import { WHEEL_CORNERS, wheelForm, wheelStep, wheelWord, type WheelSector } from '@/lib/designer/wheel';
+  import { WHEEL_CORNERS, wheelFace, wheelForm, wheelStep, wheelWord, type WheelSector } from '@/lib/designer/wheel';
+  import { FACE_STACK } from '@/lib/designer/look';
   import { aboutAction, blockedBy, gridFor, keyName, pageTarget, unreadable, type KeyFaceView, type PageNav } from '@/lib/designer/keys';
   import { evalRule, type RuleValues } from '@/lib/designer/rules';
   import { signalDef } from '@/lib/designer/signals';
@@ -54,7 +55,10 @@
   // wheel: keys as sectors of a ring round the hub, the first at the top; unrolled into a grid of
   // flat segments, in the same order, where the ring has no room (lib/designer/wheel.ts wheelForm).
   const slices = $derived(el.kind === 'wheel' ? el.items : []);
-  const form = $derived(el.kind === 'wheel' && w > 0 && h > 0 ? wheelForm(slices.map((c) => ({ label: c.label, when: c.when, icon: c.icon ?? aboutAction(c.action).icon })), w, h, wide, !!el.label) : null);
+  const names = $derived(slices.map((c) => ({ label: c.label, when: c.when, icon: c.icon ?? aboutAction(c.action).icon })));
+  /** The look's face, or the plain one where the wide face would set a name or state under 11 px (wheelFace). */
+  const wheelWide = $derived(el.kind === 'wheel' && w > 0 && h > 0 ? wheelFace(names, w, h, wide, !!el.label) : wide);
+  const form = $derived(el.kind === 'wheel' && w > 0 && h > 0 ? wheelForm(names, w, h, wheelWide, !!el.label) : null);
   const ring = $derived(form?.form === 'ring' ? form : null);
   /** Each slice's face and what the hub says of it. */
   const wheelKeys = $derived(
@@ -66,6 +70,8 @@
     }),
   );
   const lits = $derived(wheelKeys.filter((k) => k.lit).length);
+  /** The face the keys are fitted in: a wheel's own, else the panel's. */
+  const keyWide = $derived(el.kind === 'wheel' ? wheelWide : wide);
   /** The longest name: every key's name is sized as if it were this one, so a wheel's names are one size. */
   const longest = $derived(form?.names === false ? undefined : slices.reduce((a, c) => (c.label.length > a.length ? c.label : a), ''));
   const stateful = $derived(slices.some((c) => !!c.when));
@@ -104,7 +110,7 @@
   const hubType = $derived.by(() => {
     const side = ring ? ring.hub * Math.SQRT2 - 6 : 0;
     /** `want` px, less where `n` characters would not fit across. */
-    const fitTo = (n: number, want: number, em: number) => (n ? Math.min(want, side / (n * em * wide)) : 0);
+    const fitTo = (n: number, want: number, em: number) => (n ? Math.min(want, side / (n * em * wheelWide)) : 0);
     const small = Math.max(11, Math.min(px * 0.9, side * 0.15));
     const main = fitTo(hub.main.length, Math.max(11, Math.min(px * 1.6, side * (hub.main.length <= 3 ? 0.42 : 0.24))), 0.66);
     const word = fitTo(hub.word.length, small, 0.8);
@@ -156,9 +162,9 @@
 
 {#snippet key(action: string, face: KeyFaceView, name: string | null, knob: 'on' | 'off' | null = null, blocked: string | null = null, why = true, like: string | undefined = undefined)}
   {#if live}
-    <ControlKey {action} {face} {why} reason={shut ?? blocked} {knob} {name} {like} {px} {wide} />
+    <ControlKey {action} {face} {why} reason={shut ?? blocked} {knob} {name} {like} {px} wide={keyWide} />
   {:else}
-    <KeyStill {face} {why} reason={shut ?? blocked} {knob} {like} {px} {wide} words="{name ?? ''} {humanName(action)}, {preview ? 'preview' : 'view only'}" />
+    <KeyStill {face} {why} reason={shut ?? blocked} {knob} {like} {px} wide={keyWide} words="{name ?? ''} {humanName(action)}, {preview ? 'preview' : 'view only'}" />
   {/if}
 {/snippet}
 
@@ -176,7 +182,7 @@
   </div>
 {:else if el.kind === 'wheel'}
   <!-- svelte-ignore a11y_no_noninteractive_element_interactions: the keys inside are the controls; the group only follows them for the hub. -->
-  <div class="cp-wheel" data-form={form?.form} role="group" aria-label={el.label ?? 'Wheel'} bind:this={wheelBox} bind:clientWidth={w} bind:clientHeight={h} onkeydown={wheelKey} onpointerover={(e) => (pointed = keyOf(e))} onpointerleave={() => (pointed = null)} onfocusin={(e) => (focused = keyOf(e))} onfocusout={() => (focused = null)} onclickcapture={wheelPress}>
+  <div class="cp-wheel" data-form={form?.form} data-plain={wheelWide < wide || undefined} style={wheelWide < wide ? `--look-face: ${FACE_STACK.inter}; --look-value-face: ${FACE_STACK.inter}; --cp-face: 1; font-family: ${FACE_STACK.inter}` : undefined} role="group" aria-label={el.label ?? 'Wheel'} bind:this={wheelBox} bind:clientWidth={w} bind:clientHeight={h} onkeydown={wheelKey} onpointerover={(e) => (pointed = keyOf(e))} onpointerleave={() => (pointed = null)} onfocusin={(e) => (focused = keyOf(e))} onfocusout={() => (focused = null)} onclickcapture={wheelPress}>
     {#if ring}
       <svg class="cp-wheel-back" width={w} height={h} aria-hidden="true">
         <circle class="cp-wheel-well" cx={ring.cx} cy={ring.cy} r={ring.r} />
