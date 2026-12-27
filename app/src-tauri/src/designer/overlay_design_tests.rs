@@ -113,6 +113,41 @@ fn page_logic_steps_as_in_typescript() {
     }
 }
 
+/// Page logic shows the second page; the design is saved with it off and served again: the first
+/// page shows, as the editor says, not the one logic showed last.
+#[test]
+fn with_page_logic_off_the_first_page_shows() {
+    let made = |on: bool| {
+        let d = read(
+            "overlay-1",
+            &json!({"kind": "overlay", "pages": [{"id": "a", "parts": []}, {"id": "b", "parts": []}],
+                "logic": {"on": on, "rules": [{"when": {"signal": "game.on_foot", "is": true}, "page": "b"}], "wait_ms": 0}}),
+        )
+        .unwrap();
+        serve(d, &BTreeMap::new(), &BTreeMap::new())
+    };
+    let v = values(json!({"game.link": {"key": "streaming"}, "game.on_foot": true}));
+    let (f, now) = view(&made(true), Follow::default(), &v, true, 0);
+    assert_eq!(now.page, "b");
+    let (_, now) = view(&made(false), f, &v, true, 1);
+    assert_eq!(now.page, "a");
+    // No logic at all: the same.
+    let mut d = made(true).design;
+    d.logic = None;
+    let s = serve(d, &BTreeMap::new(), &BTreeMap::new());
+    let (_, now) = view(
+        &s,
+        Follow {
+            shown: "b".into(),
+            pending: None,
+        },
+        &v,
+        true,
+        2,
+    );
+    assert_eq!(now.page, "a");
+}
+
 fn design(parts: Json, more: Json) -> Design {
     let mut v = json!({"kind": "overlay", "name": "T", "pages": [{"id": "a", "parts": parts}]});
     for (k, x) in more.as_object().unwrap() {

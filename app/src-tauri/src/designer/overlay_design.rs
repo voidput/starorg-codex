@@ -506,7 +506,9 @@ pub struct Follow {
 }
 
 /// One step of page logic (`pageLogic.ts` `followStep`): the wanted page shows once it has been
-/// wanted for `wait_ms`. The first step takes it at once.
+/// wanted for `wait_ms`. The first step takes it at once. Without page logic (none, or off) the
+/// first page shows, as the editor says and `overlayUse.ts` `pageNow` previews: an overlay has no
+/// page keys to have picked another.
 pub fn follow(d: &Design, s: Follow, values: &BTreeMap<String, Json>, now: i64) -> Follow {
     let first = d.pages.first().map(|p| p.id.clone()).unwrap_or_default();
     let known = d.pages.iter().any(|p| p.id == s.shown);
@@ -515,7 +517,7 @@ pub fn follow(d: &Design, s: Follow, values: &BTreeMap<String, Json>, now: i64) 
         pending: None,
     };
     let want = match d.logic.as_ref().filter(|l| l.on) {
-        None => return stay(if known { s.shown } else { first }),
+        None => return stay(first),
         Some(l) => l
             .rules
             .iter()
