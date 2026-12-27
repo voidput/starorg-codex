@@ -185,6 +185,7 @@ impl RealBackend {
         f: &Found,
         id: &str,
         set: &Set,
+        read: files::Read,
         reason: Reason,
         made: &mut SettingsBackupMade,
     ) {
@@ -193,7 +194,6 @@ impl RealBackend {
         let channel = (set.channels.len() == 1).then(|| set.channels[0].as_str());
         let of = set.channels.join(" and ");
         store::clean(&root, &set.key);
-        let read = files::read(set, Patience::default());
         let about = About {
             set: set.key.clone(),
             channels: set.channels.clone(),
@@ -257,22 +257,35 @@ impl RealBackend {
         made.folder_failed |= !self.sb_mirror(id, &copy, now);
     }
 
+    /// Copies the `wanted` sets (`root`: the install's copies, `None` before it has an id).
+    /// An install gets an id in config.toml only when a wanted set has a file to copy: a
+    /// background copy never registers an install the player did not set up and that has
+    /// nothing to keep.
     fn sb_run(
         &self,
         reason: Reason,
-        wanted: impl Fn(&Found, &Set, &Path) -> bool,
+        wanted: impl Fn(&Found, &Set, Option<&Path>) -> bool,
     ) -> SettingsBackupMade {
         let mut made = SettingsBackupMade::default();
         let _one = self.sb_lock();
         for mut f in self.installs() {
             let all = sets(&dirs_of(&f));
+            let root = self.sb_root(&f);
+            let todo: Vec<(&Set, files::Read)> = all
+                .iter()
+                .filter(|s| wanted(&f, s, root.as_deref()))
+                .map(|s| (s, files::read(s, Patience::default())))
+                .filter(|(_, r)| !r.files.is_empty())
+                .collect();
+            if todo.is_empty() {
+                continue;
+            }
             let Ok(id) = self.register(&mut f) else {
                 made.failed += 1;
                 continue;
             };
-            let root = self.sb_home().join(&id);
-            for set in all.iter().filter(|s| wanted(&f, s, &root)) {
-                self.sb_copy(&f, &id, set, reason, &mut made);
+            for (set, read) in todo {
+                self.sb_copy(&f, &id, set, read, reason, &mut made);
             }
         }
         self.sizes_changed();
@@ -659,7 +672,8 @@ impl SettingsBackupBackend for RealBackend {
         Ok(self.sb_run(reason, |_, set, root| {
             channel.is_none_or(|c| set.channels.iter().any(|n| n.eq_ignore_ascii_case(c)))
                 && older_than.is_none_or(|age| {
-                    store::list(root, &set.key)
+                    root.map(|r| store::list(r, &set.key))
+                        .unwrap_or_default()
                         .last()
                         .is_none_or(|c| c.manifest.time.saturating_add(age) < now)
                 })

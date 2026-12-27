@@ -89,6 +89,9 @@ Per channel folder (LIVE, PTU, HOTFIX, EPTU, TECH-PREVIEW, whatever the install 
   newest copy's time is moved forward instead. So an exit right after a start with nothing
   changed adds nothing.
 - At most one copy runs at a time; a second request while one runs is merged into it.
+- A copy run gives an install its id in `config.toml` only when one of the channels it was
+  asked for has a file to copy: a background copy never registers a game the player did not
+  set up.
 
 ## 5. Where, and how long
 

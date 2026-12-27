@@ -243,6 +243,35 @@ fn off_by_default_and_the_first_copy_comes_when_it_is_turned_on() {
     assert!(f.dirs.data.join("backups/settings").exists(), "copies stay");
 }
 
+/// An install with nothing to copy is never registered by a copy run: no id in config.toml
+/// for a game the player did not set up.
+#[test]
+fn a_copy_run_registers_no_install_with_nothing_to_copy() {
+    let f = fake();
+    for ch in ["PTU", "EPTU"] {
+        std::fs::remove_file(f.game.join(ch).join("USER.cfg")).unwrap();
+        std::fs::remove_dir_all(f.game.join(ch).join("user")).unwrap();
+    }
+    f.switch(ID, true);
+    let made = f
+        .backend
+        .settings_backup_now(SettingsBackupNowRequest { channel: None })
+        .unwrap();
+    assert_eq!((made.made, made.same, made.failed), (0, 0, 0));
+    let cfg = std::fs::read_to_string(f.dirs.config_toml()).unwrap_or_default();
+    assert!(!cfg.contains("[[installs]]"), "{cfg}");
+    assert!(!cfg.contains(&f.game.display().to_string()), "{cfg}");
+    // Once there is something, the install gets its id with the copy.
+    put(&f.game.join("PTU/USER.cfg"), "r_Example = 1\r\n");
+    let made = f
+        .backend
+        .settings_backup_now(SettingsBackupNowRequest { channel: None })
+        .unwrap();
+    assert_eq!(made.made, 1);
+    let cfg = std::fs::read_to_string(f.dirs.config_toml()).unwrap();
+    assert!(cfg.contains(&f.game.display().to_string()), "{cfg}");
+}
+
 #[test]
 fn restore_undo_another_channel_and_delete() {
     let f = fake();
