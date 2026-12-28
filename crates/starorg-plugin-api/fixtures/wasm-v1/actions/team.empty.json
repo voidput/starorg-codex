@@ -1,0 +1,13 @@
+{
+  "t": "team",
+  "link": "unsupported",
+  "count": 0,
+  "members": [],
+  "fleet": [],
+  "squads": [],
+  "pulses": {
+    "downs": 0,
+    "deads": 0,
+    "helps": 0
+  }
+}

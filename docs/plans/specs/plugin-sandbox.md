@@ -236,11 +236,124 @@ A plugin has no free body, header, path or stored text. What it can still pass o
 `ws_send` is the 43-character challenge, to the relay the user is signing in to, on the user's
 click. The room id in `start` is the relay's, read by the host; there is no `room` action.
 
-**Closed lists.** The values of the status reason, the sign-in error, the `http_failed` class
-and the `stop` reason, and the field names of `team`, are fixed in task S3 and written back
-into this section and section 11 as tables before S9 and R2 start. Until then they are not
-defined, and neither repository may guess them. The door (room password or invite) is written by the host only. The callback's `code` is
-checked by the host: 1 to 512 characters (p) of `A-Za-z0-9-._~`.
+**Closed lists (fixed in S3, 12-28).** Derived from today's code (`Status` and its reason
+texts in `publisher.rs`, `AuthError` in `signin.rs`, the restart causes above, the output types
+of `team.rs`). The types are `starorg_plugin_api::wasm`; the fixtures in
+`crates/starorg-plugin-api/fixtures/wasm-v1/` hold one of each. Every list is a closed enum in
+snake_case: an unknown value refuses the message. The status lists are in section 11.
+
+Wire shape: an event head is `{"v":1,"t":..,"now_ms":..,"mono_ms":..}` plus the event's fields
+at the same level; an action is `{"t":..}` plus its fields. Unknown fields refuse the message.
+The fields:
+
+| Event | Fields |
+|---|---|
+| `start` | `mode` (`publish`, `publish_receive`, `view`, `idle`), `settings {room, name?, room_id?}`, `secrets {token?, pass?, invite?}` (not both `pass` and `invite`), `random` (64 lowercase hex), `app_version`, `api` (`"1"`) |
+| `stop` | `reason` |
+| `timer` | `slot` (0 to 7) |
+| `frame` | none; the filtered frame is the body, empty when the group is off |
+| `signals`, `session` | `data?`, absent when the group is off |
+| `help` | `on`, `place?`, `system?` (64 characters), `left_s` (0 to 300) |
+| `ws_open` | none |
+| `ws_text` | none; the message is the body (at most 4 MiB) |
+| `ws_closed` | `code?` (1000 to 4999; absent: no close frame), `reason` (the host's cleaned text, 120 characters) |
+| `http` | `id`, `status` (100 to 599); the answer is the body (at most 64 KiB) |
+| `http_failed` | `id`, `class` |
+| `sign_in` | `random` (64 lowercase hex) |
+| `sign_in_result` | `result` (`done`, `failed`), `error` (with `failed` only, a host code below) |
+
+| Action | Fields |
+|---|---|
+| `ws_open`, `ws_close` | none |
+| `ws_send` | `text` |
+| `http_post` | `id`, `route` (`exchange` with `verifier`, `refresh` without) |
+| `sign_in_open` | `challenge` |
+| `secret_set` | `name` (`token` only), `value` |
+| `secret_delete` | `name` (`token` only) |
+| `timer_set` | `slot`, `after_ms` |
+| `timer_clear` | `slot` |
+| `status` | section 11 |
+| `team` | the team fields below, at the top level of the action |
+| `help_ready` | `ready` |
+
+`stop` reason
+
+| Code | When |
+|---|---|
+| `mode_change` | Start or Stop sharing, See my team on or off, the last group off, the game stream starting or ending |
+| `group_off` | a group turned off while another stays on |
+| `host_session` | the leave clock, the launch settle, the rejoin when the game comes back, the answer to "Reconnect to the last room?" |
+| `final_close` | the relay closed with 1008, 4401, 4403 or 4409 |
+| `settings_change` | a changed address, room, name in the room or room password |
+| `sign_in_change` | a pasted token, a new browser sign-in while connected, Sign out, Remove saved sign-in |
+| `try_again` | Try again |
+| `switched_off` | the plugin's switch off |
+| `blocked` | the stop list blocks the package |
+| `update` | an approved update |
+| `uninstall` | removal |
+| `app_exit` | the app closes |
+
+A trap or a budget overrun gets no `stop`: the instance is not called again.
+
+`http_failed` class (an answer with any status is an `http` event instead)
+
+| Code | Meaning |
+|---|---|
+| `refused` | the host did not send it: no sign-in waits for its exchange, the exchange was asked for already, the verifier's S256 is not the challenge, or no token is stored |
+| `network` | name lookup, connect or read failed |
+| `timeout` | no answer within 20 s |
+| `tls` | the secure connection failed |
+| `too_big` | the answer is over 64 KiB |
+| `redirect` | a redirect, never followed |
+| `address_not_confirmed` | an answer in an address class the user has not confirmed (section 9) |
+| `address_refused` | an unspecified or multicast answer, or one of the app's own ports |
+| `rate_limited` | over the host's posts a minute |
+
+Sign-in error (from `AuthError`). The browser half is the host's: those codes come only in
+`sign_in_result` and a `status` that carries one is refused. The exchange and renewal half is
+the plugin's: those it may report in `status` (section 11), and the host never sends them.
+
+| Code | Whose | Today |
+|---|---|---|
+| `listen` | host | `Listen` |
+| `timeout` | host | `Timeout` |
+| `cancelled` | host | `Cancelled` (also: a restart interrupted the sign-in) |
+| `denied` | host | `Denied` |
+| `state_mismatch` | host | `StateMismatch` |
+| `bad_callback` | host | `BadCallback` (also: a code outside its grammar) |
+| `random` | host | `Random` |
+| `invalid_params` | host | `InvalidParams` |
+| `wrong_relay` | host | `WrongRelay` |
+| `rejected` | plugin | `Rejected(code)`, without the relay's code |
+| `login_required` | plugin | `LoginRequired` |
+| `http` | plugin | `Http(status)`, without the number |
+| `bad_response` | plugin | `BadResponse` |
+| `network` | plugin | `Network(..)`, after an `http_failed` |
+
+`team` field names (today's `Team`, `Member`, `Squad`, `Target`, `Help`, `Shared` and `Pulses`
+of `team.rs`; `?` marks a field that may be absent). The names and enums are checked in S3; the
+values are rebuilt and capped by S6 (section 10).
+
+| Type | Fields |
+|---|---|
+| team | `link`, `me?`, `count`, `members[]`, `fleet[]` (indexes), `target?`, `squads[]`, `my_squad?`, `pulses` |
+| member | `name`, `me`, `host`, `row`, `life?`, `life_age_s?`, `stale_s?`, `shared`, `ship_class?`, `ship?`, `hull?`, `shield?`, `fuel_h?`, `fuel_q?`, `health?`, `oxygen?`, `place?`, `system?`, `armistice?`, `help?`, `squad?`, `lead` |
+| shared | `ship`, `pilot`, `flight`, `location` (all bool) |
+| help | `age_s`, `left_s`, `place?`, `system?` |
+| squad | `id`, `name`, `type`, `parent?`; no `depth` (the host works it out; one sent is an unknown field) |
+| target | `id`, `status?`, `by?`, `age_s` |
+| pulses | `downs`, `deads`, `helps` |
+
+| Enum | Values |
+|---|---|
+| `link` (TeamLink) | `off`, `connecting`, `live`, `lost`, `unsupported` |
+| `row` (Row) | `ship`, `foot`, `not_shared`, `waiting`, `stale`, `left` |
+| `life` (Life) | `downed`, `down`, `dead` |
+| `target.status` | `hostile`, `friendly`, `priority`, `neutral` |
+| `squad.type` | `command`, `flight`, `ground`, `support`, `logistics`; on input anything else refuses the message (section 10's "an unknown enum value refuses the whole message"); the plugin reads the relay's unknown types as `flight` itself, as today's parser does |
+
+The door (room password or invite) is written by the host only. The callback's `code` is
+checked by the host: 1 to 512 characters (p) of `A-Za-z0-9-._~` (`wasm::valid_code`).
 
 There is no log action. Every Activity line is written by the host from fixed texts
 (section 11).
@@ -544,6 +657,19 @@ No plugin draws anything. The window draws one generic plugin page from host fac
   needs_sign_in, replaced, refused, unreachable), a closed reason code, a closed sign-in error
   code, the accepted member name and retry seconds. **No free text.** The words for every code
   are the host's; an unknown code refuses the action.
+
+  Fields (fixed in S3, 12-28): `state`; `reason`, required with `needs_sign_in`, `refused` and
+  `unreachable`, one of that state, absent otherwise; `sign_in_error`, required with the reason
+  `sign_in_failed`, a plugin code of section 4, absent otherwise; `member`, only with
+  `connected`, by the label rule; `retry_in_s`, 1 to 30, required with `unreachable`, absent
+  otherwise. A host-only value refuses the action.
+
+  | State | Reasons the plugin may send | Host only | Today (`publisher.rs`) |
+  |---|---|---|---|
+  | `off`, `connecting`, `waiting`, `connected`, `replaced` | none | - | `Status::Off` .. `Replaced` |
+  | `needs_sign_in` | `token_missing`, `token_expired`, `sign_in_failed` | `token_other_relay` (from the stored token's claims) | `NeedsSignIn`: no token, close 4401, a refused renewal; a token of another relay |
+  | `refused` | `relay_says` (the page shows the host's cleaned close reason), `limits_too_small` | `origin_not_allowed` (4403), `other_room` (4409) | 1008 with the relay's text; "the relay's limits are too small to publish"; "origin not allowed"; `OTHER_ROOM_REASON` |
+  | `unreachable` | `connect_failed`, `no_hello_answer`, `connection_lost`, `send_timeout`, `relay_busy`, `closed`, `sign_in_ended_again` | - | `describe()` of the connect; "the relay did not answer the hello"; "connection lost"; "the relay takes no data"; 1013; another close code; "the relay ended the sign-in again" |
 - **`other_room`** (4409) is a reason of the page that the host sets from the close code. It is
   no value of the `status` action: a status that carries it is refused.
 - **What the host knows itself it does not ask**: whether the socket is open, the messages sent

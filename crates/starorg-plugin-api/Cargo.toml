@@ -1,6 +1,6 @@
 [package]
 name = "starorg-plugin-api"
-description = "Plugin API for the desktop app's 2.x plugin framework: the manifest types and strict parser, the Plugin trait a built-in implements, the context a plugin gets from the host, and the state, reason and availability types. No I/O and no threads (only the app and starorg-plugin-host may depend on this crate)"
+description = "Plugin API for the desktop app's 2.x plugin framework: the manifest types and strict parser, the Plugin trait a built-in implements, the context a plugin gets from the host, and the state, reason and availability types, and the sandboxed plugin's event and action types (`wasm`). No I/O and no threads (only the app and starorg-plugin-host may depend on this crate)"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -16,9 +16,16 @@ publish.workspace = true
 [dependencies]
 # Family names, sources and pattern checks against the catalogue. Never the frame classes.
 starorg-signals.workspace = true
+# The sandboxed plugin interface (`wasm`): event and action JSON, parsed strictly.
+serde.workspace = true
+serde_json.workspace = true
 thiserror.workspace = true
 # The manifest is TOML; it is parsed by hand from a `toml::Table` so every error names its key.
 toml.workspace = true
+
+[dev-dependencies]
+# The SHA256SUMS check over the golden fixtures of `wasm`.
+sha2.workspace = true
 
 [lints]
 workspace = true

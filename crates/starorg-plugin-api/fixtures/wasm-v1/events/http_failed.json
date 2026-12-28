@@ -1,0 +1,8 @@
+{
+  "v": 1,
+  "t": "http_failed",
+  "now_ms": 1767225600000,
+  "mono_ms": 42000,
+  "id": 2,
+  "class": "timeout"
+}

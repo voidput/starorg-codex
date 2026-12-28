@@ -1,0 +1,9 @@
+{
+  "v": 1,
+  "t": "session",
+  "now_ms": 1767225600000,
+  "mono_ms": 42000,
+  "data": {
+    "example": "made-up"
+  }
+}

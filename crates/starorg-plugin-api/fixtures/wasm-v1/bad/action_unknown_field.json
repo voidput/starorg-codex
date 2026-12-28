@@ -1,0 +1,9 @@
+{
+  "expect": "unknown field",
+  "answer": [
+    {
+      "t": "ws_close",
+      "code": 1000
+    }
+  ]
+}

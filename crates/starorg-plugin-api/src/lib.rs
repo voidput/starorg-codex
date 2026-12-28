@@ -3,6 +3,7 @@
 //! This crate holds what a plugin and the host agree on: the [`Manifest`] and its strict
 //! parser, the [`Plugin`] trait, the [`PluginCtx`] a running plugin gets, and the state types.
 //! It does no I/O and starts no thread. The host that runs plugins is `starorg-plugin-host`.
+//! The sandboxed plugin interface (events, actions, closed lists) is in [`wasm`].
 //!
 //! A minimal plugin, started by hand with a context whose backend refuses everything:
 //!
@@ -75,6 +76,7 @@ pub mod manifest;
 mod plugin;
 mod state;
 mod storage;
+pub mod wasm;
 
 pub use id::{MAX_ID_LEN, PluginId, Version};
 pub use manifest::{

@@ -1,0 +1,10 @@
+{
+  "expect": "invalid value: value",
+  "answer": [
+    {
+      "t": "secret_set",
+      "name": "token",
+      "value": "aGVhZGVy.Y2xhaW1z"
+    }
+  ]
+}

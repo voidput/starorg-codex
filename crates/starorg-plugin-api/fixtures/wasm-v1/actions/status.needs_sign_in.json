@@ -1,0 +1,6 @@
+{
+  "t": "status",
+  "state": "needs_sign_in",
+  "reason": "sign_in_failed",
+  "sign_in_error": "login_required"
+}

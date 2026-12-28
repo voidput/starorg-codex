@@ -4893,6 +4893,9 @@ dependencies = [
 name = "starorg-plugin-api"
 version = "2.1.0"
 dependencies = [
+ "serde",
+ "serde_json",
+ "sha2",
  "starorg-signals",
  "thiserror 2.0.21",
  "toml",

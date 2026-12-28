@@ -1,0 +1,10 @@
+{
+  "expect": "invalid value: slot",
+  "answer": [
+    {
+      "t": "timer_set",
+      "slot": 8,
+      "after_ms": 5000
+    }
+  ]
+}
