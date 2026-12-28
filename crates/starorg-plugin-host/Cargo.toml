@@ -15,6 +15,12 @@ publish.workspace = true
 [dependencies]
 starorg-plugin-api.workspace = true
 starorg-signals.workspace = true
+# The team the window reads and its text rules: a sandboxed plugin's `team` action is rebuilt
+# into `starorg_share::team::Team` (team_input.rs, docs/plans/specs/plugin-sandbox.md S6).
+starorg-share.workspace = true
+# The size of a team input in canonical JSON (team_input.rs); also frame bodies in the
+# frame-tap tests. Already in the tree through starorg-plugin-api.
+serde_json.workspace = true
 # The binding engine drives the device registry (P3, docs/plans/specs/v2-devices-and-bindings.md).
 starorg-devices.workspace = true
 # The `[devices]` table of profile.toml (profile schema 4) is parsed here, never in starorg-core.
@@ -27,8 +33,6 @@ zip = { version = "9", default-features = false, features = ["deflate-flate2-zli
 sha2.workspace = true
 
 [dev-dependencies]
-# Frame bodies in the frame-tap tests.
-serde_json.workspace = true
 # Plugin storage tests.
 tempfile.workspace = true
 

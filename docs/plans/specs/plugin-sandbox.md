@@ -494,7 +494,7 @@ All in the host. "p" marks a proposal to be confirmed by measurement in task S2 
 | `http_post` | 20 s, 64 KiB answer, no redirect, at most 6 a minute (p); the request holds only what section 4 lists |
 | Secret | the token at most 4096 bytes; 6 writes or deletes a minute (p) |
 | `sign_in_open` | one per `sign_in` event |
-| `status`, `team` | 4 a second each; a `team` message at most 32 KiB (p; 16 KiB was sized before squads: 16 squads and a squad id on each of 12 members add about 6 KiB by estimate. S6 measures a full team and sets the number) |
+| `status`, `team` | 4 a second each; a `team` message at most 32 KiB (`wasm::MAX_TEAM`). **Measured in S6 (12-28):** the largest team the rebuild keeps unchanged (12 members of 64, 16 squads with a parent each, every optional present, names and the class of `"` that JSON escapes to two bytes, other text of four-byte characters at its cap, every number at its longest) is 29 185 bytes of canonical JSON (`team_input_tests.rs`, `a_full_team_is_measured_and_fits`), so 32 KiB stands with about 3.5 KiB to spare |
 | Timers | 8 slots, 50 ms to 15 min |
 
 **Not measured (12-28):** a `snap` with a full squads topic (up to 1024 entries of 1 KiB,
@@ -640,6 +640,23 @@ What a plugin sends is untrusted in the same way as what a teammate sends.
   rule, a target's age capped like every age, every text cleaned like the name, everything else
   a closed enum or a bool.
 - The host ages the team: time since arrival is added to every age and taken from the help time.
+- **How S6 reads these rules (12-28)**, the stricter reading where the text left a choice:
+  a broken rule refuses the whole message (more than 12 members, a count above 64, more than
+  16 squads, a name outside the label rule, a class outside 1 to 64 printable ASCII, a share
+  that is not finite or outside 0 to 1, a target id outside the relay's id rule, a repeated or
+  out-of-range fleet index, a squad id outside its grammar or repeated, a squad name empty once
+  cleaned). Only what this section says is cleared, cut or capped is not refused: a member's
+  squad and `my_squad` not listed (cleared, and a lead with them), a second lead, a parent that
+  is not listed or is the squad itself (top level, as a cut loop), ages (capped at 86 400 s),
+  the time a call has left (capped at 300 s) and free text (ship, place, system: control
+  characters dropped, hidden characters made visible as in a name, then cut). A loop is cut by
+  taking parents in list order: the squad whose parent would close a loop is top level. The
+  squad order is kept as sent. A name is the relay's label as sent (1 to 32 bytes), made
+  visible after the check, so the plugin sends labels, not names already shown. The help call
+  of the input has no squad field, so a squad name reaches a help call only as the squad of a
+  listed member. A counter that goes down raises no alert and is the new baseline (today's code
+  alerts on any change). Squad data reaching a stream is the app's `stream_team` allowlist;
+  `starorg-share` has no stream projection, so the stream half of `stuffed_team` is S9's.
 - The host empties the team at once, tells the window, and drops the instance on: Stop sharing,
   Sign out, the plugin off, See my team off, Live telemetry off, a changed address, the stream
   ending, app exit ([party and fleet](relay-party-fleet.md) section 14, `stops_empty_the_team`),
@@ -989,7 +1006,7 @@ Phase C is 2.3.
 | S3 | M | A | - | Event and action types with caps, strict parsing, the grammars of section 4 (`room_id` in `start` and the squad fields of `team` among them); **the closed value lists** (status reason, sign-in error, `http_failed` class, `stop` reason, the field names of `team`) are fixed here and written back into sections 4 and 11 as tables; golden fixtures and a `SHA256SUMS` file over them | `crates/starorg-plugin-api/src/wasm.rs`, `fixtures/wasm-v1/` | Fixture round-trip test; one bad fixture per rule, with challenge, verifier, code and token among them; the sums match |
 | S4 | M | A | - | Package reader, minisign check, `installed.toml`, version floor. First step: a fixture signed with the updater's tool passes the reader of section 12 | `crates/starorg-plugin-host/src/package.rs`, `installed.rs` | The package rows of the hostile-package table |
 | S5 | M | A | S4 | Index and statement types, the sticky stop list and its evaluation in the core; the fetch and the one-redirect download in the net crate | `crates/starorg-core/src/source/plugin_index.rs`, `crates/starorg-net/src/plugin_index.rs` | The index, statement, redirect and block rows, against an in-test server |
-| S6 | L | A | S1 | Validated team input: output types and text rules (`squad_name` too) move from `team.rs` to `starorg-share`; the rebuilding parser with the squad rules of section 10; aging; the measured size of a full team written into section 7 | `crates/starorg-share/src/team.rs` | `stuffed_team`; today's 21 team tests still pass |
+| S6 | L | A | S1 | Validated team input: output types and text rules (`squad_name` too) move from `team.rs` to `starorg-share`; the rebuilding parser with the squad rules of section 10; aging; the measured size of a full team written into section 7 | `crates/starorg-share/src/team.rs` (output types, text rules, aging and the 20 s drop, alert counters); `crates/starorg-plugin-host/src/team_input.rs` (the rebuild: `starorg-share` may not depend on `starorg-plugin-api`, whose input type it reads, so the host, which may depend on both, holds it) | `stuffed_team`; today's 21 team tests still pass |
 | S7 | L | A | S1 | `starorg-plugin-net`: WebSocket, POST, the two GETs of the room check (`rooms.rs:146-180`, `signin.rs:382`, `:506-518`), loopback callback, address class and own-port check on every connection, reconnect floor, the final-close lock, the host's read of `room_id` from a welcome. Copied code; the original in `starorg-relay` stays as it is and goes in S16 | `crates/starorg-plugin-net/` | Address table test for both families; `address_checked_on_every_connection`; redirect refused on POST and GET; the token goes to no other relay; callback state check; stop closes at once; `no_reopen_after_a_final_close`; `room_id_is_read_by_the_host`; mapped and translated IPv6 rows in the address table; the crate's tests of the callback, the two POSTs, `my_rooms` and `answers()` ported |
 | S8 | S | A | S3 | Manifest keys of section 5, first-party-only rule, after the pattern of the `screen` refusal; `party` in a package is ignored; the ceiling check (section 5, "As built") | `manifest.rs`, `ceiling.rs`, `registry.rs`, `registry_tests.rs`, `package.rs` (`read_package_within`), `grants.rs`, `status.rs` | Refusal table: one case per key and origin; `Rule::ALL` 29 (was 26) and `Trusted::ALL` 13 (unchanged); `capability_above_the_ceiling`, `trusted_or_frames_key` at the manifest level (`starorg-plugin-api/tests/sandbox_keys.rs`) |
 | S9 | L | B | S2 to S8 | The slot runner in the app behind cargo feature `relay-plugin` (off; it and `relay` exclude each other): feed gate to events, actions to services, modes and restarts, readiness from the package state, team slot, status, host Activity lines, secret store, the room id store, the Need help reasons, what ends sharing (section 13). Without the session (S19) | `app/src-tauri/src/plugins/relay_slot/`, `app/src-tauri/Cargo.toml`, `telemetry.rs` (filtered feed) | Remaining hostile-plugin rows with a scripted guest, except the session cases (leave clock, launch settle, `session_is_gated`, `no_plugin_no_relay`), which S19 adds; CI builds and tests both features |

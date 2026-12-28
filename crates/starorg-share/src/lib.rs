@@ -9,10 +9,12 @@
 //! - [`filter`]: the allowlist that builds what leaves the PC from a telemetry frame;
 //! - [`rooms`]: room ids, the "my rooms" answer and its limits;
 //! - [`secret`]: tokens and passwords that never show in `Debug`, logs or error text;
+//! - [`team`]: the team the window reads, its text rules, aging and the alert counters;
 //! - the label rules ([`normalize_label`], [`display_label`]) and the relay's close text
 //!   ([`clean_reason`]).
 //!
-//! Only the desktop app and `starorg-relay` may depend on this crate for now.
+//! Only the desktop app, `starorg-relay` and `starorg-plugin-host` (which rebuilds a sandboxed
+//! plugin's team into [`team::Team`]) may depend on this crate for now.
 
 pub mod addr;
 pub mod filter;
@@ -20,6 +22,7 @@ pub mod groups;
 pub mod link;
 pub mod rooms;
 pub mod secret;
+pub mod team;
 
 pub use addr::{AddressError, RelayAddress};
 pub use filter::{frame_data, help_data, session_data, signals_data};

@@ -48,7 +48,8 @@ pub const MAX_WS_SEND: usize = 64 * 1024;
 /// Largest `ws_send` in mode `view` (the one hello a connection), in bytes. Checked by the
 /// host, which knows the mode.
 pub const MAX_VIEW_HELLO: usize = 8 * 1024;
-/// Largest `team` action, in bytes of its canonical JSON.
+/// Largest `team` action, in bytes of its canonical JSON. The largest team the host's rebuild
+/// keeps unchanged measures 29 185 bytes (spec section 7, task S6).
 pub const MAX_TEAM: usize = 32 * 1024;
 /// Timer slots: `0..TIMER_SLOTS`.
 pub const TIMER_SLOTS: u8 = 8;

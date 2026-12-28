@@ -5,7 +5,8 @@
 //! the folder the app gives it); the host's own state stays in memory. [`package`] and
 //! [`installed`] (sandboxed plugin packages and `installed.toml`, task S4 of
 //! `docs/plans/specs/plugin-sandbox.md`) also write below the data folder they are given, but
-//! nothing calls them yet.
+//! nothing calls them yet. Neither does [`team_input`] (a sandboxed plugin's `team` action
+//! rebuilt into the team the window reads, task S6).
 //!
 //! - [`Registry`] takes the built-ins and [`Registry::seal`] checks the graph.
 //! - [`Host`] runs one reconciler thread that owns every state change; commands wait for
@@ -24,6 +25,7 @@ mod reconcile;
 mod registry;
 mod status;
 mod storage;
+pub mod team_input;
 
 pub use actions::{
     AUDIT_ACTION_CHARS, ActionPort, ActionProvider, ActionService, Origin, OriginKind, Press,
@@ -59,6 +61,8 @@ mod package_tests;
 mod registry_tests;
 #[cfg(test)]
 mod storage_tests;
+#[cfg(test)]
+mod team_input_tests;
 // Scripted plugins: a toolbox, not every helper is used by every test.
 #[cfg(test)]
 #[allow(dead_code)]

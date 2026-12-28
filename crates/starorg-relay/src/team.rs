@@ -14,12 +14,21 @@
 //! This is other people's data: [`Team`], [`Member`] and [`Book`] print counts only in `Debug`
 //! and have no `Display`. No account id is kept for a member; the one id held is the room
 //! owner's, to mark the host.
+//!
+//! The output types and their text rules live in `starorg_share::team` (task S6 of
+//! docs/plans/specs/plugin-sandbox.md) and are re-exported here under their old paths; the
+//! [`Book`], the wire parsing and the clock stay here.
 
 use crate::filter::strip_entity_suffix;
 use crate::{is_hidden_format, normalize_label};
 use serde::de::{DeserializeSeed, IgnoredAny, MapAccess, SeqAccess, Visitor};
-use serde::{Deserialize, Deserializer, Serialize};
+use serde::{Deserialize, Deserializer};
 use serde_json::value::RawValue;
+pub use starorg_share::team::{
+    HELD_MAX, Help, Life, Member, Pulses, Row, SHOWN_MAX, SQUAD_NAME_MAX, SQUADS_SHOWN, Shared,
+    Squad, SquadType, Target, TargetStatus, Team, TeamLink,
+};
+use starorg_share::team::{is_class, is_entry_id, shown_name, squad_name};
 use std::borrow::Cow;
 use std::collections::{BTreeMap, VecDeque};
 use std::fmt;
@@ -32,19 +41,11 @@ pub const SQUAD_ENTRIES_READ: usize = 1024;
 pub const SQUAD_ENTRY_MAX: usize = 1024;
 /// Squads held, first come; more are ignored until one goes.
 pub const SQUADS_HELD: usize = 32;
-/// Squads shown, the first in order.
-pub const SQUADS_SHOWN: usize = 16;
 /// Seats (`m:` entries) held, first come: twice a full room.
 pub const SEATS_HELD: usize = 128;
-/// A squad's name at most, in characters (the web UI's own limit).
-pub const SQUAD_NAME_MAX: usize = 40;
 /// The clock a [`Book`] is told of (a test's can be paused).
 pub use tokio::time::Instant;
 
-/// Most members held (the relay's own limit for a room).
-pub const HELD_MAX: usize = 64;
-/// Most members shown.
-pub const SHOWN_MAX: usize = 12;
 /// One kind's `data` larger than this is dropped (the app's own is a few hundred bytes).
 pub const KIND_MAX: usize = 16 * 1024;
 /// A member without a new `frame` for this long is stale (three missed heartbeats).
@@ -64,196 +65,11 @@ const PULSE_EVERY: Duration = Duration::from_secs(30);
 /// Longest age of a life state believed (a day).
 const LIFE_AGE_MAX_S: f64 = 86_400.0;
 
-/// The connection the team is read over.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "snake_case")]
-pub enum TeamLink {
-    #[default]
-    Off,
-    Connecting,
-    Live,
-    /// The connection ended; the last picture is kept and its rows go stale.
-    Lost,
-    /// The relay cannot send to a publishing socket.
-    Unsupported,
-}
-
-/// What a member's row is.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "snake_case")]
-pub enum Row {
-    Ship,
-    Foot,
-    NotShared,
-    /// In the room, nothing received yet.
-    Waiting,
-    Stale,
-    Left,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum Life {
-    /// Incapacitated, by the game's own event.
-    Downed,
-    /// Health 0: incapacitated or dead, not known which.
-    Down,
-    /// By the game's own event only, never from health.
-    Dead,
-}
-
-/// Which of the groups the team view reads a member shares.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize)]
-pub struct Shared {
-    pub ship: bool,
-    pub pilot: bool,
-    pub flight: bool,
-    pub location: bool,
-}
-
-/// A member's call for help.
-#[derive(Clone, PartialEq, Eq, Serialize)]
-pub struct Help {
-    pub age_s: u32,
-    pub left_s: u32,
-    pub place: Option<String>,
-    pub system: Option<String>,
-}
-
-/// One row. A value is `None` when it is not known or not shared; a real 0 is `Some(0.0)`.
-#[derive(Clone, PartialEq, Serialize)]
-pub struct Member {
-    pub name: String,
-    pub me: bool,
-    pub host: bool,
-    pub row: Row,
-    pub life: Option<Life>,
-    pub life_age_s: Option<u32>,
-    pub stale_s: Option<u32>,
-    pub shared: Shared,
-    pub ship_class: Option<String>,
-    pub ship: Option<String>,
-    pub hull: Option<f32>,
-    pub shield: Option<f32>,
-    pub fuel_h: Option<f32>,
-    pub fuel_q: Option<f32>,
-    pub health: Option<f32>,
-    pub oxygen: Option<f32>,
-    pub place: Option<String>,
-    pub system: Option<String>,
-    pub armistice: Option<bool>,
-    pub help: Option<Help>,
-    /// The id of the member's squad, one of [`Team::squads`].
-    pub squad: Option<String>,
-    /// The squad's lead (at most one a squad).
-    pub lead: bool,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum TargetStatus {
-    Hostile,
-    Friendly,
-    Priority,
-    Neutral,
-}
-
-/// What a squad is for. An unknown type reads as [`SquadType::Flight`], as on the relay's page.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize)]
-#[serde(rename_all = "snake_case")]
-pub enum SquadType {
-    Command,
-    Flight,
-    Ground,
-    Support,
-    Logistics,
-}
-
-impl SquadType {
-    fn of(s: Option<&str>) -> Self {
-        match s {
-            Some("command") => Self::Command,
-            Some("ground") => Self::Ground,
-            Some("support") => Self::Support,
-            Some("logistics") => Self::Logistics,
-            _ => Self::Flight,
-        }
-    }
-}
-
-/// One squad of the room, in the order of the relay's Fleet view.
-#[derive(Clone, PartialEq, Eq, Serialize)]
-pub struct Squad {
-    pub id: String,
-    pub name: String,
-    #[serde(rename = "type")]
-    pub kind: SquadType,
-    /// The squad it reports to; `None`: top level.
-    pub parent: Option<String>,
-    /// 0 at the top.
-    pub depth: u8,
-}
-
-/// The room's priority target.
-#[derive(Clone, PartialEq, Eq, Serialize)]
-pub struct Target {
-    pub id: String,
-    pub status: Option<TargetStatus>,
-    pub by: Option<String>,
-    pub age_s: u32,
-}
-
-/// Changes of teammates seen live (never what a `snap` already holds, never the own row).
-/// They only go up.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-pub struct Pulses {
-    pub downs: u32,
-    pub deads: u32,
-    pub helps: u32,
-}
-
-/// The team now, with ages in seconds at the moment it was asked for.
-#[derive(Clone, Default, PartialEq, Serialize)]
-pub struct Team {
-    pub link: TeamLink,
-    pub me: Option<String>,
-    /// Members in the room (at most [`HELD_MAX`]).
-    pub count: u32,
-    /// At most [`SHOWN_MAX`], in party order.
-    pub members: Vec<Member>,
-    /// Indexes into `members`, in fleet order.
-    pub fleet: Vec<u8>,
-    pub target: Option<Target>,
-    /// At most [`SQUADS_SHOWN`], in the order of the relay's Fleet view; empty: the room has none.
-    pub squads: Vec<Squad>,
-    /// The own member's squad.
-    pub my_squad: Option<String>,
-}
-
-impl fmt::Debug for Team {
+impl fmt::Debug for Book {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(
-            f,
-            "Team({:?}, {} members, {} shown, target: {}, {} squads)",
-            self.link,
-            self.count,
-            self.members.len(),
-            self.target.is_some(),
-            self.squads.len()
-        )
+        f.write_str("Book(..)")
     }
 }
-
-macro_rules! no_content_in_debug {
-    ($($t:ident),*) => {$(
-        impl fmt::Debug for $t {
-            fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-                f.write_str(concat!(stringify!($t), "(..)"))
-            }
-        }
-    )*};
-}
-no_content_in_debug!(Member, Help, Target, Book, Squad);
 
 // ---------------------------------------------------------------------------------------
 // The wire, by allowlist
@@ -664,35 +480,6 @@ fn text(s: &str, max: usize) -> Option<String> {
     (!s.is_empty()).then(|| s.to_string())
 }
 
-/// A name as shown. An invisible character is made visible rather than dropped: without it the
-/// name could read as another member's.
-fn shown_name(label: &str) -> String {
-    label
-        .chars()
-        .map(|c| if is_hidden_format(c) { '\u{FFFD}' } else { c })
-        .collect()
-}
-
-/// A squad's name as shown: other people's free text, cleaned as a member name is (an invisible
-/// character made visible), runs of white space as one space, [`SQUAD_NAME_MAX`] characters.
-fn squad_name(s: &str) -> Option<String> {
-    let mut out = String::new();
-    for c in s.trim().chars().filter(|c| !c.is_control()) {
-        if out.chars().count() >= SQUAD_NAME_MAX {
-            break;
-        }
-        if c.is_whitespace() {
-            if !out.ends_with(' ') {
-                out.push(' ');
-            }
-        } else {
-            out.push(if is_hidden_format(c) { '\u{FFFD}' } else { c });
-        }
-    }
-    let out = out.trim();
-    (!out.is_empty()).then(|| out.to_string())
-}
-
 /// The relay web UI's `slug`: lower case, runs outside `[a-z0-9_.-]` as `-`, trimmed, 62 bytes.
 fn slug(s: &str) -> String {
     let mut out = String::new();
@@ -708,8 +495,7 @@ fn slug(s: &str) -> String {
 
 fn class_name(s: &str) -> Option<String> {
     let s = strip_entity_suffix(s);
-    (!s.is_empty() && s.len() <= 64 && s.bytes().all(|b| b.is_ascii_graphic()))
-        .then(|| s.to_string())
+    is_class(s).then(|| s.to_string())
 }
 
 /// A share of 1. A little over or under is rounding; anything else is not a share.
@@ -728,11 +514,7 @@ fn level(l: Option<LevelMsg>) -> Option<f32> {
 
 /// The relay's id rule.
 fn entry_id(s: &str) -> Option<String> {
-    let ok = !s.is_empty()
-        && s.len() <= 64
-        && s.bytes()
-            .all(|b| b.is_ascii_alphanumeric() || b"_.:-".contains(&b));
-    ok.then(|| s.to_string())
+    is_entry_id(s).then(|| s.to_string())
 }
 
 // ---------------------------------------------------------------------------------------
@@ -1408,35 +1190,6 @@ impl Book {
 
 fn secs(ms: i64) -> u32 {
     u32::try_from(ms.max(0) / 1000).unwrap_or(u32::MAX)
-}
-
-impl Member {
-    fn blank(name: String, row: Row) -> Self {
-        Self {
-            name,
-            me: false,
-            host: false,
-            row,
-            life: None,
-            life_age_s: None,
-            stale_s: None,
-            shared: Shared::default(),
-            ship_class: None,
-            ship: None,
-            hull: None,
-            shield: None,
-            fuel_h: None,
-            fuel_q: None,
-            health: None,
-            oxygen: None,
-            place: None,
-            system: None,
-            armistice: None,
-            help: None,
-            squad: None,
-            lead: false,
-        }
-    }
 }
 
 impl Held {
