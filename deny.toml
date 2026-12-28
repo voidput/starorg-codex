@@ -111,6 +111,11 @@ ignore = [
   { id = "RUSTSEC-2026-0370", reason = "zvariant 4 via keyring 3 -> secret-service 4 -> zbus 4; zvariant 5 via tauri-plugin-single-instance -> zbus 5" },
   { id = "RUSTSEC-2026-0371", reason = "zbus_names 3 via keyring 3 -> secret-service 4 -> zbus 4; zbus_names 4 via tauri-plugin-single-instance -> zbus 5" },
   { id = "RUSTSEC-2026-0372", reason = "zvariant_derive 4 via keyring 3 -> secret-service 4 -> zbus 4; zvariant_derive 5 via tauri-plugin-single-instance -> zbus 5" },
+  # zbus 5 stops reading its connection after a message with an unknown header field. Only
+  # path: tauri-plugin-single-instance 2.5.5 (Linux session bus, the starorg-codex:// link); a
+  # stalled bus means a second start does not reach the open window. Fixed in zbus 6, which no
+  # stable release of the plugin uses yet. Remove when the plugin moves to zbus 6.
+  { id = "RUSTSEC-2026-0724", reason = "zbus 5.19 via tauri-plugin-single-instance 2.5.5; no zbus 6 path in a stable plugin release" },
   # Same list for Scorecard's Vulnerabilities check: osv-scanner.toml.
 ]
 

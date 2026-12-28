@@ -126,6 +126,8 @@ pub enum RelayFeed {
     Frame(Arc<serde_json::Value>),
     /// The Game.log values the relay's filter reads: `(signals, session)`.
     GameLog(serde_json::Value, serde_json::Value),
+    /// Game.log says the player just spawned or respawned (nothing of the line).
+    Spawned,
 }
 
 /// Where [`RelayFeed`]s go, each with the number of the stream session it belongs to
@@ -397,6 +399,9 @@ const STALE_CHECK: Duration = Duration::from_millis(500);
 /// The alert engine of the running stream and how alerts are delivered.
 struct AlertHub {
     engine: AlertEngine,
+    /// The rules about a relay's teammates, apart from `engine`: every reader of its rules (the
+    /// signals, the bridge) knows nothing of them.
+    team: AlertEngine,
     notifications: Notifications,
     /// The user's sound choices (each alert's [`Alert::plan`]).
     sounds: SoundSettings,
@@ -414,6 +419,7 @@ impl Default for AlertHub {
     fn default() -> Self {
         Self {
             engine: AlertEngine::default(),
+            team: AlertEngine::new(alerts::team_rules()),
             notifications: Notifications::Off,
             sounds: SoundSettings::default(),
             packs: InstalledPacks::default(),
@@ -461,6 +467,9 @@ fn deliver(
     a.speech = heard.and_then(|p| p.speech.clone());
     a.pc_sound = pc_sound;
     a.plan = plan;
+    if a.local_only {
+        a.stream_plan = None;
+    }
     a
 }
 
@@ -539,6 +548,12 @@ pub fn alert_test_with(
     rule: &str,
 ) -> Result<Alert, (crate::contract::types::ErrorCode, String)> {
     use crate::contract::types::ErrorCode;
+    // A timer's alert: behind its own switch, not Notifications.
+    if let Some(d) = starorg_core::timers::alert_def(rule) {
+        let text = format!("TEST: {}", d.label);
+        let t = crate::contract::timers::alert(rule, text, now_ms() as i64, true, &a.sounds, packs);
+        return t.ok_or_else(|| (ErrorCode::NotFound, format!("No alert {rule}")));
+    }
     if a.notifications == Notifications::Off {
         return Err((
             ErrorCode::Invalid,
@@ -553,11 +568,19 @@ pub fn alert_test_with(
         let t = alerts::event_sound(kind, &event_label(kind), now_ms(), true);
         return Ok(deliver(t, a.notifications, &a.sounds, packs));
     }
-    let (rules, _) = alerts::apply_overrides(&alerts::defaults(), &a.overrides);
-    let t = AlertEngine::new(rules)
+    let (rules, _) = alerts::apply_overrides(&all_rules(), &a.overrides);
+    let mut t = AlertEngine::new(rules)
         .test_alert(rule, now_ms())
         .ok_or_else(|| (ErrorCode::NotFound, format!("No alert rule {rule}")))?;
+    t.local_only = alerts::is_team_rule(rule);
     Ok(deliver(t, a.notifications, &a.sounds, packs))
+}
+
+/// Every rule the user can set: the defaults, then the ones about a relay's teammates.
+fn all_rules() -> Vec<alerts::Rule> {
+    let mut r = alerts::defaults();
+    r.extend(alerts::team_rules());
+    r
 }
 
 /// What the rules found in one frame or event.
@@ -599,6 +622,18 @@ impl AlertHub {
         let mut fired = self.tell(seen);
         fired.told.extend(self.event_sound(ev, now, at_ms));
         fired
+    }
+
+    /// The alerts of a change of a relay's teammates (`team_down`, `team_dead`, `team_help`), for
+    /// this PC's windows only ([`Alert::local_only`]).
+    fn team(&mut self, kind: &'static str, now: f64, at_ms: u64) -> Vec<Alert> {
+        let mut seen = self
+            .team
+            .evaluate_event(&EventInput::team(kind), now, at_ms);
+        for a in &mut seen {
+            a.local_only = true;
+        }
+        self.tell(seen).told
     }
 
     /// What of `seen` the user is told, kept in the recent list: all of it with Notifications on,
@@ -851,6 +886,8 @@ pub struct TelemetryHost {
     lan_tap: Arc<Mutex<Option<crate::lan::LanTap>>>,
     /// The stream overlay (crate::overlay): its loopback server, reading `hub`.
     overlay: crate::overlay::OverlayHost,
+    /// The game overlay (crate::game_overlay): its window's thread, once the app runs.
+    game_overlay: crate::game_overlay::Host,
     /// The cooldown timers and titles the farm's ready alert uses ([`Self::set_farm_inputs`]).
     farm_inputs: Arc<Mutex<FarmInputs>>,
     /// The quantum floors of the streamed build's planets and moons ([`Self::set_qt_floors`]).
@@ -966,7 +1003,7 @@ pub fn recordings_view(
 /// Overrides that match the defaults dropped, then checked against the rules: `Err` names
 /// each override that does not fit.
 pub fn alerts_normalize(a: &AlertSettings) -> Result<AlertSettings, String> {
-    let defaults = alerts::defaults();
+    let defaults = all_rules();
     let mut out = a.clone();
     out.overrides.clear();
     let mut errors = Vec::new();
@@ -1011,8 +1048,9 @@ pub fn alerts_normalize(a: &AlertSettings) -> Result<AlertSettings, String> {
             errors.push(format!("{what}: a recorded voice is chosen per rule"));
         }
     }
+    // The timers' alerts take a sound choice like a rule's (contract/timers.rs).
     for (id, c) in &snd.rules {
-        if !defaults.iter().any(|r| &r.id == id) {
+        if !defaults.iter().any(|r| &r.id == id) && starorg_core::timers::alert_def(id).is_none() {
             errors.push(format!("{id}: no such alert rule"));
         } else if !c.is_valid() {
             errors.push(format!("{id}: no such sound"));
@@ -1086,11 +1124,18 @@ fn threshold(t: &Trigger) -> (Option<f64>, Option<f64>) {
 /// Settings -> Add-ons -> Live telemetry -> Notifications and the screen's Alerts panel: the rules as
 /// the user has them next to their defaults, and the recent alerts.
 pub fn alerts_view(host: &TelemetryHost, a: &AlertSettings) -> TelemetryAlerts {
-    let defaults = alerts::defaults();
+    alerts_view_with(host, a, crate::relay::RELAY_AVAILABLE)
+}
+
+/// [`alerts_view`], with the rules about teammates (`relay`: this build has it) or without.
+pub fn alerts_view_with(host: &TelemetryHost, a: &AlertSettings, relay: bool) -> TelemetryAlerts {
+    let defaults = all_rules();
     let (rules, warnings) = alerts::apply_overrides(&defaults, &a.overrides);
     let view = rules
         .iter()
         .zip(&defaults)
+        // Teammates exist only in a build with the relay.
+        .filter(|(r, _)| relay || !alerts::is_team_rule(&r.id))
         .map(|(r, d)| {
             let (value, rearm) = threshold(&r.trigger);
             let (dv, dr) = threshold(&d.trigger);
@@ -1237,6 +1282,7 @@ impl TelemetryHost {
             signals: Arc::default(),
             bridge: crate::bridge::BridgeHost::new(hub.clone()),
             overlay: crate::overlay::OverlayHost::new(hub.clone()),
+            game_overlay: Default::default(),
             hub,
             lan_tap: Arc::new(Mutex::new(Some(lan.tap()))),
             lan,
@@ -1362,6 +1408,11 @@ impl TelemetryHost {
         &self.overlay
     }
 
+    /// The game overlay's host (shared: a clone drives the same one).
+    pub fn game_overlay(&self) -> &crate::game_overlay::Host {
+        &self.game_overlay
+    }
+
     /// Swap the stream overlay's host (tests: an available one).
     pub fn set_overlay(&mut self, o: crate::overlay::OverlayHost) {
         self.overlay = o;
@@ -1479,6 +1530,23 @@ impl TelemetryHost {
         *lock(&self.relay) = Some(tap);
     }
 
+    /// Something changed with a relay's teammates (`team_down`, `team_dead`, `team_help`;
+    /// crate::relay): the alert goes to this PC's window and its Alerts list, and nowhere
+    /// else. Not through [`deliver_event`] (a paired device), the bridge hub or the signals.
+    pub fn team_alert(&self, kind: &'static str) {
+        let (alerts, session, sink) = {
+            let mut r = lock(&self.state);
+            let at = now_ms();
+            let told = r.alerts.team(kind, at as f64 / 1000.0, at);
+            (told, r.session, r.sink.clone())
+        };
+        if let Some(sink) = sink.filter(|_| !alerts.is_empty()) {
+            let mut e = TelemetryEvent::of_alerts(session);
+            e.alerts = alerts;
+            sink(e);
+        }
+    }
+
     fn relay_feed(&self, session: u64, feed: RelayFeed) {
         let tap = lock(&self.relay).clone();
         if let Some(tap) = tap {
@@ -1574,7 +1642,8 @@ impl TelemetryHost {
     /// The user's alert settings (rules with their overrides, delivery); a bad override is
     /// skipped and named in the result. Every rule takes the next frame as its baseline.
     pub fn set_alerts(&self, a: &AlertSettings) -> Vec<String> {
-        let (rules, warnings) = alerts::apply_overrides(&alerts::defaults(), &a.overrides);
+        let (rules, warnings) = alerts::apply_overrides(&all_rules(), &a.overrides);
+        let (team, rules) = rules.into_iter().partition(|r| alerts::is_team_rule(&r.id));
         let mut r = lock(&self.state);
         let h = &mut r.alerts;
         if h.notifications == Notifications::Off && a.notifications != Notifications::Off {
@@ -1583,6 +1652,7 @@ impl TelemetryHost {
             h.engine.rearm();
         }
         h.engine.set_rules(rules);
+        h.team.set_rules(team);
         h.notifications = a.notifications;
         h.sounds = a.sounds.clone();
         warnings
@@ -3313,6 +3383,16 @@ impl TelemetryHost {
                     )
                 };
                 // The relay gets only the few values its filter reads, built here.
+                // A line of a log read from its start is the past.
+                let spawned = live_game
+                    && fresh.iter().any(|e| {
+                        matches!(
+                            e.kind,
+                            gamelog::EventKind::Spawned | gamelog::EventKind::Respawned
+                        ) && e.t_ms.is_some_and(|t| {
+                            now_ms() as f64 / 1000.0 - t as f64 / 1000.0 <= alerts::EVENT_MAX_AGE_S
+                        })
+                    });
                 let feed = live_game.then(|| {
                     let (signals, session) = crate::relay::gamelog_feed(&view);
                     RelayFeed::GameLog(signals, session)
@@ -3331,6 +3411,9 @@ impl TelemetryHost {
                 if let Some(feed) = feed {
                     let tap = lock(relay).clone();
                     if let Some(tap) = tap {
+                        if spawned {
+                            tap(session, RelayFeed::Spawned);
+                        }
                         tap(session, feed);
                     }
                 }
@@ -4936,6 +5019,95 @@ mod tests {
         assert_eq!(hull.threshold, Some(0.5));
         assert_eq!(hull.unit.as_deref(), Some("fraction"));
         assert!(!v.evaluating && v.recent.is_empty() && v.warnings.is_empty());
+    }
+
+    /// The alerts about a relay's teammates reach the window and its list, and no other reader.
+    #[test]
+    fn team_alerts_stay_local() {
+        let host = TelemetryHost::default();
+        let got: Arc<Mutex<Vec<TelemetryEvent>>> = Arc::default();
+        let g = got.clone();
+        lock(&host.state).sink = Some(Arc::new(move |e| lock(&g).push(e)));
+        let mut a = AlertSettings::default();
+        host.set_alerts(&a);
+        host.team_alert("team_down");
+        assert!(lock(&got).is_empty(), "nothing while Notifications is Off");
+        a.notifications = Notifications::InAppSound;
+        host.set_alerts(&a);
+        lock(&host.state).alerts.team = AlertEngine::new(alerts::team_rules());
+        for kind in ["team_down", "team_dead", "team_help", "team_other"] {
+            host.team_alert(kind);
+        }
+        let fired: Vec<Alert> = lock(&got).iter().flat_map(|e| e.alerts.clone()).collect();
+        let words: Vec<(&str, Option<&str>)> = fired
+            .iter()
+            .map(|a| (a.text.as_str(), a.sound.as_deref()))
+            .collect();
+        assert_eq!(
+            words,
+            [
+                ("Teammate down", Some("critical")),
+                ("Teammate dead", None),
+                ("A teammate needs help", Some("warn"))
+            ]
+        );
+        assert!(
+            fired
+                .iter()
+                .all(|a| a.local_only && a.stream_plan.is_none())
+        );
+        let teamless = alerts_view_with(&host, &a, false);
+        assert!(!teamless.rules.iter().any(|r| alerts::is_team_rule(&r.id)));
+        let v = alerts_view_with(&host, &a, true);
+        assert_eq!(v.recent.len(), 3);
+        assert_eq!(
+            v.rules
+                .iter()
+                .filter(|r| alerts::is_team_rule(&r.id))
+                .count(),
+            3
+        );
+        // The bridge hub, the bridge's rules, the signals and a paired device: nothing.
+        assert!(host.hub().alerts().is_empty());
+        host.hub().push_alerts(&fired);
+        assert!(host.hub().alerts().is_empty());
+        let served = serde_json::to_string(&crate::bridge::rules_summary(&a)).unwrap();
+        assert!(!served.contains("team_"), "{served}");
+        let mut batch = starorg_signals::Batch::new();
+        starorg_telemetry::publish::alert_pulses(&mut batch, &fired);
+        assert!(batch.is_empty());
+        assert!(
+            lock(&host.state)
+                .alerts
+                .engine
+                .rules()
+                .iter()
+                .all(|r| !alerts::is_team_rule(&r.id))
+        );
+        for e in lock(&got).iter() {
+            let sent = crate::lan::project::remote_event(e, true);
+            assert_eq!(sent["alerts"], serde_json::json!([]));
+        }
+        // The stream overlay has no words for them, so it serves none.
+        for a in &fired {
+            assert!(crate::overlay::alert_text::entry(&a.rule).is_none());
+        }
+        // Test plays one, for this PC only too.
+        assert!(alert_test(&a, "team_help").unwrap().local_only);
+        // Their switches are saved like every other rule's.
+        a.overrides.insert(
+            "team_dead".into(),
+            alerts::RuleOverride {
+                enabled: Some(false),
+                ..Default::default()
+            },
+        );
+        a = alerts_normalize(&a).unwrap();
+        assert_eq!(a.overrides.len(), 1);
+        assert!(host.set_alerts(&a).is_empty(), "no warning");
+        lock(&got).clear();
+        host.team_alert("team_dead");
+        assert!(lock(&got).is_empty());
     }
 
     #[test]

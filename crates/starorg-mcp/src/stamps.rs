@@ -588,9 +588,34 @@ mod tests {
                 "{d}: {m}"
             );
             assert!(
-                !m.contains("domains/ships") || *d == "game-ships",
+                // The paints name vehicles exactly as game-ships does, so they use its code.
+                !m.contains("domains/ships") || ["game-ships", "game-paints"].contains(d),
                 "{d}: {m}"
             );
+        }
+    }
+
+    /// The `_schema` stamp and the diffs' schema corrections live outside the extraction code
+    /// (`starorg_gamedata::schemas`, `starorg_core::schema_corrections`): changing either must
+    /// not extract any dataset again.
+    #[test]
+    fn schema_stamps_and_corrections_are_not_in_any_code_key() {
+        for (d, m) in DATASET_MODULES {
+            assert!(!m.split(' ').any(|x| x == "schemas"), "{d}: {m}");
+        }
+        assert!(
+            !CORE_MODULES.split(' ').any(|x| x == "schema_corrections"),
+            "{CORE_MODULES}"
+        );
+        let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+        for f in [
+            "starorg-gamedata/src/domain.rs",
+            "starorg-gamedata/src/pipeline.rs",
+            "starorg-gamedata/src/output.rs",
+            "starorg-mcp/src/extract.rs",
+        ] {
+            let text = std::fs::read_to_string(dir.join(f)).unwrap();
+            assert!(!text.contains("schemas::"), "{f}");
         }
     }
 

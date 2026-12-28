@@ -7,22 +7,27 @@ pub mod deeplink;
 pub mod designer;
 pub mod devices;
 pub mod display;
+pub mod game_overlay;
 pub mod gpu;
 pub mod joysticks;
 pub mod lan;
+pub mod main_monitor;
 pub mod mcp;
 pub mod navlink;
+pub mod navlive;
 pub mod openlink;
 pub mod overlay;
 pub mod packs;
 pub mod plugins;
 pub mod relay;
 pub mod served_assets;
+pub mod settings_backup;
 pub mod signal_feed;
 pub mod stream_hold;
 pub mod telemetry;
 pub mod telemetry_dial;
 pub mod telemetry_hub;
+pub mod timers;
 pub mod tokens;
 pub mod tray;
 pub mod uiscale;
@@ -49,7 +54,8 @@ pub fn builder<R: tauri::Runtime>(
         .manage(openlink::PendingOpen::default())
         // The watch over an assistant's cockpit drafts, while its switch is on.
         .manage(contract::design_drafts::DraftsWatch::default())
-        // The telemetry display window may call only its own commands (display.rs `guard`).
+        // A telemetry display and the game overlay's window may call only their own commands
+        // (display.rs `guard`).
         .invoke_handler(display::guard(contract_handler![
             commands::list_channels,
             commands::app_info
@@ -95,14 +101,12 @@ fn backend() -> (
     }
     #[cfg(not(feature = "mock-backend"))]
     {
-        // Before anything reads the app folders: the one-time move of the pre-0.3.0
-        // `starorg-strings` folders (starorg_core::legacy), reported in Activity below.
-        let migration = starorg_core::legacy::migrate_from_env();
         let mut cfg = contract::real::RealConfig::from_env()
             .unwrap_or_else(|e| panic!("StarOrg Codex cannot start: {e}"));
         cfg.dialogs = slot.clone();
         let b = std::sync::Arc::new(contract::real::RealBackend::new(cfg));
-        b.log_folder_migration(&migration);
+        // Pre-0.3.0 `starorg-strings` folders: said once in Activity, never touched.
+        b.say_old_folders(starorg_core::old_folders::find());
         // The plugin host (crate::plugins): its built-ins reach the backend from now on.
         {
             use contract::plugins::PluginBackend;
@@ -179,7 +183,7 @@ fn elevated_message() -> &'static str {
 /// Start the GUI. [`gpu::apply`] must already have run (see `main.rs`).
 ///
 /// As root or elevated it refuses to start: a message box and exit, before the backend
-/// exists (it moves old folders, tidies caches and can sync at start, so "refuse only the
+/// exists (it tidies caches and can sync at start, so "refuse only the
 /// writers" would leave those running elevated). Worker processes never get here: they
 /// follow the app that started them, and started by hand they write only to the `--out`
 /// folder (or dialog path) they are given.
@@ -189,9 +193,20 @@ pub fn run() {
         refuse_elevated(context);
         return;
     }
+    // Settings from before 0.3 that nothing has moved: stop before the backend creates the
+    // new, empty folders (starorg_core::old_folders::waiting).
+    #[cfg(not(feature = "mock-backend"))]
+    {
+        let waiting = starorg_core::old_folders::waiting_now();
+        if !waiting.is_empty() {
+            stop_for_old_folders(context, waiting);
+            return;
+        }
+    }
     let (state, dialogs, update_host, job_feed, tray_slot, background) = backend();
-    // `--minimized`: start without showing the window this once (Settings -> Look and window).
-    let minimized = tray::minimized_flag(&std::env::args_os().collect::<Vec<_>>());
+    // `--minimized` (Settings -> Look and window) and `--overlay` (a key pressed in the game): start
+    // without showing the window this once.
+    let minimized = deeplink::starts_hidden(&std::env::args_os().collect::<Vec<_>>());
     // Single-instance first (its docs: before any other plugin), then deep-link: a second
     // launch (a `starorg-codex://` link, or the app started again) hands its arguments to
     // this process and exits before `setup`. Both from Rust only, no webview permission.
@@ -252,9 +267,9 @@ pub fn run() {
         uiscale::apply(app.handle(), scale);
         let st = tray::init(app.handle(), prefs, minimized);
         tray_slot.set(tray::TauriTray::new(app.handle().clone(), st));
-        // The telemetry relay (crate::relay): its status goes to the window. Nothing starts
-        // here unless every condition of a share already holds (it needs a live game stream,
-        // so in practice nothing starts at launch).
+        // The telemetry relay (crate::relay): its status goes to the window. Nothing joins a
+        // room here: what was left on is asked about first (`settle_launch`), and a share
+        // needs a live game stream anyway.
         {
             use tauri::Emitter;
             let b = app.state::<BackendState>().0.clone();
@@ -264,6 +279,28 @@ pub fn run() {
                     let _ = handle.emit(contract::relay::RELAY_EVENT, e);
                 },
             ));
+            // See my team: the window is told that something changed and asks for it; what
+            // happened to a teammate is an alert of this PC's windows only.
+            let handle = app.handle().clone();
+            b.relay_host()
+                .set_team_emitter(std::sync::Arc::new(move || {
+                    let _ = handle.emit(contract::relay::RELAY_TEAM_EVENT, ());
+                }));
+            let weak = std::sync::Arc::downgrade(&b);
+            b.relay_host()
+                .set_on_teammate(std::sync::Arc::new(move |kind| {
+                    if let Some(b) = weak.upgrade() {
+                        b.telemetry_host().team_alert(kind);
+                    }
+                }));
+            // The reconnect question and the leave clock: the window reads the status.
+            let handle = app.handle().clone();
+            b.relay_host().set_ask_emitter(std::sync::Arc::new(move || {
+                let _ = handle.emit(contract::relay::RELAY_ASK_EVENT, ());
+            }));
+            // Before anything may start: a room left on when the app closed is switched off
+            // and asked about (or, with "Reconnect by myself", switched on again).
+            b.relay_host().settle_launch();
             b.relay_host().sync_telemetry_on(|| b.relay_telemetry_on());
             // Sharing left on in 1.x: off, and the window asks (reads config.toml only).
             b.relay_host().settle_update();
@@ -287,6 +324,20 @@ pub fn run() {
                     );
                 },
             ));
+        }
+        // The hangar and zone timers' alerts (crate::timers): each that comes due goes to every
+        // window, with no stream and no game needed. Off until the player turns a timer's on.
+        {
+            use tauri::Emitter;
+            let handle = app.handle().clone();
+            timers::start(
+                std::sync::Arc::downgrade(&app.state::<BackendState>().0),
+                std::sync::Arc::new(move |a| {
+                    let _ = handle.emit(contract::timers::TIMER_ALERTS_EVENT, a);
+                }),
+            );
+            // The same timers as `timers.*` on the signal bus, for the Designer's Timers part.
+            timers::signals::start(std::sync::Arc::downgrade(&app.state::<BackendState>().0));
         }
         // Device lights (crate::devices): a device came, went or changed state, or a light's
         // shown state changed; the window reads the list again.
@@ -345,6 +396,13 @@ pub fn run() {
                 use tauri::Emitter;
                 let o = b.telemetry_host().overlay();
                 o.attach_backend(std::sync::Arc::downgrade(&b) as _);
+                // The relay's teammates, for a panel source with its Teammates switch on.
+                let team = std::sync::Arc::downgrade(&b);
+                o.set_team(move || {
+                    team.upgrade()
+                        .map(|b| contract::relay::RelayBackend::relay(b.as_ref()).team())
+                        .unwrap_or_default()
+                });
                 // An OBS page's event stream holds the live stream as a LAN view device does
                 // (crate::stream_hold: the first page starts it, the last one leaving lets go
                 // after the grace).
@@ -364,6 +422,10 @@ pub fn run() {
                     },
                 ));
             }
+            // The game overlay (crate::game_overlay): its thread sleeps while its switch is off.
+            b.telemetry_host()
+                .game_overlay()
+                .run(app.handle(), &b, crate::game_overlay::find_game);
             let _ = std::thread::Builder::new()
                 .name("starorg-telemetry-bridge-sync".into())
                 .spawn(move || {
@@ -395,6 +457,10 @@ pub fn run() {
         if let tauri::RunEvent::Exit = event {
             use tauri::Manager;
             let b = app.state::<BackendState>().0.clone();
+            // First: its thread reads the stream. It is gone already when the main window closed.
+            b.telemetry_host()
+                .game_overlay()
+                .shutdown(std::time::Duration::from_secs(1));
             contract::relay::RelayBackend::relay_host(b.as_ref()).shutdown();
             // Device lights release every device before the plugin host stops Live telemetry
             // and the device plugin (devices spec D18).
@@ -430,6 +496,85 @@ fn refuse_elevated(mut context: tauri::Context<tauri::Wry>) {
                 .title("StarOrg Codex")
                 .kind(MessageDialogKind::Error)
                 .show(move |_| handle.exit(1));
+            Ok(())
+        })
+        .build(context)
+        .expect("error while building StarOrg Codex")
+        .run(|_, _| {});
+}
+
+/// The buttons of the old-folders stop ([`stop_for_old_folders`]).
+pub const OLD_FOLDERS_QUIT: &str = "Quit";
+pub const OLD_FOLDERS_FRESH: &str = "Start fresh anyway";
+
+/// Settings from before 0.3 were never moved ([`starorg_core::old_folders::waiting`]): a
+/// message box says what was found and how to keep it, and creates nothing. Quit (or closing
+/// it) exits; "Start fresh anyway" asks again, then creates the new folders empty and restarts
+/// the app, which then starts normally. The old folders are never read, moved or deleted.
+#[cfg(not(feature = "mock-backend"))]
+fn stop_for_old_folders(
+    mut context: tauri::Context<tauri::Wry>,
+    waiting: Vec<starorg_core::appdirs::OldFolder>,
+) {
+    use starorg_core::old_folders;
+    let all = old_folders::find();
+    let said = old_folders::stop_notice(&waiting, &all, old_folders::Asker::App);
+    eprintln!("starorg-codex-app: {said}");
+    context.config_mut().app.windows.clear();
+    tauri::Builder::default()
+        .plugin(tauri_plugin_dialog::init())
+        .setup(move |app| {
+            use tauri_plugin_dialog::{
+                DialogExt, MessageDialogButtons, MessageDialogKind, MessageDialogResult,
+            };
+            let handle = app.handle().clone();
+            app.dialog()
+                .message(said)
+                .title("StarOrg Codex: old settings found")
+                .kind(MessageDialogKind::Warning)
+                .buttons(MessageDialogButtons::OkCancelCustom(
+                    OLD_FOLDERS_QUIT.into(),
+                    OLD_FOLDERS_FRESH.into(),
+                ))
+                .show_with_result(move |r| {
+                    if r != MessageDialogResult::Custom(OLD_FOLDERS_FRESH.into()) {
+                        handle.exit(0);
+                        return;
+                    }
+                    let h = handle.clone();
+                    handle
+                        .dialog()
+                        .message(
+                            "Start with empty settings? StarOrg Codex creates new, empty \
+                             folders and will not show the settings, blueprints and backups in \
+                             the old folders. The old folders stay as they are; you can still \
+                             move them later (quit StarOrg Codex, move the new folders aside, \
+                             then follow the steps again).",
+                        )
+                        .title("StarOrg Codex: start fresh?")
+                        .kind(MessageDialogKind::Warning)
+                        .buttons(MessageDialogButtons::OkCancelCustom(
+                            OLD_FOLDERS_FRESH.into(),
+                            OLD_FOLDERS_QUIT.into(),
+                        ))
+                        .show(move |yes| {
+                            if !yes {
+                                h.exit(0);
+                                return;
+                            }
+                            match old_folders::start_fresh(&waiting) {
+                                Ok(()) => h.restart(),
+                                Err(e) => {
+                                    let h2 = h.clone();
+                                    h.dialog()
+                                        .message(format!("Could not create the new folders: {e}"))
+                                        .title("StarOrg Codex")
+                                        .kind(MessageDialogKind::Error)
+                                        .show(move |_| h2.exit(1));
+                                }
+                            }
+                        });
+                });
             Ok(())
         })
         .build(context)

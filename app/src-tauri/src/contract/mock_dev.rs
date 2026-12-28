@@ -18,6 +18,7 @@ use starorg_core::dev::readable::{self, KnownRecord, LabelKind, MapLookup};
 use starorg_core::dev::record;
 use starorg_core::dev::sections::{Facts, SectionIndex};
 use starorg_core::model::GameData;
+use starorg_core::schema_corrections;
 use std::collections::{BTreeMap, HashMap};
 use std::sync::{Arc, OnceLock};
 
@@ -2694,12 +2695,14 @@ impl DevBackend for MockBackend {
         progress(p.clone());
         let ra: Vec<(String, &Dataset)> = a.iter().map(|x| (x.0.clone(), &*x.1)).collect();
         let rb: Vec<(String, &Dataset)> = b.iter().map(|x| (x.0.clone(), &*x.1)).collect();
-        let tables = diff::diff_sources(&ra, &rb, &|_, _| {});
+        let mut tables = diff::diff_sources(&ra, &rb, &|_, _| {});
+        let corrections = schema_corrections::correct_sources(&mut tables, &ra, &rb);
         let summary = DevDiffSummary {
             a: req.a,
             b: req.b,
             tables: tables.iter().map(|t| t.summary.clone()).collect(),
             ms: 12,
+            corrections,
         };
         self.dev_state().diff = Some((summary.clone(), tables, a, b));
         p.phase = JobPhase::Done;
@@ -2742,6 +2745,11 @@ impl DevBackend for MockBackend {
                 tb.as_ref(),
                 req.identity.as_deref(),
             );
+            let side = |s: &[(String, Arc<Dataset>)]| {
+                s.iter().find(|x| x.0 == req.dataset).map(|x| x.1.clone())
+            };
+            let (da, db) = (side(a), side(b));
+            schema_corrections::correct_one(&mut tables[pos], da.as_deref(), db.as_deref());
         }
         let in_group = diff_group_filter(&req, a, b);
         let l = lookup(true);
@@ -2808,6 +2816,18 @@ impl DevBackend for MockBackend {
         let l = lookup(true);
         let (ra, rb) = (row(a, rec.a), row(b, rec.b));
         let mut changes = diff::field_changes(&ra, &rb);
+        let side = |s: &[(String, Arc<Dataset>)]| {
+            s.iter().find(|x| x.0 == req.dataset).map(|x| x.1.clone())
+        };
+        let (da, db) = (side(a), side(b));
+        schema_corrections::retain_real_changes(
+            &mut changes,
+            &req.dataset,
+            &req.table,
+            &req.id,
+            da.as_deref(),
+            db.as_deref(),
+        );
         diff::annotate_changes(&mut changes, &l, &l);
         diff::name_positions(&mut changes, &ra, &rb, &l, &l);
         let label = record_title(

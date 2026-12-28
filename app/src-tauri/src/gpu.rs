@@ -100,9 +100,12 @@ pub fn decide(p: &Probe) -> Vec<(&'static str, &'static str)> {
     }
     match p.session() {
         Session::Wayland if p.hyprland() => vec![("WEBKIT_DISABLE_DMABUF_RENDERER", "1")],
-        Session::Wayland if p.explicit_sync_wayland() => {
-            vec![("__NV_DISABLE_EXPLICIT_SYNC", "1")]
-        }
+        // KDE Wayland: explicit sync off, and the DMA-BUF renderer too. With explicit sync off
+        // alone the window still went black now and then (owner's machine, 2026-12-26).
+        Session::Wayland if p.explicit_sync_wayland() => vec![
+            ("__NV_DISABLE_EXPLICIT_SYNC", "1"),
+            ("WEBKIT_DISABLE_DMABUF_RENDERER", "1"),
+        ],
         Session::X11 => vec![("WEBKIT_DISABLE_DMABUF_RENDERER", "1")],
         Session::Wayland | Session::Unknown => Vec::new(),
     }
@@ -233,7 +236,13 @@ mod tests {
             current_desktop: Some("KDE".into()),
             ..nv()
         };
-        assert_eq!(decide(&p), vec![("__NV_DISABLE_EXPLICIT_SYNC", "1")]);
+        assert_eq!(
+            decide(&p),
+            vec![
+                ("__NV_DISABLE_EXPLICIT_SYNC", "1"),
+                ("WEBKIT_DISABLE_DMABUF_RENDERER", "1")
+            ]
+        );
     }
 
     #[test]

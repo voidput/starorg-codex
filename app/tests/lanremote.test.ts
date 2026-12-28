@@ -222,6 +222,7 @@ test('the served list matches the PC and never holds a game action', () => {
   for (const f of [
     '../src/RemoteApp.svelte',
     '../src/components/remote/RemoteBar.svelte',
+    '../src/components/remote/RemoteFullscreen.svelte',
     '../src/components/remote/RemotePair.svelte',
     '../src/components/telemetry/display/ActionsPad.svelte',
     '../src/lib/actionsPad.ts',

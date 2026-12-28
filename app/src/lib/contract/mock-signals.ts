@@ -33,6 +33,66 @@ export interface MockSignalsInput {
   watches?: readonly number[];
   /** `&guns=12`: that many guns with long names, instead of the usual ones. */
   guns?: number;
+  /** The player's position is shown here (`nav.*`), as the real answer has it only then. */
+  position?: boolean;
+  /** `&seat=`: the seat in a vehicle (`game.mode`); left out: the pilot's. */
+  seat?: 'pilot' | 'gunner' | 'crew';
+}
+
+/** The sample moment the made-up light counts from (the designer's samples draw at a fixed `now`). */
+const SUN_T0 = 1_767_000_000_000;
+
+/**
+ * The timers as the app publishes them (src-tauri/src/timers/signals.rs), with no stream too: the
+ * hangars open, a printer and an own countdown running, a mine hole fallen in. Built-in names only.
+ */
+export function mockTimers(now: number): Record<string, L.SignalWire> {
+  const rows: [string, string, number][] = [
+    ['Carinite Mine Hole', 'imploded', now - 4 * 60_000],
+    ['Ruin Green Keycard Printer (Crypt)', 'running', now + 12 * 60_000 + 5_000],
+    ['Own countdown, 45 min', 'running', now + 38 * 60_000],
+  ];
+  const out: Record<string, L.SignalWire> = { 'timers.hangar': state('open'), 'timers.hangar.at': now + 41 * 60_000 + 7_000, 'timers.vault': NA, 'timers.vault.at': NA, 'timers.count': rows.length };
+  for (let i = 0; i < 6; i++) {
+    const r = rows[i];
+    out[`timers.next${i + 1}.name`] = r ? r[0] : NA;
+    out[`timers.next${i + 1}.state`] = r ? state(r[1]) : NA;
+    out[`timers.next${i + 1}.at`] = r ? r[2] : NA;
+  }
+  return out;
+}
+
+/** Flying to a made-up place, the position worked out since the last reading. */
+function mockWay(t: number, heading: number, step: MockSignalStep): Record<string, L.SignalWire> {
+  const left = 9400 - ((t * 45) % 8000);
+  const turn = Math.round(18 * Math.sin(t / 9));
+  const spots: readonly (readonly [string, number, number])[] = [['Mock Mining Outpost', 1400, 40], ['Mock Cave', 2600, 155], ['Mock Guild Hall', 3100, 250], ['Mock Wreck', 5200, 310]];
+  const out: Record<string, L.SignalWire> = {
+    'nav.quality': state(step === 'foot' ? 'fix' : 'estimate'),
+    'nav.step': state('fly'),
+    'nav.dest': 'Mock Farmstead',
+    'nav.dest.body': 'Mock Moon',
+    'nav.distance': Math.round(left),
+    'nav.bearing': (((heading + turn) % 360) + 360) % 360,
+    'nav.turn': step === 'foot' ? NA : turn,
+    'nav.eta': step === 'foot' ? NA : Math.round(left / 180),
+    'nav.altitude_diff': -Math.round(1500 + 800 * Math.sin(t / 11)),
+    'nav.fix_age': Math.round(t % 180),
+    'nav.heading': step === 'foot' ? NA : heading,
+    'nav.speed': step === 'foot' ? NA : r0(180 + 120 * Math.sin(t / 7)),
+    // Light at the made-up place: 36 minutes of it left, a day of 2.48 h.
+    'nav.sun': state('light'),
+    'nav.sun.set': SUN_T0 + 36 * 60_000 - Math.round(t * 1000),
+    'nav.sun.rise': SUN_T0 + 36 * 60_000 + 64 * 60_000 - Math.round(t * 1000),
+    'nav.sun.day': Math.round(2.48 * 3600),
+  };
+  for (let i = 0; i < 6; i++) {
+    const s = spots[i];
+    out[`nav.near${i + 1}.name`] = s?.[0] ?? NA;
+    out[`nav.near${i + 1}.distance`] = s?.[1] ?? NA;
+    out[`nav.near${i + 1}.bearing`] = s?.[2] ?? NA;
+  }
+  return out;
 }
 
 const NA = { special: 'na' } as const;
@@ -66,6 +126,8 @@ function empty(): Record<string, L.SignalWire> {
 
 export function mockSignals(i: MockSignalsInput): L.TelemetrySignals {
   const v = empty();
+  // The timers need no stream.
+  Object.assign(v, mockTimers(i.now));
   if (!i.streaming) {
     v['game.link'] = state('off');
     v['game.running'] = false;
@@ -77,7 +139,7 @@ export function mockSignals(i: MockSignalsInput): L.TelemetrySignals {
   v['game.link'] = state('streaming');
   v['game.running'] = true;
   v['game.channel'] = 'PTU';
-  v['game.mode'] = state(foot ? 'onfoot' : 'pilot');
+  v['game.mode'] = state(foot ? 'onfoot' : (i.seat ?? 'pilot'));
   v['game.in_ship'] = !foot;
   v['game.on_foot'] = foot;
   v['game.locomotion'] = foot ? 'walking' : 'seated';
@@ -218,6 +280,10 @@ export function mockSignals(i: MockSignalsInput): L.TelemetrySignals {
   v['game.log.queue_position'] = NA;
   v['game.log.ships_nearby'] = 6;
   v['game.log.disconnects'] = 1;
+  // The two injuries of the Rust mock's Game.log (gamelog/mock.rs).
+  v['game.log.injuries'] = 'TORSO T1 · L ARM T3';
+  v['game.log.injuries.count'] = 2;
+  v['game.log.injuries.worst'] = state('severe');
   for (let n = 1; n <= 8; n++) {
     const set = i.watches?.includes(n) ?? true;
     // A watch that is not set up reads N/A, as in Rust.
@@ -245,5 +311,6 @@ export function mockSignals(i: MockSignalsInput): L.TelemetrySignals {
   v['mission.session.disconnects'] = 0;
   v['mission.session.blueprints'] = 2;
   v['mission.session.ships_lost'] = 0;
+  if (i.position) Object.assign(v, mockWay(t, r0(((t * 6) % 360 + 360) % 360), i.step));
   return { version: CATALOGUE_VERSION, seq: i.seq, at_ms: i.now, values: v };
 }

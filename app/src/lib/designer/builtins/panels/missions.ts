@@ -111,7 +111,7 @@ export default panels({
     'builtin-tracker-large': {
       name: 'Mission tracker, large',
       title: 'Contract',
-      size: { default: [12, 6], min: [10, 5], max: [24, 9] },
+      size: { default: [12, 6], min: [12, 5], max: [24, 9] },
       elements: tracked(
         [nothing([0, 0, 24, 14]), { ...active, size: 'l', at: [0, 15, 24, 9] }],
         [ring([0, 0, 13, 24]), left([14, 0, 10, 12], 'xl'), { ...active, size: 'l', at: [14, 12, 10, 12] }],

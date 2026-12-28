@@ -1,6 +1,6 @@
 {"i":0,"session":1,"status":{"state":"connecting"},"frame":null,"replay":null,"alerts":[],"gamelog":null,"context":{"mode":"offline","vehicle_type":null,"ship":null,"master":null,"since":"<wall>"},"hash":"1d5b546cbf74db7c"}
 {"i":1,"session":1,"status":{"state":"connected"},"frame":null,"replay":null,"alerts":[],"gamelog":null,"context":{"mode":"loading","vehicle_type":null,"ship":null,"master":null,"since":"<wall>"},"hash":"f35d84a9f860cf36"}
-{"i":2,"session":1,"status":null,"frame":null,"replay":null,"alerts":[],"gamelog":"9cd50834c70f4db9","context":null,"hash":"72faef951d0ecf66"}
+{"i":2,"session":1,"status":null,"frame":null,"replay":null,"alerts":[],"gamelog":"e364b77e11af8501","context":null,"hash":"206cbbe5fd2faaa6"}
 {"i":3,"session":1,"status":null,"frame":{"seq":2,"received_ms":1767225600104,"hash":"44f74604fb3a9a43"},"replay":null,"alerts":[],"gamelog":null,"context":{"mode":"pilot","vehicle_type":"ship","ship":"MOCK_Gladius","master":"nav","since":1767225600.104},"hash":"3b8e3ea4df5cd959"}
 {"i":4,"session":1,"status":null,"frame":{"seq":4,"received_ms":1767225600207,"hash":"42b19c6684956705"},"replay":null,"alerts":[],"gamelog":null,"context":{"mode":"pilot","vehicle_type":"ship","ship":"MOCK_Gladius","master":"nav","since":1767225600.104},"hash":"d6fbcb9d11016c6b"}
 {"i":5,"session":1,"status":null,"frame":{"seq":6,"received_ms":1767225600311,"hash":"d4ec86c34628fb2b"},"replay":null,"alerts":[],"gamelog":null,"context":{"mode":"pilot","vehicle_type":"ship","ship":"MOCK_Gladius","master":"nav","since":1767225600.104},"hash":"b913c1da84707611"}
@@ -401,4 +401,4 @@
 {"i":400,"session":1,"status":null,"frame":{"seq":796,"received_ms":1767225641273,"hash":"e5462d2b7aaa6c12"},"replay":null,"alerts":[],"gamelog":null,"context":{"mode":"pilot","vehicle_type":"ship","ship":"MOCK_Gladius","master":"nav","since":1767225631.629},"hash":"ec27ac282ce62da2"}
 {"i":401,"session":1,"status":null,"frame":{"seq":798,"received_ms":1767225641376,"hash":"624fca0bf315f3a2"},"replay":null,"alerts":[],"gamelog":null,"context":{"mode":"pilot","vehicle_type":"ship","ship":"MOCK_Gladius","master":"nav","since":1767225631.629},"hash":"7dbac67743c15a72"}
 {"i":402,"session":1,"status":null,"frame":{"seq":800,"received_ms":1767225641480,"hash":"e3a0f9646a1439f3"},"replay":null,"alerts":[],"gamelog":null,"context":{"mode":"pilot","vehicle_type":"ship","ship":"MOCK_Gladius","master":"nav","since":1767225631.629},"hash":"adad263df6456281"}
-{"i":403,"session":1,"status":null,"frame":null,"replay":null,"alerts":[],"gamelog":"081d14f244931b23","context":null,"hash":"afbb40dc56db9a24"}
+{"i":403,"session":1,"status":null,"frame":null,"replay":null,"alerts":[],"gamelog":"6f814811f1addfbf","context":null,"hash":"c4e06c7cc71a63e0"}

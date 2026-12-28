@@ -4,6 +4,7 @@
    * rows built from pickers (the rule builder), first match wins, then the default page; a wait
    * before switching so the page does not flicker. A new design starts with the built-in list
    * (today's Follow table, every row to the first page). lib/designer/pageLogic.ts evaluates it.
+   * An overlay design has the same logic (`surface`), worked out by the app for its stream.
    */
   import Plus from '@lucide/svelte/icons/plus';
   import X from '@lucide/svelte/icons/x';
@@ -13,12 +14,11 @@
   import { Button } from '@/components/ui/button';
   import { Input } from '@/components/ui/input';
   import RuleBuilder from './RuleBuilder.svelte';
-  import type { Design } from '@/lib/designer/designs';
   import { FOLLOW_RULES, MAX_LOGIC_RULES, WAIT_MS_MAX, builtinLogic, type PageLogic } from '@/lib/designer/pageLogic';
   import type { Rule } from '@/lib/designer/rules';
   import { ruleWords } from '@/lib/designer/ruleEdit';
 
-  let { design, onchange }: { design: Design; onchange: (l: PageLogic | undefined, key?: string) => void } = $props();
+  let { design, surface = 'screen', onchange }: { design: { pages: { id: string; name: string }[]; logic?: PageLogic }; surface?: 'screen' | 'overlay'; onchange: (l: PageLogic | undefined, key?: string) => void } = $props();
 
   const uid = $props.id();
   const sel = 'border-input bg-background h-8 rounded-md border px-2 text-[12.5px] outline-none focus-visible:ring-2 focus-visible:ring-ring/50';
@@ -55,9 +55,9 @@
     {/if}
   </div>
   {#if !logic}
-    <p class="text-muted-foreground text-[12.5px]">No page logic: the page stays where it is picked.</p>
+    <p class="text-muted-foreground text-[12.5px]">No page logic: {surface === 'overlay' ? 'the first page always shows.' : 'the page stays where it is picked.'}</p>
   {:else}
-    <p class="text-muted-foreground text-[12px]">The first row that holds picks its page; none: the default page. A page picked by hand on the screen pauses following until what you do changes.</p>
+    <p class="text-muted-foreground text-[12px]">The first row that holds picks its page; none: the default page.{#if surface === 'screen'} A page picked by hand on the screen pauses following until what you do changes.{/if}</p>
     <ol class="grid gap-2">
       {#each logic.rules as r, i (i)}
         <li class="grid gap-1.5 rounded-md border p-2">

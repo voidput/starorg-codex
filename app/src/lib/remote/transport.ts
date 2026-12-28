@@ -403,6 +403,12 @@ export function createRemoteTransport(o: RemoteOptions): RemoteTransport {
     async onRelayLink() {
       return () => {};
     },
+    async onRelayTeam() {
+      return () => {};
+    },
+    async onRelayAsk() {
+      return () => {};
+    },
     async onOpenLink() {
       return () => {};
     },
@@ -419,6 +425,23 @@ export function createRemoteTransport(o: RemoteOptions): RemoteTransport {
       return () => {};
     },
     async onPacks() {
+      return () => {};
+    },
+    // The game overlay is a window of the PC: nothing of it on a paired screen.
+    async onGameOverlay() {
+      return () => {};
+    },
+    async onGameOverlayArrange() {
+      return () => {};
+    },
+    async onGameOverlayPage() {
+      return () => {};
+    },
+    // The timers are the PC's: a paired device does not ask for them.
+    async onTimers() {
+      return () => {};
+    },
+    async onTimerAlerts() {
       return () => {};
     },
   };
@@ -440,11 +463,18 @@ export function unpairedTransport(): Transport {
     onTelemetryAlerts: none,
     onRelay: none,
     onRelayLink: none,
+    onRelayTeam: none,
+    onRelayAsk: none,
     onOpenLink: none,
     onLan: none,
     onPlugins: none,
     onCockpitLayouts: none,
     onDesignDrafts: none,
     onPacks: none,
+    onGameOverlay: none,
+    onGameOverlayArrange: none,
+    onGameOverlayPage: none,
+    onTimers: none,
+    onTimerAlerts: none,
   };
 }

@@ -9,15 +9,18 @@
 import type * as T from './types';
 import type { DevCommandMap } from './dev';
 import type { AssetCommandMap } from './assets';
-import type { DisplayStatus, TelemetryCommandMap, TelemetryEvent, TelemetryStatusEvent } from './telemetry';
+import type { DisplayStatus, TelemetryAlert, TelemetryCommandMap, TelemetryEvent, TelemetryStatusEvent } from './telemetry';
 import type { RelayCommandMap, RelayEvent } from './relay';
 import type { LanCommandMap, LanEvent } from './lan';
 import type { OverlayCommandMap } from './overlay';
 import type { PluginCommandMap, PluginList } from './plugins';
 import type { DeviceCommandMap } from './devices';
+import type { GameOverlayArrangeMessage, GameOverlayCommandMap, GameOverlayStatus } from './gameOverlay';
 import type { JoystickCommandMap } from './joysticks';
 import type { NavCommandMap } from './nav';
+import type { SettingsBackupCommandMap } from './settingsbackup';
 import type { RefineryCommandMap } from './refinery';
+import type { TimersCommandMap } from './timers';
 import type { PacksCommandMap } from './packs';
 import type { DesignDraftCommandMap } from './designDrafts';
 import type { CockpitCommandMap, CockpitLayoutsEvent } from './cockpit';
@@ -36,6 +39,9 @@ const DISPLAY_EVENT = 'telemetry-display';
 const RELAY_EVENT = 'relay';
 /** Event name of "a join link is waiting" (relay.ts has it too). */
 const RELAY_LINK_EVENT = 'relay-link';
+const RELAY_TEAM_EVENT = 'relay-team';
+/** Event name of "the reconnect question or the leave clock changed" (relay.ts has it too). */
+const RELAY_ASK_EVENT = 'relay-ask';
 /** Event name of "an open link arrived" (open.ts has it too). */
 const OPEN_LINK_EVENT = 'open-link';
 /** Event name of LAN view's pairing requests and device changes (lan.ts has it too). */
@@ -44,7 +50,7 @@ const LAN_EVENT = 'lan';
 const PLUGINS_EVENT = 'plugins';
 
 /** Command name -> [arguments object, result]. Argument names match the Rust parameters. */
-export interface CommandMap extends DevCommandMap, AssetCommandMap, TelemetryCommandMap, RelayCommandMap, LanCommandMap, OverlayCommandMap, PluginCommandMap, PacksCommandMap, CockpitCommandMap, DesignDraftCommandMap, DeviceCommandMap, JoystickCommandMap, NavCommandMap, RefineryCommandMap, OpenCommandMap {
+export interface CommandMap extends DevCommandMap, AssetCommandMap, TelemetryCommandMap, RelayCommandMap, LanCommandMap, OverlayCommandMap, GameOverlayCommandMap, PluginCommandMap, PacksCommandMap, CockpitCommandMap, DesignDraftCommandMap, DeviceCommandMap, JoystickCommandMap, NavCommandMap, RefineryCommandMap, TimersCommandMap, OpenCommandMap, SettingsBackupCommandMap {
   overview: [Record<string, never>, T.Overview];
   discover_installs: [{ deep: boolean }, T.InstallSummary[]];
   pick_install_folder: [Record<string, never>, T.InstallSummary | null];
@@ -110,6 +116,8 @@ export interface CommandMap extends DevCommandMap, AssetCommandMap, TelemetryCom
   review_patch_repo: [{ req: T.RepoKeyRequest }, T.RepoReview];
   accept_patch_repo: [{ req: T.RepoCommitRequest }, T.PatchReposView];
   remove_patch_repo: [{ req: T.RepoKeyRequest }, T.PatchReposView];
+  set_patch_repo_token: [{ req: T.RepoTokenRequest }, T.PatchReposView];
+  test_patch_repo_token: [{ req: T.RepoTokenRequest }, string];
   copy_patch_to_own: [{ req: T.PatchRef }, T.PatchView];
   activity: [{ limit: number }, T.LogEntry[]];
   get_settings: [Record<string, never>, T.Settings];
@@ -153,6 +161,7 @@ export interface CommandMap extends DevCommandMap, AssetCommandMap, TelemetryCom
   open_lab: [{ req: T.LabRequest }, null];
   lab_item: [{ req: T.LabItemRequest }, T.LabTarget | null];
   palette_search: [{ req: T.PaletteSearchRequest }, T.PaletteSearch];
+  patch_news: [{ req: T.ChannelRef }, T.PatchNews];
   mcp_status: [Record<string, never>, T.McpStatus];
   set_mcp_enabled: [{ req: T.McpToggle }, T.McpStatus];
   set_mcp_design_drafts: [{ req: T.McpToggle }, T.McpStatus];
@@ -238,6 +247,8 @@ export const COMMANDS = [
   'review_patch_repo',
   'accept_patch_repo',
   'remove_patch_repo',
+  'set_patch_repo_token',
+  'test_patch_repo_token',
   'copy_patch_to_own',
   'activity',
   'get_settings',
@@ -281,6 +292,7 @@ export const COMMANDS = [
   'open_lab',
   'lab_item',
   'palette_search',
+  'patch_news',
   'dev_status',
   'dev_open',
   'dev_close',
@@ -407,6 +419,9 @@ export const COMMANDS = [
   'relay_accept_join',
   'relay_pending_link',
   'relay_dismiss_link',
+  'relay_team',
+  'relay_need_help',
+  'relay_answer',
   'open_pending_link',
   'lan_status',
   'lan_configure',
@@ -452,9 +467,37 @@ export const COMMANDS = [
   'nav_daylight',
   'nav_read',
   'nav_way',
+  'nav_live',
+  'nav_go',
+  'nav_fix',
+  'nav_here',
+  'nav_forget',
+  'settings_backup_overview',
+  'settings_backup_list',
+  'settings_backup_now',
+  'settings_backup_compare',
+  'settings_backup_restore',
+  'settings_backup_delete',
+  'settings_backup_open',
+  'settings_backup_pick_folder',
+  'settings_backup_forget_folder',
+  'settings_backup_joysticks',
   'overlay_obs_info',
   'overlay_obs_add',
   'overlay_obs_forget',
+  'game_overlay_status',
+  'game_overlay_set',
+  'game_overlay_preview',
+  'game_overlay_hide',
+  'game_overlay_retry',
+  'game_overlay_rule',
+  'game_overlay_ready',
+  'game_overlay_arrange',
+  'game_overlay_arrange_stop',
+  'game_overlay_arrange_saved',
+  'game_overlay_arrange_beat',
+  'game_overlay_arrange_save',
+  'game_overlay_arrange_end',
   'packs_list',
   'packs_preview_file',
   'packs_preview_folder',
@@ -476,6 +519,8 @@ export const COMMANDS = [
   'design_picture_answer',
   'refinery_orders_get',
   'refinery_orders_save',
+  'timers_get',
+  'timers_change',
 ] as const satisfies readonly Command[];
 
 // Compile-time: COMMANDS covers every key of CommandMap.
@@ -501,6 +546,10 @@ export interface Transport {
   onRelay(cb: (e: RelayEvent) => void): Promise<() => void>;
   /** Subscribe to "a join link is waiting" (no payload; fetch it with `relay_pending_link`). */
   onRelayLink(cb: () => void): Promise<() => void>;
+  /** The team changed: ask with `relayApi.team()`. */
+  onRelayTeam(cb: () => void): Promise<() => void>;
+  /** The reconnect question or the leave clock changed: read `relayApi.status()` again. */
+  onRelayAsk(cb: () => void): Promise<() => void>;
   /** Subscribe to "an open link arrived" (`starorg-codex://open/...`; also fetch `open_pending_link` on mount). */
   onOpenLink(cb: (l: OpenLink) => void): Promise<() => void>;
   /** Subscribe to LAN view's pairing requests and device changes (never in a build without it). */
@@ -513,6 +562,16 @@ export interface Transport {
   onDesignDrafts(cb: () => void): Promise<() => void>;
   /** Subscribe to "a content pack was added, removed or switched" (no payload). */
   onPacks(cb: () => void): Promise<() => void>;
+  /** Subscribe to the game overlay's status, on each change. */
+  onGameOverlay(cb: (s: GameOverlayStatus) => void): Promise<() => void>;
+  /** The main window: an arrangement to save, and that arranging ended. */
+  onGameOverlayArrange(cb: (m: GameOverlayArrangeMessage) => void): Promise<() => void>;
+  /** The game overlay's own window: what the app sends its page. */
+  onGameOverlayPage(cb: (m: unknown) => void): Promise<() => void>;
+  /** Subscribe to "a timer changed in some window" (no payload; read them again). */
+  onTimers(cb: () => void): Promise<() => void>;
+  /** Subscribe to the hangar and zone timers' alerts as they come due (no stream needed). */
+  onTimerAlerts(cb: (a: TelemetryAlert[]) => void): Promise<() => void>;
 }
 
 /** Thrown by `call` for every failure, so the UI can switch on `code`. */
@@ -569,6 +628,12 @@ async function tauriTransport(): Promise<Transport> {
     async onRelayLink(cb) {
       return listen<null>(RELAY_LINK_EVENT, () => cb());
     },
+    async onRelayTeam(cb) {
+      return listen<null>(RELAY_TEAM_EVENT, () => cb());
+    },
+    async onRelayAsk(cb) {
+      return listen<null>(RELAY_ASK_EVENT, () => cb());
+    },
     async onOpenLink(cb) {
       return listen<OpenLink>(OPEN_LINK_EVENT, (ev) => cb(ev.payload));
     },
@@ -589,6 +654,24 @@ async function tauriTransport(): Promise<Transport> {
     async onPacks(cb) {
       // packs.ts `PACKS_EVENT` (not imported: packs.ts imports this module).
       return listen<null>('packs', () => cb());
+    },
+    async onGameOverlay(cb) {
+      // gameOverlay.ts `GAME_OVERLAY_EVENT` (not imported: gameOverlay.ts imports this module).
+      return listen<GameOverlayStatus>('game-overlay-status', (ev) => cb(ev.payload));
+    },
+    async onGameOverlayArrange(cb) {
+      return listen<GameOverlayArrangeMessage>('game-overlay-arrange', (ev) => cb(ev.payload));
+    },
+    async onGameOverlayPage(cb) {
+      return listen<unknown>('game-overlay-page', (ev) => cb(ev.payload));
+    },
+    async onTimers(cb) {
+      // timers.ts `TIMERS_EVENT` (not imported: timers.ts imports this module).
+      return listen<null>('timers', () => cb());
+    },
+    async onTimerAlerts(cb) {
+      // timers.ts `TIMER_ALERTS_EVENT`.
+      return listen<TelemetryAlert[]>('timer-alerts', (ev) => cb(ev.payload));
     },
   };
 }
@@ -667,7 +750,7 @@ export const api = {
   /** "Fetch now": download both UEX files (network-off unless "Download UEX market prices" is on). */
   fetchUex: () => call('fetch_uex', none),
   dumpersStatus: () => call('dumpers_status', none),
-  /** Save the Dumper's Repo API key; null or empty removes it. */
+  /** Save the Dumper's Repo sync key; null or empty removes it. */
   setDumpersKey: (key: string | null) => call('set_dumpers_key', { req: { key } }),
   /** "Sync now": upload the owned LIVE blueprints the account is missing. */
   dumpersSync: () => call('dumpers_sync', none),
@@ -722,6 +805,8 @@ export const api = {
   addPatchRepo: (req: T.RepoCommitRequest) => call('add_patch_repo', { req }),
   reviewPatchRepo: (req: T.RepoKeyRequest) => call('review_patch_repo', { req }),
   acceptPatchRepo: (req: T.RepoCommitRequest) => call('accept_patch_repo', { req }),
+  setPatchRepoToken: (req: T.RepoTokenRequest) => call('set_patch_repo_token', { req }),
+  testPatchRepoToken: (req: T.RepoTokenRequest) => call('test_patch_repo_token', { req }),
   removePatchRepo: (req: T.RepoKeyRequest) => call('remove_patch_repo', { req }),
   copyPatchToOwn: (req: T.PatchRef) => call('copy_patch_to_own', { req }),
   activity: (limit = 200) => call('activity', { limit }),
@@ -774,6 +859,8 @@ export const api = {
   labItem: (req: T.LabItemRequest) => call('lab_item', { req }),
   /** Ctrl+K: ships, missions, blueprints and items by name, from cached data only. */
   paletteSearch: (req: T.PaletteSearchRequest) => call('palette_search', { req }),
+  /** Home's "What changed this patch": own ships and blueprints against the build read before. Cached data only. */
+  patchNews: (req: T.ChannelRef) => call('patch_news', { req }),
   /** Experimental local MCP server: off at every start, 127.0.0.1 only. */
   mcpStatus: () => call('mcp_status', none),
   setMcpEnabled: (enabled: boolean) => call('set_mcp_enabled', { req: { enabled } }),
@@ -809,6 +896,9 @@ export const api = {
   onRelay: async (cb: (e: RelayEvent) => void) => (await getTransport()).onRelay(cb),
   /** A `starorg-codex://relay/join` link reached the app: fetch it with `relayApi.pendingLink()`. */
   onRelayLink: async (cb: () => void) => (await getTransport()).onRelayLink(cb),
+  onRelayTeam: async (cb: () => void) => (await getTransport()).onRelayTeam(cb),
+  /** The reconnect question or the leave clock changed (relay-ask): read the status again. */
+  onRelayAsk: async (cb: () => void) => (await getTransport()).onRelayAsk(cb),
   /** A `starorg-codex://open/<screen>?q=` link reached the app (also fetch `openApi.pendingLink()` on mount). */
   onOpenLink: async (cb: (l: OpenLink) => void) => (await getTransport()).onOpenLink(cb),
   /** LAN view: a device asks to pair, or the device list changed (read `lanApi.status()` again). */
@@ -818,4 +908,8 @@ export const api = {
   onDesignDrafts: async (cb: () => void) => (await getTransport()).onDesignDrafts(cb),
   /** A content pack was added, removed or switched (the designer reads the pack items again). */
   onPacks: async (cb: () => void) => (await getTransport()).onPacks(cb),
+  /** A timer changed in some window (the Timers page reads them again). */
+  onTimers: async (cb: () => void) => (await getTransport()).onTimers(cb),
+  /** A hangar, countdown or vault alert came due (the alerts store plays it). */
+  onTimerAlerts: async (cb: (a: TelemetryAlert[]) => void) => (await getTransport()).onTimerAlerts(cb),
 };

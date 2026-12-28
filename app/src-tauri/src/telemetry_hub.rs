@@ -165,7 +165,24 @@ pub struct HubSnapshot {
     /// as is: the routes build the public session and signals from it.
     #[serde(skip)]
     pub gamelog: Option<Arc<GameLogView>>,
+    /// Since when (Unix s) the game says you are downed ([`BridgeHub::downed_since`]). Not
+    /// served as is: the routes build the public medical view from it.
+    #[serde(skip)]
+    pub downed_since: Option<f64>,
 }
+
+/// Events that end the downed flag: a new body, or another session (sc-telemetry
+/// `medical.py` `CLEAR_EVENTS`, plus this app's own Game.log spawn events).
+const DOWNED_CLEARED_BY: &[&str] = &[
+    "ACTOR_DEAD",
+    "ACTOR_RESPAWN",
+    "ACTOR_SPAWN",
+    "SESSION_JOIN",
+    "SESSION_SHARD_CHANGE",
+    "SESSION_LEAVE",
+    "SPAWNED",
+    "RESPAWNED",
+];
 
 struct State {
     seq: u64,
@@ -181,6 +198,9 @@ struct State {
     frame_events: FrameEvents,
     context: ContextTracker,
     gamelog: Option<Arc<GameLogView>>,
+    /// Set by the game's `ACTOR_DOWNED`, kept until one of [`DOWNED_CLEARED_BY`] or a new
+    /// stream.
+    downed_since: Option<f64>,
     /// Newest first, at most [`HUB_ALERTS_MAX`]; kept across streams, as the ids are.
     alerts: VecDeque<HubAlert>,
     alert_id: u64,
@@ -203,6 +223,7 @@ impl Default for State {
             frame_events: FrameEvents::default(),
             context: ContextTracker::default(),
             gamelog: None,
+            downed_since: None,
             alerts: VecDeque::new(),
             alert_id: 0,
             boot: boot_id(),
@@ -236,6 +257,12 @@ impl State {
         detail: Option<String>,
         fields: Map<String, Value>,
     ) {
+        let name = kind.strip_prefix("GAME_EVENT_TYPE_").unwrap_or(&kind);
+        if name == "ACTOR_DOWNED" {
+            self.downed_since.get_or_insert(t);
+        } else if DOWNED_CLEARED_BY.contains(&name) {
+            self.downed_since = None;
+        }
         self.next_id += 1;
         self.events.push_front(HubEvent {
             id: self.next_id,
@@ -376,6 +403,18 @@ pub fn log_event_parts(ev: &LogEvent) -> (String, Map<String, Value>) {
             f.insert("count".into(), Value::from(*count));
             f.insert("text".into(), Value::from(station.clone()));
         }
+        // The player's own body, like the vitals the frame already serves: the severity, the
+        // part's key and the tier (never the notice's own words).
+        Some(EventData::Injury {
+            severity,
+            part,
+            tier,
+            ..
+        }) => {
+            f.insert("severity".into(), Value::from(severity.clone()));
+            f.insert("part".into(), Value::from(part.clone()));
+            f.insert("tier".into(), tier.map_or(Value::Null, Value::from));
+        }
         // Package C's typed fields are for the session card only: the bridge's events stay as
         // they were.
         Some(EventData::Respawned { .. })
@@ -422,13 +461,15 @@ impl BridgeHub {
 
     /// Alerts the app delivered (none come while Notifications is Off): each gets the next id,
     /// joins the alert list and, as `ALERT`, the event list (sc-telemetry `_alert_event`).
-    /// A Game.log event's sound (`sound_only`) is not an alert and is left out.
+    /// A Game.log event's sound (`sound_only`) is not an alert and is left out, and an alert
+    /// about a teammate (`local_only`) never leaves the app's own windows.
     pub fn push_alerts(&self, alerts: &[Alert]) {
-        if alerts.iter().all(|a| a.sound_only) {
+        let served = |a: &&Alert| !a.sound_only && !a.local_only;
+        if !alerts.iter().any(|a| served(&a)) {
             return;
         }
         self.update(|s| {
-            for a in alerts.iter().filter(|a| !a.sound_only) {
+            for a in alerts.iter().filter(served) {
                 s.alert_id += 1;
                 let t = round(a.at_ms as f64 / 1000.0, 3);
                 let mut f = Map::new();
@@ -554,6 +595,13 @@ impl BridgeHub {
         });
     }
 
+    /// Since when (Unix s) the game says you are downed: set by a frame's `ACTOR_DOWNED`, kept
+    /// until a death, a spawn or respawn, another session or a new stream. The game sends no
+    /// "revived" event, so after a revive by another player it stays set until one of those.
+    pub fn downed_since(&self) -> Option<f64> {
+        self.lock().downed_since
+    }
+
     /// The running stream's source (`grpc ...`, `mock`, `replay <name>`).
     pub fn source(&self) -> String {
         self.lock().source.clone()
@@ -670,6 +718,7 @@ impl BridgeHub {
                 context,
                 sentinels: s.sentinels.clone(),
                 gamelog: s.gamelog.clone(),
+                downed_since: s.downed_since,
             }
         };
         let class = snap
@@ -818,6 +867,64 @@ mod tests {
         let ev = h.events();
         assert_eq!(ev.len(), HUB_EVENTS_MAX);
         assert!(ev.windows(2).all(|w| w[0].id > w[1].id));
+    }
+
+    /// The downed flag: set by the game's event (the first time is kept), ended by a death, a
+    /// spawn, another session or a new stream; it does not depend on the event list's length.
+    #[test]
+    fn downed_is_kept_until_a_new_body_or_session() {
+        let h = BridgeHub::default();
+        h.begin("mock", status::STREAMING);
+        assert_eq!(h.downed_since(), None);
+        h.push_frame_at(&frame(1.0, &["GAME_EVENT_TYPE_ACTOR_DOWNED"]), 10.0);
+        h.push_frame_at(&frame(1.0, &[]), 10.5);
+        h.push_frame_at(&frame(1.0, &["ACTOR_DOWNED"]), 11.0);
+        assert_eq!(h.downed_since(), Some(10.0));
+        assert_eq!(h.snapshot_at(11.0, |_| None).downed_since, Some(10.0));
+        // Other events, more than the list keeps, do not end it.
+        for i in 0..2 * HUB_EVENTS_MAX {
+            let t = if i % 2 == 0 {
+                &[][..]
+            } else {
+                &["GAME_EVENT_TYPE_ACTOR_ENTER_SEAT"][..]
+            };
+            h.push_frame_at(&frame(1.0, t), 12.0 + i as f64);
+        }
+        assert_eq!(h.downed_since(), Some(10.0));
+        for end in [
+            "GAME_EVENT_TYPE_ACTOR_DEAD",
+            "GAME_EVENT_TYPE_ACTOR_RESPAWN",
+            "ACTOR_SPAWN",
+        ] {
+            h.push_frame_at(&frame(1.0, &["ACTOR_DOWNED"]), 500.0);
+            h.push_frame_at(&frame(1.0, &[]), 500.5);
+            assert!(h.downed_since().is_some(), "{end}");
+            h.push_frame_at(&frame(1.0, &[end]), 501.0);
+            assert_eq!(h.downed_since(), None, "{end}");
+            h.push_frame_at(&frame(1.0, &[]), 501.5);
+        }
+        for (n, end) in [
+            EventKind::SessionJoin,
+            EventKind::SessionShardChange,
+            EventKind::SessionLeave,
+            EventKind::Spawned,
+            EventKind::Respawned,
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            h.push_frame_at(&frame(1.0, &["ACTOR_DOWNED"]), 600.0 + n as f64);
+            h.push_frame_at(&frame(1.0, &[]), 600.5 + n as f64);
+            assert!(h.downed_since().is_some(), "{end:?}");
+            h.set_gamelog(None, &[log_event(n as u64 + 1, end, None)]);
+            assert_eq!(h.downed_since(), None, "{end:?}");
+        }
+        // A Game.log event of another kind leaves it; a new stream ends it.
+        h.push_frame_at(&frame(1.0, &["ACTOR_DOWNED"]), 700.0);
+        h.set_gamelog(None, &[log_event(9, EventKind::Zone, None)]);
+        assert_eq!(h.downed_since(), Some(700.0));
+        h.begin("mock", status::STREAMING);
+        assert_eq!(h.downed_since(), None);
     }
 
     #[test]
@@ -992,6 +1099,7 @@ mod tests {
             pc_sound: false,
             stream_plan: None,
             sound_only: false,
+            local_only: false,
         };
         let h = BridgeHub::default();
         let boot = h.boot();

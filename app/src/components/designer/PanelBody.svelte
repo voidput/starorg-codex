@@ -16,21 +16,35 @@
    *   on a variable's value).
    * - `turn`: the panel's place on its page, for a look with a palette (lib/designer/palette.ts).
    * - `input`: `view` draws every button as its state lamp; `touch` keeps 44 px targets.
-   * - `context`: outside the panel's `needs`, its `empty` words show instead of the elements.
-   * - Stale dims the panel and says STALE. Reduced motion: effects off and no transitions.
+   * - `context`: outside the panel's `needs` (its activities, then its seats, read from
+   *   `game.mode` in `values`; lib/designer/seat.ts), one line shows instead of the elements: its
+   *   `empty` words, else "Pilot seat only" and the like, else "Not now". No context (the editor,
+   *   previews, overlays, a replay) or a seat not known yet: drawn.
+   * - Stale dims the panel and says STALE.
+   * - Motion (customPanel.css `--panel-*`, docs/plans/specs/ui-ux-redesign.md 3.4): values ease to
+   *   their new level, states and messages cross over, keys give under a press; nothing moves when
+   *   the panel is first drawn, nor when a stack turns over (its new case is drawn as it is). Under
+   *   reduced motion, in performance mode and in a look without motion (`data-motion='none'`):
+   *   effects off and no transitions, every state still shown.
    */
   import type { Snippet } from 'svelte';
   import type { FollowPage } from '@/lib/followPage';
   import type { TelemetrySignals } from '@/lib/contract/telemetry';
-  import { accepts, elementsFor, type ControlEl, type DrawElement, type Panel, type SparkEl, SESSION_SIGNAL, signalsOf, isBare } from '@/lib/designer/panel';
+  import { accepts, elementsFor, type ControlEl, type DrawElement, type Panel, type SparkEl, type TextSize, SESSION_SIGNAL, signalsOf, isBare } from '@/lib/designer/panel';
+  import { BODY_SIGNALS } from '@/lib/designer/body';
+  import { JUMP_SIGNALS } from '@/lib/designer/jumpView';
   import { FACE_STACK, lookToCssVars, type Look } from '@/lib/designer/look';
   import { elementTurn, elementVars, rowVars, turnLook } from '@/lib/designer/palette';
   import { pressable as canPress, shapeOf, type InputKind } from '@/lib/designer/shapes';
   import { signalDef, type SignalDef } from '@/lib/designer/signals';
   import type { ChartHistory } from '@/lib/designer/instruments';
-  import { FACE_WIDTH, MIN_WORD_PX, SIZE_FACTOR, labelSize, namesTight, wordPx, textWidth } from '@/lib/designer/fit';
+  import { FACE_WIDTH, MIN_WORD_PX, SIZE_FACTOR, labelSize, namesTight, wordPx, textWidth, titleNotch, titleRoom } from '@/lib/designer/fit';
   import type { RuleValues } from '@/lib/designer/rules';
-  import { SILENT_SHORT, readSignal, toneFor, whySilent, type Reading } from '@/lib/designer/values';
+  import { NO_TEAM, type HelpHost, type TeamFeed } from '@/lib/designer/team';
+  import { navGone, ownNavTitle } from '@/lib/designer/nav';
+  import { READY_TIMERS_TITLE, timersGone } from '@/lib/designer/timersPart';
+  import { READY_DAYLIGHT_TITLE, daylightGone } from '@/lib/designer/daylightPart';
+  import { SILENT_SHORT, neverShown, readSignal, toneFor, whySilent, type Reading } from '@/lib/designer/values';
   import { cn } from '@/lib/utils';
   import ReadoutElement from './elements/ReadoutElement.svelte';
   import TextElement from './elements/TextElement.svelte';
@@ -42,7 +56,15 @@
   import LampsElement from './elements/LampsElement.svelte';
   import ShieldElement from './elements/ShieldElement.svelte';
   import TimerElement from './elements/TimerElement.svelte';
+  import PartyElement from './elements/PartyElement.svelte';
+  import SquadElement from './elements/SquadElement.svelte';
+  import TargetElement from './elements/TargetElement.svelte';
+  import HelpElement from './elements/HelpElement.svelte';
   import GunsElement from './elements/GunsElement.svelte';
+  import NavStripElement from './elements/NavStripElement.svelte';
+  import NavRadarElement from './elements/NavRadarElement.svelte';
+  import TimersElement from './elements/TimersElement.svelte';
+  import DaylightElement from './elements/DaylightElement.svelte';
   import ListElement from './elements/ListElement.svelte';
   import FrameElement from './elements/FrameElement.svelte';
   import PlaceholderElement from './elements/PlaceholderElement.svelte';
@@ -55,9 +77,14 @@
   import BannerElement from './elements/BannerElement.svelte';
   import ClockElement from './elements/ClockElement.svelte';
   import ShipElement from './elements/ShipElement.svelte';
+  import BodyElement from './elements/BodyElement.svelte';
+  import JumpViewElement from './elements/JumpViewElement.svelte';
+  import { provideKeysOff } from '@/lib/designer/keysOff.svelte';
+  import { outsideOf, outsideWords, seatNow } from '@/lib/designer/seat';
   import './customPanel.css';
   import './instruments.css';
   import './palette.css';
+  import './jumpView.css';
 
   let {
     panel,
@@ -71,10 +98,15 @@
     preview = false,
     performance = false,
     scale = 1,
+    own = 1,
     turn = 0,
     button = undefined,
     spark = undefined,
     history = undefined,
+    team = NO_TEAM,
+    teamNow = undefined,
+    help = null,
+    game = null,
     class: klass = '',
   }: {
     panel: Panel;
@@ -91,11 +123,25 @@
     performance?: boolean;
     /** How much larger the look's type is drawn (lib/designer/fit.ts `surfaceScale`): the screen's, not the panel's. */
     scale?: number;
+    /** An overlay part's own size (overlayDesigns.ts `scale`): everything drawn this much larger, on top of `scale`. */
+    own?: number;
     turn?: number;
     button?: Snippet<[ControlEl, { values: TelemetrySignals | null; rule: RuleValues; now: number; pressable: boolean; preview: boolean; px: number; wide: number }]>;
     spark?: Snippet<[SparkEl, boolean]>;
     /** The samples a chart draws; undefined: a chart keeps what it sees itself (the overlay). */
     history?: ChartHistory | null;
+    /** The player's team, for the team parts (lib/designer/team.ts), and the clock its times run by (`now` when not given). */
+    team?: TeamFeed;
+    teamNow?: number;
+    /** What the Need help key calls; null: no key. */
+    help?: HelpHost | null;
+    /**
+     * Over the game (GameOverlayApp.svelte): `live` the overlay, `made_up` its Preview; null
+     * elsewhere. A Navigation part's hint names the over-the-game switch there, and over the live
+     * game a part with nothing to guide by draws nothing: no title and no plate either, unless the
+     * player gave the panel a title of its own (lib/designer/nav.ts `navGone`, `ownNavTitle`).
+     */
+    game?: 'live' | 'made_up' | null;
     class?: string;
   } = $props();
 
@@ -114,15 +160,19 @@
   let h = $state(0);
   const shape = $derived(shapeOf(w, h) ?? undefined);
   const shown = $derived<DrawElement[]>(elementsFor(panel, rule, shape));
-  const outside = $derived(!!panel.needs && context !== null && !panel.needs.context.includes(context));
+  // A primitive first: a new answer with the same seat changes nothing here.
+  const seat = $derived(preview ? null : seatNow(values));
+  const outside = $derived(outsideOf(panel.needs, context, seat) !== null);
 
   /** The face's width: words are fitted by their length in characters. */
   const wide = $derived(FACE_WIDTH[look?.type?.face] ?? 1);
   const base = $derived(lookToCssVars(turnLook(look, turn), { reducedMotion: reduced, performance }));
-  const px = (v: string | undefined, d: number) => (parseInt(v ?? '', 10) || d) * scale;
-  const labelPx = $derived(labelSize(px(base['--look-label-size'], 14) / scale, scale, wide));
+  /** The type, bars, icons and gaps: the screen's size times the part's own. */
+  const k = $derived(scale * own);
+  const px = (v: string | undefined, d: number) => (parseInt(v ?? '', 10) || d) * k;
+  const labelPx = $derived(labelSize(px(base['--look-label-size'], 14) / k, scale, wide, own));
   const valuePx = $derived(px(base['--look-value-size'], 18));
-  const vars = $derived<Record<string, string>>({ ...base, ...rowVars(look, turn), '--look-label-size': `${labelPx}px`, '--look-value-size': `${valuePx}px`, '--cp-k': String(scale), '--cp-face': String(wide) });
+  const vars = $derived<Record<string, string>>({ ...base, ...rowVars(look, turn), '--look-label-size': `${labelPx}px`, '--look-value-size': `${valuePx}px`, '--cp-k': String(k), '--cp-face': String(wide) });
   const style = $derived(Object.entries(vars).map(([k, v]) => `${k}: ${v}`).join('; '));
   const railCount = $derived(Number(base['--look-rail-count'] ?? '0') || 0);
   /** Names too long for a wide face in this panel: its body is set in the plain one. */
@@ -130,20 +180,22 @@
   const cellWide = $derived(plain ? 1 : wide);
   const bodyFace = $derived(plain ? `--look-face: ${FACE_STACK.inter}; --look-value-face: ${FACE_STACK.inter}; --cp-face: 1; font-family: ${FACE_STACK.inter}` : undefined);
   const title = $derived(panel.title ?? panel.name);
-  const titleW = $derived(w - (stale ? 70 * scale : 0) - (look.frame?.frame === 'tab' ? 16 : 0));
+  const titleW = $derived(titleRoom(w, look.frame, stale ? 70 * k : 0));
   /** The title too, where even 11 px of the wide face would cut it. */
   const titlePlain = $derived(wide > 1 && w > 0 && textWidth(title.length, MIN_WORD_PX, true) * wide > titleW);
   const pressable = $derived(canPress(input));
 
+  /** Its text size; a team part's `size` is how much of a member it shows, not a text size. */
+  const sizeOf = (e: DrawElement): TextSize | undefined => ('size' in e && e.kind !== 'party' && e.kind !== 'fleet' ? e.size : undefined);
   /** An element's own type sizes: the look's, times its `size`. */
   const typeOf = (e: DrawElement) => {
-    const f = SIZE_FACTOR[('size' in e && e.size) || 'm'];
+    const f = SIZE_FACTOR[sizeOf(e) ?? 'm'];
     return { label: Math.round(labelPx * f.label * 10) / 10, value: Math.round(valuePx * f.value * 10) / 10 };
   };
   /** The element's place on the 24 by 24 grid, and its type sizes when it has its own. */
   const place = (e: DrawElement) => {
     const t = typeOf(e);
-    const own = 'size' in e && e.size && e.size !== 'm' ? `; --look-label-size: ${t.label}px; --look-value-size: ${t.value}px` : '';
+    const own = (sizeOf(e) ?? 'm') !== 'm' ? `; --look-label-size: ${t.label}px; --look-value-size: ${t.value}px` : '';
     return `grid-column: ${e.at[0] + 1} / span ${e.at[2]}; grid-row: ${e.at[1] + 1} / span ${e.at[3]}${own}${elementVars(look, elementTurn(look, turn, e))}`;
   };
 
@@ -152,29 +204,48 @@
     if (!('signal' in e) || !e.signal) return { r: { t: 'na' }, def: undefined, wrong: false };
     const def = signalDef(e.signal);
     const kind = e.kind === 'lamp' ? 'lamp_item' : e.kind;
-    return { r: readSignal(values, e.signal), def, wrong: !!def && !def.identity && !accepts(kind, def) };
+    return { r: readSignal(values, e.signal), def, wrong: !!def && !neverShown(def) && !accepts(kind, def) };
   }
   /** Why nothing here can be read, said once for the panel; null while anything is there. */
   const silent = $derived.by(() => {
     if (outside) return null;
     const ids = signalsOf({ ...panel, elements: shown as Panel['elements'], shapes: undefined });
     // What the panel draws, without what only its rules look at.
-    const drawn = shown.flatMap((e) => (e.kind === 'clock' && e.zone === 'session' ? [SESSION_SIGNAL] : 'signal' in e && e.signal ? [e.signal] : 'items' in e ? (e.items as readonly object[]).flatMap((x) => ('signal' in x ? [x.signal as string] : [])) : []));
+    const drawn = shown.flatMap((e) => (e.kind === 'clock' && e.zone === 'session' ? [SESSION_SIGNAL] : e.kind === 'body' ? [...BODY_SIGNALS] : e.kind === 'jump_view' ? [...JUMP_SIGNALS] : 'signal' in e && e.signal ? [e.signal] : 'items' in e ? (e.items as readonly object[]).flatMap((x) => ('signal' in x ? [x.signal as string] : [])) : []));
     return whySilent(ids, drawn, values);
   });
   /** That line as far as it fits beside the title: whole, short, or for screen readers only. */
   const note = $derived.by(() => {
-    // A message says it itself.
-    if (!silent || shown.every((e) => e.kind === 'banner')) return null;
+    // A message says it itself, and so do the navigation parts.
+    if (!silent || shown.every((e) => e.kind === 'banner' || e.kind === 'nav_strip' || e.kind === 'nav_radar' || e.kind === 'timers' || e.kind === 'daylight')) return null;
     const used = textWidth(title.length, labelPx, true) * wide;
-    const room = w - used - 16 - (stale ? 70 * scale : 0);
+    const room = w - used - titleNotch(look.frame) - 16 - (stale ? 70 * k : 0);
     return [silent, SILENT_SHORT[silent] ?? silent].find((t) => textWidth(t.length, 11) * wide <= room) ?? '';
   });
-  /** Page keys, and a message line without a title, say what they are: no title and no plate. */
-  const bare = $derived(isBare(panel));
+  /** Why some of its keys cannot be pressed now, once for the panel (the keys only dim): "Not available now". */
+  const keysOff = provideKeysOff();
+  const offNote = $derived(keysOff.words.filter((t) => t !== silent).join(' · '));
+  /** Over the live game every element is a Navigation part that draws nothing now. */
+  const navAway = $derived(game === 'live' && !preview && shown.length > 0 && shown.every((e) => (e.kind === 'nav_strip' || e.kind === 'nav_radar') && navGone(e.kind, values, true)));
+  /** Where the Timers part is quiet (timersPart.ts `timersGone`): over the live game, and where team parts are (a stream). */
+  const quiet = $derived((game === 'live' && !preview) || !!team.quiet);
+  /** The same for the Timers and Light at a place parts: every element is one that draws nothing now. */
+  const partsAway = $derived(
+    shown.length > 0 &&
+      shown.every((e) => (e.kind === 'timers' && timersGone(values, now, !!e.started, quiet)) || (e.kind === 'daylight' && daylightGone(values, game === 'live' && !preview)) || ((e.kind === 'nav_strip' || e.kind === 'nav_radar') && game === 'live' && !preview && navGone(e.kind, values, true))) &&
+      shown.some((e) => e.kind === 'timers' || e.kind === 'daylight'),
+  );
+  const ownTitle = $derived(ownNavTitle(panel.title) && panel.title !== READY_TIMERS_TITLE && panel.title !== READY_DAYLIGHT_TITLE);
+  /** Page keys, and a message line without a title, say what they are: no title and no plate. So does such a Navigation part. */
+  const bare = $derived(isBare(panel) || (navAway && !ownNavTitle(panel.title)) || (partsAway && !ownTitle));
   // Keyed by place, kind and signal: another element at the same place (a tile that changed shape, a
   // stack that turned over) is drawn anew. By place alone the old drawing was fed the new element's
   // fields on its way out, and Svelte's list update threw ("reading 'e'").
+  /**
+   * The one element that moves while a state lasts (the jump view) stands still where nothing may move on
+   * its own: without motion (look, reduced motion, performance mode), over the game and on a stream.
+   */
+  const stillParts = $derived(vars['--look-motion'] === 'none' || game !== null || !!team.quiet);
   const items = $derived(shown.map((e, i) => ({ k: `${i} ${e.kind} ${'signal' in e ? e.signal : ''}`, e })));
 </script>
 
@@ -213,16 +284,17 @@
   <header class={bare ? 'cp-sr' : 'cp-head'}>
     <h3 id="{uid}-title" class="cp-title" style:font-size="{wordPx(title.length, titleW / (titlePlain ? 1 : wide), labelPx)}px" style:font-family={titlePlain ? FACE_STACK.inter : undefined}>{title}</h3>
     {#if note !== null}<span class={note ? 'cp-nodata' : 'cp-sr'}>{note || silent}</span>{/if}
+    {#if offNote && !bare}<span class="cp-nodata" data-keys-off>{offNote}</span>{/if}
     {#if stale}<span class="cp-stale">STALE</span>{/if}
   </header>
   <div class="cp-body" style={bodyFace} bind:clientWidth={w} bind:clientHeight={h}>
     {#if outside}
-      <p class="cp-empty">{panel.needs?.empty ?? 'Not now'}</p>
+      <p class="cp-empty">{outsideWords(panel.needs)}</p>
     {:else}
       {#each items as { k, e } (k)}
         <!-- Its own reading: another signal of the panel does not redraw it. -->
         {@const b = boundOf(e)}
-        <div class="cp-el" data-kind={e.kind} data-size={'size' in e ? e.size : undefined} style={place(e)}>
+        <div class="cp-el" data-kind={e.kind} data-size={sizeOf(e)} style={place(e)}>
           {#if e.kind === 'readout'}
             <ReadoutElement el={e} r={b.r} def={b.def} tone={toneFor(b.r, e.tones, b.def)} wrong={b.wrong} {now} labelPx={typeOf(e).label} valuePx={typeOf(e).value} variant={vars['--look-readout-variant'] ?? 'plain'} rows={vars['--look-rows'] === 'on'} wide={cellWide} />
           {:else if e.kind === 'text'}
@@ -249,6 +321,22 @@
             <ListElement el={e} r={b.r} wrong={b.wrong} {now} />
           {:else if e.kind === 'guns'}
             <GunsElement el={e} {values} labelPx={typeOf(e).label} />
+          {:else if e.kind === 'nav_strip'}
+            <NavStripElement {values} plain={e.plain} labelPx={typeOf(e).label} valuePx={typeOf(e).value} wide={cellWide} where={game ? 'game' : 'own'} live={game === 'live' && !preview} />
+          {:else if e.kind === 'nav_radar'}
+            <NavRadarElement {values} labelPx={typeOf(e).label} wide={cellWide} where={game ? 'game' : 'own'} live={game === 'live' && !preview} />
+          {:else if e.kind === 'timers'}
+            <TimersElement el={e} {values} {now} labelPx={typeOf(e).label} wide={cellWide} {quiet} />
+          {:else if e.kind === 'daylight'}
+            <DaylightElement {values} {now} labelPx={typeOf(e).label} valuePx={typeOf(e).value} wide={cellWide} where={game ? 'game' : 'own'} live={game === 'live' && !preview} />
+          {:else if e.kind === 'party' || e.kind === 'fleet'}
+            <PartyElement el={e} feed={team} now={teamNow ?? now} labelPx={typeOf(e).label} wide={cellWide} />
+          {:else if e.kind === 'target'}
+            <TargetElement el={e} feed={team} now={teamNow ?? now} labelPx={typeOf(e).label} valuePx={typeOf(e).value} wide={cellWide} />
+          {:else if e.kind === 'squad'}
+            <SquadElement el={e} feed={team} labelPx={typeOf(e).label} />
+          {:else if e.kind === 'help'}
+            <HelpElement el={e} feed={team} now={teamNow ?? now} host={help} pressable={pressable && !preview} {preview} labelPx={typeOf(e).label} />
           {:else if e.kind === 'button'}
             {#if button}{@render button(e, { values, rule, now, pressable: pressable && !preview, preview, px: labelPx * 1.05, wide: cellWide })}{:else}<LampFace label={e.label ?? 'Button'} icon={e.icon} r={e.state ? readSignal(values, e.state) : { t: 'na' }} def={e.state ? signalDef(e.state) : undefined} tone={null} />{/if}
           {:else if e.kind === 'toggle' || e.kind === 'selector' || e.kind === 'stepper' || e.kind === 'page' || e.kind === 'sounds' || e.kind === 'map' || e.kind === 'wheel'}
@@ -269,6 +357,10 @@
             <ClockElement el={e} {values} {now} labelPx={typeOf(e).label} wide={cellWide} />
           {:else if e.kind === 'ship'}
             <ShipElement el={e} r={b.r} wrong={b.wrong} {values} labelPx={typeOf(e).label} wide={cellWide} />
+          {:else if e.kind === 'body'}
+            <BodyElement el={e} {values} labelPx={typeOf(e).label} />
+          {:else if e.kind === 'jump_view'}
+            <JumpViewElement el={e} {values} {look} still={stillParts} labelPx={typeOf(e).label} valuePx={typeOf(e).value} wide={cellWide} />
           {:else if e.kind === 'frame'}
             <FrameElement el={e} />
           {:else}

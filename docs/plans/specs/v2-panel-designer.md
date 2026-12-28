@@ -2,7 +2,7 @@
 title: "2.x panel designer: user-made panels, looks and overlays"
 tags: [docs, plans, specs]
 status: draft
-updated: 2026-12-24
+updated: 2026-12-27
 ---
 
 # 2.x panel designer: user-made panels, looks and overlays
@@ -98,6 +98,12 @@ by id) and exportable alone. Field names are this app's own.
   touch, never overlap, except inside a `stack`.
 - `needs.context`: any of the Follow contexts (foot, ship, ground, quantum, mining, salvage).
   Outside them the panel shows `empty` and elements are not drawn.
+- `needs.seat` (optional, no version step: an older build drops the key and shows the panel from
+  every seat): any of `pilot`, `gunner`, `crew`, the seats of `game.mode` (a turret, mining and
+  salvage turrets too, is `gunner`; a passenger or crew station `crew`). In one of the activities
+  but in another seat (or walking about the ship) the panel keeps its place and says one line:
+  `empty`, else "Pilot seat only", "Pilot or gunner seat only" and the like, else "Not now".
+  Unknown seat words are left out, as unknown contexts are; a seat without a context is no need.
 - `signal`, `state`: ids from the signal catalogue ([v2-signals.md](v2-signals.md), section 4).
   An id the build does not know draws the element as "not in this version".
 - `action`: a game action name; must pass `trigger::valid_action_name`.
@@ -120,6 +126,10 @@ by id) and exportable alone. Field names are this app's own.
 | `timer` | a countdown or count-up | time, duration | `label`, `done_text` |
 | `list` | newest lines of a feed | alerts, events, objectives | `rows` |
 | `guns` | the seat's guns by name with their state, equal ones as one ("2× …"), as many as fit and "+3 more" | fixed: `ship.gun1` to `ship.gun8`, `ship.guns.total` | `rows` (1-8); no signal, no text |
+| `nav_strip` | which way to turn to the destination, with distance, time and height | fixed: `nav.*` (nav.ts `STRIP_SIGNALS`); hidden until the player shows their position there, never on a stream | none |
+| `nav_radar` | the destination and up to six places around the pilot | fixed: `nav.*` (`RADAR_SIGNALS`); the same | none |
+| `body` | a plain figure seen from behind (head, torso, arms, legs, L and R under it), each part Game.log last reported injured filled in its tone with its tier on it (T1 danger, T2 warn, T3 minor, no tier warn), and drawn too small for the tier the injured parts listed as words under it ("L arm T1", body.ts `partWords`); OTHER and parts the cut words left out as words under it; "Turn on Read Game.log events" while that is off | fixed: `game.log.injuries`, `game.log.injuries.count` (body.ts `BODY_SIGNALS`); parses the words injuries.rs `Summary` writes (`Part::short`, " T<tier>", " · " between, cut at 64), pinned by `designerbody.test.ts` | none; added after U7 as an additive kind, format still version 1 (older builds draw "needs a newer version" and keep it) |
+| `jump_view` | a quantum jump as a picture (jumpView.ts): spooling, a faint track fills; calibrating, a dot traces the portal's outline (hot behind the dot, cooling to the accent, all cool from 97 %); ready (`BEFORE_JUMP`, `SPOOLED`, `CALIBRATED`), the outline closed with one flare (`--panel-flash`); engage, two dots meet, a spark, the portal rushes past (1.3 s, only when seen going into travel from before a jump); in travel a tunnel of the portal's shapes with streaks, the time left as words under it, distance and progress where sent; the last 12 s (or the last 5 % without a time) a plain destination marker grows; cooldown, settled and dimmed; drive off says so, no data the missing dash | fixed: `ship.quantum.state`, `.spool`, `.calibration`, `.eta`, `.distance`, `.progress` (`JUMP_SIGNALS`); no destination kind: no signal says what a jump ends at (`nav.*` is the Navigation page's, position class), so always the marker | `style`: `auto` (absent: a `maker-*` look's maker, by its name or its accent, else `ring`), `ring` or one of the 17 maker ids; one SVG, moves only while calibrating or in travel, at most 30 fps, stopped off screen and in a hidden window, still where the look has no motion, reduced motion, performance mode, over the game and on a stream (PanelBody `stillParts`); added as an additive kind, format still version 1 |
 | `button` | a stateful action button | `state` optional | `action`, `label`, `icon` |
 | `stack` | the first child whose rule holds | none | `cases[] { when, elements[] }`, `else` |
 | `frame` | a border or divider | none | `edge` |
@@ -528,7 +538,7 @@ time):
   and its id.
 - **Action names:** no shared fixture exists for `trigger::valid_action_name`; the test pins the
   Rust doc comment of the rule instead.
-- **`needs`** holds contexts only; a `needs` rule (3.2) is not in the format yet.
+- **`needs`** holds contexts and seats only; a `needs` rule (3.2) is not in the format yet.
 - **Looks:** `edge` and `track` may be see-through too (the overlay's values are); a top-level
   `floor` (`on`/`off`) records a knowingly lowered surface. Faces: inter, jetbrains_mono,
   orbitron, barlow_condensed (OFL, one weight, 22 KB). Ranges: radius 0-24, edge width 0-6, pad and gap
@@ -609,7 +619,8 @@ Readings taken and differences from the spec and the cockpit spec:
 - **The Rust mock** has no synthetic set of its own: its bus is filled by its synthetic stream,
   so the default method serves it. The browser mock makes values on sine waves while its stream
   runs (NO DATA otherwise); on foot, every ship signal reads NO SHIP; a replay reads alert
-  levels N/A. `?context=` drives its step.
+  levels N/A. `?context=` drives its step; `?seat=pilot|gunner|crew` the seat in a vehicle
+  (`game.mode`, the stream's context and the frame's seat name; the pilot's otherwise).
 - **Allowlists.** `telemetry_signals` and `cockpit_layouts_get` are on the display window's
   list; `cockpit_layouts_save` is main window only (cockpit 9 lists both for the display; the
   display edits nothing yet, so the narrower list). Neither command is served to a paired device.
@@ -625,6 +636,20 @@ Readings taken and differences from the spec and the cockpit spec:
   title bar says STALE.
 - **`needs`** only hides the elements when the Follow context is known and not listed; with no
   context (no stream) the elements show and read NO DATA.
+  The seat is read the same way: from `game.mode` in the panel's values, only while a Follow
+  context is given (the app's screens, the cockpit display, a paired device, which then asks for
+  `game.mode`); while it reads anything but a seat, on foot or EVA (none yet, loading, the menu)
+  the panel shows. The editor, previews, pictures, replays and both overlays give no context:
+  every panel draws there, as before (overlays gate parts by their own part conditions).
+- **Seats on the ready-made screens** (defaults set for the owner to overrule): speed, heading
+  and altitude stay the pilot's, and another seat gets a page of its own instead (Full dashboard
+  and Pocket: Passenger, by a `game.mode is crew` rule beside the gunner's; Combat: Gunner and
+  Passenger; Gunner, Mining: Passenger; Flight, Landing, Navigation, Controls pad: Aboard for a
+  gunner or a passenger). The quantum readouts are for every seat. Gunner actions leave the
+  Shields on / Weapons on power keys to the pilot. Doors and scan / hail stay the pilot's. A
+  design may hold 10 pages (was 8) so both dashboards keep all of theirs; the Passenger page is
+  last, so an older build that keeps 8 drops only it and its rule. `seatdesigns.test.ts` walks
+  every ready-made screen in each seat and holds each page it shows to one "seat only" panel.
 - **Wrong kind** (a bound signal its element cannot draw) is drawn N/A with the reason in the
   title; an identity binding reads "Not shown here"; an unknown id "Needs a newer version".
 - **Unverified control groups** draw UNKNOWN with a dashed lamp, whatever the value says.
@@ -640,8 +665,8 @@ Readings taken and differences from the spec and the cockpit spec:
   size, caps; glow (edges, or values too with `glow_on: all`), scan, backdrop grid and dots; frame
   box, cut, bracket, elbow, none; `title_at` bar; rail left/right with up to 6 colours and
   `rail_marks`; `frame_marks` corners; `edge_double`; every variant of bar, gauge, readout, lamp,
-  tape, button. Inert or partial: `motion` fade and slide are the same (150 ms on bar and gauge
-  fills); `on_accent` is used only by the title bar and pill buttons; ActionButton keeps its own
+  tape, button. Inert or partial: `motion` fade and slide are the same (on: the panel's
+  motion, `--panel-*` in customPanel.css, ui-ux-redesign.md 3.4; none: every timing none); `on_accent` is used only by the title bar and pill buttons; ActionButton keeps its own
   tone borders and icons inside the look's colours. Enumerated tokens are read from the
   `lookToCssVars` output into data attributes on the wrapper (CSS cannot branch on a variable).
 - **Shapes.** The inner arrangement follows the panel's own tile size (`shapeOf` of the body).
@@ -700,7 +725,7 @@ Readings taken where this spec or the brief is open, and differences:
   The ship maker accent on top of a look is not built. `contrast_tests.rs` still does not read
   the looks.
 - **Designs.** `{ kind: 'design', id, name, made_for?, hints: { shape, look }, pages: [{ id,
-  name, look?, panels: [{ id, panel }], forms: { <shape>: [{ p, x, y, w, h }] } }] }`; 8 pages,
+  name, look?, panels: [{ id, panel }], forms: { <shape>: [{ p, x, y, w, h }] } }] }`; 10 pages,
   24 panels a page, 16 layouts in all (other objects in `layouts` are kept as they came). Pages
   are `fit: 'height'` only (12 rows). A panel added to a page goes into the shape being edited
   (made its own first) and into every other customised shape with room. Duplicate makes a
@@ -735,7 +760,10 @@ two Tauri windows, pointer drag on touch hardware, `CompressionStream` on the ol
 Branch `feat/v2-designer`, `app/src` only, no Rust.
 
 - **Elements fit small cells** (`lib/designer/fit.ts`, `designerfit.test.ts`; `customPanel.css`,
-  `ReadoutElement`, `TapeElement`): (changed in step U6) a readout drops its label first, then its tone word (its
+  `ReadoutElement`, `TapeElement`): (2026-12-26) in a low, wide cell (a label above the value
+  would be smaller than the look's label, and the cell is three times as wide as high) a readout
+  puts its label beside the value ("FOOD 82%", `readoutFit` `beside`: the label up to 70 % of the
+  line), decided by the cell alone so a missing value sits as a present one. (changed in step U6) a readout drops its label first, then its tone word (its
   colour stays; the screen reader text keeps every part), then shrinks down to the look's label
   size, last shows the value alone; a value is never cut with an ellipsis (`.cp-value` clips, and
   the fit keeps it from needing to). Widths are estimated from character counts (0.62 em a figure,
@@ -930,9 +958,9 @@ that is not set up.
 Combat, Controls pad, **Pocket**, Quantum travel, Landing, Ship systems, On foot, Mining controls,
 Missions, Gunner, Ground vehicle, Session and server.
 
-- **The two dashboards** hold the same eight pages (ship, combat, gunner, quantum, mining controls,
-  salvage, ground vehicle, on foot) under the same page logic (`builtins/_dashboard.ts`): a gunner's seat;
-  an attack; gear down (Ship, whose flight panel turns to the landing); guns mode outside NAV; quantum mode
+- **The two dashboards** hold the same nine pages (ship, combat, gunner, quantum, mining controls,
+  salvage, ground vehicle, on foot, passenger) under the same page logic (`builtins/_dashboard.ts`): a
+  gunner's seat; a passenger's seat (`game.mode` crew); an attack; gear down (Ship, whose flight panel turns to the landing); guns mode outside NAV; quantum mode
   while flying; then the Follow table. `designerdashboard.test.ts` runs it.
 - **Order.** Over a page one thin line for the worst warning ("All clear" in small words while calm; combat
   and gunner have the full banner instead). While it warns it is drawn higher, over the titles of the
@@ -1014,7 +1042,8 @@ farm, session, log, side and stats pages; the page is named) with its page docum
 | Intoxication | yes |  | `actor.intoxication` in `builtin-foot-more`, only above 0 | have; read as 0 in every recording |
 | Place, the places around it, jurisdiction | yes | mfd, nav | classic cockpit only | Identity |
 | Ships nearby (classes from Game.log) | yes | ground | the count, `game.log.ships_nearby`, in `builtin-foot-more`; the classes stay on the classic page | v3, have: dashboard, foot page |
-| Stamina, suit, armour, weapon, ammunition, injuries | no | no |  | No data |
+| Injuries by body part, with their tier (Game.log HUD notices, last reported) | yes | ground | `builtin-body` (the `body` figure, with health, oxygen and the worst body alert); `builtin-vitals` in words | v5, have: On foot, beside the vitals |
+| Stamina, suit, armour, weapon (drawn or holstered), ammunition | no | no |  | No data |
 | Quick actions: mobiGlas, starmap, inventory, flashlight, visor, helmet |  | ground | `builtin-foot-actions` | have |
 | Helmet, with its air check |  | ground | the Helmet key warns where the last reading says no air (or in open space without a reading) and asks before it presses, on a panel and a device too | have |
 | Emotes: favourites, pages of 34 |  | ground | `builtin-emotes` (8); any other in a panel of your own; paging through all of them on the classic page | have; paging: classic page |

@@ -18,6 +18,8 @@
 //! - [`pipeline`]: extraction scoping and running a domain;
 //! - [`query`] (`query/*.ts`): fuzzy find, where an item comes from, shops (reads datasets);
 //! - [`compare`]: the byte compare and path diff the `gamedata-port` harness uses against golden dumps;
+//! - [`schemas`]: the `_schema` stamp of each dataset (put on by the MCP store, outside the
+//!   extraction code so it never changes a dataset's cache key);
 //! - [`inputs`]: every archive entry the datasets can read (the MCP cache's archive identity);
 //! - [`source`]: the real archive via `starorg-data`'s StarBreaker adapter;
 //! - [`fixtures`]: in-memory sources for tests.
@@ -42,6 +44,7 @@ pub mod overlays;
 pub mod pipeline;
 pub mod query;
 pub mod records;
+pub mod schemas;
 pub mod search_index;
 pub mod source;
 pub mod strings;

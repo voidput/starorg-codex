@@ -57,6 +57,8 @@
    * moving drawn as busy, the "Off:" switches as chips, a heading tape (page layout only), and a
    * stale link (`stale`: no new frame for 3 s, or the phone lost its PC) mutes the figures and
    * lamps and says so.
+   * Motion (spec 3.4, lib/motion.ts): the bars follow their readings by transform (`meter-fill`),
+   * a new standby title rises in; numbers change at once in tabular figures.
    */
   import Ban from '@lucide/svelte/icons/ban';
   import CircleCheck from '@lucide/svelte/icons/circle-check';
@@ -82,16 +84,18 @@
   import FootPad from '@/components/telemetry/controls/FootPad.svelte';
   import { CockpitPress, setCockpitPress } from '@/lib/cockpit/cockpitPress.svelte';
   import { controls } from '@/lib/stores/controls.svelte';
-  import type { ArenaInfo, TelemetryContext, TelemetryFrame } from '@/lib/contract/telemetry';
+  import type { ArenaInfo, GameLogInjury, TelemetryContext, TelemetryFrame } from '@/lib/contract/telemetry';
+  import { injuriesSpoken, injuryShort, injuryTone, injuryWord, reportedText, worstFirst } from '@/lib/injuries';
   import { qtFloorView } from '@/lib/cockpit/qtFloor';
   import { QtSpeedMeter, qtSpeedText } from '@/lib/cockpit/qtSpeed';
   import { DamageTracker, type DamageView } from '@/lib/cockpit/damageFlash';
   import { telemetry } from '@/lib/stores/telemetry.svelte';
   import { shipModelWhat } from '@/lib/shipmodel';
   import { arenaChip, type AwayBlock, type AwayKind } from '@/lib/usage';
-  import { POWER_LABEL, altitudeText, annunciators, barWidth, faceLabels, fixed, headingText, humanName, isLow, pct, placeText, powerOffText, seatLine, seatView, shieldView, shipLabel, systems, type HeroStep, type StatusHero } from '@/lib/telemetry';
+  import { POWER_LABEL, altitudeText, annunciators, barScale, faceLabels, fixed, headingText, humanName, isLow, pct, placeText, powerOffText, seatLine, seatView, shieldView, shipLabel, systems, type HeroStep, type StatusHero } from '@/lib/telemetry';
   import { app } from '@/lib/stores/app.svelte';
   import { cn } from '@/lib/utils';
+  import { rise } from '@/lib/motion';
 
   let {
     frame,
@@ -111,6 +115,7 @@
     replay = false,
     stale = false,
     diagram = null,
+    injuries = null,
     class: className = '',
   }: {
     frame: TelemetryFrame | null;
@@ -127,6 +132,8 @@
     dialNotes?: boolean;
     /** `page`: the Live screen. `strip`: the telemetry display's wide, short window (four columns when wide). */
     layout?: 'page' | 'strip';
+    /** Injuries Game.log reported (worst first); null or empty: nothing is shown. */
+    injuries?: GameLogInjury[] | null;
     /** The away body (closed, menu, loading) and its texts; null in the PU, a replay or with no Game.log and no stream. */
     away?: { kind: Exclude<AwayKind, 'arena'>; block: AwayBlock } | null;
     /** This Arena Commander match (the missions fold's), for the header chip. */
@@ -167,6 +174,10 @@
   const gravityText = $derived(fixed(snap?.vitals.gravity, 2, 'G'));
   const hunger = $derived(snap?.vitals.hunger ?? null);
   const thirst = $derived(snap?.vitals.thirst ?? null);
+  // Game.log's injury notices: last reported, with their age (a new frame moves the clock).
+  const injuryList = $derived(worstFirst(injuries));
+  const injuryNow = $derived(frame && injuryList.length ? Date.now() : 0);
+  const injuryAge = $derived(reportedText(injuryList, injuryNow));
 
   // ---- Where and who (frame's place, else the Game.log line; seat and operator mode) ----
   const place = $derived(snap?.place ?? null);
@@ -339,7 +350,7 @@
       <span class={cn('mono text-[11.5px]', lowNow && 'text-destructive font-semibold')}>{pct(value)}{lowNow ? ' LOW' : ''}</span>
     </div>
     <div class={cn('bg-muted h-1.5 overflow-hidden rounded-full', lowNow && 'ring-destructive ring-1')} role="meter" aria-label={label} aria-valuemin={0} aria-valuemax={100} aria-valuenow={value === null ? undefined : Math.round(value * 100)} aria-valuetext={lowNow ? `${pct(value)}, low` : pct(value)}>
-      <div class={cn('h-full rounded-full transition-[width] duration-100', hue)} style="width: {barWidth(value)}"></div>
+      <div class={cn('meter-fill', hue)} style="transform: scaleX({barScale(value)})"></div>
     </div>
   </div>
 {/snippet}
@@ -368,7 +379,7 @@
     <div class="ck-rv mono text-[16px] font-semibold break-words">{gText}</div>
     {#if gAbs !== null}
       <div class="bg-muted relative mt-1 h-1.5 rounded-full" role="meter" aria-label="G-load" aria-valuemin={0} aria-valuemax={G_SCALE} aria-valuenow={Math.round(gAbs * 10) / 10} aria-valuetext="{gText} G{gPeakAt !== null ? `, peak ${gPeakText}` : ''}">
-        <div class={cn('h-full rounded-full', gAbs > 6 ? 'bg-warning' : 'bg-primary')} style="width: {(gAbs / G_SCALE) * 100}%"></div>
+        <div class="h-full overflow-hidden rounded-full"><div class={cn('meter-fill', gAbs > 6 ? 'bg-warning' : 'bg-primary')} style="transform: scaleX({barScale(gAbs / G_SCALE)})"></div></div>
         {#if gPeakAt !== null}<div class="bg-foreground absolute -top-0.5 -bottom-0.5 w-0.5 rounded-full" style="left: calc({(gPeakAt / G_SCALE) * 100}% - 1px)" title="Peak {gPeakText} G"></div>{/if}
       </div>
     {/if}
@@ -471,6 +482,22 @@
   {/if}
 {/snippet}
 
+{#snippet injuryLine()}
+  <!-- From Game.log's HUD notices: each part with its tier and severity word, so colour is not the only cue. -->
+  <div class="ck-injuries grid gap-0.5 text-[11.5px]">
+    <p class="sr-only">{injuriesSpoken(injuryList, injuryNow)}</p>
+    <p class="flex flex-wrap items-baseline gap-x-2 gap-y-0.5" aria-hidden="true">
+      <span class="text-muted-foreground">Injuries</span>
+      {#each injuryList as i, n (`${i.part}:${i.part_text}`)}
+        {@const tone = injuryTone(i.severity)}
+        {#if n > 0}<span class="text-muted-foreground">·</span>{/if}
+        <span class={cn('mono', tone === 'danger' && 'text-destructive font-semibold', tone === 'warn' && 'text-warning')}>{injuryShort(i)} <span class="text-[10.5px] uppercase">{injuryWord(i)}</span></span>
+      {/each}
+    </p>
+    {#if injuryAge}<p class="text-muted-foreground text-[11px]" aria-hidden="true">Last reported {injuryAge}, from Game.log</p>{/if}
+  </div>
+{/snippet}
+
 {#snippet vitalsRow()}
   <div class="ck-vitals flex flex-wrap gap-x-5 gap-y-1 text-[12px]">
     <span><span class="text-muted-foreground">Heart rate</span> <span class="mono">{heartText}</span></span>
@@ -489,7 +516,8 @@
     <div class="ck-standby tactical-grid grid min-h-[200px] items-center gap-5 rounded-[inherit] px-5 py-5 @min-[860px]/tele:grid-cols-[3fr_2fr]" role="status" aria-live="polite">
       <div class="grid content-center justify-items-start gap-2">
         {#if HeroIcon}<HeroIcon class={cn('size-7', heroTone[hero.tone], hero.tone === 'info' && 'motion-safe:animate-spin')} aria-hidden="true" />{/if}
-        <h2 class="max-w-[40ch] text-[22px] leading-tight font-semibold">{hero.title}</h2>
+        <!-- The standby's state changing (waiting, stopped, starting…): the new words rise in. -->
+        {#key hero.title}<h2 class="max-w-[40ch] text-[22px] leading-tight font-semibold" in:rise>{hero.title}</h2>{/key}
         {#if hero.detail}<p class="text-muted-foreground max-w-prose text-[13px]">{hero.detail}</p>{/if}
         {#if diagram}<LinkDiagram view={diagram} class="my-1" />{/if}
         {#if hero.action === 'start'}
@@ -537,6 +565,7 @@
           {#if placeLine || where || armistice || (crime !== null && crime >= 1)}<p class="flex flex-wrap items-baseline gap-x-2 gap-y-1 text-[12px] break-words"><span class="text-muted-foreground">Where:</span> {@render whereLine()}</p>{/if}
           {#if hunger !== null}{@render small('Food', hunger, 0.25, 'bg-em4')}{/if}
           {#if thirst !== null}{@render small('Drink', thirst, 0.25, 'bg-em4')}{/if}
+          {#if injuryList.length}{@render injuryLine()}{/if}
         </div>
       </div>
     </div>
@@ -779,8 +808,24 @@
       grid-row: 2;
     }
     .ck-strip :global(.gauge-value) {
-      font-size: 24px;
+      font-size: clamp(24px, 5vh, 44px);
     }
+    /* Read at arm's length: the strip's type grows with the window's height (the display's own
+       zoom keeps it near 480 CSS px, so there the sizes are as before; a tall browser window on a
+       tablet or a second monitor gets larger figures), and the card fills the page's height. */
+    .ck-strip .ck-speed {
+      font-size: clamp(44px, 9.2vh, 80px);
+    }
+    .ck-strip .ck-rv {
+      font-size: clamp(16px, 3.4vh, 26px);
+    }
+    .ck-strip .ck-lab,
+    .ck-strip :global(.gauge-label) {
+      font-size: clamp(11.5px, 2.4vh, 16px);
+    }
+  }
+  :global(.td-page) > .ck-strip:first-child {
+    min-height: 100%;
   }
 
   /*
@@ -815,6 +860,15 @@
   .ck-stale :global(.lens) {
     background: transparent;
     border-color: var(--border);
+  }
+  /* Status words and chips too (ON, OK, LANDED, a warning's tint): an old state never reads as a
+     live green or red. The "Link stale" line itself keeps its mark: it says so in words. */
+  .ck-stale :global(:is(.text-success, .text-warning, .text-destructive, .text-info):not(.ck-why, .ck-why *)) {
+    color: var(--muted-foreground);
+  }
+  .ck-stale :global(:is(li, [role='status'] > span, [role='status'] > span > span)) {
+    border-color: var(--border);
+    background-color: transparent;
   }
   .ck-stale :global(:is([role='meter'], .lamp-hatch)) {
     opacity: 0.55;

@@ -15,5 +15,5 @@
 </script>
 
 <SideDrawer {id} title="Relay settings" icon={Radio} open={relay.panelOpen} onclose={() => (relay.panelOpen = false)} {returnTo} bind:reserve>
-  <div class="min-h-0 flex-1 overflow-y-auto px-4 pb-4"><RelayPanel /></div>
+  <div class="min-h-0 flex-1 overflow-y-auto px-4 pb-4"><RelayPanel notice={false} /></div>
 </SideDrawer>

@@ -54,6 +54,8 @@
   border-radius: var(--look-radius);
   box-shadow: inset 0 1px 0 color-mix(in srgb, var(--look-text) 9%, transparent), 0 1px 0 color-mix(in srgb, var(--look-bg) 80%, transparent);
   cursor: pointer;
+  /* A state changing crosses over; a press gives way at once and springs back (customPanel.css `--panel-*`). */
+  transition: transform var(--panel-fast) var(--panel-ease), background-color var(--panel-fast) var(--panel-ease), border-color var(--panel-fast) var(--panel-ease), color var(--panel-fast) var(--panel-ease);
 }
 .cp[data-input='touch'] .cp-key .ab-btn {
   min-height: 44px;
@@ -95,6 +97,101 @@
   inset: 0 auto 0 0;
   width: min(6px, 5cqmin);
   background: var(--key-line);
+}
+/*
+ * Tactile keycap (look variant `button: keycap`): a recessed socket, a raised specular face, a top
+ * LED status strip and 1 px press travel. The button itself is the socket and keeps its size (its
+ * 44 px under a finger); the face is its ::before, 2 px in, built from the key's own fill
+ * (`--key-fill`, so on, dim and a palette's tint read as on any key). The words keep a flat key's
+ * margin, which is already on the face, but on a key 44 px high or less, where they come 1 px further
+ * in top and bottom (KeyFace measures that box; designerkeyfit models it). Shades
+ * are the look's well (`--cp-well`, customPanel.css), never a fixed black; a lit key's halo follows
+ * the look's glow (none under reduced motion, in performance mode and over the game).
+ */
+.cp[data-button='keycap'] .cp-key {
+  --key-strip: color-mix(in srgb, var(--look-muted) 40%, transparent);
+}
+.cp[data-button='keycap'] .cp-key:not([data-look='unknown']) .ab-btn {
+  background: linear-gradient(var(--cp-well), var(--cp-well)), var(--look-surface);
+  border-width: 1px;
+  border-color: color-mix(in srgb, var(--key-line) 75%, transparent);
+  box-shadow: inset 0 2px 4px var(--cp-well);
+}
+.cp[data-button='keycap'] .cp-key .ab-btn::before {
+  content: '';
+  position: absolute;
+  inset: 2px;
+  border: 1px solid color-mix(in srgb, var(--look-text) 12%, transparent);
+  border-radius: max(0px, calc(var(--look-radius) * 0.5 - 1px));
+  background: linear-gradient(180deg, color-mix(in srgb, var(--key-fill) 88%, var(--look-text) 12%) 0%, var(--key-fill) 100%);
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--look-text) 14%, transparent), 0 2px 0 var(--cp-well);
+  pointer-events: none;
+  transition: transform var(--panel-fast) var(--panel-ease), background-color var(--panel-fast) var(--panel-ease);
+}
+.cp[data-corner='cut'][data-button='keycap'] .cp-key .ab-btn::before {
+  border-radius: 0;
+  clip-path: polygon(8px 0, 100% 0, 100% calc(100% - 8px), calc(100% - 8px) 100%, 0 100%, 0 8px);
+}
+.cp[data-corner='square'][data-button='keycap'] .cp-key .ab-btn::before {
+  border-radius: 0;
+}
+/* On a low key the words come 1 px further in top and bottom, so they stay on the face. */
+@container (max-height: 44px) {
+  .cp[data-button='keycap'] .cp-kf-in {
+    inset-block: 3px;
+  }
+}
+/* The status strip along the face's top, over the words' margin; a key under 56 px high says it by its face alone. */
+@container (min-height: 56px) {
+  .cp[data-button='keycap'] .cp-key .cp-kf::before {
+    content: '';
+    position: absolute;
+    top: 4px;
+    left: 12px;
+    right: 12px;
+    height: 2px;
+    background: var(--key-strip);
+  }
+}
+.cp[data-button='keycap'] .cp-key[data-look='on'] {
+  --key-strip: color-mix(in srgb, var(--look-on-accent) 70%, transparent);
+}
+.cp[data-button='keycap'] .cp-key[data-look='moving'] {
+  --key-strip: var(--look-accent);
+}
+.cp[data-button='keycap'] .cp-key[data-tone='warn'] {
+  --key-strip: var(--key-tone);
+}
+/* Danger or a key that asks: a solid strip of the tone; hazard stripes only where `--hazard-gap` is set (customPanel.css). */
+.cp[data-button='keycap'] .cp-key[data-tone='danger'],
+.cp[data-button='keycap'] .cp-key[data-ask] {
+  --key-strip: repeating-linear-gradient(-45deg, var(--key-tone) 0 5px, var(--hazard-gap, var(--key-tone)) 5px 10px);
+}
+.cp[data-button='keycap'] .cp-key[data-look='on']:not([data-dim]) .ab-btn {
+  border-color: var(--look-accent);
+  box-shadow: inset 0 1px 4px var(--cp-well), 0 0 calc(var(--look-glow) * 10px) color-mix(in srgb, var(--look-accent) calc(var(--look-glow) * 28%), transparent);
+}
+/* Not known: no face, the key's own dashed edge over its hatch. */
+.cp[data-button='keycap'] .cp-key[data-look='unknown'] .ab-btn::before {
+  content: none;
+}
+.cp[data-button='keycap'] .cp-key[data-dim] .ab-btn::before {
+  box-shadow: none;
+}
+/* Under the finger: the face and its words sink 1 px into the socket; the socket stays put. */
+.cp[data-button='keycap'] .cp-key .cp-kf {
+  transition: transform var(--panel-fast) var(--panel-ease);
+}
+.cp[data-button='keycap'] .cp-key:not([data-still], [data-dim]) .ab-btn:active {
+  transform: none;
+}
+.cp[data-button='keycap'] .cp-key:not([data-still], [data-dim]) .ab-btn:active::before,
+.cp[data-button='keycap'] .cp-key:not([data-still], [data-dim]) .ab-btn:active .cp-kf {
+  transform: translateY(1px);
+  transition-duration: 0ms;
+}
+.cp[data-button='keycap'] .cp-key:not([data-still], [data-dim]) .ab-btn:active::before {
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--look-text) 14%, transparent), 0 1px 0 var(--cp-well);
 }
 /* On: lit. */
 .cp-key[data-look='on'] {
@@ -184,15 +281,16 @@
   padding-right: 0.28em;
   box-sizing: border-box;
 }
-/* Not possible now: the face dims, the reason does not. */
+/* Not possible now: the face dims (its name at 60 %) behind a dashed edge; the reason is its tooltip and is said once in the panel's head. */
 .cp-key[data-dim] .cp-kf-icon,
 .cp-key[data-dim] .cp-kf-label,
 .cp-key[data-dim] .cp-kf-word,
 .cp-key[data-dim] .cp-knob {
-  opacity: 0.5;
+  opacity: 0.6;
 }
 .cp-key[data-dim] .ab-btn {
   box-shadow: none;
+  border-style: dashed;
 }
 .cp-key[data-dim][data-look='on'] {
   --key-fill: color-mix(in srgb, var(--look-accent) 30%, var(--look-surface));
@@ -200,10 +298,11 @@
   --key-name: var(--look-text);
   --key-icon: var(--look-text);
 }
-/* Under the finger. */
+/* Under the finger: it gives way at once (no delay on the way in) and its face lightens. */
 .cp-key:not([data-still], [data-dim]) .ab-btn:active {
-  transform: scale(0.97);
-  filter: brightness(1.12);
+  transform: scale(0.96);
+  transition-duration: 0ms;
+  background-color: color-mix(in srgb, var(--key-fill) 86%, var(--key-ink) 14%);
 }
 .cp-kf {
   position: absolute;
@@ -225,6 +324,18 @@
   flex-direction: column;
   gap: 0;
 }
+/* A small key (a strip squeezed into the Live page, a phone) gives its words the face's margin
+   before they shrink: a name and its state stay 11 px on two lines (keys.ts `keyFit`). */
+@container (max-height: 44px) {
+  .cp-kf-in {
+    inset: 2px 4px;
+  }
+}
+@container (max-width: 80px) {
+  .cp-kf-in {
+    inset-inline: 4px;
+  }
+}
 .cp-kf-icon {
   display: grid;
   flex: none;
@@ -238,6 +349,32 @@
 .cp-kf-svg {
   width: 1em;
   height: 1em;
+}
+.cp-kf-label,
+.cp-kf-word,
+.cp-kf-sub,
+.cp-kf-icon {
+  transition: color var(--panel-fast) var(--panel-ease);
+}
+/*
+ * A key with only its name (no icon, no state): a face of its own, the name in the key's ink over a
+ * short stroke of its icon colour, so it reads as a key beside keys with an icon, not as a blank tile.
+ */
+.cp-kf[data-text] .cp-kf-in {
+  flex-direction: column;
+  gap: 0.35em;
+}
+.cp-kf[data-text] .cp-kf-label {
+  color: var(--key-ink);
+  letter-spacing: 0.02em;
+}
+.cp-kf[data-text] .cp-kf-in::after {
+  content: '';
+  flex: none;
+  width: min(calc(16px * var(--cp-k, 1)), 40%);
+  height: 2px;
+  background: var(--key-icon);
+  opacity: 0.85;
 }
 .cp-kf-label {
   max-width: 100%;
@@ -287,6 +424,7 @@
   border: 2px solid var(--key-icon);
   border-radius: 999px;
   box-sizing: border-box;
+  transition: background-color var(--panel-fast) var(--panel-ease), border-color var(--panel-fast) var(--panel-ease);
 }
 .cp[data-corner='square'] .cp-knob,
 .cp[data-corner='square'] .cp-knob > span {
@@ -300,14 +438,15 @@
   aspect-ratio: 1;
   border-radius: 999px;
   background: var(--key-icon);
+  transition: transform var(--panel-fast) var(--panel-ease), background-color var(--panel-fast) var(--panel-ease);
 }
 .cp-knob[data-on] {
   background: var(--key-ink);
   border-color: var(--key-ink);
 }
+/* On: the knob slides to the far end (the track less its borders, its insets and the knob: 0.85 of its height). */
 .cp-knob[data-on] > span {
-  left: auto;
-  right: 3px;
+  transform: translateX(calc(var(--kh) * 0.85));
   background: var(--key-fill);
 }
 .cp-kf:not([data-stack]) .cp-knob {
@@ -403,40 +542,255 @@
   animation: none;
 }
 
-/* The wheel (ControlsElement, lib/designer/wheel.ts): keys placed on a ring round a hub. */
+
+/*
+ * The wheel (ControlsElement, lib/designer/wheel.ts): each key a sector of one ring, an even gap to
+ * its neighbours, set into the look's well round a hub that says what the pointed, focused or
+ * last pressed key is (or how many are lit). Where the ring has no room, the same keys unrolled: a
+ * grid of flat ring segments under a header that says what the hub would.
+ *
+ * A key is the button clipped to its sector (`--wk`, the look's corners: soft, cut or square), so a
+ * press lands on the shape, never on its box: the button's own colour is the key's edge, its
+ * ::before the face `WHEEL_EDGE` px in (`--wf`). The face as on a flat key: lit is the key's fill
+ * with a bright edge on its outer arc, off is recessed in the look's well, a key without a state
+ * raised; not known is hatched behind a dashed edge; on its way the stripes run round the outer arc;
+ * a key that asks first wears its tone round the inner arc. Words, icon, "!" and the cooldown and
+ * hold rings sit upright in the face's room (`--tx`..`--th`). A press sinks the key toward the hub.
+ */
 .cp-wheel {
   position: relative;
   height: 100%;
   min-width: 0;
   min-height: 0;
 }
-.cp-wheel-ring {
+.cp-wheel-back {
   position: absolute;
   inset: 0;
-  fill: none;
-  stroke: var(--look-muted);
-  stroke-opacity: 0.35;
-  stroke-width: 1;
+  overflow: visible;
   pointer-events: none;
 }
+.cp-wheel-well {
+  fill: var(--cp-well);
+  stroke: color-mix(in srgb, var(--look-edge) 55%, transparent);
+  stroke-width: 1;
+}
+.cp-wheel-hubdisc {
+  fill: color-mix(in srgb, var(--look-surface) 72%, var(--cp-well));
+  stroke: var(--look-edge);
+  stroke-width: 1;
+}
 .cp-wheel-hub {
-  fill: var(--look-muted);
-  fill-opacity: 0.06;
+  position: absolute;
+  transform: translate(-50%, -50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  text-align: center;
+  line-height: 1.15;
+  font-family: var(--look-face);
+  pointer-events: none;
+}
+.cp-wheel-hub-name {
+  max-width: 100%;
+  overflow: hidden;
+  color: var(--look-muted);
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: var(--look-caps);
+  white-space: nowrap;
+}
+/* What the hub says now: a new word fades in (none without motion). */
+.cp-wheel-hub-now {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  max-width: 100%;
+  animation: cp-wheel-word var(--panel-slow) var(--panel-ease) both;
+}
+@keyframes cp-wheel-word {
+  from {
+    opacity: 0;
+  }
+}
+.cp-wheel-hub-main {
+  max-width: 100%;
+  overflow: hidden;
+  color: var(--look-text);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.cp-wheel-hub-word {
+  color: var(--look-muted);
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  white-space: nowrap;
+}
+.cp-wheel-hub-now[data-lit] .cp-wheel-hub-word,
+.cp-wheel-head .cp-wheel-hub-now[data-lit] {
+  color: var(--look-accent);
+}
+/* The unrolled form's header: the wheel's name, then what the hub would say. */
+.cp-wheel-head {
+  position: absolute;
+  inset: 0 0 auto 0;
+  display: flex;
+  align-items: center;
+  gap: 0.7em;
+  min-width: 0;
+  font-family: var(--look-face);
+  font-size: 12px;
+  line-height: 1.15;
+  white-space: nowrap;
+  pointer-events: none;
+}
+.cp-wheel-head .cp-wheel-hub-now {
+  display: block;
+  overflow: hidden;
+  color: var(--look-text);
+  font-weight: 700;
 }
 .cp-wheel-slot {
   position: absolute;
   display: grid;
-}
-/* Round keys: on a ring they fit closer than squares (wheel.ts sizes them as circles). */
-.cp-wheel-slot .cp-key,
-.cp-wheel-slot .ab-btn {
-  border-radius: 50%;
-}
-.cp-wheel-label {
-  position: absolute;
-  transform: translate(-50%, -50%);
-  text-align: center;
-  line-height: 1.15;
-  overflow-wrap: anywhere;
+  /* The slot is the key's box; only the clipped button takes a press. */
   pointer-events: none;
+  --wk: var(--wk-round);
+  --wf: var(--wf-round);
+}
+.cp[data-corner='cut'] .cp-wheel-slot {
+  --wk: var(--wk-cut);
+  --wf: var(--wf-cut);
+}
+.cp[data-corner='square'] .cp-wheel-slot {
+  --wk: var(--wk-square);
+  --wf: var(--wf-square);
+}
+.cp .cp-wheel .cp-wheel-slot > .cp-key {
+  /* Without a state: raised, a shade lighter toward the rim. */
+  --wheel-face: radial-gradient(circle at var(--ox) var(--oy), var(--key-fill) var(--ri), color-mix(in srgb, var(--key-fill) 90%, var(--look-text)) var(--ro));
+}
+.cp .cp-wheel .cp-wheel-slot > .cp-key[data-look='off'] {
+  /* Off: recessed in the well, its rim in shadow. */
+  --wheel-face: radial-gradient(circle at var(--ox) var(--oy), transparent calc(var(--ro) - 8px), var(--cp-well) var(--ro)), linear-gradient(var(--cp-well), var(--cp-well)), var(--look-surface);
+}
+.cp .cp-wheel .cp-wheel-slot > .cp-key[data-look='on'] {
+  /* Lit: the key's fill, a bright edge along its outer arc. */
+  --wheel-face: radial-gradient(circle at var(--ox) var(--oy), transparent calc(var(--ro) - 4.5px), var(--cp-hot-core) calc(var(--ro) - 4px)), var(--key-fill);
+}
+.cp .cp-wheel .cp-wheel-slot > .cp-key[data-look='unknown'] {
+  --wheel-face: repeating-linear-gradient(135deg, color-mix(in srgb, var(--look-muted) 13%, transparent) 0 2px, transparent 2px 10px);
+}
+.cp .cp-wheel .cp-wheel-slot > .cp-key .ab-btn {
+  pointer-events: auto;
+  min-height: 0;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  outline: none;
+  background: var(--key-line);
+  clip-path: var(--wk);
+  transform-origin: var(--ox) var(--oy);
+}
+.cp .cp-wheel .cp-wheel-slot > .cp-key .ab-btn::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  width: auto;
+  height: auto;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  transform: none;
+  clip-path: var(--wf);
+  background: var(--wheel-face);
+  pointer-events: none;
+  /* A face is a gradient: it changes at once (a keycap's cross-fade has nothing to fade here). */
+  transition: none;
+}
+/* Not known, or not possible now: a dashed edge (the mark below), no solid one. */
+.cp .cp-wheel .cp-wheel-slot > .cp-key:is([data-look='unknown'], [data-dim]) .ab-btn {
+  background: transparent;
+}
+@media (hover: hover) {
+  .cp .cp-wheel .cp-wheel-slot > .cp-key:not([data-still], [data-dim]) .ab-btn:hover {
+    background: color-mix(in srgb, var(--key-line) 45%, var(--look-text));
+  }
+}
+/* Under the finger: the key sinks toward the hub at once and springs back. */
+.cp .cp-wheel .cp-wheel-slot > .cp-key:not([data-still], [data-dim]) .ab-btn:active {
+  transform: scale(0.965);
+  transition-duration: 0ms;
+}
+.cp .cp-wheel .cp-wheel-slot > .cp-key:not([data-still], [data-dim]) .ab-btn:active::before {
+  transform: none;
+  box-shadow: none;
+}
+/* On its way: the stripes run round the outer arc. */
+.cp .cp-wheel .cp-wheel-slot > .cp-key[data-look='moving'] .ab-btn::after {
+  inset: 0;
+  height: auto;
+  clip-path: var(--wf);
+  -webkit-mask: radial-gradient(circle at var(--ox) var(--oy), transparent calc(var(--ro) - 8px), #000 calc(var(--ro) - 7.5px));
+  mask: radial-gradient(circle at var(--ox) var(--oy), transparent calc(var(--ro) - 8px), #000 calc(var(--ro) - 7.5px));
+}
+/* Danger, or a key that asks first: its tone round the inner arc (hazard stripes only where `--hazard-gap` is set). */
+.cp .cp-wheel .cp-wheel-slot > .cp-key:is([data-ask], [data-tone='danger']):not([data-look='moving']) .ab-btn::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  clip-path: var(--wf);
+  background: repeating-conic-gradient(from 0deg at var(--ox) var(--oy), var(--key-tone) 0 3deg, var(--hazard-gap, var(--key-tone)) 3deg 6deg);
+  -webkit-mask: radial-gradient(circle at var(--ox) var(--oy), #000 calc(var(--ri) + 5px), transparent calc(var(--ri) + 5.5px));
+  mask: radial-gradient(circle at var(--ox) var(--oy), #000 calc(var(--ri) + 5px), transparent calc(var(--ri) + 5.5px));
+}
+/* The face, upright in its room; a hold's ring and plate there too. */
+.cp .cp-wheel .cp-wheel-slot .cp-kf,
+.cp .cp-wheel .cp-wheel-slot .cb-ring,
+.cp .cp-wheel .cp-wheel-slot .ab-plate {
+  inset: auto;
+  left: var(--tx);
+  top: var(--ty);
+  width: var(--tw);
+  height: var(--th);
+}
+.cp .cp-wheel .cp-wheel-slot .cp-kf-in {
+  inset: 0;
+}
+.cp .cp-wheel .cp-wheel-slot .cp-kf::before {
+  content: none;
+}
+/* A lit key's glow follows the look's (none where it has none). */
+.cp-wheel-slot:has(> .cp-key[data-look='on']:not([data-dim])) {
+  filter: drop-shadow(0 0 calc(var(--look-glow) * 7px) color-mix(in srgb, var(--look-accent) calc(var(--look-glow) * 55%), transparent));
+}
+/* The key's outline: dashed while not known or not possible, the focus ring on the shape. */
+.cp-wheel-mark {
+  position: absolute;
+  inset: 0;
+  overflow: visible;
+  pointer-events: none;
+}
+.cp-wheel-mark path {
+  display: none;
+  fill: none;
+  stroke: none;
+}
+.cp:not([data-corner='cut'], [data-corner='square']) .cp-wheel-mark path[data-corner='round'],
+.cp[data-corner='cut'] .cp-wheel-mark path[data-corner='cut'],
+.cp[data-corner='square'] .cp-wheel-mark path[data-corner='square'] {
+  display: inline;
+}
+.cp-wheel-slot:has(> .cp-key:is([data-look='unknown'], [data-dim])) .cp-wheel-mark path {
+  stroke: var(--look-muted);
+  stroke-width: 1.5;
+  stroke-dasharray: 4 3;
+}
+.cp-wheel-slot:has(.ab-btn:focus-visible) .cp-wheel-mark path {
+  stroke: var(--look-text);
+  stroke-width: 2.5;
+  stroke-dasharray: none;
 }

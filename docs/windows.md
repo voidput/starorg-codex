@@ -24,14 +24,18 @@ All uninstall steps and data folders: [uninstall](uninstall.md).
 
 Until 0.3.0 the data folders were `%APPDATA%\StarOrg Tools\Strings\` and
 `%LOCALAPPDATA%\StarOrg Tools\Strings\`, the webview storage `%LOCALAPPDATA%\tools.starorg.strings\`,
-the app exe `starorg-strings-app.exe` and the CLI `starorg-strings.exe`. The first start of
-0.3.0 (app or CLI) renames each folder to its `Codex` / `tools.starorg.codex` name and says so
-once in Activity; when a new folder already exists the old one is left alone and named in
-Activity. Quit the old app before the first start: a folder that is in use is not moved (the
-old one then stays in use and Activity says why). The installer upgrades in place (same
-product name and MSI upgrade code, `c6237751-9461-5af9-a0e2-d71aacef213e`, now pinned in
-`tauri.conf.json`). The CLI zip also carries `starorg-strings.exe`, a copy under the old name
-for one release that prints a deprecation line.
+the app exe `starorg-strings-app.exe` and the CLI `starorg-strings.exe`. Versions 0.3 to 2.0
+rename each folder to its `Codex` / `tools.starorg.codex` name on their first start, only while the
+new one is not there. Later versions never read, move or delete an old folder. Coming from 0.2,
+start version 2.0 once before you update (quit the old app first: a folder that is in use is not
+moved). If an old `Strings` folder is there and its `Codex` folder is not, 2.2 and later stop at
+start before creating anything and show the ways out: start 2.0 once, or rename each folder by
+hand (`%APPDATA%\StarOrg Tools\Strings` to `%APPDATA%\StarOrg Tools\Codex`, the same under
+`%LOCALAPPDATA%`), or **Start fresh anyway** (asked twice; the CLI: `--start-fresh`), which
+leaves the old folders as they are. When both are there the app says once in Activity where the
+old ones are. The installer upgrades in place (same product name
+and MSI upgrade code, `c6237751-9461-5af9-a0e2-d71aacef213e`, pinned in `tauri.conf.json`). The CLI
+zip no longer carries a `starorg-strings.exe` copy.
 
 ## Requirements
 

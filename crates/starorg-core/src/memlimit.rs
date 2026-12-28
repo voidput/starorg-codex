@@ -343,6 +343,8 @@ pub fn dataset_estimate(dataset: &str) -> u64 {
         "armor" => gb10(9),
         // Pruned items and actors plus the archive index (loadout files): 1.9 GB measured.
         "npc-loadouts" => gb10(19),
+        // Vehicles, paints and the archive index (vehicle definitions): not measured yet.
+        "paints" => gb10(19),
         // The string table reads global.ini only (the archive index is the peak).
         "strings-english" => gb10(9),
         // Every other domain: DataCore plus a little (0.85 to 1.3 GB).

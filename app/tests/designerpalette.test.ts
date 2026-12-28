@@ -22,7 +22,8 @@ test('looks from before palettes: not one value or CSS variable has changed', ()
   const old = BUILTIN_LOOK_IDS.filter((id) => !THEME_IDS.includes(id));
   const sum = createHash('sha256').update(JSON.stringify(old.map((id) => [id, BUILTIN_LOOKS[id], lookToCssVars(BUILTIN_LOOKS[id]!)]))).digest('hex').slice(0, 16);
   assert.equal(old.length, 24);
-  assert.equal(sum, '8ac56d89e242bb37', 'taken before palettes existed: these looks are in saved designs, change them only on purpose');
+  // 2026-12-27: every look gained the derived --look-well (look.ts depthOf), the panels' --cp-well; no token changed.
+  assert.equal(sum, '83e97d39d4657e7b', 'taken before palettes existed: these looks are in saved designs, change them only on purpose');
   for (const id of old) {
     const l = BUILTIN_LOOKS[id]!;
     assert.equal(turnLook(l, 3), l);

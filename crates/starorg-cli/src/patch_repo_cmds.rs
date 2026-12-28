@@ -13,6 +13,8 @@
 //!   cannot drive the terminal or forge lines in a CI log.
 //! - **`patches check <dir>`** reads only the folder it is given, never the app folders, and
 //!   applies the rules and limits of a download. The official repository's CI runs it.
+//!   `--strings <file>` also runs every patch against that game text
+//!   ([`crate::patch_text_check`]).
 
 use crate::apply_cmds::ctx;
 use crate::commands::{JSON_SCHEMA, fail};
@@ -52,7 +54,7 @@ pub(crate) fn origin_note(p: &LoadedPatch) -> String {
 
 pub fn run(g: &GlobalOpts, cmd: PatchesCmd) -> ExitCode {
     match cmd {
-        PatchesCmd::Check { dir } => check(g, &dir),
+        PatchesCmd::Check { dir, strings } => check(g, &dir, strings.as_deref()),
         PatchesCmd::Repos { cmd } => {
             let c = match ctx(g) {
                 Ok(c) => c,
@@ -148,11 +150,13 @@ struct RepoRow {
     /// Files of the pinned commit that were skipped, with their error.
     skipped: Vec<PatchFileError>,
     patches: usize,
+    /// Read with an access token (kept by the app, in the system keyring).
+    private: bool,
     /// The name the repo gives itself (added repos only).
     declared_name: Option<String>,
 }
 
-fn row(dirs: &AppDirs, st: &RepoState, addr: &RepoAddr, enabled: bool) -> RepoRow {
+fn row(dirs: &AppDirs, st: &RepoState, addr: &RepoAddr, enabled: bool, private: bool) -> RepoRow {
     let key = addr.key();
     let official = key == OFFICIAL_KEY;
     let rec = st.repos.get(&key).cloned().unwrap_or_default();
@@ -197,6 +201,7 @@ fn row(dirs: &AppDirs, st: &RepoState, addr: &RepoAddr, enabled: bool) -> RepoRo
         error,
         skipped,
         patches,
+        private,
         declared_name,
         key,
     }
@@ -214,8 +219,12 @@ fn list(g: &GlobalOpts, dirs: &AppDirs) -> ExitCode {
         Err(e) => return e,
     };
     let (added, ignored) = cfg.added();
-    let mut rows = vec![row(dirs, &st, &RepoAddr::official(), cfg.official)];
-    rows.extend(added.iter().map(|(a, on)| row(dirs, &st, a, *on)));
+    let mut rows = vec![row(dirs, &st, &RepoAddr::official(), cfg.official, false)];
+    rows.extend(
+        added
+            .iter()
+            .map(|(a, on)| row(dirs, &st, a, *on, cfg.is_private(a))),
+    );
     let limited = repo::rate_limited_until(&st, fsutil::unix_now()).map(fsutil::rfc3339);
     if g.json {
         println!(
@@ -266,7 +275,7 @@ fn list(g: &GlobalOpts, dirs: &AppDirs) -> ExitCode {
             "{name:<40} {:<3} {state}",
             if r.enabled { "on" } else { "off" }
         );
-        println!("    {}", r.url);
+        println!("    {}{}", r.url, if r.private { " (private)" } else { "" });
         if let Some(n) = &r.declared_name {
             println!("    calls itself {}", q(n));
         }
@@ -321,6 +330,7 @@ fn add(g: &GlobalOpts, dirs: &AppDirs, url: &str) -> ExitCode {
         p.repo.push(RepoEntry {
             url: canonical.clone(),
             enabled: false,
+            private: false,
             extra: Default::default(),
         });
         Ok(())
@@ -378,8 +388,21 @@ fn remove(g: &GlobalOpts, dirs: &AppDirs, url: &str) -> ExitCode {
             &format!("{key} is not in the list of patch repositories"),
         );
     }
-    if let Err(e) = repo::remove(dirs, &key) {
-        return fail(g, exit::ERROR, "io", &plain(&e));
+    // The access token is in the system keyring, which only the app opens: a private repo is
+    // refused, decided under the lock the removal holds.
+    match repo::remove_public(dirs, &key) {
+        Ok(()) => {}
+        Err(e) if e == repo::PRIVATE_REMOVE_IN_APP => {
+            return fail(
+                g,
+                exit::ERROR,
+                "invalid",
+                &format!(
+                    "{key} is private; remove it in the app (Patches), which also deletes its access token"
+                ),
+            );
+        }
+        Err(e) => return fail(g, exit::ERROR, "io", &plain(&e)),
     }
     if g.json {
         println!(
@@ -614,7 +637,12 @@ fn print_review(key: &str, addr: &RepoAddr, cand: &PinRef, new: &RepoSet, d: &Re
 // patches check
 // ---------------------------------------------------------------------------------------
 
-fn check(g: &GlobalOpts, dir: &Path) -> ExitCode {
+fn check(g: &GlobalOpts, dir: &Path, strings: Option<&Path>) -> ExitCode {
+    use crate::patch_text_check as text_check;
+    let text = match strings.map(text_check::read_game_text).transpose() {
+        Ok(t) => t,
+        Err(e) => return fail(g, exit::ERROR, "strings", &e),
+    };
     let r = repo::check_dir(dir);
     let (repo_error, errors, count, unknown_opt_in) = match &r {
         Err(e) => (Some(e.clone()), Vec::new(), 0, Vec::new()),
@@ -629,14 +657,23 @@ fn check(g: &GlobalOpts, dir: &Path) -> ExitCode {
             (None, s.errors.clone(), s.patches.len(), unknown)
         }
     };
-    let ok = repo_error.is_none() && errors.is_empty();
+    // Against the text: only the patches that passed the rules.
+    let rows = match (&text, &r) {
+        (Some(t), Ok(s)) => text_check::check_patches(&s.patches, t),
+        _ => Vec::new(),
+    };
+    let failing = rows.iter().filter(|r| !r.ok).count();
+    let ok = repo_error.is_none() && errors.is_empty() && failing == 0;
     let code = if ok { exit::OK } else { exit::ERROR };
     if g.json {
-        println!(
-            "{}",
-            json!({ "schema": JSON_SCHEMA, "ok": ok, "repo_error": repo_error, "errors": errors,
-                    "patches": count, "unknown_opt_in": unknown_opt_in })
-        );
+        let mut v = json!({ "schema": JSON_SCHEMA, "ok": ok, "repo_error": repo_error, "errors": errors,
+                            "patches": count, "unknown_opt_in": unknown_opt_in });
+        if let Some(t) = &text {
+            v["strings"] = json!({ "format": t.format, "keys": t.stock.key_count() });
+            v["entries"] = json!(rows);
+            v["failing"] = json!(failing);
+        }
+        println!("{v}");
         return ExitCode::from(code);
     }
     if let Some(e) = &repo_error {
@@ -652,9 +689,26 @@ fn check(g: &GlobalOpts, dir: &Path) -> ExitCode {
                 q(id)
             );
         }
-        if ok {
-            println!("{}: {count} patches, no errors", dir.display());
+    }
+    if let Some(t) = &text
+        && repo_error.is_none()
+    {
+        // Quiet: only the entries that fail.
+        let shown: Vec<_> = rows.iter().filter(|r| !g.quiet || !r.ok).cloned().collect();
+        if !shown.is_empty() {
+            text_check::print_table(&shown);
         }
+        if !g.quiet {
+            println!(
+                "{}: {count} patches, {} entries checked against the {} ({} keys): {failing} failing",
+                dir.display(),
+                rows.len(),
+                t.format,
+                t.stock.key_count()
+            );
+        }
+    } else if ok && !g.quiet {
+        println!("{}: {count} patches, no errors", dir.display());
     }
     ExitCode::from(code)
 }

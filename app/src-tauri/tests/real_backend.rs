@@ -71,7 +71,7 @@ struct TestSource(u64, Arc<std::sync::atomic::AtomicUsize>, bool);
 const TWIN: &str = "0f0e0d0c-0000-4000-8000-00000000000b";
 
 impl GameSource for TestSource {
-    fn load(&self, _: &Channel, _: &Budget) -> Result<Loaded, SourceError> {
+    fn load(&self, ch: &Channel, _: &Budget) -> Result<Loaded, SourceError> {
         self.1.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
         std::thread::sleep(std::time::Duration::from_millis(self.0));
         Ok(Loaded {
@@ -112,6 +112,8 @@ impl GameSource for TestSource {
                         ..Ship::default()
                     })
                     .collect(),
+                // The extraction reads the build manifest too.
+                build: ch.build.clone(),
                 ..GameData::default()
             },
             keyrefs: Some(test_keyrefs()),
@@ -3729,52 +3731,31 @@ fn measure_strings_owners_on_real_live() {
     }
 }
 
-/// The start-up folder move (0.3.0 rename) is told in Activity: one line per outcome.
+/// Pre-0.3.0 app folders are named in Activity once, with the version that moves them.
 #[test]
-fn folder_migration_is_one_activity_line_per_outcome() {
-    use starorg_core::legacy::{Event, Report};
+fn old_app_folders_are_said_once() {
+    use starorg_core::appdirs::OldFolder;
     let f = Fake::new();
-    let r = Report {
-        events: vec![
-            Event::Moved {
-                old: "/h/.config/starorg-strings".into(),
-                new: "/h/.config/starorg-codex".into(),
-            },
-            Event::Moved {
-                old: "/h/.local/share/starorg-strings".into(),
-                new: "/h/.local/share/starorg-codex".into(),
-            },
-            Event::BothExist {
-                old: "/h/.cache/starorg-strings".into(),
-                new: "/h/.cache/starorg-codex".into(),
-            },
-        ],
+    let found = vec![OldFolder {
+        old: "/h/.config/starorg-strings".into(),
+        new: "/h/.config/starorg-codex".into(),
+    }];
+    let said = || {
+        f.backend
+            .activity(50)
+            .unwrap()
+            .into_iter()
+            .filter(|e| e.message.contains("/h/.config/starorg-strings"))
+            .collect::<Vec<_>>()
     };
-    f.backend.log_folder_migration(&r);
-    let log = f.backend.activity(10).unwrap();
-    let moved: Vec<_> = log
-        .iter()
-        .filter(|e| e.message.starts_with("App folders moved"))
-        .collect();
-    assert_eq!(moved.len(), 1, "{log:?}");
-    assert_eq!(moved[0].level, LogLevel::Info);
-    assert!(moved[0].message.contains("/h/.local/share/starorg-codex"));
-    assert!(log.iter().any(
-        |e| e.message.contains("left alone") && e.message.contains("/h/.cache/starorg-strings")
-    ));
-    f.backend.log_folder_migration(&Report {
-        events: vec![Event::Failed {
-            old: "/h/x-old".into(),
-            new: "/h/x-new".into(),
-            error: "rename: busy".into(),
-        }],
-    });
-    let log = f.backend.activity(10).unwrap();
-    assert!(
-        log.iter()
-            .any(|e| e.level == LogLevel::Warn && e.message.contains("rename: busy")),
-        "{log:?}"
-    );
+    f.backend.say_old_folders(Vec::new());
+    assert!(said().is_empty());
+    f.backend.say_old_folders(found.clone());
+    f.backend.say_old_folders(found);
+    let said = said();
+    assert_eq!(said.len(), 1, "{said:?}");
+    assert_eq!(said[0].level, LogLevel::Warn);
+    assert!(said[0].message.contains("StarOrg Codex 2.0"), "{said:?}");
 }
 
 /// A schema-1 `profile.toml` is rewritten once when the channel is listed: one Activity
@@ -4602,7 +4583,7 @@ fn dumpers_upload_needs_the_switch_and_key_and_sends_each_blueprint_once() {
     let b = Arc::into_inner(backend)
         .unwrap()
         .with_dumpers(DumpersDeps::with(site.clone(), std::time::Duration::ZERO));
-    let key = format!("dr_{}", "a".repeat(48));
+    let key = format!("tp_{}", "a".repeat(48));
     b.set_dumpers_key(DumpersKeyRequest {
         key: Some(key.clone()),
     })
@@ -4671,6 +4652,166 @@ fn dumpers_upload_needs_the_switch_and_key_and_sends_each_blueprint_once() {
     assert!(!b.dumpers_status().unwrap().key_set);
     b.dumpers_auto_tick();
     assert_eq!(site.0.lock().unwrap().len(), 3);
+}
+
+/// Counts every request, reads included, then answers as [`FakeDumpers`].
+#[derive(Default)]
+struct CountingDumpers {
+    calls: Mutex<u32>,
+    site: FakeDumpers,
+}
+
+impl starorg_net::dumpers::DumpersTransport for CountingDumpers {
+    fn send(
+        &self,
+        key: &str,
+        body: Option<&str>,
+    ) -> Result<starorg_net::dumpers::Answer, starorg_net::dumpers::DumpersError> {
+        *self.calls.lock().unwrap() += 1;
+        self.site.send(key, body)
+    }
+}
+
+/// 2.1: the upload is the Dumper's Repo plugin, whose switch is the earlier `network.dumpers`. Whoever
+/// had "Upload blueprints to Dumper's Repo" on has the plugin on, with the key kept; the plugin
+/// off makes no request at all, by itself or on Sync now, and keeps the key.
+#[test]
+fn dumpers_plugin_keeps_the_2_1_switch_and_off_sends_nothing() {
+    use starorg_codex_app::contract::plugins::{PluginBackend, PluginSetOutcome, PluginSetRequest};
+    if elevated() {
+        return;
+    }
+    let m = starorg_server();
+    let Fake { _t, backend, .. } = starorg_fake(&m);
+    let site = Arc::new(CountingDumpers::default());
+    let b = Arc::new(
+        Arc::into_inner(backend)
+            .unwrap()
+            .with_dumpers(DumpersDeps::with(site.clone(), std::time::Duration::ZERO)),
+    );
+    // As 2.1 left it: the switch and its automatic upload on, a key saved.
+    b.set_dumpers_key(DumpersKeyRequest {
+        key: Some(format!("tp_{}", "b".repeat(48))),
+    })
+    .unwrap();
+    let mut s = b.get_settings().unwrap();
+    s.network.dumpers = true;
+    s.network.dumpers_auto = true;
+    b.save_settings(s).unwrap();
+
+    // The update's first start, as `crate::run` does it.
+    let shared: Arc<dyn Backend> = b.clone();
+    b.plugins_attach(Arc::downgrade(&shared));
+    let row = || {
+        b.plugins_list()
+            .unwrap()
+            .plugins
+            .into_iter()
+            .find(|p| p.id == "tools.starorg.dumpers")
+            .unwrap()
+    };
+    assert!(row().enabled, "on, as the 2.1 switch was");
+    assert!(b.dumpers_status().unwrap().key_set, "the key is kept");
+
+    // Off: the one value goes off; no request, automatic or by hand; the key stays.
+    let off = b
+        .plugin_set_enabled(PluginSetRequest {
+            id: "tools.starorg.dumpers".into(),
+            enabled: false,
+            confirm: false,
+        })
+        .unwrap();
+    assert_eq!(off.outcome, PluginSetOutcome::Done);
+    assert!(!row().enabled);
+    assert!(!b.get_settings().unwrap().network.dumpers);
+    b.dumpers_auto_tick();
+    assert!(matches!(
+        b.dumpers_sync().unwrap_err().code,
+        ErrorCode::NetworkOff
+    ));
+    assert_eq!(*site.calls.lock().unwrap(), 0, "no request while off");
+    assert!(b.dumpers_status().unwrap().key_set, "off keeps the key");
+
+    // On again: it uploads.
+    b.plugin_set_enabled(PluginSetRequest {
+        id: "tools.starorg.dumpers".into(),
+        enabled: true,
+        confirm: false,
+    })
+    .unwrap();
+    assert!(b.get_settings().unwrap().network.dumpers);
+    b.dumpers_auto_tick();
+    assert_eq!(site.site.0.lock().unwrap().len(), 2);
+}
+
+/// Turns the Dumper's Repo plugin off as its first upload goes through, as a player would
+/// mid-run; then answers as [`FakeDumpers`].
+#[derive(Default)]
+struct OffMidRun {
+    backend: std::sync::OnceLock<std::sync::Weak<RealBackend>>,
+    site: FakeDumpers,
+}
+
+impl starorg_net::dumpers::DumpersTransport for OffMidRun {
+    fn send(
+        &self,
+        key: &str,
+        body: Option<&str>,
+    ) -> Result<starorg_net::dumpers::Answer, starorg_net::dumpers::DumpersError> {
+        let a = self.site.send(key, body)?;
+        if body.is_some()
+            && let Some(b) = self.backend.get().and_then(std::sync::Weak::upgrade)
+        {
+            let mut s = b.get_settings().unwrap();
+            s.network.dumpers = false;
+            b.save_settings(s).unwrap();
+        }
+        Ok(a)
+    }
+}
+
+/// Off mid-run: the rest is not sent; the run ends as stopped, not as a failure, and the next
+/// run (on again) sends only what did not go.
+#[test]
+fn dumpers_turned_off_mid_run_sends_nothing_more() {
+    if elevated() {
+        return;
+    }
+    let m = starorg_server();
+    let Fake { _t, backend, .. } = starorg_fake(&m);
+    let site = Arc::new(OffMidRun::default());
+    let b = Arc::new(
+        Arc::into_inner(backend)
+            .unwrap()
+            .with_dumpers(DumpersDeps::with(site.clone(), std::time::Duration::ZERO)),
+    );
+    site.backend.set(Arc::downgrade(&b)).unwrap();
+    b.set_dumpers_key(DumpersKeyRequest {
+        key: Some(format!("tp_{}", "d".repeat(48))),
+    })
+    .unwrap();
+    let mut s = b.get_settings().unwrap();
+    s.network.dumpers = true;
+    b.save_settings(s).unwrap();
+    let e = b.dumpers_sync().unwrap_err();
+    assert!(matches!(e.code, ErrorCode::NetworkOff), "{e:?}");
+    assert_eq!(e.message, "Stopped: the plugin was turned off.");
+    assert_eq!(
+        site.site.0.lock().unwrap().len(),
+        1,
+        "one went, the rest stopped"
+    );
+    let status = b.dumpers_status().unwrap();
+    assert_eq!(status.last_error, None, "a stop is not a failure");
+
+    // On again (the automatic run is not held back by a stop): only the one left goes.
+    site.site.0.lock().unwrap().clear();
+    let mut s = b.get_settings().unwrap();
+    s.network.dumpers = true;
+    s.network.dumpers_auto = true;
+    b.save_settings(s).unwrap();
+    b.dumpers_auto_tick();
+    assert_eq!(site.site.0.lock().unwrap().len(), 1);
 }
 
 // ---- The update from 1.13 (docs/release.md) -----------------------------------------------
@@ -4922,12 +5063,21 @@ fn a_1_13_profile_keeps_everything_and_nothing_new_is_on() {
     assert_eq!(relay().was_on, cfg!(feature = "relay"), "asked once");
     // Meant to change: sharing goes off, the profile's number goes up (1.13 reads it without a
     // complaint: docs/release.md), and the copied log has another time than the one scanned.
+    // The Game.log scan read the profile's logs with blueprint line parser 1: a newer parser
+    // reads each log once more and only adds the lines parser 1 skipped (logscan.rs
+    // `SCAN_PARSER`; the store is backed up first), so `scan.json` notes the new number. Every
+    // other field of `scan.json` stays.
+    let parser_moved = format!(
+        "scan.json.parser: 1 -> {}",
+        starorg_core::blueprints::logscan::SCAN_PARSER
+    );
     let unexpected = |f: &Fake| -> Vec<String> {
         files_lost(f)
             .into_iter()
             .filter(|l| {
                 l != "config.toml.relay.enabled: true -> gone"
                     && l != "profile.toml.schema: 3 -> 4"
+                    && *l != parser_moved
                     && !l.starts_with("scan.json.files.Game.log.mtime_ns:")
             })
             .collect()
@@ -5087,4 +5237,258 @@ fn palette_search_reads_nothing_and_hides_records_without_developer_tools() {
     developer(false);
     assert_eq!(kinds(&ask("LIVE", "kestrel")), [HitKind::Blueprint]);
     assert_eq!(n(), read);
+}
+
+/// "What changed this patch": asking never reads the game data; reading it keeps a summary of
+/// the build, and the first build read has nothing to compare with.
+#[test]
+fn patch_news_notes_each_build_read_and_reads_nothing_itself() {
+    let sources = TestSources(0, Default::default(), None, true);
+    let loads = sources.1.clone();
+    let f = Fake::with("http://127.0.0.1:9", sources);
+    let n = || loads.load(std::sync::atomic::Ordering::SeqCst);
+    let ask = || f.backend.patch_news(f.live()).unwrap();
+    let kept = AppDirs::under(&f.base.join("app")).data.join("patch-news");
+    assert_eq!(ask().state, PatchNewsState::NotRead, "not set up");
+    f.setup_live();
+    let before = n();
+    assert_eq!(ask().state, PatchNewsState::NotRead);
+    assert_eq!(n(), before, "asking read the game data");
+    assert!(!kept.exists());
+
+    f.backend
+        .read_game_data(ReadGameDataRequest { target: f.live() })
+        .unwrap();
+    let r = ask();
+    assert_eq!(r.state, PatchNewsState::NoEarlier);
+    assert!(r.build.is_some() && r.from.is_none() && r.rows.is_empty());
+    let files: Vec<String> = std::fs::read_dir(&kept)
+        .unwrap()
+        .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+        .collect();
+    assert_eq!(files.len(), 1);
+    assert!(files[0].ends_with("-LIVE.json.gz"), "{files:?}");
+    assert_eq!(ask(), r, "asked again: the same answer");
+}
+
+/// After an app update (no summary kept) and a game update: the older build still in the game
+/// data cache is the build before, and shop prices compare only when both builds have them.
+#[test]
+fn patch_news_takes_the_build_before_from_the_cache_and_prices_from_uex() {
+    let f = Fake::with(
+        "http://127.0.0.1:9",
+        TestSources(0, Default::default(), None, true),
+    );
+    f.setup_live();
+    let read = || {
+        f.backend
+            .read_game_data(ReadGameDataRequest { target: f.live() })
+            .unwrap()
+    };
+    let ask = || f.backend.patch_news(f.live()).unwrap();
+    let kept = f.dirs.data.join("patch-news");
+    let uex = f.dirs.cache.join("mcp/uex");
+    let update = |change: u64, version: &str| {
+        let d = f.lib.join("LIVE");
+        std::fs::write(
+            d.join("build_manifest.id"),
+            manifest("sc-alpha-4.10.0", change, version),
+        )
+        .unwrap();
+        std::fs::write(d.join("Data.p4k"), format!("archive {change}")).unwrap();
+        // The app sees the new build when it looks at the game folder again.
+        f.backend.discover_installs(false).unwrap();
+    };
+    read();
+    assert_eq!(ask().state, PatchNewsState::NoEarlier);
+    // The app update: the summaries are gone, the cache entry of 4.10.200.58746 stays.
+    std::fs::remove_dir_all(&kept).unwrap();
+    update(13200000, "4.10.300.60000");
+    assert_eq!(
+        ask().state,
+        PatchNewsState::NotRead,
+        "the new build is not read"
+    );
+    // Prices are there for the new build only.
+    std::fs::create_dir_all(&uex).unwrap();
+    std::fs::write(
+        uex.join("uex-item-prices.json"),
+        r#"{"prices":[{"item_name":"Rifle","price_buy":100}]}"#,
+    )
+    .unwrap();
+    read();
+    let r = ask();
+    assert_eq!(r.state, PatchNewsState::Ready);
+    assert_eq!(r.build.as_deref(), Some("4.10.300.60000"));
+    assert_eq!(r.from.as_deref(), Some("4.10.200.58746"));
+    assert!(
+        r.rows
+            .iter()
+            .all(|r| r.changes.iter().all(|c| c.part != PatchPart::Price))
+    );
+    // Prices are kept for the build read with the UEX file there, not for the cached one.
+    let file = || {
+        let id = f.install_id();
+        starorg_core::patch_news::File::load(&starorg_core::patch_news::path(&f.dirs, &id, "LIVE"))
+    };
+    assert!(
+        file()
+            .get("4.10.200.58746")
+            .unwrap()
+            .prices_from()
+            .is_none()
+    );
+    assert!(
+        file()
+            .get("4.10.300.60000")
+            .unwrap()
+            .prices_from()
+            .is_some()
+    );
+
+    // Another game update with no older entry left (the read removed it), and none newer:
+    // the build before stays the one the app read.
+    update(13300000, "4.10.400.61000");
+    read();
+    let r = ask();
+    assert_eq!(r.from.as_deref(), Some("4.10.300.60000"));
+    assert!(
+        file()
+            .get("4.10.400.61000")
+            .unwrap()
+            .prices_from()
+            .is_some()
+    );
+    assert!(
+        file()
+            .get("4.10.300.60000")
+            .unwrap()
+            .prices_from()
+            .is_some()
+    );
+}
+
+/// No older build in the cache (only the current entry, a newer one, or another channel's):
+/// the first build stays the first.
+#[test]
+fn patch_news_takes_no_build_from_the_cache_that_is_not_older() {
+    let f = Fake::with(
+        "http://127.0.0.1:9",
+        TestSources(0, Default::default(), None, true),
+    );
+    f.setup_live();
+    let ask = || f.backend.patch_news(f.live()).unwrap();
+    // PTU's build is older by its number than the LIVE build below, but it is PTU's.
+    f.backend
+        .read_game_data(ReadGameDataRequest {
+            target: ChannelRef {
+                install: f.install_id(),
+                channel: "PTU".into(),
+            },
+        })
+        .unwrap();
+    let d = f.lib.join("LIVE");
+    std::fs::write(
+        d.join("build_manifest.id"),
+        manifest("sc-alpha-4.10.0", 13300000, "4.10.400.61000"),
+    )
+    .unwrap();
+    f.backend.discover_installs(false).unwrap();
+    f.backend
+        .read_game_data(ReadGameDataRequest { target: f.live() })
+        .unwrap();
+    assert_eq!(ask().state, PatchNewsState::NoEarlier);
+    // Going back to an older build: the cached entry is newer, so not the build before.
+    std::fs::remove_dir_all(f.dirs.data.join("patch-news")).unwrap();
+    std::fs::write(
+        d.join("build_manifest.id"),
+        manifest("sc-alpha-4.10.0", 13165946, "4.10.200.58746"),
+    )
+    .unwrap();
+    std::fs::write(d.join("Data.p4k"), b"older archive").unwrap();
+    f.backend.discover_installs(false).unwrap();
+    assert_eq!(ask().state, PatchNewsState::NotRead);
+    f.backend
+        .read_game_data(ReadGameDataRequest { target: f.live() })
+        .unwrap();
+    assert_eq!(ask().state, PatchNewsState::NoEarlier);
+}
+
+/// The app started again over the same folders: same settings and game, nothing in memory.
+fn restarted(f: &Fake) -> RealBackend {
+    let mut ctx = Ctx::new(f.dirs.clone(), "0.0.0-test", "test");
+    ctx.min_stock_keys = 10;
+    ctx.p4k_settle = std::time::Duration::from_millis(5);
+    RealBackend::new(RealConfig {
+        ctx,
+        discovery: DiscoveryRequest {
+            game_dir: Some(f.lib.clone()),
+            prefix: None,
+        },
+        env: DiscoveryEnv::from_process(),
+        source: Arc::new(TestSources(0, Default::default(), None, true)),
+        dialogs: DialogSlot::default(),
+    })
+    .with_updater(Updater::with_fetch(
+        f.dirs.data.join(UPDATE_JSON),
+        Box::new(FakeGitHub::default()),
+    ))
+    .with_uex(UexDeps::with(Arc::new(FakeUex::default())))
+}
+
+/// Home at app start: a build whose summary is kept is answered from that file alone (the
+/// cached game data is not read), and a summary that could not be kept is not tried again on
+/// every refresh of the same run.
+#[test]
+fn patch_news_at_start_reads_only_its_file_and_a_failed_note_is_not_retried() {
+    let f = Fake::with(
+        "http://127.0.0.1:9",
+        TestSources(0, Default::default(), None, true),
+    );
+    f.setup_live();
+    f.backend
+        .read_game_data(ReadGameDataRequest { target: f.live() })
+        .unwrap();
+    let first = f.backend.patch_news(f.live()).unwrap();
+    assert_eq!(first.state, PatchNewsState::NoEarlier);
+    let live = f.dirs.cache.join(f.install_id()).join("LIVE");
+    let entry = std::fs::read_dir(&live)
+        .unwrap()
+        .next()
+        .unwrap()
+        .unwrap()
+        .path();
+    let meta = entry.join("meta.json");
+    let long_ago = std::time::UNIX_EPOCH + std::time::Duration::from_secs(1_000_000_000);
+    let set = |t| {
+        std::fs::File::options()
+            .write(true)
+            .open(&meta)
+            .unwrap()
+            .set_modified(t)
+            .unwrap()
+    };
+    let used = || std::fs::metadata(&meta).unwrap().modified().unwrap();
+    set(long_ago);
+    let b = restarted(&f);
+    assert_eq!(b.patch_news(f.live()).unwrap(), first);
+    assert_eq!(used(), long_ago, "the cached game data was read");
+
+    // The summary cannot be written: said as not read, and not tried again this run.
+    let kept = f.dirs.data.join("patch-news");
+    std::fs::remove_dir_all(&kept).unwrap();
+    std::fs::write(&kept, b"in the way").unwrap();
+    let b = restarted(&f);
+    assert_eq!(
+        b.patch_news(f.live()).unwrap().state,
+        PatchNewsState::NotRead
+    );
+    std::fs::remove_file(&kept).unwrap();
+    assert_eq!(
+        b.patch_news(f.live()).unwrap().state,
+        PatchNewsState::NotRead
+    );
+    assert!(!kept.exists());
+    // The next run tries again.
+    assert_eq!(restarted(&f).patch_news(f.live()).unwrap(), first);
 }

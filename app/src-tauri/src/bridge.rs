@@ -17,10 +17,12 @@
 //! - `/api/snapshot`, `/api/session` (the public view: never an address or session id),
 //!   `/api/signals` (classes and counts, never an entity id), `/api/history` (4 samples a
 //!   second for 180 s, all eight series), `/api/actions` and `/api/action-states` (with an
-//!   `ETag`), `/api/control-states`, `/api/context`, `/api/ship`, `/api/ships`,
+//!   `ETag`), `/api/control-states`, `/api/context`, `/api/medical` (the downed flag and the
+//!   injuries last reported: [`public_medical`]), `/api/ship`, `/api/ships`,
 //!   `/api/alerts`, `/api/missions` (step M8: only `server.health`, for the OpenDeck
 //!   "server health" key; no contract, run, cooldown or wallet value), `/api/refinery` (the
-//!   player's refinery orders: station, due time and status; never the note or the ores).
+//!   player's refinery orders: station, due time and status; never the note or the ores),
+//!   `/api/timers` (the hangar cycle, the countdowns started by hand and the vault door).
 //! - `POST /api/trigger` (D7): a key press, refused unless "Allow key presses from the bridge"
 //!   and "Allow game actions" are both on, through the same gate as the Live telemetry
 //!   screen ([`Ctx::trigger`] has the whole ladder). A dangerous action is refused (`409`)
@@ -120,11 +122,13 @@ pub const SERVED: &[&str] = &[
     "/api/action-states",
     "/api/control-states",
     "/api/context",
+    "/api/medical",
     "/api/ship",
     "/api/ships",
     "/api/alerts",
     "/api/missions",
     "/api/refinery",
+    "/api/timers",
 ];
 
 /// The `POST` route served (a key press; refused unless the user allowed key presses).
@@ -169,7 +173,7 @@ pub const ROOT_PAGE: &str = r#"<!doctype html>
 <ul>
 <li><code>GET /events</code>: live updates (server-sent events)</li>
 <li><code>GET /api/snapshot</code>: the latest state</li>
-<li><code>GET /api/session</code>, <code>/api/signals</code>, <code>/api/history</code>, <code>/api/actions</code>, <code>/api/action-states</code>, <code>/api/control-states</code>, <code>/api/context</code>, <code>/api/ship</code>, <code>/api/ships?class=</code>, <code>/api/alerts</code>, <code>/api/missions</code>, <code>/api/refinery</code></li>
+<li><code>GET /api/session</code>, <code>/api/signals</code>, <code>/api/history</code>, <code>/api/actions</code>, <code>/api/action-states</code>, <code>/api/control-states</code>, <code>/api/context</code>, <code>/api/medical</code>, <code>/api/ship</code>, <code>/api/ships?class=</code>, <code>/api/alerts</code>, <code>/api/missions</code>, <code>/api/refinery</code>, <code>/api/timers</code></li>
 <li><code>POST /api/trigger</code>: key presses, refused unless allowed in Settings</li>
 </ul>
 <p>Documentation: <a href="https://github.com/voidput/starorg-codex/blob/main/docs/telemetry-bridge.md">docs/telemetry-bridge.md</a></p>
@@ -291,6 +295,64 @@ pub fn public_signals(g: Option<&GameLogView>) -> Value {
             "display": o.display,
             "source": o.source,
         })),
+    })
+}
+
+/// Body parts in the order `/api/medical` lists them (head first).
+const MEDICAL_PARTS: [&str; 6] = [
+    "head",
+    "torso",
+    "left_arm",
+    "right_arm",
+    "left_leg",
+    "right_leg",
+];
+/// An injury is `stale` this long (seconds) after its last notice (sc-telemetry
+/// `INJURY_STALE_S`).
+const INJURY_STALE_S: f64 = 1800.0;
+
+/// sc-telemetry `MedicalState.view()`: `{downed, downed_since, injuries}`. Both parts are
+/// "last reported", not "current": the game sends no healed or revived signal.
+///
+/// - `downed`: the hub's flag ([`BridgeHub::downed_since`]).
+/// - `injuries`: the Game.log reader's ([`starorg_telemetry::gamelog::injuries`]), one per
+///   body part in body order, each `{part, severity, tier, since, stale}` with `since` the
+///   time of its last notice. `null` while the reader does not run: unknown, not "none". A
+///   part or severity outside sc-telemetry's lists, or a notice without a tier, is left out.
+pub fn public_medical(downed_since: Option<f64>, g: Option<&GameLogView>, now_ms: i64) -> Value {
+    let injuries = g.map(|g| {
+        let mut rows: Vec<(usize, Value)> = g
+            .signals
+            .injuries
+            .iter()
+            .filter_map(|i| {
+                let at = MEDICAL_PARTS.iter().position(|p| *p == i.part)?;
+                let tier = i.tier?;
+                if !matches!(i.severity.as_str(), "minor" | "moderate" | "severe") {
+                    return None;
+                }
+                let stale = i
+                    .last_ms
+                    .is_some_and(|t| (now_ms - t) as f64 / 1000.0 > INJURY_STALE_S);
+                Some((
+                    at,
+                    json!({
+                        "part": i.part,
+                        "severity": i.severity,
+                        "tier": tier,
+                        "since": secs(i.last_ms),
+                        "stale": stale,
+                    }),
+                ))
+            })
+            .collect();
+        rows.sort_by_key(|(at, _)| *at);
+        rows.into_iter().map(|(_, v)| v).collect::<Vec<_>>()
+    });
+    json!({
+        "downed": downed_since.is_some(),
+        "downed_since": downed_since.map(|t| round(t, 3)),
+        "injuries": injuries,
     })
 }
 
@@ -500,6 +562,10 @@ impl Ctx {
                 public_session(gamelog.as_deref(), now_ms()),
             );
             o.insert("signals".into(), public_signals(gamelog.as_deref()));
+            o.insert(
+                "medical".into(),
+                public_medical(snap.downed_since, gamelog.as_deref(), now_ms()),
+            );
             o.insert("people".into(), Value::Null);
         }
         v
@@ -908,6 +974,10 @@ fn routes(ctx: &Arc<Ctx>) -> Router {
     let c = ctx.clone();
     let context = move |_: &Request| serde_json::to_value(c.hub.context()).unwrap_or(Value::Null);
     let c = ctx.clone();
+    let medical = move |_: &Request| {
+        public_medical(c.hub.downed_since(), c.hub.gamelog().as_deref(), now_ms())
+    };
+    let c = ctx.clone();
     let ship = move |_: &Request| c.ship();
     let c = ctx.clone();
     let ships = move |req: &Request| c.ships(req);
@@ -919,6 +989,11 @@ fn routes(ctx: &Arc<Ctx>) -> Router {
     let refinery = move |_: &Request| {
         let orders = c.backend().and_then(|b| b.telemetry_refinery_orders());
         crate::contract::refinery::bridge_view(orders, now_ms())
+    };
+    let c = ctx.clone();
+    let timers = move |_: &Request| {
+        let t = c.backend().and_then(|b| b.telemetry_timers());
+        crate::contract::timers::bridge_view(t, now_ms())
     };
     let c = ctx.clone();
     let press = move |req: &Request| c.trigger(req);
@@ -935,11 +1010,13 @@ fn routes(ctx: &Arc<Ctx>) -> Router {
         .get("/api/action-states", action_states)
         .get_json("/api/control-states", control_states)
         .get_json("/api/context", context)
+        .get_json("/api/medical", medical)
         .get_json("/api/ship", ship)
         .get("/api/ships", ships)
         .get_json("/api/alerts", alerts)
         .get_json("/api/missions", missions)
         .get_json("/api/refinery", refinery)
+        .get_json("/api/timers", timers)
         .post_json(TRIGGER_PATH, TRIGGER_BODY_MAX, press)
         .on_refused(refused)
 }

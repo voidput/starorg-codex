@@ -10,13 +10,18 @@
  * | na | a ship or a build that sends none of it: N/A everywhere |
  * | low | every level nearly empty, every caution on: the widest tone words |
  * | high | full levels and the longest figures and state words |
+ * | nofix, stale, arrived | in a ship, Navigation with no fix yet, a fix too old to follow, there |
+ * | hidden | in a ship, the position not allowed on this screen: no `nav.*` at all |
+ * | noship | on foot: every ship value reads NO SHIP (the foot sample, named for a ship's panel) |
+ * | old | in a ship, the game's link gone quiet: every panel marked STALE |
+ * | qoff, qspool, qcal, qready, qarrive, qblind, qcool | a quantum jump, phase by phase: drive off, spooling, calibrating (60 %), ready, the last seconds, in a jump without figures, cooling down |
  */
 import type { SignalWire, TelemetrySignals } from '../../src/lib/contract/telemetry.ts';
 import type { FollowPage } from '../../src/lib/followPage.ts';
 import { SIGNALS, type SignalDef } from '../../src/lib/designer/signals.ts';
 import { PREVIEW_T, sampleValues } from '../../src/lib/designer/viewer.ts';
 
-export const SAMPLES = ['foot', 'ship', 'quantum', 'ground', 'mining', 'salvage', 'combat', 'none', 'na', 'low', 'high'] as const;
+export const SAMPLES = ['foot', 'ship', 'quantum', 'ground', 'mining', 'salvage', 'combat', 'none', 'na', 'low', 'high', 'nofix', 'stale', 'arrived', 'hidden', 'noship', 'old', 'qoff', 'qspool', 'qcal', 'qready', 'qarrive', 'qblind', 'qcool'] as const;
 export type SampleName = (typeof SAMPLES)[number];
 export interface Sample {
   values: TelemetrySignals | null;
@@ -57,8 +62,47 @@ function extreme(d: SignalDef, high: boolean): SignalWire {
   }
 }
 
+/** Navigation's states other than the way itself (lib/designer/nav.ts), over the ship sample. */
+function navState(name: 'nofix' | 'stale' | 'arrived' | 'hidden', now: number): Sample {
+  const base = sampleValues('ship', PREVIEW_T, now);
+  const values: Record<string, SignalWire> = { ...base.values };
+  const na = { special: 'na' } as SignalWire;
+  if (name === 'hidden') for (const k of Object.keys(values)) if (k.startsWith('nav.')) delete values[k];
+  if (name === 'nofix') {
+    for (const k of Object.keys(values)) if (k.startsWith('nav.') && k !== 'nav.dest' && k !== 'nav.dest.body') values[k] = na;
+    Object.assign(values, { 'nav.step': state('locate'), 'nav.quality': state('none') });
+  }
+  if (name === 'stale') Object.assign(values, { 'nav.step': state('again'), 'nav.quality': state('poor') });
+  if (name === 'arrived') Object.assign(values, { 'nav.step': state('arrived'), 'nav.quality': state('fix'), 'nav.distance': 120 });
+  return { values: { ...base, values }, context: 'ship' };
+}
+
+/** One phase of a quantum jump, over the quantum sample (lib/designer/jumpView.ts). */
+function jumpPhase(name: 'qoff' | 'qspool' | 'qcal' | 'qready' | 'qarrive' | 'qblind' | 'qcool', now: number): Sample {
+  const base = sampleValues('quantum', PREVIEW_T, now);
+  const na = { special: 'na' } as SignalWire;
+  const before = (spool: number, cal: number) => ({ 'ship.quantum.state': state('idle'), 'ship.quantum.spool': spool, 'ship.quantum.calibration': cal, 'ship.quantum.eta': na, 'ship.quantum.distance': na, 'ship.quantum.progress': na, 'control.master_mode': state('NAV') });
+  const set: Record<string, SignalWire> = {
+    qoff: { ...before(0, 0), 'ship.quantum.state': state('off') },
+    qspool: before(0.45, 0),
+    qcal: before(1, 0.6),
+    qready: before(1, 1),
+    qarrive: { 'ship.quantum.state': state('traveling'), 'ship.quantum.eta': 4, 'ship.quantum.distance': 310_000_000, 'ship.quantum.progress': 0.99 },
+    qblind: { 'ship.quantum.state': state('traveling'), 'ship.quantum.eta': na, 'ship.quantum.distance': na, 'ship.quantum.progress': na },
+    qcool: { ...before(0, 0), 'ship.quantum.state': state('cooldown') },
+  }[name] as unknown as Record<string, SignalWire>;
+  return { values: { ...base, values: { ...base.values, ...set } }, context: name === 'qarrive' || name === 'qblind' ? 'quantum' : 'ship' };
+}
+
 export function sampleOf(name: SampleName, now = NOW): Sample {
   if (name === 'none') return { values: null, context: null };
+  if (name === 'qoff' || name === 'qspool' || name === 'qcal' || name === 'qready' || name === 'qarrive' || name === 'qblind' || name === 'qcool') return jumpPhase(name, now);
+  if (name === 'nofix' || name === 'stale' || name === 'arrived' || name === 'hidden') return navState(name, now);
+  if (name === 'noship') return { values: sampleValues('foot', PREVIEW_T, now), context: 'foot' };
+  if (name === 'old') {
+    const base = sampleValues('ship', PREVIEW_T, now);
+    return { values: { ...base, values: { ...base.values, 'game.link': state('stale') } }, context: 'ship' };
+  }
   if (name === 'na' || name === 'low' || name === 'high') {
     const base = sampleValues('ship', PREVIEW_T, now);
     const values: Record<string, SignalWire> = { ...base.values };

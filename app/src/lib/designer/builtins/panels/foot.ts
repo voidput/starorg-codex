@@ -4,19 +4,99 @@
  * say, a large version; `size` marks the value the panel is about; `shapes` rearranges it where
  * the default would squeeze. Read-only data; one author at a time owns this file.
  */
-import type { BarEl, ButtonEl, GaugeEl, IconName, LampItem, LampsEl, ReadoutEl } from '../../panel.ts';
-import { panels } from '../_panels.ts';
+import type { BannerEl, BannerItem, BarEl, BodyEl, ButtonEl, Element, GaugeEl, IconName, LampItem, LampsEl, ReadoutEl, Rect, StackEl } from '../../panel.ts';
+import type { Rule } from '../../rules.ts';
+import { onFoot, panels } from '../_panels.ts';
 
-// The limits of the alert rules for the body (alerts.default.json), so a colour and an alert agree.
-const LOW: GaugeEl['tones'] = [{ below: 0.25, tone: 'danger' }, { below: 0.5, tone: 'warn' }];
-const HUNGRY: BarEl['tones'] = [{ below: 0.1, tone: 'danger' }, { below: 0.25, tone: 'warn' }];
+/**
+ * The limits of the alert rules for the body (alerts.default.json), so a colour and an alert agree:
+ * health_low at or below 30 %, health_half 50 %, oxygen_low 25 %, hunger/thirst 25 % and 10 %, body
+ * 35/34 and 39/40 degrees, heart_rate_high (a warning) from 160. The rules say "at or below" and a
+ * tone says "below"; levels move in steps of 0.01 (temperature 0.1), so a limit sits one step (half
+ * a step for the temperature) beyond the rule's.
+ */
+const HEALTH: GaugeEl['tones'] = [{ below: 0.31, tone: 'danger' }, { below: 0.51, tone: 'warn' }];
+const AIR: GaugeEl['tones'] = [{ below: 0.26, tone: 'danger' }];
+const HUNGRY: BarEl['tones'] = [{ below: 0.11, tone: 'danger' }, { below: 0.26, tone: 'warn' }];
 
-const pulse = { kind: 'readout', signal: 'actor.heart_rate', label: 'Pulse', icon: 'heart', format: 'int', tones: [{ below: 40, tone: 'danger' }, { above: 159, tone: 'danger' }] } satisfies Omit<ReadoutEl, 'at'>;
-const body = { kind: 'readout', signal: 'actor.body_temperature', label: 'Body', format: '1dp', tones: [{ below: 35, tone: 'warn' }, { above: 39, tone: 'warn' }] } satisfies Omit<ReadoutEl, 'at'>;
-const health = { kind: 'gauge', signal: 'actor.health', label: 'Health', sweep: 270, tones: LOW } satisfies Omit<GaugeEl, 'at'>;
-const oxygen = { kind: 'gauge', signal: 'actor.oxygen', label: 'Oxygen', sweep: 270, tones: LOW } satisfies Omit<GaugeEl, 'at'>;
+const pulse = { kind: 'readout', signal: 'actor.heart_rate', label: 'Pulse', icon: 'heart', format: 'int', tones: [{ below: 40, tone: 'danger' }, { above: 159, tone: 'warn' }] } satisfies Omit<ReadoutEl, 'at'>;
+const body = { kind: 'readout', signal: 'actor.body_temperature', label: 'Body', format: '1dp', tones: [{ below: 34.05, tone: 'danger' }, { below: 35.05, tone: 'warn' }, { above: 39.95, tone: 'danger' }, { above: 38.95, tone: 'warn' }] } satisfies Omit<ReadoutEl, 'at'>;
+const health = { kind: 'gauge', signal: 'actor.health', label: 'Health', sweep: 270, tones: HEALTH } satisfies Omit<GaugeEl, 'at'>;
+const oxygen = { kind: 'gauge', signal: 'actor.oxygen', label: 'Oxygen', sweep: 270, tones: AIR } satisfies Omit<GaugeEl, 'at'>;
 const food = { kind: 'bar', signal: 'actor.food', label: 'Food', tones: HUNGRY } satisfies Omit<BarEl, 'at'>;
 const drink = { kind: 'bar', signal: 'actor.drink', label: 'Drink', tones: HUNGRY } satisfies Omit<BarEl, 'at'>;
+/**
+ * Food and water, small, the name beside the percent ("FOOD 82%"): a readout in a short row puts
+ * its label beside the value. A dash when the game has not said; the colour and its word only at
+ * the alert rules' limits (HUNGRY).
+ */
+const smallFood = { kind: 'readout', signal: 'actor.food', label: 'Food', format: 'percent', tones: HUNGRY } satisfies Omit<ReadoutEl, 'at'>;
+const smallWater = { kind: 'readout', signal: 'actor.drink', label: 'Water', format: 'percent', tones: HUNGRY } satisfies Omit<ReadoutEl, 'at'>;
+const foodAndWater = (food: Rect, water: Rect): ReadoutEl[] => [
+  { ...smallFood, at: food },
+  { ...smallWater, at: water },
+];
+
+/**
+ * Injuries from Game.log's HUD notices (worst first, "TORSO T1 · L ARM T3"), only while there is
+ * one: the worst severity as a word with its tone (danger severe, warn moderate), then the parts.
+ * Without one the gauges keep their whole height. Not every game build writes the notice.
+ */
+const INJURED: Rule = { signal: 'game.log.injuries.count', above: 0 };
+const injuryWorst = {
+  kind: 'readout',
+  signal: 'game.log.injuries.worst',
+  label: 'Injury',
+  map: { severe: 'Severe', moderate: 'Moderate', other: 'Injured', minor: 'Minor', none: 'None' },
+  tones: [{ is: 'severe', tone: 'danger' }, { is: 'moderate', tone: 'warn' }, { is: 'other', tone: 'warn' }],
+} satisfies Omit<ReadoutEl, 'at'>;
+const injuryParts = { kind: 'readout', signal: 'game.log.injuries', label: 'Parts' } satisfies Omit<ReadoutEl, 'at'>;
+/** `whole`: the gauges as they are; `short`: the gauges above the injury line, `worst` and `parts` its two halves. */
+const withInjuries = (at: Rect, whole: Element[], short: Element[], worst: Rect, parts: Rect): StackEl => ({
+  kind: 'stack',
+  at,
+  cases: [{ when: INJURED, elements: [...short, { ...injuryWorst, at: worst }, { ...injuryParts, at: parts }] }],
+  else: whole,
+});
+
+/**
+ * The body as a figure (`body` element, lib/designer/body.ts): each part Game.log last reported
+ * injured, filled in its tone with its tier. Beside it health and oxygen, and the worst alert about
+ * the body by name with what to do, in the words of the warning line (_panels.ts): the critical
+ * ones first, then the warnings. Nothing about armour, the suit or a weapon: no signal says any.
+ */
+const bodyAlert = (ids: string[], text: string, tone: 'warn' | 'danger'): BannerItem => ({ when: ids.length === 1 ? { signal: `alert.${ids[0]}`, is: true } : { any: ids.map((id) => ({ signal: `alert.${id}`, is: true })) }, text, tone });
+/** Seven critical ones and a banner holds six: two groups, in the warning line's order. */
+const BODY_CRITICAL: BannerItem[] = [
+  bodyAlert(['oxygen_low'], 'Oxygen low: get to air', 'danger'),
+  bodyAlert(['health_low'], 'Health low: heal now', 'danger'),
+  bodyAlert(['radiation_critical'], 'Radiation critical: leave now', 'danger'),
+  bodyAlert(['thirst_critical'], 'Dehydrated: drink now', 'danger'),
+  bodyAlert(['hunger_critical'], 'Starving: eat now', 'danger'),
+];
+const BODY_TEMPERATURE: BannerItem[] = [
+  bodyAlert(['body_cold_critical'], 'Freezing: get to shelter', 'danger'),
+  bodyAlert(['body_hot_critical'], 'Overheating: get to shelter', 'danger'),
+];
+const BODY_WARNING: BannerItem[] = [
+  bodyAlert(['unbreathable'], 'No air here: helmet on', 'warn'),
+  bodyAlert(['health_half'], 'Health at half: heal up', 'warn'),
+  bodyAlert(['radiation'], 'Radiation: move away', 'warn'),
+  bodyAlert(['body_cold', 'body_hot'], 'Suit temperature: find shelter', 'warn'),
+  bodyAlert(['thirst_low'], 'Thirsty: drink soon', 'warn'),
+  bodyAlert(['hunger_low'], 'Hungry: eat soon', 'warn'),
+];
+const BODY_CALM = 'No body alert';
+const worstBodyAlert = (at: Rect): StackEl => {
+  const banner = (items: BannerItem[]): BannerEl => ({ kind: 'banner', at, items, calm: BODY_CALM });
+  return {
+    kind: 'stack',
+    at,
+    cases: [BODY_CRITICAL, BODY_TEMPERATURE].map((items) => ({ when: { any: items.map((i) => i.when) }, elements: [banner(items)] })),
+    else: [banner(BODY_WARNING)],
+  };
+};
+const figure = (at: Rect): BodyEl => ({ kind: 'body', at });
 
 const air = { kind: 'readout', signal: 'actor.environment.breathable', label: 'Air', map: { true: 'Good', false: 'None' }, tones: [{ is: false, tone: 'warn' }] } satisfies Omit<ReadoutEl, 'at'>;
 const outside = { kind: 'readout', signal: 'actor.environment.temperature', label: 'Outside', format: 'int' } satisfies Omit<ReadoutEl, 'at'>;
@@ -53,6 +133,27 @@ const keys = (columns: 1 | 2 | 3 | 6): ButtonEl[] => {
   return ACTIONS.map(([action, label], i) => ({ kind: 'button', at: [(i % columns) * w, Math.floor(i / columns) * h, w, h], action, label }));
 };
 
+/**
+ * Signals to the squad, large, for a fight on foot: the emotes the game lists that say something to
+ * the others, by the emote's own name. The game lists no forward, left, right or stop signal
+ * (mock-actions.ts), so there is no arrow and no claim that one of these is one. Wait sits in the
+ * middle; Point, the one that says "there", on top.
+ */
+const sign = (action: string, label: string, icon: IconName) => (at: Rect): ButtonEl => ({ kind: 'button', at, action, label, icon });
+const point = sign('emote_point', 'Point', 'navigation');
+const come = sign('emote_come', 'Come', 'users');
+const hold = sign('emote_wait', 'Wait', 'hand');
+const agree = sign('emote_agree', 'Agree', 'circle-check');
+const disagree = sign('emote_disagree', 'Disagree', 'circle-x');
+/** Point across the top, Come and Wait under it, Agree and Disagree at the bottom. */
+const SIGNALS_STACKED: ButtonEl[] = [point([0, 0, 24, 8]), come([0, 8, 12, 8]), hold([12, 8, 12, 8]), agree([0, 16, 12, 8]), disagree([12, 16, 12, 8])];
+/** A low wide tile: two rows, Point first, Wait in the middle of the top; three rows would leave each under 44 px high. */
+const SIGNALS_WIDE: ButtonEl[] = [point([0, 0, 8, 12]), hold([8, 0, 8, 12]), come([16, 0, 8, 12]), agree([0, 12, 12, 12]), disagree([12, 12, 12, 12])];
+/** One row, Wait in the middle; the longest name the widest key, so a phone keeps it whole at 11 px. */
+const SIGNALS_ROW: ButtonEl[] = [come([0, 0, 5, 24]), point([5, 0, 4, 24]), hold([9, 0, 4, 24]), agree([13, 0, 5, 24]), disagree([18, 0, 6, 24])];
+/** One above the other, Point first, Wait in the middle. */
+const SIGNALS_COLUMN: ButtonEl[] = [point([0, 0, 24, 5]), come([0, 5, 24, 5]), hold([0, 10, 24, 4]), agree([0, 14, 24, 5]), disagree([0, 19, 24, 5])];
+
 export default panels({
   id: 'foot',
   label: 'On foot',
@@ -61,28 +162,89 @@ export default panels({
     'builtin-vitals': {
       name: 'Vitals',
       title: 'Vitals',
-      size: { default: [8, 4], min: [8, 3], max: [16, 8] },
+      size: { default: [9, 4], min: [9, 4], max: [16, 8] },
       elements: [
-        { ...health, at: [0, 0, 8, 24] },
-        { ...oxygen, at: [8, 0, 8, 24] },
-        { ...pulse, size: 'l', at: [17, 1, 7, 12] },
-        { ...body, at: [17, 14, 7, 9] },
+        withInjuries(
+          [0, 0, 16, 24],
+          [
+            { ...health, at: [0, 0, 8, 24] },
+            { ...oxygen, at: [8, 0, 8, 24] },
+          ],
+          [
+            { ...health, at: [0, 0, 8, 18] },
+            { ...oxygen, at: [8, 0, 8, 18] },
+          ],
+          // Parts, the longer of the two, the wider; six rows keep both names at 11 px on a tablet.
+          [0, 18, 4, 6],
+          [4, 18, 12, 6],
+        ),
+        { ...pulse, size: 'l', at: [17, 0, 7, 9] },
+        { ...body, at: [17, 9, 7, 7] },
+        ...foodAndWater([17, 16, 7, 4], [17, 20, 7, 4]),
       ],
       shapes: {
+        // Near square (its usual size on a tablet or a phone lying down): the gauges side by side over
+        // the figures, the injury line under them, so no name has a seventh of the width.
+        desk: {
+          elements: [
+            withInjuries(
+              [0, 0, 24, 17],
+              [
+                { ...health, at: [0, 0, 12, 17] },
+                { ...oxygen, at: [12, 0, 12, 17] },
+              ],
+              // A gauge's name is 12 % of its box: half the rows keep it whole.
+              [
+                { ...health, at: [0, 0, 12, 12] },
+                { ...oxygen, at: [12, 0, 12, 12] },
+              ],
+              [0, 12, 7, 5],
+              [7, 12, 17, 5],
+            ),
+            { ...pulse, at: [0, 17, 6, 7] },
+            { ...body, at: [6, 17, 6, 7] },
+            ...foodAndWater([12, 17, 6, 7], [18, 17, 6, 7]),
+          ],
+        },
         tall: {
           elements: [
-            { ...health, at: [0, 0, 12, 12] },
-            { ...oxygen, at: [12, 0, 12, 12] },
-            { ...pulse, size: 'l', at: [1, 13, 22, 6] },
-            { ...body, at: [1, 19, 22, 5] },
+            withInjuries(
+              [0, 0, 24, 12],
+              [
+                { ...health, at: [0, 0, 12, 12] },
+                { ...oxygen, at: [12, 0, 12, 12] },
+              ],
+              [
+                { ...health, at: [0, 0, 12, 10] },
+                { ...oxygen, at: [12, 0, 12, 10] },
+              ],
+              [1, 10, 7, 2],
+              [8, 10, 15, 2],
+            ),
+            { ...pulse, size: 'l', at: [1, 12, 22, 5] },
+            { ...body, at: [1, 17, 22, 3] },
+            ...foodAndWater([1, 20, 22, 2], [1, 22, 22, 2]),
           ],
         },
         column: {
           elements: [
-            { ...health, at: [0, 0, 24, 8] },
-            { ...oxygen, at: [0, 8, 24, 8] },
-            { ...pulse, size: 'l', at: [2, 16, 20, 4] },
-            { ...body, at: [2, 20, 20, 4] },
+            withInjuries(
+              [0, 0, 24, 16],
+              [
+                { ...health, at: [0, 0, 24, 8] },
+                { ...oxygen, at: [0, 8, 24, 8] },
+              ],
+              // The injury line in two rows: the parts' names side by side with Injury fell to 8 px.
+              [
+                { ...health, at: [0, 0, 24, 6] },
+                { ...oxygen, at: [0, 6, 24, 6] },
+              ],
+              [2, 12, 20, 2],
+              [2, 14, 20, 2],
+            ),
+            { ...pulse, size: 'l', at: [2, 16, 20, 3] },
+            { ...body, at: [2, 19, 20, 3] },
+            ...foodAndWater([2, 22, 20, 1], [2, 23, 20, 1]),
           ],
         },
       },
@@ -110,14 +272,25 @@ export default panels({
             { ...drink, at: [19, 13, 5, 9] },
           ],
         },
+        // Near square (a phone's upright page beside the body): the rings side by side over the rest, as tall.
+        desk: {
+          elements: [
+            { ...health, size: 'l', at: [0, 0, 12, 13] },
+            { ...oxygen, size: 'l', at: [12, 0, 12, 13] },
+            { ...pulse, size: 'xl', at: [1, 13, 13, 5] },
+            { ...body, size: 'l', at: [15, 13, 9, 5] },
+            ...foodAndWater([0, 18, 12, 6], [12, 18, 12, 6]),
+          ],
+        },
         tall: {
           elements: [
             { ...health, size: 'l', at: [0, 0, 12, 12] },
             { ...oxygen, size: 'l', at: [12, 0, 12, 12] },
             { ...pulse, size: 'xl', at: [1, 12, 13, 6] },
             { ...body, size: 'l', at: [15, 12, 9, 6] },
-            { ...food, at: [1, 18, 22, 3] },
-            { ...drink, at: [1, 21, 22, 3] },
+            // Side by side and twice as high as stacked: a bar's name is 30 % of its height at most.
+            { ...food, at: [1, 18, 11, 6] },
+            { ...drink, at: [13, 18, 11, 6] },
           ],
         },
         column: {
@@ -130,6 +303,37 @@ export default panels({
             { ...drink, at: [2, 22, 20, 2] },
           ],
         },
+      },
+    },
+    'builtin-body': {
+      name: 'Body',
+      title: 'Body',
+      size: { default: [6, 5], min: [6, 5], max: [16, 10] },
+      elements: [figure([0, 0, 9, 24]), { ...health, at: [9, 0, 8, 16] }, { ...oxygen, at: [17, 0, 7, 16] }, worstBodyAlert([9, 16, 15, 8])],
+      shapes: {
+        strip: { elements: [figure([0, 0, 4, 24]), { ...health, at: [4, 0, 6, 24] }, { ...oxygen, at: [10, 0, 6, 24] }, worstBodyAlert([16, 0, 8, 24])] },
+        // The dials as wide as the figure leaves: a ring's name is 12 % of its box, 11 px from a 92 px box.
+        tall: { elements: [figure([0, 0, 10, 24]), { ...health, at: [10, 0, 14, 10] }, { ...oxygen, at: [10, 10, 14, 10] }, worstBodyAlert([10, 20, 14, 4])] },
+        column: {
+          elements: [
+            figure([0, 0, 24, 13]),
+            { kind: 'bar', signal: 'actor.health', label: 'Health', tones: HEALTH, at: [0, 13, 24, 3] },
+            { kind: 'bar', signal: 'actor.oxygen', label: 'Oxygen', tones: AIR, at: [0, 16, 24, 3] },
+            worstBodyAlert([0, 19, 24, 5]),
+          ],
+        },
+      },
+    },
+    'builtin-body-figure': {
+      name: 'Body figure',
+      title: 'Body',
+      // Beside large vitals (the On foot design): the figure large and the worst alert, no second
+      // health and oxygen.
+      size: { default: [4, 8], min: [3, 5], max: [10, 12] },
+      elements: [figure([0, 0, 24, 18]), worstBodyAlert([0, 18, 24, 6])],
+      shapes: {
+        strip: { elements: [figure([0, 0, 10, 24]), worstBodyAlert([10, 0, 14, 24])] },
+        wide: { elements: [figure([0, 0, 12, 24]), worstBodyAlert([12, 0, 12, 24])] },
       },
     },
     'builtin-body-warnings': {
@@ -146,7 +350,7 @@ export default panels({
     'builtin-food-drink': {
       name: 'Food and drink',
       title: 'Food and drink',
-      size: { default: [6, 3], min: [5, 2], max: [14, 6] },
+      size: { default: [6, 3], min: [6, 3], max: [14, 6] },
       elements: [
         { ...food, at: [0, 1, 24, 11] },
         { ...drink, at: [0, 13, 24, 11] },
@@ -212,7 +416,16 @@ export default panels({
       title: 'Actions',
       size: { default: [10, 5], min: [10, 4], max: [24, 6] },
       elements: keys(3),
-      shapes: { strip: { elements: keys(6) }, tall: { elements: keys(2) }, column: { elements: keys(1) } },
+      shapes: { tall: { elements: keys(2) }, column: { elements: keys(1) } },
+    },
+    'builtin-signals': {
+      name: 'Signals',
+      title: 'Signals',
+      needs: onFoot,
+      // Eight by three at least: narrower, the row of five has keys under 44 px and Disagree under 11 px.
+      size: { default: [8, 4], min: [8, 3], max: [24, 8] },
+      elements: SIGNALS_STACKED,
+      shapes: { strip: { elements: SIGNALS_ROW }, wide: { elements: SIGNALS_WIDE }, column: { elements: SIGNALS_COLUMN } },
     },
     'builtin-emotes': {
       name: 'Emotes',

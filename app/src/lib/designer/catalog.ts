@@ -2,12 +2,13 @@
  * The designer's signal catalogue as the picker shows it (docs/plans/specs/v2-panel-designer.md
  * 5.1 "Signals (by family, searchable, each with its live value and type)"): plain words for ids
  * and kinds, grouped by family, filtered by what an element can draw. Identity-class signals are
- * never offered (they are not shown on any surface), retired ones neither. Pure; node tests
+ * never offered (they are not shown on any surface; `nav.*` is, where the player shows it), retired ones neither. Pure; node tests
  * (tests/designercatalog.test.ts).
  */
 import { humanName } from '../telemetry.ts';
 import { validActionName } from './panel.ts';
 import { SIGNALS, type Family, type SignalDef } from './signals.ts';
+import { neverShown } from './values.ts';
 
 export const FAMILY_LABEL: Readonly<Record<Family, string>> = {
   ship: 'Ship',
@@ -17,8 +18,10 @@ export const FAMILY_LABEL: Readonly<Record<Family, string>> = {
   game: 'Game and link',
   identity: 'Identity',
   actor: 'You',
+  nav: 'Navigation',
+  timers: 'Timers',
 };
-const FAMILY_ORDER: readonly Family[] = ['ship', 'actor', 'control', 'alert', 'mission', 'game'];
+const FAMILY_ORDER: readonly Family[] = ['ship', 'actor', 'control', 'alert', 'mission', 'nav', 'timers', 'game'];
 
 const WORD_FIX: Readonly<Record<string, string>> = { ifcs: 'IFCS', g: 'G', qt: 'QT', esp: 'ESP', vtol: 'VTOL', fps: 'FPS', id: 'id' };
 
@@ -76,7 +79,7 @@ export function pickableSignals(filter: (d: SignalDef) => boolean = () => true, 
   return FAMILY_ORDER.map((family) => ({
     family,
     label: FAMILY_LABEL[family],
-    signals: SIGNALS.filter((d) => d.family === family && !d.identity && d.retired === null && filter(d) && hit(d)),
+    signals: SIGNALS.filter((d) => d.family === family && !neverShown(d) && d.retired === null && filter(d) && hit(d)),
   })).filter((g) => g.signals.length > 0);
 }
 

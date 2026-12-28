@@ -93,3 +93,29 @@ export function bearingText(deg: number | null): string {
   const names = ['north', 'north-east', 'east', 'south-east', 'south', 'south-west', 'west', 'north-west'];
   return `bearing ${String(Math.round(deg) % 360).padStart(3, '0')} (${names[Math.round(deg / 45) % 8]})`;
 }
+
+/** The page's words for the live guidance; what to do at each step is `stepWords` of lib/designer/nav.ts. */
+export const GUIDE = {
+  pick: 'Press Go on a place below, or open a place link.',
+  jump: 'You jumped, so the last position no longer counts.',
+  respawn: 'You woke up somewhere else, so the last position no longer counts.',
+  nowhere: 'The last /showlocation line was not near a planet or moon this app knows.',
+  telemetry: 'With Live telemetry on you also get the turn, the time to arrive, and an estimate between two readings, marked “≈”. Without it a line guides you for one minute.',
+  here: 'Stand at the place, type /showlocation, then press I am here (without Live telemetry, within a minute). That corrects how far the planet has turned, on this PC only.',
+  clipboard: {
+    off: 'Paste the line into the search box, or let the app pick it up by itself.',
+    waiting: 'The app picks up /showlocation by itself once the game runs.',
+    reading: 'The app picks up /showlocation by itself. Other text you copy is dropped at once.',
+    missing: 'This desktop has no tool to read the clipboard (wl-clipboard, xclip or xsel). Paste the line into the search box.',
+  },
+} as const;
+
+/** "Read 20 s ago", and what the position is worth now. */
+export function fixText(fixMs: number, quality: 'fix' | 'estimate' | 'poor', now: number): string {
+  const s = Math.max(0, Math.floor((now - fixMs) / 1000));
+  const age = s < 60 ? `${s} s` : span(s * 1000);
+  return `Position read ${age} ago${quality === 'fix' ? '' : quality === 'estimate' ? ', worked out since from your heading and speed' : ', too old to follow'}`;
+}
+
+/** "0.14° further round": a correction of a body's turn. */
+export const correctionText = (deg: number): string => `${Math.abs(deg).toFixed(2)}° ${deg < 0 ? 'back' : 'further round'}`;

@@ -21,6 +21,66 @@
   padding: var(--look-pad);
   gap: calc(var(--look-gap) / 2);
   isolation: isolate;
+  /*
+   * Derived optical depth tokens (zero-blur hardware hierarchy, 100% from the look's colours).
+   * The well is the look's own shade (`--look-well`, look.ts `depthOf`): toward black on a dark
+   * plate, toward its ink on a light one, and only as deep as text, heading and muted on it keep
+   * their contrast. It is laid over the plate, and is also the shade a recess casts.
+   */
+  --cp-well: var(--look-well, color-mix(in srgb, var(--look-bg) 45%, transparent));
+  --cp-raised: color-mix(in srgb, var(--look-surface) 88%, var(--look-text) 12%);
+  --cp-hot-core: color-mix(in srgb, var(--look-text) 92%, var(--look-accent) 8%);
+}
+/*
+ * Motion (docs/plans/specs/ui-ux-redesign.md 3.4): the one place its timings are set, so a look
+ * could tune them. Only what means something moves: a value easing to its new level, a state or a
+ * message changing, a press. Nothing moves when a page opens; one slow breath for a warning message
+ * only. A look without motion, the overlay's performance mode and the system's "reduce motion" turn
+ * every timing to none (`data-motion='none'`, set by lookToCssVars, and the block below): the state is
+ * still shown, at once. Over the game the endless ones stand still too (GameOverlayApp.svelte).
+ */
+.cp {
+  /* A state changing (a press, a lamp, a step, a message): quick out, soft landing, no bounce. */
+  --panel-ease: cubic-bezier(0.2, 0, 0, 1);
+  /*
+   * A value following its readings (a bar, needle, ring, compass, tape): even speed over about the
+   * time to the next reading, so a value that keeps changing moves on smoothly instead of lurching
+   * and stopping five times a second. A new reading takes over from where it is: nothing queues.
+   */
+  --panel-follow: linear;
+  /* A press, a lamp's colour, a key's state. */
+  --panel-fast: 120ms;
+  /* A level, a needle, a scale moved by transform: about the 200 ms between two readings. */
+  --panel-base: 200ms;
+  /*
+   * A level drawn by a dash or a clip (a ring, a gauge arc, a team bar): those repaint on every
+   * frame they move, so they step there in three jumps instead of sliding (about 19 paints a
+   * second at most instead of 60, on a 5 Hz feed).
+   */
+  --panel-tick: 160ms;
+  --panel-step: steps(3, end);
+  /* A message or a step changing. */
+  --panel-slow: 240ms;
+  /* The one-off mark of a lamp that turned worse. */
+  --panel-flash: 700ms;
+  /* One beat of a danger message's swell (three beats, then it holds still). */
+  --panel-pulse: 1.4s;
+}
+.cp[data-motion='none'] {
+  --panel-fast: 0ms;
+  --panel-base: 0ms;
+  --panel-tick: 0ms;
+  --panel-slow: 0ms;
+  --panel-flash: 0ms;
+}
+@media (prefers-reduced-motion: reduce) {
+  .cp {
+    --panel-fast: 0ms;
+    --panel-base: 0ms;
+    --panel-tick: 0ms;
+    --panel-slow: 0ms;
+    --panel-flash: 0ms;
+  }
 }
 .cp[data-corner='square'] {
   border-radius: 0;
@@ -118,7 +178,12 @@
 }
 /* Glow on the edges only, or on the values too; 0 under reduced motion and performance mode. */
 .cp {
-  box-shadow: 0 0 calc(var(--look-glow) * 14px) calc(var(--look-glow) * 2px) color-mix(in srgb, var(--look-accent) calc(var(--look-glow) * 60%), transparent);
+  box-shadow:
+    inset 0 1px 0 color-mix(in srgb, var(--look-text) 8%, transparent),
+    0 0 calc(var(--look-glow) * 14px) calc(var(--look-glow) * 2px) color-mix(in srgb, var(--look-accent) calc(var(--look-glow) * 60%), transparent);
+}
+.cp:not([data-frame='none'], [data-bare], [data-stale]) {
+  background-image: linear-gradient(180deg, color-mix(in srgb, var(--look-text) 4.5%, transparent) 0%, transparent 36%);
 }
 .cp[data-glow-on='all'] .cp-value {
   text-shadow: 0 0 calc(var(--look-glow) * 8px) color-mix(in srgb, var(--look-accent) calc(var(--look-glow) * 80%), transparent);
@@ -184,17 +249,51 @@
   gap: 8px;
   min-width: 0;
 }
+/*
+ * The title over its content: a hairline of the edge under it, led by a short stroke of the accent,
+ * so a tile reads as a heading and what it heads. Not where the frame already draws the title's band
+ * (bar, elbow) or its line (underline), and not on a bare part. Drawn in the gap under the title:
+ * it takes no height from the body (keys keep their 44 px).
+ */
+.cp[data-title-at='inside']:not([data-frame='elbow'], [data-frame='underline'], [data-bare]) .cp-head {
+  position: relative;
+}
+.cp[data-title-at='inside']:not([data-frame='elbow'], [data-frame='underline'], [data-bare]) .cp-head::after {
+  content: '';
+  position: absolute;
+  inset: auto 0 calc(var(--look-gap) / -4 - 0.5px) 0;
+  height: 1px;
+  pointer-events: none;
+  background:
+    linear-gradient(var(--look-accent), var(--look-accent)) left / min(22px, 18%) 100% no-repeat,
+    color-mix(in srgb, var(--look-edge) 70%, transparent);
+}
 .cp-title {
   margin: 0;
   color: var(--look-heading);
   font-size: var(--look-label-size);
   font-weight: 600;
   line-height: 1.12;
-  letter-spacing: 0.04em;
+  letter-spacing: 0.06em;
   text-transform: var(--look-caps);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+/*
+ * The accent notch before a title set inside the frame: 3 px and a 6 px gap, which PanelBody takes
+ * off the title's room (fit.ts `TITLE_NOTCH`, `titleRoom`). Not on a frame whose title is already on
+ * the accent (tab) or which marks it otherwise (elbow, underline). The title stays a block, so a long
+ * one still ends in an ellipsis.
+ */
+.cp[data-title-at='inside']:not([data-frame='elbow'], [data-frame='underline'], [data-frame='tab'], [data-bare]) .cp-title::before {
+  content: '';
+  display: inline-block;
+  width: 3px;
+  height: 0.92em;
+  margin-right: 6px;
+  vertical-align: -0.1em;
+  background: var(--look-accent);
 }
 /* Title in the frame's bar: set on the band, right-aligned, in the on-accent ink. */
 .cp[data-title-at='bar'] .cp-head {
@@ -215,8 +314,37 @@
   border-radius: 999px;
   padding: 0 6px;
 }
-.cp[data-stale] .cp-body {
-  opacity: 0.55;
+/*
+ * A title with no room beside the tag keeps its words whole: the tag goes on a line under it. The
+ * title takes its own width (never more than the line), so the tag wraps only where it would cut it.
+ */
+.cp[data-stale] > .cp-head {
+  flex-wrap: wrap;
+  row-gap: 2px;
+}
+.cp[data-stale] > .cp-head > .cp-title {
+  flex-shrink: 0;
+  max-width: 100%;
+}
+/*
+ * Old values (the feed stopped): said by the STALE chip, a dashed edge and quieter fills (each tone
+ * mixed toward the muted ink), never by fading the words, which keep their contrast on the plate.
+ * Over the game the plate is the look's surface three times over (at its 60 % floor that is 94 %),
+ * so the picture behind cannot take the words' contrast away.
+ */
+.cp[data-stale] {
+  --st-accent: color-mix(in srgb, var(--look-accent) 35%, var(--look-muted));
+  --st-ok: color-mix(in srgb, var(--look-ok) 35%, var(--look-muted));
+  --st-warn: color-mix(in srgb, var(--look-warn) 45%, var(--look-muted));
+  --st-danger: color-mix(in srgb, var(--look-danger) 45%, var(--look-muted));
+  border-style: dashed;
+  background: linear-gradient(var(--look-surface), var(--look-surface)), linear-gradient(var(--look-surface), var(--look-surface)), var(--look-surface);
+}
+.cp[data-stale] :is(.cp-fill, .cp-ring-fill, .cp-gauge-fill, .cp-row-track > span, .cp-col-fill, .cp-tm-fill, .cp-tm-seg > span, .cp-hull-fill, .cp-dial-band, .cp-swatch, .cp-chart-line, .cp-chart-area, .cp-mark-fill, .cp-doll-part, .cp-lamp-dot, .cp-ring-wash) {
+  --look-accent: var(--st-accent);
+  --look-ok: var(--st-ok);
+  --look-warn: var(--st-warn);
+  --look-danger: var(--st-danger);
 }
 
 .cp-body {
@@ -297,9 +425,10 @@
 .cp-value-sm {
   font-size: min(var(--look-label-size), 40cqh);
 }
+/* Every unit, "%" and "m" too: half the figure's size (never under the least type size), a lighter weight. */
 .cp-unit {
-  margin-left: 0.25em;
-  font-size: max(0.55em, 11px);
+  margin-left: 0.2em;
+  font-size: max(0.5em, 11px);
   color: var(--look-muted);
   font-weight: 500;
 }
@@ -383,6 +512,9 @@
     content: '\2013';
     font-size: min(var(--look-label-size), 40cqh);
   }
+  .cp .cp-readout[data-beside] > .cp-missing::before {
+    font-size: var(--cp-beside-px, min(var(--look-label-size), 70cqh));
+  }
 }
 /* Beside a bar's name the words need more room than alone. */
 @container (max-width: 140px) {
@@ -455,6 +587,23 @@
   border-left: 3px solid var(--look-accent);
   padding-left: 6px;
 }
+/* A row too short for the label above the value: beside it (ReadoutElement.svelte). */
+.cp-readout[data-beside] {
+  grid-auto-flow: column;
+  justify-content: start;
+  align-items: baseline;
+  column-gap: 0.5em;
+}
+.cp-readout[data-beside] > .cp-missing {
+  /* The row is low: the dash as large as the label beside it. */
+  font-size: var(--cp-beside-px, min(var(--look-label-size), 70cqh));
+}
+.cp-readout[data-beside][data-align='center'] {
+  justify-content: center;
+}
+.cp-readout[data-beside][data-align='end'] {
+  justify-content: end;
+}
 .cp[data-readout='row'] .cp-readout .cp-label {
   color: var(--look-accent);
 }
@@ -484,7 +633,8 @@
 /* ---- bar: solid or segments, right or up ---- */
 .cp-bar {
   display: grid;
-  grid-template-rows: auto minmax(6px, calc(26px * var(--cp-k, 1)));
+  /* A track, not a block: thick enough to read a level at a glance, thin beside its words. */
+  grid-template-rows: auto minmax(6px, calc(14px * var(--cp-k, 1)));
   align-content: center;
   gap: 3px;
   min-width: 0;
@@ -503,21 +653,121 @@
   position: relative;
   display: block;
   min-height: 6px;
-  background: var(--look-track);
+  background: color-mix(in srgb, var(--cp-well) 65%, var(--look-track));
   border-radius: calc(var(--look-radius) / 2);
+  /* Recessed instrument well with hairline border and subtle internal quarter-scale ticks. */
+  box-shadow: inset 0 1px 3px var(--cp-well), inset 0 0 0 1px color-mix(in srgb, var(--look-edge) 50%, transparent);
   overflow: hidden;
+}
+.cp-track::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 2;
+  background:
+    linear-gradient(color-mix(in srgb, var(--look-text) 14%, transparent), color-mix(in srgb, var(--look-text) 14%, transparent)) 25% 0 / 1px 100% no-repeat,
+    linear-gradient(color-mix(in srgb, var(--look-text) 20%, transparent), color-mix(in srgb, var(--look-text) 20%, transparent)) 50% 0 / 1px 100% no-repeat,
+    linear-gradient(color-mix(in srgb, var(--look-text) 14%, transparent), color-mix(in srgb, var(--look-text) 14%, transparent)) 75% 0 / 1px 100% no-repeat;
+}
+.cp-bar[data-dir='up'] .cp-track::before {
+  background:
+    linear-gradient(color-mix(in srgb, var(--look-text) 14%, transparent), color-mix(in srgb, var(--look-text) 14%, transparent)) 0 25% / 100% 1px no-repeat,
+    linear-gradient(color-mix(in srgb, var(--look-text) 20%, transparent), color-mix(in srgb, var(--look-text) 20%, transparent)) 0 50% / 100% 1px no-repeat,
+    linear-gradient(color-mix(in srgb, var(--look-text) 14%, transparent), color-mix(in srgb, var(--look-text) 14%, transparent)) 0 75% / 100% 1px no-repeat;
 }
 .cp-fill {
   position: absolute;
-  inset: 0 auto 0 0;
-  width: calc(var(--cp-level) * 100%);
-  background: var(--look-accent);
+  inset: 0;
+  background: linear-gradient(90deg, color-mix(in srgb, var(--look-accent) 72%, var(--cp-well)), var(--look-accent));
+  border-radius: inherit;
+  /*
+   * Drawn full and slid in from the start to the level: a layer of its own moves without painting
+   * the bar again, and its leading end keeps its shape (a scale would squash it): a crisp 2.5px
+   * hot-core cap marks the exact reading.
+   */
+  transform: translateX(calc((var(--cp-level) - 1) * 100%));
+  box-shadow: inset -2.5px 0 0 var(--cp-hot-core);
 }
-/* Only a change that is seen slides (lib/designer/glide.ts), in even steps: every frame of a slide
- * paints the instrument again. The needle turns as a layer of its own, on every frame (instruments.css). */
-.cp[data-motion='fade'] .cp-fill[data-glide],
-.cp[data-motion='slide'] .cp-fill[data-glide] {
-  transition: width 160ms steps(3, end), height 160ms steps(3, end);
+/* A daylight span is a stretch of time, not a level: no cap. */
+.cp-nav-strip .cp-fill {
+  box-shadow: none;
+}
+/* Only a change that is seen slides (lib/designer/glide.ts), on a layer of its own while it does; a hair's change is simply set. */
+.cp-fill[data-glide] {
+  transition: transform var(--panel-base) var(--panel-follow);
+  will-change: transform;
+}
+/* Bipolar center-zero bar: expands symmetrically from the 50% datum tick. */
+.cp-bar-zero {
+  position: absolute;
+  left: 50%;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  transform: translateX(-50%);
+  background: var(--cp-hot-core);
+  z-index: 3;
+  pointer-events: none;
+}
+.cp-bar[data-dir='up'] .cp-bar-zero {
+  left: 0;
+  right: 0;
+  top: 50%;
+  bottom: auto;
+  width: auto;
+  height: 2px;
+  transform: translateY(-50%);
+}
+.cp-bar[data-bipolar] .cp-fill-half {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 50%;
+  overflow: hidden;
+}
+.cp-bar[data-bipolar] .cp-fill-half[data-side='pos'] {
+  left: 50%;
+}
+.cp-bar[data-bipolar] .cp-fill-half[data-side='neg'] {
+  left: 0;
+}
+/*
+ * The negative half takes the bar's tone too (warn, danger), as the positive half does through the
+ * rules below. Set on the fill itself, so a stale panel's muted tones (`.cp[data-stale] .cp-fill`) reach it.
+ */
+.cp-bar .cp-fill {
+  --cp-bar-tone: var(--look-accent);
+}
+.cp-bar[data-tone='warn'] .cp-fill {
+  --cp-bar-tone: var(--look-warn);
+}
+.cp-bar[data-tone='danger'] .cp-fill {
+  --cp-bar-tone: var(--look-danger);
+}
+.cp-bar[data-bipolar] .cp-fill-half[data-side='neg'] .cp-fill {
+  background: linear-gradient(270deg, color-mix(in srgb, var(--cp-bar-tone) 72%, var(--cp-well)), var(--cp-bar-tone));
+  transform: translateX(calc((1 - var(--cp-level)) * 100%));
+  box-shadow: inset 2.5px 0 0 var(--cp-hot-core);
+}
+.cp-bar[data-bipolar][data-dir='up'] .cp-fill-half {
+  left: 0;
+  right: 0;
+  width: auto;
+  height: 50%;
+}
+.cp-bar[data-bipolar][data-dir='up'] .cp-fill-half[data-side='pos'] {
+  top: 0;
+  bottom: auto;
+}
+.cp-bar[data-bipolar][data-dir='up'] .cp-fill-half[data-side='neg'] {
+  top: 50%;
+  bottom: auto;
+}
+.cp-bar[data-bipolar][data-dir='up'] .cp-fill-half[data-side='neg'] .cp-fill {
+  background: linear-gradient(180deg, color-mix(in srgb, var(--cp-bar-tone) 72%, var(--cp-well)), var(--cp-bar-tone));
+  transform: translateY(calc((var(--cp-level) - 1) * 100%));
+  box-shadow: inset 0 -2.5px 0 var(--cp-hot-core);
 }
 .cp-bar[data-dir='up'] {
   grid-template-columns: minmax(6px, calc(22px * var(--cp-k, 1))) minmax(0, 1fr);
@@ -528,12 +778,15 @@
   order: -1;
 }
 .cp-bar[data-dir='up'] .cp-fill {
-  inset: auto 0 0 0;
-  width: auto;
-  height: calc(var(--cp-level) * 100%);
+  background: linear-gradient(0deg, color-mix(in srgb, var(--look-accent) 72%, var(--cp-well)), var(--look-accent));
+  transform: translateY(calc((1 - var(--cp-level)) * 100%));
+  box-shadow: inset 0 2.5px 0 var(--cp-hot-core);
 }
 .cp-bar[data-tone='warn'] .cp-fill {
-  background: var(--look-warn);
+  background: linear-gradient(90deg, color-mix(in srgb, var(--look-warn) 72%, var(--cp-well)), var(--look-warn));
+}
+.cp-bar[data-tone='warn'][data-dir='up'] .cp-fill {
+  background: linear-gradient(0deg, color-mix(in srgb, var(--look-warn) 72%, var(--cp-well)), var(--look-warn));
 }
 /* Too low: the whole track says so, not only the sliver that is left; the value large beside its name. */
 .cp-bar[data-tone='danger'] .cp-track {
@@ -548,13 +801,20 @@
   line-height: 1;
 }
 .cp-bar[data-tone='danger'] .cp-fill {
-  background: var(--look-danger);
+  background: linear-gradient(90deg, color-mix(in srgb, var(--look-danger) 72%, var(--cp-well)), var(--look-danger));
 }
-.cp[data-bar='segments'] .cp-fill {
+.cp-bar[data-tone='danger'][data-dir='up'] .cp-fill {
+  background: linear-gradient(0deg, color-mix(in srgb, var(--look-danger) 72%, var(--cp-well)), var(--look-danger));
+}
+/* Segments cut the track, not the fill: they stay in place while the level slides along them. */
+.cp[data-bar='segments'] .cp-track,
+.cp[data-bar='segments'] .cp-progress-track:not([data-parts]),
+/* A team bar keeps its start mark on the track: the fill, as wide as the track and clipped at the level (team.css), is cut instead. */
+.cp[data-bar='segments'] .cp-tm-fill {
   -webkit-mask: repeating-linear-gradient(90deg, #000 0 8%, transparent 8% 10%);
   mask: repeating-linear-gradient(90deg, #000 0 8%, transparent 8% 10%);
 }
-.cp[data-bar='segments'] .cp-bar[data-dir='up'] .cp-fill {
+.cp[data-bar='segments'] .cp-bar[data-dir='up'] .cp-track {
   -webkit-mask: repeating-linear-gradient(0deg, #000 0 8%, transparent 8% 10%);
   mask: repeating-linear-gradient(0deg, #000 0 8%, transparent 8% 10%);
 }
@@ -586,9 +846,12 @@
   stroke: var(--look-accent);
   stroke-width: 8;
 }
-.cp[data-motion='fade'] .cp-gauge-fill[data-glide],
-.cp[data-motion='slide'] .cp-gauge-fill[data-glide] {
-  transition: stroke-dasharray 160ms steps(3, end);
+/* A tone changing: the colour crosses over, it does not snap. */
+.cp-gauge-fill {
+  transition: stroke var(--panel-fast) var(--panel-ease);
+}
+.cp-gauge-fill[data-glide] {
+  transition: stroke var(--panel-fast) var(--panel-ease), stroke-dashoffset var(--panel-tick) var(--panel-step), stroke-dasharray var(--panel-tick) var(--panel-step);
 }
 .cp-gauge[data-tone='warn'] .cp-gauge-fill,
 .cp-gauge-fill[data-tone='warn'] {
@@ -601,6 +864,31 @@
 .cp-gauge-fill[data-tone='ok'] {
   stroke: var(--look-ok);
 }
+.cp-gauge-cal {
+  fill: none;
+  stroke: color-mix(in srgb, var(--look-muted) 28%, transparent);
+  stroke-width: 1.2;
+  stroke-dasharray: 2 4;
+}
+.cp-gauge-tip {
+  fill: var(--cp-hot-core);
+}
+/* The tip turns to the level as one layer, stepping with the arc (a dash repaints each frame it moves). */
+.cp-gauge-pip {
+  transform-origin: 50px 50px;
+}
+.cp-gauge-pip[data-glide] {
+  transition: transform var(--panel-tick) var(--panel-step), opacity var(--panel-tick) var(--panel-step);
+  will-change: transform;
+}
+/* Empty: no tip, only the start mark (GaugeElement keeps the pip so a fall to 0 slides there). */
+.cp-gauge-pip[data-empty] {
+  opacity: 0;
+}
+.cp-gauge-zero {
+  stroke: var(--cp-hot-core);
+  stroke-width: 2.4;
+}
 .cp-gauge-start {
   stroke: var(--look-accent);
   stroke-width: 2.5;
@@ -609,6 +897,12 @@
   stroke: var(--look-muted);
   stroke-width: 0.9;
   opacity: 0.75;
+}
+/* The face of a gauge, a compass, a shield or the ship: a recessed well, edged like the dial's (instruments.css `.cp-dial-well`). */
+.cp-gauge-face {
+  fill: var(--cp-well);
+  stroke: color-mix(in srgb, var(--look-edge) 55%, transparent);
+  stroke-width: 0.6;
 }
 .cp-gauge[data-tone='warn'] .cp-gauge-start {
   stroke: var(--look-warn);
@@ -660,7 +954,24 @@
 .cp-mark-fill {
   fill: var(--look-accent);
 }
+/* The lubber line: the fixed mark at the top runs down under the turning card toward the heading pill. */
+.cp-compass-lubber {
+  stroke: var(--look-accent);
+  stroke-width: 0.8;
+  opacity: 0.6;
+}
+/* The ring turns as a layer of its own; its letters turn back with it, so they stay upright. */
+.cp-compass-ring {
+  transform-origin: 50px 50px;
+}
+.cp-compass-ring[data-glide],
+.cp-compass-ring[data-glide] .cp-compass-card {
+  transition: transform var(--panel-base) var(--panel-follow);
+  will-change: transform;
+}
 .cp-compass-card {
+  transform-box: fill-box;
+  transform-origin: center;
   fill: var(--look-heading);
   font-size: 9px;
   font-family: var(--look-face);
@@ -687,6 +998,17 @@
 .cp-tape-labels {
   grid-area: 1 / 1;
   position: relative;
+  overflow: hidden;
+}
+/* The scale slides under the fixed mark (lib/designer/glide.ts `Scroll`): its ticks and labels as one strip. */
+.cp-tape-strip {
+  position: absolute;
+  inset: 0;
+}
+.cp-tape-strip[data-glide],
+.cp-tape-ticks[data-glide] {
+  transition: transform var(--panel-base) var(--panel-follow);
+  will-change: transform;
 }
 /* Across: the pointer value in a box on the top row, the scale labels on the row under it. */
 .cp-tape-label {
@@ -711,20 +1033,48 @@
   transform: translateY(-50%);
   padding-right: 4px;
 }
+.cp-compass-value {
+  background: linear-gradient(var(--cp-well), var(--cp-well)), var(--look-surface);
+  border: 1px solid color-mix(in srgb, var(--look-accent) 65%, transparent);
+  padding: 1px 6px;
+  clip-path: polygon(4px 0, calc(100% - 4px) 0, 100% 4px, 100% calc(100% - 4px), calc(100% - 4px) 100%, 4px 100%, 0 calc(100% - 4px), 0 4px);
+}
 .cp-tape-value {
   grid-area: 1 / 1;
   place-self: start center;
   font-size: var(--tape-px);
   line-height: 1.2;
-  background: var(--look-surface);
-  border: 1px solid var(--look-accent);
+  background: linear-gradient(var(--cp-well), var(--cp-well)), var(--look-surface);
+  border: 1.5px solid var(--look-accent);
   border-radius: calc(var(--look-radius) / 2);
-  padding: 0 5px;
+  padding: 0 6px;
+  box-shadow: 0 1px 4px var(--cp-well);
+  font-variant-numeric: tabular-nums;
   position: relative;
   z-index: 1;
 }
 .cp-tape[data-ladder] .cp-tape-value {
   place-self: center start;
+}
+/* A caret notched into the box, pointing at the mark: down across, along the mark up and down. */
+.cp-tape-value::after {
+  content: '';
+  position: absolute;
+  top: 100%;
+  left: 50%;
+  width: 10px;
+  height: 5px;
+  margin-left: -5px;
+  background: var(--look-accent);
+  clip-path: polygon(0 0, 100% 0, 50% 100%);
+}
+.cp-tape[data-ladder] .cp-tape-value::after {
+  top: 50%;
+  left: 100%;
+  width: 5px;
+  height: 10px;
+  margin: -5px 0 0;
+  clip-path: polygon(0 0, 100% 50%, 0 100%);
 }
 
 /* ---- lamps: dot or tile ---- */
@@ -736,6 +1086,8 @@
   grid-template-columns: repeat(var(--cp-columns, 4), minmax(0, 1fr));
   grid-auto-rows: minmax(0, 1fr);
   gap: calc(var(--look-gap) / 2);
+  /* Rows never touch: a toned lamp's band under its word stays in its own cell. */
+  row-gap: max(4px, calc(var(--look-gap) / 2));
   min-height: 0;
 }
 /* Each lamp sizes to its own cell, not to the whole grid of them. */
@@ -766,6 +1118,34 @@
   background: transparent;
 }
 /* On is a plain filled dot: the accent is for keys that are on, a colour for what is wrong. */
+/* A lamp's state changing: its colours cross over. */
+.cp-lamp,
+.cp-lamp-dot {
+  transition: background-color var(--panel-fast) var(--panel-ease), border-color var(--panel-fast) var(--panel-ease);
+}
+.cp-lamp-word {
+  transition: color var(--panel-fast) var(--panel-ease);
+}
+/* Turned worse (lib/designer/glide.ts `Rise`): one wash of the tone that fades, never a blink. */
+.cp-lamp-flash {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0;
+  background: var(--look-warn);
+  animation: cp-flash var(--panel-flash) var(--panel-ease) both;
+}
+.cp-lamp-flash[data-tone='danger'] {
+  background: var(--look-danger);
+}
+@keyframes cp-flash {
+  from {
+    opacity: 0.45;
+  }
+  to {
+    opacity: 0;
+  }
+}
 .cp-lamp[data-lit] .cp-lamp-dot {
   background: var(--look-text);
   border-color: var(--look-text);
@@ -782,8 +1162,8 @@
   border-style: dashed;
 }
 .cp-lamp-word {
-  /* A large lamp gets large words: they grow with the cell, as a ring's figure does. */
-  font-size: min(max(var(--look-label-size), min(21cqh, calc(var(--look-label-size) * 1.4))), 34cqh, max(11px, calc((100cqw - 20px * var(--cp-k, 1)) / (var(--m, 1) * 0.84 * var(--cp-face, 1)))));
+  /* The type scale of every element: its state at the label's size (bolder), never larger with the cell; smaller only to fit. */
+  font-size: min(var(--look-label-size), 42cqh, max(11px, calc((100cqw - 20px * var(--cp-k, 1)) / (var(--m, 1) * 0.84 * var(--cp-face, 1)))));
   font-weight: 700;
   color: var(--look-text);
   letter-spacing: 0.03em;
@@ -801,7 +1181,7 @@
   color: var(--look-muted);
 }
 .cp-lamp > .cp-label {
-  font-size: min(max(var(--look-label-size), min(18cqh, calc(var(--look-label-size) * 1.2))), 30cqh, max(var(--least, 9.5px), calc((100cqw - 20px * var(--cp-k, 1)) / (var(--n, 1) * 0.79 * var(--cp-face, 1)))));
+  font-size: min(var(--look-label-size), 40cqh, max(var(--least, 9.5px), calc((100cqw - 20px * var(--cp-k, 1)) / (var(--n, 1) * 0.79 * var(--cp-face, 1)))));
 }
 /* From here a name of seven letters fits at 11 px. */
 @container (min-width: 79px) {
@@ -903,7 +1283,17 @@
     content: '!';
   }
 }
-/* Settling: a still hatch band, never a blink. */
+/*
+ * Settling: a still hatch band, never a blink. It is the cell's bottom edge: a toned or settling
+ * lamp keeps 4 px under its word, and the band sits under that, so it never crosses a letter.
+ */
+.cp .cp-lamp[data-tone]:not([data-tone='ok']),
+.cp .cp-lamp[data-pending] {
+  padding-bottom: 4px;
+}
+.cp .cp-lamp[data-pending] {
+  padding-bottom: 7px;
+}
 .cp-hatch {
   position: absolute;
   inset: auto 0 0 0;
@@ -1003,6 +1393,155 @@
 .cp-guns li[data-tone='dim'] b {
   color: var(--look-muted);
 }
+/* ---- navigation: the heading strip and the planet radar ---- */
+.cp-nav-strip,
+.cp-nav-radar {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  color: var(--look-text);
+}
+.cp-nav-words {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  max-width: 100%;
+  min-width: 0;
+  text-align: center;
+  line-height: 1.2;
+}
+.cp-nav-head {
+  font-family: var(--look-value-face);
+  font-weight: 700;
+  white-space: nowrap;
+}
+.cp-nav-radar .cp-nav-head {
+  white-space: normal;
+}
+.cp-nav-head[data-tone='none'] {
+  color: var(--look-muted);
+}
+.cp-nav-head[data-tone='ok'] {
+  color: var(--look-ok);
+}
+.cp-nav-head[data-tone='warn'] {
+  color: var(--look-warn);
+}
+.cp-nav-note {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--look-muted);
+}
+.cp-nav-facts {
+  display: flex;
+  gap: 1em;
+  font-size: 1.1em;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.cp-nav-scale {
+  position: relative;
+  flex: none;
+  width: 100%;
+  overflow: hidden;
+  border-bottom: 1px solid var(--look-edge);
+}
+.cp-nav-tick {
+  position: absolute;
+  bottom: 0;
+  width: 1px;
+  height: 22%;
+  background: var(--look-muted);
+}
+.cp-nav-tick[data-point] {
+  height: 38%;
+}
+.cp-nav-point {
+  position: absolute;
+  bottom: 42%;
+  transform: translateX(-50%);
+  line-height: 1;
+  color: var(--look-muted);
+}
+.cp-nav-own {
+  position: absolute;
+  inset: 0 auto 0 50%;
+  width: 2px;
+  margin-left: -1px;
+  background: var(--look-text);
+}
+.cp-nav-dest {
+  position: absolute;
+  bottom: 0;
+  width: 14px;
+  height: 45%;
+  margin-left: -7px;
+  background: var(--look-accent);
+  clip-path: polygon(50% 0, 100% 100%, 0 100%);
+}
+.cp-nav-dest[data-end='left'] {
+  clip-path: polygon(0 50%, 100% 0, 100% 100%);
+}
+.cp-nav-dest[data-end='right'] {
+  clip-path: polygon(100% 50%, 0 0, 0 100%);
+}
+.cp-nav-ring {
+  fill: none;
+  stroke: var(--look-track);
+  stroke-width: 1.5;
+}
+/* The scope's face: a recessed well like the dial's (its axes and forward cone: instruments.css). */
+.cp-nav-face {
+  fill: var(--cp-well);
+  stroke: color-mix(in srgb, var(--look-edge) 55%, transparent);
+  stroke-width: 1;
+}
+/* An estimate: the "≈" of the names is drawn only from 150 px; the rings say it at every size. */
+[data-approx] > .cp-nav-ring {
+  stroke-dasharray: 4 3;
+}
+.cp-nav-range,
+.cp-nav-north {
+  fill: var(--look-muted);
+  font-family: var(--look-face);
+}
+.cp-nav-north {
+  fill: var(--look-heading);
+  font-weight: 700;
+}
+.cp-nav-north-back {
+  fill: var(--look-surface);
+}
+.cp-nav-place {
+  fill: var(--look-surface);
+  stroke: var(--look-text);
+  stroke-width: 1.5;
+}
+.cp-nav-goal {
+  fill: var(--look-accent);
+}
+.cp-nav-you {
+  fill: var(--look-text);
+}
+.cp-nav-name {
+  fill: var(--look-text);
+  font-family: var(--look-face);
+  paint-order: stroke;
+  stroke: var(--look-surface);
+  stroke-width: 3px;
+}
+.cp-nav-name[data-dest] {
+  font-weight: 700;
+}
 .cp-frame-el[data-edge='box'] {
   border: var(--look-edge-width) solid var(--look-edge);
   border-radius: var(--look-radius);
@@ -1063,6 +1602,15 @@
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
+}
+/* Why keys cannot be pressed, once for the panel: it gives way to the title first. */
+.cp-nodata[data-keys-off] {
+  min-width: 0;
+  flex-shrink: 100;
+  font-size: max(11px, calc(var(--look-label-size) * 0.8));
+}
+.cp-nodata + .cp-nodata[data-keys-off] {
+  margin-left: 0.6em;
 }
 .cp-outline {
   position: relative;

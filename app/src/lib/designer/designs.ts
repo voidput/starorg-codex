@@ -7,7 +7,7 @@
  *
  * Stored in the `layouts` array of the cockpit layouts document as objects with
  * `kind: 'design'`; any other object there (a later cockpit layout) is kept as it came.
- * `parseDesign` rebuilds a design by allowlist with caps (cockpit 8.2: 8 pages, 24 panels a page,
+ * `parseDesign` rebuilds a design by allowlist with caps (cockpit 8.2: 10 pages, 24 panels a page,
  * names 40 characters, grid numbers whole and in range, then `compact`); ids of the document's
  * own grammar, panel and look references kept as written (a missing one draws as "missing").
  *
@@ -25,7 +25,7 @@ import { builtinLogic, dropPageRefs, parseLogic, type PageLogic } from './pageLo
 
 export const DESIGN_KIND = 'design';
 export const PAGE_ROWS = 12;
-export const MAX_PAGES = 8;
+export const MAX_PAGES = 10;
 export const MAX_PAGE_PANELS = 24;
 /** Layouts the document keeps (Rust's cap). */
 export const MAX_DESIGNS = 16;

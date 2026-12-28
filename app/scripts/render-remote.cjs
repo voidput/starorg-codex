@@ -41,6 +41,9 @@ const SIZES = [
   { id: 'tablet-1024x768', w: 1024, h: 768, dpr: 2, mobile: true },
   { id: 'tablet-820x1180', w: 820, h: 1180, dpr: 2, mobile: true },
   { id: 'tablet-1180x820', w: 1180, h: 820, dpr: 2, mobile: true },
+  // A second monitor with a browser on it: the window's inside at 1080p, and all of a 1440p screen.
+  { id: 'monitor-1920x945', w: 1920, h: 945, dpr: 1, mobile: false },
+  { id: 'monitor-2560x1440', w: 2560, h: 1440, dpr: 1, mobile: false },
 ];
 const STATES = [
   { id: 'ship', q: '&telemetry=missions' },
@@ -68,6 +71,11 @@ const STATES = [
   { id: 'alerts', q: '&telemetry=missions&alerts=1', alerts: true },
   { id: 'alerts-warn', q: '&telemetry=missions&alerts=warn', alerts: 'warn' },
   { id: 'no-fullscreen', q: '&telemetry=missions', noFs: true },
+  // A device the PC shows screens on: a large window is offered the screen that fills it (`fill`),
+  // and an open screen (`screen`, monitors only: a phone lying down scrolls by design, fit.ts
+  // `pageHeight`) never scrolls there and has "Full screen" beside the way back.
+  { id: 'screens-allowed', q: '&telemetry=missions&screens=1', fill: true },
+  { id: 'screen-dashboard', q: '&telemetry=missions&screens=1&view=screens&screen=builtin-design-dashboard', screen: true, only: 'monitor' },
   // Cockpit buttons (stage 1.5) on a device allowed to press: its lamps press, the dangerous ones
   // read "On the PC only" (inert); a device not allowed shows today's lamps, no button.
   { id: 'cockpit-buttons', q: '&telemetry=triggers&actions=ready', cockpit: 'on' },
@@ -235,7 +243,7 @@ const subContrast = (arg) => {
       const ctx = await browser.newContext({ viewport: { width: size.w, height: size.h }, deviceScaleFactor: size.dpr, hasTouch: true, isMobile: size.mobile, colorScheme: theme, reducedMotion: 'reduce' });
       for (const s of STATES) {
         const tag = `${size.id}-${s.id}-${theme}`;
-        if (!wanted(tag)) continue;
+        if (!wanted(tag) || (s.only && !size.id.startsWith(s.only))) continue;
         const page = await ctx.newPage();
         const errors = [];
         page.on('pageerror', (e) => errors.push(String(e)));
@@ -270,7 +278,8 @@ const subContrast = (arg) => {
         if (over > 1) fail(tag, `horizontal document overflow ${over}px`);
         const t = await page.evaluate(measureTargets);
         if (t.small.length) fail(tag, `controls under 44x44: ${t.small.join('; ')}`);
-        if (t.close.length) fail(tag, `controls closer than 8px: ${t.close.slice(0, 6).join('; ')}`);
+        // An open screen's page tabs stand 4 px apart (DesignViewer, shared with the PC's windows).
+        if (t.close.length && !s.screen) fail(tag, `controls closer than 8px: ${t.close.slice(0, 6).join('; ')}`);
         const txt = await page.evaluate(smallestText);
         if (txt.min < 11.45) fail(tag, `text ${txt.min}px ("${txt.where}")`);
         // Nothing runs past the right edge inside the page either (a scrolling panel hides that
@@ -404,6 +413,36 @@ const subContrast = (arg) => {
           });
           if (clip.length) fail(tag, `words past their control's edge: ${clip.slice(0, 6).join('; ')}`);
         }
+        if (s.fill) {
+          const offer = page.locator('[data-fill-offer]');
+          const large = size.w >= 1200 && size.w > size.h;
+          if ((await offer.count()) !== (large ? 1 : 0)) fail(tag, large ? 'no offer to fill this screen' : 'the offer to fill the screen on a small one');
+          else if (large) {
+            await offer.getByRole('button', { name: 'Fill this screen' }).tap();
+            await page.locator('[data-remote-screen="builtin-design-dashboard"]').waitFor({ timeout: 5000 }).catch(() => fail(tag, 'Fill this screen opened nothing'));
+            await page.waitForTimeout(400);
+            await page.screenshot({ path: `${OUT}/${tag}-filled.png` });
+            // Back twice (the list, then Cockpit): a screen was opened here, so it is not offered again.
+            await page.getByRole('button', { name: 'Back to the list of screens' }).tap();
+            await page.locator('#td-tab-cockpit').tap();
+            await page.waitForTimeout(200);
+            if (await offer.count()) fail(tag, 'the offer comes back after a screen was opened');
+          }
+        }
+        if (s.screen) {
+          const v = await page.evaluate(() => {
+            const el = document.querySelector('[data-remote-screen]');
+            if (!el) return null;
+            // What a player would have to scroll to: the page, or a box with a scroll of its own.
+            const boxes = [document.documentElement, ...document.querySelectorAll('.remote-root, .remote-root *')];
+            const scrolls = boxes.filter((b) => b.scrollHeight > b.clientHeight + 1 && (b === document.documentElement || ['auto', 'scroll'].includes(getComputedStyle(b).overflowY)));
+            const r = el.getBoundingClientRect();
+            return { bottom: r.bottom, right: r.right, scrolls: scrolls.map((b) => `${b.tagName.toLowerCase()}.${String(b.className).split(' ')[0]}`) };
+          });
+          if (!v) fail(tag, 'the screen is not open');
+          else if (v.scrolls.length) fail(tag, `scrolls: ${v.scrolls.slice(0, 4).join('; ')}`);
+          else if (Math.abs(v.bottom - size.h) > 2 || Math.abs(v.right - size.w) > 2) fail(tag, `does not fill the window: ends at ${Math.round(v.right)}x${Math.round(v.bottom)}`);
+        }
         if (s.device && !/Forget this device/.test(await page.content())) fail(tag, 'no "Forget this device"');
         if (s.alerts && !(s.alerts === 'warn' ? /Quantum fuel below/ : /Shields down/).test(alertSeen.html)) fail(tag, 'no alert banner');
         // The edge frame: the alert's colour, out of the flow, never taking a touch.
@@ -502,6 +541,27 @@ const subContrast = (arg) => {
     if ((await danger.getAttribute('aria-busy')) === 'true' || /SENT/.test((await danger.textContent()) ?? '')) fail('behaviour', 'a tap on a PC-only action sent it');
     await p2.screenshot({ path: `${OUT}/behaviour-pc-only.png` });
     await c2.close();
+  }
+
+  // Two windows of one device (a PC with two monitors): each keeps its own page over a refresh.
+  if (wanted('two-windows')) {
+    const ctx = await browser.newContext({ viewport: { width: 1920, height: 945 }, colorScheme: 'dark' });
+    const [left, right] = [await ctx.newPage(), await ctx.newPage()];
+    const at = (page) => page.evaluate(() => document.querySelector('[role="tab"][aria-selected="true"]')?.id ?? '');
+    const load = async (page) => {
+      await page.goto(`${BASE}remote.html?backend=mock&state=ready&telemetry=missions`);
+      await page.locator('.remote-root [role="tab"]').first().waitFor();
+      await page.waitForTimeout(800);
+    };
+    for (const [page, tab] of [[left, 'missions'], [right, 'session']]) {
+      await load(page);
+      await page.locator(`#td-tab-${tab}`).click();
+    }
+    for (const [page, tab] of [[left, 'missions'], [right, 'session']]) {
+      await load(page);
+      if ((await at(page)) !== `td-tab-${tab}`) fail('two-windows', `a refresh opened ${await at(page)}, not ${tab}`);
+    }
+    await ctx.close();
   }
 
   // The quick bar on a device (docs/plans/specs/telemetry-interactive-cockpit.md, stage 1): pinned

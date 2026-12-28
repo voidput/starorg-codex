@@ -1,8 +1,10 @@
 <script lang="ts">
   /**
    * Settings > Online and privacy: how many connections are on (the app has no telemetry), the
-   * Downloads card (updates, text fixes, UEX prices, the Dumper's Repo upload, StarOrg Tools, and with Developer mode the
-   * published LIVE builds for Diff) and the StarOrg Tools card.
+   * Downloads card (updates, text fixes, UEX prices, StarOrg Tools, and with Developer mode the
+   * published LIVE builds for Diff) and the StarOrg Tools card. The Dumper's Repo upload is a
+   * plugin since 2.1: it still counts among the connections, and its old place is one line to
+   * its page under Add-ons.
    */
   import ShieldCheck from '@lucide/svelte/icons/shield-check';
   import * as Card from '@/components/ui/card';
@@ -10,7 +12,8 @@
   import UpdatesSection from '@/components/settings/UpdatesSection.svelte';
   import PatchReposSection from '@/components/settings/PatchReposSection.svelte';
   import UexSection from '@/components/settings/UexSection.svelte';
-  import DumpersSection from '@/components/settings/DumpersSection.svelte';
+  import PluginPointer from '@/components/settings/plugins/PluginPointer.svelte';
+  import { DUMPERS_PLUGIN } from '@/lib/plugins';
   import StarOrgCard from '@/components/settings/StarOrgCard.svelte';
   import HiddenDevNote from '@/components/settings/HiddenDevNote.svelte';
   import DevBadge from '@/components/settings/DevBadge.svelte';
@@ -33,7 +36,7 @@
   const relayHost = $derived(relaySendsTo(relay.status));
   /** What goes out besides downloads: the relay while sharing, owned blueprints to Dumper's Repo, paired devices while LAN view listens. */
   const sends = $derived(
-    [relayHost ? `Relay sharing is also on: the live data you chose under Live telemetry > Relay settings goes to ${relayHost}.` : '', app.settings?.network.dumpers ? "The Dumper's Repo upload is on: with your key saved, the blueprints you own go to your account there." : '', lan.sharing ? 'LAN view is on: paired devices on your network can view the live data.' : ''].filter(Boolean).join(' '),
+    [relayHost ? `Relay sharing is also on: the live data you chose under Live telemetry > Relay settings goes to ${relayHost}.` : '', app.settings?.network.dumpers ? "The Dumper's Repo plugin is on: with your key saved, the blueprints you own go to your account there." : '', lan.sharing ? 'LAN view is on: paired devices on your network can view the live data.' : ''].filter(Boolean).join(' '),
   );
   onMount(() => {
     if (!relay.status) void relay.load(true);
@@ -65,12 +68,10 @@
       <UpdatesSection checked={s.network.check_updates} onchange={(v) => patchSettings((x) => (x.network.check_updates = v))} />
       <PatchReposSection checked={s.patch_repos?.download ?? true} onchange={(v) => patchSettings((x) => (x.patch_repos = { ...x.patch_repos, download: v }))} />
       <UexSection checked={s.network.uex} onchange={(v) => patchSettings((x) => (x.network.uex = v))} />
-      <DumpersSection
-        checked={s.network.dumpers}
-        auto={s.network.dumpers_auto}
-        onchange={(v) => patchSettings((x) => (x.network.dumpers = v))}
-        onauto={(v) => patchSettings((x) => (x.network.dumpers_auto = v))}
-      />
+      <div id="net-dumpers" class="scroll-mt-4 grid gap-0.5 py-1" data-setting-row>
+        <p class="text-[13px]">Upload blueprints to Dumper's Repo <span class="text-muted-foreground text-[12px]">({s.network.dumpers ? 'on' : 'off'})</span></p>
+        <PluginPointer plugin={DUMPERS_PLUGIN} name="Dumper's Repo" />
+      </div>
       <SwitchRow
         id="net-starorg"
         label="Connect StarOrg Tools"

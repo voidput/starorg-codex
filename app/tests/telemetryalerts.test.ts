@@ -4,7 +4,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { AlertAudioQueue, AlertPlayer, MISSILE_STALE_CAP_MS, NOTIFICATION_MODES, STALE_CAP_MS, fromShown, heldRules, isChanged, mergeRecent, thresholdText, tonePattern, toShown, withOverride } from '../src/lib/telemetryAlerts.ts';
+import { AlertAudioQueue, AlertPlayer, MISSILE_STALE_CAP_MS, NOTIFICATION_MODES, STALE_CAP_MS, fromShown, silencedBy, heldRules, isChanged, mergeRecent, thresholdText, tonePattern, toShown, withOverride } from '../src/lib/telemetryAlerts.ts';
 import { createTelemetryMock, mockAlertEngine, renderAlert, type TelemetryMockData } from '../src/lib/contract/mock-telemetry.ts';
 import { migratedSounds } from '../src/lib/soundPlan.ts';
 import type { TelemetryAlert, TelemetryAlerts, TelemetryEvent } from '../src/lib/contract/telemetry.ts';
@@ -15,12 +15,12 @@ const rule = (id: string) => view.rules.find((r) => r.id === id)!;
 
 const alert = (rule: string, severity: TelemetryAlert['severity'], sound: string | null = severity): TelemetryAlert => ({ rule, severity, text: rule, speech: null, sound, value: null, at_ms: 0, test: false, plan: null, pc_sound: true, sound_only: false });
 
-test('the Rust samples: off by default, every rule but corpse and heart rate on, alerts on the frame event', () => {
+test('the Rust samples: off by default, every rule but corpse, heart rate and minor injury on, alerts on the frame event', () => {
   assert.equal(view.settings.notifications, 'off');
   assert.deepEqual(view.settings.sounds, migratedSounds(false), 'each severity its own tone, nothing else');
   assert.deepEqual(view.settings.overrides, {});
-  // Every rule on except corpse (spec C4) and heart rate, which ship off; none changed from its default.
-  assert.ok(view.rules.length >= 15 && view.rules.every((r) => r.enabled === !['corpse', 'heart_rate_high'].includes(r.id) && !isChanged(r)));
+  // Every rule on except corpse (spec C4), heart rate and minor injury, which ship off; none changed from its default.
+  assert.ok(view.rules.length >= 15 && view.rules.every((r) => r.enabled === !['corpse', 'heart_rate_high', 'injury_minor'].includes(r.id) && !isChanged(r)));
   const ev = samples.telemetry_event_alert as TelemetryEvent;
   assert.equal(ev.alerts.length, 1);
   assert.equal(ev.alerts[0]!.rule, 'hull_half');
@@ -60,6 +60,30 @@ test('one alert at a time, critical first and cutting in', () => {
   assert.equal(small.size, 2);
   assert.equal(small.next(3)?.alert.rule, 'y');
   assert.ok(small.wakeAt(3)! >= 2003);
+});
+
+test('timer alerts ignore the Notifications choice: only Mute clears them', () => {
+  const sounds = { muted: false };
+  assert.equal(silencedBy({ notifications: 'in_app_sound', sounds }), null);
+  assert.equal(silencedBy({ notifications: 'in_app', sounds }), 'rules');
+  assert.equal(silencedBy({ notifications: 'off', sounds }), 'rules');
+  assert.equal(silencedBy({ notifications: 'off', sounds: { muted: true } }), 'all');
+  assert.equal(silencedBy({ notifications: 'in_app_sound', sounds: { muted: true } }), 'all');
+
+  const q = new AlertAudioQueue(2000, 6, 10_000);
+  q.submit(alert('hangar_open', 'warn'), 0, true);
+  q.submit(alert('hull_half', 'warn'), 0);
+  // The timer's plays now: dropping the rules keeps it sounding and waiting ones of the timers.
+  assert.equal(q.next(0)?.alert.rule, 'hangar_open');
+  q.submit(alert('zone_left', 'info'), 0, true);
+  assert.equal(q.dropRules(100), false, 'a timer alert plays on');
+  assert.equal(q.size, 1);
+  assert.equal(q.next(5000)?.alert.rule, 'zone_left');
+  // A rule's alert that plays is stopped.
+  q.submit(alert('hull_low', 'critical'), 6000);
+  assert.equal(q.next(9000)?.alert.rule, 'hull_low');
+  assert.equal(q.dropRules(9100), true);
+  assert.equal(q.size, 0);
 });
 
 test('missile stages: each once in order, a higher stage cuts in and drops a waiting lower one', () => {

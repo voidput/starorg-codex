@@ -26,6 +26,9 @@
     "telemetry_sessions",
     "telemetry_usage",
     "cockpit_layouts_get",
-    "open_lab"
+    "relay_team",
+    "relay_need_help",
+    "open_lab",
+    "timers_get"
   ]
 }

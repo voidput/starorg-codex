@@ -260,6 +260,12 @@ jobs:
           sudo apt-get install -y --no-install-recommends ffmpeg >/dev/null || true
           python3 scripts/tests/voice_packs_test.py
           python3 scripts/voice_packs.py index --check
+      - name: MCP site bake checks its input
+        run: python3 scripts/tests/build_mcp_sites_test.py
+      - name: Game overlay proof reads its pictures
+        run: |
+          sudo apt-get install -y --no-install-recommends python3-pil >/dev/null || true
+          python3 scripts/tests/game_overlay_proof_test.py
       - name: Installer embeds the updater public key
         run: |
           key="$(tr -d '\n\r ' < app/src-tauri/updater-public-key.txt)"

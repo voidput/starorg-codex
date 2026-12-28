@@ -54,7 +54,7 @@ pub const DISPLAY_TITLE: &str = "StarOrg Codex telemetry display";
 pub const DEFAULT_SIZE: (f64, f64) = (1920.0, 540.0);
 pub const MIN_SIZE: (f64, f64) = (640.0, 240.0);
 pub const MAX_SIZE: (f64, f64) = (7680.0, 4320.0);
-const MAIN_LABEL: &str = "main";
+pub(crate) const MAIN_LABEL: &str = "main";
 /// Whether a tap or click on a display makes it the active window. Not on Windows: the game lets
 /// go of the mouse when it stops being the active window, so a tap on the touch panel left the
 /// cursor on that screen. There the window is built `WS_EX_NOACTIVATE`; it keeps its taskbar
@@ -489,26 +489,22 @@ pub fn unfocused_plan(p: &Placement, monitors: &[MonitorRect], scales: &[f64]) -
 
 /// A monitor's name; `None` for none and for an empty one (KWin's virtual outputs): that names
 /// nothing.
-fn monitor_name(m: &tauri::Monitor) -> Option<String> {
+pub(crate) fn monitor_name(m: &tauri::Monitor) -> Option<String> {
     m.name().filter(|n| !n.is_empty()).cloned()
 }
 
-fn monitors<R: tauri::Runtime>(app: &tauri::AppHandle<R>) -> Vec<(MonitorRect, tauri::Monitor)> {
-    app.available_monitors()
-        .unwrap_or_default()
-        .into_iter()
+fn rects(monitors: &[tauri::Monitor]) -> Vec<MonitorRect> {
+    monitors
+        .iter()
         .map(|m| {
             let (p, s) = (m.position(), m.size());
-            (
-                MonitorRect {
-                    name: monitor_name(&m),
-                    x: f64::from(p.x),
-                    y: f64::from(p.y),
-                    width: f64::from(s.width),
-                    height: f64::from(s.height),
-                },
-                m,
-            )
+            MonitorRect {
+                name: monitor_name(m),
+                x: f64::from(p.x),
+                y: f64::from(p.y),
+                width: f64::from(s.width),
+                height: f64::from(s.height),
+            }
         })
         .collect()
 }
@@ -544,21 +540,18 @@ pub struct DisplayWindow {
 
 /// The open displays, by slot.
 pub fn windows<R: tauri::Runtime>(app: &tauri::AppHandle<R>) -> Vec<DisplayWindow> {
+    // Asked once, and only when a window says which monitor it is on.
+    let all = std::cell::OnceCell::new();
     Slot::all()
         .filter_map(|slot| {
             let w = app.get_webview_window(slot.label())?;
-            let primary = w.primary_monitor().ok().flatten().map(|m| *m.position());
-            let monitor = w.current_monitor().ok().flatten().map(|m| {
-                let (p, s) = (m.position(), m.size());
-                DisplayMonitor {
-                    name: monitor_name(&m),
-                    x: f64::from(p.x),
-                    y: f64::from(p.y),
-                    width: f64::from(s.width),
-                    height: f64::from(s.height),
-                    scale: m.scale_factor(),
-                    primary: primary == Some(*p),
-                }
+            let monitor = w.current_monitor().ok().flatten().and_then(|m| {
+                let at = rects(std::slice::from_ref(&m)).pop()?;
+                let same = |l: &&DisplayMonitor| {
+                    (&l.name, l.x, l.y, l.width) == (&at.name, at.x, at.y, at.width)
+                };
+                let all = all.get_or_init(|| monitors_now(app).monitors);
+                all.iter().find(same).cloned()
             });
             Some(DisplayWindow {
                 slot,
@@ -569,7 +562,7 @@ pub fn windows<R: tauri::Runtime>(app: &tauri::AppHandle<R>) -> Vec<DisplayWindo
         .collect()
 }
 
-/// One monitor as `telemetry_display_monitors` lists it (Cockpit > Display window's monitor
+/// One monitor as `telemetry_display_monitors` lists it (Cockpits > Display settings, the monitor
 /// choice). Rectangle in physical px, `scale` its scale factor.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct DisplayMonitor {
@@ -580,7 +573,12 @@ pub struct DisplayMonitor {
     pub width: f64,
     pub height: f64,
     pub scale: f64,
+    /// The desktop's main one (`crate::main_monitor`).
     pub primary: bool,
+    /// The pixels it really has, for the player to read: under Wayland `width` and `height` are
+    /// GTK's, by a scale rounded up.
+    pub pixel_width: u32,
+    pub pixel_height: u32,
 }
 
 /// `telemetry_display_monitors`: the monitors there are now, and whether the app may put a
@@ -592,30 +590,36 @@ pub struct DisplayMonitors {
     pub can_place: bool,
 }
 
-/// The monitors in [`DisplayMonitors`] form: `primary` marks the one at the primary monitor's
-/// place (names can repeat, places cannot).
+/// The monitors in [`DisplayMonitors`] form; `main` is the primary one's index.
 pub fn monitor_list(
     monitors: &[MonitorRect],
     scales: &[f64],
-    primary: Option<(f64, f64)>,
+    main: Option<usize>,
+    pixels: &[(u32, u32)],
     can_place: bool,
 ) -> DisplayMonitors {
     DisplayMonitors {
         monitors: monitors
             .iter()
             .enumerate()
-            .map(|(i, m)| DisplayMonitor {
-                name: m.name.clone(),
-                x: m.x,
-                y: m.y,
-                width: m.width,
-                height: m.height,
-                scale: scales
-                    .get(i)
-                    .copied()
-                    .filter(|s| s.is_finite() && *s > 0.0)
-                    .unwrap_or(1.0),
-                primary: primary == Some((m.x, m.y)),
+            .map(|(i, m)| {
+                let of_rect = (m.width as u32, m.height as u32);
+                let (pixel_width, pixel_height) = pixels.get(i).copied().unwrap_or(of_rect);
+                DisplayMonitor {
+                    name: m.name.clone(),
+                    x: m.x,
+                    y: m.y,
+                    width: m.width,
+                    height: m.height,
+                    scale: scales
+                        .get(i)
+                        .copied()
+                        .filter(|s| s.is_finite() && *s > 0.0)
+                        .unwrap_or(1.0),
+                    primary: main == Some(i),
+                    pixel_width,
+                    pixel_height,
+                }
             })
             .collect(),
         can_place,
@@ -624,15 +628,10 @@ pub fn monitor_list(
 
 /// The monitors now, for the main window's monitor choice.
 pub fn monitors_now<R: tauri::Runtime>(app: &tauri::AppHandle<R>) -> DisplayMonitors {
-    let mons = monitors(app);
-    let rects: Vec<MonitorRect> = mons.iter().map(|(r, _)| r.clone()).collect();
-    let scales: Vec<f64> = mons.iter().map(|(_, m)| m.scale_factor()).collect();
-    let primary = app.primary_monitor().ok().flatten().map(|m| {
-        let p = m.position();
-        (f64::from(p.x), f64::from(p.y))
-    });
+    let now = crate::main_monitor::now(app);
+    let scales: Vec<f64> = now.list.iter().map(|m| m.scale_factor()).collect();
     let can_place = crate::gpu::session_now() != crate::gpu::Session::Wayland;
-    monitor_list(&rects, &scales, primary, can_place)
+    monitor_list(&rects(&now.list), &scales, now.main, &now.pixels, can_place)
 }
 
 /// Where a reopen ([`set_mode`] under Wayland) is. The window's hold on the stream is kept
@@ -837,10 +836,11 @@ fn placement<R: tauri::Runtime>(
     app: &tauri::AppHandle<R>,
     req: &DisplayOpenRequest,
 ) -> (Placement, Vec<MonitorRect>, Vec<f64>, bool) {
-    let mons = monitors(app);
-    let rects: Vec<MonitorRect> = mons.iter().map(|(r, _)| r.clone()).collect();
-    let scales: Vec<f64> = mons.iter().map(|(_, m)| m.scale_factor()).collect();
-    let screen = app.primary_monitor().ok().flatten().map(|m| {
+    let now = crate::main_monitor::now(app);
+    let rects = rects(&now.list);
+    let scales: Vec<f64> = now.list.iter().map(|m| m.scale_factor()).collect();
+    let screen = now.main.map(|i| {
+        let m = &now.list[i];
         let s = m.size().to_logical::<f64>(m.scale_factor());
         (s.width, s.height)
     });
@@ -1097,6 +1097,9 @@ pub fn on_window_event<R: tauri::Runtime>(w: &tauri::Window<R>, e: &tauri::Windo
         }
         Reaction::Release(slot) => display_gone(app, slot),
         Reaction::CloseDisplays => {
+            if let Some(b) = app.try_state::<BackendState>() {
+                b.0.telemetry_host().game_overlay().close_with_main(app);
+            }
             for slot in Slot::all() {
                 close(app, slot);
             }
@@ -1114,23 +1117,60 @@ pub fn on_window_event<R: tauri::Runtime>(w: &tauri::Window<R>, e: &tauri::Windo
 /// cannot reach the LAN devices, the store, the settings or any other command.
 fn display_commands() -> &'static [String] {
     static LIST: std::sync::OnceLock<Vec<String>> = std::sync::OnceLock::new();
-    LIST.get_or_init(|| {
-        #[derive(Deserialize)]
-        struct File {
-            commands: Vec<String>,
-        }
-        serde_json::from_str::<File>(include_str!("../display-commands.json"))
-            .map(|f| f.commands)
-            // A broken list refuses everything from the display (the test below catches it).
-            .unwrap_or_default()
-    })
+    LIST.get_or_init(|| listed(include_str!("../display-commands.json")).commands)
+}
+
+/// The same for the game overlay's window (`game-overlay-commands.json`): it says that it listens
+/// and reads the teammates. Nothing it can call sends anything. `arranging` counts only while the
+/// player arranges it on screen ([`arranging`]).
+fn game_overlay_commands() -> &'static Listed {
+    static LIST: std::sync::OnceLock<Listed> = std::sync::OnceLock::new();
+    LIST.get_or_init(|| listed(include_str!("../game-overlay-commands.json")))
+}
+
+#[derive(Deserialize, Default)]
+struct Listed {
+    commands: Vec<String>,
+    #[serde(default)]
+    arranging: Vec<String>,
+}
+
+/// A broken list refuses everything from the window (the tests below catch it).
+fn listed(file: &str) -> Listed {
+    serde_json::from_str(file).unwrap_or_default()
+}
+
+/// The player arranges the game overlay on screen. Set by its host alone
+/// (`game_overlay/host.rs`).
+static ARRANGING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Open or shut the few commands the overlay's window may call only while it is arranged.
+pub(crate) fn arranging(on: bool) {
+    ARRANGING.store(on, std::sync::atomic::Ordering::SeqCst);
 }
 
 /// Whether the window `label` may call the app command `cmd`: every command from the other
-/// windows, the listed ones from a display. A label that only starts like a display's gets no
-/// more than one.
+/// windows, the listed ones from a display and from the game overlay. A label that only starts
+/// like one of theirs gets no more than they do.
 pub fn display_may_call(label: &str, cmd: &str) -> bool {
-    !label.starts_with(DISPLAY_LABEL) || display_commands().iter().any(|c| c == cmd)
+    may_call(
+        label,
+        cmd,
+        ARRANGING.load(std::sync::atomic::Ordering::SeqCst),
+    )
+}
+
+fn may_call(label: &str, cmd: &str, arranging: bool) -> bool {
+    let has = |list: &[String]| list.iter().any(|c| c == cmd);
+    if label.starts_with(DISPLAY_LABEL) {
+        has(display_commands())
+    } else if label.starts_with(crate::game_overlay::LABEL) {
+        let its = game_overlay_commands();
+        has(&its.commands)
+            || (arranging && label == crate::game_overlay::LABEL && has(&its.arranging))
+    } else {
+        true
+    }
 }
 
 /// Wrap the app's invoke handler: a command the display window may not call is refused
@@ -1148,7 +1188,7 @@ pub fn guard<R: tauri::Runtime>(
                 .resolver
                 .reject(crate::contract::types::AppError::new(
                     crate::contract::types::ErrorCode::Invalid,
-                    "The telemetry display window cannot do this; use the main window.",
+                    "This window cannot do this; use the main window.",
                 ));
             return true;
         }
@@ -1228,8 +1268,13 @@ mod tests {
     }
 
     #[test]
-    fn the_monitor_list_marks_the_primary_by_place_and_mends_bad_scales() {
-        let l = monitor_list(&desk(), &[1.25, f64::NAN], Some((0.0, 0.0)), true);
+    fn the_monitor_list_marks_the_main_one_and_mends_bad_scales() {
+        let l = monitor_list(&desk(), &[1.25, f64::NAN], Some(0), &[(1600, 900)], true);
+        assert_eq!(
+            (l.monitors[0].pixel_width, l.monitors[0].pixel_height),
+            (1600, 900)
+        );
+        assert_eq!(l.monitors[1].pixel_height, 720, "not told: the rectangle's");
         assert!(l.can_place);
         assert_eq!(l.monitors.len(), 2);
         assert_eq!(l.monitors[0].name.as_deref(), Some("MOCK-MAIN"));
@@ -1241,12 +1286,12 @@ mod tests {
             "a scale that is not a number reads as 1"
         );
         assert_eq!((l.monitors[1].y, l.monitors[1].height), (1440.0, 720.0));
-        // Two monitors of one name: only the one at the primary's place is primary.
+        // Two monitors of one name: only the main one is primary.
         let twins = vec![
             mon("SAME", 0.0, 0.0, 1920.0, 1080.0),
             mon("SAME", 1920.0, 0.0, 1920.0, 1080.0),
         ];
-        let l = monitor_list(&twins, &[], Some((1920.0, 0.0)), false);
+        let l = monitor_list(&twins, &[], Some(1), &[], false);
         assert_eq!(
             l.monitors.iter().map(|m| m.primary).collect::<Vec<_>>(),
             [false, true]
@@ -1733,6 +1778,51 @@ mod tests {
         }
     }
 
+    /// The game overlay's window reads and never acts: two commands, neither sends anything; three
+    /// more while the player arranges it.
+    #[test]
+    fn the_game_overlay_may_call_its_two_commands_and_no_other() {
+        let label = crate::game_overlay::LABEL;
+        let its = game_overlay_commands();
+        assert_eq!(its.commands, ["game_overlay_ready", "relay_team"]);
+        assert_eq!(
+            its.arranging,
+            [
+                "game_overlay_arrange_beat",
+                "game_overlay_arrange_save",
+                "game_overlay_arrange_end"
+            ]
+        );
+        for c in crate::contract::COMMAND_NAMES {
+            let always = its.commands.iter().any(|x| x == c);
+            let then = its.arranging.iter().any(|x| x == c);
+            assert_eq!(display_may_call(label, c), always, "{c}");
+            assert_eq!(may_call(label, c, true), always || then, "{c}");
+            for on in [false, true] {
+                assert!(may_call(MAIN_LABEL, c, on), "the main window keeps {c}");
+                assert_eq!(may_call("game-overlay-2", c, on), always, "{c}");
+                // Nobody but the main window sets the overlay.
+                if c.starts_with("game_overlay_") {
+                    for l in DISPLAY_LABELS {
+                        assert!(!may_call(l, c, on), "{l}: {c}");
+                    }
+                }
+            }
+        }
+        let beat = "game_overlay_arrange_beat";
+        arranging(true);
+        assert!(display_may_call(label, beat));
+        arranging(false);
+        assert!(!display_may_call(label, beat));
+        let cap: serde_json::Value =
+            serde_json::from_str(include_str!("../capabilities/game-overlay.json")).unwrap();
+        assert_eq!(cap["windows"], serde_json::json!([label]));
+        assert_eq!(
+            cap["permissions"],
+            serde_json::json!(["core:event:allow-listen", "core:event:allow-unlisten"])
+        );
+    }
+
     #[test]
     fn every_window_gets_the_same_webview_args_with_autoplay() {
         // Setting the option replaces wry's default: keep every part of it.
@@ -1791,7 +1881,10 @@ mod tests {
             &mut bad,
             &mut found,
         );
-        assert!(found >= 2, "the display's two builders");
+        assert!(
+            found >= 3,
+            "the display's two builders and the game overlay's"
+        );
         assert!(
             bad.is_empty(),
             "a window builder without the arguments: {bad:?}"
@@ -1842,6 +1935,10 @@ mod tests {
             .unwrap()
             .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
             .collect();
-        assert_eq!(files.len(), 2, "no other capability: {files:?}");
+        assert_eq!(
+            files.len(),
+            3,
+            "the game overlay's and no other capability: {files:?}"
+        );
     }
 }

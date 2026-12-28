@@ -20,8 +20,8 @@
  * Input kind: `touch`, `pointer` or `view`, found by itself (a coarse pointer means touch; an
  * overlay is always view) or set by hand per screen. Stored with the screen, never in a design.
  */
-import { gridFor } from './keys.ts';
-import { wheelLayout } from './wheel.ts';
+import { aboutAction, gridFor } from './keys.ts';
+import { wheelForm, wheelTouch, type WheelName } from './wheel.ts';
 import { reflow, type GridItem, type GridOpts } from '../cockpit/grid.ts';
 
 export const SHAPES = ['strip', 'wide', 'desk', 'tall', 'column'] as const;
@@ -129,7 +129,7 @@ const INNER = 24;
 
 /** The parts of a panel document the touch check reads (lib/designer/panel.ts `Panel` fits it). */
 /** The kinds with keys to press. */
-const PRESSED = ['button', 'toggle', 'selector', 'stepper', 'page', 'sounds', 'map', 'wheel'];
+const PRESSED = ['button', 'toggle', 'selector', 'stepper', 'page', 'sounds', 'map', 'wheel', 'help'];
 
 export interface TouchElement {
   kind: string;
@@ -159,14 +159,38 @@ export interface TouchIssue {
  * in the arrangement the tile's own shape uses. For a touch frame; a pointer frame need not call it.
  */
 export function touchIssues(panel: TouchPanel, tile: number | { w: number; h: number }): TouchIssue[] {
+  const out: TouchIssue[] = [];
+  for (const k of keyCells(panel, tile)) {
+    // Sub-pixel sizes are floored: 43.9 px is under 44.
+    const w = Math.floor(k.w + 1e-9);
+    const h = Math.floor(k.h + 1e-9);
+    if (w < TOUCH_MIN_PX || h < TOUCH_MIN_PX) out.push({ path: k.path, kind: 'small_button', w, h, fix: `Make it at least ${TOUCH_MIN_PX} px each way: more cells, or a bigger tile` });
+  }
+  return out;
+}
+
+/** One key of a panel on a tile: where it is in the panel, its element, and its size in CSS px. */
+export interface KeyCell<E extends TouchElement = TouchElement> {
+  path: string;
+  el: E;
+  w: number;
+  h: number;
+}
+
+/**
+ * Every key a panel draws on a tile of `tile` CSS px (a number: a square tile), in the arrangement
+ * the tile's own shape uses, each the size it gets: a selector's choices, a wheel's keys and a
+ * stepper's ends as drawn. What `touchIssues` and the key-label fit check measure.
+ */
+export function keyCells<E extends TouchElement>(panel: { elements: readonly E[]; shapes?: Readonly<Partial<Record<Shape, { elements: readonly E[] }>>> }, tile: number | { w: number; h: number }): KeyCell<E>[] {
   const tw = typeof tile === 'number' ? tile : tile.w;
   const th = typeof tile === 'number' ? tile : tile.h;
   if (!(tw > 0 && th > 0)) return [];
   const shape = shapeOf(tw, th);
   const inner = shape ? panel.shapes?.[shape] : undefined;
   const root = inner ? `shapes.${shape}.elements` : 'elements';
-  const out: TouchIssue[] = [];
-  const walk = (list: readonly TouchElement[], path: string) => {
+  const out: KeyCell<E>[] = [];
+  const walk = (list: readonly E[], path: string) => {
     list.forEach((e, i) => {
       const p = `${path}.${i}`;
       if (PRESSED.includes(e.kind) && e.at.length === 4) {
@@ -177,22 +201,23 @@ export function touchIssues(panel: TouchPanel, tile: number | { w: number; h: nu
           cw /= g.cols;
           ch /= g.rows;
         } else if (e.kind === 'wheel') {
-          // Its keys on the ring, each a square (wheel.ts), so the check measures what is drawn.
-          const k = wheelLayout(Math.max(1, e.items?.length ?? 1), cw, ch).key;
-          cw = k;
-          ch = k;
+          // Each key a sector of the ring, or a segment of the unrolled grid where the ring has no
+          // room (wheel.ts wheelForm): what it measures is the touch circle at the key's centroid,
+          // as drawn. At the usual face width: a wider face may unroll where this keeps the ring.
+          const items = (e.items ?? [{}]).map((c) => (c && typeof c === 'object' ? (c as WheelName & { action?: unknown }) : {}));
+          const named = items.map((c) => ({ label: c.label, when: c.when, icon: c.icon ?? (typeof c.action === 'string' ? aboutAction(c.action).icon : undefined) }));
+          const label = (e as { label?: unknown }).label;
+          const f = wheelForm(named, cw, ch, 1, typeof label === 'string' && label !== '');
+          cw = ch = wheelTouch(f);
         } else if (e.kind === 'stepper') {
           // Its two keys: a side of it each, or its ends when it stands upright (controls.css).
           if (ch > cw * 1.1) ch = Math.min(ch * 0.32, cw * 0.8);
           else cw = Math.min(cw * 0.3, ch * 1.2);
         }
-        // Sub-pixel sizes are floored: 43.9 px is under 44.
-        const w = Math.floor(cw + 1e-9);
-        const h = Math.floor(ch + 1e-9);
-        if (w < TOUCH_MIN_PX || h < TOUCH_MIN_PX) out.push({ path: p, kind: 'small_button', w, h, fix: `Make it at least ${TOUCH_MIN_PX} px each way: more cells, or a bigger tile` });
+        out.push({ path: p, el: e, w: cw, h: ch });
       }
-      e.cases?.forEach((c, j) => walk(c.elements, `${p}.cases.${j}.elements`));
-      if (e.else) walk(e.else, `${p}.else`);
+      e.cases?.forEach((c, j) => walk(c.elements as readonly E[], `${p}.cases.${j}.elements`));
+      if (e.else) walk(e.else as readonly E[], `${p}.else`);
     });
   };
   walk(inner ? inner.elements : panel.elements, root);

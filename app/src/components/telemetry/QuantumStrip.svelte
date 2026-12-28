@@ -13,7 +13,7 @@
    */
   import type { TelemetryQuantum } from '@/lib/contract/telemetry';
   import type { QtFloorView } from '@/lib/cockpit/qtFloor';
-  import { barWidth, pctDown, pctDownValue, quantumStrip } from '@/lib/telemetry';
+  import { barScale, pctDown, pctDownValue, quantumStrip } from '@/lib/telemetry';
   import { cn } from '@/lib/utils';
 
   let {
@@ -54,7 +54,7 @@
             <span class="mono">{b.text || pctDown(b.v)}</span>
           </div>
           <div class="bg-muted h-1.5 overflow-hidden rounded-full" role="meter" aria-label={b.label === 'Climb' ? 'Climb to the quantum altitude (estimate)' : b.label} aria-valuemin={0} aria-valuemax={100} aria-valuenow={pctDownValue(b.v) ?? undefined} aria-valuetext={b.text || undefined}>
-            <div class={cn('h-full rounded-full transition-[width] duration-100', b.tone)} style="width: {barWidth(b.v)}"></div>
+            <div class={cn('meter-fill', b.tone)} style="transform: scaleX({barScale(b.v)})"></div>
           </div>
         </div>
       {/each}

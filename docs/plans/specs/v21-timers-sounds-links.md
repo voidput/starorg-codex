@@ -1,8 +1,8 @@
 ---
 title: "2.1 / 2.2: hangar timers, sounds, StarOrg Tools and Lab links"
 tags: [docs, plans, specs]
-status: draft
-updated: 2026-12-25
+status: active
+updated: 2026-12-27
 ---
 
 # 2.1 / 2.2: hangar timers, sounds, StarOrg Tools and Lab links
@@ -28,6 +28,21 @@ moved to 2.2 or later (owner, 2026-12-25): 2.1 keeps the rest of its scope.
 
 Not picked: `/v2` bridge API, Discord presence, WebAssembly plugins.
 
+**As built (2026-12-27, on `local/2.2`):**
+
+- Hangar and zone timers: the **Game data > Timers** page, with the hangar cycle, the countdowns and
+  the vault door (section 1).
+- Timer alerts: the seven alert ids, off until a timer's switch is on, with sound and a Test
+  button (section 2).
+- Bridge: `/api/timers` for other programs on this PC (section 1).
+- What changed this patch: the Home card (section 8 to 10, [patch news](patch-news.md)).
+
+**Left:**
+
+- The timers as a Designer element: being built on `feat/timer-daylight-parts`.
+- The 70 recorded voice lines: they wait for the owner's OK on the voice credits. Until then the
+  computer's voice says them.
+
 ## 1. Timers
 
 Port of the owner's own Stream Deck timer plugin to Rust. Pure functions of a clock value, tested
@@ -48,6 +63,39 @@ source, so the timers make no network request. A new game patch may need new bui
 Code or data taken from someone else's work keeps the notice its licence asks for
 (`THIRD_PARTY_NOTICES.md`).
 
+**As built (2026-12-26, branch `feat/hangar-timers-22`):**
+
+- `starorg_core::timers`: the cycle, lights, correction, countdowns, vault door and which alerts
+  come due, as pure functions of a clock value; checked against the Stream Deck plugin's own
+  answers over two cycles (`tests/fixtures/timers-plugin.json`, `scripts/timers-fixture.cjs`).
+  Built-in values read on patch 4.10.1.
+- `contract/timers.rs`: `timers_get`, `timers_change` and `timers.json` beside `app.json` (a file
+  from a newer version is never written over, a damaged one is kept aside). The display windows
+  may read, only the main window changes.
+- Page: **Game data > Timers** (`TimersScreen.svelte`, words in `lib/timers.ts`): hangar state,
+  lights, where the timing comes from and how old it is, Just opened / Just closed / offset /
+  Built-in timing; presets and up to 20 own countdowns; the vault door; the alert switches,
+  warning leads and each alert's sound with Test.
+- Bridge: `/api/timers` (docs/telemetry-bridge.md).
+- Notice: exec.xyxyll.com (MIT) in `THIRD_PARTY_NOTICES.md` through `scripts/gen-notices.sh`.
+- **Designer element, as built (2026-12-27, branch `feat/timer-daylight-parts`):** signal catalogue
+  version 7 adds the family `timers.*` (23 signals, all plain): `timers.hangar` (closed / open) and
+  `timers.hangar.at` (when it changes), `timers.vault` and `.at`, `timers.count`, and
+  `timers.next1` to `next6` (`name`, `state` closed / open / running / ready / imploded, `at`), the
+  vault and the started countdowns, the first to change first. `app/src-tauri/src/timers/signals.rs`
+  publishes them on the signal bus from the timers themselves, on each change and at each due moment,
+  so they work **with Live telemetry off** and reach the cockpit, paired devices, the game overlay,
+  streams, rules and the bridge like any signal. Privacy (R19): a name is a built-in one (a preset,
+  "Executive hangars", "Vault door"); an own countdown is published as "Own countdown, 45 min", never
+  with the name the player typed. Element kind `timers` (`TimersElement.svelte`, words in
+  `lib/designer/timersPart.ts`): name, state in this page's words ("Open, closes in 41:07", "Closed,
+  opens in …", "12:05 left", "Ready", "Imploded"), the time counted down by the screen's clock between
+  answers; `rows` 1 to 7, `started` leaves the hangars out. Built-in panels **Hangars and timers** and
+  **Timers you started** (group Timers, "Runs with Live telemetry off"). No part condition: the timers
+  have no on/off switch. Over the live game a part with nothing to show draws nothing. The PC's
+  projection (`designer/panel_overlay.rs`) keeps `rows` and `started`. Not checked: over the real game
+  and on a real device. A finished countdown stays listed as "Ready" until it is reset on the page.
+
 ## 2. Timer sounds
 
 New alert ids, all silent until the user turns the timer's alerts on: `hangar_opening_soon`,
@@ -57,6 +105,15 @@ Timer alerts are not telemetry rules: they must fire with the stream off.
 
 Voice: 7 lines for each of the 10 packs, 70 clips. Show the credit cost before generating; never
 repeat a generation call. Until a pack has a line, the computer's voice says it.
+
+**As built (2026-12-26):** the seven ids (`crates/starorg-core/data/timer-alerts.json`), each off
+behind its timer's switch (hangar, countdowns, vault) on the Timers page. One thread in the app
+(`app/src-tauri/src/timers.rs`) sleeps until the next one is due and sends it to every window as
+`timer-alerts`, with its sound plan from the alert sound choices (by alert id, like a rule's own
+choice); it needs no stream and ignores Notifications. The window plays it through the alert queue
+with the volume, Mute and "critical only". An alert more than a minute late is dropped. **Not
+done:** the 70 recorded lines (owner's OK on the voice credits); until then the computer's voice
+says them.
 
 ## 3. Sedona
 
@@ -126,7 +183,7 @@ due time and READY. Send the route and JSON shape to the Edge mining tile.
   **Chosen:** a mission that awards blueprints opens in the Plan view, any other one opens its
   title in Strings, because no screen lists every mission; items are two groups (shops, loot), so
   each row opens one place; what is not read is a row with the way to read it.
-- **What changed:** the existing Diff, filtered to own ships and blueprints, after a game update.
+- **What changed:** built as a Home card; its rules are in [patch news](patch-news.md).
 - **StarOrg Tools:** read-only first. The app's token reaches the account, blueprints and hangar
   only. SC-ORG-BOT needs new routes on that list and a new consent text; people already signed in
   must consent again. Its own spec, in that repository.

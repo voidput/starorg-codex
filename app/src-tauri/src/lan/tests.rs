@@ -3437,9 +3437,34 @@ fn a_device_s_signals_are_named_ones_and_hold_no_identity_crimestat_place_or_wat
     }
 }
 
-/// The catalogue's signals, and those a device never gets.
-const SIGNALS_ALL: usize = 286;
-const SIGNALS_HELD: usize = 49;
+/// The catalogue's signals, and those a device does not get (34 of them are `nav.*`, which needs
+/// Navigation's own switch). The 23 `timers.*` it gets.
+const SIGNALS_ALL: usize = 349;
+const SIGNALS_HELD: usize = 83;
+
+/// The player's position: only with Navigation's switch for devices, and only what was asked for.
+#[test]
+fn a_device_gets_the_way_only_when_navigation_says_so() {
+    use crate::contract::signals::{OwnScreens, tests::seeded_bus, view};
+    let bus = seeded_bus();
+    let ask = json!({"ids": ["nav.turn", "nav.dest", "identity.location"]});
+    let got = |position: bool| {
+        let own = OwnScreens {
+            alerts: &bus,
+            replay: false,
+            position,
+        };
+        let v = screens::signals(&view(&bus, Some(own), 5), &ask).unwrap();
+        v["values"]
+            .as_object()
+            .unwrap()
+            .keys()
+            .cloned()
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(got(false), ["game.link"]);
+    assert_eq!(got(true), ["game.link", "nav.dest", "nav.turn"]);
+}
 
 /// What a device gets of one made-up game; `hidden`: the same game with things in it that a device
 /// may not learn of (a CrimeStat and its alerts, a jurisdiction change, log watches that matched,
@@ -3504,6 +3529,7 @@ fn served_of(hidden: bool) -> Value {
             pc_sound: false,
             stream_plan: None,
             sound_only: false,
+            local_only: false,
         })
         .collect();
     let batch = frame_batch(
@@ -3744,6 +3770,40 @@ fn a_device_file_from_before_screens_reads_as_off_and_the_pairing_question_can_t
     assert!(!r.screens);
 }
 
+/// A part that shows a relay's teammates travels as its place alone.
+#[test]
+fn a_teammates_part_reaches_no_device() {
+    let v = screens::rebuild(
+        &json!({"elements": [
+            {"kind": "party", "at": [0, 0, 6, 6], "label": "CANARY", "max": 12, "size": "full", "hide_me": true, "hide_empty": true},
+            {"kind": "stack", "at": [6, 0, 6, 6], "else": [
+                {"kind": "help", "at": [0, 0, 6, 6], "label": "CANARY"}]},
+            {"kind": "fleet", "at": [0, 6, 6, 6], "text": "CANARY"},
+            {"kind": "target", "at": [6, 6, 6, 6], "label": "CANARY"}]}),
+        0,
+        &mut 1000,
+        false,
+    )
+    .unwrap();
+    assert!(!v.to_string().contains("CANARY"), "{v}");
+    assert_eq!(
+        v["elements"][0],
+        json!({"kind": "party", "at": [0, 0, 6, 6]})
+    );
+    assert_eq!(
+        v["elements"][1]["else"][0],
+        json!({"kind": "help", "at": [0, 0, 6, 6]})
+    );
+}
+
+/// A panel's seats reach a device with its activities: a pilot's panel stays the pilot's there.
+#[test]
+fn a_panels_seats_reach_a_device() {
+    let needs = json!({"context": ["ship"], "seat": ["pilot", "gunner"], "empty": "Pilot only"});
+    let v = screens::rebuild(&json!({ "needs": needs }), 0, &mut 1000, false).unwrap();
+    assert_eq!(v["needs"], needs);
+}
+
 /// panel.ts's element fields are all in the rebuild's list: a field added there and not here would
 /// silently be missing on a device.
 #[test]
@@ -3860,10 +3920,13 @@ fn the_screens_routes_have_a_rate_per_device() {
     lan.save_layouts();
     let mut d = lan.pair("Test phone");
     lan.screens(&d, true);
-    let codes: Vec<u16> = (0..12)
+    // Room for each window a device may have open.
+    assert_eq!(screens::SCREENS_PER_SECOND, 2 * STREAMS_PER_DEVICE);
+    assert_eq!(screens::SIGNALS_PER_SECOND, 10 * STREAMS_PER_DEVICE);
+    let codes: Vec<u16> = (0..14)
         .map(|_| d.call("cockpit_screens", &json!({})).status)
         .collect();
-    assert_eq!(codes[..2], [200, 200]);
+    assert_eq!(codes[..4], [200; 4]);
     assert!(codes.contains(&429), "{codes:?}");
     // The other route has its own count, and a slower device goes on.
     assert_eq!(d.call("cockpit_signals", &json!({})).status, 200);
@@ -4044,7 +4107,9 @@ fn only_a_screen_a_device_can_open_is_set() {
     let mut n = 0;
     for f in std::fs::read_dir(dir).unwrap() {
         let text = std::fs::read_to_string(f.unwrap().path()).unwrap();
-        for l in text.lines().filter_map(|l| l.strip_prefix("  id: '")) {
+        // The screen's own id, not a page kept apart above it (`const x = page({ id: ... })`).
+        let design = text.split_once("builtinDesign({").map_or("", |(_, d)| d);
+        for l in design.lines().filter_map(|l| l.strip_prefix("  id: '")) {
             assert!(l.starts_with(screens::READY_MADE), "{l}");
             n += 1;
         }

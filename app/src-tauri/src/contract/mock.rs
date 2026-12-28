@@ -177,14 +177,19 @@ pub struct MockBackend {
     pub(crate) devices: super::mock_devices::MockDevices,
     /// Joystick slots over made-up files (mock_joysticks.rs).
     pub(crate) joysticks: super::mock_joysticks::MockJoysticks,
+    /// Settings backup's made-up copies (mock_settings_backup.rs).
+    pub(crate) settings_backup: super::mock_settings_backup::MockSettingsBackup,
     /// Navigation's switch (contract/nav.rs).
     pub(crate) nav_on: std::sync::atomic::AtomicBool,
+    pub(crate) nav: std::sync::Arc<crate::navlive::NavHost>,
     /// Content packs: the real store in a temporary folder of its own (mock_packs.rs).
     pub(crate) packs: super::mock_packs::PacksMock,
     /// The cockpit layouts document, in memory (contract/cockpit.rs).
     cockpit: Mutex<Option<Vec<u8>>>,
     /// The refinery orders, in memory (contract/refinery.rs).
     refinery: Mutex<Option<Vec<u8>>>,
+    /// The timers, in memory (contract/timers.rs).
+    timers: Mutex<Option<Vec<u8>>>,
     /// How often the stream overlay's panel sources read that document (a test counts it).
     pub(crate) cockpit_doc_reads: std::sync::atomic::AtomicUsize,
 }
@@ -319,6 +324,10 @@ fn counts_for(p: &Profile, overrides: u32) -> ApplyCounts {
         missiles: n(p.missiles, 96),
         missions: n(p.missions, 2140),
         obtain_hints: n(p.obtain, 3480),
+        item_facts: n(p.paint_ships, 1040)
+            + n(p.law, 18)
+            + n(p.consumables, 160)
+            + n(p.containers, 210),
         missing_names: n(p.missing_names, 421),
         overrides,
         dropped: 0,
@@ -327,6 +336,7 @@ fn counts_for(p: &Profile, overrides: u32) -> ApplyCounts {
     c.changed = (c.ships + c.components + c.ship_weapons + c.fps_weapons + c.missiles + c.missions)
         * 2
         + c.obtain_hints
+        + c.item_facts
         + c.missing_names
         + overrides
         + 1200;
@@ -563,10 +573,13 @@ impl MockBackend {
             plugins: super::mock_plugins::scripted_runtime(),
             devices: Default::default(),
             joysticks: Default::default(),
+            settings_backup: Default::default(),
             nav_on: Default::default(),
+            nav: Default::default(),
             packs: super::mock_packs::PacksMock::new(),
             cockpit: Mutex::new(None),
             refinery: Mutex::new(None),
+            timers: Mutex::new(None),
             cockpit_doc_reads: Default::default(),
         };
         me.log(
@@ -1146,6 +1159,7 @@ fn report(ch: &ChannelSummary, result: ApplyResult) -> ApplyReport {
             missiles: 0,
             missions: 0,
             obtain_hints: 0,
+            item_facts: 0,
             missing_names: 0,
             overrides: 0,
             dropped: 0,
@@ -1578,6 +1592,111 @@ fn mock_fleet_view(c: &MockChannel, s: &MockState) -> FleetView {
             "~/.local/share/starorg-codex/ship-names.toml".into()
         },
     })
+}
+
+/// "What changed this patch" on mock LIVE: one ship, three blueprints, two of them with a shop price change (made-up names).
+fn mock_patch_report(build: &str) -> starorg_core::patch_news::Report {
+    let change = |part, label: &str, old: Option<&str>, new: Option<&str>, percent| PatchChange {
+        part,
+        label: label.into(),
+        old: old.map(str::to_string),
+        new: new.map(str::to_string),
+        percent,
+    };
+    let row = |what, id: &str, name: &str, state, changes| PatchRow {
+        what,
+        id: id.into(),
+        name: name.into(),
+        state,
+        changes,
+    };
+    starorg_core::patch_news::Report {
+        from: old_live_build().version.unwrap_or_default(),
+        to: build.to_string(),
+        rows: vec![
+            row(
+                PatchWhat::Ship,
+                "syn_alpha",
+                "Synthetic Alpha",
+                PatchRowState::Changed,
+                vec![
+                    change(
+                        PatchPart::Stats,
+                        "SCM speed",
+                        Some("200 m/s"),
+                        Some("210 m/s"),
+                        Some(5.0),
+                    ),
+                    change(
+                        PatchPart::Loadout,
+                        "Filler Shield",
+                        Some("2x"),
+                        Some("1x"),
+                        None,
+                    ),
+                ],
+            ),
+            row(
+                PatchWhat::Blueprint,
+                "bp-1",
+                "Filler Shield",
+                PatchRowState::Changed,
+                vec![
+                    change(
+                        PatchPart::Stats,
+                        "Shield health",
+                        Some("5,000 HP"),
+                        Some("5,500 HP"),
+                        Some(10.0),
+                    ),
+                    change(
+                        PatchPart::Recipe,
+                        "Craft time",
+                        Some("1 min 30 s"),
+                        Some("2 min 30 s"),
+                        Some(66.7),
+                    ),
+                    change(
+                        PatchPart::Sources,
+                        "Filler Escort",
+                        None,
+                        Some("Guaranteed"),
+                        None,
+                    ),
+                    change(
+                        PatchPart::Price,
+                        "Cheapest shop price",
+                        Some("12,000 aUEC"),
+                        Some("12,960 aUEC"),
+                        Some(8.0),
+                    ),
+                ],
+            ),
+            row(
+                PatchWhat::Blueprint,
+                "bp-2",
+                "Filler Cooler",
+                PatchRowState::Changed,
+                vec![change(
+                    PatchPart::Price,
+                    "Cheapest shop price",
+                    Some("4,500 aUEC"),
+                    Some("4,230 aUEC"),
+                    Some(-6.0),
+                )],
+            ),
+            row(
+                PatchWhat::Blueprint,
+                "bp-9",
+                "Filler Visor",
+                PatchRowState::Removed,
+                Vec::new(),
+            ),
+        ],
+        ships: 3,
+        blueprints: 12,
+        not_compared: Vec::new(),
+    }
 }
 
 impl Backend for MockBackend {
@@ -2271,13 +2390,13 @@ impl Backend for MockBackend {
         if !self.lock().settings.network.dumpers {
             return Err(AppError::new(
                 ErrorCode::NetworkOff,
-                "Turn on \"Upload blueprints to Dumper's Repo\" under Settings -> Online and privacy first.".to_string(),
+                super::DUMPERS_OFF.to_string(),
             ));
         }
         if self.lock().dumpers.0.is_none() {
             return Err(AppError::new(
                 ErrorCode::Invalid,
-                "Save your Dumper's Repo API key first.".to_string(),
+                "Save your Dumper's Repo sync key first.".to_string(),
             ));
         }
         self.lock().dumpers.1 = Some("2026-12-24T12:00:00Z".into());
@@ -2810,7 +2929,7 @@ impl Backend for MockBackend {
         if !s.settings.patch_repos.download {
             return Err(AppError::new(ErrorCode::NetworkOff, PATCH_REPOS_OFF));
         }
-        s.repos.preview(&req.url)
+        s.repos.preview(&req.url, req.token.as_deref())
     }
 
     fn cancel_patch_repo_preview(&self, req: RepoKeyRequest) -> CmdResult<()> {
@@ -2831,6 +2950,20 @@ impl Backend for MockBackend {
     fn accept_patch_repo(&self, req: RepoCommitRequest) -> CmdResult<PatchReposView> {
         let mut s = self.lock();
         s.repos.accept(&req.key, &req.commit)?;
+        Ok(s.repos.view(s.settings.patch_repos.download))
+    }
+
+    fn test_patch_repo_token(&self, req: RepoTokenRequest) -> CmdResult<String> {
+        let s = self.lock();
+        if !s.settings.patch_repos.download {
+            return Err(AppError::new(ErrorCode::NetworkOff, PATCH_REPOS_OFF));
+        }
+        s.repos.test_token(&req.key, req.token.as_deref())
+    }
+
+    fn set_patch_repo_token(&self, req: RepoTokenRequest) -> CmdResult<PatchReposView> {
+        let mut s = self.lock();
+        s.repos.set_token(&req.key, req.token.as_deref())?;
         Ok(s.repos.view(s.settings.patch_repos.download))
     }
 
@@ -3805,6 +3938,26 @@ impl Backend for MockBackend {
         Ok(())
     }
 
+    /// Once the channel's game data was read: LIVE compares with the older LIVE build, every
+    /// other channel has no earlier build. Made-up ships and blueprints.
+    fn patch_news(&self, req: ChannelRef) -> CmdResult<PatchNews> {
+        let (_, read) = self.shop_state(Some(&req));
+        let build = {
+            let s = self.lock();
+            s.channels
+                .get(&(req.install.clone(), req.channel.clone()))
+                .filter(|c| c.summary.set_up)
+                .and_then(|c| c.summary.build.version.clone())
+        };
+        let Some(build) = build.filter(|_| read) else {
+            return Ok(PatchNews::not_read());
+        };
+        if req.channel != "LIVE" {
+            return Ok(PatchNews::of(&build, None));
+        }
+        Ok(PatchNews::of(&build, Some(mock_patch_report(&build))))
+    }
+
     /// The mock screens' own synthetic ships, missions, blueprints and items.
     fn palette_search(&self, req: PaletteSearchRequest) -> CmdResult<PaletteSearch> {
         use starorg_core::model::{GameData, ItemName};
@@ -4429,6 +4582,8 @@ pub fn preview(p: &Profile) -> Vec<PreviewItem> {
             ("size", _) => "S2",
             ("grade", TagStyle::Long) => "Grade A",
             ("grade", _) => "A",
+            ("repair", TagStyle::Long) => "Repair 91s",
+            ("repair", _) => "91s",
             _ => "",
         }
     };
@@ -4661,6 +4816,46 @@ pub fn preview(p: &Profile) -> Vec<PreviewItem> {
     if p.obtain {
         out.extend(obtain_preview(p, &block));
     }
+    // One example per kind of item fact that is on (same in mock.ts).
+    let facts = [
+        (
+            p.paint_ships,
+            "item_DescSYN_Paint",
+            "Paint",
+            "A synthetic livery.",
+            "Fits: Sample Fighter, Sample Fighter Mk II",
+        ),
+        (
+            p.law,
+            "items_commodities_syn_goods_desc",
+            "Commodity (law)",
+            "Synthetic goods.",
+            "Illegal in: Sample Corporation\\nControlled: 0.125 SCU limit in Sample City",
+        ),
+        (
+            p.consumables,
+            "item_DescSYN_Ration",
+            "Food, drink or medicine",
+            "A synthetic ration.",
+            "Restores: Hunger 21\\nEffects: Energizing (20 min)",
+        ),
+        (
+            p.containers,
+            "item_DescSYN_Coat",
+            "Armour or clothing",
+            "A synthetic coat.",
+            "Storage: 1,500 µSCU",
+        ),
+    ];
+    for (_, key, label, prose, line) in facts.into_iter().filter(|f| f.0) {
+        out.push(PreviewItem {
+            key: key.into(),
+            label: label.into(),
+            category: "item-facts".into(),
+            original: prose.into(),
+            result: format!("{prose}\\n\\n{line}"),
+        });
+    }
     if p.missing_names {
         out.push(PreviewItem {
             key: "item_Name_syn_flightsuit_01_01_02".into(),
@@ -4848,5 +5043,22 @@ impl super::cockpit::CockpitBackend for MockBackend {
 impl super::refinery::RefineryBackend for MockBackend {
     fn refinery_store(&self) -> super::refinery::RefineryStore<'_> {
         super::refinery::RefineryStore::Memory(&self.refinery)
+    }
+}
+
+impl super::timers::TimersBackend for MockBackend {
+    fn timers_store(&self) -> super::timers::TimersStore<'_> {
+        super::timers::TimersStore::Memory(&self.timers)
+    }
+}
+
+#[cfg(test)]
+impl MockBackend {
+    /// Timers as if they were set earlier; the alert thread is told.
+    pub(crate) fn timers_set_for_test(&self, t: starorg_core::timers::Timers) {
+        let mut doc = serde_json::to_value(t).expect("timers serialize");
+        doc["v"] = super::timers::TIMERS_VERSION.into();
+        *self.timers.lock().unwrap() = Some(doc.to_string().into_bytes());
+        crate::timers::changed();
     }
 }

@@ -15,7 +15,10 @@
 //!   looked at counts, kept or not, so a hostile document costs a bounded time.
 //! - Bindings: catalogue ids only; an element bound to an id this build lacks keeps its place as a
 //!   placeholder. **Identity-class signals are never served**: an element bound
-//!   to one keeps its place and reads "Not shown here" on the page.
+//!   to one keeps its place and reads "Not shown here" on the page. One exception, the player's
+//!   own screen over the game only ([`PanelPrivacy::position`]): the two Navigation parts are
+//!   kept and may get `nav.*`, where the player is, when the answer holds it (it does only with
+//!   Navigation's "Show my position over the game" on). A stream never sets it.
 //! - [`served_ids`]: the signals a source's stream may carry, the panel's own bindings and rule
 //!   reads, minus identity-class ones, minus what the source's privacy switches keep back (CrimeStat
 //!   off by default), plus `game.link` (stale state). With CrimeStat off the alert summaries leave
@@ -66,6 +69,8 @@ const ROLES: [&str; 3] = ["title", "label", "note"];
 const DIRS: [&str; 2] = ["right", "up"];
 const EDGES: [&str; 5] = ["box", "top", "bottom", "left", "right"];
 const CONTEXTS: [&str; 6] = ["foot", "ship", "ground", "quantum", "mining", "salvage"];
+/// The seats of `needs.seat` (panel.ts `SEATS`), in their order.
+const SEATS: [&str; 3] = ["pilot", "gunner", "crew"];
 const SHAPES: [&str; 5] = ["strip", "wide", "desk", "tall", "column"];
 /// Signals the CrimeStat privacy switch keeps back (as the preset overlays' `crime_stat`).
 /// `alert.fired` counts every alert, a CrimeStat one too, and a counter cannot leave one out.
@@ -211,6 +216,12 @@ struct Ctx {
     added: Vec<&'static str>,
     /// What is left of [`SCAN_BUDGET`]; never given back.
     budget: usize,
+    /// The source shows teammates.
+    teammates: bool,
+    /// A teammates' part was kept.
+    team: bool,
+    /// The Navigation parts are kept ([`PanelPrivacy::position`]).
+    position: bool,
 }
 
 impl Ctx {
@@ -232,8 +243,18 @@ impl Ctx {
         let mut ids = Vec::new();
         rules::signals(r, &mut ids);
         for id in ids.iter().filter_map(|id| SignalId::of(id)) {
-            if id.def().class != Class::Identity {
-                self.reads(id.as_str());
+            self.reads_bound(id.as_str(), id.def().class == Class::Identity);
+        }
+    }
+
+    /// A bound signal: read unless it is identity class, but `nav.*` where the source shows the
+    /// player's position ([`PanelPrivacy::position`]). An estimated figure brings `nav.quality`,
+    /// which says whether it is marked "≈" (`values.ts` `readSignal`).
+    fn reads_bound(&mut self, id: &'static str, identity: bool) {
+        if !identity || (self.position && id.starts_with("nav.")) {
+            self.reads(id);
+            if estimated(id) {
+                self.reads("nav.quality");
             }
         }
     }
@@ -280,9 +301,7 @@ fn bound_item(io: &Map<String, Json>, cx: &mut Ctx) -> Option<Map<String, Json>>
     let Some(Bound::Known { id, identity }) = binding(io.get("signal")) else {
         return None;
     };
-    if !identity {
-        cx.reads(id);
-    }
+    cx.reads_bound(id, identity);
     let mut m = Map::new();
     m.insert("signal".into(), json!(id));
     text_field(io, "label", 24, &mut m);
@@ -292,9 +311,7 @@ fn bound_item(io: &Map<String, Json>, cx: &mut Ctx) -> Option<Map<String, Json>>
 /// A second signal of an element (a peak, a goal, a time).
 fn second(o: &Map<String, Json>, k: &str, cx: &mut Ctx, out: &mut Map<String, Json>) {
     if let Some(Bound::Known { id, identity }) = binding(o.get(k)) {
-        if !identity {
-            cx.reads(id);
-        }
+        cx.reads_bound(id, identity);
         out.insert(k.into(), json!(id));
     }
 }
@@ -353,14 +370,71 @@ fn placeholder(at: [i64; 4], wanted: &str) -> Json {
 }
 
 /// The kinds with a text size, and the sizes (panel.ts `SIZED_KINDS`, `SIZES`).
-const SIZED: [&str; 20] = [
-    "readout", "text", "bar", "gauge", "tape", "compass", "lamp", "lamps", "shield", "timer",
-    "list", "levels", "dial", "steps", "progress", "chart", "banner", "clock", "ship", "guns",
+const SIZED: [&str; 26] = [
+    "readout",
+    "text",
+    "bar",
+    "gauge",
+    "tape",
+    "compass",
+    "lamp",
+    "lamps",
+    "shield",
+    "timer",
+    "list",
+    "levels",
+    "dial",
+    "steps",
+    "progress",
+    "chart",
+    "banner",
+    "clock",
+    "ship",
+    "guns",
+    "nav_strip",
+    "nav_radar",
+    "timers",
+    "daylight",
+    "body",
+    "jump_view",
 ];
 
 /// The instruments' and controls' caps (panel.ts `MAX_*`).
 /// Guns with signals of their own (guns.ts `GUN_SLOTS`).
 const GUN_SLOTS: usize = 8;
+/// What the body figure reads (body.ts `BODY_SIGNALS`): the injuries Game.log reported.
+const BODY_SIGNALS: [&str; 2] = ["game.log.injuries", "game.log.injuries.count"];
+/// What the jump view reads (jumpView.ts `JUMP_SIGNALS`): the drive's state and figures.
+const JUMP_SIGNALS: [&str; 6] = [
+    "ship.quantum.state",
+    "ship.quantum.spool",
+    "ship.quantum.calibration",
+    "ship.quantum.eta",
+    "ship.quantum.distance",
+    "ship.quantum.progress",
+];
+/// The jump view's portal shapes (jumpView.ts `JUMP_STYLES`): the look's, a plain ring, a maker's.
+const JUMP_STYLES: [&str; 19] = [
+    "auto",
+    "ring",
+    "aegis",
+    "anvil",
+    "drake",
+    "esperia",
+    "gatac",
+    "kruger",
+    "mirai",
+    "origin",
+    "rsi",
+    "misc",
+    "aopoa",
+    "argo",
+    "banu",
+    "consolidated",
+    "crusader",
+    "greycat",
+    "greys",
+];
 const MAX_LEVELS: usize = 6;
 const MAX_MARKS: usize = 4;
 const MAX_STEPS: usize = 8;
@@ -371,16 +445,101 @@ const MAX_STATES: usize = 8;
 const BANNER_CHARS: usize = 40;
 const SESSION_SIGNAL: &str = "mission.session.play_time";
 const SIZES: [&str; 3] = ["m", "l", "xl"];
+/// The parts that show a relay's teammates (docs/plans/specs/relay-party-fleet.md): other
+/// people's data. A paired device never gets them, a stream overlay only with its source's
+/// Teammates switch on ([`project_panel_with`]).
+pub const TEAM_KINDS: [&str; 5] = ["party", "squad", "fleet", "target", "help"];
+
+/// How much of a teammate a part shows, and its rows at most (panel.ts `TEAM_SIZES`,
+/// `MAX_TEAM_ROWS`).
+const TEAM_SIZES: [&str; 3] = ["full", "compact", "strip"];
+const MAX_TEAM_ROWS: f64 = 12.0;
+
+/// A teammates' part, only for a source that shows them.
+fn team_part(
+    kind: &str,
+    o: &Map<String, Json>,
+    mut out: Map<String, Json>,
+    cx: &mut Ctx,
+) -> Option<Json> {
+    if !cx.teammates {
+        return None;
+    }
+    if let Some(s) = o.get("show") {
+        let r = rules::validate(s).ok()?;
+        cx.rule_reads(&r);
+        out.insert("show".into(), rules::to_json(&r));
+    }
+    out.insert("kind".into(), json!(kind));
+    if matches!(kind, "party" | "fleet")
+        && let Some(v) = pick(o, "size", &TEAM_SIZES)
+    {
+        out.insert("size".into(), v);
+    }
+    if !matches!(kind, "target" | "squad")
+        && let Some(v) = num_in(o, "max", 1.0, MAX_TEAM_ROWS, true)
+    {
+        out.insert("max".into(), v);
+    }
+    flag(o, "hide_empty", &mut out);
+    // "Leave me out of the list": the party's own row only.
+    // "Leave me out of the list" and the squad options (docs/plans/specs/relay-squads.md): the
+    // party's own. A stream gets no squads (overlay/panels.rs `stream_team`): there it draws flat.
+    if kind == "party" {
+        for k in ["hide_me", "squads", "my_squad_first", "my_squad_only"] {
+            flag(o, k, &mut out);
+        }
+    }
+    text_field(o, "label", 24, &mut out);
+    cx.team = true;
+    Some(Json::Object(out))
+}
 
 fn element(o: &Map<String, Json>, at: [i64; 4], depth: usize, cx: &mut Ctx) -> Option<Json> {
     let kind = o.get("kind").and_then(Json::as_str).unwrap_or("");
     let mut out = Map::new();
     out.insert("at".into(), json!(at));
+    if TEAM_KINDS.contains(&kind) {
+        return team_part(kind, o, out, cx);
+    }
     let known = [
-        "readout", "text", "bar", "gauge", "tape", "compass", "lamp", "lamps", "shield", "spark",
-        "timer", "list", "button", "stack", "frame", "levels", "dial", "steps", "progress",
-        "chart", "banner", "clock", "ship", "toggle", "selector", "stepper", "page", "guns",
-        "sounds", "map", "wheel",
+        "readout",
+        "text",
+        "bar",
+        "gauge",
+        "tape",
+        "compass",
+        "lamp",
+        "lamps",
+        "shield",
+        "spark",
+        "timer",
+        "list",
+        "button",
+        "stack",
+        "frame",
+        "levels",
+        "dial",
+        "steps",
+        "progress",
+        "chart",
+        "banner",
+        "clock",
+        "ship",
+        "toggle",
+        "selector",
+        "stepper",
+        "page",
+        "guns",
+        "sounds",
+        "map",
+        "wheel",
+        "nav_strip",
+        "nav_radar",
+        "timers",
+        "daylight",
+        "body",
+        "jump_view",
     ];
     if !known.contains(&kind) {
         // The wanted name as the TS side reads it (a short lower-case word), else "?".
@@ -478,9 +637,7 @@ fn element(o: &Map<String, Json>, at: [i64; 4], depth: usize, cx: &mut Ctx) -> O
             let label = o.get("label").and_then(|v| clean_text(v, 24));
             match binding(o.get("signal")) {
                 Some(Bound::Known { id, identity }) => {
-                    if !identity {
-                        cx.reads(id);
-                    }
+                    cx.reads_bound(id, identity);
                     out.insert("kind".into(), json!("readout"));
                     out.insert("signal".into(), json!(id));
                     text_field(o, "unit", 12, &mut out);
@@ -501,9 +658,28 @@ fn element(o: &Map<String, Json>, at: [i64; 4], depth: usize, cx: &mut Ctx) -> O
                 }
             }
         }
+        // Where the player is, over the game only ([`PanelPrivacy::position`]). Its signals are
+        // identity class: [`served_ids`] and the design's `may_serve` let them pass only there.
+        "nav_strip" | "nav_radar" | "daylight" if cx.position => {
+            out.insert("kind".into(), json!(kind));
+            if kind == "nav_strip" {
+                flag(o, "plain", &mut out);
+            }
+            let ids = match kind {
+                "nav_strip" => NAV_STRIP_SIGNALS.to_vec(),
+                "daylight" => DAYLIGHT_SIGNALS.to_vec(),
+                _ => nav_radar_signals(),
+            };
+            for id in ids {
+                if let Some(id) = SignalId::of(id) {
+                    cx.reads(id.as_str());
+                }
+            }
+        }
         // Pages are the window's: an overlay shows one panel. The alert sounds are the app's.
-        // Where the contract is never reaches a stream, nor does a key that hints at it.
-        "page" | "sounds" | "map" => return None,
+        // Where the contract is never reaches a stream, nor does a key that hints at it; nor does
+        // where the player is, or a part made to show it.
+        "page" | "sounds" | "map" | "nav_strip" | "nav_radar" | "daylight" => return None,
         "levels" => {
             let mut items = Vec::new();
             for io in objects(o, "items") {
@@ -616,15 +792,24 @@ fn element(o: &Map<String, Json>, at: [i64; 4], depth: usize, cx: &mut Ctx) -> O
                 out.insert("role".into(), json!("label"));
                 return Some(Json::Object(out));
             };
-            if !identity {
-                cx.reads(id);
-            }
+            cx.reads_bound(id, identity);
             out.insert("signal".into(), json!(id));
             if let Some(l) = label {
                 out.insert("label".into(), json!(l));
             }
         }
         // Its source is fixed (guns.ts): the file only says how many rows.
+        // The hangar and zone timers: plain, worked out with Live telemetry off (timersPart.ts).
+        "timers" => {
+            out.insert("kind".into(), json!("timers"));
+            if let Some(v) = num_in(o, "rows", 1.0, (TIMER_SLOTS + 1) as f64, true) {
+                out.insert("rows".into(), v);
+            }
+            flag(o, "started", &mut out);
+            for id in timers_signals() {
+                cx.reads(id);
+            }
+        }
         "guns" => {
             out.insert("kind".into(), json!("guns"));
             if let Some(v) = num_in(o, "rows", 1.0, GUN_SLOTS as f64, true) {
@@ -634,6 +819,27 @@ fn element(o: &Map<String, Json>, at: [i64; 4], depth: usize, cx: &mut Ctx) -> O
                 .flat_map(|n| [format!("ship.gun{n}.name"), format!("ship.gun{n}.state")]);
             for id in slots.chain(["ship.guns.total".to_owned()]) {
                 if let Some(id) = SignalId::of(&id) {
+                    cx.reads(id.as_str());
+                }
+            }
+        }
+        // The body figure: its source is fixed (body.ts `BODY_SIGNALS`), the file says nothing more.
+        "body" => {
+            out.insert("kind".into(), json!("body"));
+            for id in BODY_SIGNALS {
+                if let Some(id) = SignalId::of(id) {
+                    cx.reads(id.as_str());
+                }
+            }
+        }
+        // The jump view: its source is fixed (jumpView.ts `JUMP_SIGNALS`); the file names the portal at most.
+        "jump_view" => {
+            out.insert("kind".into(), json!("jump_view"));
+            if let Some(v) = pick(o, "style", &JUMP_STYLES) {
+                out.insert("style".into(), v);
+            }
+            for id in JUMP_SIGNALS {
+                if let Some(id) = SignalId::of(id) {
                     cx.reads(id.as_str());
                 }
             }
@@ -671,9 +877,7 @@ fn element(o: &Map<String, Json>, at: [i64; 4], depth: usize, cx: &mut Ctx) -> O
                 let Some(Bound::Known { id, identity }) = binding(io.get("signal")) else {
                     continue;
                 };
-                if !identity {
-                    cx.reads(id);
-                }
+                cx.reads_bound(id, identity);
                 let mut m = Map::new();
                 m.insert("signal".into(), json!(id));
                 text_field(io, "label", 24, &mut m);
@@ -733,9 +937,7 @@ fn element(o: &Map<String, Json>, at: [i64; 4], depth: usize, cx: &mut Ctx) -> O
                 // Its place, which the page says needs a newer version.
                 Bound::Unknown => return Some(placeholder(at, kind)),
             };
-            if !identity {
-                cx.reads(id);
-            }
+            cx.reads_bound(id, identity);
             out.insert("signal".into(), json!(id));
             match kind {
                 "readout" => {
@@ -756,6 +958,7 @@ fn element(o: &Map<String, Json>, at: [i64; 4], depth: usize, cx: &mut Ctx) -> O
                 }
                 "bar" | "gauge" => {
                     text_field(o, "label", 24, &mut out);
+                    flag(o, "bipolar", &mut out);
                     if let Some(t) = tones(o, cx) {
                         out.insert("tones".into(), t);
                     }
@@ -905,10 +1108,31 @@ fn list(v: Option<&Json>, within: [i64; 4], depth: usize, cx: &mut Ctx) -> Vec<J
 pub struct Projected {
     pub panel: Json,
     pub signals: BTreeSet<String>,
+    /// It has a teammates' part (never without `teammates`).
+    pub team: bool,
 }
 
-/// The stored panel projected by allowlist; `None` when it is not a version 1 panel.
+/// The stored panel projected by allowlist, without the teammates' parts; `None` when it is not a
+/// version 1 panel.
 pub fn project_panel(v: &Json) -> Option<Projected> {
+    project_panel_with(v, false)
+}
+
+/// [`project_panel`], with the teammates' parts when `teammates` says so.
+pub fn project_panel_with(v: &Json, teammates: bool) -> Option<Projected> {
+    project_panel_for(
+        v,
+        PanelPrivacy {
+            teammates,
+            ..PanelPrivacy::default()
+        },
+    )
+}
+
+/// [`project_panel`] for a source with these switches: the teammates' parts with `teammates`, the
+/// Navigation parts with `position`. CrimeStat is the served values' business.
+pub fn project_panel_for(v: &Json, privacy: PanelPrivacy) -> Option<Projected> {
+    let teammates = privacy.teammates;
     let o = v.as_object()?;
     if o.get("format").and_then(Json::as_str) != Some("starorg-codex-panel")
         || o.get("version").and_then(Json::as_u64) != Some(1)
@@ -920,6 +1144,9 @@ pub fn project_panel(v: &Json) -> Option<Projected> {
         signals: BTreeSet::new(),
         added: Vec::new(),
         budget: SCAN_BUDGET,
+        teammates,
+        team: false,
+        position: privacy.position,
     };
     let grid = [0, 0, GRID, GRID];
     let mut out = Map::new();
@@ -963,9 +1190,25 @@ pub fn project_panel(v: &Json) -> Option<Projected> {
             .filter(|c| wanted.contains(c))
             .map(|c| json!(c))
             .collect();
+        let seats: BTreeSet<&str> = n
+            .get("seat")
+            .and_then(Json::as_array)
+            .into_iter()
+            .flatten()
+            .take(SCAN)
+            .filter_map(Json::as_str)
+            .collect();
+        let seat: Vec<Json> = SEATS
+            .into_iter()
+            .filter(|s| seats.contains(s))
+            .map(|s| json!(s))
+            .collect();
         if !ctx.is_empty() {
             let mut m = Map::new();
             m.insert("context".into(), Json::Array(ctx));
+            if !seat.is_empty() {
+                m.insert("seat".into(), Json::Array(seat));
+            }
             text_field(n, "empty", 40, &mut m);
             out.insert("needs".into(), Json::Object(m));
         }
@@ -992,6 +1235,7 @@ pub fn project_panel(v: &Json) -> Option<Projected> {
     Some(Projected {
         panel: Json::Object(out),
         signals: cx.signals,
+        team: cx.team,
     })
 }
 
@@ -1072,6 +1316,95 @@ pub fn project_look(v: &Json) -> Option<Json> {
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct PanelPrivacy {
     pub crime_stat: bool,
+    /// The team parts and the relay's teammates in them.
+    pub teammates: bool,
+    /// The Navigation parts are drawn, and `nav.*` passes where the answer holds it. Only the
+    /// game overlay, the player's own screen, sets it; that answer holds `nav.*` only with
+    /// Navigation's "Show my position over the game" on. No stream, LAN screen or relay has it.
+    pub position: bool,
+}
+
+/// The figures of `nav.*` that move on by themselves between two readings of the position, shown
+/// with "≈" while `nav.quality` says so (`values.ts` `ESTIMATED`).
+fn estimated(id: &str) -> bool {
+    let Some(rest) = id.strip_prefix("nav.") else {
+        return false;
+    };
+    if let Some(near) = rest.strip_prefix("near") {
+        let mut c = near.chars();
+        return c.next().is_some_and(|d| d.is_ascii_digit())
+            && matches!(c.as_str(), ".distance" | ".bearing");
+    }
+    matches!(
+        rest,
+        "distance" | "bearing" | "turn" | "eta" | "altitude_diff"
+    )
+}
+
+/// What the heading strip reads (`nav.ts` `STRIP_SIGNALS`).
+pub const NAV_STRIP_SIGNALS: [&str; 10] = [
+    "nav.step",
+    "nav.quality",
+    "nav.dest",
+    "nav.dest.body",
+    "nav.distance",
+    "nav.bearing",
+    "nav.turn",
+    "nav.eta",
+    "nav.altitude_diff",
+    "nav.heading",
+];
+
+/// What the light part reads (`daylightPart.ts` `DAYLIGHT_SIGNALS`).
+pub const DAYLIGHT_SIGNALS: [&str; 7] = [
+    "nav.step",
+    "nav.dest",
+    "nav.dest.body",
+    "nav.sun",
+    "nav.sun.rise",
+    "nav.sun.set",
+    "nav.sun.day",
+];
+
+/// Timers with signals of their own after the hangars (`timersPart.ts` `TIMER_SLOTS`).
+const TIMER_SLOTS: usize = crate::timers::signals::NEXT_SLOTS;
+
+/// What the Timers part reads (`timersPart.ts` `TIMERS_SIGNALS`).
+pub fn timers_signals() -> Vec<&'static str> {
+    let mut out = vec!["timers.hangar", "timers.hangar.at", "timers.count"];
+    out.extend(
+        SignalId::all()
+            .map(SignalId::as_str)
+            .filter(|id| id.starts_with("timers.next")),
+    );
+    out
+}
+
+/// What the planet radar reads (`nav.ts` `RADAR_SIGNALS`).
+pub fn nav_radar_signals() -> Vec<&'static str> {
+    let mut out = vec![
+        "nav.step",
+        "nav.quality",
+        "nav.dest",
+        "nav.dest.body",
+        "nav.distance",
+        "nav.bearing",
+        "nav.heading",
+    ];
+    out.extend(
+        SignalId::all()
+            .map(SignalId::as_str)
+            .filter(|id| id.starts_with("nav.near")),
+    );
+    out
+}
+
+/// A signal a source with these switches may carry: never identity class, but `nav.*` with
+/// `position`; CrimeStat only with its switch.
+pub fn may_serve(id: &str, privacy: PanelPrivacy) -> bool {
+    SignalId::of(id).is_some_and(|i| {
+        i.def().class != Class::Identity || (privacy.position && i.as_str().starts_with("nav."))
+    }) && (privacy.crime_stat || !CRIME_STAT_SIGNALS.contains(&id))
 }
 
 /// The signals a source's stream may carry: the panel's reads (never identity class), minus what
@@ -1080,8 +1413,7 @@ pub fn served_ids(p: &Projected, privacy: PanelPrivacy) -> BTreeSet<String> {
     let mut s: BTreeSet<String> = p
         .signals
         .iter()
-        .filter(|id| SignalId::of(id).is_some_and(|i| i.def().class != Class::Identity))
-        .filter(|id| privacy.crime_stat || !CRIME_STAT_SIGNALS.contains(&id.as_str()))
+        .filter(|id| may_serve(id, privacy))
         .cloned()
         .collect();
     s.insert("game.link".into());
@@ -1168,6 +1500,9 @@ pub fn sample_values(t: f64, now_ms: i64) -> BTreeMap<String, Json> {
             ("game.link", _) => state("streaming", None),
             // The faces' mean, so the two never contradict each other.
             ("ship.shield", _) => json!(r2(faces.iter().sum::<f64>() / 4.0)),
+            // Words the body figure reads (injuries.rs `Summary`), and as many as they name.
+            ("game.log.injuries", _) => json!("TORSO T1 · L ARM T3"),
+            ("game.log.injuries.count", _) => json!(2),
             (_, Kind::Bool) => json!(true),
             (_, Kind::State { keys }) => {
                 let i = (step + n) % keys.len();
@@ -1198,6 +1533,56 @@ pub fn sample_values(t: f64, now_ms: i64) -> BTreeMap<String, Json> {
     }
     let levels = out.clone();
     summarise_alerts(&mut out, &levels, true);
+    out
+}
+
+/// Made-up `nav.*` for a Preview over the game (the twin of `mock-signals.ts` `mockWay`): flying to
+/// a made-up place, worked out since the last reading. Only for a source with
+/// [`PanelPrivacy::position`], and only while the player shows the position there.
+pub fn nav_sample_values(t: f64) -> BTreeMap<String, Json> {
+    let left = 9400.0 - (t * 45.0) % 8000.0;
+    let turn = (18.0 * (t / 9.0).sin()).round();
+    let heading = (t * 3.0).rem_euclid(360.0).round();
+    let mut out = BTreeMap::from([
+        ("nav.quality".to_owned(), state("estimate", None)),
+        ("nav.step".to_owned(), state("fly", None)),
+        ("nav.dest".to_owned(), json!("Sample Farmstead")),
+        ("nav.dest.body".to_owned(), json!("Sample Moon")),
+        ("nav.distance".to_owned(), json!(left.round())),
+        (
+            "nav.bearing".to_owned(),
+            json!((heading + turn).rem_euclid(360.0)),
+        ),
+        ("nav.turn".to_owned(), json!(turn)),
+        ("nav.eta".to_owned(), json!((left / 180.0).round())),
+        (
+            "nav.altitude_diff".to_owned(),
+            json!(-(1500.0 + 800.0 * (t / 11.0).sin()).round()),
+        ),
+        ("nav.fix_age".to_owned(), json!((t % 180.0).round())),
+        ("nav.heading".to_owned(), json!(heading)),
+        (
+            "nav.speed".to_owned(),
+            json!((180.0 + 120.0 * (t / 7.0).sin()).round()),
+        ),
+    ]);
+    let near = [
+        ("Sample Outpost", 1400.0, 40.0),
+        ("Sample Cave", 2600.0, 155.0),
+        ("Sample Guild Hall", 3100.0, 250.0),
+    ];
+    for (i, (name, d, b)) in near.into_iter().enumerate() {
+        out.insert(format!("nav.near{}.name", i + 1), json!(name));
+        out.insert(format!("nav.near{}.distance", i + 1), json!(d));
+        out.insert(format!("nav.near{}.bearing", i + 1), json!(b));
+    }
+    // Light at the made-up place: 36 minutes left, a day of 2.48 h (the light part, `daylight`).
+    let now = crate::timers::now_ms() - (t * 1000.0) as i64;
+    out.insert("nav.sun".to_owned(), state("light", Some(true)));
+    out.insert("nav.sun.set".to_owned(), json!(now + 36 * 60_000));
+    out.insert("nav.sun.rise".to_owned(), json!(now + 100 * 60_000));
+    out.insert("nav.sun.day".to_owned(), json!((2.48f64 * 3600.0).round()));
+    out.retain(|k, _| SignalId::of(k).is_some());
     out
 }
 
@@ -1256,6 +1641,9 @@ pub fn sources(overlays: &BTreeMap<String, Json>) -> Vec<PanelSource> {
             h: dim("h", 40, 2160, 360),
             privacy: PanelPrivacy {
                 crime_stat: o.get("crime_stat") == Some(&Json::Bool(true)),
+                teammates: o.get("teammates") == Some(&Json::Bool(true)),
+                // A stream: never where the player is.
+                position: false,
             },
         });
     }
@@ -1271,7 +1659,7 @@ pub fn page_config(
     panels: &BTreeMap<String, Json>,
     looks: &BTreeMap<String, Json>,
 ) -> Option<(Json, Projected)> {
-    let p = project_panel(panels.get(&src.panel)?)?;
+    let p = project_panel_with(panels.get(&src.panel)?, src.privacy.teammates)?;
     let look = match looks.get(&src.look).and_then(project_look) {
         Some(l) => json!({ "doc": l }),
         None => json!({ "builtin": src.look }),
@@ -1288,6 +1676,26 @@ mod tests {
 
     fn panel(elements: Json) -> Json {
         json!({"format": "starorg-codex-panel", "version": 1, "name": "T", "size": {"default": [8, 6]}, "elements": elements})
+    }
+
+    /// `needs` as panel.ts reads it: known activities and seats in their order, the rest left out;
+    /// seats without an activity are no need. An old panel without seats is unchanged.
+    #[test]
+    fn needs_keep_known_activities_and_seats() {
+        let mut v = panel(json!([]));
+        v["needs"] = json!({"context": ["mining", "ship", "space"], "seat": ["crew", "pilot", "captain"], "empty": "Not here"});
+        let p = project_panel(&v).unwrap();
+        assert_eq!(
+            p.panel["needs"],
+            json!({"context": ["ship", "mining"], "seat": ["pilot", "crew"], "empty": "Not here"})
+        );
+        v["needs"] = json!({"context": ["ship"]});
+        assert_eq!(
+            project_panel(&v).unwrap().panel["needs"],
+            json!({"context": ["ship"]})
+        );
+        v["needs"] = json!({"seat": ["pilot"]});
+        assert!(project_panel(&v).unwrap().panel.get("needs").is_none());
     }
 
     #[test]
@@ -1333,6 +1741,65 @@ mod tests {
         );
     }
 
+    /// Teammates' parts are in no stream, alone or inside a stack.
+    #[test]
+    fn sinks_refuse_the_parts() {
+        let mut els: Vec<Json> = TEAM_KINDS
+            .iter()
+            .enumerate()
+            .map(|(i, k)| json!({"kind": k, "at": [i * 4, 0, 4, 6], "label": "CANARY"}))
+            .collect();
+        els.push(json!({"kind": "stack", "at": [0, 6, 12, 12],
+            "cases": [{"when": {"signal": "control.gear", "is": "DOWN"}, "elements": [
+                {"kind": "help", "at": [0, 6, 12, 12], "label": "CANARY"}]}],
+            "else": [
+            {"kind": "party", "at": [0, 6, 12, 12], "label": "CANARY"},
+            {"kind": "text", "at": [0, 6, 12, 12], "text": "Inside"}]}));
+        els.push(json!({"kind": "text", "at": [0, 18, 6, 6], "text": "Kept"}));
+        let p = project_panel(&panel(Json::Array(els))).unwrap();
+        let text = p.panel.to_string();
+        assert!(text.contains("Kept") && text.contains("Inside"), "{text}");
+        assert!(!text.contains("CANARY"), "{text}");
+        for k in TEAM_KINDS {
+            assert!(!text.contains(&format!("\"{k}\"")), "{k}: {text}");
+        }
+    }
+
+    /// With the source's Teammates switch on: the four parts, their named fields only.
+    #[test]
+    fn team_parts_wait_for_their_switch() {
+        let v = panel(json!([
+            {"kind": "party", "at": [0, 0, 12, 12], "size": "strip", "max": 5, "hide_empty": true, "hide_me": true, "squads": false, "my_squad_first": false, "my_squad_only": "yes", "label": "Wing", "script": "x"},
+            {"kind": "fleet", "at": [12, 0, 12, 12], "size": "huge", "max": 99, "hide_me": true, "squads": false},
+            {"kind": "squad", "at": [12, 12, 6, 6], "max": 3, "my_squad_only": true, "hide_empty": true},
+            {"kind": "target", "at": [0, 12, 12, 12]},
+            {"kind": "help", "at": [18, 12, 6, 12], "show": {"signal": "no", "above": "x"}},
+        ]));
+        let off = project_panel(&v).unwrap();
+        assert!(!off.team);
+        assert_eq!(off.panel["elements"], json!([]));
+        let on = project_panel_with(&v, true).unwrap();
+        assert!(on.team);
+        assert_eq!(
+            on.panel["elements"],
+            json!([
+                {"kind": "party", "at": [0, 0, 12, 12], "size": "strip", "max": 5.0, "hide_empty": true, "hide_me": true, "squads": false, "my_squad_first": false, "label": "Wing"},
+                {"kind": "fleet", "at": [12, 0, 12, 12]},
+                {"kind": "squad", "at": [12, 12, 6, 6], "hide_empty": true},
+                {"kind": "target", "at": [0, 12, 12, 12]},
+            ]),
+            "named fields only (hide_me and the squad options: a party's only); a part whose rule fails is left out"
+        );
+        let src = |t: Json| {
+            let o = json!({"panel": "p-1", "teammates": t});
+            sources(&BTreeMap::from([("panel-1".to_owned(), o)])).remove(0)
+        };
+        assert!(src(json!(true)).privacy.teammates);
+        for t in [json!(false), json!("true"), json!(1), Json::Null] {
+            assert!(!src(t).privacy.teammates);
+        }
+    }
+
     #[test]
     fn crime_stat_waits_for_its_switch() {
         let p = project_panel(&panel(
@@ -1340,7 +1807,11 @@ mod tests {
         ))
         .unwrap();
         assert!(!served_ids(&p, PanelPrivacy::default()).contains("game.crime_stat"));
-        assert!(served_ids(&p, PanelPrivacy { crime_stat: true }).contains("game.crime_stat"));
+        let on = PanelPrivacy {
+            crime_stat: true,
+            ..Default::default()
+        };
+        assert!(served_ids(&p, on).contains("game.crime_stat"));
     }
 
     #[test]
@@ -1497,6 +1968,264 @@ mod tests {
         }
     }
 
+    /// Whatever a panel binds, a stream's list of signals has none of `nav.*`.
+    #[test]
+    fn where_the_player_is_reaches_no_stream() {
+        let near = json!({"signal": "nav.step", "is": "arrived"});
+        let p = project_panel(&panel(json!([
+            {"kind": "nav_strip", "at": [0, 0, 12, 6], "size": "l", "show": {"signal": "ship.speed", "above": 1}},
+            {"kind": "nav_radar", "at": [12, 0, 12, 6]},
+            {"kind": "readout", "at": [0, 6, 6, 6], "signal": "nav.distance"},
+            {"kind": "bar", "at": [6, 6, 6, 6], "signal": "nav.bearing"},
+            {"kind": "timer", "at": [12, 6, 6, 6], "signal": "nav.eta"},
+            {"kind": "list", "at": [18, 6, 6, 6], "signal": "nav.near1.name"},
+            {"kind": "dial", "at": [0, 12, 6, 6], "signal": "ship.speed", "peak": "nav.speed"},
+            {"kind": "banner", "at": [6, 12, 6, 6], "items": [{"when": near, "text": "There"}]},
+            {"kind": "text", "at": [12, 12, 6, 6], "text": "x", "show": near},
+            {"kind": "stack", "at": [0, 18, 24, 6], "cases": [
+                {"when": near, "elements": [{"kind": "nav_strip", "at": [0, 18, 24, 6]}]}
+            ]}
+        ])))
+        .unwrap();
+        let text = p.panel.to_string();
+        assert!(
+            !text.contains("nav_strip") && !text.contains("nav_radar"),
+            "{text}"
+        );
+        assert!(
+            p.signals.iter().all(|id| !id.starts_with("nav.")),
+            "{:?}",
+            p.signals
+        );
+        for (crime_stat, teammates) in [(false, false), (true, true)] {
+            let ids = served_ids(
+                &p,
+                PanelPrivacy {
+                    crime_stat,
+                    teammates,
+                    position: false,
+                },
+            );
+            assert!(!ids.is_empty() && ids.iter().all(|id| !id.starts_with("nav.")));
+        }
+        assert!(
+            SignalId::all()
+                .filter(|id| id.as_str().starts_with("nav."))
+                .all(|id| id.def().class == Class::Identity)
+        );
+    }
+
+    /// The game overlay, the player's own screen: both Navigation parts are kept with their
+    /// options, and they and a readout of the position read `nav.*`, the only identity class that
+    /// passes. A stream keeps none of it.
+    #[test]
+    fn over_the_game_the_navigation_parts_are_kept_and_nothing_else_of_identity() {
+        let own = PanelPrivacy {
+            teammates: true,
+            position: true,
+            ..PanelPrivacy::default()
+        };
+        let p = project_panel_for(
+            &panel(json!([
+                {"kind": "nav_strip", "at": [0, 0, 12, 6], "size": "l", "plain": true, "turn": "x"},
+                {"kind": "nav_radar", "at": [12, 0, 12, 6]},
+                {"kind": "readout", "at": [0, 6, 6, 6], "signal": "identity.handle"},
+                {"kind": "readout", "at": [6, 6, 6, 6], "signal": "ship.speed"},
+                {"kind": "readout", "at": [12, 6, 6, 6], "signal": "nav.speed"},
+            ])),
+            own,
+        )
+        .unwrap();
+        let els = p.panel["elements"].as_array().unwrap();
+        assert_eq!(
+            els[0],
+            json!({"at": [0, 0, 12, 6], "kind": "nav_strip", "size": "l", "plain": true})
+        );
+        assert_eq!(els[1]["kind"], "nav_radar");
+        let ids = served_ids(&p, own);
+        for id in NAV_STRIP_SIGNALS.iter().copied().chain(nav_radar_signals()) {
+            assert!(ids.contains(id), "{id}");
+        }
+        assert!(ids.contains("nav.near6.bearing") && ids.contains("ship.speed"));
+        assert!(!ids.iter().any(|id| id.starts_with("identity.")), "{ids:?}");
+        // The values, from an answer that holds the position: those it reads, nothing more.
+        let mut values = sample_values(1.0, 0);
+        values.extend(nav_sample_values(1.0));
+        values.insert("identity.handle".into(), json!("CANARY"));
+        let got = served_values(&values, &ids, own);
+        assert!(got.contains_key("nav.distance") && got.contains_key("nav.speed"));
+        assert!(!got.contains_key("nav.fix_age"), "read by no part");
+        assert!(!serde_json::to_string(&got).unwrap().contains("CANARY"));
+        // The same panel for a stream, whatever its other switches: no part, no value.
+        let stream = PanelPrivacy {
+            crime_stat: true,
+            teammates: true,
+            position: false,
+        };
+        let s = project_panel_for(
+            &panel(json!([{"kind": "nav_strip", "at": [0, 0, 12, 6]}])),
+            stream,
+        )
+        .unwrap();
+        assert!(!s.panel.to_string().contains("nav_"));
+        assert!(
+            served_ids(&s, stream)
+                .iter()
+                .all(|id| !id.starts_with("nav."))
+        );
+        assert!(
+            served_values(&values, &served_ids(&s, stream), stream)
+                .keys()
+                .all(|k| !k.starts_with("nav."))
+        );
+    }
+
+    /// A figure that may be an estimate brings `nav.quality` along, so it keeps its "≈" over the
+    /// game without a Navigation part beside it; a stream gets neither.
+    #[test]
+    fn an_estimated_figure_reads_the_quality_too() {
+        for id in SignalId::all().map(SignalId::as_str) {
+            let want = id.starts_with("nav.")
+                && (["distance", "bearing", "turn", "eta", "altitude_diff"]
+                    .iter()
+                    .any(|f| id == format!("nav.{f}"))
+                    || (id.starts_with("nav.near")
+                        && (id.ends_with(".distance") || id.ends_with(".bearing"))));
+            assert_eq!(estimated(id), want, "{id}");
+        }
+        let own = PanelPrivacy {
+            position: true,
+            ..PanelPrivacy::default()
+        };
+        let one = |signal: &str, privacy: PanelPrivacy| {
+            let p = project_panel_for(
+                &panel(json!([{"kind": "readout", "at": [0, 0, 6, 6], "signal": signal}])),
+                privacy,
+            )
+            .unwrap();
+            served_ids(&p, privacy)
+        };
+        for id in ["nav.distance", "nav.turn", "nav.eta", "nav.near3.bearing"] {
+            let ids = one(id, own);
+            assert!(
+                ids.contains(id) && ids.contains("nav.quality"),
+                "{id}: {ids:?}"
+            );
+            assert!(
+                one(id, PanelPrivacy::default())
+                    .iter()
+                    .all(|x| !x.starts_with("nav.")),
+                "{id} on a stream"
+            );
+        }
+        let ids = one("nav.fix_age", own);
+        assert!(!ids.contains("nav.quality"), "{ids:?}");
+    }
+
+    /// A stream source as saved can never ask for the position, whatever its file says.
+    #[test]
+    fn a_saved_stream_source_never_shows_the_position() {
+        let doc = BTreeMap::from([(
+            "panel-1".to_owned(),
+            json!({"panel": "p-1", "teammates": true, "crime_stat": true, "position": true}),
+        )]);
+        let src = sources(&doc);
+        assert!(src[0].privacy.teammates && !src[0].privacy.position);
+    }
+
+    /// The light at a place is where the player goes: kept over the game with the position shown,
+    /// never on a stream. The timers are plain and reach a stream with their options.
+    #[test]
+    fn the_light_part_is_kept_like_navigation_and_the_timers_reach_a_stream() {
+        let doc = panel(json!([
+            {"kind": "daylight", "at": [0, 0, 12, 6], "size": "l"},
+            {"kind": "timers", "at": [12, 0, 12, 12], "rows": 3, "started": true, "x": 1},
+        ]));
+        let s = project_panel(&doc).unwrap();
+        let els = s.panel["elements"].as_array().unwrap();
+        assert_eq!(els.len(), 1, "{els:?}");
+        assert_eq!(
+            els[0],
+            json!({"at": [12, 0, 12, 12], "kind": "timers", "rows": 3.0, "started": true})
+        );
+        assert!(s.signals.iter().all(|id| id.starts_with("timers.")));
+        assert!(s.signals.contains("timers.next6.at") && s.signals.contains("timers.hangar"));
+        let own = PanelPrivacy {
+            position: true,
+            ..PanelPrivacy::default()
+        };
+        let g = project_panel_for(&doc, own).unwrap();
+        assert_eq!(g.panel["elements"][0]["kind"], "daylight");
+        let ids = served_ids(&g, own);
+        for id in DAYLIGHT_SIGNALS {
+            assert!(ids.contains(id), "{id}");
+        }
+        let mut values = sample_values(1.0, 0);
+        values.extend(nav_sample_values(1.0));
+        let got = served_values(&values, &ids, own);
+        assert_eq!(got["nav.sun"]["key"], "light");
+        assert!(got.contains_key("nav.sun.set") && got.contains_key("timers.next1.name"));
+        // Too many rows: left out, not cut.
+        let big = project_panel(&panel(
+            json!([{"kind": "timers", "at": [0, 0, 24, 24], "rows": 9}]),
+        ))
+        .unwrap();
+        assert!(big.panel["elements"][0].get("rows").is_none());
+    }
+
+    #[test]
+    fn the_made_up_way_is_all_navigation_and_in_the_catalogue() {
+        let v = nav_sample_values(30.0);
+        assert!(v.len() >= 20);
+        for k in v.keys() {
+            let id = SignalId::of(k).unwrap_or_else(|| panic!("{k}"));
+            assert_eq!(id.def().class, Class::Identity, "{k}");
+        }
+        assert_eq!(v["nav.step"]["key"], "fly");
+    }
+
+    #[test]
+    fn the_body_figure_is_served_with_the_injuries_it_reads() {
+        let p = project_panel(&panel(json!([
+            {"kind": "body", "at": [0, 0, 12, 24], "size": "l", "evil": 1},
+        ])))
+        .unwrap();
+        assert_eq!(
+            p.panel["elements"][0],
+            json!({"kind": "body", "at": [0, 0, 12, 24], "size": "l"})
+        );
+        let want: BTreeSet<String> = ["game.log.injuries", "game.log.injuries.count", "game.link"]
+            .into_iter()
+            .map(String::from)
+            .collect();
+        assert_eq!(served_ids(&p, PanelPrivacy::default()), want);
+        // Sample data names parts the figure knows, as many as it counts.
+        let v = sample_values(0.0, 0);
+        assert_eq!(v["game.log.injuries"], json!("TORSO T1 · L ARM T3"));
+        assert_eq!(v["game.log.injuries.count"], json!(2));
+    }
+
+    #[test]
+    fn the_jump_view_is_served_with_the_drive_it_reads() {
+        let p = project_panel(&panel(json!([
+            {"kind": "jump_view", "at": [0, 0, 24, 24], "size": "l", "style": "drake", "evil": 1},
+        ])))
+        .unwrap();
+        assert_eq!(
+            p.panel["elements"][0],
+            json!({"kind": "jump_view", "at": [0, 0, 24, 24], "size": "l", "style": "drake"})
+        );
+        // A shape this build does not know: the default (the look's), not the word.
+        let q = project_panel(&panel(json!([
+            {"kind": "jump_view", "at": [0, 0, 6, 6], "style": "nope"},
+        ])))
+        .unwrap();
+        assert!(q.panel["elements"][0].get("style").is_none());
+        let mut want: BTreeSet<String> = JUMP_SIGNALS.iter().map(|s| s.to_string()).collect();
+        want.insert("game.link".into());
+        assert_eq!(served_ids(&p, PanelPrivacy::default()), want);
+    }
+
     #[test]
     fn the_guns_by_name_are_served_with_their_signals() {
         let p = project_panel(&panel(json!([
@@ -1620,7 +2349,10 @@ mod tests {
             "a counter cannot leave them out"
         );
         assert!(!v.contains_key("alert.boost_low"), "not one of its signals");
-        let on = PanelPrivacy { crime_stat: true };
+        let on = PanelPrivacy {
+            crime_stat: true,
+            ..Default::default()
+        };
         let v = served_values(&bus, &served_ids(&p, on), on);
         assert_eq!(v["alert.active.count"], json!(3));
         assert_eq!(v["alert.active.severity"], state("critical"));

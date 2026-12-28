@@ -19,14 +19,17 @@
   import RuleBuilder from './RuleBuilder.svelte';
   import InstrumentFields from './InstrumentFields.svelte';
   import TonesEditor from './TonesEditor.svelte';
-  import { ALIGNS, BAR_DIRS, CONTEXTS, FORMATS, FRAME_EDGES, GAUGE_SWEEPS, ICONS, MAX_CASES, MAX_LABEL, MAX_LAMPS, MAX_NAME, MAX_TEXT, MAX_UNIT, PAGE_COLS, PAGE_MAX_ROWS, SIZED_KINDS, SIZES, SPARK_SERIES, TEXT_ROLES, accepts, isRelabelled, type Element, type ElementKind, type Panel } from '@/lib/designer/panel';
+  import { ALIGNS, BAR_DIRS, CONTEXTS, FORMATS, FRAME_EDGES, GAUGE_SWEEPS, ICONS, MAX_CASES, MAX_LABEL, MAX_LAMPS, MAX_NAME, MAX_TEAM_ROWS, MAX_TEXT, MAX_UNIT, PAGE_COLS, PAGE_MAX_ROWS, SIZED_KINDS, SIZES, SPARK_SERIES, TEAM_SIZES, TEXT_ROLES, accepts, isRelabelled, type Element, type ElementKind, type Panel } from '@/lib/designer/panel';
   import { KIND_LABEL, elementName, kindsFor, type LayerRef } from '@/lib/designer/editor';
   import { kindWords, mapKeysFor, signalWords } from '@/lib/designer/catalog';
   import { MAX_MAP } from '@/lib/designer/panel';
   import { signalDef } from '@/lib/designer/signals';
-  import { DANGEROUS_ACTIONS } from '@/lib/designer/panel';
+  import { DANGEROUS_ACTIONS, SEATS } from '@/lib/designer/panel';
+  import { SEAT_WORDS, outsideWords, withContext, withEmpty, withSeat } from '@/lib/designer/seat';
   import type { Rule } from '@/lib/designer/rules';
   import { humanName } from '@/lib/telemetry';
+  import { JUMP_STYLES } from '@/lib/designer/jumpView';
+  import { LOOK_MAKERS, type LookMakerId } from '@/lib/designer/makers';
   import type { TelemetrySignals } from '@/lib/contract/telemetry';
   import type { FollowPage } from '@/lib/followPage';
 
@@ -221,6 +224,10 @@
       {:else if el.kind === 'bar' || el.kind === 'gauge'}
         {@render textInput('label', 'Label', el.label, MAX_LABEL)}
         {#if el.kind === 'bar'}{@render pickSelect('dir', 'Direction', el.dir, BAR_DIRS)}{:else}{@render pickSelect('sweep', 'Sweep (degrees)', el.sweep, GAUGE_SWEEPS)}{/if}
+        <label class="flex items-center gap-2 text-[12.5px]">
+          <input type="checkbox" class="size-4" disabled={readonly} checked={!!el.bipolar} onchange={(e) => onpatch({ bipolar: e.currentTarget.checked || undefined })} />
+          Center zero (bipolar)
+        </label>
         <fieldset class="grid gap-1"><legend class="mb-1 text-[12px] font-medium">Tones</legend><TonesEditor tones={el.tones} {def} onchange={(t) => onpatch({ tones: t })} /></fieldset>
       {:else if el.kind === 'tape'}
         <div class="grid grid-cols-2 gap-2">
@@ -257,6 +264,22 @@
         <div class="grid gap-1">{@render field(`${uid}-rows`, 'Rows', '1 to 12')}<Input id="{uid}-rows" type="number" min="1" max="12" disabled={readonly} value={el.rows ?? ''} onchange={(e) => onpatch({ rows: e.currentTarget.value === '' ? undefined : int(e.currentTarget.value, 1, 12, 4) })} /></div>
       {:else if el.kind === 'guns'}
         <div class="grid gap-1">{@render field(`${uid}-rows`, 'Rows', '1 to 8, empty: as many as fit')}<Input id="{uid}-rows" type="number" min="1" max="8" disabled={readonly} value={el.rows ?? ''} onchange={(e) => onpatch({ rows: e.currentTarget.value === '' ? undefined : int(e.currentTarget.value, 1, 8, 4) })} /></div>
+      {:else if el.kind === 'timers'}
+        <div class="grid gap-1">{@render field(`${uid}-rows`, 'Rows', '1 to 7, empty: as many as fit')}<Input id="{uid}-rows" type="number" min="1" max="7" disabled={readonly} value={el.rows ?? ''} onchange={(e) => onpatch({ rows: e.currentTarget.value === '' ? undefined : int(e.currentTarget.value, 1, 7, 4) })} /></div>
+        <label class="flex items-center gap-2 text-[12.5px]"><input type="checkbox" disabled={readonly} checked={el.started === true} onchange={(e) => onpatch({ started: e.currentTarget.checked || undefined })} /> Only the timers you started, no hangars</label>
+        <p class="text-muted-foreground text-[11.5px]">The executive hangars and the timers you start on Game data > Timers, the first to change first. They run from this PC's clock, also with Live telemetry off. A timer you added yourself shows as "Own countdown" with its length, never by the name you gave it. Over the game a part with nothing to show draws nothing.</p>
+      {:else if el.kind === 'daylight'}
+        <p class="text-muted-foreground text-[11.5px]">Light or night at the destination you picked on the Navigation page, how long it lasts and the next hours as a bar. It needs no /showlocation, but where you go is your own choice: it reads "Position is hidden" until you allow this screen in Settings > Add-ons > Plugins > Navigation, like the heading strip. A stream overlay never gets it. Worked out for a level horizon, so take the times as "about".</p>
+      {:else if el.kind === 'body'}
+        <p class="text-muted-foreground text-[11.5px]">Shows the injuries Game.log last reported, part by part, with their tier (T1 severe, T2 moderate, T3 minor). Last reported, not live: the game writes no line when you heal, so a part stays marked until 30 minutes after its notice. It needs "Read Game.log events" in Settings > Add-ons > Live telemetry.</p>
+      {:else if el.kind === 'jump_view'}
+        {@render pickSelect('style', 'Portal shape', el.style === 'auto' ? undefined : el.style, JUMP_STYLES.filter((s) => s !== 'auto'), { ring: 'Plain ring', ...Object.fromEntries(Object.entries(LOOK_MAKERS).map(([id, m]) => [id, m.name])) as Record<LookMakerId, string> }, 'The look\'s ship maker')}
+        <p class="text-muted-foreground text-[11.5px]">A quantum jump as a picture, from the drive's own readings: the portal drawn as the drive calibrates, closed when ready, the tunnel with the time left, the arrival. A ship maker look draws its maker's portal, any other look a plain ring. It moves only while the drive calibrates or travels, and stands still over the game, on a stream, in a look without motion and with reduced motion: then it is a still picture with the same words.</p>
+      {:else if el.kind === 'nav_strip' || el.kind === 'nav_radar'}
+        {#if el.kind === 'nav_strip'}
+          <label class="flex items-center gap-2 text-[12.5px]"><input type="checkbox" disabled={readonly} checked={el.plain === true} onchange={(e) => onpatch({ plain: e.currentTarget.checked || undefined })} /> Words only, no heading scale</label>
+        {/if}
+        <p class="text-muted-foreground text-[11.5px]">Shows where you are and where you go, from the plugin Navigation. It reads "Position is hidden" until you turn on Navigation and allow this screen in Settings > Add-ons > Plugins > Navigation (the cockpit, paired devices and the game overlay each have a switch: over the game it is Show my position over the game, and until then the part shows nothing there). A stream overlay never gets it.</p>
       {:else if el.kind === 'button'}
         <div class="grid gap-1">
           <span class="text-[12px] font-medium" id="{uid}-act-l">Action</span>
@@ -290,6 +313,27 @@
             <Button size="sm" variant="outline" onclick={() => onenter('else')}><Layers aria-hidden="true" /> Edit "otherwise" ({el.else?.length ?? 0})</Button>
           </div>
         </fieldset>
+      {:else if el.kind === 'party' || el.kind === 'fleet' || el.kind === 'target' || el.kind === 'help' || el.kind === 'squad'}
+        {@render textInput('label', 'Label', el.label, MAX_LABEL)}
+        {#if el.kind === 'party' || el.kind === 'fleet'}{@render pickSelect('size', 'Size', el.size, TEAM_SIZES, { full: 'Full: two lines each', compact: 'Compact: one line each', strip: 'Strip: a chip each' })}{/if}
+        {#if el.kind !== 'target' && el.kind !== 'squad'}<div class="grid gap-1">{@render field(`${uid}-max`, 'At most', `1 to ${MAX_TEAM_ROWS}, empty: as many as fit`)}<Input id="{uid}-max" type="number" min="1" max={MAX_TEAM_ROWS} disabled={readonly} value={el.max ?? ''} onchange={(e) => onpatch({ max: e.currentTarget.value === '' ? undefined : int(e.currentTarget.value, 1, MAX_TEAM_ROWS, 5) })} /></div>{/if}
+        <label class="flex items-center gap-2 text-[12.5px]"><input type="checkbox" disabled={readonly} checked={el.hide_empty === true} onchange={(e) => onpatch({ hide_empty: e.currentTarget.checked || undefined })} /> Draw nothing while there is nothing to show (always so over the game and on a stream)</label>
+        {#if el.kind === 'party'}
+          <div class="grid gap-0.5">
+            <label class="flex items-center gap-2 text-[12.5px]"><input type="checkbox" disabled={readonly} checked={el.hide_me === true} aria-describedby="{uid}-hide-me" onchange={(e) => onpatch({ hide_me: e.currentTarget.checked || undefined })} /> Leave me out of the list</label>
+            <p id="{uid}-hide-me" class="text-muted-foreground pl-6 text-[11.5px]">You are not listed; only your teammates.</p>
+          </div>
+          <fieldset class="grid gap-1.5" aria-describedby="{uid}-squads">
+            <legend class="text-[12.5px] font-medium">Squads</legend>
+            <p id="{uid}-squads" class="text-muted-foreground text-[11.5px]">When the room has squads (set on the relay's page). A strip has no headings: its chips go by squad.</p>
+            <label class="flex items-center gap-2 text-[12.5px]"><input type="checkbox" disabled={readonly} checked={el.squads !== false} onchange={(e) => onpatch({ squads: e.currentTarget.checked ? undefined : false })} /> Group by squad</label>
+            <label class="flex items-center gap-2 text-[12.5px]"><input type="checkbox" disabled={readonly || el.squads === false || el.my_squad_only === true} checked={el.my_squad_first !== false} aria-describedby="{uid}-mine-first" onchange={(e) => onpatch({ my_squad_first: e.currentTarget.checked ? undefined : false })} /> My squad first</label>
+            <p id="{uid}-mine-first" class="text-muted-foreground pl-6 text-[11.5px]">Your squad at the top; when rows run short, the other squads fold to one line each.</p>
+            <label class="flex items-center gap-2 text-[12.5px]"><input type="checkbox" disabled={readonly || el.squads === false} checked={el.my_squad_only === true} aria-describedby="{uid}-mine-only" onchange={(e) => onpatch({ my_squad_only: e.currentTarget.checked || undefined })} /> My squad only</label>
+            <p id="{uid}-mine-only" class="text-muted-foreground pl-6 text-[11.5px]">Only your squad's members. In no squad, the part says so.</p>
+          </fieldset>
+        {/if}
+        <p class="text-muted-foreground text-[11.5px]">Shows your room while "See my team" is on (Live telemetry, Relay settings). Never on a paired device; on a stream only with that source's Teammates switch on.{#if el.kind === 'help'} The key sends the name of your place to the room, only when you press it.{/if}</p>
       {:else if el.kind !== 'frame' && el.kind !== 'compass'}
         <InstrumentFields {el} {values} {onpatch} {readonly} />
       {:else if el.kind === 'frame'}
@@ -360,23 +404,34 @@
               class="size-4"
               disabled={readonly}
               checked={panel.needs?.context.includes(c) ?? false}
-              onchange={(e) => {
-                const now = panel.needs?.context ?? [];
-                const context = e.currentTarget.checked ? CONTEXTS.filter((x) => x === c || now.includes(x)) : now.filter((x) => x !== c);
-                onpanel({ needs: context.length ? { context, ...(panel.needs?.empty ? { empty: panel.needs.empty } : {}) } : undefined });
-              }}
+              onchange={(e) => onpanel({ needs: withContext(panel.needs, c, e.currentTarget.checked) })}
             />
             {CONTEXT_WORDS[c]}
           </label>
         {/each}
       </div>
+      {#if !panel.needs}<p class="text-muted-foreground text-[11.5px]">None ticked: always shown.</p>{/if}
+      <span class="mt-1 text-[12px] font-medium">And only from the seat</span>
+      <div class="grid grid-cols-3 gap-1">
+        {#each SEATS as s (s)}
+          <label class="flex items-center gap-2 text-[12.5px]">
+            <input
+              type="checkbox"
+              class="size-4"
+              disabled={readonly}
+              checked={panel.needs?.seat?.includes(s) ?? false}
+              onchange={(e) => onpanel({ needs: withSeat(panel.needs, s, e.currentTarget.checked) })}
+            />
+            {SEAT_WORDS[s]}
+          </label>
+        {/each}
+      </div>
+      <p class="text-muted-foreground text-[11.5px]">None ticked: any seat. Ticking one with no activity ticks those in a vehicle. Until the game says your seat, the panel shows.</p>
       {#if panel.needs}
         <div class="grid gap-1">
           {@render field(`${uid}-empty`, 'Words shown otherwise')}
-          <Input id="{uid}-empty" value={panel.needs.empty ?? ''} maxlength={MAX_NAME} disabled={readonly} oninput={(e) => onpanel({ needs: { context: panel.needs!.context, ...(txt(e.currentTarget.value, MAX_NAME) ? { empty: txt(e.currentTarget.value, MAX_NAME) } : {}) } }, 'panel.empty')} />
+          <Input id="{uid}-empty" value={panel.needs.empty ?? ''} placeholder={outsideWords({ ...panel.needs, empty: undefined })} maxlength={MAX_NAME} disabled={readonly} oninput={(e) => onpanel({ needs: withEmpty(panel.needs!, txt(e.currentTarget.value, MAX_NAME) ?? '') }, 'panel.empty')} />
         </div>
-      {:else}
-        <p class="text-muted-foreground text-[11.5px]">None ticked: always shown.</p>
       {/if}
     </fieldset>
     <p class="text-muted-foreground text-[12px]">Select an element on the canvas or in the list to edit it. {layer.stack ? 'You are inside a switch case.' : ''}</p>

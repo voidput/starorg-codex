@@ -164,6 +164,39 @@ fn a_blueprint_name_with_quotes_is_read_whole() {
     }
 }
 
+/// A text patch that puts notes under an item's name breaks the toast over several log lines:
+/// the first line ends at the name. The lines after it, and another toast broken the same way,
+/// name nothing.
+#[test]
+fn a_blueprint_toast_broken_over_lines_is_read_from_its_first_line() {
+    let head = format!(
+        "{}[Notice] <SHUDEvent_OnNotification> Added notification ",
+        ts(0)
+    );
+    assert_eq!(
+        parse(body(&format!("{head}\"Received Blueprint: Mock Module"))),
+        Some(Line::Blueprint {
+            name: "Mock Module".into()
+        })
+    );
+    for rest in [
+        format!("{}<EM3>WHERE TO GET</EM3>", ts(0)),
+        format!(
+            "{}<EM4>Reward:</EM4> Mock Contract [BP]: \" [130] to queue. New queue size: 3, MissionId: [00000000-0000-0000-0000-000000000000], ObjectiveId: [] [Team_X][Missions][Comms]",
+            ts(0)
+        ),
+        format!("{}   \"Received Blueprint: Mock Module", ts(0)),
+        format!(
+            "{}[Notice] <UpdateNotificationItem> Notification \"Received Blueprint: Mock Module",
+            ts(0)
+        ),
+        format!("{head}\"Contract Accepted: Mock Run"),
+        format!("{head}\"Received Blueprint: "),
+    ] {
+        assert_eq!(parse(body(&rest)), None, "{rest}");
+    }
+}
+
 #[test]
 fn a_location_inventory_gives_its_place_up_to_60_characters() {
     assert_eq!(

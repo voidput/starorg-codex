@@ -2,6 +2,7 @@
 // beside its label, then drops its unit and last its label; the value is never cut.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { FACE_WIDTH, MIN_WORD_PX, SIZE_FACTOR, barFit, readoutFit, labelSize, lampColumns, namesTight, surfaceScale, tapeGap, textWidth, warningHeight, wordPx } from '../src/lib/designer/fit.ts';
 
 const base = { label: 'Speed', value: '263', unit: 'm/s', toneWord: 'CAUTION', labelPx: 12, valuePx: 22, row: false };
@@ -19,6 +20,17 @@ test('narrower: the tone word goes first, and the figure keeps its name', () => 
   const long = readoutFit({ ...base, label: 'Radiation', labelPx: 20, valuePx: 27, unit: '', value: '0.0', w: 90, h: 100 });
   assert.equal(long.label, true);
   assert.ok(long.labelPx >= 11 && long.labelPx < 20);
+});
+
+test('a low row has the label beside the value, as large as the line allows ("FOOD 82%")', () => {
+  const food = { ...base, label: 'Food', value: '82%', unit: '', toneWord: '', labelPx: 14, valuePx: 18, w: 130, h: 26 };
+  const above = readoutFit(food);
+  const beside = readoutFit({ ...food, row: true, beside: true });
+  assert.ok(above.labelPx < 11, `above it the label is small: ${above.labelPx}`);
+  assert.deepEqual([beside.label, beside.labelPx >= 14 * 0.99 || beside.labelPx >= 26 * 0.7 - 0.1], [true, true]);
+  assert.ok(beside.valuePx >= above.valuePx);
+  // A look's row variant keeps its own 30 % label.
+  assert.ok(readoutFit({ ...food, row: true }).labelPx < beside.labelPx);
 });
 
 test('wide letters count for more: "90%" and "SCM" are not cut where "900" just fits', () => {
@@ -106,4 +118,25 @@ test('lamps: fewer columns before a name is too small, never rows too low for na
   assert.equal(lampColumns({ ...l, w: 240, h: 200 }), 2);
   assert.equal(lampColumns({ ...l, w: 240, h: 60 }), 4);
   assert.equal(lampColumns({ ...l, w: 0, h: 0 }), 4);
+});
+
+test('a title inside the frame gives its accent notch room; a tab, an elbow, an underline or a title in the bar draw none', async () => {
+  const { TITLE_NOTCH, titleNotch, titleRoom } = await import('../src/lib/designer/fit.ts');
+  const { BUILTIN_LOOKS } = await import('../src/lib/designer/look.ts');
+  const inst = BUILTIN_LOOKS['starorg-instrument']!;
+  assert.equal(titleNotch(inst.frame), TITLE_NOTCH);
+  assert.equal(titleRoom(200, inst.frame), 200 - TITLE_NOTCH);
+  assert.equal(titleRoom(200, inst.frame, 70), 200 - 70 - TITLE_NOTCH);
+  for (const frame of ['tab', 'elbow', 'underline'] as const) assert.equal(titleNotch({ frame, title_at: 'inside' }), 0, frame);
+  assert.equal(titleNotch({ frame: 'box', title_at: 'bar' }), 0);
+  assert.equal(titleRoom(200, { frame: 'tab', title_at: 'inside' }), 184);
+  // The CSS draws the notch on exactly those frames, and the title stays a block (its ellipsis works).
+  const css = readFileSync(new URL('../src/components/designer/customPanel.css', import.meta.url), 'utf8');
+  assert.match(css, /\[data-title-at='inside'\]:not\(\[data-frame='elbow'\], \[data-frame='underline'\], \[data-frame='tab'\], \[data-bare\]\) \.cp-title::before/);
+  const title = /\n\.cp-title \{([^}]*)\}/.exec(css)![1]!;
+  assert.doesNotMatch(title, /display:\s*inline-flex/);
+  assert.match(title, /text-overflow: ellipsis/);
+  const notch = /\.cp-title::before \{([^}]*)\}/.exec(css)![1]!;
+  const px = [...notch.matchAll(/(?:width|margin-right): (\d+)px/g)].reduce((a, m) => a + Number(m[1]), 0);
+  assert.equal(px, TITLE_NOTCH);
 });

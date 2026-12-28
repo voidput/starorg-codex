@@ -1,12 +1,13 @@
 /**
  * An assistant's drafts in the in-browser mock (contract/design_drafts.rs), for renders:
  * `&drafts=new` (a new design), `change` (of the demo design, with `&designer=demo`), `danger`
- * (with a dangerous and a relabelled button), `panel`, `unreadable`, `round` (a second round
+ * (with a dangerous and a relabelled button), `panel`, `overlay` (a new stream overlay), `unreadable`, `round` (a second round
  * arrives after a moment), `twice` (a second change comes once the first is saved), `many`, `crowded`; each turns the switch on. Synthetic documents only.
  */
 import type * as C from './cockpit';
 import type * as D from './designDrafts';
-import { exportDesign, exportPanel } from '../designer/share.ts';
+import { BUILTIN_OVERLAYS } from '../designer/builtins/overlays.ts';
+import { exportDesign, exportOverlay, exportPanel } from '../designer/share.ts';
 import { designsOf, loadLayouts } from '../designer/layouts.ts';
 import { demoCockpitDoc } from './mock-cockpit.ts';
 
@@ -57,6 +58,7 @@ export function createDraftsMock(mode: string | null, save: (req: C.CockpitLayou
   if (mode === 'change' || mode === 'many' || mode === 'twice') add(2, document('change'), { ...change, round: 3 });
   if (mode === 'danger') add(3, document('danger'));
   if (mode === 'panel' || mode === 'many') add(4, JSON.parse(exportPanel(demo().panels['panel-demo0001']!.panel, '2.1.0').text), { kind: 'panel' });
+  if (mode === 'overlay') add(7, JSON.parse(exportOverlay({ ...BUILTIN_OVERLAYS[1]!.design, name: 'Friday stream' }, '2.1.0', () => null, () => null).text), { kind: 'overlay' });
   if (mode === 'unreadable') add(5, { format: 'starorg-codex-layout', version: 7, kind: 'mfd', name: 'From the future' });
   if (mode === 'round') setTimeout(() => (add(1, { ...document('new'), name: 'Mining run 2' }, { round: 2 }), changed()), 2500);
   const find = (id: string, round: number) => (on ? drafts.find((d) => d.id === id && d.round === round) : undefined);

@@ -150,11 +150,23 @@ pub struct RepoEntry {
     pub url: String,
     #[serde(default)]
     pub enabled: bool,
+    /// A private repo: the app reads it with the access token it keeps in the system keyring.
+    /// Only this flag is stored here, never the token.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub private: bool,
     #[serde(flatten)]
     pub extra: toml::Table,
 }
 
 impl PatchRepos {
+    /// Whether the added repo `addr` is read with an access token.
+    pub fn is_private(&self, addr: &crate::source::patch_repo::RepoAddr) -> bool {
+        use crate::source::patch_repo::RepoAddr;
+        self.repo
+            .iter()
+            .any(|e| e.private && RepoAddr::parse(&e.url).is_ok_and(|a| a == *addr))
+    }
+
     pub fn is_default(&self) -> bool {
         *self == Self::default()
     }
@@ -456,8 +468,37 @@ pub fn plugin_options(cfg: &Config, id: &str) -> Option<BTreeMap<String, bool>> 
     )
 }
 
+/// The saved choices of plugin `id` (its text values); empty when it has none.
+pub fn plugin_choices(cfg: &Config, id: &str) -> BTreeMap<String, String> {
+    let Some(t) = cfg
+        .extra
+        .get(PLUGINS)
+        .and_then(toml::Value::as_table)
+        .and_then(|all| all.get(id))
+        .and_then(toml::Value::as_table)
+    else {
+        return BTreeMap::new();
+    };
+    t.iter()
+        .filter_map(|(k, v)| Some((k.clone(), v.as_str()?.to_owned())))
+        .collect()
+}
+
+/// Save one choice of plugin `id`; its other keys and other plugins' tables stay.
+pub fn set_plugin_choice(cfg: &mut Config, id: &str, key: &str, value: &str) {
+    plugin_table(cfg, id).insert(key.into(), toml::Value::String(value.into()));
+}
+
 /// Save options of plugin `id`; its other keys and other plugins' tables stay.
 pub fn set_plugin_options(cfg: &mut Config, id: &str, values: &[(&str, bool)]) {
+    let t = plugin_table(cfg, id);
+    for (k, on) in values {
+        t.insert((*k).into(), toml::Value::Boolean(*on));
+    }
+}
+
+/// Plugin `id`'s table, made when missing (or not a table).
+fn plugin_table<'a>(cfg: &'a mut Config, id: &str) -> &'a mut toml::Table {
     let all = cfg
         .extra
         .entry(PLUGINS)
@@ -472,10 +513,7 @@ pub fn set_plugin_options(cfg: &mut Config, id: &str, values: &[(&str, bool)]) {
     if !t.is_table() {
         *t = toml::Value::Table(toml::Table::new());
     }
-    let t = t.as_table_mut().expect("table");
-    for (k, on) in values {
-        t.insert((*k).into(), toml::Value::Boolean(*on));
-    }
+    t.as_table_mut().expect("table")
 }
 
 /// The data groups of `[relay.groups]`, every one off unless set to true. Plain switches: what
@@ -525,10 +563,84 @@ pub struct RelayPrefs {
     pub address: String,
     /// `room`: the room name; empty: none.
     pub room: String,
+    /// `room_id`: the id the relay gave [`Self::room`] at the last join (32 lowercase hex; not a
+    /// secret; only from relays with room ids). Dropped whenever the address or the room
+    /// changes. `None`: not known (an older relay, or not joined since).
+    pub room_id: Option<String>,
     /// `member_name`: the name shown in the room; `None`: the name in the sign-in.
     pub member_name: Option<String>,
+    /// `team`: See my team, the user's own switch, apart from sharing (off unless set to true).
+    pub team: bool,
     /// `[relay.groups]`.
     pub groups: RelayGroupPrefs,
+    /// `on_start`: what the app does at launch with a room that was on when it last closed.
+    pub on_start: RelayOnStart,
+    /// `leave_after_min`: leave the room once the game has been closed this long.
+    pub leave_after: RelayLeaveAfter,
+    /// `resume`: what was on before the app switched it off by itself (at launch, or after the
+    /// game was closed for [`Self::leave_after`]); what "Reconnect" turns on again.
+    pub resume: RelayResume,
+}
+
+/// `[relay] on_start`: `"ask"` (the default, also for a missing or unknown value) or
+/// `"reconnect"`.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum RelayOnStart {
+    /// Sharing and See my team left on are switched off at launch; the app asks.
+    #[default]
+    Ask,
+    /// What was on connects again by itself (the behaviour before 2.1).
+    Reconnect,
+}
+
+/// `[relay] leave_after_min`: minutes, 5 to 15 (a value outside is clamped when read; the file
+/// is not rewritten for it), or 0 for never. Missing: [`Self::DEFAULT_MIN`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct RelayLeaveAfter(Option<u32>);
+
+impl Default for RelayLeaveAfter {
+    fn default() -> Self {
+        Self(Some(Self::DEFAULT_MIN))
+    }
+}
+
+impl RelayLeaveAfter {
+    pub const DEFAULT_MIN: u32 = 10;
+    pub const MIN: u32 = 5;
+    pub const MAX: u32 = 15;
+    /// Never leave by itself.
+    pub const NEVER: Self = Self(None);
+
+    /// `minutes` clamped to 5..=15; 0: never.
+    pub fn minutes(minutes: u32) -> Self {
+        match minutes {
+            0 => Self::NEVER,
+            m => Self(Some(m.clamp(Self::MIN, Self::MAX))),
+        }
+    }
+
+    /// The minutes, `None` for never.
+    pub fn get(self) -> Option<u32> {
+        self.0
+    }
+}
+
+/// A relay room id: exactly 32 lowercase hex characters (sc-tel-relay `welcome.room_id`).
+pub fn relay_room_id_ok(s: &str) -> bool {
+    s.len() == 32 && s.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
+}
+
+/// `[relay] resume`: `["share", "team"]`, either or both.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct RelayResume {
+    pub share: bool,
+    pub team: bool,
+}
+
+impl RelayResume {
+    pub fn any(self) -> bool {
+        self.share || self.team
+    }
 }
 
 /// What [`RelayPrefs::consent`] must be for sharing to run: 2, the 2.x Start sharing.
@@ -568,7 +680,30 @@ pub fn relay_prefs(cfg: &Config) -> RelayPrefs {
             .unwrap_or(false)
     };
     let member = text("member_name");
+    let room_id = Some(text("room_id")).filter(|s| relay_room_id_ok(s));
+    let resume = get("resume").and_then(toml::Value::as_array);
+    let resumes = |k: &str| resume.is_some_and(|a| a.iter().any(|v| v.as_str() == Some(k)));
     RelayPrefs {
+        room_id,
+        on_start: match get("on_start").and_then(toml::Value::as_str) {
+            Some("reconnect") => RelayOnStart::Reconnect,
+            _ => RelayOnStart::Ask,
+        },
+        leave_after: match get("leave_after_min") {
+            None => RelayLeaveAfter::default(),
+            Some(v) => match v.as_integer() {
+                Some(0) => RelayLeaveAfter::NEVER,
+                // Out of range: clamped (below 0 to the shortest, never to "never").
+                Some(n) => RelayLeaveAfter::minutes(u32::try_from(n.max(1)).unwrap_or(u32::MAX)),
+                // `false` is never too; any other type: the default.
+                None if v.as_bool() == Some(false) => RelayLeaveAfter::NEVER,
+                None => RelayLeaveAfter::default(),
+            },
+        },
+        resume: RelayResume {
+            share: resumes("share"),
+            team: resumes("team"),
+        },
         enabled: get("enabled")
             .and_then(toml::Value::as_bool)
             .unwrap_or(false),
@@ -582,6 +717,7 @@ pub fn relay_prefs(cfg: &Config) -> RelayPrefs {
         was_on: get("was_on")
             .and_then(toml::Value::as_bool)
             .unwrap_or(false),
+        team: get("team").and_then(toml::Value::as_bool).unwrap_or(false),
         address: text("address"),
         room: text("room"),
         member_name: (!member.is_empty()).then_some(member),
@@ -661,6 +797,43 @@ pub fn set_relay_prefs(cfg: &mut Config, p: &RelayPrefs) {
         t.insert("was_on".into(), toml::Value::Boolean(true));
     } else {
         t.remove("was_on");
+    }
+    if p.team {
+        t.insert("team".into(), toml::Value::Boolean(true));
+    } else {
+        t.remove("team");
+    }
+    match p.on_start {
+        RelayOnStart::Reconnect => {
+            t.insert("on_start".into(), toml::Value::String("reconnect".into()));
+        }
+        RelayOnStart::Ask => {
+            t.remove("on_start");
+        }
+    }
+    if p.leave_after == RelayLeaveAfter::default() {
+        t.remove("leave_after_min");
+    } else {
+        let m = p.leave_after.get().unwrap_or(0);
+        t.insert("leave_after_min".into(), toml::Value::Integer(i64::from(m)));
+    }
+    match p.room_id.as_deref().filter(|s| relay_room_id_ok(s)) {
+        Some(id) => {
+            t.insert("room_id".into(), toml::Value::String(id.into()));
+        }
+        None => {
+            t.remove("room_id");
+        }
+    }
+    let resume: Vec<toml::Value> = [("share", p.resume.share), ("team", p.resume.team)]
+        .into_iter()
+        .filter(|(_, on)| *on)
+        .map(|(k, _)| toml::Value::String(k.into()))
+        .collect();
+    if resume.is_empty() {
+        t.remove("resume");
+    } else {
+        t.insert("resume".into(), toml::Value::Array(resume));
     }
     let g = t
         .entry("groups")
@@ -1027,9 +1200,221 @@ pub fn set_overlay_prefs(cfg: &mut Config, p: &OverlayPrefs) {
     }
 }
 
+/// How a design's canvas goes on the monitor (`[game_overlay] fit`).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum GameOverlayFit {
+    /// The canvas stays together, put on the monitor by [`GameOverlayAnchor`].
+    #[default]
+    Keep,
+    /// Each part keeps its size and its distance from the nearest edges of the monitor.
+    Spread,
+}
+
+/// Where the canvas goes on a monitor of another shape (`[game_overlay] anchor`).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum GameOverlayAnchor {
+    TopLeft,
+    Top,
+    TopRight,
+    Left,
+    #[default]
+    Center,
+    Right,
+    BottomLeft,
+    Bottom,
+    BottomRight,
+}
+
+/// `config.toml` `[game_overlay]`: one overlay design over the running game
+/// (docs/plans/specs/game-overlay.md). Read by the desktop app only. An absent section is the
+/// game overlay off. No value from the game is ever in this section.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct GameOverlayPrefs {
+    pub enabled: bool,
+    /// The design shown, `overlay-1` to `overlay-8`; none: nothing shows.
+    pub design: Option<String>,
+    /// The chosen monitor, by name and origin in physical px. No origin: the primary monitor.
+    pub monitor_name: Option<String>,
+    pub monitor_x: Option<i64>,
+    pub monitor_y: Option<i64>,
+    /// 0.25 to 2.0, on top of the size that fits the monitor.
+    pub scale: f64,
+    /// 0.2 to 1.0.
+    pub opacity: f64,
+    pub fit: GameOverlayFit,
+    pub anchor: GameOverlayAnchor,
+    /// Show CrimeStat, whatever the design says for a stream.
+    pub crime_stat: bool,
+    /// Only while the game is in front, where the system can tell.
+    pub front_only: bool,
+}
+
+impl Default for GameOverlayPrefs {
+    fn default() -> Self {
+        Self {
+            enabled: false,
+            design: None,
+            monitor_name: None,
+            monitor_x: None,
+            monitor_y: None,
+            scale: 1.0,
+            opacity: 1.0,
+            fit: GameOverlayFit::Keep,
+            anchor: GameOverlayAnchor::Center,
+            crime_stat: false,
+            front_only: true,
+        }
+    }
+}
+
+impl GameOverlayPrefs {
+    pub const KEYS: [&str; 11] = [
+        "enabled",
+        "design",
+        "monitor_name",
+        "monitor_x",
+        "monitor_y",
+        "scale",
+        "opacity",
+        "fit",
+        "anchor",
+        "crime_stat",
+        "front_only",
+    ];
+
+    /// These settings with `key` set (`None`: its default). `None` for an unknown key and for a
+    /// value the key cannot have.
+    pub fn with(&self, key: &str, value: Option<toml::Value>) -> Option<Self> {
+        if !Self::KEYS.contains(&key) {
+            return None;
+        }
+        let mut t = toml::Table::try_from(self).ok()?;
+        match value {
+            Some(v) => t.insert(key.to_owned(), v),
+            None => t.remove(key),
+        };
+        let mut p: Self = t.try_into().ok()?;
+        let slot = |d: &str| matches!(d.strip_prefix("overlay-"), Some(n) if n.len() == 1 && ("1"..="8").contains(&n));
+        // NaN is in no range.
+        let ok = p.design.as_deref().is_none_or(slot)
+            && (0.25..=2.0).contains(&p.scale)
+            && (0.2..=1.0).contains(&p.opacity)
+            && p.monitor_name.as_ref().is_none_or(|n| n.len() <= 256);
+        let cents = |v: f64| (v * 100.0).round() / 100.0;
+        (p.scale, p.opacity) = (cents(p.scale), cents(p.opacity));
+        ok.then_some(p)
+    }
+
+    /// The chosen monitor's origin, when one is chosen.
+    pub fn monitor_at(&self) -> Option<(i64, i64)> {
+        self.monitor_x.zip(self.monitor_y)
+    }
+}
+
+/// The `[game_overlay]` settings (a missing key, or a value it cannot have, is its default).
+pub fn game_overlay_prefs(cfg: &Config) -> GameOverlayPrefs {
+    let t = cfg.extra.get("game_overlay").and_then(|t| t.as_table());
+    GameOverlayPrefs::KEYS
+        .iter()
+        .filter_map(|k| Some((k, t?.get(*k)?)))
+        .fold(GameOverlayPrefs::default(), |p, (k, v)| {
+            p.with(k, Some(v.clone())).unwrap_or(p)
+        })
+}
+
+/// Set the `[game_overlay]` settings. Defaults are stored as no key; keys the app does not know
+/// stay; a section left empty is removed.
+pub fn set_game_overlay_prefs(cfg: &mut Config, p: &GameOverlayPrefs) {
+    let table = |p: &GameOverlayPrefs| toml::Table::try_from(p).expect("plain settings");
+    let (now, default) = (table(p), table(&GameOverlayPrefs::default()));
+    let t = cfg
+        .extra
+        .entry("game_overlay")
+        .or_insert_with(|| toml::Value::Table(toml::Table::new()));
+    if !t.is_table() {
+        *t = toml::Value::Table(toml::Table::new());
+    }
+    let t = t.as_table_mut().expect("table");
+    for k in GameOverlayPrefs::KEYS {
+        match now.get(k) {
+            Some(v) if default.get(k) != Some(v) => t.insert(k.to_owned(), v.clone()),
+            _ => t.remove(k),
+        };
+    }
+    if t.is_empty() {
+        cfg.extra.remove("game_overlay");
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn game_overlay_prefs_are_off_and_keep_only_what_differs() {
+        let mut c = Config::default();
+        let d = game_overlay_prefs(&c);
+        assert_eq!(d, GameOverlayPrefs::default());
+        assert!(!d.enabled && !d.crime_stat && d.front_only && d.design.is_none());
+        let p = GameOverlayPrefs {
+            enabled: true,
+            design: Some("overlay-3".into()),
+            monitor_name: Some("MOCK-WIDE".into()),
+            monitor_x: Some(-1920),
+            monitor_y: Some(0),
+            scale: 1.25,
+            opacity: 0.8,
+            fit: GameOverlayFit::Spread,
+            anchor: GameOverlayAnchor::BottomRight,
+            crime_stat: true,
+            front_only: false,
+        };
+        set_game_overlay_prefs(&mut c, &p);
+        let text = toml::to_string(&c).unwrap();
+        assert!(text.contains("anchor = \"bottom-right\""), "{text}");
+        let back: Config = toml::from_str(&text).unwrap();
+        assert_eq!(game_overlay_prefs(&back), p);
+        assert_eq!(p.monitor_at(), Some((-1920, 0)));
+        // A key this version does not know stays; the rest goes with the defaults.
+        let mut c: Config = toml::from_str("[game_overlay]\nenabled = true\nlater = 1\n").unwrap();
+        set_game_overlay_prefs(&mut c, &GameOverlayPrefs::default());
+        let left = c.extra["game_overlay"].as_table().unwrap();
+        assert_eq!(left.keys().collect::<Vec<_>>(), ["later"]);
+        let mut c = back;
+        set_game_overlay_prefs(&mut c, &GameOverlayPrefs::default());
+        assert!(!c.extra.contains_key("game_overlay"));
+    }
+
+    /// One bad value never takes the good ones with it.
+    #[test]
+    fn game_overlay_values_out_of_range_are_their_default() {
+        let odd: Config = toml::from_str(
+            "[game_overlay]\nenabled = 1\ndesign = \"overlay-9\"\nscale = 3\nopacity = 0.1\n\
+             fit = \"stretch\"\nanchor = 4\nmonitor_x = \"left\"\ncrime_stat = true\n",
+        )
+        .unwrap();
+        let p = game_overlay_prefs(&odd);
+        let want = GameOverlayPrefs {
+            crime_stat: true,
+            ..Default::default()
+        };
+        assert_eq!(p, want);
+        // A whole number is a number.
+        let p = p.with("scale", Some(toml::Value::Integer(2))).unwrap();
+        assert_eq!(p.scale, 2.0);
+        assert_eq!(p.with("scale", None).unwrap().scale, 1.0);
+        assert!(
+            p.with("scale", Some(toml::Value::Float(f64::NAN)))
+                .is_none()
+        );
+        assert!(p.with("no_such_key", None).is_none());
+        for d in ["overlay-0", "overlay-12", "overlay-", "panel-1", ""] {
+            assert!(p.with("design", Some(d.into())).is_none(), "{d}");
+        }
+    }
 
     #[test]
     fn overlay_prefs_are_off_on_8768_unless_set() {
@@ -1180,6 +1565,13 @@ mod tests {
         set_relay_prefs(&mut c, &off);
         assert!(!toml::to_string(&c).unwrap().contains("consent"));
         assert!(off.switched(true).sharing());
+        // See my team is its own switch: sharing never moves it.
+        let seeing = RelayPrefs {
+            team: true,
+            ..RelayPrefs::default()
+        };
+        assert!(seeing.clone().switched(true).team && seeing.switched(false).team);
+        assert!(!RelayPrefs::default().switched(true).team);
     }
 
     #[test]
@@ -1191,13 +1583,21 @@ mod tests {
             consent: RELAY_CONSENT,
             plugin: true,
             was_on: false,
+            team: true,
             address: "https://relay.example.org".into(),
             room: "alpha".into(),
+            room_id: Some("0123456789abcdef0123456789abcdef".into()),
             member_name: Some("Test Pilot".into()),
             groups: RelayGroupPrefs {
                 ship: true,
                 location: true,
                 ..RelayGroupPrefs::default()
+            },
+            on_start: RelayOnStart::Reconnect,
+            leave_after: RelayLeaveAfter::minutes(15),
+            resume: RelayResume {
+                share: false,
+                team: true,
             },
         };
         set_relay_prefs(&mut c, &p);
@@ -1209,6 +1609,7 @@ mod tests {
                 && text.contains("address = \"https://relay.example.org\"")
                 && text.contains("[relay.groups]")
                 && text.contains("ship = true")
+                && text.contains("team = true")
                 && !text.contains("pilot"),
             "{text}"
         );
@@ -1219,11 +1620,11 @@ mod tests {
         assert!(c.extra.is_empty(), "{:?}", c.extra);
         // Hand edits: a mistyped key is off or empty, an unknown key stays.
         let mut hand: Config = toml::from_str(
-            "[relay]\nenabled = \"yes\"\naddress = 5\nmember_name = \"  \"\nfuture = 1\n[relay.groups]\nship = 1\npilot = true\n",
+            "[relay]\nenabled = \"yes\"\nteam = 1\naddress = 5\nmember_name = \"  \"\nfuture = 1\n[relay.groups]\nship = 1\npilot = true\n",
         )
         .unwrap();
         let p = relay_prefs(&hand);
-        assert!(!p.enabled && p.address.is_empty() && p.member_name.is_none());
+        assert!(!p.enabled && !p.team && p.address.is_empty() && p.member_name.is_none());
         assert_eq!(
             p.groups,
             RelayGroupPrefs {
@@ -1236,6 +1637,126 @@ mod tests {
         assert!(
             text.contains("future = 1") && !text.contains("pilot"),
             "{text}"
+        );
+    }
+
+    #[test]
+    fn relay_start_and_leave_choices_default_and_clamp() {
+        let of = |text: &str| relay_prefs(&toml::from_str(text).unwrap());
+        // No key (every file before 2.1): ask, 10 minutes, nothing to resume.
+        let none = of("[relay]\nenabled = true\n");
+        assert_eq!(none.on_start, RelayOnStart::Ask);
+        assert_eq!(none.leave_after.get(), Some(10));
+        assert!(!none.resume.any());
+        for (text, start) in [
+            ("on_start = \"reconnect\"", RelayOnStart::Reconnect),
+            ("on_start = \"ask\"", RelayOnStart::Ask),
+            ("on_start = \"sometimes\"", RelayOnStart::Ask),
+            ("on_start = true", RelayOnStart::Ask),
+        ] {
+            assert_eq!(of(&format!("[relay]\n{text}\n")).on_start, start, "{text}");
+        }
+        for (text, min) in [
+            ("leave_after_min = 5", Some(5)),
+            ("leave_after_min = 7", Some(7)),
+            ("leave_after_min = 15", Some(15)),
+            ("leave_after_min = 0", None),
+            ("leave_after_min = false", None),
+            ("leave_after_min = 1", Some(5)),
+            ("leave_after_min = -3", Some(5)),
+            ("leave_after_min = 60", Some(15)),
+            ("leave_after_min = 99999999999", Some(15)),
+            ("leave_after_min = \"ten\"", Some(10)),
+        ] {
+            assert_eq!(
+                of(&format!("[relay]\n{text}\n")).leave_after.get(),
+                min,
+                "{text}"
+            );
+        }
+        let r = of("[relay]\nresume = [\"team\", \"other\", 3]\n").resume;
+        assert!(r.team && !r.share);
+        // The defaults write no key; the others round-trip.
+        let mut c = Config::default();
+        set_relay_prefs(
+            &mut c,
+            &RelayPrefs {
+                room: "alpha".into(),
+                ..RelayPrefs::default()
+            },
+        );
+        let text = toml::to_string(&c).unwrap();
+        assert!(
+            !text.contains("on_start") && !text.contains("leave_after") && !text.contains("resume"),
+            "{text}"
+        );
+        let never = RelayPrefs {
+            leave_after: RelayLeaveAfter::NEVER,
+            resume: RelayResume {
+                share: true,
+                team: true,
+            },
+            ..RelayPrefs::default()
+        };
+        set_relay_prefs(&mut c, &never);
+        let text = toml::to_string(&c).unwrap();
+        assert!(
+            text.contains("leave_after_min = 0") && text.contains("resume = [\"share\", \"team\"]"),
+            "{text}"
+        );
+        assert_eq!(relay_prefs(&toml::from_str(&text).unwrap()), never);
+    }
+
+    #[test]
+    fn the_room_id_is_kept_only_when_well_formed() {
+        let of = |text: &str| relay_prefs(&toml::from_str(text).unwrap());
+        let id = "0123456789abcdef0123456789abcdef";
+        assert_eq!(
+            of(&format!("[relay]\nroom_id = \"{id}\"\n"))
+                .room_id
+                .as_deref(),
+            Some(id)
+        );
+        for bad in [
+            "\"\"",
+            "\"0123\"",
+            "\"0123456789ABCDEF0123456789ABCDEF\"",
+            "7",
+        ] {
+            assert_eq!(
+                of(&format!("[relay]\nroom_id = {bad}\n")).room_id,
+                None,
+                "{bad}"
+            );
+        }
+        assert_eq!(of("[relay]\nroom = \"alpha\"\n").room_id, None);
+        let mut c = Config::default();
+        let p = RelayPrefs {
+            room: "alpha".into(),
+            room_id: Some(id.into()),
+            ..RelayPrefs::default()
+        };
+        set_relay_prefs(&mut c, &p);
+        let text = toml::to_string(&c).unwrap();
+        assert_eq!(relay_prefs(&toml::from_str(&text).unwrap()), p);
+        set_relay_prefs(&mut c, &RelayPrefs { room_id: None, ..p });
+        assert!(!toml::to_string(&c).unwrap().contains("room_id"));
+    }
+
+    #[test]
+    fn an_out_of_range_leave_time_is_not_written_back_by_itself() {
+        let t = tempfile::tempdir().unwrap();
+        let dirs = AppDirs::under(t.path());
+        std::fs::create_dir_all(&dirs.config).unwrap();
+        let path = dirs.config.join("config.toml");
+        std::fs::write(&path, "[relay]\nroom = \"alpha\"\nleave_after_min = 40\n").unwrap();
+        // Read as 15; a change that changes nothing writes nothing.
+        let read = update_relay_prefs(&dirs, |p| p.leave_after.get()).unwrap();
+        assert_eq!(read, Some(15));
+        assert!(
+            std::fs::read_to_string(&path)
+                .unwrap()
+                .contains("leave_after_min = 40")
         );
     }
 
@@ -1265,6 +1786,7 @@ mod tests {
             p.repo.push(RepoEntry {
                 url: "https://github.com/someorg/their-patches".into(),
                 enabled: false,
+                private: false,
                 extra: toml::Table::new(),
             });
             Ok(())
@@ -1293,6 +1815,7 @@ mod tests {
             consent: RELAY_CONSENT,
             plugin: true,
             was_on: false,
+            team: true,
             address: "https://relay.example.org".into(),
             room: "alpha".into(),
             member_name: None,
@@ -1300,6 +1823,7 @@ mod tests {
                 ship: true,
                 ..RelayGroupPrefs::default()
             },
+            ..RelayPrefs::default()
         };
         update_relay_prefs(&dirs, |p| *p = on.clone()).unwrap();
         // A copy loaded while sharing was on (another settings command, mid-way) ...
@@ -1398,6 +1922,7 @@ mod tests {
         c.patch_repos.repo.push(RepoEntry {
             url: "https://github.com/someorg/their-patches".into(),
             enabled: false,
+            private: false,
             extra: toml::Table::new(),
         });
         let text = toml::to_string(&c).unwrap();
@@ -1427,6 +1952,7 @@ mod tests {
         let entry = |url: &str| RepoEntry {
             url: url.into(),
             enabled: true,
+            private: false,
             extra: toml::Table::new(),
         };
         let mut r = PatchRepos::default();
@@ -1549,5 +2075,15 @@ mod plugin_options_tests {
             plugin_options(&back, "com.example.other").unwrap().get("x"),
             Some(&true)
         );
+        // A choice is text in the same table; options and choices keep each other.
+        let mut cfg = back;
+        set_plugin_choice(&mut cfg, "tools.starorg.devtools", "near", "1 km");
+        let back: Config = toml::from_str(&toml::to_string_pretty(&cfg).unwrap()).unwrap();
+        let c = plugin_choices(&back, "tools.starorg.devtools");
+        assert_eq!(c.get("near").map(String::as_str), Some("1 km"));
+        assert_eq!(c.get("note").map(String::as_str), Some("kept"));
+        let o = plugin_options(&back, "tools.starorg.devtools").unwrap();
+        assert_eq!((o.get("model_exports"), o.get("near")), (Some(&true), None));
+        assert!(plugin_choices(&back, "com.example.none").is_empty());
     }
 }

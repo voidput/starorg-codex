@@ -4,10 +4,12 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { REMOTE_SCREEN_KEY, ScreenChoice, fitsShape, isScreenId, parsePcScreen, parseScreens, sortScreens, type ScreenItem } from '../src/lib/remote/screens.ts';
+import { FILL_MIN_WIDTH, FILL_SCREEN, REMOTE_SCREEN_KEY, ScreenChoice, fitsShape, isScreenId, offersFill, parsePcScreen, parseScreens, sortScreens, type ScreenItem } from '../src/lib/remote/screens.ts';
+import { windowStore } from '../src/lib/remote/windowStore.ts';
 import { signalsForDesign } from '../src/lib/designer/deviceSignals.ts';
 import { BUILTIN_DESIGNS } from '../src/lib/designer/builtins/designs.ts';
 import { parseDesign } from '../src/lib/designer/designs.ts';
+import { FIRST_SCREEN } from '../src/lib/displaySets.ts';
 import { heldFromDevices } from '../src/lib/designer/surfaces.ts';
 import { signalDef } from '../src/lib/designer/signals.ts';
 import { createRemoteTransport } from '../src/lib/remote/transport.ts';
@@ -33,6 +35,22 @@ test('best for this shape first, touch before others, else as given', () => {
   assert.equal(fitsShape(l[0]!, null), false);
 });
 
+test('a large screen is offered the screen that fills it, until one was opened or it was put away', () => {
+  const o = { on: true, last: null, hidden: false, width: 1920, height: 945 };
+  assert.equal(offersFill(o), true);
+  assert.equal(offersFill({ ...o, width: FILL_MIN_WIDTH - 1, height: 800 }), false, 'a small tablet');
+  assert.equal(offersFill({ ...o, width: 1440, height: 2560 }), false, 'upright');
+  assert.equal(offersFill({ ...o, on: false }), false, 'screens off on the PC');
+  assert.equal(offersFill({ ...o, on: null }), false, 'before the PC answered');
+  assert.equal(offersFill({ ...o, last: 'builtin-design-flight' }), false);
+  assert.equal(offersFill({ ...o, hidden: true }), false);
+  // It opens a ready-made screen that is there, arranged for a monitor.
+  assert.deepEqual(FILL_SCREEN, FIRST_SCREEN);
+  const d = BUILTIN_DESIGNS.find((b) => b.design.id === FILL_SCREEN.id)!.design;
+  assert.equal(d.name, FILL_SCREEN.name);
+  assert.ok(d.pages.every((p) => p.forms.wide));
+});
+
 test('an open design asks for the signals it reads, its page logic included', () => {
   const d = parseDesign({ kind: 'design', id: 'd', name: 'D', hints: { shape: 'tall', look: 'hud', follow_maker: true }, pages: [{ id: 'p', name: 'P', panels: [{ id: 'a', panel: 'mine' }, { id: 'b', panel: 'gone' }], forms: {} }], logic: { on: true, rules: [{ page: 'p', when: { signal: 'game.on_foot', is: true } }] } })!.design;
   const mine = { panel: { format: 'starorg-codex-panel', version: 1, name: 'M', size: { default: [4, 4], min: [4, 4], max: [4, 4] }, elements: [{ kind: 'button', at: [0, 0, 24, 24], action: 'v_lights', state: 'control.lights' }] } } as never;
@@ -47,9 +65,10 @@ test('an open design asks for the signals it reads, its page logic included', ()
   assert.deepEqual(signalsForDesign(d, { mine: odd }).sort(), ['game.link', 'game.on_foot', 'ship.class']);
   for (const b of BUILTIN_DESIGNS) {
     const ids = signalsForDesign(b.design, {});
-    assert.ok(ids.length <= 320, `${b.design.id}: the PC takes 320 ids at most`);
+    assert.ok(ids.length <= 400, `${b.design.id}: the PC takes 400 ids at most`);
     // A ready-made screen made for a phone would show holes where a device gets no value.
-    for (const id of ids) assert.ok(!signalDef(id)?.identity, `${b.design.id} reads ${id}`);
+    // Navigation is about where the player is: hidden, and it says so, until they allow it.
+    for (const id of ids) assert.ok(id.startsWith('nav.') || !signalDef(id)?.identity, `${b.design.id} reads ${id}`);
     if (b.design.made_for === 'touch' && ids.some(heldFromDevices)) console.log(`${b.design.id}: NO DATA on a device for ${ids.filter(heldFromDevices).join(', ')}`);
   }
 });
@@ -156,6 +175,52 @@ test('a refresh keeps the open screen, and a closed one closed', () => {
   assert.equal(b.heard({ id: 'flight', rev: 1 }, PHONE), true);
   b.pick(null);
   assert.equal(b.heard({ id: 'flight', rev: 1 }, PHONE), false);
+});
+
+test('two windows of one device each keep their own screen over a refresh', () => {
+  const device = store();
+  const [left, right] = [store(), store()];
+  const open = (tab: ReturnType<typeof store>) => new ScreenChoice(windowStore(tab, device));
+  open(left).pick('flight');
+  const r = open(right);
+  assert.equal(r.open, 'flight', 'a new window starts with the last pick');
+  r.pick('mine');
+  assert.deepEqual([open(left).open, open(right).open], ['flight', 'mine']);
+  // Closed in one: still closed there, still open in the other.
+  open(left).pick(null);
+  assert.deepEqual([open(left).open, open(right).open], [null, 'mine']);
+  // The first window never picked: what the other does later is not its own after a refresh.
+  const quiet = store();
+  open(right).pick('mine');
+  assert.equal(open(quiet).open, 'mine');
+  open(right).pick('flight');
+  assert.equal(open(quiet).open, 'mine');
+});
+
+test('a screen set on the PC opens in both windows, one that was refreshed meanwhile too', () => {
+  const device = store();
+  const [left, right] = [store(), store()];
+  const open = (tab: ReturnType<typeof store>) => new ScreenChoice(windowStore(tab, device));
+  const l = open(left);
+  open(right);
+  assert.equal(l.heard({ id: 'flight', rev: 1 }, PHONE), true);
+  assert.equal(open(right).heard({ id: 'flight', rev: 1 }, PHONE), true, 'followed by the other window only');
+  assert.equal(open(right).heard({ id: 'flight', rev: 1 }, PHONE), false);
+  assert.equal(open(store()).heard({ id: 'flight', rev: 1 }, PHONE), false, 'no news to a window opened later');
+});
+
+test('a window without storage of its own, or none at all, still works', () => {
+  const device = store();
+  windowStore(null, device).setItem('k', 'v');
+  assert.equal(windowStore(null, device).getItem('k'), 'v');
+  assert.equal(windowStore(null, null).getItem('k'), null);
+  const blocked = () => {
+    throw new Error('blocked');
+  };
+  const no = { getItem: blocked, setItem: blocked, removeItem: blocked };
+  assert.equal(windowStore(no, device).getItem('k'), 'v');
+  windowStore(no, no).setItem('k', 'v');
+  windowStore(no, no).removeItem('k');
 });
 
 test('the PC names the screen in its answer about this device, only with screens on, and calls for it on the stream', async () => {

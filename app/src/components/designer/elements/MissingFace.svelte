@@ -9,7 +9,7 @@
 
   let { r, wrong = false, compact = false }: { r: MissingReading; wrong?: boolean; compact?: boolean } = $props();
   /** Not there now: a dash in the tile; the panel says why once, beside its title (PanelBody). */
-  const dash = $derived(!wrong && (r.t === 'no_data' || r.t === 'no_ship' || r.t === 'na' || r.t === 'alert_off' || r.t === 'needs_log' || r.t === 'needs_missions'));
+  const dash = $derived(!wrong && (r.t === 'no_data' || r.t === 'no_ship' || r.t === 'na' || r.t === 'alert_off' || r.t === 'needs_log' || r.t === 'needs_missions' || r.t === 'hidden'));
   const word = $derived(wrong ? 'N/A' : MISSING_WORD[r.t]);
   const why = $derived(
     wrong
@@ -32,6 +32,8 @@
                 ? 'Turn on "Read Game.log events" and "Missions" in Settings > Add-ons > Live telemetry'
               : r.t === 'identity'
                 ? 'Names and the wallet are never shown in a panel'
+              : r.t === 'hidden'
+                ? 'Turn on Navigation, then show your position on this screen, in Settings > Add-ons > Plugins > Navigation'
                 : 'Not a value this version can read',
   );
 </script>

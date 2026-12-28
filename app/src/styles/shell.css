@@ -1,0 +1,190 @@
+/*
+ * Shell parts of the UI redesign mock (docs/plans/specs/ui-ux-redesign.md): the top bar, the
+ * readings on Home and the status strip. StarOrg's own look only: the tokens of app.css, Orbitron
+ * for names in caps (the `eyebrow` style), Inter for text, the chamfer on two opposite corners and
+ * the accent glow. No marks or faces from other tools.
+ */
+
+/* A section tab of the top bar: the eyebrow face, larger; the open one is lit from below. */
+.toptab {
+  --tab-pad: 14px;
+  position: relative;
+  display: flex;
+  align-items: center;
+  padding: 0 var(--tab-pad);
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 11.5px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  white-space: nowrap;
+  color: var(--muted-foreground);
+  cursor: pointer;
+  outline: none;
+  transition: color 120ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+/* Below 1100 px the tabs sit closer, so more of them fit before the strip scrolls. */
+@media (max-width: 1100px) {
+  .toptab {
+    --tab-pad: 9px;
+  }
+}
+.toptab:hover {
+  color: var(--foreground);
+}
+.toptab:focus-visible {
+  box-shadow: inset 0 0 0 2px var(--ring);
+}
+.toptab[aria-current='true'] {
+  color: var(--primary);
+}
+.toptab[aria-current='true']::after {
+  content: '';
+  position: absolute;
+  left: var(--tab-pad);
+  right: var(--tab-pad);
+  bottom: 0;
+  height: 2px;
+  background: var(--primary);
+  box-shadow: var(--glow-sm);
+}
+
+.topsearch {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--background);
+  color: var(--muted-foreground);
+  cursor: pointer;
+  outline: none;
+  transition: color 120ms cubic-bezier(0.22, 1, 0.36, 1), border-color 120ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+.topsearch:hover {
+  color: var(--foreground);
+  border-color: var(--primary);
+}
+/* Focus is a ring, never only the hover border, so it does not read as a hover or a selection. */
+.topsearch:focus-visible {
+  color: var(--foreground);
+  box-shadow: 0 0 0 2px var(--ring);
+}
+.topsearch kbd {
+  font-size: 11px;
+  padding: 0 5px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+}
+
+/* A reading on Home: a name, one large figure, one line of note; its state is the bar on the left. */
+.tile {
+  --chamfer-edge: var(--border);
+  padding: 12px 16px 12px 18px;
+  min-width: 0;
+}
+.tile::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 12px;
+  bottom: 0;
+  width: 3px;
+  background: var(--tile-tone, transparent);
+}
+.tile[data-tone='success'] { --tile-tone: var(--success); }
+.tile[data-tone='warning'] { --tile-tone: var(--warning); }
+.tile[data-tone='info'] { --tile-tone: var(--info); }
+.tile-value {
+  margin-top: 6px;
+  font-family: var(--font-display);
+  font-weight: 600;
+  font-size: 24px;
+  line-height: 32px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-variant-numeric: lining-nums tabular-nums;
+}
+.tile-note {
+  margin-top: 2px;
+  font-size: 12px;
+  color: var(--tile-tone, var(--muted-foreground));
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* The status strip: what is true now, first, in words. */
+.statusbar {
+  height: 26px;
+}
+.status-lead {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-family: var(--font-sans);
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--tone, var(--muted-foreground));
+}
+.status-lead[data-tone='success'] { --tone: var(--success); }
+.status-lead[data-tone='warning'] { --tone: var(--warning); }
+.status-lead[data-tone='info'] { --tone: var(--info); }
+.status-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  background: currentColor;
+  flex: none;
+}
+
+/* Make, Arrange, Show: the steps above the pages of Overlays & screens. */
+.flowstep {
+  display: flex;
+  flex: 1 1 0;
+  min-width: 0;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--card);
+  color: var(--muted-foreground);
+  text-align: left;
+  cursor: pointer;
+  outline: none;
+  transition: color 120ms cubic-bezier(0.22, 1, 0.36, 1), border-color 120ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+.flowstep:hover {
+  border-color: var(--primary);
+  color: var(--foreground);
+}
+.flowstep[aria-current='step'] {
+  border-color: var(--primary);
+  color: var(--primary);
+  box-shadow: var(--glow-sm);
+}
+/* After the open step's rule: the focus ring adds to its glow instead of being hidden by it. */
+.flowstep:focus-visible {
+  color: var(--foreground);
+  box-shadow: 0 0 0 2px var(--background), 0 0 0 4px var(--ring);
+}
+.flowstep[aria-current='step']:focus-visible {
+  color: var(--primary);
+  box-shadow: 0 0 0 2px var(--background), 0 0 0 4px var(--ring), var(--glow-sm);
+}
+.flowstep-n {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  flex: none;
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-size: 12px;
+  border: 1px solid currentColor;
+  clip-path: polygon(4px 0, calc(100% - 4px) 0, 100% 4px, 100% calc(100% - 4px), calc(100% - 4px) 100%, 4px 100%, 0 calc(100% - 4px), 0 4px);
+}
+.flowstep[aria-current='step'] .flowstep-n {
+  background: var(--primary);
+  color: var(--primary-foreground);
+  border-color: var(--primary);
+}

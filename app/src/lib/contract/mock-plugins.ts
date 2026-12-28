@@ -5,7 +5,7 @@
  * telemetry waiting for a channel, the bridge waiting on it, the MCP server off, an example
  * stopped after an error, one not in this build, and a running pair). `&plugins=none`: no
  * plugin (the card is hidden); `&plugins=error`: the host refused the compiled-in set.
- * `&plugins=off|mix|on|nodevices`: the app's own six plugins over the other mocks' switches: all
+ * `&plugins=off|mix|on|nodevices`: the app's own plugins over the other mocks' switches: all
  * off, some on, all on, and a build without device support. `&plugins=slow`: the list comes late.
  *
  * Switches change the demo's state with the host's rules in small: a provider with switched-on
@@ -37,6 +37,7 @@ function virpilRow(gone: boolean): T.PluginInfo {
     experimental: true,
     session_only: false,
     tier: 'Built-in',
+    party: 'third',
     enabled: false,
     state: gone ? { state: 'unavailable', why: 'not_in_this_build', provider: null } : { state: 'off' },
     activity: null,
@@ -55,7 +56,9 @@ const NEEDS_SETUP = new Set(['tools.starorg.telemetry']);
 const RELAY = 'tools.starorg.relay';
 const JOYSTICKS = 'tools.starorg.joysticks';
 const NAV = 'tools.starorg.nav';
+const SETTINGSBACKUP = 'tools.starorg.settingsbackup';
 const DEVTOOLS = 'tools.starorg.devtools';
+const DUMPERS = 'tools.starorg.dumpers';
 
 const NEED: Partial<Record<RelayBlock, string>> = {
   no_address: "the relay's address",
@@ -102,12 +105,16 @@ export interface PluginsMockCtx {
   joysticks?: { get(): boolean; set(on: boolean): void };
   /** Navigation's, the same way (mock-nav.ts). */
   nav?: { get(): boolean; set(on: boolean): void };
+  /** Settings backup's, the same way (mock-settingsbackup.ts). */
+  settingsbackup?: { get(): boolean; set(on: boolean): void };
   /** `?plugins=off|mix|on`: each plugin's switch is the one of its own mock. */
   switches?: Record<string, { get(): boolean; set?(on: boolean): void }>;
   /** An option changed (Developer tools' exports: the other mocks follow it). */
   options?(id: string, key: string, on: boolean): void;
   /** Developer tools' switch: the settings mock's Developer mode, whatever `?plugins=` says. */
   devtools?: { get(): boolean; set(on: boolean): void };
+  /** Dumper's Repo's switch: the settings mock's `network.dumpers`, the same way. */
+  dumpers?: { get(): boolean; set(on: boolean): void };
 }
 
 export function createPluginsMock(start: T.PluginList, audit: T.PluginAudit | undefined, ctx?: PluginsMockCtx) {
@@ -117,15 +124,16 @@ export function createPluginsMock(start: T.PluginList, audit: T.PluginAudit | un
   const byId = (id: string) => list.plugins.find((p) => p.id === id);
   /** The rows follow the other mocks' switches, as the host reads each plugin's own. */
   function followSwitches() {
-    for (const [id, own] of [[JOYSTICKS, ctx?.joysticks], [NAV, ctx?.nav]] as const) {
+    for (const [id, own] of [[JOYSTICKS, ctx?.joysticks], [NAV, ctx?.nav], [SETTINGSBACKUP, ctx?.settingsbackup]] as const) {
       const p = byId(id);
       if (!p || !own || p.enabled === own.get()) continue;
       p.enabled = own.get();
       settle();
     }
-    const d = byId(DEVTOOLS);
-    if (ctx?.devtools && d && d.state.state !== 'unavailable') {
-      d.enabled = ctx.devtools.get();
+    for (const [id, own] of [[DEVTOOLS, ctx?.devtools], [DUMPERS, ctx?.dumpers]] as const) {
+      const d = byId(id);
+      if (!own || !d || d.state.state === 'unavailable') continue;
+      d.enabled = own.get();
       d.state = d.enabled ? { state: 'running' } : { state: 'off' };
     }
     if (!ctx?.switches) return;
@@ -224,9 +232,14 @@ export function createPluginsMock(start: T.PluginList, audit: T.PluginAudit | un
         ctx.devtools.set(req.enabled);
         return result('done');
       }
+      if (p.id === DUMPERS && ctx?.dumpers) {
+        ctx.dumpers.set(req.enabled);
+        return result('done');
+      }
       ctx?.switches?.[p.id]?.set?.(req.enabled);
       if (p.id === JOYSTICKS) ctx?.joysticks?.set(req.enabled);
       if (p.id === NAV) ctx?.nav?.set(req.enabled);
+      if (p.id === SETTINGSBACKUP) ctx?.settingsbackup?.set(req.enabled);
       p.enabled = req.enabled;
       if (!req.enabled) failed.delete(p.id);
       settle();
@@ -238,9 +251,14 @@ export function createPluginsMock(start: T.PluginList, audit: T.PluginAudit | un
       return now();
     },
     plugins_audit: (): T.PluginAudit => structuredClone(audit ?? { entries: [] }),
-    plugin_set_option: ({ req }: { req: { id: string; key: string; on: boolean } }): T.PluginList => {
+    plugin_set_option: ({ req }: { req: { id: string; key: string; on: boolean; value?: string } }): T.PluginList => {
       const o = byId(req.id)?.options?.find((x) => x.key === req.key);
       if (!o) throw { code: 'invalid', message: `${req.key} is not an option of ${req.id}` };
+      if (req.value !== undefined || o.choices) {
+        if (!o.choices?.includes(req.value ?? '')) throw { code: 'invalid', message: `${req.value} is not one of the choices of ${req.key}` };
+        o.value = req.value;
+        return now();
+      }
       o.on = req.on;
       ctx?.options?.(req.id, req.key, req.on);
       return now();

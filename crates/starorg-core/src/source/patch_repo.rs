@@ -100,6 +100,21 @@ pub const NEEDS_REVIEW: &str = "not reviewed yet: it applies once you accept its
 // Addresses and keys
 // ---------------------------------------------------------------------------------------
 
+/// A part of an address as an error quotes it; a part that looks like a GitHub token (pasted
+/// into the wrong field) is never repeated.
+fn quoted(part: &str) -> String {
+    const TOKEN_PREFIXES: [&str; 6] = ["github_pat_", "ghp_", "gho_", "ghu_", "ghs_", "ghr_"];
+    if TOKEN_PREFIXES.iter().any(|p| {
+        part.get(..p.len())
+            .is_some_and(|h| h.eq_ignore_ascii_case(p))
+    }) {
+        "That part of the address (it looks like an access token, which goes in its own field)"
+            .into()
+    } else {
+        format!("{part:?}")
+    }
+}
+
 /// A GitHub repository, lower-cased.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize)]
 pub struct RepoAddr {
@@ -124,7 +139,8 @@ impl RepoAddr {
         // and read back as `x`, another repository.
         if strip_git(name).is_some() {
             return Err(format!(
-                "{name:?} is not a GitHub repository name (it may not end in .git)"
+                "{} is not a GitHub repository name (it may not end in .git)",
+                quoted(name)
             ));
         }
         if owner.is_empty()
@@ -134,7 +150,8 @@ impl RepoAddr {
                 .all(|b| b.is_ascii_alphanumeric() || b == b'-')
         {
             return Err(format!(
-                "{owner:?} is not a GitHub owner name (1 to 39 letters, digits and -)"
+                "{} is not a GitHub owner name (1 to 39 letters, digits and -)",
+                quoted(owner)
             ));
         }
         if name.is_empty()
@@ -146,7 +163,8 @@ impl RepoAddr {
                 .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_' | b'.'))
         {
             return Err(format!(
-                "{name:?} is not a GitHub repository name (1 to 100 letters, digits, -, _ and .)"
+                "{} is not a GitHub repository name (1 to 100 letters, digits, -, _ and .)",
+                quoted(name)
             ));
         }
         Ok(Self {
@@ -392,8 +410,56 @@ pub struct TreeListing {
     pub truncated: bool,
 }
 
+/// A read-only GitHub access token for one private repo. `Debug` never shows it, and it has no
+/// `Serialize`: it lives in the system keyring and in the one header that carries it.
+#[derive(Clone, PartialEq, Eq)]
+pub struct RepoToken(String);
+
+impl RepoToken {
+    /// Longest token accepted (GitHub's are 93 characters).
+    const MAX: usize = 255;
+
+    /// A fine-grained personal access token (`github_pat_...`), the only kind of GitHub token
+    /// that can be limited to reading one repository. The error never holds the text given.
+    pub fn parse(s: &str) -> Result<Self, String> {
+        const PREFIX: &str = "github_pat_";
+        let t = s.trim();
+        if t.is_empty() {
+            return Err("paste the access token".into());
+        }
+        if t.contains("PRIVATE KEY") || t.starts_with("ssh-") {
+            return Err(
+                "that is an SSH key; GitHub's download addresses take only an access token".into(),
+            );
+        }
+        let ok = t.len() <= Self::MAX
+            && t.strip_prefix(PREFIX).is_some_and(|r| {
+                r.len() >= 20 && r.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_')
+            });
+        if ok {
+            Ok(Self(t.to_string()))
+        } else {
+            Err(format!(
+                "only a fine-grained access token is accepted (it starts with {PREFIX}); other \
+                 tokens can do more than read one repository"
+            ))
+        }
+    }
+
+    /// The token itself: for the keyring and the request header only.
+    pub fn reveal(&self) -> &str {
+        &self.0
+    }
+}
+
+impl std::fmt::Debug for RepoToken {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("RepoToken([redacted])")
+    }
+}
+
 /// How a patch repo is reached. Implemented over HTTPS in `starorg-net` (no redirect
-/// followed, unauthenticated); tests use [`MemTransport`].
+/// followed; unauthenticated, or with one repo's [`RepoToken`]); tests use [`MemTransport`].
 pub trait PatchRepoTransport {
     fn repo(&self, a: &RepoAddr) -> Result<RepoInfo, RepoError>;
     fn head_commit(&self, a: &RepoAddr) -> Result<CommitInfo, RepoError>;
@@ -1242,6 +1308,14 @@ fn io_err(m: String) -> RepoError {
     RepoError::Io(std::io::Error::other(m))
 }
 
+/// Record a check of `key` that failed before any request (a private repo without its token).
+pub fn record_failure(dirs: &AppDirs, key: &str, now: u64, e: &RepoError) -> Result<(), String> {
+    update_state(dirs, |st| {
+        record_err(st.repos.entry(key.into()).or_default(), now, e);
+        Ok(())
+    })
+}
+
 /// Check one repo now (the caller decides whether it is due; [`pick_due`]). Records the
 /// result in `patch-repos.json`. `official_id` is [`OFFICIAL_REPO_ID`] (tests pass their own).
 pub fn check_one(
@@ -1489,11 +1563,32 @@ pub fn preview_cancel(dirs: &AppDirs, key: &str) -> Result<(), String> {
 /// Remove an added repo: its `[[patch_repos.repo]]` entry, its record, its store folder and
 /// its qids (`<key>/...`) from every channel profile. The official repo cannot be removed.
 pub fn remove(dirs: &AppDirs, key: &str) -> Result<(), String> {
+    remove_locked(dirs, key, false)
+}
+
+/// [`remove_public`]'s refusal of a private repo.
+pub const PRIVATE_REMOVE_IN_APP: &str = "private-remove-in-app";
+
+/// [`remove`] for a tool that cannot open the app's keyring (the command line): a private
+/// repo is refused with [`PRIVATE_REMOVE_IN_APP`], decided under the same lock as the removal,
+/// so its access token is never left behind with nothing naming it.
+pub fn remove_public(dirs: &AppDirs, key: &str) -> Result<(), String> {
+    remove_locked(dirs, key, true)
+}
+
+fn remove_locked(dirs: &AppDirs, key: &str, refuse_private: bool) -> Result<(), String> {
     if key == OFFICIAL_KEY {
         return Err("the official repository cannot be removed; switch it off instead".into());
     }
     with_lock(dirs, || {
         let mut cfg = crate::config::Config::load(dirs).map_err(|e| e.to_string())?;
+        if refuse_private
+            && cfg.patch_repos.repo.iter().any(|e| {
+                e.private && RepoAddr::parse(&e.url).map(|a| a.key()).as_deref() == Ok(key)
+            })
+        {
+            return Err(PRIVATE_REMOVE_IN_APP.into());
+        }
         let before = cfg.patch_repos.repo.len();
         cfg.patch_repos
             .repo
@@ -2058,6 +2153,32 @@ impl PatchRepoTransport for MemTransport {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn tokens_are_fine_grained_and_never_shown() {
+        use super::RepoToken;
+        let good = format!("github_pat_{}", "a1B_".repeat(20));
+        let t = RepoToken::parse(&format!("  {good}\n")).unwrap();
+        assert_eq!(t.reveal(), good);
+        assert!(!format!("{t:?}").contains("a1B_"));
+        for bad in [
+            "",
+            "ghp_0123456789012345678901234567890123456789",
+            "github_pat_short",
+            "github_pat_0123456789012345678901234\r\nX-Evil: 1",
+            "-----BEGIN OPENSSH PRIVATE KEY-----\nabc",
+            "ssh-ed25519 AAAA",
+        ] {
+            let e = RepoToken::parse(bad).unwrap_err();
+            assert!(bad.is_empty() || !e.contains(bad), "{e}");
+        }
+        assert!(
+            RepoToken::parse("ssh-ed25519 AAAA")
+                .unwrap_err()
+                .contains("SSH")
+        );
+        assert!(RepoToken::parse(&format!("github_pat_{}", "a".repeat(300))).is_err());
+    }
+
     use super::*;
     use crate::config::{Config, RepoEntry};
     use crate::patch::{self, EntryState, LoadedPatch, PatchOrigin, PatchSwitches};
@@ -2134,6 +2255,7 @@ mod tests {
                 None => r.repo.push(RepoEntry {
                     url: url.into(),
                     enabled,
+                    private: false,
                     extra: toml::Table::new(),
                 }),
             }
@@ -2193,6 +2315,28 @@ mod tests {
         assert!(parse_manifest("schema = 1\nname = \"a\\u0007b\"\n").is_err());
         let ids: Vec<String> = (0..501).map(|i| format!("p{i}")).collect();
         assert!(parse_manifest(&format!("schema = 1\nopt_in = {ids:?}\n")).is_err());
+    }
+
+    /// Review fix (6): a token pasted into the address field is never repeated in the error.
+    #[test]
+    fn an_address_error_never_repeats_a_token() {
+        let pat = format!("github_pat_{}", "Tk9_".repeat(20));
+        let classic = format!("ghp_{}", "Tk9x".repeat(30));
+        for url in [
+            format!("https://github.com/{pat}/x"),
+            format!("https://github.com/someorg/{classic}"),
+            format!("https://github.com/someorg/{pat}.git.git"),
+            format!("https://github.com/{pat}"),
+        ] {
+            let e = RepoAddr::parse(&url).unwrap_err();
+            assert!(!e.contains("Tk9"), "{e}");
+        }
+        // Other names are still quoted, so the person sees what was wrong.
+        assert!(
+            RepoAddr::parse("https://github.com/a_b/c")
+                .unwrap_err()
+                .contains("a_b")
+        );
     }
 
     #[test]
@@ -3243,6 +3387,36 @@ mod tests {
                 .join(store_folder("other/pack"))
                 .exists()
         );
+    }
+
+    /// The command line's remove: a private repo is refused, decided under the lock that
+    /// the removal itself holds (review fix 1).
+    #[test]
+    fn remove_public_refuses_a_private_repo() {
+        let (_t, dirs, m) = setup();
+        basic(&m);
+        pinned(&dirs, &m);
+        update_config(&dirs, |p| {
+            for e in &mut p.repo {
+                e.private = true;
+            }
+            Ok(())
+        })
+        .unwrap();
+        assert_eq!(
+            remove_public(&dirs, ADDED).unwrap_err(),
+            PRIVATE_REMOVE_IN_APP
+        );
+        assert_eq!(Config::load(&dirs).unwrap().patch_repos.repo.len(), 1);
+        update_config(&dirs, |p| {
+            for e in &mut p.repo {
+                e.private = false;
+            }
+            Ok(())
+        })
+        .unwrap();
+        remove_public(&dirs, ADDED).unwrap();
+        assert!(Config::load(&dirs).unwrap().patch_repos.repo.is_empty());
     }
 
     #[test]

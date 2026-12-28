@@ -24,6 +24,7 @@ mod diag;
 pub mod dialogs;
 mod dumpers;
 mod first_seen;
+mod game_overlay;
 pub mod jobfeed;
 mod joysticks;
 mod lan;
@@ -33,14 +34,17 @@ mod nav;
 mod overlay;
 mod packs;
 mod palette;
+mod patch_news;
 mod patch_repos;
 mod plugins;
 mod refinery;
 mod relay;
+mod settings_backup;
 mod starorg;
 mod storage;
 mod table;
 mod telemetry;
+mod timers;
 mod uex;
 
 pub use assets::{AssetSpawner, AssetWorkerSpawner};
@@ -154,6 +158,15 @@ pub trait SourceFactory: Send + Sync {
     ) -> Option<Arc<dyn starorg_core::source::patch_repo::PatchRepoTransport + Send + Sync>> {
         None
     }
+    /// The same for the private repo `addr`, read with its access token.
+    fn private_patch_repo_transport(
+        &self,
+        addr: starorg_core::source::patch_repo::RepoAddr,
+        token: starorg_core::source::patch_repo::RepoToken,
+    ) -> Option<Arc<dyn starorg_core::source::patch_repo::PatchRepoTransport + Send + Sync>> {
+        let _ = (addr, token);
+        None
+    }
     /// How the first-seen index ("Added in", spec first-seen-version) is downloaded while
     /// the prebuilt game data switch is on: GitHub for the real worker, nothing for a test
     /// source.
@@ -196,6 +209,16 @@ impl SourceFactory for WorkerSource {
         &self,
     ) -> Option<Arc<dyn starorg_core::source::patch_repo::PatchRepoTransport + Send + Sync>> {
         Some(Arc::new(starorg_net::patch_repos::GitHubPatchRepos::new()))
+    }
+
+    fn private_patch_repo_transport(
+        &self,
+        addr: starorg_core::source::patch_repo::RepoAddr,
+        token: starorg_core::source::patch_repo::RepoToken,
+    ) -> Option<Arc<dyn starorg_core::source::patch_repo::PatchRepoTransport + Send + Sync>> {
+        Some(Arc::new(
+            starorg_net::patch_repos::GitHubPatchRepos::with_token(addr, token),
+        ))
     }
 
     fn first_seen_transport(
@@ -621,12 +644,18 @@ pub struct RealBackend {
     repo_check_budget: std::time::Duration,
     /// The official patch repo's GitHub id; `None`: the official repo is never requested.
     official_repo_id: Option<u64>,
+    /// The access tokens of private patch repos (real/patch_repos.rs).
+    repo_tokens: patch_repos::RepoTokens,
     /// The tray icon (Settings -> Look and window), once the app's window exists.
     tray: crate::tray::TraySlot,
     /// The telemetry relay (real/relay.rs), fed by `telemetry`'s live game streams.
     relay: crate::relay::RelayHost,
+    /// Live navigation's state (crate::navlive).
+    nav: Arc<crate::navlive::NavHost>,
     /// "Added in": the index refresh and the local record (real/first_seen.rs).
     first_seen: first_seen::FirstSeenHost,
+    /// "What changed this patch": the builds noted this run (real/patch_news.rs).
+    patch_news: patch_news::PatchNewsHost,
     /// What the screens' dataset stores say (a dataset not used and why, cache folders
     /// removed), on its way to Activity ([`Self::store_notify`]).
     store_notes: Arc<Mutex<Vec<String>>>,
@@ -634,6 +663,8 @@ pub struct RealBackend {
     plugins: crate::plugins::PluginRuntime,
     /// Device lights (real/devices.rs): the registry and the binding engine, on the same bus.
     devices: crate::devices::DevicesRuntime,
+    /// Settings backup (real/settings_backup.rs): its lock.
+    settings_backup: settings_backup::SettingsBackupHost,
 }
 
 /// Longest header line accepted (the core has no limit; the line goes into every block).
@@ -813,6 +844,9 @@ impl RealBackend {
                 cfg.ctx.dirs.config.join("starorg-tokens"),
             )),
         );
+        let repo_tokens = patch_repos::RepoTokens::new(Arc::new(
+            crate::tokens::KeyringOrFile::new(cfg.ctx.dirs.config.join("starorg-tokens")),
+        ));
         let devices = devices::runtime(&telemetry);
         let config_writes = Arc::new(Mutex::new(()));
         let developer_mode = fsutil::read_json::<AppFile>(&cfg.ctx.dirs.config.join(APP_JSON))
@@ -842,12 +876,16 @@ impl RealBackend {
             feed: Arc::default(),
             repo_check_budget: patch_repos::CHECK_BUDGET,
             official_repo_id: starorg_core::source::patch_repo::OFFICIAL_REPO_ID,
+            repo_tokens,
             tray: crate::tray::TraySlot::default(),
             relay,
+            nav: Arc::default(),
             first_seen: first_seen::FirstSeenHost::default(),
+            patch_news: patch_news::PatchNewsHost::default(),
             store_notes: Arc::default(),
             plugins,
             devices,
+            settings_backup: Default::default(),
         };
         // LAN view names the ship's maker in its events while Appearance > Ship maker is Auto.
         let auto = b
@@ -862,6 +900,18 @@ impl RealBackend {
     /// a short budget, so the stop can be seen).
     pub fn with_repo_check_budget(mut self, budget: std::time::Duration) -> Self {
         self.repo_check_budget = budget;
+        self
+    }
+
+    /// How long a token given at Fetch waits for Add (tests: none).
+    pub fn with_waiting_token_ttl(mut self, ttl: std::time::Duration) -> Self {
+        self.repo_tokens.ttl = ttl;
+        self
+    }
+
+    /// Where private patch repos' access tokens are kept (tests: in memory).
+    pub fn with_patch_repo_tokens(mut self, store: Arc<dyn crate::tokens::TokenStore>) -> Self {
+        self.repo_tokens = patch_repos::RepoTokens::new(store);
         self
     }
 
@@ -936,14 +986,20 @@ impl RealBackend {
         &self.cfg.ctx.dirs
     }
 
-    /// One Activity line per outcome of the start-up folder move (moved, left alone, failed).
-    pub fn log_folder_migration(&self, r: &starorg_core::legacy::Report) {
-        for (level, line) in r.lines() {
-            let level = match level {
-                starorg_core::legacy::Level::Info => LogLevel::Info,
-                starorg_core::legacy::Level::Warn => LogLevel::Warn,
-            };
-            self.log(level, None, None, &line);
+    /// Pre-0.3.0 app folders (`found`): one Activity line, once per folder.
+    pub fn say_old_folders(&self, found: Vec<starorg_core::appdirs::OldFolder>) {
+        use starorg_core::old_folders;
+        let new = old_folders::untold(self.dirs(), found);
+        if let Some(line) = old_folders::notice(&new) {
+            self.log(LogLevel::Warn, None, None, &line);
+            if let Err(e) = old_folders::mark_told(self.dirs(), &new) {
+                self.log(
+                    LogLevel::Warn,
+                    None,
+                    None,
+                    &format!("Could not remember that notice: {e}"),
+                );
+            }
         }
     }
 
@@ -1411,6 +1467,8 @@ impl RealBackend {
         let l = match from_disk() {
             Some(l) => l,
             None if extract => {
+                // Storing the new build removes the older entries: summarise the one before.
+                self.note_earlier_from_cache(&id, ch);
                 let t = Target::new(&f.install, Some(id.clone()), ch);
                 let src = self.cfg.source.source(self.dirs()).map_err(internal)?;
                 let mut w = Vec::new();
@@ -1437,6 +1495,7 @@ impl RealBackend {
         };
         let d = Arc::new(LoadedData::new(key, l));
         self.note_seen(ch, &d.game_data);
+        self.note_patch_news(&id, ch, &d);
         // One build per channel in memory.
         self.mem().data.insert(slot, d.clone());
         Ok(d)
@@ -1492,7 +1551,7 @@ impl RealBackend {
         }
         let hints_tag = format!(
             "{}:{}",
-            hints.as_ref().map_or(0, |h| h.items.len()),
+            hints.as_ref().map_or(0, |h| h.items.len() + h.facts.len()),
             hint_warnings.len()
         );
         let key = fsutil::sha256_parts(&[
@@ -1998,7 +2057,7 @@ impl RealBackend {
                 Some(JobKind::Import),
                 Some(&ch.name),
                 &format!(
-                    "Read {} blueprint name{} with quotes whole (logs read again once)",
+                    "Read {} blueprint name{} an older version missed (logs read again once)",
                     r.backfilled,
                     if r.backfilled == 1 { "" } else { "s" },
                 ),
@@ -2061,6 +2120,7 @@ impl RealBackend {
                 .ok()?;
                 let d = Arc::new(LoadedData::new(key.clone(), l));
                 self.note_seen(ch, &d.game_data);
+                self.note_patch_news(&id, ch, &d);
                 d
             }
             None => return None,
@@ -3157,6 +3217,10 @@ impl Backend for RealBackend {
             let mut sources = self.dataset_sources(&f, &ch.name);
             let prof = starorg_core::enhance::profile::Profile {
                 obtain: true,
+                paint_ships: true,
+                law: true,
+                consumables: true,
+                containers: true,
                 ..Default::default()
             };
             let provider = self.obtain_provider(&f, true);
@@ -3816,6 +3880,14 @@ impl Backend for RealBackend {
 
     fn remove_patch_repo(&self, req: RepoKeyRequest) -> CmdResult<PatchReposView> {
         self.remove_repo(req)
+    }
+
+    fn set_patch_repo_token(&self, req: RepoTokenRequest) -> CmdResult<PatchReposView> {
+        self.set_repo_token(req)
+    }
+
+    fn test_patch_repo_token(&self, req: RepoTokenRequest) -> CmdResult<String> {
+        self.test_repo_token(req)
     }
 
     fn copy_patch_to_own(&self, req: PatchRef) -> CmdResult<PatchView> {
@@ -4803,6 +4875,10 @@ impl Backend for RealBackend {
 
     fn palette_search(&self, req: PaletteSearchRequest) -> CmdResult<PaletteSearch> {
         self.palette_search_of(req)
+    }
+
+    fn patch_news(&self, req: ChannelRef) -> CmdResult<PatchNews> {
+        self.patch_news_of(req)
     }
 
     fn lab_item(&self, req: LabItemRequest) -> CmdResult<Option<LabTarget>> {

@@ -2,7 +2,7 @@
 title: "Patch repos: patches from git repositories, without an app update"
 tags: [docs, plans, specs]
 status: done
-updated: 2026-11-29
+updated: 2026-12-27
 ---
 
 # Patch repos: patches from git repositories, without an app update
@@ -37,7 +37,8 @@ the same guards (`expect_sha256`, `builds`). Two things do change, and both are 
 ## Not goals
 
 - A patch editor for repositories, or publishing from the app. Contributing is a pull request.
-- Private repositories (no tokens are stored for this).
+- Private repositories (no tokens are stored for this). Lifted in 2.3 by
+  [private patch repos](private-patch-repos.md), which changes nothing else here.
 - Hosts other than GitHub (see Decisions).
 - Removing built-in patches. They stay as the floor for a first run without network.
 
@@ -550,6 +551,40 @@ game data has. The owner chose this default (see Decisions).
   data folder, and exits non-zero on any error. The official repo's CI uses it. As built,
   `--json` is the global flag, exit is 1 on any error, and an `opt_in` id that names no
   patch is a note, not an error.
+- `starorg-codex patches check <dir> --strings <file> [--json]` (2.2, issue #67, the app
+  half): also runs every patch that passed the rules against the game's text, through the
+  same engine call that gives `patches` its outcomes (`merge` with no generators and no game
+  data; code in `crates/starorg-cli/src/patch_text_check.rs`). `<file>` is the game's
+  `global.ini` or the app's `game-strings-english.json` (its `strings` object); a redacted
+  dataset (a published dump, which leaves out most text) is refused, and a file of neither
+  format is an error that says so. Every patch is on with its options at their defaults; no
+  build is known, so `builds` ranges are not enforced. Each entry gets the app's state:
+  `applies`, `not-needed`, `missing` (the key is not in the text), `target-changed` (the
+  text no longer matches `expect_sha256`, or a `replace` find text is not there exactly
+  once), `conflict` (two patches write one key), `nothing-to-add`, `disabled` (an option
+  off by default). Exit 1 when any entry is `missing`, `target-changed` or `conflict` (the
+  states that make an apply "applied with warnings"); no flag turns that off. Output prints
+  the key and the engine's detail only, never the game's text. JSON (schema 1) adds to the
+  fields above: `strings` (`format`: `global.ini` or `game-strings-json`, `keys`), `entries`
+  (each `patch`, `entry` as `loc:<id or index>`, `key`, `state`, `ok`, and `detail` when
+  there is one) and `failing` (the count of entries that are not `ok`); `ok` is false when
+  any entry fails.
+- **CI in the patches repository (not wired yet).** The CI needs the current LIVE text, and
+  there is no public per-build source of it: sc-gamedata publishes name keys only (the
+  redacted dump), and the game's own file is CIG's text, which the repository must not
+  hold. Once a text source exists, the maintainer adds one step to the `app` job of
+  `validate.yml`, after "Parse every patch with the app's own parser":
+
+  ```yaml
+      - name: Check every patch against the LIVE text
+        run: |
+          # STRINGS_URL: the per-build source of the LIVE global.ini (to be decided).
+          curl -fsSL "$STRINGS_URL" -o "$RUNNER_TEMP/global.ini"
+          "$CLI" patches check . --strings "$RUNNER_TEMP/global.ini"
+  ```
+
+  The file stays in the runner's temp folder and is never committed; the step's log shows
+  keys and states only.
 - The CLI never connects (it links no HTTP client). It reads the store the app filled.
 
 ## Privacy

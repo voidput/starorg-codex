@@ -1,6 +1,6 @@
 <script lang="ts">
   /**
-   * Import a shared panel, look or design (docs/plans/specs/v2-panel-designer.md 6; cockpit 8.2):
+   * Import a shared panel, look, design or overlay (docs/plans/specs/v2-panel-designer.md 6; cockpit 8.2):
    * a file (read through the File API, its size checked before it is read) or pasted text or
    * code. Nothing is saved until the preview is read and Import pressed. The preview lists what
    * it holds: every button as its label beside its real action (relabelled ones marked),
@@ -83,9 +83,9 @@
     busy = true;
     try {
       const res = await addImport(p);
-      const what = res.design ? `design ${res.design.name}` : res.panels[0] ? `panel ${res.panels[0].panel.name}` : `look ${res.looks[0]?.look.name}`;
+      const what = res.design ? `design ${res.design.name}` : res.overlay ? `overlay ${res.overlay.name}` : res.panels[0] ? `panel ${res.panels[0].panel.name}` : `look ${res.looks[0]?.look.name}`;
       toast('success', `Imported ${what}`, 'Added as new: nothing was written over.');
-      onimported?.({ kind: p.kind, ids: res.design ? [res.design.id] : [...res.panels.map((x) => x.id), ...res.looks.map((x) => x.id)] });
+      onimported?.({ kind: p.kind, ids: res.design ? [res.design.id] : res.overlay ? [res.overlay.id] : [...res.panels.map((x) => x.id), ...res.looks.map((x) => x.id)] });
       open = false;
       reset();
     } catch (e) {
@@ -99,7 +99,7 @@
 <Dialog.Root bind:open onOpenChange={(o) => !o && reset()}>
   <Dialog.Content class="sm:max-w-2xl">
     <Dialog.Header>
-      <Dialog.Title>Import a panel, look or design</Dialog.Title>
+      <Dialog.Title>Import a panel, look, design or overlay</Dialog.Title>
       <Dialog.Description>From a file or a pasted code. You see what it holds before anything is saved; it is added as new and never writes over yours.</Dialog.Description>
     </Dialog.Header>
 
@@ -121,7 +121,7 @@
       <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
       <section class="focus-visible:ring-ring/60 grid max-h-[45dvh] gap-3 overflow-y-auto rounded-md border p-3 outline-none focus-visible:ring-2" tabindex="0" aria-label="What it holds">
         <div>
-          <h3 class="text-[14px] font-semibold">{preview.kind === 'mfd' ? 'Design' : preview.kind === 'panel' ? 'Panel' : 'Look'}: {preview.name}</h3>
+          <h3 class="text-[14px] font-semibold">{preview.kind === 'mfd' ? 'Design' : preview.kind === 'overlay' ? 'Overlay' : preview.kind === 'panel' ? 'Panel' : 'Look'}: {preview.name}</h3>
           <p class="text-muted-foreground text-[12px]">
             {#if preview.app}Made with version {preview.app}. {/if}{#if preview.madeFor}Made for {preview.madeFor === 'view' ? 'a view-only screen' : `${preview.madeFor} screens`}: that changes nothing here.{/if}
           </p>
@@ -133,6 +133,17 @@
               {#each preview.design.pages as pg, i (i)}<li><span class="font-medium">{pg.name}</span>: {pg.panels.join(', ') || 'empty'}</li>{/each}
             </ul>
             {#if preview.design.missing.length}<p class="text-warning text-[12px]">Needs a newer version: {preview.design.missing.join(', ')} (drawn as missing).</p>{/if}
+          </div>
+        {/if}
+        {#if preview.overlay}
+          {@const o = preview.overlay}
+          <div>
+            <p class="text-[12.5px]">A stream overlay, {o.design.w} by {o.design.h} pixels. CrimeStat and alert sounds are off until you turn them on.</p>
+            <ul class="text-[12.5px]">
+              {#each o.pages as pg, i (i)}<li><span class="font-medium">{pg.name}</span>: {pg.parts.join(', ') || 'empty'}</li>{/each}
+            </ul>
+            {#if o.missing.length}<p class="text-warning text-[12px]">Needs a newer version: {o.missing.join(', ')} (draws nothing).</p>{/if}
+            {#if o.issues.length}<p class="text-muted-foreground text-[12px]">Left out or changed: {o.issues.map((x) => x.what).join('; ')}</p>{/if}
           </div>
         {/if}
         <ImportItems panels={preview.panels} looks={preview.looks} />

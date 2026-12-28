@@ -7,17 +7,19 @@
  * - the relay off while it shares: that sharing stops and how to start it again;
  * - the local MCP server and Developer tools: how much memory their workers can take; model
  *   exports, an option of Developer tools, the same for an export.
- * Developer tools' switch is Developer mode's: after it, app.settings is read again.
+ * Developer tools' switch is Developer mode's: after it, app.settings is read again. Dumper's
+ * Repo's is `network.dumpers`: the list taken reads the settings again (stores/plugins).
  * Live telemetry is never one click: switching it on opens its Connection section (`settingUp`).
  */
 import { tick } from 'svelte';
 import { SvelteSet } from 'svelte/reactivity';
 import { toContractError } from '@/lib/contract/client';
 import { pluginsApi, type PluginInfo } from '@/lib/contract/plugins';
-import { DEVTOOLS_PLUGIN, MCP_PLUGIN, RELAY_PLUGIN, offProvider, optionQuestion, pauseConfirm, pluginAnchor, providerConfirm, type ConfirmText } from '@/lib/plugins';
+import { DEVTOOLS_PLUGIN, DUMPERS_PLUGIN, MCP_PLUGIN, RELAY_PLUGIN, offProvider, optionQuestion, pauseConfirm, pluginAnchor, providerConfirm, type ConfirmText } from '@/lib/plugins';
 import { offConfirm } from '@/lib/relayplugin';
 import { settingsNav } from '@/lib/settingsNav.svelte';
 import { app } from './app.svelte';
+import { dumpers } from './dumpers.svelte';
 import { plugins } from './plugins.svelte';
 import { relay } from './relay.svelte';
 
@@ -62,6 +64,21 @@ class PluginSwitch {
     }
   }
 
+  /** One of a plugin's choices; busy as an option is. */
+  async setChoice(p: PluginInfo, key: string, value: string): Promise<void> {
+    const k = `${p.id}#${key}`;
+    this.busy.add(k);
+    this.error = null;
+    try {
+      plugins.take(await pluginsApi.setChoice(p.id, key, value));
+    } catch (e) {
+      this.error = toContractError(e).message;
+      await plugins.load();
+    } finally {
+      this.busy.delete(k);
+    }
+  }
+
   async set(p: PluginInfo, on: boolean, ok = false): Promise<void> {
     if (on && !ok && p.id === MCP_PLUGIN) {
       this.mcpAsk = true;
@@ -84,7 +101,10 @@ class PluginSwitch {
       const r = await pluginsApi.setEnabled(p.id, on, ok);
       plugins.take(r.list);
       if (p.id === RELAY_PLUGIN) await relay.load(true);
+      // Its switch is a setting (Developer mode): read the settings again. Dumper's Repo's
+      // (`network.dumpers`) is read again by `plugins.take` above.
       if (p.id === DEVTOOLS_PLUGIN) await app.loadSettings();
+      if (p.id === DUMPERS_PLUGIN && on) void dumpers.load();
       if (this.settingUp === p.id) this.settingUp = null;
       if (r.outcome === 'needs_confirm') {
         this.confirm = { text: pauseConfirm(p, r.pauses), run: () => this.set(p, false, true) };

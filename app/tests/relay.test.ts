@@ -6,7 +6,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { DEMO_JOIN_LINK, createRelayMock, label, parseAddress, parseJoinLink } from '../src/lib/contract/mock-relay.ts';
 import { watchJoinLinks } from '../src/lib/relay.ts';
-import type { RelayLinkCheck, RelayPendingLink, RelayStatus } from '../src/lib/contract/relay.ts';
+import type { RelayLinkCheck, RelayPendingLink, RelayStatus, RelayTeam } from '../src/lib/contract/relay.ts';
 
 const samples = JSON.parse(readFileSync(new URL('../src/lib/contract/samples.gen.json', import.meta.url), 'utf8'));
 const TOKEN =
@@ -54,11 +54,11 @@ test('off by default, as the Rust mock', async () => {
 
 test('saving settings answers like the Rust mock, and the synthetic stream is never live', async () => {
   const { h } = mock(false);
-  await h.set_relay_settings({ req: { settings: { enabled: true, address: 'wss://relay.example.org', room: 'alpha', member_name: 'Test Pilot', groups: groups(['ship', 'location']) }, password: PASSWORD } });
+  await h.set_relay_settings({ req: { settings: { enabled: true, address: 'wss://relay.example.org', room: 'alpha', member_name: 'Test Pilot', groups: groups(['ship', 'location']), team: false }, password: PASSWORD } });
   const s = (await h.relay_sign_in(none)) as RelayStatus;
   assert.deepEqual(s, samples.relay_sign_in);
   const on = mock(true);
-  await on.h.set_relay_settings({ req: { settings: { enabled: true, address: 'wss://relay.example.org', room: 'alpha', member_name: null, groups: groups(['ship']) }, password: PASSWORD } });
+  await on.h.set_relay_settings({ req: { settings: { enabled: true, address: 'wss://relay.example.org', room: 'alpha', member_name: null, groups: groups(['ship']), team: false }, password: PASSWORD } });
   const t = (await on.h.relay_sign_in(none)) as RelayStatus;
   assert.deepEqual(t.blocked_by, ['not_live']);
   assert.equal(t.publisher.state, 'off');
@@ -111,7 +111,7 @@ test('addresses and labels follow the Rust rules', () => {
 test('pasted tokens: checked, bound to the relay, never answered back', async () => {
   const { h, log } = mock();
   await assert.rejects(async () => h.relay_paste_token({ req: { token: TOKEN } }), (e: Fail) => e.code === 'invalid');
-  await h.set_relay_settings({ req: { settings: { enabled: false, address: 'wss://relay.example.org', room: 'alpha', member_name: null, groups: groups([]) }, password: null } });
+  await h.set_relay_settings({ req: { settings: { enabled: false, address: 'wss://relay.example.org', room: 'alpha', member_name: null, groups: groups([]), team: false }, password: null } });
   await assert.rejects(async () => h.relay_paste_token({ req: { token: EXPIRED } }), (e: Fail) => e.code === 'invalid' && !e.message.includes(EXPIRED));
   const s = (await h.relay_paste_token({ req: { token: `Bearer ${TOKEN}` } })) as RelayStatus;
   assert.deepEqual(s.sign_in, samples.relay_paste_token.sign_in);
@@ -120,8 +120,8 @@ test('pasted tokens: checked, bound to the relay, never answered back', async ()
   assert.equal(out.sign_in.signed_in, false);
   // Stopping keeps the sign-in; only Sign out removes it.
   await h.relay_sign_in(none);
-  await h.set_relay_settings({ req: { settings: { enabled: true, address: 'wss://relay.example.org', room: 'alpha', member_name: null, groups: groups([]) }, password: null } });
-  const off = (await h.set_relay_settings({ req: { settings: { enabled: false, address: 'wss://relay.example.org', room: 'alpha', member_name: null, groups: groups([]) }, password: null } })) as RelayStatus;
+  await h.set_relay_settings({ req: { settings: { enabled: true, address: 'wss://relay.example.org', room: 'alpha', member_name: null, groups: groups([]), team: false }, password: null } });
+  const off = (await h.set_relay_settings({ req: { settings: { enabled: false, address: 'wss://relay.example.org', room: 'alpha', member_name: null, groups: groups([]), team: false }, password: null } })) as RelayStatus;
   assert.equal(off.sign_in.signed_in, true);
 });
 
@@ -199,7 +199,7 @@ test('a link that opened the app reaches the confirm dialog: at start and while 
 
 test('a join link for another room turns sharing off instead of sending there', async () => {
   const { h, log } = mock(true);
-  await h.set_relay_settings({ req: { settings: { enabled: true, address: 'wss://relay.example.org', room: 'bravo', member_name: null, groups: groups(['ship']) }, password: PASSWORD } });
+  await h.set_relay_settings({ req: { settings: { enabled: true, address: 'wss://relay.example.org', room: 'bravo', member_name: null, groups: groups(['ship']), team: false }, password: PASSWORD } });
   const check = (await h.relay_parse_link({ req: { link: LINK } })) as RelayLinkCheck;
   assert.equal(check.join?.replaces, null, 'same relay');
   assert.equal(check.join?.turns_sharing_off, true);
@@ -213,4 +213,92 @@ test('a join link for another room turns sharing off instead of sending there', 
   const again = (await h.relay_parse_link({ req: { link: LINK } })) as RelayLinkCheck;
   assert.equal(again.join?.turns_sharing_off, false);
   assert.equal(((await h.relay_accept_join({ req: { link: LINK } })) as RelayStatus).settings.enabled, true);
+});
+
+test('See my team: off by default, made-up teammates while on, help only by a press', async () => {
+  let told = 0;
+  const m = createRelayMock(
+    { status: samples.relay_status as RelayStatus, team: samples.relay_team as RelayTeam },
+    {
+      fail: (code, message) => {
+        throw new Fail(code, message);
+      },
+      log: () => {},
+      telemetryOn: () => true,
+    },
+  );
+  const stop = m.onRelayTeam(() => told++);
+  const h = m.handlers;
+  assert.deepEqual(await h.relay_team(none), samples.relay_team_off);
+  assert.throws(() => h.relay_need_help({ req: { on: true } }), Fail);
+  const settings = { enabled: false, address: 'wss://relay.example.org', room: 'bravo', member_name: null, groups: groups([]) };
+  const s = (await h.set_relay_settings({ req: { settings: { ...settings, team: true }, password: PASSWORD } })) as RelayStatus;
+  assert.equal(s.settings.team && s.team.on, true);
+  assert.equal(told, 1);
+  assert.deepEqual(await h.relay_team(none), samples.relay_team);
+  assert.ok(!JSON.stringify(s).includes('Juno'), 'the status names nobody');
+  assert.ok(((await h.relay_need_help({ req: { on: true } })) as RelayTeam).help.left_s);
+  assert.equal(((await h.relay_need_help({ req: { on: false } })) as RelayTeam).help.left_s, null);
+  // A join link for another room turns it off, and never on.
+  const joined = (await h.relay_accept_join({ req: { link: LINK } })) as RelayStatus;
+  assert.equal(joined.settings.team, false);
+  assert.deepEqual(await h.relay_team(none), samples.relay_team_off);
+  // The plugin off: nobody.
+  await h.set_relay_settings({ req: { settings: { ...joined.settings, team: true }, password: null } });
+  m.setPlugin(false);
+  assert.deepEqual(await h.relay_team(none), samples.relay_team_off);
+  stop();
+});
+
+test('the mock answers the reconnect question as the app: Reconnect restores, Not now keeps off', async () => {
+  const fail = (code: string, message: string): never => {
+    throw new Fail(code, message);
+  };
+  const make = (demo: string) => createRelayMock({ status: samples.relay_status as RelayStatus, sharing: samples.relay_status_sharing as RelayStatus, demo }, { fail, log: () => {}, telemetryOn: () => true });
+  const a = make('ask');
+  const asked = (await a.handlers.relay_status(none)) as RelayStatus;
+  assert.equal(asked.settings.enabled, false);
+  assert.equal(asked.ask?.check, 'answers');
+  const back = (await a.handlers.relay_answer({ req: { answer: 'reconnect' } })) as RelayStatus;
+  assert.equal(back.ask, null);
+  assert.equal(back.settings.enabled, true);
+  assert.equal(back.settings.team, true);
+  await assert.rejects(async () => a.handlers.relay_answer({ req: { answer: 'reconnect' } }), /nothing to reconnect to/);
+  const n = make('ask');
+  const kept = (await n.handlers.relay_answer({ req: { answer: 'not_now' } })) as RelayStatus;
+  assert.equal(kept.ask, null);
+  assert.equal(kept.settings.enabled, false);
+  assert.equal(kept.settings.team, false);
+  assert.equal(kept.settings.room, 'test125');
+  const c = make('counting');
+  const stayed = (await c.handlers.relay_answer({ req: { answer: 'stay_connected' } })) as RelayStatus;
+  assert.deepEqual(stayed.leave, { state: 'stayed' });
+  const g = make('ask_closed');
+  const gone = (await g.handlers.relay_answer({ req: { answer: 'dismiss' } })) as RelayStatus;
+  assert.equal(gone.settings.enabled, false);
+  assert.equal(gone.publisher.state, 'off');
+  assert.equal(gone.ask, null);
+  // A room the relay no longer lists: nothing to reconnect to; Dismiss switches off.
+  const nl = make('room_gone');
+  await assert.rejects(async () => nl.handlers.relay_answer({ req: { answer: 'reconnect' } }), /nothing to reconnect to/);
+  assert.equal(((await nl.handlers.relay_answer({ req: { answer: 'dismiss' } })) as RelayStatus).ask, null);
+  // Another room refused (4409): Try again changes nothing, Dismiss switches off.
+  const r = make('room_refused');
+  assert.equal(((await r.handlers.relay_answer({ req: { answer: 'try_again' } })) as RelayStatus).ask?.check, 'other_room');
+  const off = (await r.handlers.relay_answer({ req: { answer: 'dismiss' } })) as RelayStatus;
+  assert.equal(off.settings.enabled, false);
+  assert.equal(off.publisher.state, 'off');
+});
+
+test('the start and leave settings are kept and clamped as the app does', async () => {
+  const { h } = mock(true);
+  const base = { enabled: false, address: 'wss://relay.example.org', room: 'alpha', member_name: null, groups: groups([]), team: false };
+  let s = (await h.set_relay_settings({ req: { settings: { ...base, on_start: 'reconnect', leave_after_min: 40 }, password: null } })) as RelayStatus;
+  assert.equal(s.settings.on_start, 'reconnect');
+  assert.equal(s.settings.leave_after_min, 15);
+  s = (await h.set_relay_settings({ req: { settings: { ...base, on_start: 'ask', leave_after_min: null }, password: null } })) as RelayStatus;
+  assert.equal(s.settings.on_start, 'ask');
+  assert.equal(s.settings.leave_after_min, null);
+  s = (await h.set_relay_settings({ req: { settings: { ...base, on_start: 'ask', leave_after_min: 2 }, password: null } })) as RelayStatus;
+  assert.equal(s.settings.leave_after_min, 5);
 });

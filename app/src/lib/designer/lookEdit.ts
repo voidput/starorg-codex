@@ -160,23 +160,34 @@ export const LOOK_SAMPLE_PANELS: readonly { panel: Panel; at: [number, number, n
   {
     at: [0, 6, 12, 4],
     panel: panel('Instruments', [12, 4], [
-      { kind: 'dial', at: [0, 0, 8, 24], signal: 'ship.speed', label: 'Speed', format: 'int', min: 0, max: 1200, tones: [{ above: 1000, tone: 'warn' }] },
-      { kind: 'levels', at: [8, 0, 8, 24], style: 'nested', items: [{ signal: 'ship.hull', label: 'Hull' }, { signal: 'ship.boost', label: 'Boost' }] },
-      { kind: 'ship', at: [16, 0, 8, 24], signal: 'ship.shield.faces', hull: 'ship.hull', marks: [{ signal: 'ship.lamp.prox', label: 'Proximity', icon: 'circle-dot' }] },
+      { kind: 'dial', at: [0, 0, 7, 24], signal: 'ship.speed', label: 'Speed', format: 'int', min: 0, max: 1200, tones: [{ above: 1000, tone: 'warn' }] },
+      { kind: 'levels', at: [7, 0, 6, 24], style: 'nested', items: [{ signal: 'ship.hull', label: 'Hull' }, { signal: 'ship.boost', label: 'Boost' }] },
+      { kind: 'ship', at: [13, 0, 7, 24], signal: 'ship.shield.faces', hull: 'ship.hull', marks: [{ signal: 'ship.lamp.prox', label: 'Proximity', icon: 'circle-dot' }] },
+      { kind: 'body', at: [20, 0, 4, 24] },
     ]),
   },
   {
     at: [12, 6, 12, 4],
     panel: panel('Over time', [12, 4], [
-      { kind: 'chart', at: [0, 0, 16, 14], items: [{ signal: 'ship.shield', label: 'Shields' }], area: true },
-      { kind: 'progress', at: [16, 0, 8, 14], signal: 'ship.quantum.progress', label: 'Jump done' },
+      { kind: 'chart', at: [0, 0, 11, 14], items: [{ signal: 'ship.shield', label: 'Shields' }], area: true },
+      { kind: 'jump_view', at: [11, 0, 7, 14] },
+      { kind: 'progress', at: [18, 0, 6, 14], signal: 'ship.quantum.progress', label: 'Jump done' },
       { kind: 'steps', at: [0, 14, 24, 5], steps: [{ label: 'Idle', when: { signal: 'ship.quantum.state', is: 'idle' } }, { label: 'Align', when: { signal: 'ship.quantum.state', is: 'aligning' } }, { label: 'Jump', when: { signal: 'ship.quantum.state', is: 'traveling' } }] },
       { kind: 'banner', at: [0, 19, 16, 5], items: [{ when: { signal: 'game.running', is: true }, text: 'Missile lock', tone: 'warn' }], calm: 'All clear' },
       { kind: 'clock', at: [16, 19, 8, 5], zone: 'utc' },
     ]),
   },
   {
-    at: [0, 10, 24, 2],
+    at: [0, 10, 24, 3],
+    panel: panel('Navigation', [24, 3], [
+      { kind: 'nav_strip', at: [0, 0, 10, 24] },
+      { kind: 'nav_radar', at: [10, 0, 4, 24] },
+      { kind: 'daylight', at: [14, 0, 5, 24] },
+      { kind: 'timers', at: [19, 0, 5, 24] },
+    ]),
+  },
+  {
+    at: [0, 13, 24, 2],
     panel: panel('Controls', [24, 2], [
       { kind: 'toggle', at: [0, 0, 5, 24], when: { signal: 'control.lights', is: 'ON' }, on: 'v_lights_on', off: 'v_lights_off', label: 'Lights' },
       { kind: 'selector', at: [5, 0, 8, 24], items: [{ label: 'SCM', action: 'v_master_mode_set_scm', when: { signal: 'control.master_mode', is: 'SCM' } }, { label: 'NAV', action: 'v_master_mode_set_nav', when: { signal: 'control.master_mode', is: 'NAV' } }] },
@@ -185,6 +196,16 @@ export const LOOK_SAMPLE_PANELS: readonly { panel: Panel; at: [number, number, n
       { kind: 'map', at: [19, 0, 1, 24] },
       { kind: 'page', at: [20, 0, 2, 24], go: 'next' },
       { kind: 'wheel', at: [22, 0, 2, 24], items: [{ label: 'Wave', action: 'emote_wave' }, { label: 'Salute', action: 'emote_salute' }, { label: 'Point', action: 'emote_point' }, { label: 'Cheer', action: 'emote_cheer' }] },
+    ]),
+  },
+  {
+    at: [0, 12, 24, 5],
+    panel: panel('Team', [24, 5], [
+      { kind: 'party', at: [0, 0, 12, 24], size: 'compact' },
+      { kind: 'fleet', at: [12, 0, 6, 24], size: 'strip' },
+      { kind: 'target', at: [18, 0, 6, 8] },
+      { kind: 'squad', at: [18, 8, 6, 8] },
+      { kind: 'help', at: [18, 16, 6, 8] },
     ]),
   },
 ];

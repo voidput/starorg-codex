@@ -39,6 +39,7 @@ pub(super) fn plugin_samples() -> Vec<(&'static str, Value)> {
             id: "com.example.panel".into(),
             key: "compact".into(),
             on: true,
+            value: None,
         })
         .unwrap();
     let audit = b.plugins_audit().unwrap();
@@ -112,6 +113,47 @@ fn the_mock_shows_every_state() {
     );
     assert_eq!(t.used_by[0].name, "Telemetry bridge");
     assert!(row(&l, "tools.starorg.mcp").session_only);
+    // The two groups: the app's own, and integrations with others (examples: no party stated).
+    assert_eq!(t.party, PluginParty::First);
+    assert_eq!(row(&l, "tools.starorg.dumpers").party, PluginParty::Third);
+    assert_eq!(row(&l, "com.example.clock").party, PluginParty::First);
+    // Dumper's Repo: off until the backend is attached and its switch is on.
+    assert!(!row(&l, "tools.starorg.dumpers").enabled);
+}
+
+/// Dumper's Repo's switch is `network.dumpers`: the list's switch saves the setting, a saved
+/// setting moves the switch, and while it is off "Sync now" is refused (`network-off`) with
+/// the key kept.
+#[test]
+fn dumpers_repo_is_the_network_switch() {
+    use super::Backend;
+    use super::types::{DumpersKeyRequest, ErrorCode};
+    let b = builtins();
+    let id = "tools.starorg.dumpers";
+    let on = |b: &MockBackend| row(&b.plugins_list().unwrap(), id).enabled;
+    assert!(!on(&b), "off by default");
+    b.set_dumpers_key(DumpersKeyRequest {
+        key: Some(format!("tp_{}", "c".repeat(48))),
+    })
+    .unwrap();
+    assert_eq!(b.dumpers_sync().unwrap_err().code, ErrorCode::NetworkOff);
+    let r = set(&b, id, true, false);
+    assert_eq!(r.outcome, PluginSetOutcome::Done);
+    assert!(b.get_settings().unwrap().network.dumpers);
+    assert_eq!(row(&r.list, id).state, PluginStateInfo::Running);
+    assert_eq!(b.dumpers_sync().unwrap().added, 3);
+    // Settings, then the list: one value.
+    let mut s = b.get_settings().unwrap();
+    s.network.dumpers = false;
+    b.save_settings(s).unwrap();
+    assert!(!on(&b));
+    assert_eq!(b.dumpers_sync().unwrap_err().code, ErrorCode::NetworkOff);
+    assert!(b.dumpers_status().unwrap().key_set, "off keeps the key");
+    // 2.1's switch on: the plugin reads on.
+    let mut s = b.get_settings().unwrap();
+    s.network.dumpers = true;
+    b.save_settings(s).unwrap();
+    assert!(on(&b));
 }
 
 #[test]
@@ -180,6 +222,7 @@ fn options_show_on_the_row_and_change_without_starting_anything() {
             id: "com.example.panel".into(),
             key: "seconds".into(),
             on: false,
+            value: None,
         })
         .unwrap();
     let p = row(&l, "com.example.panel");
@@ -190,6 +233,7 @@ fn options_show_on_the_row_and_change_without_starting_anything() {
             id: "com.example.panel".into(),
             key: "nope".into(),
             on: true,
+            value: None,
         })
         .unwrap_err();
     assert_eq!(e.code, super::types::ErrorCode::Invalid);
@@ -197,6 +241,50 @@ fn options_show_on_the_row_and_change_without_starting_anything() {
         row(&b.plugins_list().unwrap(), "tools.starorg.mcp")
             .options
             .is_empty()
+    );
+}
+
+/// A choice (an `enum` field): Navigation's stop distance, 2 km until picked, only its own values.
+#[test]
+fn a_choice_shows_its_values_and_takes_only_one_of_them() {
+    let b = MockBackend::default().with_builtin_plugins();
+    let nav = |l: &PluginList| {
+        row(l, crate::plugins::NAV_ID)
+            .options
+            .iter()
+            .find(|o| o.key == "arrive")
+            .cloned()
+            .unwrap()
+    };
+    let o = nav(&b.plugins_list().unwrap());
+    assert_eq!(o.choices, ["Off", "500 m", "1 km", "2 km", "5 km"]);
+    assert_eq!((o.value.as_deref(), o.on), (Some("2 km"), false));
+    let set = |value: &str| {
+        b.plugin_set_option(PluginOptionRequest {
+            id: crate::plugins::NAV_ID.into(),
+            key: "arrive".into(),
+            on: false,
+            value: Some(value.into()),
+        })
+    };
+    assert_eq!(nav(&set("5 km").unwrap()).value.as_deref(), Some("5 km"));
+    assert_eq!(
+        set("3 km").unwrap_err().code,
+        super::types::ErrorCode::Invalid
+    );
+    assert_eq!(nav(&set("Off").unwrap()).value.as_deref(), Some("Off"));
+    let json = serde_json::to_value(&o).unwrap();
+    assert_eq!(json["value"], "2 km");
+    let l = b.plugins_list().unwrap();
+    let clip = row(&l, crate::plugins::NAV_ID)
+        .options
+        .iter()
+        .find(|o| o.key == "clipboard")
+        .unwrap();
+    let switch = serde_json::to_value(clip).unwrap();
+    assert!(
+        switch.get("choices").is_none() && switch.get("value").is_none(),
+        "a switch as before: {switch}"
     );
 }
 
@@ -240,6 +328,10 @@ fn ts_mirror_lists_every_variant_and_command() {
             PluginProviderState::Failed,
             PluginProviderState::Unavailable,
         ])
+    );
+    assert_eq!(
+        ts_union(&ts, "PluginParty"),
+        names(&[PluginParty::First, PluginParty::Third])
     );
     assert_eq!(
         ts_union(&ts, "PluginUnavailable"),
@@ -293,7 +385,9 @@ fn old_and_new_paths_agree() {
             "tools.starorg.relay",
             "tools.starorg.joysticks",
             "tools.starorg.nav",
-            "tools.starorg.devtools"
+            "tools.starorg.settingsbackup",
+            "tools.starorg.devtools",
+            "tools.starorg.dumpers"
         ]
     );
     // The mock starts with the relay plugin on, for the relay's own screens; config.toml's
@@ -383,6 +477,7 @@ fn developer_tools_is_developer_mode() {
             id: "tools.starorg.devtools".into(),
             key: "sound_exports".into(),
             on: true,
+            value: None,
         })
         .unwrap();
     assert!(

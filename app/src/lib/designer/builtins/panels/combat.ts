@@ -6,11 +6,12 @@
  */
 import type { BannerEl, ButtonEl, Element, ReadoutEl, Rect, ShieldEl, ShipEl, StackEl, TextSize, ToneRule } from '../../panel.ts';
 import type { Rule } from '../../rules.ts';
-import { inShip, panels } from '../_panels.ts';
+import { MISSILE_LAMP, gunSeat, inShip, panels, pilotSeat } from '../_panels.ts';
 
-// The limits of the alert rules (alerts.default.json); under 10 % the shield diagram's own red.
-const SHIELD: ToneRule[] = [{ below: 0.1, tone: 'danger' }, { below: 0.25, tone: 'warn' }];
-const HULL: ToneRule[] = [{ below: 0.25, tone: 'danger' }, { below: 0.5, tone: 'warn' }];
+// The limits of the alert rules (alerts.default.json); under 10 % the shield diagram's own red. The
+// rules say "at or below" and a tone says "below"; levels move in steps of 0.01, so one step above.
+const SHIELD: ToneRule[] = [{ below: 0.1, tone: 'danger' }, { below: 0.26, tone: 'warn' }];
+const HULL: ToneRule[] = [{ below: 0.26, tone: 'danger' }, { below: 0.51, tone: 'warn' }];
 
 const faces = { kind: 'shield', signal: 'ship.shield.faces' } satisfies Omit<ShieldEl, 'at'>;
 /** The ship from above: its shield faces round it, its hull as the fill. */
@@ -32,14 +33,18 @@ function total(at: Rect, size: TextSize, align: ReadoutEl['align'] = 'start', la
   };
 }
 
-/** The worst thing going on in one message; quiet words while there is none. Said once: no lamp repeats it. */
+/**
+ * The worst thing going on in one message; quiet words while there is none. Said once: no lamp repeats it.
+ * A lock is read from the missile lamp itself, which holds as long as the lock: the lock alerts fire
+ * on the way in only, and after an evaded missile the lamp is back on MAJOR or MINOR without them.
+ */
 const threat: BannerEl = {
   kind: 'banner',
   at: [0, 0, 24, 24],
   items: [
     { when: { signal: 'alert.missile_incoming', is: true }, text: 'Missile inbound', note: 'Decoys', tone: 'danger' },
-    { when: { signal: 'alert.missile_locked', is: true }, text: 'Missile locked', tone: 'danger' },
-    { when: { signal: 'alert.missile_lock', is: true }, text: 'Lock warning', tone: 'warn' },
+    { when: MISSILE_LAMP.locked, text: 'Missile locked', tone: 'danger' },
+    { when: MISSILE_LAMP.warning, text: 'Lock warning', tone: 'warn' },
     { when: { signal: 'alert.hit_warning', is: true }, text: 'Taking hits', tone: 'warn' },
     { when: { signal: 'alert.proximity_warning', is: true }, text: 'Too close', tone: 'warn' },
   ],
@@ -109,15 +114,16 @@ const GUNNER_KEYS: readonly Key[] = [
   { action: 'v_weapon_gimbals_state_toggle', icon: 'locate-fixed' },
   { action: 'v_invoke_ping', icon: 'radio' },
   { action: 'v_set_scan_mode', icon: 'scan-search' },
-  { action: 'v_power_set_shields_on', label: 'Shields on', icon: 'shield-check' },
-  { action: 'v_power_set_weapons_on', label: 'Weapons on', icon: 'zap' },
 ];
 /** The keys in 2 or 3 columns, row by row. */
 const grid = (list: readonly Key[], columns: 2 | 3): ButtonEl[] => {
   const [w, h] = [24 / columns, (24 * columns) / list.length];
   return list.map((k, i) => ({ kind: 'button', at: [(i % columns) * w, Math.floor(i / columns) * h, w, h], ...k }));
 };
-const stacked = (list: readonly Key[]): ButtonEl[] => list.map((k, i) => ({ kind: 'button', at: [0, i * 4, 24, 4], ...k }));
+/** One key under the other, sharing the height. */
+const stacked = (list: readonly Key[]): ButtonEl[] => list.map((k, i) => ({ kind: 'button', at: [0, i * (24 / list.length), 24, 24 / list.length], ...k }));
+/** The keys side by side, sharing the width. */
+const row = (list: readonly Key[]): ButtonEl[] => list.map((k, i) => ({ kind: 'button', at: [i * (24 / list.length), 0, 24 / list.length, 24], ...k }));
 
 export default panels({
   id: 'combat',
@@ -146,13 +152,14 @@ export default panels({
     'builtin-shields-large': {
       name: 'Shields and hull, large',
       title: 'Shields and hull',
-      size: { default: [10, 7], min: [9, 5], max: [24, 12] },
+      size: { default: [10, 7], min: [10, 5], max: [24, 12] },
       needs: inShip,
       elements: [{ ...ship, at: [0, 0, 13, 24] }, total([13, 0, 11, 12], 'xl', 'start', 'Shields'), { ...hull, at: [13, 12, 11, 12] }],
       shapes: {
         strip: { elements: [{ ...ship, at: [0, 0, 12, 24] }, total([13, 0, 11, 12], 'xl', 'start', 'Shields'), { ...hull, at: [13, 12, 11, 12] }] },
         desk: { elements: [{ ...ship, at: [0, 0, 24, 17] }, total([1, 17, 12, 7], 'xl', 'start', 'Shields'), { ...hull, at: [13, 17, 11, 7] }] },
-        tall: { elements: [{ ...ship, at: [0, 0, 24, 15] }, total([1, 15, 12, 9], 'xl', 'start', 'Shields'), { ...hull, at: [13, 15, 11, 9] }] },
+        // The figures one over the other: side by side their xl type outgrew half the width at 10x5.
+        tall: { elements: [{ ...ship, at: [0, 0, 24, 14] }, total([1, 14, 23, 5], 'xl', 'start', 'Shields'), { ...hull, at: [1, 19, 23, 5] }] },
         column: { elements: [{ ...ship, at: [0, 0, 24, 13] }, total([1, 13, 23, 5], 'xl', 'start', 'Shields'), { ...hull, at: [1, 18, 23, 6] }] },
       },
     },
@@ -172,7 +179,7 @@ export default panels({
       name: 'Guns',
       title: 'Guns',
       size: { default: [10, 4], min: [7, 3], max: [16, 5] },
-      needs: inShip,
+      needs: gunSeat,
       elements: [gunsReady([0, 0, 24, 14], [0, 0, 14, 14], [14, 0, 10, 14]), ...gunState([0, 14, 24, 10], 4)],
       shapes: {
         strip: { elements: [gunsReady([0, 0, 11, 24], [0, 0, 6, 24], [6, 0, 5, 24]), { ...WEAPONS, at: [11, 0, 7, 24] }, { ...GIMBALS, at: [18, 0, 6, 24] }] },
@@ -186,13 +193,13 @@ export default panels({
       name: 'Guns by name',
       title: 'Guns by name',
       size: { default: [10, 4], min: [7, 2], max: [24, 8] },
-      needs: inShip,
+      needs: gunSeat,
       elements: [{ kind: 'guns', at: [0, 0, 24, 24] }],
     },
     'builtin-countermeasures': {
       name: 'Countermeasures',
       title: 'Countermeasures',
-      size: { default: [6, 3], min: [5, 2], max: [12, 4] },
+      size: { default: [6, 3], min: [6, 2], max: [12, 4] },
       needs: inShip,
       elements: [counters([0, 0, 24, 24], [0, 0, 12, 24], [12, 0, 12, 24])],
       shapes: {
@@ -205,7 +212,7 @@ export default panels({
       name: 'Combat actions',
       title: 'Actions',
       size: { default: [12, 5], min: [12, 4], max: [24, 6] },
-      needs: inShip,
+      needs: pilotSeat,
       elements: grid(PILOT_KEYS, 2),
       shapes: { strip: { elements: grid(PILOT_KEYS, 3) }, wide: { elements: grid(PILOT_KEYS, 3) }, tall: { elements: stacked(PILOT_KEYS) }, column: { elements: stacked(PILOT_KEYS) } },
     },
@@ -213,9 +220,9 @@ export default panels({
       name: 'Gunner actions',
       title: 'Actions',
       size: { default: [12, 5], min: [12, 4], max: [24, 6] },
-      needs: inShip,
+      needs: gunSeat,
       elements: grid(GUNNER_KEYS, 2),
-      shapes: { strip: { elements: grid(GUNNER_KEYS, 3) }, wide: { elements: grid(GUNNER_KEYS, 3) }, tall: { elements: stacked(GUNNER_KEYS) }, column: { elements: stacked(GUNNER_KEYS) } },
+      shapes: { strip: { elements: row(GUNNER_KEYS) }, wide: { elements: grid(GUNNER_KEYS, 2) }, tall: { elements: stacked(GUNNER_KEYS) }, column: { elements: stacked(GUNNER_KEYS) } },
     },
   },
 });

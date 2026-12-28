@@ -40,6 +40,18 @@ pub struct Profile {
     /// `Self-repair: 91s` in component and ship weapon stat blocks: the seconds one self-repair takes. On
     /// in Recommended and Everything, off in Minimal. (In the name it is the tag element `repair`.)
     pub repair_time: bool,
+    /// Bombs, bomb slots and launch delay of racks, and countermeasure launchers in the stat
+    /// blocks (spec item-text-data). Like the four below off in Recommended and Minimal, on in
+    /// Everything.
+    pub ordnance: bool,
+    /// `Fits: <ships>` on paints.
+    pub paint_ships: bool,
+    /// `Illegal in:` and `Controlled:` on commodities.
+    pub law: bool,
+    /// `Restores:` and `Effects:` on food, drink and medical items, where the stock text lacks them.
+    pub consumables: bool,
+    /// `Storage:` on armour and clothing whose stock text gives none, or another amount.
+    pub containers: bool,
     /// Stat lines switched off, as `<category>.<line>` (e.g. `ships.boost`, `components.signatures`).
     pub lines_off: BTreeSet<String>,
     /// "Stats above prose" (spec 5.1).
@@ -278,6 +290,11 @@ impl Default for Profile {
             obtain_prices: false,
             missing_names: true,
             repair_time: true,
+            ordnance: false,
+            paint_ships: false,
+            law: false,
+            consumables: false,
+            containers: false,
             lines_off: BTreeSet::new(),
             stats_above: false,
             header: "--- STATS ---".into(),
@@ -339,7 +356,22 @@ impl Profile {
         p.obtain_mode = ObtainMode::Detailed;
         p.obtain_shops = true;
         p.obtain_prices = true;
+        p.ordnance = true;
+        p.paint_ships = true;
+        p.law = true;
+        p.consumables = true;
+        p.containers = true;
         p
+    }
+
+    /// Which item facts it asks the datasets for.
+    pub fn facts_wanted(&self) -> crate::model::FactsWanted {
+        crate::model::FactsWanted {
+            paint_ships: self.paint_ships,
+            law: self.law,
+            consumables: self.consumables,
+            storage: self.containers,
+        }
     }
 
     pub fn preset(name: &str) -> Result<Self, ProfileError> {

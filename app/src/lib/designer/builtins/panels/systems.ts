@@ -8,7 +8,7 @@
  */
 import type { BarEl, ButtonEl, ChartEl, Element, GaugeEl, LampsEl, ReadoutEl, Rect, StackEl, TextSize } from '../../panel.ts';
 import type { Rule } from '../../rules.ts';
-import { inShip, panels } from '../_panels.ts';
+import { inShip, panels, pilotSeat } from '../_panels.ts';
 
 const HULL: GaugeEl['tones'] = [{ below: 0.26, tone: 'danger' }, { below: 0.51, tone: 'warn' }];
 const SHIELD: GaugeEl['tones'] = [{ below: 0.01, tone: 'danger' }, { below: 0.26, tone: 'warn' }];
@@ -194,7 +194,7 @@ export default panels({
       name: 'Power, large',
       title: 'Power',
       size: { default: [12, 6], min: [10, 5], max: [24, 8] },
-      needs: inShip,
+      needs: pilotSeat,
       elements: [switches(NINE, 3, [0, 0, 24, 15]), shieldsKey([0, 16, 12, 8]), weaponsKey([12, 16, 12, 8])],
       shapes: {
         strip: { elements: [switches(NINE, 3, [0, 0, 18, 24]), shieldsKey([18, 0, 6, 12]), weaponsKey([18, 12, 6, 12])] },
@@ -205,7 +205,7 @@ export default panels({
     'builtin-switched-off': {
       name: 'What is off',
       title: 'Power',
-      size: { default: [8, 3], min: [8, 2], max: [16, 5] },
+      size: { default: [8, 3], min: [8, 3], max: [24, 5] },
       needs: inShip,
       elements: switchedOff(4),
       shapes: { strip: { elements: switchedOff(4) }, tall: { elements: switchedOff(2) }, column: { elements: switchedOff(1) } },

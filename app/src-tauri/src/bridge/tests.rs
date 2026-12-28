@@ -206,6 +206,7 @@ fn alert(rule: &str, text: &str) -> Alert {
         pc_sound: false,
         stream_plan: None,
         sound_only: false,
+        local_only: false,
     }
 }
 
@@ -310,6 +311,31 @@ fn refinery_serves_the_saved_orders_without_their_note() {
     assert_eq!(v["orders"][1]["status"], json!("running"));
     let left = v["orders"][1]["left_s"].as_i64().unwrap();
     assert!((3_500..=3_600).contains(&left), "{left}");
+}
+
+/// The timers need no stream: a bare bridge serves the hangar cycle and what was started.
+#[test]
+fn timers_are_served_without_a_stream() {
+    use crate::contract::timers::TimersBackend as _;
+    use starorg_core::timers::Change;
+    let s = Served::new();
+    let v = get(s.port, "/api/timers").json();
+    assert_eq!(v["available"], json!(true));
+    assert_eq!(v["hangar"]["lights"].as_array().unwrap().len(), 5);
+    assert_eq!((&v["countdowns"], &v["vault"]), (&json!([]), &Value::Null));
+    for c in [
+        Change::VaultOpened,
+        Change::Start {
+            id: "ruin-crypt".into(),
+        },
+    ] {
+        s.b.timers_change(c).unwrap();
+    }
+    let v = get(s.port, "/api/timers").json();
+    assert_eq!(v["vault"]["open"], json!(true));
+    assert_eq!(v["countdowns"][0]["status"], json!("running"));
+    let left = v["countdowns"][0]["left_s"].as_i64().unwrap();
+    assert!((1_700..=1_800).contains(&left), "{left}");
 }
 
 #[test]
@@ -495,6 +521,68 @@ fn session_is_the_public_view_and_signals_carry_no_ids() {
             .as_str()
             .is_some_and(|t| t.starts_with("SESSION_"))
     }));
+}
+
+/// `/api/medical` and the snapshot's `medical`: the downed flag, and the injuries in body
+/// order; `injuries` is `null` while Game.log is not read.
+#[test]
+fn medical_is_the_downed_flag_and_the_injuries_in_body_order() {
+    use starorg_telemetry::gamelog::injuries::InjuryView;
+    assert_eq!(
+        public_medical(None, None, 0),
+        json!({"downed": false, "downed_since": null, "injuries": null})
+    );
+    let (mut view, _) = mock_gamelog();
+    let row = |part: &str, severity: &str, tier: Option<u8>, last_ms: Option<i64>| InjuryView {
+        part: part.into(),
+        part_text: "Words Of The Notice".into(),
+        severity: severity.into(),
+        severity_text: "Word".into(),
+        tier,
+        first_ms: Some(1),
+        last_ms,
+    };
+    view.signals.injuries.clear();
+    assert_eq!(
+        public_medical(Some(12.3456), Some(&view), 0),
+        json!({"downed": true, "downed_since": 12.346, "injuries": []})
+    );
+    // Worst first, as the reader lists them; a part or severity outside the lists and a
+    // notice without a tier are left out.
+    view.signals.injuries = vec![
+        row("torso", "severe", Some(1), Some(2_000_000_500)),
+        row("other", "severe", Some(1), Some(2_000_000_000)),
+        row("left_leg", "other", Some(2), Some(2_000_000_000)),
+        row("right_arm", "moderate", None, Some(2_000_000_000)),
+        row(
+            "left_arm",
+            "moderate",
+            Some(2),
+            Some(2_000_000_000 - 1_800_001),
+        ),
+        row("head", "minor", Some(3), None),
+    ];
+    let v = public_medical(None, Some(&view), 2_000_000_500);
+    assert_eq!(
+        v["injuries"],
+        json!([
+            {"part": "head", "severity": "minor", "tier": 3, "since": null, "stale": false},
+            {"part": "torso", "severity": "severe", "tier": 1, "since": 2_000_000.5, "stale": false},
+            {"part": "left_arm", "severity": "moderate", "tier": 2, "since": 1_998_199.999, "stale": true},
+        ])
+    );
+    assert!(!v.to_string().contains("Word"), "never the notice's words");
+
+    // Served: the route and the snapshot agree.
+    let s = Served::new();
+    let hub = s.hub();
+    hub.begin("mock", status::STREAMING);
+    hub.push_frame(&json!({"events": {"events": [{"type": "GAME_EVENT_TYPE_ACTOR_DOWNED"}]}}));
+    let m = get(s.port, "/api/medical").json();
+    assert_eq!(m["downed"], json!(true));
+    assert!(m["downed_since"].as_f64().is_some_and(|t| t > 0.0));
+    assert!(m["injuries"].is_null(), "Game.log is not read");
+    assert_eq!(get(s.port, "/api/snapshot").json()["medical"], m);
 }
 
 #[test]

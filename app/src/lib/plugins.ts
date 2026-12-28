@@ -4,7 +4,7 @@
  * string of the card sits here, so a rename (the spec's Open 1) is one file. Pure: no store,
  * no DOM, so node tests read it.
  */
-import type { PluginGrant, PluginInfo, PluginList, PluginRef } from './contract/plugins';
+import type { PluginGrant, PluginInfo, PluginList, PluginParty, PluginRef } from './contract/plugins';
 import type { StatusTone } from './format';
 
 /** The telemetry relay's plugin id: its row has its own controls (RelayPluginRow.svelte). */
@@ -16,8 +16,14 @@ export const MCP_PLUGIN = 'tools.starorg.mcp';
 /** The MCP server's own settings: their anchor (`MCP_SETUP` in plugins/mod.rs). */
 export const MCP_ROW = 'mcp-server';
 
-/** The Options section's line while it is closed: how many of a plugin's options are on. */
-export function optionsSummary(options: readonly { on: boolean }[]): string {
+/**
+ * The Options section's line while it is closed: how many of a plugin's options are on. Empty
+ * (no line) when it has no switches, only choices.
+ */
+export function optionsSummary(all: readonly { on: boolean; choices?: readonly string[] }[]): string {
+  // The switches only: a choice is neither on nor off.
+  const options = all.filter((o) => !o.choices?.length);
+  if (options.length === 0) return '';
   const n = options.filter((o) => o.on).length;
   return n === 0 ? 'All off' : n === options.length ? (n === 1 ? 'On' : 'All on') : `${n} of ${options.length} on`;
 }
@@ -54,9 +60,23 @@ export const VIRPIL_PLUGIN = 'tools.starorg.virpil';
 
 /** Joystick slots' plugin id. */
 export const JOYSTICKS_PLUGIN = 'tools.starorg.joysticks';
+export const SETTINGS_BACKUP_PLUGIN = 'tools.starorg.settingsbackup';
 
 /** Navigation's plugin id. */
 export const NAV_PLUGIN = 'tools.starorg.nav';
+
+/** Dumper's Repo's plugin id: its switch is `settings.network.dumpers`. */
+export const DUMPERS_PLUGIN = 'tools.starorg.dumpers';
+
+/**
+ * Whether the app's copy of the settings is behind the plugin host: Dumper's Repo's switch is
+ * `network.dumpers`, which the host also changes, and a settings save sends the whole copy, so
+ * a stale one would write the old switch back. False when either is not read yet.
+ */
+export function settingsBehind(list: PluginList | null, settings: { network: { dumpers: boolean } } | null): boolean {
+  const row = Array.isArray(list?.plugins) ? list.plugins.find((p) => p.id === DUMPERS_PLUGIN) : undefined;
+  return !!row && !!settings && row.enabled !== settings.network.dumpers;
+}
 
 /**
  * What a page needs to know about a plugin:
@@ -101,6 +121,40 @@ export function pluginTree(rows: readonly PluginInfo[]): PluginNode[] {
       .filter((p) => (circles(p) ? parent === null : parentOf(p) === parent))
       .map((plugin) => ({ plugin, parent, kids: circles(plugin) ? [] : under(plugin) }));
   return under(null);
+}
+
+/** A row's group; a row from before the field (an older sample) is the app's own. */
+export function partyOf(p: PluginInfo): PluginParty {
+  return p.party === 'third' ? 'third' : 'first';
+}
+
+/** The Plugins list's groups, in this order; the headings are the list's and the rail's. */
+export const PARTY_TITLES: Record<PluginParty, string> = {
+  first: 'StarOrg',
+  third: 'Other services and makers',
+};
+
+export interface PluginGroup {
+  party: PluginParty;
+  title: string;
+  rows: PluginInfo[];
+  /** Each group's own tree: a plugin under one it needs only when both are in the group. */
+  tree: PluginNode[];
+}
+
+/** The rows in their groups, the host's order kept inside each; an empty group is left out. */
+export function pluginGroups(rows: readonly PluginInfo[]): PluginGroup[] {
+  return (['first', 'third'] as const)
+    .map((party) => {
+      const mine = rows.filter((p) => partyOf(p) === party);
+      return { party, title: PARTY_TITLES[party], rows: mine, tree: pluginTree(mine) };
+    })
+    .filter((g) => g.rows.length > 0);
+}
+
+/** Every group's tree, one after the other: the rail's order and its keyboard's. */
+export function groupedTree(rows: readonly PluginInfo[]): PluginNode[] {
+  return pluginGroups(rows).flatMap((g) => g.tree);
 }
 
 /** The ids above `id`, outermost first. */
@@ -278,6 +332,8 @@ export function offProvider(p: PluginInfo, list: PluginList): PluginInfo | null 
 const TRUSTED: Record<string, string> = {
   install: 'reads the game install folder',
   'user-cfg': "adds and removes its own lines in a channel's USER.cfg",
+  'user-folder': "writes the game's user folder and USER.cfg of a channel, only when you put a copy back",
+  'pick-folder': 'writes into the one folder you pick',
   'game-log': 'reads Game.log and the logbackups folder',
   'game-exe': "reads the game's data layout from StarCitizen.exe",
   'game-port': "connects to the game's own service on this PC",

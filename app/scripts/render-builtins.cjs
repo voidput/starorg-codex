@@ -5,10 +5,12 @@
  *
  *   node scripts/render-builtins.cjs --out <folder> [--panels foot,builtin-speed|all]
  *        [--designs on-foot|all] [--looks hud,maker-drake|all] [--frames strip,wide,desk,tall,column,phone,phone-up,tablet-up]
- *        [--samples auto,none,na,low,high] [--input touch|pointer|view] [--overview] [--sizes] [--strict]
+ *        [--samples auto,none,na,low,high] [--input touch|pointer|view] [--backdrops dark,light] [--cells full|every|lean|default] [--overview] [--sizes] [--strict]
  *
- * With neither --panels nor --designs: all of both. --overview adds a sheet per screen with every design. --sizes writes the px of every word drawn (sizes.txt). `auto` is the activity a panel or page is for;
- * the default is `auto,none,low`. Findings are printed and written to findings.txt; --strict exits
+ * With neither --panels nor --designs: all of both. --overview adds a sheet per screen with every design. --sizes writes the px of every word drawn (sizes.txt).
+ * --cells: the sizes of a panel alone (render/plan.ts CELLS): `full` (default) its usual and its smallest on every screen but an upright
+ * phone, `every` there too, `lean` the older half of `full`, `default` its usual size only (for the states: `--samples na,noship,old --cells default`). `auto` is the activity a panel or page is for;
+ * the default is `auto,none,low`. --backdrops: what lies behind the tiles (a bright one shows what a see-through look has to read over). Findings are printed and written to findings.txt; --strict exits
  * 1 when there is one. It serves the app's sources with the project's own Vite on a free port and
  * drives a local Chromium over its DevTools port: no new dependency. CHROME_BIN names the browser
  * when it is not chromium or google-chrome-stable.
@@ -28,7 +30,8 @@ for (let i = 2; i < process.argv.length; i++) {
 if (!args.out) fail('--out <folder> is needed');
 const list = (v) => (v ? String(v).split(',').map((x) => x.trim()).filter(Boolean) : []);
 const all = !args.panels && !args.designs;
-const job = { panels: all ? ['all'] : list(args.panels), designs: all ? ['all'] : list(args.designs), looks: list(args.looks), frames: list(args.frames), samples: list(args.samples), input: args.input ?? null, overview: args.overview === true };
+const job = { panels: all ? ['all'] : list(args.panels), designs: all ? ['all'] : list(args.designs), looks: list(args.looks), frames: list(args.frames), samples: list(args.samples), backdrops: list(args.backdrops), input: args.input ?? null, overview: args.overview === true, cells: args.cells ?? 'full' };
+if (!['full', 'every', 'lean', 'default'].includes(job.cells)) fail(`--cells is full, every, lean or default, not ${job.cells}`);
 
 function fail(m) {
   console.error(m);

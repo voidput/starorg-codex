@@ -9,9 +9,10 @@
    *   expands it. Nothing collapses by itself, so the rail never jumps.
    * - A section button opens its page and scrolls to it; the section in view is marked
    *   `aria-current="location"` (`settingsNav.section`, scroll-spy in SettingsScreen).
-   * - Add-ons > Plugins is a branch: a node per plugin, each under the one it needs (the host's
-   *   own `requires`), with a mark for on, off or needs attention. A plugin's node opens its own
-   *   page (`settingsNav.plugin`).
+   * - Add-ons > Plugins is a branch: a node per plugin, in the list's two groups (a small heading
+   *   each when both have plugins; not a stop for the keys), each under the one it needs (the
+   *   host's own `requires`), with a mark for on, off or needs attention. A plugin's node opens
+   *   its own page (`settingsNav.plugin`).
    * Extra keys (`stepTree`), on top of Tab: Up/Down move, Right expands or enters, Left collapses
    * or goes to the category, Home/End, Enter/Space open.
    * Narrow (under 640 px of the settings area): the categories as a row of chips, and under it
@@ -26,7 +27,7 @@
   import MonitorSmartphone from '@lucide/svelte/icons/monitor-smartphone';
   import Puzzle from '@lucide/svelte/icons/puzzle';
   import PluginMark from '@/components/settings/plugins/PluginMark.svelte';
-  import { missingProvider, pluginMark, pluginTree, type PluginNode } from '@/lib/plugins';
+  import { groupedTree, missingProvider, pluginGroups, pluginMark, type PluginNode } from '@/lib/plugins';
   import { stepTree } from '@/lib/navTree';
   import { PLUGINS_KEY, SETTINGS_CATEGORIES, parseTreeKey, pluginKey, stepCategory, treeKey, railChildren, visibleNodes, type SettingsCat, type TreeKey } from '@/lib/settings';
   import { settingsNav } from '@/lib/settingsNav.svelte';
@@ -50,7 +51,9 @@
   lan.ensure();
   void plugins.ensure();
 
-  const tree = $derived(pluginTree(plugins.rows));
+  /** The groups (StarOrg's own, then others'), each its own tree; `tree` is them in a row. */
+  const groups = $derived(pluginGroups(plugins.rows));
+  const tree = $derived(groupedTree(plugins.rows));
   /** The plugins in the tree's order, with how deep each sits (the narrow row). */
   const flat = $derived.by(() => {
     const out: { node: PluginNode; depth: number }[] = [];
@@ -180,7 +183,14 @@
                   </button>
                   {#if branch}{@render chevron(k, ch.label, bopen, 'tree-plugins', 'grid shrink-0')}{/if}
                 </div>
-                {#if branch}{@render pluginNodes(tree, 'tree-plugins', 'Plugins', bopen)}{/if}
+                {#if branch}
+                  <ul id="tree-plugins" class="mt-px ml-2 grid gap-px border-l pl-2" hidden={!bopen} aria-label="Plugins">
+                    {#each groups as g (g.party)}
+                      {#if groups.length > 1}<li class="text-muted-foreground px-2 pt-1 text-[10.5px] font-medium tracking-wide uppercase" aria-hidden="true">{g.title}</li>{/if}
+                      {#each g.tree as n (n.plugin.id)}{@render pluginNode(n)}{/each}
+                    {/each}
+                  </ul>
+                {/if}
               </li>
             {/each}
           </ul>

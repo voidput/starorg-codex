@@ -27,6 +27,7 @@
   const slides = new Glide();
   const arcs = $derived(faceArcs(gone ? 4 : faces.length).map((a, i) => ({ ...a, v: faces[i] ?? 0, glide: slides.of(i, faces[i] ?? 0), tone: word(levelTone(faces[i] ?? 0, LOW.shield)) })));
   const hullTone = $derived(hull === null ? null : word(levelTone(hull, 0.3)));
+  const hullGlide = $derived(slides.of('hull', hull));
 
   /** Marks that are on now: the others leave no trace, so a quiet ship is quiet. */
   const marks = $derived(
@@ -61,9 +62,11 @@
   {:else}
     <span class="cp-sr">{spoken}</span>
     <svg width={D} height={D} aria-hidden="true">
+      <circle class="cp-gauge-face" cx={c} cy={c} r={R + S / 2 + 1} />
       {#each arcs as a (a.label)}
         {@const d = arcPath(c, c, R, a.start, a.end)}
         <path class="cp-ring-track" {d} stroke-width={S} />
+        {#if a.tone === 'danger'}<path class="cp-ring-wash" d={arcPath(c, c, Math.max(4, R - S * 0.85), a.start, a.end)} stroke-width={Math.max(1.5, S * 0.25)} />{/if}
         <path class="cp-ring-fill" data-glide={a.glide} data-tone={a.tone} {d} stroke-width={S} pathLength="100" stroke-dasharray={arcs.length > 1 ? dashMid(a.v) : dash(a.v)} />
         {#if facePx >= 10 && arcs.length > 1}
           {@const p = polar(c, c, R - S / 2 - facePx * 1.25, a.mid)}
@@ -71,7 +74,8 @@
         {/if}
       {/each}
       <g transform="translate({c - D * 0.27} {c - D * 0.24}) scale({(D * 0.54) / 100})">
-        <clipPath id="{uid}-h"><rect x="0" y={14 + 57 * (1 - (hull ?? 0))} width="100" height="80" /></clipPath>
+        <!-- The hull's level: the window over its fill slides down as it drops (a transform: nothing is laid out again). -->
+        <clipPath id="{uid}-h"><rect class="cp-hull-level" data-glide={hullGlide} x="0" y="14" width="100" height="80" style:transform="translateY({(57 * (1 - (hull ?? 0))).toFixed(2)}px)" /></clipPath>
         <path class="cp-hull" d={SHAPE} />
         {#if hull !== null}<path class="cp-hull-fill" data-tone={hullTone} d={SHAPE} clip-path="url(#{uid}-h)" />{/if}
       </g>

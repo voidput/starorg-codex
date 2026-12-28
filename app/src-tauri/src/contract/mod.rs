@@ -18,6 +18,7 @@ pub mod dev;
 pub mod devices;
 pub mod finder;
 pub mod fleet;
+pub mod game_overlay;
 pub mod joysticks;
 pub mod lan;
 #[cfg(any(test, feature = "mock-backend"))]
@@ -32,6 +33,8 @@ pub mod mock_dev;
 pub mod mock_devices;
 #[cfg(any(test, feature = "mock-backend"))]
 pub mod mock_finder;
+#[cfg(any(test, feature = "mock-backend"))]
+pub mod mock_game_overlay;
 #[cfg(any(test, feature = "mock-backend"))]
 pub mod mock_joysticks;
 #[cfg(any(test, feature = "mock-backend"))]
@@ -49,6 +52,8 @@ pub mod mock_plugins;
 #[cfg(any(test, feature = "mock-backend"))]
 pub mod mock_relay;
 #[cfg(any(test, feature = "mock-backend"))]
+pub mod mock_settings_backup;
+#[cfg(any(test, feature = "mock-backend"))]
 pub mod mock_shops;
 #[cfg(any(test, feature = "mock-backend"))]
 pub mod mock_telemetry;
@@ -61,9 +66,11 @@ pub mod real;
 pub mod refinery;
 pub mod relay;
 pub mod schema;
+pub mod settings_backup;
 pub mod signals;
 pub mod strings_query;
 pub mod telemetry;
+pub mod timers;
 pub mod types;
 
 use std::sync::Arc;
@@ -80,19 +87,24 @@ pub fn shared_with(channel: &str) -> Option<String> {
 /// Called with each progress update of a long job.
 pub type Progress<'a> = &'a (dyn Fn(JobProgress) + Send + Sync);
 
+/// `dumpers_sync` while the Dumper's Repo plugin is off (`network-off`).
+pub const DUMPERS_OFF: &str =
+    "Turn on the Dumper's Repo plugin under Settings > Add-ons > Plugins first.";
+
 /// Everything the UI can ask of the core. Implementations must be cheap to call from many
 /// threads; long jobs report through `progress`.
 /// Developer mode (addendum 7) is the [`dev::DevBackend`] half; its assets (7.16) the
 /// [`assets::AssetBackend`] half; live telemetry (experimental) the
 /// [`telemetry::TelemetryBackend`] half; the telemetry relay the [`relay::RelayBackend`] half;
 /// LAN view the [`lan::LanBackend`] half; the stream overlay the [`overlay::OverlayBackend`]
-/// half; the Plugins list the [`plugins::PluginBackend`] half; device lights the
+/// half; the game overlay the [`game_overlay::GameOverlayBackend`] half; the Plugins list the [`plugins::PluginBackend`] half; device lights the
 /// [`devices::DeviceBackend`] half; joystick slots the [`joysticks::JoystickBackend`] half; Navigation the
-/// [`nav::NavBackend`] half; content packs the
+/// [`nav::NavBackend`] half; Settings backup the [`settings_backup::SettingsBackupBackend`] half;
+/// content packs the
 /// [`packs::PacksBackend`] half;
 /// the cockpit layouts file the [`cockpit::CockpitBackend`] half; an assistant's drafts the
 /// [`design_drafts::DesignDraftsBackend`] half; the refinery orders file the
-/// [`refinery::RefineryBackend`] half.
+/// [`refinery::RefineryBackend`] half; the hangar and zone timers the [`timers::TimersBackend`] half.
 pub trait Backend:
     dev::DevBackend
     + assets::AssetBackend
@@ -100,14 +112,17 @@ pub trait Backend:
     + relay::RelayBackend
     + lan::LanBackend
     + overlay::OverlayBackend
+    + game_overlay::GameOverlayBackend
     + plugins::PluginBackend
     + devices::DeviceBackend
     + joysticks::JoystickBackend
     + nav::NavBackend
+    + settings_backup::SettingsBackupBackend
     + packs::PacksBackend
     + cockpit::CockpitBackend
     + design_drafts::DesignDraftsBackend
     + refinery::RefineryBackend
+    + timers::TimersBackend
     + Send
     + Sync
     + 'static
@@ -158,9 +173,9 @@ pub trait Backend:
     /// "Fetch now": download both UEX files into the UEX folder (`network-off` while
     /// "Download UEX market prices" is off).
     fn fetch_uex(&self) -> CmdResult<ObtainStatus>;
-    /// Whether a Dumper's Repo API key is saved, and the last upload run; never the key.
+    /// Whether a Dumper's Repo sync key is saved, and the last upload run; never the key.
     fn dumpers_status(&self) -> CmdResult<DumpersStatus>;
-    /// Save the API key; `null` or empty removes it.
+    /// Save the sync key; `null` or empty removes it.
     fn set_dumpers_key(&self, req: DumpersKeyRequest) -> CmdResult<DumpersStatus>;
     /// "Sync now": upload the owned LIVE blueprints the account is missing (`network-off`
     /// while "Upload blueprints to Dumper's Repo" is off).
@@ -257,6 +272,12 @@ pub trait Backend:
     fn accept_patch_repo(&self, req: RepoCommitRequest) -> CmdResult<PatchReposView>;
     /// An added repo's entry, record, store folder and patch switches in every channel.
     fn remove_patch_repo(&self, req: RepoKeyRequest) -> CmdResult<PatchReposView>;
+    /// A listed repo's access token: saved in the keyring (the repo is then read as private),
+    /// or deleted. No request.
+    fn set_patch_repo_token(&self, req: RepoTokenRequest) -> CmdResult<PatchReposView>;
+    /// Ask GitHub for a listed repo and its newest commit with the token given (or the saved
+    /// one when none is given): a plain sentence on success. Saves nothing.
+    fn test_patch_repo_token(&self, req: RepoTokenRequest) -> CmdResult<String>;
     /// Copy to own patches: a repo patch written as an own patch (`user-<id>`, made unique),
     /// then the repo patch switched off in this channel only.
     fn copy_patch_to_own(&self, req: PatchRef) -> CmdResult<PatchView>;
@@ -277,6 +298,23 @@ pub trait Backend:
         let mut s = self.get_settings()?;
         if s.advanced.developer_mode != on {
             s.advanced.developer_mode = on;
+            self.save_settings(s)?;
+        }
+        Ok(())
+    }
+
+    /// The Dumper's Repo plugin's switch: `settings.network.dumpers`, the 2.1 Settings switch
+    /// "Upload blueprints to Dumper's Repo" (one value, so an update keeps it as it was).
+    fn dumpers_switch(&self) -> bool {
+        self.get_settings().is_ok_and(|s| s.network.dumpers)
+    }
+
+    /// Switch Dumper's Repo through `save_settings`. Off: `dumpers_sync` and the automatic run
+    /// refuse, so nothing more is sent; the saved key stays.
+    fn set_dumpers_switch(&self, on: bool) -> CmdResult<()> {
+        let mut s = self.get_settings()?;
+        if s.network.dumpers != on {
+            s.network.dumpers = on;
             self.save_settings(s)?;
         }
         Ok(())
@@ -362,6 +400,9 @@ pub trait Backend:
     fn open_lab(&self, req: LabRequest) -> CmdResult<()>;
     /// Ctrl+K: ships, missions, blueprints and items by name, from cached data only.
     fn palette_search(&self, req: PaletteSearchRequest) -> CmdResult<PaletteSearch>;
+    /// Home's "What changed this patch": the player's ships and blueprints in the channel's
+    /// current build against the one read before it. Cached data only; nothing is sent.
+    fn patch_news(&self, req: ChannelRef) -> CmdResult<PatchNews>;
     /// The Lab page of an item or of what a blueprint makes; `None` when it has none, or while
     /// the build's game data was not read. Cached data only.
     fn lab_item(&self, req: LabItemRequest) -> CmdResult<Option<LabTarget>>;
@@ -504,6 +545,8 @@ commands! {
     review_patch_repo(req: RepoKeyRequest) -> RepoReview;
     accept_patch_repo(req: RepoCommitRequest) -> PatchReposView;
     remove_patch_repo(req: RepoKeyRequest) -> PatchReposView;
+    set_patch_repo_token(req: RepoTokenRequest) -> PatchReposView;
+    test_patch_repo_token(req: RepoTokenRequest) -> String;
     copy_patch_to_own(req: PatchRef) -> PatchView;
     activity(limit: u32) -> Vec<LogEntry>;
     get_settings() -> Settings;
@@ -546,6 +589,7 @@ commands! {
     open_lab(req: LabRequest) -> ();
     lab_item(req: LabItemRequest) -> Option<LabTarget>;
     palette_search(req: PaletteSearchRequest) -> PaletteSearch;
+    patch_news(req: ChannelRef) -> PatchNews;
     mcp_status() -> McpStatus;
     set_mcp_enabled(req: McpToggle) -> McpStatus;
     set_mcp_design_drafts(req: McpToggle) -> McpStatus;
@@ -660,6 +704,8 @@ macro_rules! contract_handler {
             $crate::contract::review_patch_repo,
             $crate::contract::accept_patch_repo,
             $crate::contract::remove_patch_repo,
+            $crate::contract::set_patch_repo_token,
+            $crate::contract::test_patch_repo_token,
             $crate::contract::copy_patch_to_own,
             $crate::contract::activity,
             $crate::contract::get_settings,
@@ -703,6 +749,7 @@ macro_rules! contract_handler {
             $crate::contract::open_lab,
             $crate::contract::lab_item,
             $crate::contract::palette_search,
+            $crate::contract::patch_news,
             $crate::contract::dev::dev_status,
             $crate::contract::dev::dev_open,
             $crate::contract::dev::dev_close,
@@ -829,6 +876,9 @@ macro_rules! contract_handler {
             $crate::contract::relay::relay_accept_join,
             $crate::contract::relay::relay_pending_link,
             $crate::contract::relay::relay_dismiss_link,
+            $crate::contract::relay::relay_team,
+            $crate::contract::relay::relay_need_help,
+            $crate::contract::relay::relay_answer,
             $crate::contract::open::open_pending_link,
             $crate::contract::lan::lan_status,
             $crate::contract::lan::lan_configure,
@@ -874,9 +924,37 @@ macro_rules! contract_handler {
             $crate::contract::nav::nav_daylight,
             $crate::contract::nav::nav_read,
             $crate::contract::nav::nav_way,
+            $crate::contract::nav::nav_live,
+            $crate::contract::nav::nav_go,
+            $crate::contract::nav::nav_fix,
+            $crate::contract::nav::nav_here,
+            $crate::contract::nav::nav_forget,
+            $crate::contract::settings_backup::settings_backup_overview,
+            $crate::contract::settings_backup::settings_backup_list,
+            $crate::contract::settings_backup::settings_backup_now,
+            $crate::contract::settings_backup::settings_backup_compare,
+            $crate::contract::settings_backup::settings_backup_restore,
+            $crate::contract::settings_backup::settings_backup_delete,
+            $crate::contract::settings_backup::settings_backup_open,
+            $crate::contract::settings_backup::settings_backup_pick_folder,
+            $crate::contract::settings_backup::settings_backup_forget_folder,
+            $crate::contract::settings_backup::settings_backup_joysticks,
             $crate::contract::overlay::overlay_obs_info,
             $crate::contract::overlay::overlay_obs_add,
             $crate::contract::overlay::overlay_obs_forget,
+            $crate::contract::game_overlay::game_overlay_status,
+            $crate::contract::game_overlay::game_overlay_set,
+            $crate::contract::game_overlay::game_overlay_preview,
+            $crate::contract::game_overlay::game_overlay_hide,
+            $crate::contract::game_overlay::game_overlay_retry,
+            $crate::contract::game_overlay::game_overlay_rule,
+            $crate::contract::game_overlay::game_overlay_ready,
+            $crate::contract::game_overlay::game_overlay_arrange,
+            $crate::contract::game_overlay::game_overlay_arrange_stop,
+            $crate::contract::game_overlay::game_overlay_arrange_saved,
+            $crate::contract::game_overlay::game_overlay_arrange_beat,
+            $crate::contract::game_overlay::game_overlay_arrange_save,
+            $crate::contract::game_overlay::game_overlay_arrange_end,
             $crate::contract::packs::packs_list,
             $crate::contract::packs::packs_preview_file,
             $crate::contract::packs::packs_preview_folder,
@@ -898,6 +976,8 @@ macro_rules! contract_handler {
             $crate::contract::design_drafts::design_picture_answer,
             $crate::contract::refinery::refinery_orders_get,
             $crate::contract::refinery::refinery_orders_save,
+            $crate::contract::timers::timers_get,
+            $crate::contract::timers::timers_change,
         ]
     };
 }
@@ -970,6 +1050,8 @@ pub const COMMAND_NAMES: &[&str] = &[
     "review_patch_repo",
     "accept_patch_repo",
     "remove_patch_repo",
+    "set_patch_repo_token",
+    "test_patch_repo_token",
     "copy_patch_to_own",
     "activity",
     "get_settings",
@@ -1013,6 +1095,7 @@ pub const COMMAND_NAMES: &[&str] = &[
     "open_lab",
     "lab_item",
     "palette_search",
+    "patch_news",
     "dev_status",
     "dev_open",
     "dev_close",
@@ -1139,6 +1222,9 @@ pub const COMMAND_NAMES: &[&str] = &[
     "relay_accept_join",
     "relay_pending_link",
     "relay_dismiss_link",
+    "relay_team",
+    "relay_need_help",
+    "relay_answer",
     "open_pending_link",
     "lan_status",
     "lan_configure",
@@ -1184,9 +1270,37 @@ pub const COMMAND_NAMES: &[&str] = &[
     "nav_daylight",
     "nav_read",
     "nav_way",
+    "nav_live",
+    "nav_go",
+    "nav_fix",
+    "nav_here",
+    "nav_forget",
+    "settings_backup_overview",
+    "settings_backup_list",
+    "settings_backup_now",
+    "settings_backup_compare",
+    "settings_backup_restore",
+    "settings_backup_delete",
+    "settings_backup_open",
+    "settings_backup_pick_folder",
+    "settings_backup_forget_folder",
+    "settings_backup_joysticks",
     "overlay_obs_info",
     "overlay_obs_add",
     "overlay_obs_forget",
+    "game_overlay_status",
+    "game_overlay_set",
+    "game_overlay_preview",
+    "game_overlay_hide",
+    "game_overlay_retry",
+    "game_overlay_rule",
+    "game_overlay_ready",
+    "game_overlay_arrange",
+    "game_overlay_arrange_stop",
+    "game_overlay_arrange_saved",
+    "game_overlay_arrange_beat",
+    "game_overlay_arrange_save",
+    "game_overlay_arrange_end",
     "packs_list",
     "packs_preview_file",
     "packs_preview_folder",
@@ -1208,6 +1322,8 @@ pub const COMMAND_NAMES: &[&str] = &[
     "design_picture_answer",
     "refinery_orders_get",
     "refinery_orders_save",
+    "timers_get",
+    "timers_change",
 ];
 
 #[cfg(test)]
@@ -1218,6 +1334,8 @@ mod tests_assets;
 mod tests_dev;
 #[cfg(test)]
 mod tests_devices;
+#[cfg(test)]
+mod tests_game_overlay;
 #[cfg(test)]
 mod tests_joysticks;
 #[cfg(test)]
@@ -1232,5 +1350,7 @@ mod tests_packs;
 mod tests_plugins;
 #[cfg(test)]
 mod tests_relay;
+#[cfg(test)]
+mod tests_settings_backup;
 #[cfg(test)]
 mod tests_telemetry;
