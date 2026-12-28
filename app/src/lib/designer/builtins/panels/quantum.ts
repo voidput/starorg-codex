@@ -271,16 +271,18 @@ export default panels({
             ),
           ],
         },
-        // Near square (an upright phone's page, full width): the picture over the rest, the bars side by side and whole.
+        // Near square (an upright phone's page, full width; the jump on a 16:9 screen): the picture
+        // takes the left half at its full height, so it is as large as the panel allows, and the
+        // bars keep half the width each, one over the other and whole.
         desk: {
           elements: [
             { ...phases, at: [0, 0, 24, 4] },
-            view([0, 4, 24, 12]),
+            view([0, 4, 12, 20]),
             halves(
-              [0, 16, 24, 8],
-              [news([0, 16, 24, 3]), bar(spool, [0, 19, 12, 5]), bar(calibration, [12, 19, 12, 5])],
-              [{ ...distance, at: [0, 16, 12, 8] }, bar(done, [12, 16, 12, 8])],
-              [dial(fuel, [0, 16, 24, 8])],
+              [12, 4, 12, 20],
+              [news([12, 4, 12, 6]), bar(spool, [12, 10, 12, 7]), bar(calibration, [12, 17, 12, 7])],
+              [{ ...distance, size: 'l', at: [12, 4, 12, 9] }, bar(done, [12, 13, 12, 11])],
+              [dial(fuel, [12, 4, 12, 20])],
             ),
           ],
         },
