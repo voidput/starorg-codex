@@ -6,7 +6,7 @@
  *
  * Pure functions on `ShipNamesSettings`; every edit returns a new object. No Svelte, no DOM.
  */
-import type { FleetHull, HullOverride, ShipEntry, ShipGroup, ShipNamesSettings } from './contract/types';
+import type { FleetHull, HullOverride, PendingShip, ShipEntry, ShipGroup, ShipNamesSettings } from './contract/types';
 
 export const SEPARATORS = [' ', '-', '. '] as const;
 export const SYMBOLS = ['!', '#', '*', '+', '-', '.'] as const;
@@ -301,4 +301,20 @@ export function announce(s: ShipNamesSettings, hull: string, label: string): str
   if (i < 0) return `${label} removed from the list`;
   const g = list[i]!.group;
   return `${label}, position ${i + 1} of ${list.length}${g ? `, group ${g.name}` : ', no group'}`;
+}
+
+/**
+ * The ships offered for one unmatched import row: the ones that fit first, then the ships of the
+ * row's maker, then every other ship by name. The filter narrows all but the ones that fit. The
+ * whole catalogue is offered: a list cut short ends inside the first makers of the alphabet.
+ */
+export function matchChoices(catalog: FleetHull[], p: Pick<PendingShip, 'candidates' | 'maker'>, filter = ''): FleetHull[] {
+  const f = filter.trim().toLowerCase();
+  const maker = p.maker?.trim().toLowerCase() ?? '';
+  const sorted = [...catalog].sort((a, b) => compareNames(a.name, b.name));
+  const fits = sorted.filter((h) => p.candidates.includes(h.hull));
+  const rest = sorted.filter((h) => !p.candidates.includes(h.hull) && (!f || h.name.toLowerCase().includes(f)));
+  const own = (h: FleetHull) =>
+    maker !== '' && ((h.maker ?? '').toLowerCase().startsWith(maker) || h.name.trim().toLowerCase().startsWith(`${maker} `));
+  return [...fits, ...rest.filter(own), ...rest.filter((h) => !own(h))];
 }
