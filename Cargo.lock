@@ -4701,7 +4701,7 @@ dependencies = [
 
 [[package]]
 name = "starorg-bridge"
-version = "2.1.0"
+version = "2.1.1"
 dependencies = [
  "serde_json",
  "sha2",
@@ -4710,7 +4710,7 @@ dependencies = [
 
 [[package]]
 name = "starorg-cli"
-version = "2.1.0"
+version = "2.1.1"
 dependencies = [
  "clap",
  "serde",
@@ -4726,7 +4726,7 @@ dependencies = [
 
 [[package]]
 name = "starorg-codex-app"
-version = "2.1.0"
+version = "2.1.1"
 dependencies = [
  "base64 0.22.1",
  "dbus",
@@ -4772,7 +4772,7 @@ dependencies = [
 
 [[package]]
 name = "starorg-core"
-version = "2.1.0"
+version = "2.1.1"
 dependencies = [
  "flate2",
  "getrandom 0.4.4",
@@ -4791,7 +4791,7 @@ dependencies = [
 
 [[package]]
 name = "starorg-data"
-version = "2.1.0"
+version = "2.1.1"
 dependencies = [
  "crc32c",
  "gltf",
@@ -4818,7 +4818,7 @@ dependencies = [
 
 [[package]]
 name = "starorg-devices"
-version = "2.1.0"
+version = "2.1.1"
 dependencies = [
  "hidapi",
  "starorg-plugin-api",
@@ -4828,7 +4828,7 @@ dependencies = [
 
 [[package]]
 name = "starorg-gamedata"
-version = "2.1.0"
+version = "2.1.1"
 dependencies = [
  "clap",
  "miniz_oxide 0.9.1",
@@ -4842,7 +4842,7 @@ dependencies = [
 
 [[package]]
 name = "starorg-lan"
-version = "2.1.0"
+version = "2.1.1"
 dependencies = [
  "getrandom 0.4.4",
  "serde_json",
@@ -4852,7 +4852,7 @@ dependencies = [
 
 [[package]]
 name = "starorg-mcp"
-version = "2.1.0"
+version = "2.1.1"
 dependencies = [
  "getrandom 0.4.4",
  "serde",
@@ -4868,7 +4868,7 @@ dependencies = [
 
 [[package]]
 name = "starorg-nav"
-version = "2.1.0"
+version = "2.1.1"
 dependencies = [
  "serde",
  "serde_json",
@@ -4876,7 +4876,7 @@ dependencies = [
 
 [[package]]
 name = "starorg-net"
-version = "2.1.0"
+version = "2.1.1"
 dependencies = [
  "getrandom 0.4.4",
  "rustls",
@@ -4891,7 +4891,7 @@ dependencies = [
 
 [[package]]
 name = "starorg-plugin-api"
-version = "2.1.0"
+version = "2.1.1"
 dependencies = [
  "starorg-signals",
  "thiserror 2.0.21",
@@ -4900,7 +4900,7 @@ dependencies = [
 
 [[package]]
 name = "starorg-plugin-host"
-version = "2.1.0"
+version = "2.1.1"
 dependencies = [
  "serde_json",
  "starorg-devices",
@@ -4913,7 +4913,7 @@ dependencies = [
 
 [[package]]
 name = "starorg-plugin-virpil"
-version = "2.1.0"
+version = "2.1.1"
 dependencies = [
  "serde",
  "starorg-devices",
@@ -4926,7 +4926,7 @@ dependencies = [
 
 [[package]]
 name = "starorg-relay"
-version = "2.1.0"
+version = "2.1.1"
 dependencies = [
  "base64 0.22.1",
  "futures-util",
@@ -4943,7 +4943,7 @@ dependencies = [
 
 [[package]]
 name = "starorg-signals"
-version = "2.1.0"
+version = "2.1.1"
 dependencies = [
  "serde_json",
  "thiserror 2.0.21",
@@ -4951,7 +4951,7 @@ dependencies = [
 
 [[package]]
 name = "starorg-telemetry"
-version = "2.1.0"
+version = "2.1.1"
 dependencies = [
  "http",
  "memchr",
