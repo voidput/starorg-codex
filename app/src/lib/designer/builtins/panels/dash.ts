@@ -61,7 +61,7 @@ const OFF: readonly [string, string][] = [['control.power.weapons', 'Weapons off
 const switchedOff = (at: Rect): BannerEl => ({
   kind: 'banner',
   at,
-  items: [{ when: { all: [isOff('control.power.shields'), { signal: 'control.master_mode', not: 'NAV' }] }, text: 'Shields off', tone: 'danger' }, ...OFF.map(([s, text]) => ({ when: isOff(s), text, tone: 'warn' as const }))],
+  items: [{ when: { all: [isOff('control.power.shields'), { signal: 'control.master_mode', not: 'NAV' }] }, text: 'Shields off', note: 'Switch on', tone: 'danger' }, ...OFF.map(([s, text]) => ({ when: isOff(s), text, note: 'Switch on', tone: 'warn' as const }))],
 });
 
 // ---- Modes and the calls of a flight.

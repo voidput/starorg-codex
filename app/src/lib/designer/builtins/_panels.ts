@@ -90,7 +90,7 @@ const GROUPS: BannerItem[][] = [
     // From the missile lamp, which holds as long as the lock (missile_lock and missile_locked fire on the way in only).
     { when: { any: [MISSILE_LAMP.locked, MISSILE_LAMP.warning] }, text: 'Missile lock: evade', tone: 'danger' },
     say(['proximity_warning'], 'Collision: steer clear', 'warn'),
-    say(['hit_warning'], 'Taking hits', 'warn'),
+    say(['hit_warning'], 'Taking hits: break off', 'warn'),
     say(['shield_face_down'], 'Shield face down: turn away', 'warn'),
     say(['shields_low'], 'Shields low: break off', 'warn'),
     say(['hull_half'], 'Hull at half: repair soon', 'warn'),

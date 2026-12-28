@@ -43,10 +43,10 @@ const threat: BannerEl = {
   at: [0, 0, 24, 24],
   items: [
     { when: { signal: 'alert.missile_incoming', is: true }, text: 'Missile inbound', note: 'Decoys', tone: 'danger' },
-    { when: MISSILE_LAMP.locked, text: 'Missile locked', tone: 'danger' },
-    { when: MISSILE_LAMP.warning, text: 'Lock warning', tone: 'warn' },
-    { when: { signal: 'alert.hit_warning', is: true }, text: 'Taking hits', tone: 'warn' },
-    { when: { signal: 'alert.proximity_warning', is: true }, text: 'Too close', tone: 'warn' },
+    { when: MISSILE_LAMP.locked, text: 'Missile locked', note: 'Evade', tone: 'danger' },
+    { when: MISSILE_LAMP.warning, text: 'Lock warning', note: 'Break lock', tone: 'warn' },
+    { when: { signal: 'alert.hit_warning', is: true }, text: 'Taking hits', note: 'Break off', tone: 'warn' },
+    { when: { signal: 'alert.proximity_warning', is: true }, text: 'Too close', note: 'Steer clear', tone: 'warn' },
   ],
   calm: 'No threats',
 };

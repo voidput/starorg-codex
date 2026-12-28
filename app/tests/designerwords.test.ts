@@ -100,7 +100,7 @@ test('a missile lock is said as long as the lamp shows it, also after an evaded 
   for (const key of ['major', 'minor']) {
     assert.equal(banner('builtin-alert-line', after(key)), 'Missile lock: evade', key);
     assert.equal(banner('builtin-alerts', after(key)), 'Missile lock: evade', key);
-    assert.equal(banner('builtin-warning-banner', after(key)), 'Missile lock', key);
+    assert.equal(banner('builtin-warning-banner', after(key)), 'Missile lock: evade', key);
   }
   assert.equal(banner('builtin-threats', after('major')), 'Missile locked');
   assert.equal(banner('builtin-threats', after('minor')), 'Lock warning');
