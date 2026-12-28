@@ -34,7 +34,7 @@ function total(at: Rect, size: TextSize, align: ReadoutEl['align'] = 'start', la
 }
 
 /**
- * The worst thing going on in one message; quiet words while there is none. Said once: no lamp repeats it.
+ * The worst thing going on in one message; nothing at all while there is none. Said once: no lamp repeats it.
  * A lock is read from the missile lamp itself, which holds as long as the lock: the lock alerts fire
  * on the way in only, and after an evaded missile the lamp is back on MAJOR or MINOR without them.
  */
@@ -48,7 +48,6 @@ const threat: BannerEl = {
     { when: { signal: 'alert.hit_warning', is: true }, text: 'Taking hits', note: 'Break off', tone: 'warn' },
     { when: { signal: 'alert.proximity_warning', is: true }, text: 'Too close', note: 'Steer clear', tone: 'warn' },
   ],
-  calm: 'No threats',
 };
 
 // The counters belong to the pilot's seat: a gunner's or crew seat always reads 0, which is no warning.

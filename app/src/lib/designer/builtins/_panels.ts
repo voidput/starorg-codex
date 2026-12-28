@@ -61,7 +61,6 @@ export const MISSILE_LAMP = {
 // ---- The warning line: every alert by name, as what to do about it.
 const on = (id: string): Rule => ({ signal: `alert.${id}`, is: true });
 const say = (ids: string[], text: string, tone: 'warn' | 'danger'): BannerItem => ({ when: ids.length === 1 ? on(ids[0]!) : { any: ids.map(on) }, text, tone });
-const CALM = 'All clear';
 /** The worst four by name, then any alert without words of its own (a Game.log event, a rule of a later build). */
 const TOP: BannerItem[] = [
   say(['missile_incoming'], 'Missile inbound: evade', 'danger'),
@@ -126,7 +125,7 @@ const anyOf = (items: BannerItem[]): Rule => ({ any: items.map((i) => i.when) })
  * ones are switched off: the top banner is the one shown while nothing holds).
  */
 export function warnings(at: Element['at'], size?: BannerEl['size']): StackEl {
-  const banner = (items: BannerItem[]): BannerEl => ({ kind: 'banner', at, ...(size ? { size } : {}), items, calm: CALM });
+  const banner = (items: BannerItem[]): BannerEl => ({ kind: 'banner', at, ...(size ? { size } : {}), items });
   const top = banner(TOP);
   const [critA, critB, ...warn] = GROUPS as [BannerItem[], BannerItem[], ...BannerItem[][]];
   return {

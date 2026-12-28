@@ -37,7 +37,7 @@
   import { elementTurn, elementVars, rowVars, turnLook } from '@/lib/designer/palette';
   import { pressable as canPress, shapeOf, type InputKind } from '@/lib/designer/shapes';
   import { signalDef, type SignalDef } from '@/lib/designer/signals';
-  import type { ChartHistory } from '@/lib/designer/instruments';
+  import { bannerSilent, type ChartHistory } from '@/lib/designer/instruments';
   import { FACE_WIDTH, MIN_WORD_PX, SIZE_FACTOR, labelSize, namesTight, wordPx, textWidth, titleNotch, titleRoom } from '@/lib/designer/fit';
   import type { RuleValues } from '@/lib/designer/rules';
   import { NO_TEAM, type HelpHost, type TeamFeed } from '@/lib/designer/team';
@@ -236,8 +236,10 @@
       shown.some((e) => e.kind === 'timers' || e.kind === 'daylight'),
   );
   const ownTitle = $derived(ownNavTitle(panel.title) && panel.title !== READY_TIMERS_TITLE && panel.title !== READY_DAYLIGHT_TITLE);
-  /** Page keys, and a message line without a title, say what they are: no title and no plate. So does such a Navigation part. */
-  const bare = $derived(isBare(panel) || (navAway && !ownNavTitle(panel.title)) || (partsAway && !ownTitle));
+  /** Messages alone, none of which has anything to say or calm words to fall back on: nothing is drawn until one is needed. Not in a preview, which shows what the panel is. */
+  const messagesAway = $derived(!preview && shown.length > 0 && shown.every((e) => e.kind === 'banner' && bannerSilent(e, rule, values)));
+  /** Page keys, and a message line without a title, say what they are: no title and no plate. So does such a Navigation part, and a quiet message panel. */
+  const bare = $derived(isBare(panel) || (navAway && !ownNavTitle(panel.title)) || (partsAway && !ownTitle) || messagesAway);
   // Keyed by place, kind and signal: another element at the same place (a tile that changed shape, a
   // stack that turned over) is drawn anew. By place alone the old drawing was fed the new element's
   // fields on its way out, and Svelte's list update threw ("reading 'e'").

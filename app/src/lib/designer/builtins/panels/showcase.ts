@@ -171,7 +171,6 @@ export default panels({
             { when: { signal: 'alert.hydrogen_critical', is: true }, text: 'Fuel critical: land or refuel', tone: 'danger' },
             { when: { signal: 'alert.oxygen_low', is: true }, text: 'Oxygen low: get to air', tone: 'danger' },
           ],
-          calm: 'All clear',
         },
       ],
     },
