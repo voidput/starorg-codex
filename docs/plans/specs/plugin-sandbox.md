@@ -882,6 +882,54 @@ all, a reason code, a date. No text and no link. `yanked` in the same file means
 - A block is also compiled in: `BLOCKED_AT_BUILD` in the app, empty by default, so an app release
   can carry a stop for PCs that cannot reach GitHub.
 
+**Decided in S5 (12-28), the stricter reading where the text left room.** Code:
+`crates/starorg-core/src/source/plugin_index.rs` (types, stop list, evaluation, no request),
+`crates/starorg-plugin-host/src/statement.rs` (verify, then parse), `crates/starorg-net/src/plugin_index.rs`
+(the fetch and the download).
+
+- **`index.json`**: `{"format": 1, "plugins": [{"id", "versions": [{"version", "sha256",
+  "size", "key_id", "min_app", "yanked"}]}], "blocked": [{"block", "plugin", "versions",
+  "reason", "date"}]}`. Every key named is required and checked: ids and versions by the plugin
+  API's rules, `sha256` 64 hex digits, `key_id` 16, `size` 1 byte to 8 MiB, `block` a number
+  above 0, `versions` `"all"` or `{"from", "to"}` (both included, `from <= to`), `date`
+  `YYYY-MM-DD`. One bad field refuses the whole index and the old state stays; the reason code is
+  the one lenient field (any other code is the general text). **Any other key is skipped
+  unread**, so the generator may carry the `entry.toml` URL or a name without breaking the read,
+  and none of it reaches anything shown or opened. Caps: 256 KiB, 64 plugins, 256 versions each,
+  1024 blocks.
+- **The statement**: `{"kind": "starorg-codex-plugin-statement", "id", "counter", "min_version",
+  "lifted"}`, every key required, no other key, at most 16 KiB, `.sig` at most 4 KiB, `counter`
+  above 0, `lifted` unique ids above 0 (at most 1024). The signature is the package reader's
+  check (prehashed, by a plugin key, never the updater's); its trusted comment is not read. A
+  statement whose counter equals the stored one but whose content differs is refused like a lower
+  one. A statement lifts only blocks of **its own plugin id**, and the lifted list that counts is
+  the one of the newest accepted statement (a later statement that leaves an id out brings that
+  block back). A statement missing from the repository is not an error of the read; without a
+  valid one nothing installs (S10).
+- **The stop list on disk**: `<data>/plugins/index-state.json` (every block entry as seen, sorted,
+  each once; the newest statement per plugin; the last good and last failed read), strict, no
+  unknown key, at most 4 MiB and 16384 entries. A read that would store more is refused whole (the
+  old list stays, and after 7 days a network plugin stops: never fewer blocks). A damaged file is
+  an error the slot treats as "every sandboxed plugin stopped" until a read stores a new state
+  (S9); a missing one is a fresh PC.
+- **Evaluation**: a block beats "list too old"; when several cover a version the lowest block id
+  gives the reason. A last good read more than 5 minutes in the future counts as none (the clock
+  was set back), so the list is too old until the next read. `MIN_AT_BUILD` is per plugin id; the
+  app release's lift list of this section is the constant `LIFTED_AT_BUILD`, empty. The install
+  minimum is the highest of the signed one, `MIN_AT_BUILD` and the version floor.
+- **Addresses** (relay plugin spec, section 5: tags `v*`): package
+  `https://github.com/voidput/starorg-codex-relay/releases/download/v<version>/tools.starorg.relay-<version>.scplugin`,
+  its `.sig` beside it, notes link `https://github.com/voidput/starorg-codex-relay/releases/tag/v<version>`.
+  The one link of a blocked row is `docs/plugin-blocks.md` of the app's repository; S11 writes
+  the page.
+- **The one redirect**: the address must be on `github.com`; a `Location` must be absolute,
+  `https`, host exactly `release-assets.githubusercontent.com`, default port, no user or
+  password; a relative one is refused. A direct `200` from `github.com` is taken (no redirect is
+  not more than one). Nothing that could be a credential is ever sent. The answer is read up to
+  the index size.
+- `starorg-plugin-host` depends on `starorg-core` for these types (the app links both already;
+  the CLI and MCP trees do not change).
+
 What a block cannot do is listed in [the relay plugin](relay-plugin.md), "Off switch".
 
 ## 15. Store build

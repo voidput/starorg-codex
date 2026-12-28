@@ -31,6 +31,10 @@ thiserror.workspace = true
 minisign-verify = "=0.3.0"
 zip = { version = "9", default-features = false, features = ["deflate-flate2-zlib-rs"] }
 sha2.workspace = true
+# The plugin index's types, the signed statement's parse and the sticky stop list (task S5):
+# data and evaluation only, with no request (`starorg_core::source::plugin_index`). The app
+# links this crate already.
+starorg-core.workspace = true
 
 [dev-dependencies]
 # Plugin storage tests.

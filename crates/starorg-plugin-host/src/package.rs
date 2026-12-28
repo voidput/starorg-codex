@@ -410,6 +410,18 @@ pub fn verify_signature(
     signature: &[u8],
     keys: &PluginKeys,
 ) -> Result<Version, PackageError> {
+    let sig = verify_minisign(bytes, signature, keys)?;
+    signed_version(sig.trusted_comment())
+}
+
+/// The minisign part of [`verify_signature`]: base64-decode, `Signature::decode`,
+/// `verify(data, &sig, false)` by one of the plugin keys. Returns the verified signature, whose
+/// trusted comment is then trusted. Also checks a signed statement (`statement.rs`).
+pub(crate) fn verify_minisign(
+    bytes: &[u8],
+    signature: &[u8],
+    keys: &PluginKeys,
+) -> Result<minisign_verify::Signature, PackageError> {
     if signature.iter().all(u8::is_ascii_whitespace) {
         return Err(PackageError::Unsigned);
     }
@@ -442,7 +454,7 @@ pub fn verify_signature(
     if !verified {
         return Err(outcome);
     }
-    signed_version(sig.trusted_comment())
+    Ok(sig)
 }
 
 /// The one `version:` field of a tab-separated trusted comment.

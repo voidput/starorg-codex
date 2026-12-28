@@ -4909,6 +4909,7 @@ dependencies = [
  "minisign-verify",
  "serde_json",
  "sha2",
+ "starorg-core",
  "starorg-devices",
  "starorg-plugin-api",
  "starorg-share",

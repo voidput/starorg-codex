@@ -5,7 +5,8 @@
 //! the folder the app gives it); the host's own state stays in memory. [`package`] and
 //! [`installed`] (sandboxed plugin packages and `installed.toml`, task S4 of
 //! `docs/plans/specs/plugin-sandbox.md`) also write below the data folder they are given, but
-//! nothing calls them yet. Neither does [`team_input`] (a sandboxed plugin's `team` action
+//! nothing calls them yet. Neither does [`statement`] (the signed statement of the plugin index,
+//! verified then parsed, task S5) nor [`team_input`] (a sandboxed plugin's `team` action
 //! rebuilt into the team the window reads, task S6).
 //!
 //! - [`Registry`] takes the built-ins and [`Registry::seal`] checks the graph.
@@ -23,6 +24,7 @@ mod options;
 pub mod package;
 mod reconcile;
 mod registry;
+pub mod statement;
 mod status;
 mod storage;
 pub mod team_input;
@@ -59,6 +61,8 @@ mod ownership_tests;
 mod package_tests;
 #[cfg(test)]
 mod registry_tests;
+#[cfg(test)]
+mod statement_tests;
 #[cfg(test)]
 mod storage_tests;
 #[cfg(test)]
