@@ -14,7 +14,6 @@ function ok(r: PanelParse): Extract<PanelParse, { ok: true }> {
   return r as Extract<PanelParse, { ok: true }>;
 }
 const slice = (label: string, action = 'emote_wave') => ({ label, action });
-const close = (a: number, b: number) => Math.abs(a - b) < 1e-6;
 
 const ship8 = ['Flight', 'Guns', 'Scan', 'Quantum', 'Mining', 'Lights', 'Gear', 'Shields'].map((label) => ({ label, when: {}, icon: 'x' }));
 const angleOf = (cx: number, cy: number, x: number, y: number) => {

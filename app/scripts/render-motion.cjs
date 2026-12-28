@@ -417,7 +417,9 @@ async function sheet(browserWs, file, title, shots, crop) {
         await page.send('Page.startScreencast', { format: 'jpeg', quality: 88, maxWidth: size.w, maxHeight: size.h, everyNthFrame: 1 });
         const { steps, until } = sc.make();
         // A real pointer: moved and pressed from here, at its step's time (the page plays the rest).
-        const where = async (sel) => (sel ? await page.run(`(() => { const r = document.querySelector(${JSON.stringify(sel)}).getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; })()`) : [spec.w + 12, spec.h + 12]);
+        // A string as page code: JSON, with the characters that could end a script or a line escaped.
+        const lit = (v) => JSON.stringify(String(v)).replace(/[<>\/\u2028\u2029]/g, (c) => '\\u' + c.charCodeAt(0).toString(16).padStart(4, '0'));
+        const where = async (sel) => (sel ? await page.run(`(() => { const r = document.querySelector(${lit(sel)}).getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; })()`) : [spec.w + 12, spec.h + 12]);
         const mouse = [];
         for (const st of steps.filter((x) => x.pointer)) {
           const p = st.pointer;
