@@ -288,8 +288,6 @@ test('measured: the built-in designs\' own upright pages, which the browser draw
     }
   }
   assert.equal(placed, 213);
-  // One, and right: Navigation's Aboard page puts Quantum at 10 by 4 under its page tabs, where the
-  // browser draws "of the jump" at 8.8 px in quantum travel (its own activity; the design's check
-  // draws that page in a ship's values only).
-  assert.deepEqual(flags, ['builtin-design-navigation aboard speed 0,8,10,4 measured']);
+  // None: Navigation's Aboard page had Quantum at 10 by 4 under its page tabs, where a jump's last line is too small; it has five rows now.
+  assert.deepEqual(flags, []);
 });
