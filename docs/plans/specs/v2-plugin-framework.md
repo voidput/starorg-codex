@@ -2,7 +2,7 @@
 title: "2.x: plugin framework and device integrations"
 tags: [docs, plans, specs]
 status: draft
-updated: 2026-12-25
+updated: 2026-12-28
 ---
 
 # 2.x: plugin framework and device integrations
@@ -15,7 +15,7 @@ built-ins and runs in the sandbox ([plugin sandbox](plugin-sandbox.md),
 [relay plugin](relay-plugin.md)). Research R2 is answered there: wasmi, core modules, an
 interface of events and actions with no host function. Third-party plugins, plugin repositories
 added by the user and the review flow stay in P5 and move after 2.3. "The relay joined the
-built-ins" in section 10 holds for 2.0 and 2.1 only.
+built-ins" in section 10 holds for 2.0 to 2.2 only.
 
 ## 1. Why a 2.x
 

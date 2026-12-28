@@ -2,7 +2,7 @@
 title: "2.x plugin framework threat model"
 tags: [docs, plans, specs]
 status: draft
-updated: 2026-12-27
+updated: 2026-12-28
 ---
 
 # 2.x plugin framework threat model
@@ -714,7 +714,9 @@ Each is designed under the stated assumption. None is decided here.
    patch-repo model, so T2 follows that trust flow. Recommendation: that model, no curated
    list until signing is settled.
 7. **Store policy for WebAssembly plugins, and HID from the package** (umbrella **Verify**).
-   Assumed: tier 3 is `unavailable` in the Store build until checked. Recommendation: check
+   Assumed: tier 3 is `unavailable` in the Store build until checked. **2026-12-25 (owner):** for
+   2.3 the sandbox is on in the Store build, with a constant to turn it off
+   ([plugin sandbox](plugin-sandbox.md), section 15 and Open 2); no certification answer exists yet. Recommendation: check
    before P5 design freezes; test HID in research task R1.
 8. **Profile schema 4 read by a 1.x build** (new, T14). Read from the code in
    [v2-devices-and-bindings.md](v2-devices-and-bindings.md) section 8; not run. Recommendation:
