@@ -11,7 +11,7 @@
   import SelectField from '@/components/common/SelectField.svelte';
   import { api, toContractError } from '@/lib/contract/client';
   import type { ChannelRef, FleetHull, FleetView, PendingShip } from '@/lib/contract/types';
-  import { compareNames } from '@/lib/shipnames';
+  import { matchChoices } from '@/lib/shipnames';
 
   let {
     open = $bindable(false),
@@ -34,13 +34,7 @@
     }
   });
 
-  const sorted = $derived([...view.catalog].sort((a, b) => compareNames(a.name, b.name)));
-  function options(p: PendingShip): FleetHull[] {
-    const f = filter.trim().toLowerCase();
-    const cands = sorted.filter((h) => p.candidates.includes(h.hull));
-    const rest = sorted.filter((h) => !p.candidates.includes(h.hull) && (!f || h.name.toLowerCase().includes(f)));
-    return [...cands, ...rest.slice(0, 60)];
-  }
+  const options = (p: PendingShip): FleetHull[] => matchChoices(view.catalog, p, filter);
 
   async function save(p: PendingShip, hull: string | null) {
     busy = p.name;
