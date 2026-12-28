@@ -1,5 +1,5 @@
 /**
- * StarOrg. The app's own look on a cockpit (UI redesign, 2.2): its void plates and cyan, names in
+ * StarOrg. The app's own look on a cockpit (UI redesign, 2.1): its void plates and cyan, names in
  * Orbitron capitals with plain Inter figures, cut corners, a hairline of the accent and a soft glow
  * on the edges only. The colours are the tokens of app/src/app.css.
  */

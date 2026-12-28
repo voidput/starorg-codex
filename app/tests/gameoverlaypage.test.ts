@@ -96,7 +96,7 @@ test('a part without a place, and a page at another page’s place, draw nothing
   assert.deepEqual(readPlace({ ...place, parts: { a: [1, 'x'], b: [3, 4] } })?.parts, { b: [3, 4] });
 });
 
-// The bug of 2.2: the app sent `nav.*` (Show my position over the game on), but the page read its
+// The bug of the 2.1 test build: the app sent `nav.*` (Show my position over the game on), but the page read its
 // values as a stream page does and dropped them, so every Navigation part said "Position is hidden".
 test('over the game the page keeps the position the app sends; a stream page never does', () => {
   const view = of('view').data as { values: Record<string, unknown> };

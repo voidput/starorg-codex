@@ -4,7 +4,7 @@
 //! - **At launch nothing joins a room by itself.** Sharing and See my team left on when the app
 //!   last closed are switched off before anything can start ([`RelayHost::settle_launch`]) and
 //!   kept as `[relay] resume`; the window asks "Reconnect?" ([`RelayAsk`]). Unless `[relay]
-//!   on_start = "reconnect"`, the choice for the behaviour before 2.2.
+//!   on_start = "reconnect"`, the choice for the behaviour before 2.1.
 //! - **What is checked before asking** ([`RelayHost::check_ask`]), never a `hello` (that joins,
 //!   and the room sees it). Signed in to a relay with room ids: `GET /rooms` with the token (to
 //!   that relay only), the account's own open rooms: open with the id from last time, another

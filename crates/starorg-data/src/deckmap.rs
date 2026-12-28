@@ -1,4 +1,4 @@
-//! Ship deck map, trial (spec `ship-deck-map`, the 2.2 spike): cut a ship's interior into
+//! Ship deck map, trial (spec `ship-deck-map`, the 2.1 spike): cut a ship's interior into
 //! decks and place markers on them, from the triangles and nodes of a GLB export
 //! ([`scene`]). Used only by `dev deckmap`; nothing here runs during dataset extraction
 //! (kept out of `assets` so the dataset cache keys do not change).

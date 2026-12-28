@@ -14,8 +14,7 @@ use crate::appdirs::{AppDirs, Layout, OldFolder};
 use std::path::{Path, PathBuf};
 
 /// The last released version that moves the old folders to the new names
-/// (`starorg_core::legacy`, removed for 2.2): tag v2.0.0 carries it. 2.1.0, not tagged when
-/// this was written, carries it too on main; raise this once it is out.
+/// (`starorg_core::legacy`, removed for 2.1): tag v2.0.0 carries it.
 pub const LAST_MOVER: &str = "2.0";
 
 /// Which folders the app has told about, one path per line.

@@ -1,12 +1,12 @@
 ---
-title: What to test in the 2.2 test build
+title: What to test in the 2.1 test build
 tags: [docs]
 updated: 2026-12-27
 ---
 
-# What to test in the 2.2 test build
+# What to test in the 2.1 test build
 
-For the owner and the players who test StarOrg Codex 2.2 before it is released. Each block below is
+For the owner and the players who test StarOrg Codex 2.1 before it is released. Each block below is
 one thing to check: how to set it up, what to do, what you should see, and what counts as a
 failure. You do not need to do them all in one go, and you do not need to know how the app is
 built. Skip a block you cannot do (no second player, no OBS) and say so in your report.
@@ -14,7 +14,7 @@ built. Skip a block you cannot do (no second player, no OBS) and say so in your 
 On Windows, use the two Windows lists instead of repeating their steps here:
 [Windows test checklist](windows-test-checklist.md) for install, apply and the game text, and
 [Windows overlay test checklist](windows-overlay-test-checklist.md) for the panel over the game.
-This list is about what is new or fixed in 2.2.
+This list is about what is new or fixed in 2.1 since the 2.0 release.
 
 ## Prerequisites
 
@@ -600,7 +600,7 @@ resize arrow after a drag, or the cog does not open Settings.
 *Needs: only if you used version 0.2 (StarOrg Strings) and never started a version from 0.3 to
 2.0 since. Do not set this up by hand unless you know how.*
 
-**Setup:** nothing to do. If it applies to you, you will see it at the first start of 2.2.
+**Setup:** nothing to do. If it applies to you, you will see it at the first start of 2.1.
 
 1. Start the test build.
 
