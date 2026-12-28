@@ -641,7 +641,8 @@ What a plugin sends is untrusted in the same way as what a teammate sends.
   a closed enum or a bool.
 - The host ages the team: time since arrival is added to every age and taken from the help time.
 - **How S6 reads these rules (12-28)**, the stricter reading where the text left a choice:
-  a broken rule refuses the whole message (more than 12 members, a count above 64, more than
+  a broken rule refuses the whole message (more than 12 members, a count above 64, a count
+  below the members sent (the members shown are some of the room), more than
   16 squads, a name outside the label rule, a class outside 1 to 64 printable ASCII, a share
   that is not finite or outside 0 to 1, a target id outside the relay's id rule, a repeated or
   out-of-range fleet index, a squad id outside its grammar or repeated, a squad name empty once

@@ -21,6 +21,9 @@ fn member(name: &str) -> Value {
         "lead": false})
 }
 
+/// Where one of a member's six shares is.
+type ShareField = fn(&mut wasm::Member) -> &mut Option<f32>;
+
 /// A small valid team: three members, two squads.
 fn base() -> Value {
     json!({
@@ -187,6 +190,14 @@ fn stuffed_team() {
         t.count = count;
         assert_eq!(rebuild(&t), Err(Refused::Count));
     }
+    // A count below the members sent: refused, the window never shows 0 over 12 rows.
+    for count in [0, 11] {
+        t.count = count;
+        assert_eq!(rebuild(&t), Err(Refused::Count), "{count}");
+    }
+    let mut v = base();
+    v["count"] = json!(2);
+    assert_eq!(rebuild(&input(v)), Err(Refused::Count));
 
     // A 1 MB name: too large to parse, and too large when built directly; over 32 bytes it
     // breaks the name rule.
@@ -201,11 +212,24 @@ fn stuffed_team() {
     t.members[0].name = "PLANTED\u{7}".into();
     assert_eq!(rebuild(&t), Err(Refused::Name));
 
-    // NaN, infinity and shares out of range refuse; JSON cannot carry NaN at all.
-    for x in [f32::NAN, f32::INFINITY, f32::NEG_INFINITY, -0.001, 1.001] {
-        let mut t = input(base());
-        t.members[1].oxygen = Some(x);
-        assert_eq!(rebuild(&t), Err(Refused::Share), "{x}");
+    // NaN, infinity and shares out of range refuse in each of the six shares; JSON cannot
+    // carry NaN at all.
+    let shares: [(&str, ShareField); 6] = [
+        ("hull", |m| &mut m.hull),
+        ("shield", |m| &mut m.shield),
+        ("fuel_h", |m| &mut m.fuel_h),
+        ("fuel_q", |m| &mut m.fuel_q),
+        ("health", |m| &mut m.health),
+        ("oxygen", |m| &mut m.oxygen),
+    ];
+    for (field, at) in shares {
+        for x in [f32::NAN, f32::INFINITY, f32::NEG_INFINITY, -0.001, 1.001] {
+            let mut t = input(base());
+            if let Some(m) = t.members.get_mut(1) {
+                *at(m) = Some(x);
+            }
+            assert_eq!(rebuild(&t), Err(Refused::Share), "{field} {x}");
+        }
     }
     let mut v = base();
     v["members"][0]["hull"] = json!(2.0);
@@ -316,6 +340,15 @@ fn stuffed_team() {
     let mut v = base();
     v["squads"][0]["name"] = json!(" \u{7}\u{1b} ");
     assert_eq!(rebuild(&input(v)), Err(Refused::SquadName));
+    // A squad name is cleaned and cut by `squad_name`: hidden characters made visible, 40
+    // characters at most.
+    let mut v = base();
+    v["squads"][0]["name"] = json!(format!("A\u{202e}{}", "x".repeat(100)));
+    let t = rebuild(&input(v)).unwrap().team;
+    let n = &t.squads[0].name;
+    assert_eq!(n.chars().count(), 40);
+    assert!(n.starts_with("A\u{FFFD}x"), "{n:?}");
+    assert!(!n.contains('\u{202e}'));
 
     // Planted text in `me` and in a target's `by`: over the name rule it refuses, hidden
     // characters are made visible.
@@ -351,6 +384,7 @@ fn stuffed_team() {
     let mut v = base();
     v["members"][0]["ship"] = json!(format!("Ship\u{7}\u{1b}\u{202e}{}", "x".repeat(200)));
     v["members"][0]["place"] = json!("Place\u{2028}\u{0}");
+    v["members"][0]["system"] = json!("Sys\u{202e}\u{7}");
     v["members"][0]["help"] = json!({"age_s": 4_000_000_000u32, "left_s": 100_000,
         "place": "\u{202e}Here", "system": "\u{7}"});
     v["members"][0]["life_age_s"] = json!(u32::MAX);
@@ -365,6 +399,7 @@ fn stuffed_team() {
             .is_some_and(|s| s.starts_with("Ship\u{FFFD}x"))
     );
     assert_eq!(m.place.as_deref(), Some("Place\u{FFFD}"));
+    assert_eq!(m.system.as_deref(), Some("Sys\u{FFFD}"));
     let h = m.help.as_ref().unwrap();
     assert_eq!((h.age_s, h.left_s), (AGE_MAX_S, 300));
     assert_eq!(
