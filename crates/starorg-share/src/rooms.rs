@@ -161,6 +161,36 @@ mod tests {
     }
 
     #[test]
+    fn the_welcome_says_the_cap_and_the_id() {
+        let caps = |list: &[&str]| -> Vec<String> { list.iter().map(|c| c.to_string()).collect() };
+        // The cap with a good id.
+        assert_eq!(
+            WelcomeRoom::new(&caps(&["other", CAP]), ID),
+            WelcomeRoom {
+                cap: true,
+                id: RoomId::parse(ID),
+            }
+        );
+        // The cap with a bad id.
+        for bad in ["", "bad", &ID.to_uppercase()] {
+            assert_eq!(
+                WelcomeRoom::new(&caps(&[CAP]), bad),
+                WelcomeRoom {
+                    cap: true,
+                    id: None,
+                },
+                "{bad}"
+            );
+        }
+        // An id without the cap.
+        assert_eq!(
+            WelcomeRoom::new(&caps(&["other"]), ID),
+            WelcomeRoom::default()
+        );
+        assert_eq!(WelcomeRoom::new(&[], ID), WelcomeRoom::default());
+    }
+
+    #[test]
     fn the_list_reads_its_shape_and_skips_bad_rows() {
         let body = format!(
             r#"{{"rooms":[{{"id":"{ID}","name":"test125","online":2,"rank":"host","host":true,"managed":false}},

@@ -699,6 +699,14 @@ No plugin draws anything. The window draws one generic plugin page from host fac
 - One file, `<id>-<version>.scplugin`: a zip with `plugin.toml`, `plugin.wasm`, `LICENSE`,
   `THIRD_PARTY_NOTICES.md` (new) and an optional `assets/icon.svg`. Limits as in
   [the repo structure](v2-plugin-repo-structure.md) section 4.
+- **The limits bind the archive the zip crate reads** (decided in the S4 review, the stricter
+  reading): the reader takes the last end of central directory record that ends the file
+  exactly and refuses it when it is multi-disk or zip64 or its central directory does not end
+  right where it starts. After the zip crate opens the file, a name written twice
+  (`has_duplicate_names`) and an entry count over the cap are refused on what the crate read,
+  and the crate's central directory start, entry count, comment and offset (0) must equal that
+  record's, so an appended or embedded fake record cannot make the two readers see different
+  entries. Test `the_archive_the_zip_reader_reads_is_the_one_checked`.
 - A detached minisign signature, made with the updater's own tool (`tauri signer sign
   --app-version <version>`), checked in Rust with `minisign-verify`, which becomes a direct
   dependency. Checked on 2026-12-25 with CLI 2.12.4 and a throwaway key: the `.sig` is the

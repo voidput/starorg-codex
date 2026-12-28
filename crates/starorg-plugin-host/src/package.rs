@@ -448,19 +448,33 @@ pub(crate) fn read_archive(bytes: &[u8]) -> Result<Vec<(Member, Vec<u8>)>, Packa
     if bytes.len() as u64 > MAX_PACKED {
         return Err(PackageError::TooBigPacked);
     }
-    // The record count of the end of central directory, read here: the zip reader keeps one
-    // entry per name, so a name written twice (two readers, two contents) shows only as a
-    // count that differs.
-    let records = usize::from(eocd_records(bytes).ok_or(PackageError::NotAZip)?);
-    if records > MAX_FILES {
+    // The end of central directory record, read here: one that ends the file exactly, single
+    // disk, no zip64, its central directory right before it.
+    let eocd = find_eocd(bytes).ok_or(PackageError::NotAZip)?;
+    if usize::from(eocd.records) > MAX_FILES {
         return Err(PackageError::TooManyFiles);
     }
     let mut zip = zip::ZipArchive::new(Cursor::new(bytes)).map_err(|_| PackageError::NotAZip)?;
+    // Every rule binds the archive the zip reader really reads, not only the record found
+    // above: the reader can choose another record (one appended inside the comment, or an
+    // earlier one when the last is broken). It keeps one entry per name, and counts the raw
+    // central directory records of the record it used.
+    if zip.has_duplicate_names() {
+        return Err(PackageError::DuplicateFile);
+    }
     if zip.len() > MAX_FILES {
         return Err(PackageError::TooManyFiles);
     }
-    if zip.len() != records {
+    if zip.len() != usize::from(eocd.records) {
         return Err(PackageError::DuplicateFile);
+    }
+    // The same central directory (start, entry count, nothing prepended) and the same comment
+    // as the record found above, so the entries read are the ones that record describes.
+    if zip.offset() != 0
+        || zip.central_directory_start() != u64::from(eocd.cd_offset)
+        || zip.comment() != eocd.comment
+    {
+        return Err(PackageError::NotAZip);
     }
     let mut members: Vec<(Member, Vec<u8>)> = Vec::new();
     let mut seen_assets_dir = false;
@@ -532,15 +546,35 @@ pub(crate) fn read_archive(bytes: &[u8]) -> Result<Vec<(Member, Vec<u8>)>, Packa
     Ok(members)
 }
 
-/// The total record count of the end of central directory record, which must end the file
-/// exactly (its comment included). `None` without one, for a multi-disk zip and for zip64
-/// (a package never needs it).
-fn eocd_records(bytes: &[u8]) -> Option<u16> {
+/// The parts of an end of central directory record the reader compares with the zip crate.
+struct Eocd<'a> {
+    /// The total record count.
+    records: u16,
+    /// Where the central directory starts.
+    cd_offset: u32,
+    /// The archive comment.
+    comment: &'a [u8],
+}
+
+/// The last end of central directory record that ends the file exactly (its comment included).
+/// `None` without one, for a multi-disk zip, for zip64 (a package never needs it) and when the
+/// central directory does not end right where the record starts (no room for zip64 records or
+/// other bytes between them).
+fn find_eocd(bytes: &[u8]) -> Option<Eocd<'_>> {
     const SIG: &[u8; 4] = b"PK\x05\x06";
     const LEN: usize = 22;
     let u16_at = |at: usize| -> Option<u16> {
         let b = bytes.get(at..at.checked_add(2)?)?;
         Some(u16::from_le_bytes([*b.first()?, *b.get(1)?]))
+    };
+    let u32_at = |at: usize| -> Option<u32> {
+        let b = bytes.get(at..at.checked_add(4)?)?;
+        Some(u32::from_le_bytes([
+            *b.first()?,
+            *b.get(1)?,
+            *b.get(2)?,
+            *b.get(3)?,
+        ]))
     };
     let last = bytes.len().checked_sub(LEN)?;
     let first = last.saturating_sub(usize::from(u16::MAX));
@@ -556,10 +590,26 @@ fn eocd_records(bytes: &[u8]) -> Option<u16> {
         let cd_disk = u16_at(at + 6)?;
         let on_disk = u16_at(at + 8)?;
         let total = u16_at(at + 10)?;
-        if disk != 0 || cd_disk != 0 || on_disk != total || total == u16::MAX {
+        let cd_size = u32_at(at + 12)?;
+        let cd_offset = u32_at(at + 16)?;
+        if disk != 0
+            || cd_disk != 0
+            || on_disk != total
+            || total == u16::MAX
+            || cd_size == u32::MAX
+            || cd_offset == u32::MAX
+        {
             return None;
         }
-        return Some(total);
+        let cd_end = u64::from(cd_offset).checked_add(u64::from(cd_size))?;
+        if cd_end != at as u64 {
+            return None;
+        }
+        return Some(Eocd {
+            records: total,
+            cd_offset,
+            comment: bytes.get(at + LEN..)?,
+        });
     }
     None
 }

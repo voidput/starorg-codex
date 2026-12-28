@@ -204,6 +204,12 @@ fn unknown_duplicate_and_missing_files() {
         at += pos + needle.len();
     }
     assert_eq!(read_archive(&dup).unwrap_err(), PackageError::DuplicateFile);
+    // The same, hidden behind a fake end of central directory record appended as the real
+    // record's comment: the fake one says four entries at an offset past the file, the zip
+    // reader skips it and reads the real one with five records under four names. Refused at
+    // the fake record already, whose central directory does not end where it starts.
+    let hidden = with_fake_eocd(&dup, 4);
+    assert_eq!(read_archive(&hidden).unwrap_err(), PackageError::NotAZip);
     // A folder entry under a member's name is refused.
     let mut w = zip::ZipWriter::new(Cursor::new(Vec::new()));
     w.add_directory("plugin.wasm/", opts()).unwrap();
@@ -225,6 +231,59 @@ fn unknown_duplicate_and_missing_files() {
     }
     let z = w.finish().unwrap().into_inner();
     assert_eq!(read_archive(&z).unwrap().len(), 5);
+}
+
+/// `z` (written with no comment) with its end of central directory record given a 22-byte
+/// comment that is a second, fake record: `total` entries, a made-up size and an offset past the
+/// end of the file.
+fn with_fake_eocd(z: &[u8], total: u16) -> Vec<u8> {
+    let mut out = z.to_vec();
+    let at = out.len() - 22;
+    assert_eq!(&out[at..at + 4], b"PK\x05\x06");
+    out[at + 20..at + 22].copy_from_slice(&22u16.to_le_bytes());
+    out.extend_from_slice(b"PK\x05\x06");
+    out.extend_from_slice(&[0, 0, 0, 0]);
+    out.extend_from_slice(&total.to_le_bytes());
+    out.extend_from_slice(&total.to_le_bytes());
+    out.extend_from_slice(&46u32.to_le_bytes());
+    out.extend_from_slice(&1_000_000u32.to_le_bytes());
+    out.extend_from_slice(&0u16.to_le_bytes());
+    out
+}
+
+#[test]
+fn the_archive_the_zip_reader_reads_is_the_one_checked() {
+    // Without a repeated name: the fake record names the right count, but not the central
+    // directory the zip reader reads.
+    let z = with_extra(&[]);
+    assert_eq!(read_archive(&z).unwrap().len(), 4);
+    assert_eq!(
+        read_archive(&with_fake_eocd(&z, 4)).unwrap_err(),
+        PackageError::NotAZip
+    );
+    // A second record inside the real one's comment, not ending the file: the record found
+    // here is the real one, the zip reader takes the one in the comment (same central
+    // directory, another comment).
+    let at = z.len() - 22;
+    let mut inner = z.clone();
+    inner[at + 20..at + 22].copy_from_slice(&23u16.to_le_bytes());
+    let mut second = z[at..].to_vec();
+    second[20..22].copy_from_slice(&0u16.to_le_bytes());
+    inner.extend_from_slice(&second);
+    inner.push(b'x');
+    let crate_reads = zip::ZipArchive::new(Cursor::new(inner.as_slice())).unwrap();
+    assert_eq!(crate_reads.len(), 4);
+    assert!(crate_reads.comment().is_empty());
+    assert_eq!(read_archive(&inner).unwrap_err(), PackageError::NotAZip);
+    // Bytes put in front of the zip.
+    let mut front = b"made up".to_vec();
+    front.extend_from_slice(&z);
+    assert_eq!(read_archive(&front).unwrap_err(), PackageError::NotAZip);
+    // Bytes between the central directory and its end record (where zip64 records would go).
+    let mut gap = z[..at].to_vec();
+    gap.extend_from_slice(&[0; 20]);
+    gap.extend_from_slice(&z[at..]);
+    assert_eq!(read_archive(&gap).unwrap_err(), PackageError::NotAZip);
 }
 
 #[test]
