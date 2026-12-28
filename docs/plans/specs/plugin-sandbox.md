@@ -30,7 +30,10 @@ Reviewed on 2026-12-25 (security, and fit with the code); the findings are worke
 work merged): room ids and close 4409, the room check with its two GET requests, the question
 before rejoining and the leave clock (`app/src-tauri/src/relay/session.rs`), squads and the My
 squad part, ten built-ins. Every file and line below was read again that day; what was added is
-marked **(12-28)** where it changes a rule. Research items were not repeated. Not yet on `main`:
+marked **(12-28)** where it changes a rule. A second pass the same day (four reviewers and four
+refuters with a fresh context, 36 findings, none refuted) is worked in as well: what ends
+sharing, the lock after a final close, who reads the room id, the gate on the session, and the
+phases. Research items were not repeated. Not yet on `main`:
 the Need help key's reasons (`local/2.3`: `8a4652ab`, `fb990152`, `dce96ed4`), which add a closed
 list of seven host-worded reasons and are host code in the slot.
 
@@ -79,7 +82,7 @@ Checked in this worktree
 | Patch repos: 6 h check, 30 min retry, pinned numeric repo id, no redirect followed, a path list of `patch-repo.toml` and `patches/<stem>` | `crates/starorg-core/src/source/patch_repo.rs:59-76`, `:397`; `crates/starorg-net/src/patch_repos.rs:76`, `:169` |
 | The built-in count is pinned at 10 by a test (settings backup and Dumper's Repo came in 2.2); every built-in states its `party` | `app/src-tauri/src/plugins/mod.rs:266`, `:270-281`, `:286` |
 | **(12-28)** Besides the WebSocket and the two POSTs the relay code sends `GET /rooms` with the bearer token (8 s, 256 KiB, `Retry-After` up to 600 s, 404 means an older relay) and `GET /healthz` with no token | `crates/starorg-relay/src/rooms.rs:146-180`; `signin.rs:506-518` |
-| **(12-28)** A relay with the `room_id` cap names the room in `welcome`; the app keeps that id and sends it in the next `hello`; close 4409 ("another room has this name now") is final until the user acts and shows a fixed text, not the relay's | `protocol.rs:153-164`, `:216-247`; `publisher.rs:910`, `:986-995`; `rooms.rs:28-29`; `app/src-tauri/src/relay/session.rs:720-761` |
+| **(12-28)** A relay with the `room_id` cap names the room in `welcome`; the app keeps that id and sends it in the next `hello`; close 4409 ("another room has this name now") shows a fixed text, not the relay's. After 1008, 4401, 4403 and 4409 the publisher does not reconnect until Try again or a new token; today the app's own renewal counts as a new token (`publisher.rs:907-912`, `:947-995`) | `protocol.rs:153-164`, `:216-247`; `publisher.rs:910`, `:986-995`; `rooms.rs:28-29`; `app/src-tauri/src/relay/session.rs:720-761` |
 | **(12-28)** The app starts and stops sharing without a press: at launch it settles the last room ("Ask" or "Reconnect by myself"), and a clock leaves the room some minutes after the game closed. "Reconnect by myself" writes sharing back on with its consent from `[relay] resume` (`restored`, `:887-897`) | `app/src-tauri/src/relay/session.rs:40-87`, `:220-280`, `:269-273`, `:824-843` |
 | **(12-28)** The team has squads: 32 held, 16 shown, 128 seats, names of 40 characters, five types, a parent, one lead a squad | `crates/starorg-relay/src/team.rs:28-40`, `:147-149`, `:164-195`, `:228-230` |
 | **(12-28)** `screen` is refused for anything loaded, with its own errors | `crates/starorg-plugin-host/src/registry.rs:80-91`, `:278-291` |
@@ -161,9 +164,10 @@ what makes the engine replaceable. Host functions can be added later as a minor 
 - Time and random numbers arrive in events. A guest has no clock of its own: on this target
   `std::time::Instant::now()` is expected to fail at run time (**not verified**; nothing was
   linked or run), so plugin code takes time as a number from the event.
-- One call at a time, one thread per plugin, a fresh instance for every start. Two things survive
-  a stop, both kept by the host: the stored token, accepted only when the relay just issued it,
-  and the room id, accepted only in its grammar (both below).
+- One call at a time, one thread per plugin, a fresh instance for every start. Of what a plugin
+  wrote, only the stored token survives a stop, accepted only when the relay just issued it. The
+  room id survives too, but the host reads it off the socket itself (section 9); the plugin
+  cannot set it.
 
 **Modes.** The host works the mode out, gives it in `start`, and never changes it for a running
 instance.
@@ -182,7 +186,10 @@ team, then starts a fresh instance (if the plugin may still run):
 - any change of mode: Start or Stop sharing, See my team on or off, the last group turned off,
   the game stream starting or ending;
 - **(12-28)** a stop or start the host makes itself: the leave clock running out after the game
-  closed, the launch settle, the answer to "Reconnect to the last room?" (section 11);
+  closed, the launch settle, the rejoin when the game comes back, the answer to "Reconnect to the
+  last room?" (section 11);
+- **(12-28)** a final close (1008, 4401, 4403, 4409): the fresh instance may sign in and renew,
+  and its `ws_open` is refused while the lock of section 9 holds;
 - any group turned off;
 - a changed address, room, name in the room or room password;
 - a pasted token, a new browser sign-in while connected, Sign out, Remove saved sign-in;
@@ -212,7 +219,7 @@ audit list as a denial.
 
 | Action | Capability | Host checks |
 |---|---|---|
-| `ws_open` | `user_origin` with `ws` | no argument: the host uses the saved address and the path `/ws`; refused in mode `idle`; held back until the reconnect floor (section 7); **(12-28)** refused after a close with 1008, 4403 or 4409 until the user acts (the host reads the code off its own socket) |
+| `ws_open` | `user_origin` with `ws` | no argument: the host uses the saved address and the path `/ws`; refused in mode `idle`; held back until the reconnect floor (section 7); **(12-28)** refused while the final-close lock holds (section 9) |
 | `ws_send {text}` | same | text only, size and rate caps; in mode `view` one a connection |
 | `ws_close` | same | - |
 | `http_post {id, route: "exchange", verifier}` | `user_origin` with `auth` | only while a sign-in waits for its exchange, once; `verifier` is 43 to 128 characters of `A-Za-z0-9-._~` and its S256 equals the challenge of this sign-in. The host adds the code and posts to `/auth/exchange` |
@@ -224,12 +231,15 @@ audit list as a denial.
 | `status {...}` | always | closed enum, section 11 |
 | `team {...}` | `team` | section 10 |
 | `help_ready {bool}` | `shared` with `help` | - |
-| `room {cap, id}` **(12-28)** | `user_origin` with `ws` | only after a `ws_text` on this connection; `id` is absent or exactly 32 lowercase hex characters (`RoomId::parse`, `crates/starorg-relay/src/rooms.rs:37-50`). The host stores it as a setting under address and room, never as a secret, and drops it when either changes. At most 2 a connection |
 
 A plugin has no free body, header, path or stored text. What it can still pass out besides
 `ws_send` is the 43-character challenge, to the relay the user is signing in to, on the user's
-click, and 32 hex characters of room id, which come back only to an instance for the same
-address and room. The door (room password or invite) is written by the host only. The callback's `code` is
+click. The room id in `start` is the relay's, read by the host; there is no `room` action.
+
+**Closed lists.** The values of the status reason, the sign-in error, the `http_failed` class
+and the `stop` reason, and the field names of `team`, are fixed in task S3 and written back
+into this section and section 11 as tables before S9 and R2 start. Until then they are not
+defined, and neither repository may guess them. The door (room password or invite) is written by the host only. The callback's `code` is
 checked by the host: 1 to 512 characters (p) of `A-Za-z0-9-._~`.
 
 There is no log action. Every Activity line is written by the host from fixed texts
@@ -330,9 +340,8 @@ All in the host. "p" marks a proposal to be confirmed by measurement in task S2 
 | `ws_send` | 64 KiB a message, 60 a second (today's caps) |
 | Inbound WebSocket message | 1 MiB while sending only, 4 MiB while receiving (`publisher.rs:70`, `:72`) |
 | WebSocket timeouts | connect 15 s, send 10 s, ping after 45 s idle (`publisher.rs:56`, `:62`, `:65`) |
-| Reconnect | the host holds a `ws_open` back: 1 s after the last connection ended, doubling to 30 s (today's `BACKOFF_MIN` and `BACKOFF_MAX`, `publisher.rs:57-58`), back to 1 s after a connection that lasted 60 s (p) or a user's own action. After a close with 1008, 4403 or 4409: not at all until the user acts |
+| Reconnect | the host holds a `ws_open` back: 1 s after the last connection ended, doubling to 30 s (today's `BACKOFF_MIN` and `BACKOFF_MAX`, `publisher.rs:57-58`), back to 1 s after a connection that lasted 60 s (p) or a user's own action. While the final-close lock holds (section 9): not at all. A renewal never resets the floor |
 | Room check (host only) | `GET /rooms`: 8 s, 256 KiB, no redirect, `Retry-After` honoured up to 600 s; `GET /healthz`: 1 KiB read; both at most 6 a minute (p) |
-| `room` | 2 a connection |
 | `http_post` | 20 s, 64 KiB answer, no redirect, at most 6 a minute (p); the request holds only what section 4 lists |
 | Secret | the token at most 4096 bytes; 6 writes or deletes a minute (p) |
 | `sign_in_open` | one per `sign_in` event |
@@ -340,9 +349,11 @@ All in the host. "p" marks a proposal to be confirmed by measurement in task S2 
 | Timers | 8 slots, 50 ms to 15 min |
 
 **Not measured (12-28):** a `snap` with a full squads topic (up to 1024 entries of 1 KiB,
-`team.rs:30-32`) inside the 1 s deadline for large bodies in an interpreter. R3 measures it on
-the mock host with the app's limits; if it does not fit, the deadline for bodies above 256 KiB
-is raised, not the fuel slice.
+`team.rs:30-32`) inside the 1 s deadline for large bodies and the 2 s in 10 s budget, in the
+interpreter. The relay repository's mock host is native and cannot measure it. It is measured
+in the app's ignored engine test through `STARORG_PLUGIN_WASM` once R3's guest exists, and again
+in S13; the number is written here. If it does not fit, the deadline for bodies above 256 KiB is
+raised, not the fuel slice.
 
 Time spent in host code is not covered by fuel. That is why no action waits: every action is
 queued and its result comes back as an event.
@@ -386,7 +397,9 @@ third-party crate comes in.
   starts a fresh instance that gets only the new address's secrets.
 - **Every connection is checked** (threat model enforcement point 4), each WebSocket connect,
   each POST and each GET, not only the save: the host resolves the name, sorts every answer into public,
-  private or link-local, and loopback, and connects to an address it checked, with the typed host
+  private or link-local, and loopback (an IPv4-mapped or translated IPv6 answer, `::ffff:0:0/96`
+  or `64:ff9b::/96`, is sorted by the IPv4 address inside it, as R16 says), and connects to an
+  address it checked, with the typed host
   name for TLS. If any answer is in a class the user has not confirmed for this address, nothing
   is connected and the page asks. Unspecified and multicast answers are refused. The port is
   compared with the app's own ports as they are at that moment. The hooks exist (a resolver for
@@ -396,19 +409,43 @@ third-party crate comes in.
   hello can go out after a stop: a `ws_send` after `stop` is dropped. The two-second wait for a
   hello on its way (`HELLO_WAIT`) is not needed any more.
 - **POST**: same origin, two fixed paths, no redirect.
-- **Room check (12-28)**: a host service the plugin has no part in. Before the app rejoins the
-  last room by itself or asks "Reconnect to the last room?", the host sends `GET /rooms` with the
+- **Room check (12-28)**: a host service the plugin has no part in. Before the app asks
+  "Reconnect to the last room?", the host sends `GET /rooms` with the
   stored token (never to an address the token was not stored under) and reads the answer with
   the rules that move to `starorg-share` (`parse_rooms`, `MyRooms`): open, another room has the
   name, not listed, sign in again, or "the relay answers" from `GET /healthz` when `/rooms` gives
-  404 or there is no token. It runs with no instance connected and in every mode. Why in the
+  404 or there is no token. It runs with no instance connected and in every mode. With
+  "Reconnect by myself" no check runs, as in 2.2 (`session.rs:269-273`): what protects that path
+  is the id in the `hello`, close 4409 and the lock below. Why in the
   host: it decides a question of consent, and an answer handed to the plugin would be a GET
   whose body reaches installed code (section 6). The cost is two more relay-shaped paths and one
   parser compiled in (section 18, Open 8).
-- **Final closes**: the host reads the close code itself. 1008, 4403 and 4409 stop `ws_open`
-  until the user acts; 4409 shows the host's fixed text (`OTHER_ROOM_REASON`), never the relay's.
+- **Final closes and their lock**: the host reads the close code itself. 1008, 4401, 4403 and
+  4409 set a lock that is host state, keyed by address and room, outside any instance. While it
+  holds, every `ws_open` is refused. It is lifted only by: Try again; a save that changes
+  address, room, name or room password; a new browser sign-in or a pasted token; Start sharing
+  or See my team switched on by a click; the answer to the reconnect question; "Join the new
+  room". For 4401 alone also by an accepted `secret_set` of a newly issued token (the renewal,
+  as today). Never by a mode change the host made (the stream starting or ending, the leave
+  clock, the launch settle, the game coming back), a new instance, or, for 1008, 4403 and 4409,
+  a `secret_set`. 4409 shows the host's fixed text (`OTHER_ROOM_REASON`), never the relay's.
   The "wrong room" answer after a reconnect is matched by the host on its own cleaned close
   reason, as today (`session.rs:665`); the plugin is not asked.
+- **The room id** is read by the host, not handed over by the plugin: from the first text
+  message of a connection the host takes the one field `room_id` of a `welcome` with a typed
+  read (`WelcomeRoom`, `RoomId::parse`: exactly 32 lowercase hex characters; both move to
+  `starorg-share`) and stores it as a setting under address and room, never as a secret. A
+  welcome without one never clears a stored id. It is dropped when address or room changes, when
+  the user picks "Join the new room" after 4409, when a room that is not listed is dismissed
+  (`session.rs:469-472`, `:506-510`, `:684-688`) and at uninstall. So no value a plugin chose
+  decides the room check, and "nothing a plugin wrote itself is kept" holds but for the token.
+- **The session has a gate.** The launch settle's question, "Reconnect by myself", the leave
+  clock, the room check, Try again and the rejoin when the game comes back run only while a
+  package is installed, the slot is switched on, the plugin is not `Failed` and its readiness is
+  ready. In every other state (none, blocked, list too old, failed, off) the session sends no
+  request, reads no secret and asks nothing; the launch settle then only switches sharing and
+  See my team off. Remove saved sign-in and the display of the stored sign-in are not part of
+  the session and stay.
 - **Sign-in**: only after the user's click. The host binds `127.0.0.1` on a random port, makes
   the state, opens the browser at the saved address, checks the state in constant time, serves
   the fixed answer pages and keeps the code. The plugin does PKCE (from host random bytes), asks
@@ -446,16 +483,20 @@ What a plugin sends is untrusted in the same way as what a teammate sends.
   depth worked out by the host, never read. A member's `squad` is absent or an id in the list,
   otherwise cleared; `lead` is kept for the first member of a squad that claims it and cleared
   for the rest; `my_squad` is absent or an id in the list.
-- Squad data follows every rule of the team: memory only, never on a stream that does not have
-  the Teammates switch, and never the squad of someone a stream may not see
-  ([squads](relay-squads.md), the stream rules; `app/src-tauri/src/overlay/panels_tests.rs:361-372`).
+- Squad data (squads, `my_squad`, a member's squad and lead, a squad name in a help call) never
+  reaches a stream, with or without the Teammates switch (the `stream_team` allowlist,
+  [squads](relay-squads.md) section 3; `app/src-tauri/src/overlay/panels_tests.rs:361-372`).
+  Otherwise it follows every rule of the team.
+- The other fields a plugin supplies are rebuilt too: `me` and a target's `by` by the member-name
+  rule, a target's age capped like every age, every text cleaned like the name, everything else
+  a closed enum or a bool.
 - The host ages the team: time since arrival is added to every age and taken from the help time.
 - The host empties the team at once, tells the window, and drops the instance on: Stop sharing,
   Sign out, the plugin off, See my team off, Live telemetry off, a changed address, the stream
   ending, app exit ([party and fleet](relay-party-fleet.md) section 14, `stops_empty_the_team`),
   and also on: a changed room, name in the room or room password, any group turned off, Remove
-  saved sign-in, a trap or failure, a block, removal, and **(12-28)** the leave clock running
-  out after the game closed and a final close (1008, 4403, 4409). After Stop sharing with See my team
+  saved sign-in, a trap or failure, a block, removal, an approved update, and **(12-28)** the leave clock
+  running out after the game closed and a final close (1008, 4401, 4403, 4409). After Stop sharing with See my team
   still on, the new `view` instance fills it again.
 - A team that was not refreshed for 20 s (p) by the host's clock, from arrival, is dropped. The
   message has no say in that.
@@ -483,7 +524,8 @@ No plugin draws anything. The window draws one generic plugin page from host fac
   not added**: the slot's page is first-party UI over host-owned settings. The general form
   renderer waits for the second plugin.
 - **First-party UI, in every version**: the Start sharing question, Stop sharing, the join-link
-  dialog, the "sharing was on before the update" question, Never sent, the preview, and
+  dialog, the migration note of [the relay plugin](relay-plugin.md) section 6 (it replaces the
+  "sharing was on before the update" question, which 2.3 does not show), Never sent, the preview, and
   **(12-28)** the session: "Reconnect to the last room?" with what the room check found, "When
   the app starts: Ask / Reconnect by myself", the leave-after minutes and the leave clock, "Join
   the new room" after 4409 (`RelayAskNotice.svelte`, `relay_answer`, `RelayStatus.ask` and
@@ -499,9 +541,11 @@ No plugin draws anything. The window draws one generic plugin page from host fac
   no address field. Setup installs nothing and asks GitHub nothing.
 - **Dropped**: the five-step setup wizard. The one page opens at the first missing item.
 - **Status**: a `status` action with a closed enum (off, connecting, waiting, connected,
-  needs_sign_in, replaced, refused, unreachable), a closed reason code (with `other_room` for
-  4409, which the host sets itself from the close code), a closed sign-in error code, the accepted member name and retry seconds. **No free text.** The words for every code
+  needs_sign_in, replaced, refused, unreachable), a closed reason code, a closed sign-in error
+  code, the accepted member name and retry seconds. **No free text.** The words for every code
   are the host's; an unknown code refuses the action.
+- **`other_room`** (4409) is a reason of the page that the host sets from the close code. It is
+  no value of the `status` action: a status that carries it is refused.
 - **What the host knows itself it does not ask**: whether the socket is open, the messages sent
   on it, the room name and the sign-in come from the host. `connected` with no open socket reads
   as connecting.
@@ -583,7 +627,13 @@ within the ceiling; package limits; `min_app`.
 **Update review** (threat model R7, R8): no update installs by itself. The row says an update is
 there; the dialog shows the version, the notes link and the capability difference. A version
 lower than the installed one is refused, and the highest version seen for an id is kept after
-removal (this tightens R8, which allows a lower version after a removal). There is no rollback: a
+removal (this tightens R8, which allows a lower version after a removal).
+
+**What ends sharing (12-28).** Consent 3 is given to the code that is installed. So each of
+these writes, in `[relay_plugin]`, sharing off with its consent at 0, See my team off and
+`resume` empty, before new or lifted code can start: an approved update, a block, a failed hash
+check at load, uninstall. The next start of sharing is the user's press on Start sharing with
+its question. Test: `update_block_and_uninstall_end_sharing`. There is no rollback: a
 bad release is fixed by a higher version or by a block.
 
 **Residual.** Someone who controls the index repository but no key can hide a new version, a new
@@ -592,15 +642,21 @@ back on `MIN_AT_BUILD`. They cannot lift a block a PC has seen or offer a versio
 minimum it has seen.
 
 **Uninstall**: stops the plugin, closes its connection, empties the team, removes the package,
-the grant and the plugin's secrets, and clears what was to be rejoined (`resume`) so that nothing
-rejoins by itself after a later install. The host-owned settings (address, room, room id, name,
-groups, the start and leave choices) stay unless the user ticks "also forget the relay address
-and room". Panels and designs that place the
+the grant, the plugin's secrets and the room id, and ends sharing as above, so that nothing
+starts or rejoins by itself after a later install. The host-owned settings (address, room, name,
+groups, the start and leave choices) stay in `[relay_plugin]` unless the user ticks "also forget
+the relay address and room", which empties them there and writes nothing to `[relay]`. The mark
+that the migration question was answered (`migrated`) stays in both cases. Panels and designs that place the
 five team parts stay and read "Needs the Telemetry relay plugin".
 
 **On disk**: `<data>/plugins/installed.toml` and `<data>/plugins/packages/<id>/<version>/` as in
 the repo structure, section 6. Debug builds only: a package in `<data>/plugins/dev/<id>/` loads
 without index and signature and is labelled "unreviewed". A release build has no such path.
+
+**`min_app` before the release.** The package says `min_app = "2.3.0"` and the app is 2.1.x or
+2.2.x until release-please makes the 2.3 version. The hand checks of S13 and S15 run on a build
+whose version is set to 2.3.0 (the release-please branch, or a local version override); the dev
+path does not skip `min_app`.
 
 ## 14. Block list
 
@@ -623,8 +679,8 @@ all, a reason code, a date. No text and no link. `yanked` in the same file means
   by StarOrg: " and a compiled-in text for the reason code (`security`, `terms`, `broken`,
   `withdrawn`; any other code gets one general text), with one compiled-in link to a page in the
   app's own repository, opened on a click; Remove and Remove saved sign-in still work; the five
-  parts go empty with the same line. A block also clears `resume`: a lift never
-  restarts sharing, at once or at the next launch. There is no override. A dev package with a blocked id is
+  parts go empty with the same line. A block ends sharing as section 13 says ("What ends
+  sharing"): a lift never restarts it, at once or at the next launch. There is no override. A dev package with a blocked id is
   refused too.
 - A block is also compiled in: `BLOCKED_AT_BUILD` in the app, empty by default, so an app release
   can carry a stop for PCs that cannot reach GitHub.
@@ -668,8 +724,11 @@ Hostile plugins (WebAssembly text in the test, built with a dev-only assembler)
 | `a_view_socket_carries_one_message` | in `view` a second `ws_send` and one above 8 KiB are refused; no `shared` event arrives in `view` or `idle` |
 | `group_off_restarts_the_instance` | a guest that saved a planted location in its memory: after the group is off, after Stop sharing and after a room change the new instance has none of it and the old one sends nothing |
 | `every_restart_cause` | one case per line of "Restart instead of trust", the leave clock and the launch settle among them: old socket closed, instance dropped, team empty; group on and renewal do not restart |
-| `no_reopen_after_a_final_close` | after 1008, 4403 and 4409 every `ws_open` is refused until a user action; 4409 shows the fixed text whatever reason the relay sent |
-| `room_id_grammar` | 31 or 33 characters, upper case, a line break, a third `room` on one connection, a `room` before any `ws_text`: nothing is stored; the id of one address and room is never in another's `start` |
+| `no_reopen_after_a_final_close` | after 1008, 4401, 4403 and 4409 every `ws_open` is refused, also from a new instance and after each host-made mode change; one case per way to lift the lock in section 9; a renewal lifts 4401 only and never resets the floor; 4409 shows the fixed text whatever reason the relay sent |
+| `room_id_is_read_by_the_host` | a `room` action is an unknown action; a welcome with 31 or 33 characters, upper case or a line break stores nothing; a welcome without an id clears nothing; the id of one address and room is never in another's `start`; "Join the new room" and a dismissed room drop it |
+| `update_block_and_uninstall_end_sharing` | after an approved update, a block and its lift, a changed file at load, and uninstall then install, each while sharing with See my team on and `on_start = "reconnect"`: sharing off, consent 0, team off, `resume` empty; the next launch starts nothing and asks nothing |
+| `session_is_gated` | with the plugin blocked, past the 7 days, failed and switched off: no question, no GET, no keyring read at launch, at game start and on Try again |
+| `setup_step_asks_nothing` | the first-run Plugins step: no request, no switch and no address field for the relay |
 | `room_check_is_the_hosts` | no action starts a GET; the answer of `/rooms` is in no event; the token goes to no other address; a redirect is refused; `/healthz` carries nothing of the player |
 | `http_route_is_closed`, `http_post_is_typed` | a route outside the enum, an extra field, a wrong verifier, an exchange with no sign-in or a second one, a refresh with no token: no request |
 | `secret_names_are_closed`, `only_an_issued_token_is_kept` | a name other than `token` is refused, as is a value that was not in the last auth answer; another address's secret is never delivered |
@@ -679,7 +738,7 @@ Hostile plugins (WebAssembly text in the test, built with a dev-only assembler)
 | `slow_flooding` | eight 50 ms timers that each work 200 ms fail the plugin by the 10 s budget; `ws_open` in a loop keeps the reconnect floor; `secret_set` in a loop stays at 6 a minute; a second `sign_in_open` for one click is refused |
 | `address_checked_on_every_connection` | a resolver stub: public at the save, loopback later; one public and one private record; an app port changed after the save: nothing connects until confirmed, or it is refused |
 | `three_overruns_fail_the_plugin` | `Failed`, socket closed, team empty |
-| `stuffed_team` | 100 000 members, 1 MB names, NaN, control and bidi characters, unknown enum; 17 and 10 000 squads, a parent loop, two leads in one squad, a member in a squad that is not listed, a sent depth: caps hold or the message is refused; the serialised team contains none of the planted strings |
+| `stuffed_team` | 100 000 members, 1 MB names, NaN, control and bidi characters, unknown enum; 17 and 10 000 squads, a parent loop, two leads in one squad, a member in a squad that is not listed, a sent depth; planted text in `me`, a target's `by` and a help call's squad name: caps hold or the message is refused; the serialised team contains none of the planted strings, and what a stream gets holds no squad field |
 | `stuffed_status` | bidi, zero-width and control characters in the member name, free text, an unknown code, `connected` with no socket: none reaches the page; the close reason is cleaned and marked |
 | `canary` | a synthetic handle and ship name placed in every raw-frame field never reach an event (the filter's `FORBIDDEN` pattern) |
 | `nothing_is_logged` | with planted names in events, actions and the team: Activity, the log, the audit list and the diagnostics text contain none |
@@ -710,7 +769,9 @@ Hostile packages
 
 Gates: the AGENTS.md list for each step, `cargo deny` and `scripts/gen-notices.sh` when the
 engine arrives, the Store clippy and test line, and the `cli-deps` rule with each new crate
-name. `starorg-cli` and `starorg-mcp` link none of it.
+name. `starorg-cli` and `starorg-mcp` link none of the new crates (`starorg-share`,
+`starorg-plugin-wasm`, `starorg-plugin-net`); the index and stop-list types in `starorg-core` are
+data and evaluation only, with no request, as `patch_repo.rs` is.
 
 ## 17. Phases and tasks
 
@@ -724,30 +785,45 @@ as it does today until S16.
 Size: S up to a day, M two to three days, L a week. Sizes were set again on 2026-12-28; S19 and
 the split of S18 are new.
 
-**Which release.** Phases A and B change no shipped build (new crates nothing calls; the slot
-behind a feature that is off), so they may merge while 2.2 is being finished. Phase C is 2.3.
+**Which release.** Phase A changes no shipped build (new crates nothing calls, re-exports).
+Phase B may merge while 2.2 is being finished only because each of its tasks is **additive**,
+and that is part of the task:
+
+- S9, S19, S14: code under `cfg(feature = "relay-plugin")`, off by default.
+- S10: new slot commands and contract types under the same feature, **beside** the 14 relay
+  commands, which stay registered and unchanged (`app/src-tauri/src/contract/mod.rs:868-881`)
+  until S16. The fields added to `PluginInfo` are the one change a shipped build sees; they are
+  empty there.
+- S11: new components beside the old ones, chosen by a build fact from the backend (as
+  `RELAY_AVAILABLE`, `app/src-tauri/src/relay.rs:73`, is today). The old window files and their
+  tests go in S16, not before.
+- S12: the settle and the import are functions in `starorg-core` (which has no such feature and
+  needs none) that only slot code calls. `[relay_plugin]` in the `Config::save` keep-list does
+  nothing in a build without the slot.
+
+Phase C is 2.3.
 
 | Id | Size | Phase | Depends on | What | Files | How it is checked |
 |---|---|---|---|---|---|---|
-| S1 | M | A | - | Split the pure rules out of `starorg-relay` into a new crate `starorg-share`: groups, filter, link, address, label rules, the invite half of `secret.rs`, the client-token shape and claims, `clean_reason`, the link scheme constant, and the pure half of `rooms.rs` (`RoomId`, `MyRoom`, `MyRooms`, `parse_rooms`, the 4409 code and its text, the limits). `starorg-relay` re-exports them | `crates/starorg-share/` (with `src/rooms.rs`), `crates/starorg-relay/src/lib.rs`, the six per-crate edits | Every existing relay and app test passes unchanged; `cli-deps` |
+| S1 | M | A | - | Split the pure rules out of `starorg-relay` into a new crate `starorg-share`: groups, filter, link, address, label rules, the invite half of `secret.rs`, the client-token shape and claims, `clean_reason`, the link scheme constant, and the pure half of `rooms.rs` (`RoomId`, `MyRoom`, `MyRooms`, `parse_rooms`, the 4409 code and its text, the limits, and `WelcomeRoom` for the host's read of the room id). `starorg-relay` re-exports them. Its tests move with it (filter 11, secret 4, addr 3, groups 3, link 3, lib 2, the pure ones of rooms 6) | `crates/starorg-share/` (with `src/rooms.rs`), `crates/starorg-relay/src/lib.rs`, the six per-crate edits | Every existing relay and app test passes unchanged; `cli-deps` |
 | S2 | L | A | - | `starorg-plugin-wasm`: wasmi behind a trait, the rules of section 3, the four exports, limits of section 7. Raise nothing else | `crates/starorg-plugin-wasm/`, `Cargo.toml`, `deny.toml` if needed, `THIRD_PARTY_NOTICES.md` | The engine rows of the hostile-plugin table; `cargo deny`; installer size before and after written into this file |
-| S3 | M | A | - | Event and action types with caps, strict parsing, the grammars of section 4 (the `room` action, `room_id` in `start`, the `other_room` reason and the squad fields of `team` among them), golden fixtures and a `SHA256SUMS` file over them | `crates/starorg-plugin-api/src/wasm.rs`, `fixtures/wasm-v1/` | Fixture round-trip test; one bad fixture per rule, with challenge, verifier, code and token among them; the sums match |
+| S3 | M | A | - | Event and action types with caps, strict parsing, the grammars of section 4 (`room_id` in `start` and the squad fields of `team` among them); **the closed value lists** (status reason, sign-in error, `http_failed` class, `stop` reason, the field names of `team`) are fixed here and written back into sections 4 and 11 as tables; golden fixtures and a `SHA256SUMS` file over them | `crates/starorg-plugin-api/src/wasm.rs`, `fixtures/wasm-v1/` | Fixture round-trip test; one bad fixture per rule, with challenge, verifier, code and token among them; the sums match |
 | S4 | M | A | - | Package reader, minisign check, `installed.toml`, version floor. First step: a fixture signed with the updater's tool passes the reader of section 12 | `crates/starorg-plugin-host/src/package.rs`, `installed.rs` | The package rows of the hostile-package table |
 | S5 | M | A | S4 | Index and statement types, the sticky stop list and its evaluation in the core; the fetch and the one-redirect download in the net crate | `crates/starorg-core/src/source/plugin_index.rs`, `crates/starorg-net/src/plugin_index.rs` | The index, statement, redirect and block rows, against an in-test server |
 | S6 | L | A | S1 | Validated team input: output types and text rules (`squad_name` too) move from `team.rs` to `starorg-share`; the rebuilding parser with the squad rules of section 10; aging; the measured size of a full team written into section 7 | `crates/starorg-share/src/team.rs` | `stuffed_team`; today's 21 team tests still pass |
-| S7 | L | A | S1 | `starorg-plugin-net`: WebSocket, POST, the two GETs of the room check (`rooms.rs:146-180`, `signin.rs:382`, `:506-518`), loopback callback, address class and own-port check on every connection, reconnect floor, no reopen after a final close. Copied code; the original in `starorg-relay` stays as it is and goes in S16 | `crates/starorg-plugin-net/` | Address table test for both families; `address_checked_on_every_connection`; redirect refused on POST and GET; the token goes to no other relay; callback state check; stop closes at once; `no_reopen_after_a_final_close` |
+| S7 | L | A | S1 | `starorg-plugin-net`: WebSocket, POST, the two GETs of the room check (`rooms.rs:146-180`, `signin.rs:382`, `:506-518`), loopback callback, address class and own-port check on every connection, reconnect floor, the final-close lock, the host's read of `room_id` from a welcome. Copied code; the original in `starorg-relay` stays as it is and goes in S16 | `crates/starorg-plugin-net/` | Address table test for both families; `address_checked_on_every_connection`; redirect refused on POST and GET; the token goes to no other relay; callback state check; stop closes at once; `no_reopen_after_a_final_close`; `room_id_is_read_by_the_host`; mapped and translated IPv6 rows in the address table; the crate's tests of the callback, the two POSTs, `my_rooms` and `answers()` ported |
 | S8 | S | A | S3 | Manifest keys of section 5, first-party-only rule, after the pattern of the `screen` refusal; `party` in a package is ignored | `manifest.rs`, `registry.rs`, `registry_tests.rs` | Refusal table: one case per key and origin; `Rule::ALL` and `Trusted::ALL` counts (26 and 13 today) move with it |
-| S9 | L | B | S2 to S8 | The slot runner in the app behind cargo feature `relay-plugin` (off; it and `relay` exclude each other): feed gate to events, actions to services, modes and restarts, readiness from the package state, team slot, status, host Activity lines, secret store, the room id store, the Need help reasons. Without the session (S19) | `app/src-tauri/src/plugins/relay_slot/`, `app/src-tauri/Cargo.toml`, `telemetry.rs` (filtered feed) | Remaining hostile-plugin rows with a scripted guest; CI builds and tests both features |
-| S19 | M | B | S9, S7 | The session in the slot, from `relay/session.rs` (957 lines): launch settle and "Reconnect to the last room?", "Reconnect by myself", the leave clock, the mask when the config could not be switched off, the room check, "Join the new room". A rejoin writes consent only into `[relay_plugin]` | `app/src-tauri/src/plugins/relay_slot/session.rs` | The 16 session and 12 room tests ported (S18b); `room_check_is_the_hosts`; `no_plugin_no_relay` |
-| S10 | M | B | S9 | Install, update review, uninstall, block state: commands, contract types, mock; the package state, version and hash on `PluginInfo`. The 14 relay commands become slot commands (`relay_answer`, the ask event, `RelayAsk`, `RelayLeave`, `on_start`, `leave_after_min`, `why_off` among them); `relay_team` keeps its name in the two window command lists. A join link with no plugin says which one it needs | `app/src-tauri/src/contract/plugins*.rs`, `app/src-tauri/src/contract/relay.rs`, `app/src-tauri/src/deeplink.rs`, `app/src/lib/contract/`, `display-commands.json`, `game-overlay-commands.json` | `samples_match_the_committed_file`; update-flow tests; `install_and_block_without_a_restart`; the link test |
-| S11 | L | B | S10 | Window: the slot's page at its three places (section 11), install and update dialogs, blocked and not-installed texts, the Install branch of the Plugins row, "Installed plugin (sandboxed)" with version and hash, the sharing indicator from host facts, the setup step, the reconnect notice over slot facts. The files and tests are listed in [the relay plugin](relay-plugin.md), "Window" | `app/src/components/settings/`, `components/screens/SharePage.svelte`, `components/telemetry/`, `components/wizard/extras.ts`, `app/src/lib/plugins.ts`, `app/src/lib/designer/team.ts`, `app/tests/` | Node tests for state-to-text; `npm run check`; a pass on the mock backend; every `app/tests/relay*.test.ts` case ported or listed as gone |
-| S12 | L | B | S9, S19 | Migration of [the relay plugin](relay-plugin.md): first-start settle (which also clears `resume`), import at install with the four session keys, Remove saved sign-in over both marks files | `crates/starorg-core/src/config.rs`, `app/src-tauri/src/tokens.rs`, slot | Tests: a 2.0 and a 2.2 config and keyring fixture; marks honoured; nothing started; a config written by 2.3 while sharing gives `sharing() == false` when read as 2.1 reads it, **and the 2.1 launch settle run on it with `on_start = "reconnect"` starts nothing and asks nothing** (`downgrade_never_rejoins`); a stale `Config::save` cannot switch sharing back on |
-| S13 | M | B | S9, relay R3 | The real plugin package runs in a `relay-plugin` build against the in-process test relay (how it gets there: below the table) | an `#[ignore]` test that reads `STARORG_RELAY_PLUGIN` | The guarantees of party and fleet 4.3 and 14, re-run through the slot, by hand on Linux and Windows; the package's SHA-256 and the result written into this file |
+| S9 | L | B | S2 to S8 | The slot runner in the app behind cargo feature `relay-plugin` (off; it and `relay` exclude each other): feed gate to events, actions to services, modes and restarts, readiness from the package state, team slot, status, host Activity lines, secret store, the room id store, the Need help reasons, what ends sharing (section 13). Without the session (S19) | `app/src-tauri/src/plugins/relay_slot/`, `app/src-tauri/Cargo.toml`, `telemetry.rs` (filtered feed) | Remaining hostile-plugin rows with a scripted guest, except the session cases (leave clock, launch settle, `session_is_gated`, `no_plugin_no_relay`), which S19 adds; CI builds and tests both features |
+| S19 | M | B | S9, S7 | The session in the slot, from `relay/session.rs` (957 lines): launch settle and "Reconnect to the last room?", "Reconnect by myself", the leave clock, the mask when the config could not be switched off, the room check, "Join the new room", the gate of section 9. A rejoin writes consent only into `[relay_plugin]` | `app/src-tauri/src/plugins/relay_slot/session.rs` | `room_check_is_the_hosts`; `session_is_gated`; `no_plugin_no_relay`; the session cases of `every_restart_cause` and `stops_empty_the_team`. The port of the old tests is S18b |
+| S10 | M | B | S9 | Install, update review, uninstall, block state: commands, contract types, mock; the package state, version and hash on `PluginInfo`. The 14 relay commands become slot commands (`relay_answer`, the ask event, `RelayAsk`, `RelayLeave`, `on_start`, `leave_after_min` among them, and `why_off` once the Need help reasons of `local/2.3` are merged); `relay_team` keeps its name in the two window command lists. A join link with no plugin says which one it needs | `app/src-tauri/src/contract/plugins*.rs`, `app/src-tauri/src/contract/relay.rs`, `app/src-tauri/src/deeplink.rs`, `app/src/lib/contract/`, `display-commands.json`, `game-overlay-commands.json` | `samples_match_the_committed_file`; update-flow tests with `update_block_and_uninstall_end_sharing`; `install_and_block_without_a_restart`; the link test |
+| S11 | L | B | S10 | Window: the slot's page at its three places (section 11), install and update dialogs, blocked and not-installed texts, the Install branch of the Plugins row, "Installed plugin (sandboxed)" with version and hash, the sharing indicator from host facts, the setup step, the reconnect notice over slot facts. The files and tests are listed in [the relay plugin](relay-plugin.md), "Window" | `app/src/components/settings/`, `components/screens/SharePage.svelte`, `components/telemetry/`, `components/wizard/extras.ts`, `app/src/lib/plugins.ts`, `app/src/lib/designer/team.ts`, `app/tests/` | Node tests for state-to-text; `setup_step_asks_nothing`; `npm run check`; a pass on the mock backend; every `app/tests/relay*.test.ts` case ported or listed as gone |
+| S12 | L | B | S9, S10, S19 | Migration of [the relay plugin](relay-plugin.md): the settle at every start (which also clears `resume`), the note and the import, each asked once (`migrated`); the import copies room id, `on_start` and `leave_after_min`, **never `resume`**, and stores the token under the relay its own record names; Remove saved sign-in, which keeps the marks | `crates/starorg-core/src/config.rs`, `app/src-tauri/src/tokens.rs`, slot | Tests: a 2.0 and a 2.2 config and keyring fixture; marks honoured; nothing started; a config written by 2.3 while sharing gives `sharing() == false` when read as 2.1 reads it, **and the 2.1 launch settle run on it starts nothing and asks nothing** (`downgrade_never_rejoins`, on a frozen test-only copy of the 2.1 decision: the `[relay]` reader, `sharing()`, `switched()`, `askable`, `restored` and both branches of `settle_launch` as of v2.1.0, kept in the core crate's tests and exempt from S16's "no `relay/` left"; fixture with `plugin = true`, a valid address and room, token and door; once with `resume` holding sharing, once See my team, once in Ask mode; a control run on the unsettled file must switch on); `settle_runs_at_every_start`; `import_never_copies_resume`; `import_token_of_another_relay`; `import_delete_fails_marks_old`; a reinstall asks nothing and keeps `[relay_plugin]`; a stale `Config::save` cannot switch sharing back on |
+| S13 | M | B | S9, relay R3 | The real plugin package runs in a `relay-plugin` build against the in-process test relay (how it gets there: below the table) | an `#[ignore]` test that reads `STARORG_RELAY_PLUGIN` | The guarantees of party and fleet 4.3 and 14, re-run through the slot, by hand on Linux and Windows; a full-squads snap of 4 MiB stays inside the large-body deadline and the 2 s in 10 s budget, the number written into section 7; the package's SHA-256 and the result written into this file |
 | S14 | S | B | S9 | Store constant and state | `app/src-tauri/src/plugins/relay_slot/` | Store clippy and test line; state test |
 | S18a | L | B | S9, S10, S12 | Port the app's relay tests to the slot, case by case: `relay/tests.rs` (66 tests), `relay/tests_off.rs` (6), `plugins/relay/tests.rs` (19), `relay/tests/team.rs` (11; 12 with `local/2.3`) | `app/src-tauri/src/plugins/relay_slot/tests/`, with a table old name to new name in its header | Every old name is in the table with its new test, or with the reason why its subject no longer exists |
 | S18b | L | B | S19, S10 | The same for the session and the contract: `relay/tests_session.rs` (16), `relay/tests_rooms.rs` (12), the 2 clock tests in `session.rs`, `contract/tests_relay.rs` (13) | the same folder and table | The same. 145 tests in all, against 91 counted on 12-25 |
-| S15 | S | C | owner: repos, keys, index, a published plugin release | Compile in the public keys and the index repository id | `crates/starorg-core/src/source/plugin_index.rs` | An install from the real index on Linux and Windows, by hand |
-| S16 | L | C | S11 to S15, S18a, S18b, S19 | Switch over: `relay-plugin` into `default`, delete the built-in relay, `starorg-relay`, its window files and the `relay` feature; regenerate notices | see relay plugin, "What moves" | All gates; count test still 10 and `every_built_in_states_its_party` passes; `cli-deps`; no `relay.rs` and no `relay/` left; no old guarantee without a slot test (the S18 table is complete); S13 passed on the package that is published |
+| S15 | S | C | S10, S11, relay R6; owner: repos, keys, index, a published plugin release | Compile in the public keys and the index repository id | `crates/starorg-core/src/source/plugin_index.rs` | An install from the real index on Linux and Windows, by hand |
+| S16 | L | C | S11 to S15, S18a, S18b, S19 | Switch over: `relay-plugin` into `default`, delete the built-in relay, `starorg-relay`, its window files and the `relay` feature; regenerate notices | see relay plugin, "What moves" | All gates; count test still 10 and `every_built_in_states_its_party` passes; `cli-deps`; no `relay.rs` and no `relay/` left; no old guarantee without a slot test (the S18 table is complete, and so is the crate table: each of the 54 tests of `crates/starorg-relay` outside `publisher.rs`, `publisher_ws.rs` and `team/tests.rs`, signin 15, protocol 7, rooms 6, filter 11, secret 4, addr 3, groups 3, link 3, lib 2, has its new home in S1, S7 or relay R2); `downgrade_never_rejoins` still runs on its frozen copy; S13 passed on the package that is published |
 | S17 | M | C | S16 | Docs: the list of section 20, with a what-to-test note for 2.3 and its release notes | `docs/` | Links resolve; frontmatter check |
 
 **How the two repositories meet.** No file of one repository is needed to build or test the other.
@@ -850,10 +926,13 @@ otherwise.
 9. **Ask before rejoin in 2.3 (12-28).** Keep "Ask / Reconnect by myself" and the leave clock as
    host features of the slot, with the same defaults as 2.2. "Reconnect by myself" then starts
    installed code sharing at launch without a press; the consent it rests on is the consent 3
-   given to that installed version. An update of the plugin clears `resume`, so the
-   first start of new code is always the user's.
+   given to the installed code, and it ends with that code: an update, a block, a failed hash
+   check and uninstall switch sharing off with its consent (section 13, "What ends sharing"), so
+   the first start of new code is always the user's press. The rejoin when the game comes back
+   is the same question as the one at launch.
 10. **The room-id protocol is not released on the relay side** (`rooms.rs:2`). Its shapes may
-    still change; the `room` action and the 4409 rule follow the app's code of 2026-12-28.
+    still change; the host's read of `room_id` and the 4409 rule follow the app's code of
+    2026-12-28.
 7. **Where packages are signed.** In the release environment of the public repository, with the
    residual of section 12. Otherwise on the owner's own PC, where CI only checks the signature:
    an account takeover alone then ships nothing, at the cost of a manual step for each release.

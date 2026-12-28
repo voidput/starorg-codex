@@ -20,7 +20,8 @@ projects is research of the same day and was not repeated.
 **Brought up to date on 2026-12-28** against `origin/main` at `6cb41160`: every count and line
 below was read again, and what came after the first draft is placed: room ids and close 4409,
 the room check, the question before rejoining and the leave clock, squads. It also closes a hole
-in the migration (section 6, "Going back to 2.1 or 2.2").
+in the migration (section 6, "Going back to 2.1 or 2.2"). A second, independent pass the same
+day is worked in (sandbox spec, header).
 
 ## 1. The cut
 
@@ -37,7 +38,7 @@ Cut at the data and consent boundary.
 | The Need help press, its rate limit and why the key cannot call | Resending a call after a reconnect |
 | The session: "Reconnect to the last room?", "Reconnect by myself", the leave clock after the game closed | - |
 | The room check (`GET /rooms`, `GET /healthz`) and what its answer means | - |
-| Storing the room id; reading a final close (1008, 4403, 4409) off the socket | Reading the room id out of `welcome`, sending it in `hello`, stopping for good on 4409 |
+| Reading the room id off the socket and storing it; the lock after a final close (1008, 4401, 4403, 4409) | Sending the room id it was given in `hello`; not reopening after a final close (the host refuses anyway) |
 | The validated team with its squads, and the five parts | - |
 
 **What stays compiled into the app.** The owner's decision says all relay networking, sign-in and
@@ -54,7 +55,7 @@ reader of the 2.3 program still finds:
 
 With no plugin installed the app opens no socket and no listener for the relay, sends it nothing,
 asks no "Reconnect?" question, and does not open the keyring for it, except when the user presses "Remove saved relay sign-in".
-The test is `no_plugin_no_relay` (S9).
+The test is `no_plugin_no_relay` (S19).
 
 The plugin's interface is the events and actions of the sandbox spec, section 4. It never sees a
 raw frame, a signal, `Game.log`, a file or a socket.
@@ -119,9 +120,9 @@ Line counts are from `wc -l` in this worktree on 2026-12-28 (`372ec381`).
 | `lib.rs` label rules | 124 | app: `crates/starorg-share` |
 | `secret.rs` | 285 | split: the invite type, and the client token's shape check and claims (for display and for a pasted token), to `starorg-share`; the plugin has its own token type |
 | `protocol.rs` | 448 | plugin: `relay-core`, with `room_id` in `hello` and `welcome` |
-| `publisher.rs` | 2950 | plugin: `relay-core`, reshaped from one Tokio task into one function, event in and actions out, with the final stop on 4409 and the `room` action. The socket code (`Link`, connect, TLS, ping) goes to the app's `starorg-plugin-net`, `clean_reason` to `starorg-share` |
+| `publisher.rs` | 2950 | plugin: `relay-core`, reshaped from one Tokio task into one function, event in and actions out, with the final stop on 4409. The socket code (`Link`, connect, TLS, ping) goes to the app's `starorg-plugin-net`, `clean_reason` to `starorg-share` |
 | `team.rs`, `team/tests.rs` | 1628, 881 | plugin: `Book` and the wire parsing, the `squads` topic with it (`SquadData`, `HeldSquad`, `Seat`, `squads_at`). App: the output types (`Team`, `Member`, `Squad`, `SquadType`) and text rules (`squad_name`), as the validating input type in `starorg-share`; the plugin copies the text rules |
-| `rooms.rs` | 372 | split: `RoomId`, `MyRoom`, `MyRooms`, `parse_rooms`, the 4409 code and text and the limits to `starorg-share`; `my_rooms()` (the GET) to `starorg-plugin-net`; `WelcomeRoom` and the cap to the plugin, which copies the 32-hex rule |
+| `rooms.rs` | 372 | split: `RoomId`, `MyRoom`, `MyRooms`, `parse_rooms`, the 4409 code and text and the limits to `starorg-share`; `my_rooms()` (the GET) to `starorg-plugin-net`; `WelcomeRoom` to `starorg-share` too, for the host's read of the id (the plugin has its own `welcome` type) |
 | `signin.rs` | 944 | split: PKCE and what to do with an exchange or refresh answer to the plugin; the two POSTs themselves, the agent, `answers()` (`GET /healthz`) and the loopback listener to the app's `starorg-plugin-net` (the plugin only asks through `http_post`) |
 | `tests/publisher_ws.rs` | 547 | plugin, on the mock host (13 tests). The app keeps an in-process test relay for S13 |
 
@@ -220,7 +221,10 @@ In the public repository, `release.yml`, on a `v*` tag:
    The signed statement (sandbox spec, section 13) is made by a second job in the same
    environment, started by hand, only to raise the minimum version or to lift a block.
 4. Publish the release with the repository's own token: the package and its `.sig`.
-5. A pull request to the index with version, URL, SHA-256 and size, merged by the owner.
+5. A pull request to the index repository that adds the version to the plugin's `entry.toml`:
+   version, `min_app`, URL, SHA-256, size and key id; `index.json` is generated from it; merged
+   by the owner. The app does not use the URL: it builds the download address itself (sandbox
+   spec, section 13).
 
 Why on the public side: anyone can match the binary to public source; the private repository
 never holds the signing key; no token that can write releases in another repository exists. It
@@ -248,12 +252,14 @@ files: `data/relay-signed-out.json` and `<token_dir>/relay-signed-out.json`
 
 - 2.3 has its own table, **`[relay_plugin]`**, for everything the slot owns: its switch,
   `sharing`, `consent`, See my team, address, room, room id, name, groups, `on_start`,
-  `leave_after_min` and `resume`. Consent 3 is written only
+  `leave_after_min`, `resume` and `migrated` (the note was shown, the import question answered). Consent 3 is written only
   there: the sender is now code the user installs, so the 2.0 answer does not count.
 - To `[relay]` 2.3 writes one thing: when `enabled` or `team` is on **or `resume` is not empty**,
   `enabled` and `team` go off, `consent` goes to 0, `resume` is emptied, and `was_on` is set when
-  `enabled` was on (not for See my team alone: 2.2 reads `was_on` as "sharing was on before the
-  update", `relay.rs:1379-1400`). It looks at every start, so a trip back to 2.2 is settled too.
+  `enabled` was on (not for See my team alone). `was_on` is left set on purpose, so that a later
+  start of 2.0 to 2.2 says why sharing is off: they show "sharing was on before the update" from
+  it while sharing is off (readers `relay.rs:2629`, `:2734`, `app/src/lib/relay.ts:499-500`; the
+  1.x writer is `settle_update`, `relay.rs:1382-1400`). It looks at every start, so a trip back to 2.2 is settled too.
   It **never** writes `enabled = true`, a consent or a `resume` there. The reason: 2.0 to 2.2
   share when `enabled` is true and `consent` is 2 **or higher** (`config.rs:646-653`), so a
   consent 3 in `[relay]` would start the old built-in sender after a downgrade without a question.
@@ -277,8 +283,12 @@ and `team` are already off, the first draft's settle writes nothing), later star
 and 2.2 shares at launch with no question; the token is still in the keyring. With "Ask" the
 same file gives a "Reconnect?" question, one click from sharing, which is not the Start sharing
 question either. Hence the settle above empties `resume` and is triggered by it. The test
-`downgrade_never_rejoins` runs the 2.1 launch settle itself on a file 2.3 has settled, with
-`on_start = "reconnect"`, and expects no start and no question. `on_start` is left as the user
+`downgrade_never_rejoins` runs a frozen, test-only copy of the 2.1 launch decision on a file 2.3
+has settled and expects no start and no question (the built-in code itself is deleted in S16;
+fixture and rows in the sandbox spec, S12). The path needs more than the two keys: the relay
+plugin switch on, an address that parses and a room; with only See my team in `resume` the app
+joins as a viewer, also unasked. `settle_runs_at_every_start` covers 2.2 state written again
+after the first 2.3 settle. `on_start` is left as the user
 set it: with nothing in `resume` it does nothing.
 
 **What the user sees**
@@ -288,23 +298,32 @@ set it: with nothing in `resume` it does nothing.
 - Someone who had it set up, which means `[relay]` holds an address (not only `enabled` or
   `team`: after a launch in the default mode 2.2 leaves both off): once, a note: "The telemetry
   relay is now a plugin you install. Sharing is off. Your relay address and room are kept." with
-  **Install** and **Not now**. The five team parts read "Needs the Telemetry relay plugin".
+  **Install** and **Not now**. Shown once (`migrated`). The five team parts read "Needs the
+  Telemetry relay plugin".
 - Install shows what the plugin may do, that the app will ask GitHub at start and every 6 hours
   whether StarOrg has stopped the plugin, and that this cannot be switched off separately.
-- After install: "Use your saved relay settings?" Yes copies address, room, room id, name, groups,
+- After install: "Use your saved relay settings?", asked once and never when `[relay_plugin]`
+  already holds an address (a reinstall keeps what 2.3 saved and asks nothing). Yes copies address, room, room id, name, groups,
   `on_start` and `leave_after_min` into `[relay_plugin]`, **never `resume`** (the first join of
   installed code is the user's press), and moves the token and the door into the plugin's secret
-  space,
+  space, the token under the relay its own record names and the door under its record's relay
+  and room, which need not be the address in `[relay]`; a record that does not parse is not
+  imported;
   **unless that relay is marked signed out**; an unreadable marks file counts as every relay
-  signed out. The old keyring entries and files are then deleted.
+  signed out. The old keyring entries and files are then deleted. If one cannot be deleted, a mark
+  for that relay is written and the row says the old sign-in is still in the keyring.
 - Then the plugin switch, and **Start sharing** with its question again (consent 3). See my team
   is switched on again by the user.
 
 **Someone who never installs the plugin** still has a bearer token and a room password in the
 keyring and no Sign out button. So the row has a host action, "Remove saved relay sign-in",
-which deletes both entries, the fallback files, both marks files and `room_id` in `[relay]`. It
-needs no plugin. It is offered
-when `[relay]` holds an address; the keyring is not opened to find out.
+which first writes the every-relay mark into both marks files, then deletes both entries, the
+fallback files and `room_id` in `[relay]`. The marks are **kept**: they exist for a keyring that
+refuses or loses a delete (`forget_token`, `relay.rs:1747-1754`), and 2.2 clears a mark at the
+next sign-in. It needs no plugin and removes the old entries and the plugin's secret space
+alike. It is offered when a `[relay]` table exists with any key (an emptied table is removed,
+so a table means something was set); the keyring is not opened to find out. Residual: a token
+in the keyring with no `[relay]` table at all is not found.
 
 **Join links** (`starorg-codex://relay/join?v=1`) keep opening the app. With the plugin missing
 the dialog says the link needs the Telemetry relay plugin and offers Install; the pending link
@@ -354,8 +373,8 @@ are stopped only by an app update.
 - A relay at a private or loopback address needs one extra confirm.
 - The five-step setup wizard (`relaywizard.ts:17`) is gone; one page opens at the first missing
   item. The app's first-run setup no longer sets the relay up; it names the plugin.
-- After an update of the plugin the app does not rejoin the last room by itself once, even with
-  "Reconnect by myself".
+- After an update of the plugin, a block that was lifted, or a reinstall, sharing and See my
+  team are off until the user starts them again.
 - Turning a group off, or changing the room or the name, reconnects, and with See my team on the
   team is empty for a moment. In 2.0 a group turned off did stop the publisher as well.
 - A relay whose name changes from a public to a private address asks again before it connects.
@@ -374,10 +393,10 @@ Local work only until the owner creates the repositories.
 
 | Id | Size | Depends on | What | How it is checked |
 |---|---|---|---|---|
-| R1 | M | sandbox S3 | Workspace, `relay-guest` with the four exports, `relay-mock-host`, the fixtures copy and its drift test. First step: the pure files with squads and `rooms.rs` pass `cargo check` for the target | Local tests here; a do-nothing plugin loads in the app's ignored engine test, by hand, through `STARORG_PLUGIN_WASM` |
-| R2 | L | R1; copies text rules from sandbox S1 | `relay-core`: protocol, the state machine as one function, sign-in, renewal; `room_id` in `hello`, the cap and id from `welcome`, the `room` action, the final stop on 4409 | The publisher's timing and stop cases, ported to the mock host one by one (33 unit and 13 socket tests today, the six room-id cases among them) |
-| R3 | L | R2 | The room picture with squads and the `team` action with its counters | The 21 team tests; a stuffed snapshot with a full squads topic gives a team inside the host's caps and message size, within the deadline for large bodies (measured, and written into the sandbox spec, section 7) |
-| R4 | S | R1 | `xtask pack`, the limits, notices generation | The app's reader (S4) accepts the package, by hand, through `STARORG_RELAY_PLUGIN` |
+| R1 | M | sandbox S2, S3 | Workspace, `relay-guest` with the four exports, `relay-mock-host`, the fixtures copy and its drift test. First step: the pure files with squads and `rooms.rs` pass `cargo check` for the target | Local tests here; a do-nothing plugin loads in the app's ignored engine test, by hand, through `STARORG_PLUGIN_WASM` |
+| R2 | L | R1; copies text rules from sandbox S1 | `relay-core`: protocol, the state machine as one function, sign-in, renewal; `room_id` from `start` in `hello`, the cap from `welcome`, the final stop on 4409 | The publisher's timing and stop cases, ported to the mock host one by one (33 unit and 13 socket tests today, five of them room-id cases), with the crate's PKCE, protocol and welcome tests (from signin 15, protocol 7) |
+| R3 | L | R2 | The room picture with squads and the `team` action with its counters | The 21 team tests; a stuffed snapshot with a full squads topic gives a team inside the host's caps and message size; the deadline for large bodies is measured in the app's engine test, not here (sandbox spec, section 7) |
+| R4 | S | R1, sandbox S4 | `xtask pack`, the limits, notices generation | The app's reader (S4) accepts the package, by hand, through `STARORG_RELAY_PLUGIN` |
 | R5 | S | owner | Hardware-key two-factor sign-in on the account; repositories, rules, deploy key, the `release` environment, the key pair and the offline spare | A release from a test tag on a throwaway repository |
 | R6 | S | R4, R5 | `mirror.yml`, `release.yml` with the statement job, the index entry, the first signed statement | The first signed release installs in a 2.3 build (S15) |
 
