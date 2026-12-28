@@ -11,6 +11,7 @@ import {
   compareNames,
   deleteGroup,
   editValue,
+  matchChoices,
   moveBy,
   moveGroup,
   moveToBlock,
@@ -146,4 +147,20 @@ test('the preview uses overrides and marks listed ships', () => {
   assert.deepEqual(rows.map((r) => r.value), ['01 Zed', 'Beta', 'My Alpha']);
   assert.equal(rows[2]!.overridden, true);
   assert.equal(rows[1]!.listed, false);
+});
+
+test('the match list offers every ship: the ones that fit, then the row\'s maker, then the rest by name', () => {
+  const hull = (name: string, maker: string | null = null) => ({ hull: `k_${name}`, name, short: null, maker, ground: false, npc_shared: 0 });
+  const catalog = [
+    ...Array.from({ length: 80 }, (_, i) => hull(`Anvil Ship ${String(i).padStart(2, '0')}`, 'Anvil Aerospace')),
+    hull('Argo ATLS', 'Argo Astronautics'),
+    hull('ARGO MOLE'),
+    hull('Zeus Mk II CL', 'RSI'),
+  ] as never[];
+  const all = matchChoices(catalog, { candidates: [], maker: 'ARGO' });
+  assert.equal(all.length, 83, 'nothing is cut off');
+  assert.deepEqual(all.slice(0, 2).map((h) => h.name), ['Argo ATLS', 'ARGO MOLE']);
+  assert.equal(all.at(-1)!.name, 'Zeus Mk II CL');
+  const fit = matchChoices(catalog, { candidates: ['k_Zeus Mk II CL'], maker: null }, 'atls');
+  assert.deepEqual(fit.map((h) => h.name), ['Zeus Mk II CL', 'Argo ATLS'], 'the filter keeps the ones that fit');
 });
