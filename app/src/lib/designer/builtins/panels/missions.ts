@@ -101,7 +101,7 @@ export default panels({
     'builtin-tracker': {
       name: 'Mission tracker',
       title: 'Contract',
-      size: { default: [9, 3], min: [9, 3], max: [16, 5] },
+      size: { default: [9, 4], min: [9, 4], max: [16, 5] },
       elements: tracked([nothing([0, 0, 13, 24]), { ...active, at: [13, 0, 11, 24] }], [stepBar([0, 0, 13, 24]), left([14, 0, 10, 24], 'l')]),
       shapes: {
         tall: { elements: tracked([nothing([0, 0, 24, 12]), { ...active, at: [0, 12, 24, 12] }], [stepBar([0, 0, 24, 12]), left([0, 12, 24, 12], 'l')]) },
@@ -157,7 +157,7 @@ export default panels({
     'builtin-session': {
       name: 'Session',
       title: 'Session',
-      size: { default: [9, 4], min: [9, 4], max: [12, 6] },
+      size: { default: [9, 4], min: [9, 4], max: [16, 6] },
       elements: [
         { ...played, size: 'xl', at: [0, 0, 24, 13] },
         { ...completed, size: 'l', at: [0, 14, 8, 10] },

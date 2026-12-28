@@ -94,6 +94,14 @@ export function inspect(root: Element): Finding[] {
           if (w > 2 * zoom && h > Math.min(a.r.height, b.r.height) * 0.34) add('over', a.e, `over "${(b.e.textContent ?? '').trim().slice(0, 24)}"`);
         }
       }
+      // A lamp in a grid of lamps that shows its state and not its name: "OK" says nothing without what is OK.
+      for (const lamp of cp.querySelectorAll<HTMLElement>('.cp-lamps .cp-lamp')) {
+        const [label, word] = [lamp.querySelector<HTMLElement>(':scope > .cp-label'), lamp.querySelector<HTMLElement>(':scope > .cp-lamp-word')];
+        if (label && word && shown(word) && !shown(label)) add('dropped', word, `the name "${(label.textContent ?? '').trim().slice(0, 24)}"`);
+      }
+      // A figure whose name gave way to it (data-unnamed: a readout, a dial drawn plain, a stepper's
+      // value): "0.0" says nothing without what it counts.
+      for (const r of cp.querySelectorAll<HTMLElement>('[data-unnamed]')) add('dropped', r, `the name "${r.dataset.unnamed!.slice(0, 24)}"`);
       if (tile.dataset.input === 'touch') {
         for (const b of cp.querySelectorAll<HTMLElement>('.ab-btn')) {
           // What shows of it: its cell clips a button that asks for more than it has.

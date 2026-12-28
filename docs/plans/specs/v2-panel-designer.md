@@ -1017,6 +1017,17 @@ What makes one good, from the worked example:
 - `tall` serves a 1080x1920 monitor and a 390x844 phone: two rows (140 px on the phone) at least for
   each panel, three for two rows of buttons, and leave panels out rather than squeeze them.
 - A title never repeats the only label under it.
+- A value never draws without its name, on a ready-made screen or at a panel's usual or smallest
+  size: the render check flags it (`dropped`: a readout, a dial drawn plain or a stepper's value
+  whose label gave way, `data-unnamed`; a lamp whose state word shows and name does not). The
+  renderer keeps the name as long as it can: a readout puts a two-word label on two lines and
+  shrinks its value to 9.5 px before the label goes (`readoutFit`); a lamp in a cell too small for
+  name and state shows the name and gives the state word to the screen reader (a lamp in a warning
+  tone says "!"), and a grid of them takes fewer columns where its names then fit (`lampColumns`).
+  Where that is not enough, a shape or a size: Law stacks short of a strip, Surroundings is two by
+  two on a wide tile. Kinds that cannot drop a name: a bar, gauge, timer and levels always draw
+  their label (a long one is cut, which the check flags as `cut`); steps, selector heads and a
+  wheel's hub are headings over items that name themselves.
 
 ### An upright phone: warn and widen
 
@@ -1059,6 +1070,18 @@ where a higher one does not, in 50 panels (a tile's own shape picks another form
 `--grid` counts it). A full generation takes 85 minutes with the game running (`--keep <folder>`
 resumes); 72 tiles a second, a dozen to a sheet (hundreds at once leave some unsettled).
 
+After changing built-in panels, `node scripts/gen-phone-fit.ts --stale` draws only the panels whose
+hash or box range no longer matches the table, and new ones; removed ones go and every other entry
+is written back byte for byte (`--only <id,id>` names them instead). It takes 30 s for one panel of
+12 by 6 boxes and 231 s for five, one of them 24 by 6, with the game running. Checked on 2026-12-27:
+a scratch change to Speed's usual size made `--stale` redraw Speed alone, its entry equal to the full
+run's but for the hash and to a targeted render of all its 1728 boxes; four more panels gave the same.
+Until the table is redrawn the guard test fails, naming the panels and the command, and the app
+stays correct: a panel without a matching entry is answered by the rule. The table also holds the hash
+of the render check itself (`check`, of `render/inspect.ts`): when the check changes the guard test
+fails and `--stale` draws every panel again (77 minutes on 2026-12-28). A change to the renderer
+(`fit.ts`, an element, the CSS) is not hashed: draw the panels it touches with `--only`, or all.
+
 **Rule layer** (a player's own panel, an edited copy, another screen, more type than every class):
 a panel is known to read in two boxes the render check keeps clean on a phone: its smallest size
 on a phone lying down (844 by 390) and the whole upright width at half its usual height. A box at
@@ -1075,14 +1098,16 @@ tile), per class (a box is a fault where any look of the class has a finding):
 | bulkhead | 194 / 105 / 0 / 0 | 35 / 105 / 159 / 0 |
 | beacon | 238 / 61 / 0 / 0 | 3 / 61 / 235 / 0 |
 
-At the usual size in the normal class the rule passes 2 panels, the measured layer the 60 the
-browser draws whole. The rule's suggested sizes drew with 0 findings (`--at`, auto and low: 180 in
+On 2026-12-28, with the check for a value without its name and the table drawn again, normal:
+measured 192 / 107 / 0 / 0, rule 109 / 107 / 83 / 0. At the usual size in the normal class the rule
+passes 2 panels, the measured layer the 57 the browser draws whole. The rule's suggested sizes drew with 0 findings (`--at`, auto and low: 180 in
 Clean, StarOrg and Hud each, 57 in Bulkhead, 80 in Beacon); the measured layer's are boxes the table
 holds as reading. On the built-in
 designs' own upright pages (213 placements, 109 of them under the panel's smallest size) the
-measured layer flags one, rightly: Navigation's Aboard page puts Quantum at 10 by 4 under its page
+measured layer flagged one, rightly: Navigation's Aboard page put Quantum at 10 by 4 under its page
 tabs, where in quantum travel "of the jump" is drawn at 8.8 px (the design's own check draws that
-page in a ship's values only). The rule alone flags 124 of them.
+page in a ship's values only). The page gives it 10 by 5 now, and the measured layer flags none.
+The rule alone flags 125 of them.
 
 ### Built-in parity
 

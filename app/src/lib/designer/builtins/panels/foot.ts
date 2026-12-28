@@ -162,7 +162,7 @@ export default panels({
     'builtin-vitals': {
       name: 'Vitals',
       title: 'Vitals',
-      size: { default: [9, 4], min: [9, 4], max: [16, 8] },
+      size: { default: [9, 5], min: [9, 5], max: [16, 8] },
       elements: [
         withInjuries(
           [0, 0, 16, 24],
@@ -208,20 +208,21 @@ export default panels({
         },
         tall: {
           elements: [
+            // The injury line three rows high: in two its names stood over figures with no room.
             withInjuries(
-              [0, 0, 24, 12],
+              [0, 0, 24, 13],
               [
-                { ...health, at: [0, 0, 12, 12] },
-                { ...oxygen, at: [12, 0, 12, 12] },
+                { ...health, at: [0, 0, 12, 13] },
+                { ...oxygen, at: [12, 0, 12, 13] },
               ],
               [
                 { ...health, at: [0, 0, 12, 10] },
                 { ...oxygen, at: [12, 0, 12, 10] },
               ],
-              [1, 10, 7, 2],
-              [8, 10, 15, 2],
+              [1, 10, 7, 3],
+              [8, 10, 15, 3],
             ),
-            { ...pulse, size: 'l', at: [1, 12, 22, 5] },
+            { ...pulse, size: 'l', at: [1, 13, 22, 4] },
             { ...body, at: [1, 17, 22, 3] },
             ...foodAndWater([1, 20, 22, 2], [1, 22, 22, 2]),
           ],
@@ -368,7 +369,7 @@ export default panels({
     'builtin-air': {
       name: 'Air around you',
       title: 'Surroundings',
-      size: { default: [7, 4], min: [7, 4], max: [12, 6] },
+      size: { default: [8, 4], min: [8, 4], max: [12, 6] },
       elements: [
         { ...air, size: 'l', at: [0, 0, 24, 12] },
         { ...outside, at: [0, 13, 8, 11] },
@@ -382,6 +383,15 @@ export default panels({
             { ...outside, size: 'l', at: [5, 0, 6, 24] },
             { ...radiation, at: [11, 0, 7, 24] },
             { ...gravity, at: [18, 0, 6, 24] },
+          ],
+        },
+        // Two by two on a squarer tile: three figures a row leave each a cell narrower than Radiation.
+        wide: {
+          elements: [
+            { ...air, size: 'l', at: [0, 0, 12, 12] },
+            { ...outside, at: [12, 0, 12, 12] },
+            { ...radiation, at: [0, 12, 12, 12] },
+            { ...gravity, at: [12, 12, 12, 12] },
           ],
         },
         tall: {
@@ -405,9 +415,13 @@ export default panels({
     'builtin-zone': {
       name: 'Zone and law',
       title: 'Law',
-      size: { default: [8, 3], min: [6, 2], max: [12, 5] },
-      elements: [{ ...zone, size: 'l', at: [0, 0, 14, 24] }, { ...crime, size: 'l', at: [14, 0, 10, 24] }],
+      size: { default: [8, 3], min: [7, 2], max: [12, 5] },
+      // CrimeStat a column wider than it was: in 10 of 24 its name did not fit a narrow tile at 9.5 px.
+      elements: [{ ...zone, size: 'l', at: [0, 0, 13, 24] }, { ...crime, size: 'l', at: [13, 0, 11, 24] }],
       shapes: {
+        // One over the other short of a strip: side by side, "No armistice" fell to 9 px beside a 43 px 0.
+        wide: { elements: [{ ...zone, size: 'l', at: [0, 0, 24, 12] }, { ...crime, size: 'l', at: [0, 12, 24, 12] }] },
+        desk: { elements: [{ ...zone, size: 'l', at: [0, 0, 24, 12] }, { ...crime, size: 'l', at: [0, 12, 24, 12] }] },
         tall: { elements: [{ ...zone, size: 'l', at: [0, 0, 24, 12] }, { ...crime, size: 'l', at: [0, 12, 24, 12] }] },
         column: { elements: [{ ...zone, size: 'l', at: [0, 0, 24, 12] }, { ...crime, size: 'l', at: [0, 12, 24, 12] }] },
       },

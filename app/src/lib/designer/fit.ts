@@ -2,7 +2,9 @@
  * What a small element shows (docs/plans/specs/v2-panel-designer.md 3.1): a value is never cut
  * with an ellipsis. In a cell too small for everything a readout drops its tone word first (the
  * tone's colour stays, and the value keeps its tone in the screen reader text), then shrinks its
- * type down to the look's label size, then drops its unit, and last its label. Widths are estimated from character counts (the bundled faces are near 0.6 em a
+ * type down to the look's label size, then drops its unit; then the label goes on two lines (two
+ * words or more) and the value shrinks to 9.5 px with it, and only then the label goes: a value
+ * without its name says nothing (the render check flags it, `dropped`). Widths are estimated from character counts (the bundled faces are near 0.6 em a
  * figure, bold caps with their letter spacing near 0.78 em; 8 % is kept spare), so the choice is a pure function of the cell's size. Node tests
  * (tests/designerfit.test.ts).
  */
@@ -106,13 +108,16 @@ export function namesTight(elements: readonly DrawElement[], w: number, wide: nu
 
 /**
  * How many columns a grid of lamps gets in `w` by `h`: `want`, or fewer where a name would have to
- * go under the smallest readable size and the rows stay high enough for name over state (34 px and the gap).
+ * go under the smallest readable size and the rows stay high enough for name over state (34 px and
+ * the gap), or, in a cell that small anyway (34 px high, 96 wide: the name alone, the state its
+ * colour; customPanel.css), for the name on one line (22 px).
  */
 export function lampColumns(i: { w: number; h: number; n: number; name: number; want: number; wide?: number }): number {
   if (!(i.w > 0 && i.h > 0)) return i.want;
   const need = textWidth(i.name, MIN_WORD_PX, true) * (i.wide ?? 1) + 18;
   for (let c = i.want; c >= 1; c--) {
-    if (c < i.want && i.h / Math.ceil(i.n / c) < 42) break;
+    const row = i.h / Math.ceil(i.n / c);
+    if (c < i.want && row < 42 && !(row >= 22 && i.w / c <= 96)) break;
     if (i.w / c - 4 >= need) return c;
   }
   return i.want;
@@ -151,6 +156,8 @@ export interface ReadoutFit {
   valuePx: number;
   /** The label's font size, CSS px. */
   labelPx: number;
+  /** The label on two lines (it has two words or more): only where one line would leave it out. */
+  lines?: 2;
 }
 
 const GAP = 6;
@@ -191,8 +198,36 @@ export function readoutFit(i: ReadoutFitIn): ReadoutFit {
   // a figure that does not say what it is is worse than a smaller one.
   if (fits(!!i.label, !!i.toneWord, !!i.unit, top)) return out(!!i.label, !!i.toneWord, !!i.unit, top);
   for (let px = top; px >= minPx; px = Math.floor(px) - (px === Math.floor(px) ? 1 : 0)) if (fits(!!i.label, false, !!i.unit, px)) return out(!!i.label, false, !!i.unit, px);
-  // Then the unit, then the label.
+  // Then the unit.
   if (fits(!!i.label, false, false, minPx)) return out(!!i.label, false, false, minPx);
+  // A value never stands without its name while one fits: the name on two lines where it has two
+  // words (the label wraps), and the value smaller, down to the least a name is drawn at, before the
+  // name goes.
+  if (i.label && !i.row) {
+    const words = i.label.trim().split(/\s+/);
+    // An icon comes as padding on the label (two characters): it stands on the first line.
+    const pad = i.label.length - i.label.trim().length;
+    const halves = pad + (words.length > 1 ? Math.min(...words.slice(1).map((_, k) => Math.max(words.slice(0, k + 1).join(' ').length, words.slice(k + 1).join(' ').length))) : i.label.trim().length);
+    const named = (lines: 1 | 2, px: number, least: number, unit: boolean): ReadoutFit | null => {
+      const chars = lines === 2 ? halves : i.label.length;
+      const lpx = Math.max(least, Math.min(i.labelPx, h * 0.3, w / textWidth(chars, 1, true)));
+      if (lpx > i.labelPx || textWidth(chars, lpx, true) > w + 0.5) return null;
+      if (px * 1.17 + (lpx * 1.2 + 2) * lines - (lines === 2 ? 2 : 0) > h + 0.5) return null;
+      if (valueW(px, unit) * 1.08 > w + 0.5) return null;
+      return { label: true, tone: false, unit, valuePx: px, labelPx: Math.round(lpx * 10) / 10, ...(lines === 2 ? { lines: 2 } : {}) };
+    };
+    // A name at 11 px on two lines before one line under it.
+    const at = (px: number, unit: boolean) => named(1, px, MIN_WORD_PX, unit) ?? (words.length > 1 ? named(2, px, MIN_WORD_PX, unit) : null) ?? named(1, px, LEAST_LABEL_PX, unit) ?? (words.length > 1 ? named(2, px, LEAST_LABEL_PX, unit) : null);
+    const down = (px: number) => Math.floor(px) - (px === Math.floor(px) ? 1 : 0);
+    // The value as large as the room has, with its unit; then without; then under 12 px.
+    for (const unit of i.unit ? [true, false] : [false]) for (let px = top; px >= minPx; px = down(px)) { const got = at(px, unit); if (got) return got; }
+    for (let px = Math.min(minPx, 11); px >= LEAST_LABEL_PX; px = Math.max(LEAST_LABEL_PX, down(px))) {
+      const got = at(px, false);
+      if (got) return got;
+      if (px === LEAST_LABEL_PX) break;
+    }
+  }
+  // Last, the label.
   if (fits(false, !!i.toneWord, !!i.unit, top)) return out(false, !!i.toneWord, !!i.unit, top);
   for (let px = top; px >= minPx; px = Math.floor(px) - (px === Math.floor(px) ? 1 : 0)) if (fits(false, false, !!i.unit, px)) return out(false, false, !!i.unit, px);
   // Last: the value alone, as large as the width allows (never under 8 px).

@@ -52,10 +52,28 @@ test('last the value alone, sized to the width', () => {
   assert.ok(textWidth(5, f.valuePx) <= 30 || f.valuePx === 8);
 });
 
-test('a cell too low for two lines drops the stacked label and keeps the tone word', () => {
-  const f = readoutFit({ ...base, w: 400, h: 24 });
+test('a cell too low for a name over the smallest figure drops the stacked label and keeps the tone word', () => {
+  const f = readoutFit({ ...base, w: 400, h: 20 });
   assert.equal(f.label, false);
   assert.equal(f.tone, true);
+});
+
+test('a value keeps its name: smaller, then the name on two lines, before the name goes', () => {
+  // Before: "No armistice" at 12 px is 96 px, wider than 88, so the name went and the value stood alone.
+  const law = readoutFit({ label: 'Zone', value: 'No armistice', unit: '', toneWord: '', labelPx: 15, valuePx: 43, row: false, w: 88, h: 136 });
+  assert.deepEqual([law.label, law.valuePx >= 9.5], [true, true]);
+  // Two words, too wide for one line at 9.5 px: on two.
+  const climb = readoutFit({ label: 'Vertical speed', value: '-1.2', unit: 'm/s', toneWord: '', labelPx: 14, valuePx: 25, row: false, w: 70, h: 90 });
+  assert.deepEqual([climb.label, climb.lines], [true, 2]);
+  // With room above, the value under a two-line name stays large and keeps its unit.
+  const high = readoutFit({ label: 'Vertical speed', value: '-1.2', unit: 'm/s', toneWord: '', labelPx: 14, valuePx: 43, row: false, w: 70, h: 200 });
+  assert.deepEqual([high.label, high.lines, high.unit, high.valuePx > 12], [true, 2, true, true]);
+  // An icon's two characters count on the name's line.
+  const plain = readoutFit({ label: 'Vertical speed', value: '-1.2', unit: '', toneWord: '', labelPx: 14, valuePx: 25, row: false, w: 62, h: 90 });
+  const icon = readoutFit({ label: 'Vertical speed  ', value: '-1.2', unit: '', toneWord: '', labelPx: 14, valuePx: 25, row: false, w: 62, h: 90 });
+  assert.ok(!icon.label || icon.labelPx < plain.labelPx);
+  // One word wider than the cell at 9.5 px: no room for the name, so the value stands alone.
+  assert.equal(readoutFit({ label: 'CrimeStat', value: '0', unit: '', toneWord: '', labelPx: 15, valuePx: 43, row: false, w: 61, h: 136 }).label, false);
 });
 
 test('the tape keeps its labels clear of the value box', () => {
@@ -116,6 +134,9 @@ test('lamps: fewer columns before a name is too small, never rows too low for na
   const l = { n: 7, name: 7, want: 4 };
   assert.equal(lampColumns({ ...l, w: 600, h: 200 }), 4);
   assert.equal(lampColumns({ ...l, w: 240, h: 200 }), 2);
+  // Ten lamps in a low band (Landing on an upright phone): five a row leave a name no room, and a
+  // cell that small draws the name alone, so four a row in three rows of 23 px.
+  assert.equal(lampColumns({ w: 347, h: 71, n: 10, name: 7, want: 5 }), 4);
   assert.equal(lampColumns({ ...l, w: 240, h: 60 }), 4);
   assert.equal(lampColumns({ ...l, w: 0, h: 0 }), 4);
 });

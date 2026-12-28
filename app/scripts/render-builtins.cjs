@@ -127,6 +127,7 @@ async function openRenderer() {
     }
     return {
       errors: page.errors,
+      run: page.run,
       sheets: (job) => page.run(`window.planSheets(${JSON.stringify(job)})`),
       async draw(s, png) {
         await page.send('Emulation.setDeviceMetricsOverride', { width: s.width, height: 1200, deviceScaleFactor: 1, mobile: false });
