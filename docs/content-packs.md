@@ -47,8 +47,8 @@ my-pack/
   `a-z 0-9 . -`), a `name`, a `pack_version` and the `kinds` it holds (`sounds`, `look`,
   `panel`, `mfd` for screens and `overlay` for stream overlays). `needs_app` refuses a pack made for a newer app and says which
   version it needs. A kind this version does not know is left out; the rest still adds.
-  App versions before 2.2 refuse a pack with a folder `overlays/`: give such a pack
-  `"needs_app": "2.2.0"`, so they say why.
+  App versions before 2.1 refuse a pack with a folder `overlays/`: give such a pack
+  `"needs_app": "2.1.0"`, so they say why.
 - **Limits.** A `.codexpack` of at most 32 MB, 64 MB unpacked, 256 files, 8 MB a sound file and
   256 KB a JSON file. Only the names above; no other files or folders, no links, no encrypted
   entries, no archive inside the pack, nothing compressed suspiciously far. Anything else

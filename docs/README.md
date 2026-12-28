@@ -29,13 +29,12 @@ updated: 2026-12-27
 ## Maintainers
 
 - [Release process](release.md)
-- [Release notes 2.2.0 (draft)](release-notes-2.2.0.md)
 - [Release notes 2.1.0](release-notes-2.1.0.md)
 - [Release notes 2.0.0 (draft)](release-notes-2.0.0.md)
 - [CI and security checks](ci.md)
 - [Windows real-install test checklist](windows-test-checklist.md)
-- [Windows overlay test checklist (2.2, draft)](windows-overlay-test-checklist.md)
-- [What to test in the 2.2 test build](what-to-test-2.2.md)
+- [Windows overlay test checklist (2.1, draft)](windows-overlay-test-checklist.md)
+- [What to test in the 2.1 test build](what-to-test-2.1.md)
 - [Microsoft Store listing draft](store-listing.md)
 
 ## Plans and decisions

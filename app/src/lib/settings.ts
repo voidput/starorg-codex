@@ -377,7 +377,7 @@ export function downloadRows(s: DownloadInputs, opts: { storeManaged?: boolean }
   rows.push(
     { id: 'net-patch-repos', label: 'Download text fixes', host: 'github.com', on: s.patch_repos?.download ?? true, cat: 'online' },
     { id: 'net-uex', label: 'Download UEX market prices', host: 'api.uexcorp.space', on: s.network.uex, cat: 'online' },
-    // A plugin since 2.2 (its switch is still `network.dumpers`): counted here all the same.
+    // A plugin since 2.1 (its switch is still `network.dumpers`): counted here all the same.
     { id: 'net-dumpers', label: "Dumper's Repo plugin (blueprint upload)", host: 'dcyugmcvlmhlfmillzma.supabase.co', on: s.network.dumpers, cat: 'online' },
     { id: 'net-starorg', label: 'Connect StarOrg Tools', host: s.starorg?.environment === 'dev' ? 'dev.starorg.tools' : 'starorg.tools', on: s.network.starorg, cat: 'online' },
     { id: 'data-prebuilt', label: 'Download prebuilt game data', host: 'github.com', on: s.data?.prebuilt_dumps ?? true, cat: 'game' },
