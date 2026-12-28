@@ -469,6 +469,7 @@ built-in, whose code is the sandbox runner. This is the stand-in pattern of
 | The reserved id | The slot (section 5) |
 | `shared` hands data to code the user installed; the old answer to Start sharing was given to compiled-in code | Sharing does not carry over: consent version 3 ([relay plugin](relay-plugin.md), migration) |
 | Team data: "the host keeps no copy" ([party and fleet](relay-party-fleet.md) section 8) | Cannot hold in a sandbox: the validated team must live in the host to be drawn. See section 18 |
+| `signal_sources`: [the host spec](v2-plugin-host.md) gives `replay` and `mock` to any plugin; rule 1 of section 5 makes it one of the first-party keys | The stricter reading (S8): a list naming more than the game is refused for every plugin that is not a first-party built-in (loaded, or built in with `party = "third"`), `SealError::FirstPartyOnly`; in a package it is refused whatever the stub says (`CeilingError::NeverInAPackage`). `["game"]` written out still passes. The host spec carries a note at both places |
 
 ## 7. Limits
 

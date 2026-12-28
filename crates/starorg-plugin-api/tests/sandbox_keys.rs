@@ -232,6 +232,57 @@ fn capability_above_the_ceiling() {
         within_ceiling(&needs, &stub),
         Err(CeilingError::AboveCeiling("depends.requires"))
     );
+    // `optional` and `holds` are bounded on their own, not by `requires`.
+    let depends = |deps: &str| {
+        Manifest::parse(&format!(
+            "{}[depends]\n{deps}",
+            text("", "").replace("[capabilities]\n", "")
+        ))
+        .unwrap_or_else(|e| panic!("{deps}: {e}"))
+    };
+    let requires_only = depends("requires = [\"tools.starorg.telemetry\"]\n");
+    assert_eq!(within_ceiling(&requires_only, &requires_only), Ok(()));
+    for (deps, key) in [
+        (
+            "optional = [\"tools.starorg.telemetry\"]\n",
+            "depends.optional",
+        ),
+        (
+            "requires = [\"tools.starorg.telemetry\"]\nholds = true\n",
+            "depends.holds",
+        ),
+    ] {
+        assert_eq!(
+            within_ceiling(&depends(deps), &requires_only),
+            Err(CeilingError::AboveCeiling(key)),
+            "{deps}"
+        );
+    }
+    // The default source, the game, above a stub that has only the replay.
+    assert_eq!(
+        within_ceiling(&parse(""), &parse("signal_sources = [\"replay\"]")),
+        Err(CeilingError::AboveCeiling("capabilities.signal_sources"))
+    );
+    // A hid entry must match one stub entry in vendor and usage page, its reports a subset.
+    let hid = |vendor: u32, page: u32, reports: &str| {
+        parse(&format!(
+            "[[capabilities.hid]]\nvendor = {vendor}\nusage_page = {page}\n\
+             feature_reports = [{reports}]"
+        ))
+    };
+    let hid_stub = hid(1, 2, "3");
+    assert_eq!(within_ceiling(&hid(1, 2, "3"), &hid_stub), Ok(()));
+    for (package, what) in [
+        (hid(1, 2, "3, 4"), "more reports"),
+        (hid(9, 2, "3"), "another vendor"),
+        (hid(1, 9, "3"), "another usage page"),
+    ] {
+        assert_eq!(
+            within_ceiling(&package, &hid_stub),
+            Err(CeilingError::AboveCeiling("capabilities.hid")),
+            "{what}"
+        );
+    }
     assert_eq!(
         CeilingError::AboveCeiling("capabilities.shared").to_string(),
         "capabilities.shared asks for more than this slot allows"

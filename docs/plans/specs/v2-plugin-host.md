@@ -93,7 +93,7 @@ holds = true                           # default false; see section 6
 
 [capabilities]
 signals = ["control.*", "alert.*", "game.*"]   # families to read; identity.* by exact id
-signal_sources = ["game"]                      # default ["game"]; also "replay", "mock"
+signal_sources = ["game"]                      # default ["game"]; also "replay", "mock" (first-party built-ins only since S8)
 net = []                                       # host names; empty = no network
 storage = "64KiB"                              # own key-value space; absent = none
 actions = false                                # may raise input events (P4)
@@ -128,7 +128,7 @@ screen = false                                 # pictures of the game window; ne
 | | `holds` | `true` needs a non-empty `requires` |
 | `[capabilities]` | `frames` | the frame classes a built-in **reads** (`raw`, `bridge-v1`; v2-signals.md section 6). The plugin that fills them needs no key beyond owning the families in `publish` |
 | | `signals` | each pattern matches at least one catalogue family; `*` alone is refused; a wildcard never covers `identity.*` |
-| | `signal_sources` | subset of `game`, `replay`, `mock` |
+| | `signal_sources` | subset of `game`, `replay`, `mock`. Since S8, `replay` and `mock` are for a first-party built-in only: the registry refuses them for any other plugin with `SealError::FirstPartyOnly` ([plugin sandbox](plugin-sandbox.md) sections 5 and 6) |
 | | `net` | host names, no IP literals, no wildcards |
 | | `kind = ["device"]` | `signals` must be empty (umbrella section 7) |
 | | `screen` | a yes/no. The parser reads it; the registry refuses `true` for a third-party plugin (loaded, or a built-in with `party = "third"`) with "never given to a third-party plugin", and for a first-party built-in with "not available in this version" (threat model T19, R37; [mining auto-read](mining-auto-read.md)) |
