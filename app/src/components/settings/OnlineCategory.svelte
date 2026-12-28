@@ -3,7 +3,7 @@
    * Settings > Online and privacy: how many connections are on (the app has no telemetry), the
    * Downloads card (updates, text fixes, UEX prices, StarOrg Tools, and with Developer mode the
    * published LIVE builds for Diff) and the StarOrg Tools card. The Dumper's Repo upload is a
-   * plugin since 2.2: it still counts among the connections, and its old place is one line to
+   * plugin since 2.1: it still counts among the connections, and its old place is one line to
    * its page under Add-ons.
    */
   import ShieldCheck from '@lucide/svelte/icons/shield-check';

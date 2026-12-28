@@ -4672,7 +4672,7 @@ impl starorg_net::dumpers::DumpersTransport for CountingDumpers {
     }
 }
 
-/// 2.2: the upload is the Dumper's Repo plugin, whose switch is 2.1's `network.dumpers`. Whoever
+/// 2.1: the upload is the Dumper's Repo plugin, whose switch is the earlier `network.dumpers`. Whoever
 /// had "Upload blueprints to Dumper's Repo" on has the plugin on, with the key kept; the plugin
 /// off makes no request at all, by itself or on Sync now, and keeps the key.
 #[test]

@@ -589,7 +589,7 @@ pub enum RelayOnStart {
     /// Sharing and See my team left on are switched off at launch; the app asks.
     #[default]
     Ask,
-    /// What was on connects again by itself (the behaviour before 2.2).
+    /// What was on connects again by itself (the behaviour before 2.1).
     Reconnect,
 }
 
@@ -1643,7 +1643,7 @@ mod tests {
     #[test]
     fn relay_start_and_leave_choices_default_and_clamp() {
         let of = |text: &str| relay_prefs(&toml::from_str(text).unwrap());
-        // No key (every file before 2.2): ask, 10 minutes, nothing to resume.
+        // No key (every file before 2.1): ask, 10 minutes, nothing to resume.
         let none = of("[relay]\nenabled = true\n");
         assert_eq!(none.on_start, RelayOnStart::Ask);
         assert_eq!(none.leave_after.get(), Some(10));

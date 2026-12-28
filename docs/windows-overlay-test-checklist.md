@@ -1,10 +1,10 @@
 ---
-title: Windows overlay test checklist (2.2)
+title: Windows overlay test checklist (2.1)
 tags: [docs]
 updated: 2026-12-26
 ---
 
-# Windows overlay test checklist (2.2)
+# Windows overlay test checklist (2.1)
 
 **Draft: do not send yet.** The overlay is still being built. Fill in every **[TO FILL IN]** from the
 finished app first: the build and the names of the new buttons.

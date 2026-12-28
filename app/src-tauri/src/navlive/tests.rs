@@ -317,7 +317,7 @@ impl Reader for Lines {
     }
 }
 
-/// The 2.2 report "Position is hidden" over the game with Navigation fully on: the app side, from
+/// The 2.1 test-build report "Position is hidden" over the game with Navigation fully on: the app side, from
 /// the clipboard to the values the game overlay's window is given, holds a fix. The plugin starts
 /// first, then a game session (a new telemetry stream and Game.log's "joined"); then the overlay's
 /// values as `game_overlay::desk::AppSource::values` builds them, through the design as

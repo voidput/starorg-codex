@@ -781,7 +781,7 @@ pub enum DevCmd {
         #[command(flatten)]
         test_p4k: TestP4kArg,
     },
-    /// Ship deck map, trial (2.2 spike): cut a ship's interior into decks by floor height and
+    /// Ship deck map, trial (2.1 spike): cut a ship's interior into decks by floor height and
     /// place markers (doors, beds, seats, terminals, ...) and item ports on them. Writes
     /// `<ship>-deckmap.json` (and with --svg one SVG per deck) into DIR, and reports the
     /// time taken and the peak memory. Reads Data.p4k like `export-model` (a big ship needs
