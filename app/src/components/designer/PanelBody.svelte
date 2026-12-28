@@ -238,6 +238,15 @@
   const ownTitle = $derived(ownNavTitle(panel.title) && panel.title !== READY_TIMERS_TITLE && panel.title !== READY_DAYLIGHT_TITLE);
   /** Messages alone, none of which has anything to say or calm words to fall back on: nothing is drawn until one is needed. Not in a preview, which shows what the panel is. */
   const messagesAway = $derived(!preview && shown.length > 0 && shown.every((e) => e.kind === 'banner' && bannerSilent(e, rule, values)));
+  /** Back from quiet: the plate and title come in once, softly (customPanel.css `data-woke`); the message has its own fade. */
+  let woke = $state(false);
+  let wasAway = false;
+  $effect.pre(() => {
+    const away = messagesAway;
+    if (away) woke = false;
+    else if (wasAway) woke = true;
+    wasAway = away;
+  });
   /** Page keys, and a message line without a title, say what they are: no title and no plate. So does such a Navigation part, and a quiet message panel. */
   const bare = $derived(isBare(panel) || (navAway && !ownNavTitle(panel.title)) || (partsAway && !ownTitle) || messagesAway);
   // Keyed by place, kind and signal: another element at the same place (a tile that changed shape, a
@@ -277,6 +286,7 @@
   data-input={input}
   data-stale={stale || undefined}
   data-bare={bare || undefined}
+  data-woke={woke || undefined}
 >
   {#if vars['--look-rail'] !== 'off' && railCount > 0}
     <span class="cp-rail" aria-hidden="true">
