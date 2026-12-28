@@ -13,6 +13,8 @@ publish.workspace = true
 # HTTP or WebSocket client.
 
 [dependencies]
+# The pure rules (link, address, groups, filter, room shapes, secrets, labels), re-exported.
+starorg-share.workspace = true
 serde.workspace = true
 # raw_value: what the relay sends is looked at piece by piece, never built into one big value
 # (team.rs).
@@ -34,6 +36,8 @@ futures-util = { version = "0.3", default-features = false, features = ["sink", 
 ureq = { version = "3", default-features = false, features = ["native-tls-no-default"] }
 
 [dev-dependencies]
+# fake_token and stuffed_frame for the tests of this crate.
+starorg-share = { workspace = true, features = ["test-support"] }
 # Paused time for the rate-limit and heartbeat tests; the in-process WebSocket server.
 tokio = { version = "1", default-features = false, features = ["rt", "rt-multi-thread", "sync", "time", "macros", "net", "test-util"] }
 

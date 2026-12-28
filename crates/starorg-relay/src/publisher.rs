@@ -25,16 +25,17 @@
 //! or error text contains it.
 
 use crate::addr::RelayAddress;
+use crate::display_label;
 use crate::filter::{HELP_TTL_S, frame_data, help_data, session_data, signals_data};
 use crate::groups::Selection;
 use crate::protocol::{self, Door, Kind, Limits, Mode, ServerMsg, close};
 use crate::rooms::{self, RoomId, WelcomeRoom};
 use crate::secret::ClientToken;
 use crate::team::{Book, LOOK_EVERY, Pulses, TELL_EVERY, Team, TeamLink};
-use crate::{display_label, is_hidden_format};
 use futures_util::{SinkExt, StreamExt};
 use serde::Serialize;
 use serde_json::{Value, json};
+use starorg_share::clean_reason;
 use std::collections::VecDeque;
 use std::future::Future;
 use std::sync::Arc;
@@ -752,21 +753,6 @@ async fn connect(addr: &RelayAddress, mode: Mode) -> Result<WsLink, String> {
     }
 }
 
-/// The relay's close text, shortened and without control or invisible format characters
-/// (bidi overrides, zero-width characters...).
-fn clean_reason(reason: &str, fallback: &str) -> String {
-    let r: String = reason
-        .chars()
-        .filter(|c| !c.is_control() && !is_hidden_format(*c))
-        .take(120)
-        .collect();
-    if r.trim().is_empty() {
-        fallback.to_string()
-    } else {
-        r
-    }
-}
-
 /// Resolves once the publisher is stopped: [`Publisher::stop`], or the handle dropped.
 async fn stopped(mut rx: watch::Receiver<Inputs>) {
     loop {
@@ -1139,7 +1125,7 @@ async fn session<L: Link>(
     *shared
         .welcomed
         .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(WelcomeRoom::of(&welcome));
+        .unwrap_or_else(std::sync::PoisonError::into_inner) = Some(WelcomeRoom::from(&welcome));
     // The room shown is the one the user chose, not the relay's claim; the relay's text is
     // shown only as a clean label.
     status.send_replace(Status::Connected {

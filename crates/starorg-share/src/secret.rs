@@ -76,8 +76,8 @@ pub enum TokenError {
 /// The relay's client token (a JWT, HS256), a bearer credential, with the origin of the relay
 /// it belongs to.
 ///
-/// A token goes only to the relay that issued it: [`crate::Publisher`] and
-/// [`crate::signin::refresh`] refuse a token whose origin is not the configured relay's, and
+/// A token goes only to the relay that issued it: `starorg_relay::Publisher` and
+/// `starorg_relay::signin::refresh` refuse a token whose origin is not the configured relay's, and
 /// an unbound token (just pasted, see [`ClientToken::for_relay`]) goes nowhere. So a join link
 /// that points the app at another relay never receives the stored token.
 #[derive(Clone, PartialEq, Eq)]
@@ -144,7 +144,8 @@ impl ClientToken {
     }
 
     /// A token `relay` just issued (`/auth/exchange`, `/auth/refresh`); not re-checked.
-    pub(crate) fn issued(value: String, relay: &RelayAddress) -> Self {
+    #[doc(hidden)]
+    pub fn issued(value: String, relay: &RelayAddress) -> Self {
         Self {
             value,
             origin: Some(relay.origin().to_string()),
@@ -187,12 +188,14 @@ impl fmt::Debug for ClientToken {
     }
 }
 
-#[cfg(test)]
-pub(crate) mod tests {
+/// Test helpers, also for starorg-relay's tests (feature `test-support`).
+#[cfg(any(test, feature = "test-support"))]
+#[doc(hidden)]
+pub mod tests {
     use super::*;
 
     /// A synthetic token with the relay's claim names (signature is junk).
-    pub(crate) fn fake_token(typ: &str, exp: u64) -> String {
+    pub fn fake_token(typ: &str, exp: u64) -> String {
         let claims = format!(
             r#"{{"sub":"100000000000000001","name":"Test Pilot","iat":1,"exp":{exp},"auth":1,"typ":"{typ}","w":true}}"#
         );

@@ -4934,10 +4934,22 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2",
+ "starorg-share",
  "thiserror 2.0.21",
  "tokio",
  "tokio-tungstenite",
  "ureq",
+ "url",
+]
+
+[[package]]
+name = "starorg-share"
+version = "2.1.0"
+dependencies = [
+ "base64 0.22.1",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
  "url",
 ]
 
