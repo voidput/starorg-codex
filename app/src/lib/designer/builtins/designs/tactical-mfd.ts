@@ -19,7 +19,8 @@ const tactical = page({
     fuel: 'builtin-fuel',
   },
   forms: {
-    strip: { threats: [0, 0, 24, 2], ship: [0, 2, 7, 10], speed: [7, 2, 5, 5], heading: [7, 7, 5, 5], fuel: [12, 2, 6, 10], actions: [18, 2, 6, 10] },
+    // A strip is low: the shields and the keys take its whole height, the threat line sits between them at a size that reads.
+    strip: { ship: [0, 0, 7, 12], threats: [7, 0, 11, 3], heading: [7, 3, 5, 9], speed: [12, 3, 6, 5], fuel: [12, 8, 6, 4], actions: [18, 0, 6, 12] },
     wide: { threats: [0, 0, 24, 2], ship: [0, 2, 9, 6], speed: [9, 2, 7, 4], heading: [9, 6, 7, 6], fuel: [0, 8, 9, 4], actions: [16, 2, 8, 10] },
     desk: { threats: [0, 0, 24, 2], ship: [0, 2, 11, 6], speed: [11, 2, 6, 4], heading: [11, 6, 6, 6], fuel: [0, 8, 11, 4], actions: [17, 2, 7, 10] },
     // A phone held upright: the four that matter large (as Combat does); heading and fuel on the wider shapes.
