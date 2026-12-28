@@ -62,10 +62,16 @@ pub enum Rule {
     Provides,
     /// `party` is neither `"first"` nor `"third"`.
     Party,
+    /// `shared` names a value outside `frame`, `signals`, `session`, `help`, twice, or none.
+    Shared,
+    /// `user_origin` names a value outside `ws`, `auth`, twice, or none.
+    UserOrigin,
+    /// `secrets` names a value outside `token`, `door`, twice, or none.
+    Secrets,
 }
 
 impl Rule {
-    pub const ALL: [Rule; 26] = [
+    pub const ALL: [Rule; 29] = [
         Rule::Syntax,
         Rule::UnknownKey,
         Rule::Missing,
@@ -92,6 +98,9 @@ impl Rule {
         Rule::Settings,
         Rule::Provides,
         Rule::Party,
+        Rule::Shared,
+        Rule::UserOrigin,
+        Rule::Secrets,
     ];
 }
 
@@ -292,6 +301,90 @@ impl Trusted {
     }
 }
 
+/// What a sandboxed plugin is handed of the player's data (`shared`, plugin-sandbox spec
+/// section 5), each filtered by the user's groups. A different capability from
+/// `frames = ["raw"]` on purpose: no grant reaches the raw frame.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub enum SharedGrant {
+    Frame,
+    Signals,
+    Session,
+    Help,
+}
+
+impl SharedGrant {
+    pub const ALL: [SharedGrant; 4] = [
+        SharedGrant::Frame,
+        SharedGrant::Signals,
+        SharedGrant::Session,
+        SharedGrant::Help,
+    ];
+
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            SharedGrant::Frame => "frame",
+            SharedGrant::Signals => "signals",
+            SharedGrant::Session => "session",
+            SharedGrant::Help => "help",
+        }
+    }
+
+    fn parse(text: &str) -> Option<SharedGrant> {
+        SharedGrant::ALL.into_iter().find(|g| g.as_str() == text)
+    }
+}
+
+/// What a sandboxed plugin may ask of the one address the user typed into the host's own field
+/// (`user_origin`, plugin-sandbox spec sections 5, 6 and 9). The plugin never names a host,
+/// a port or a path.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub enum UserOriginGrant {
+    /// The WebSocket on `/ws`.
+    Ws,
+    /// The sign-in POSTs on the fixed `/auth/` paths.
+    Auth,
+}
+
+impl UserOriginGrant {
+    pub const ALL: [UserOriginGrant; 2] = [UserOriginGrant::Ws, UserOriginGrant::Auth];
+
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            UserOriginGrant::Ws => "ws",
+            UserOriginGrant::Auth => "auth",
+        }
+    }
+
+    fn parse(text: &str) -> Option<UserOriginGrant> {
+        UserOriginGrant::ALL
+            .into_iter()
+            .find(|g| g.as_str() == text)
+    }
+}
+
+/// A secret the host keeps for a sandboxed plugin, per plugin and address (`secrets`,
+/// plugin-sandbox spec section 5). The plugin may write only the token; the door is the host's.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub enum SecretGrant {
+    Token,
+    Door,
+}
+
+impl SecretGrant {
+    pub const ALL: [SecretGrant; 2] = [SecretGrant::Token, SecretGrant::Door];
+
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            SecretGrant::Token => "token",
+            SecretGrant::Door => "door",
+        }
+    }
+
+    fn parse(text: &str) -> Option<SecretGrant> {
+        SecretGrant::ALL.into_iter().find(|g| g.as_str() == text)
+    }
+}
+
 /// One `hid` entry (shape owned by v2-devices-and-bindings.md).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct HidEntry {
@@ -333,6 +426,17 @@ pub struct Capabilities {
     /// screens (threat model T19). Parsed so a manifest that asks is refused by name: the host
     /// never grants it to a third-party plugin, and grants it to no plugin in this version.
     pub screen: bool,
+    /// Filtered player data handed to a sandboxed plugin. First-party only (plugin-sandbox spec
+    /// section 5, rule 1); empty: none.
+    pub shared: Vec<SharedGrant>,
+    /// Uses of the address the user typed in the host's field. First-party only; empty: none.
+    pub user_origin: Vec<UserOriginGrant>,
+    /// May open the browser sign-in with its loopback callback, on a click. First-party only.
+    pub sign_in: bool,
+    /// Secrets the host keeps for it. First-party only; empty: none.
+    pub secrets: Vec<SecretGrant>,
+    /// May hand the host a team to draw. First-party only.
+    pub team: bool,
     selector: Selector,
 }
 
@@ -349,6 +453,11 @@ impl Default for Capabilities {
             frames: Vec::new(),
             trusted: Vec::new(),
             screen: false,
+            shared: Vec::new(),
+            user_origin: Vec::new(),
+            sign_in: false,
+            secrets: Vec::new(),
+            team: false,
             selector: Selector::of(Vec::new()),
         }
     }
@@ -795,6 +904,11 @@ fn parse_capabilities(t: Option<&Table>) -> Result<Capabilities, ManifestError> 
             "frames",
             "trusted",
             "screen",
+            "shared",
+            "user_origin",
+            "sign_in",
+            "secrets",
+            "team",
         ],
     )?;
 
@@ -902,6 +1016,29 @@ fn parse_capabilities(t: Option<&Table>) -> Result<Capabilities, ManifestError> 
     }
 
     let screen = opt_bool(t, AT, "screen")?.unwrap_or(false);
+    let shared = closed_list(
+        t,
+        "shared",
+        Rule::Shared,
+        SharedGrant::parse,
+        "frame, signals, session or help",
+    )?;
+    let user_origin = closed_list(
+        t,
+        "user_origin",
+        Rule::UserOrigin,
+        UserOriginGrant::parse,
+        "ws or auth",
+    )?;
+    let sign_in = opt_bool(t, AT, "sign_in")?.unwrap_or(false);
+    let secrets = closed_list(
+        t,
+        "secrets",
+        Rule::Secrets,
+        SecretGrant::parse,
+        "token or door",
+    )?;
+    let team = opt_bool(t, AT, "team")?.unwrap_or(false);
 
     Ok(Capabilities {
         signals: signals.into_iter().map(str::to_string).collect(),
@@ -914,8 +1051,39 @@ fn parse_capabilities(t: Option<&Table>) -> Result<Capabilities, ManifestError> 
         frames,
         trusted,
         screen,
+        shared,
+        user_origin,
+        sign_in,
+        secrets,
+        team,
         selector,
     })
+}
+
+/// A `[capabilities]` list of names from a closed set. Absent: empty. An unknown name, a
+/// name twice and an empty list are refused with `rule` (leave the key out for none).
+fn closed_list<T>(
+    t: &Table,
+    key: &str,
+    rule: Rule,
+    parse: fn(&str) -> Option<T>,
+    names: &str,
+) -> Result<Vec<T>, ManifestError> {
+    let at = path("capabilities", key);
+    let Some(items) = str_list(t, "capabilities", key, rule)? else {
+        return Ok(Vec::new());
+    };
+    if items.is_empty() {
+        return Err(err(at, rule, "cannot be empty; leave the key out for none"));
+    }
+    let mut out = Vec::with_capacity(items.len());
+    for name in items {
+        out.push(
+            parse(name)
+                .ok_or_else(|| err(at.clone(), rule, format!("{name:?} is not one of {names}")))?,
+        );
+    }
+    Ok(out)
 }
 
 fn check_signal_pattern(pattern: &str) -> Result<(), ManifestError> {

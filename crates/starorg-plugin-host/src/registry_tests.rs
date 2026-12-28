@@ -311,3 +311,97 @@ fn screen_is_refused_for_a_third_party_and_not_available_to_a_first_party() {
     r.register_builtin(Scripted::new(text, &log));
     assert!(r.seal().is_ok());
 }
+
+/// The sandbox keys (plugin-sandbox spec section 5, rule 1, task S8), after the pattern of
+/// `screen`: one case per key and origin. A first-party built-in seals with every key; a
+/// loaded plugin is refused for each, whatever party its manifest claims; a built-in whose
+/// manifest says `party = "third"` is refused too.
+#[test]
+fn sandbox_keys_are_for_first_party_built_ins_only() {
+    let log = Log::default();
+    let keys: [(&str, &str); 6] = [
+        ("signal_sources", "signal_sources = [\"game\", \"replay\"]"),
+        (
+            "shared",
+            "shared = [\"frame\", \"signals\", \"session\", \"help\"]",
+        ),
+        ("user_origin", "user_origin = [\"ws\", \"auth\"]"),
+        ("sign_in", "sign_in = true"),
+        ("secrets", "secrets = [\"token\", \"door\"]"),
+        ("team", "team = true"),
+    ];
+    let with = |short: &str, party: Option<&str>, line: &str| {
+        let mut text = Scripted::plain(short, &[], false, &log)
+            .manifest()
+            .to_string();
+        if let Some(party) = party {
+            text = text.replace(
+                "kind = [\"provider\"]",
+                &format!("kind = [\"provider\"]\nparty = \"{party}\""),
+            );
+        }
+        Scripted::new(text + "[capabilities]\n" + line + "\n", &log)
+    };
+    for (n, (key, line)) in keys.iter().enumerate() {
+        // Built in, first party (stated or silent): sealed.
+        for party in [None, Some("first")] {
+            let mut r = Registry::new();
+            r.register_builtin(with(&format!("b{n}"), party, line));
+            assert!(r.seal().is_ok(), "{key} built in, {party:?}");
+        }
+        // Loaded, whatever it claims; built in but third party: refused by name.
+        for (origin, party) in [
+            (PluginOrigin::Loaded, None),
+            (PluginOrigin::Loaded, Some("first")),
+            (PluginOrigin::Loaded, Some("third")),
+            (PluginOrigin::BuiltIn, Some("third")),
+        ] {
+            let short = format!("p{n}");
+            let mut r = Registry::new();
+            r.register(with(&short, party, line), origin);
+            let e = errors(r);
+            assert_eq!(
+                e,
+                [SealError::FirstPartyOnly {
+                    id: id(&format!("com.example.{short}")),
+                    key,
+                }],
+                "{key} {origin:?} {party:?}"
+            );
+        }
+    }
+    // All six at once on a loaded plugin: one error each, in manifest order.
+    let all: Vec<&str> = keys.iter().map(|(_, l)| *l).collect();
+    let mut r = Registry::new();
+    r.register(
+        with("all", Some("first"), &all.join("\n")),
+        PluginOrigin::Loaded,
+    );
+    let e = errors(r);
+    let want: Vec<SealError> = keys
+        .iter()
+        .map(|(key, _)| SealError::FirstPartyOnly {
+            id: id("com.example.all"),
+            key,
+        })
+        .collect();
+    assert_eq!(e, want);
+    assert_eq!(
+        e[1].to_string(),
+        "com.example.all: capabilities.shared is for StarOrg's own built-in plugins only"
+    );
+}
+
+/// What a loaded plugin may still say: `signal_sources = ["game"]` is the default written out,
+/// and `false` is the same as leaving `sign_in` and `team` out (as `screen = false`).
+#[test]
+fn sandbox_keys_at_their_default_are_not_a_grant() {
+    let log = Log::default();
+    let text = Scripted::plain("quiet", &[], false, &log)
+        .manifest()
+        .to_string()
+        + "[capabilities]\nsignal_sources = [\"game\"]\nsign_in = false\nteam = false\n";
+    let mut r = Registry::new();
+    r.register(Scripted::new(text, &log), PluginOrigin::Loaded);
+    assert!(r.seal().is_ok());
+}

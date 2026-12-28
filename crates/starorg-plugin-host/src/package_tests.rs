@@ -8,7 +8,7 @@ use starorg_plugin_api::{PluginId, Rule, Version};
 
 use crate::package::{
     Expected, KeyError, MAX_FILES, MAX_PACKED, MAX_WASM, Member, PackageError, PluginKeys,
-    read_archive, read_package, reread_installed, sha256, verify_signature,
+    read_archive, read_package, read_package_within, reread_installed, sha256, verify_signature,
 };
 
 pub(crate) const PACKAGE: &[u8] =
@@ -622,4 +622,55 @@ fn error_texts_hold_no_input() {
         assert!(!text.is_empty());
         assert!(!text.contains("com.example"), "{text}");
     }
+}
+
+/// Task S8: the reader with the slot's ceiling. The signed fixture asks for nothing, so it is
+/// within a stub with its id and kind; another id or a narrower kind list is refused after
+/// every other check passed. The manifest-level rows (`capability_above_the_ceiling`,
+/// `trusted_or_frames_key`) are in `starorg-plugin-api/tests/sandbox_keys.rs`.
+#[test]
+fn the_ceiling_is_checked_after_the_reader() {
+    use starorg_plugin_api::{CeilingError, Manifest};
+    let stub = |id: &str, kind: &str| {
+        Manifest::parse(&manifest(id, "1.0.0").replace("[\"sink\"]", kind)).unwrap()
+    };
+    let within = stub("com.example.lights", "[\"sink\"]");
+    let p = read_package_within(PACKAGE, SIG, &expected(), &keys(), &within).unwrap();
+    assert_eq!(p.id().as_str(), "com.example.lights");
+    assert_eq!(
+        read_package_within(
+            PACKAGE,
+            SIG,
+            &expected(),
+            &keys(),
+            &stub("com.example.other", "[\"sink\"]")
+        )
+        .err(),
+        Some(PackageError::Ceiling(CeilingError::OtherId))
+    );
+    let e = read_package_within(
+        PACKAGE,
+        SIG,
+        &expected(),
+        &keys(),
+        &stub("com.example.lights", "[\"provider\"]"),
+    )
+    .err();
+    assert_eq!(
+        e,
+        Some(PackageError::Ceiling(CeilingError::AboveCeiling(
+            "plugin.kind"
+        )))
+    );
+    assert_eq!(
+        e.map(|e| e.to_string()).as_deref(),
+        Some("plugin.kind asks for more than this slot allows")
+    );
+    // The reader's own checks come first: a wrong hash is still a wrong hash.
+    let mut bad = expected();
+    bad.sha256[0] ^= 1;
+    assert_eq!(
+        read_package_within(PACKAGE, SIG, &bad, &keys(), &within).err(),
+        Some(PackageError::WrongHash)
+    );
 }

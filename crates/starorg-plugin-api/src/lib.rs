@@ -71,6 +71,7 @@
 //! hello.stop(StopReason::SwitchedOff);
 //! ```
 
+mod ceiling;
 mod id;
 pub mod manifest;
 mod plugin;
@@ -78,10 +79,12 @@ mod state;
 mod storage;
 pub mod wasm;
 
+pub use ceiling::{CeilingError, within_ceiling};
 pub use id::{MAX_ID_LEN, PluginId, Version};
 pub use manifest::{
     Capabilities, Depends, FrameName, HidEntry, MAX_STORAGE, Manifest, ManifestError, Party,
-    PluginKind, Rule, SettingField, SettingType, SettingValue, Trusted,
+    PluginKind, Rule, SecretGrant, SettingField, SettingType, SettingValue, SharedGrant, Trusted,
+    UserOriginGrant,
 };
 pub use plugin::{CtxBackend, Plugin, PluginCtx};
 pub use state::{

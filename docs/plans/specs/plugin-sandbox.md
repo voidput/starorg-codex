@@ -398,6 +398,38 @@ Rules
 5. Audit list: grants, denials, traps and budget overruns, as ids and counts. Never a value,
    an address or a host name in diagnostics (threat model Open 9).
 
+**As built (S8, 12-28)**, decided on the stricter reading where the rules above leave room:
+
+- **The registry's form of rule 1** is "refused unless a first-party built-in": a plugin whose
+  origin is not built in, or a built-in whose manifest says `party = "third"`, gets
+  `SealError::FirstPartyOnly { id, key }`, one per key, as `screen` gets `NeverThirdParty`
+  (`registry.rs`). Rule 1 says "signed by a compiled-in key"; the package is never registered in
+  2.3, so the signature half of the rule is the slot's (S9), and the registry holds the origin
+  half. A loaded plugin is third party whatever its manifest says, so `party` gives it nothing.
+- **`signal_sources`** is one of the six but also an older key third-party plugins may use
+  ([the host spec](v2-plugin-host.md) allows `replay` and `mock`). Settled: what is refused for
+  a plugin that is not first-party built in is a list naming more than the game;
+  `signal_sources = ["game"]` is the default written out and passes, as `screen = false` does.
+  This tightens the host spec for loaded plugins. In a **package** a source other than the game
+  is refused whatever the stub says (the comment "never a replay, never the mock" above).
+- **Closed sets, strictly**: an unknown value, a value twice and an empty list (`shared = []`)
+  are refused with the key's own rule (`Rule::Shared`, `UserOrigin`, `Secrets`); `sign_in` and
+  `team` are `true` or `false` and break only `Rule::Type`; `false` is the same as leaving them
+  out. `Rule::ALL` is 29 (was 26); `Trusted::ALL` stays 13, the six are keys of their own, not
+  `trusted` names. No rule between keys (for example `sign_in` without `user_origin = ["auth"]`)
+  is made at parse time; S9 decides whether the slot needs one.
+- **The ceiling** (`starorg_plugin_api::within_ceiling(package, stub)`): another id is
+  `OtherId`; `publish`, `frames`, `trusted`, `screen` or a source other than the game in a
+  package is `NeverInAPackage(key)` even when the stub has it; then every capability and value
+  must be within the stub's: `kind`, `depends` (`requires`, `optional`, `holds`), the signal ids
+  the patterns expand to, `signal_sources`, `net`, `storage` (not larger), `actions`, `hid`
+  (same vendor and usage page, reports a subset) and the five sandbox keys, else
+  `AboveCeiling(key)`. `party` is ignored. The error names a key, never a value.
+  `starorg_plugin_host::package::read_package_within` is `read_package` followed by this check
+  (`PackageError::Ceiling`); `read_package` is unchanged.
+- **Grants**: a first-party built-in with these keys shows each as a grant (`shared:frame`,
+  `sign_in`, ...), so none is silent; no built-in has one in phase A.
+
 **The slot.** 2.3 carries one plugin, so the app compiles in a **slot** for it instead of a
 general loader: a manifest stub with the id `tools.starorg.relay`, registered like every
 built-in, whose code is the sandbox runner. This is the stand-in pattern of
@@ -958,7 +990,7 @@ Phase C is 2.3.
 | S5 | M | A | S4 | Index and statement types, the sticky stop list and its evaluation in the core; the fetch and the one-redirect download in the net crate | `crates/starorg-core/src/source/plugin_index.rs`, `crates/starorg-net/src/plugin_index.rs` | The index, statement, redirect and block rows, against an in-test server |
 | S6 | L | A | S1 | Validated team input: output types and text rules (`squad_name` too) move from `team.rs` to `starorg-share`; the rebuilding parser with the squad rules of section 10; aging; the measured size of a full team written into section 7 | `crates/starorg-share/src/team.rs` | `stuffed_team`; today's 21 team tests still pass |
 | S7 | L | A | S1 | `starorg-plugin-net`: WebSocket, POST, the two GETs of the room check (`rooms.rs:146-180`, `signin.rs:382`, `:506-518`), loopback callback, address class and own-port check on every connection, reconnect floor, the final-close lock, the host's read of `room_id` from a welcome. Copied code; the original in `starorg-relay` stays as it is and goes in S16 | `crates/starorg-plugin-net/` | Address table test for both families; `address_checked_on_every_connection`; redirect refused on POST and GET; the token goes to no other relay; callback state check; stop closes at once; `no_reopen_after_a_final_close`; `room_id_is_read_by_the_host`; mapped and translated IPv6 rows in the address table; the crate's tests of the callback, the two POSTs, `my_rooms` and `answers()` ported |
-| S8 | S | A | S3 | Manifest keys of section 5, first-party-only rule, after the pattern of the `screen` refusal; `party` in a package is ignored | `manifest.rs`, `registry.rs`, `registry_tests.rs` | Refusal table: one case per key and origin; `Rule::ALL` and `Trusted::ALL` counts (26 and 13 today) move with it |
+| S8 | S | A | S3 | Manifest keys of section 5, first-party-only rule, after the pattern of the `screen` refusal; `party` in a package is ignored; the ceiling check (section 5, "As built") | `manifest.rs`, `ceiling.rs`, `registry.rs`, `registry_tests.rs`, `package.rs` (`read_package_within`), `grants.rs`, `status.rs` | Refusal table: one case per key and origin; `Rule::ALL` 29 (was 26) and `Trusted::ALL` 13 (unchanged); `capability_above_the_ceiling`, `trusted_or_frames_key` at the manifest level (`starorg-plugin-api/tests/sandbox_keys.rs`) |
 | S9 | L | B | S2 to S8 | The slot runner in the app behind cargo feature `relay-plugin` (off; it and `relay` exclude each other): feed gate to events, actions to services, modes and restarts, readiness from the package state, team slot, status, host Activity lines, secret store, the room id store, the Need help reasons, what ends sharing (section 13). Without the session (S19) | `app/src-tauri/src/plugins/relay_slot/`, `app/src-tauri/Cargo.toml`, `telemetry.rs` (filtered feed) | Remaining hostile-plugin rows with a scripted guest, except the session cases (leave clock, launch settle, `session_is_gated`, `no_plugin_no_relay`), which S19 adds; CI builds and tests both features |
 | S19 | M | B | S9, S7 | The session in the slot, from `relay/session.rs` (957 lines): launch settle and "Reconnect to the last room?", "Reconnect by myself", the leave clock, the mask when the config could not be switched off, the room check, "Join the new room", the gate of section 9. A rejoin writes consent only into `[relay_plugin]` | `app/src-tauri/src/plugins/relay_slot/session.rs` | `room_check_is_the_hosts`; `session_is_gated`; `no_plugin_no_relay`; the session cases of `every_restart_cause` and `stops_empty_the_team`. The port of the old tests is S18b |
 | S10 | M | B | S9 | Install, update review, uninstall, block state: commands, contract types, mock; the package state, version and hash on `PluginInfo`. The 14 relay commands become slot commands (`relay_answer`, the ask event, `RelayAsk`, `RelayLeave`, `on_start`, `leave_after_min` among them, and `why_off` once the Need help reasons of `local/2.3` are merged); `relay_team` keeps its name in the two window command lists. A join link with no plugin says which one it needs | `app/src-tauri/src/contract/plugins*.rs`, `app/src-tauri/src/contract/relay.rs`, `app/src-tauri/src/deeplink.rs`, `app/src/lib/contract/`, `display-commands.json`, `game-overlay-commands.json` | `samples_match_the_committed_file`; update-flow tests with `update_block_and_uninstall_end_sharing`; `install_and_block_without_a_restart`; the link test |

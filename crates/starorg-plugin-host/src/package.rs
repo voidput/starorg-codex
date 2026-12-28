@@ -11,7 +11,8 @@
 //! (legacy signatures refused), the signed `version:`; signed version equals the index
 //! version; only then is the zip opened (count, names, links, nested archives, sizes while
 //! unpacking); the manifest parses, its version equals the signed one, its id the expected
-//! one; the version is not below the given minimum.
+//! one; the version is not below the given minimum. [`read_package_within`] adds the slot's
+//! ceiling (task S8) after all of that.
 //!
 //! Keys are parameters (task S15 compiles the real ones in). Nothing here is called by the
 //! running app yet. No input panics this module; errors are a closed list whose text never
@@ -21,7 +22,7 @@ use std::fmt;
 use std::io::{Cursor, Read};
 
 use sha2::{Digest, Sha256};
-use starorg_plugin_api::{Manifest, PluginId, Rule, Version};
+use starorg_plugin_api::{CeilingError, Manifest, PluginId, Rule, Version, within_ceiling};
 
 /// Largest package file, packed (repo structure section 4).
 pub const MAX_PACKED: u64 = 8 * 1024 * 1024;
@@ -152,6 +153,8 @@ pub enum PackageError {
     WrongId,
     /// Below the minimum given (the version floor, the signed minimum or `MIN_AT_BUILD`).
     LowerVersion,
+    /// Above the slot's ceiling, or a key no package has ([`read_package_within`]).
+    Ceiling(CeilingError),
 }
 
 impl fmt::Display for PackageError {
@@ -190,6 +193,7 @@ impl fmt::Display for PackageError {
             }
             PackageError::WrongId => "the package's id is not the one expected",
             PackageError::LowerVersion => "the package's version is below the lowest allowed",
+            PackageError::Ceiling(e) => return write!(f, "{e}"),
         };
         f.write_str(text)
     }
@@ -355,6 +359,21 @@ pub fn read_package(
         bytes: bytes.to_vec(),
         members,
     })
+}
+
+/// [`read_package`], then the capabilities against the slot stub's manifest, the ceiling
+/// (section 13, "capabilities within the ceiling"; [`within_ceiling`]). The check the slot
+/// makes before every install or update.
+pub fn read_package_within(
+    bytes: &[u8],
+    signature: &[u8],
+    expected: &Expected,
+    keys: &PluginKeys,
+    ceiling: &Manifest,
+) -> Result<Package, PackageError> {
+    let package = read_package(bytes, signature, expected, keys)?;
+    within_ceiling(&package.manifest, ceiling).map_err(PackageError::Ceiling)?;
+    Ok(package)
 }
 
 /// Opens a package already installed (its hash was checked against `installed.toml` by the

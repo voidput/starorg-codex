@@ -10,7 +10,7 @@ use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::Arc;
 
 use starorg_plugin_api::{Manifest, Party, Plugin, PluginId, Rule, Version};
-use starorg_signals::Family;
+use starorg_signals::{Family, Source};
 
 /// Ids starting with this are the compiled-in set (threat model R10).
 pub const BUILT_IN_PREFIX: &str = "tools.starorg.";
@@ -89,6 +89,14 @@ pub enum SealError {
         id: PluginId,
         key: &'static str,
     },
+    /// A key of a sandboxed plugin (`shared`, `user_origin`, `sign_in`, `secrets`, `team`, or
+    /// `signal_sources` beyond the game) on a plugin that is not a first-party built-in
+    /// (plugin-sandbox spec section 5, rule 1): loaded, or a built-in whose manifest says
+    /// `party = "third"`.
+    FirstPartyOnly {
+        id: PluginId,
+        key: &'static str,
+    },
     /// A `device` kind with `signals`; `holds` without `requires`.
     KindRule {
         id: String,
@@ -124,6 +132,12 @@ impl fmt::Display for SealError {
                 write!(
                     f,
                     "{id}: capabilities.{key} is not available in this version"
+                )
+            }
+            SealError::FirstPartyOnly { id, key } => {
+                write!(
+                    f,
+                    "{id}: capabilities.{key} is for StarOrg's own built-in plugins only"
                 )
             }
             SealError::KindRule { id, why } => write!(f, "{id}: {why}"),
@@ -288,6 +302,31 @@ impl Registry {
                         key,
                     },
                 });
+            }
+            // The sandbox keys (plugin-sandbox spec section 5, rule 1), after the pattern of
+            // `screen`: only a first-party built-in. Anything loaded is third party whatever its
+            // manifest says, so a `party` key gives a loaded plugin nothing.
+            if p.origin.party(manifest.party) != Party::First {
+                let caps = &manifest.capabilities;
+                for (key, used) in [
+                    (
+                        "signal_sources",
+                        caps.signal_sources.has(Source::Replay)
+                            || caps.signal_sources.has(Source::Mock),
+                    ),
+                    ("shared", !caps.shared.is_empty()),
+                    ("user_origin", !caps.user_origin.is_empty()),
+                    ("sign_in", caps.sign_in),
+                    ("secrets", !caps.secrets.is_empty()),
+                    ("team", caps.team),
+                ] {
+                    if used {
+                        errors.push(SealError::FirstPartyOnly {
+                            id: id.clone(),
+                            key,
+                        });
+                    }
+                }
             }
             if index.contains_key(&id) {
                 errors.push(SealError::DuplicateId(id));
