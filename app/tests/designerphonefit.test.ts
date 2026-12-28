@@ -3,13 +3,14 @@
 // pinned to what the browser measured (scripts/render-builtins.cjs --cells every, 2026-12-27).
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { existsSync, readFileSync } from 'node:fs';
 import { collides } from '../src/lib/cockpit/grid.ts';
 import { BUILTIN_DESIGNS } from '../src/lib/designer/builtins/designs.ts';
 import { BUILTIN_PANELS } from '../src/lib/designer/builtins/index.ts';
 import { pageArrangement, rangesFor } from '../src/lib/designer/designs.ts';
 import { BUILTIN_LOOKS } from '../src/lib/designer/look.ts';
 import type { Panel } from '../src/lib/designer/panel.ts';
-import { REFERENCE_SCREEN, UPRIGHT_PHONE, cellBox, pageFit, panelFit, readsIn, typeFactor, type FitPanel, type Place } from '../src/lib/designer/phoneFit.ts';
+import { FIT_CLASSES, FIT_SCREENS, REFERENCE_SCREEN, UPRIGHT_PHONE, cellBox, fitClass, loadMeasured, pageFit, panelFit, panelHash, readsIn, typeFactor, type FitClass, type FitPanel, type Place } from '../src/lib/designer/phoneFit.ts';
 import { FRAMES, tilePx } from '../scripts/render/plan.ts';
 
 const custom = (min: [number, number], def: [number, number], max: [number, number], elements: FitPanel['elements'] = []): FitPanel => ({ size: { min, default: def, max }, elements });
@@ -35,7 +36,7 @@ test('the known boxes: its smallest size lying down, and the whole upright width
 
 test('8 of 24 columns on an upright phone is too narrow: widen to 18, the height stays', () => {
   const p = custom([8, 3], [10, 4], [24, 8]);
-  assert.deepEqual(panelFit(p, [8, 3]), { fits: false, box: { w: 121, h: 202 }, need: { w: 272, h: 151 }, reason: 'too-narrow', widen: [18, 3] });
+  assert.deepEqual(panelFit(p, [8, 3]), { fits: false, box: { w: 121, h: 202 }, need: { w: 272, h: 151 }, reason: 'too-narrow', widen: [18, 3], by: 'rule' });
   assert.equal(panelFit(p, [18, 3]).fits, true);
   assert.equal(panelFit(p, [17, 3]).fits, false);
   // Wider than it has to be, it still reads; the suggestion is never narrower than it is.
@@ -44,7 +45,7 @@ test('8 of 24 columns on an upright phone is too narrow: widen to 18, the height
 
 test('too low, both, and the whole width for a panel whose smallest is wider than the phone', () => {
   // Smallest 4 by 4: 204 px high lying down; two upright rows are 132.
-  assert.deepEqual(panelFit(custom([4, 4], [6, 6], [24, 8]), [24, 2]), { fits: false, box: { w: 378, h: 132 }, need: { w: 132, h: 204 }, reason: 'too-low', widen: [24, 4] });
+  assert.deepEqual(panelFit(custom([4, 4], [6, 6], [24, 8]), [24, 2]), { fits: false, box: { w: 378, h: 132 }, need: { w: 132, h: 204 }, reason: 'too-low', widen: [24, 4], by: 'rule' });
   assert.equal(panelFit(custom([8, 4], [10, 6], [24, 8]), [8, 2]).reason, 'both');
   // Smallest 14 columns is 482 px lying down: only the whole width of the phone is known to read.
   const wide = panelFit(custom([14, 3], [16, 4], [24, 6]), [16, 3]);
@@ -83,13 +84,14 @@ test('in another arrangement of its own, its keys must keep 44 px', () => {
 });
 
 /**
- * The browser's verdicts on a 390x844 upright phone (`--cells every --samples auto`, looks Clean,
- * StarOrg and Hud): the built-in panels with a cut name, type under 9.5 px or a key under 44 px at
- * their usual size (first) and at their smallest (second, where it differs from the usual).
+ * The browser's verdicts on a 390x844 upright phone (`--cells every --samples auto,low`, looks Clean,
+ * StarOrg, StarOrg instrument, Light and Hud: the normal class): the built-in panels with a cut name,
+ * type under 9.5 px or a key under 44 px in any of them, at their usual size (first) and at their
+ * smallest (second, where it differs from the usual).
  */
 const FAULTS = {
-  default: 'air assists body body-figure boost contract cooldowns countermeasures emote-wheel fleet flight-mode food-drink fuel g gear-lights heading hull jump-check jump-progress log-events log-session modes nav-light objectives operator-selector page-keys power power-large quantum refinery reserve-bars reserve-rings scan-focus scan-hail session-large shields ship-status ship-wheel signals sounds speed switches trends vehicle vehicle-lamps vitals you zone',
-  smallest: 'air alerts assists body-figure boost clocks combat-actions cooldowns countermeasures current-contract drive-large emotes fleet flight-keys flight-mode fuel gear-lights gun-list heading hull jump-check jump-progress jump-view log-events log-session mining-controls nav-light nav-radar nav-strip nav-way objectives operator-selector performance power-large quantum reserve-bars reserve-rings reserves-large scan-hail session-large shield-chart shields ship-status ship-wheel signals sounds speed switches switches-large timers timers-started trends vehicle vehicle-lamps vitals-large zone',
+  default: 'air assists body body-figure boost cooldowns countermeasures emote-wheel fleet flight-mode food-drink fuel g gear-lights heading hull jump-check jump-progress log-events log-session modes nav-light objectives operator-selector page-keys power power-large quantum refinery reserve-bars reserve-rings scan-focus scan-hail session-large shields ship-notes ship-status ship-wheel signals sounds speed switched-off trends vehicle vehicle-lamps vitals you',
+  smallest: 'alerts alerts-large assists body-figure boost clocks combat-actions cooldowns countermeasures defence drive-large emotes fleet flight-keys flight-mode fuel gear-lights gun-list heading hull jump-check jump-progress jump-view log-events log-session mining-controls nav-light nav-radar nav-strip nav-way objectives operator-selector performance power-large quantum reserve-bars reserve-rings reserves-large scan-hail session-large shield-chart shields ship-status ship-wheel signals sounds speed switches switches-large timers timers-started trends vehicle vehicle-lamps vitals-large zone',
 };
 const faulty = (k: keyof typeof FAULTS) => new Set(FAULTS[k].split(' ').map((id) => `builtin-${id}`));
 
@@ -106,8 +108,8 @@ test('every built-in panel upright: never "reads" where the browser found a faul
     // The whole width at half its usual height: the browser found none there, and neither does this.
     assert.equal(panelFit(p, [Math.min(24, p.size.max[0]), Math.min(p.size.max[1], Math.max(2, p.size.min[1], Math.ceil(p.size.default[1] / 2)))]).fits, true, `${id} full width`);
   }
-  // Of the 107 panels at their usual size and 87 smallest that differ, these two read by the rule;
-  // the browser found 107 - 50 usual and 87 - 57 smallest clean (the rule's false alarms).
+  // Of the 107 panels at their usual size, these two read by the rule; the browser draws 60 whole
+  // (the rule's false alarms are the other 58, and every smallest the browser draws whole).
   assert.deepEqual(reads, ['builtin-alert-line default', 'builtin-party-strip default']);
   assert.equal(Object.keys(BUILTIN_PANELS).length, 107);
 });
@@ -181,4 +183,113 @@ test('the built-in designs upright: every re-flow keeps the page, the widened si
     }
   }
   assert.ok(seen.reflow > 0 && seen['no-room'] > 0, JSON.stringify(seen));
+});
+
+// ---- The measured layer: builtins/phonefit.gen.ts, from scripts/gen-phone-fit.ts ----------------
+
+const MEASURED = await loadMeasured();
+
+test('the measured table matches every built-in panel as it is now', () => {
+  const stale = Object.entries(BUILTIN_PANELS).filter(([id, p]) => MEASURED.panels[id]?.hash !== panelHash(p)).map(([id]) => id);
+  assert.deepEqual(stale, [], `changed since builtins/phonefit.gen.ts was made: ${stale.join(', ')}. Run node scripts/gen-phone-fit.ts (from app/)`);
+  assert.deepEqual(Object.keys(MEASURED.panels).sort(), Object.keys(BUILTIN_PANELS).sort(), 'a panel added or removed: run node scripts/gen-phone-fit.ts');
+  for (const [id, e] of Object.entries(MEASURED.panels)) {
+    for (const k of Object.keys(FIT_CLASSES) as FitClass[]) {
+      assert.equal(e.reads[k]?.length, FIT_SCREENS.length, `${id} ${k}`);
+      const p = BUILTIN_PANELS[id]!;
+      assert.ok(e.cols >= Math.min(24, p.size.max[0]) && e.cols <= 24, `${id} cols`);
+      for (const rows of e.reads[k]!) assert.ok(rows.length >= Math.min(12, p.size.max[1]) && rows.length <= 12, `${id} ${k} rows`);
+    }
+  }
+});
+
+test('type classes: each holds its looks, and a look takes the least class as large', () => {
+  for (const [k, c] of Object.entries(FIT_CLASSES)) {
+    for (const id of c.looks) {
+      const [a, u] = typeFactor(BUILTIN_LOOKS[id]!.type);
+      assert.ok(a <= c.factor[0] + 1e-9 && u <= c.factor[1] + 1e-9, `${id} in ${k}`);
+    }
+  }
+  const t = (id: string) => BUILTIN_LOOKS[id]!.type;
+  assert.deepEqual(['clean', 'hud', 'night', 'bulkhead', 'beacon', 'maker-gatac'].map((id) => fitClass(t(id))), ['normal', 'normal', 'normal', 'bulkhead', 'beacon', 'bulkhead']);
+  // More type than any class: only the rule answers.
+  assert.equal(fitClass({ face: 'orbitron', label_size: 13, value_size: 34 }), null);
+});
+
+test('measured: a fact for a built-in as it is; a changed copy, another screen or a larger look go to the rule', () => {
+  const p = BUILTIN_PANELS['builtin-speed']!;
+  const f = panelFit(p, p.size.default, UPRIGHT_PHONE, undefined, MEASURED);
+  assert.equal(f.by, 'measured');
+  const copy = { ...p, title: 'Speed!' };
+  assert.equal(panelFit(copy, p.size.default, UPRIGHT_PHONE, undefined, MEASURED).by, 'rule');
+  assert.equal(panelFit(p, p.size.default, { w: 414, h: 896, input: 'touch' }, undefined, MEASURED).by, 'rule');
+  assert.equal(panelFit(p, p.size.default, UPRIGHT_PHONE, { face: 'orbitron', label_size: 13, value_size: 34 }, MEASURED).by, 'rule');
+  // Without the table, the rule as before.
+  assert.equal(panelFit(p, p.size.default).by, 'rule');
+});
+
+test('measured: every built-in at its usual and smallest size upright, exactly as the browser drew it', () => {
+  for (const [id, p] of Object.entries(BUILTIN_PANELS)) {
+    const same = p.size.min[0] === p.size.default[0] && p.size.min[1] === p.size.default[1];
+    for (const k of ['default', 'smallest'] as const) {
+      if (k === 'smallest' && same) continue;
+      const f = panelFit(p, k === 'default' ? p.size.default : p.size.min, UPRIGHT_PHONE, undefined, MEASURED);
+      assert.deepEqual([f.by, f.fits], ['measured', !faulty(k).has(id)], `${id} ${k}`);
+    }
+  }
+});
+
+test('measured: every suggested size reads in the table, inside the range, no narrower', () => {
+  for (const k of Object.keys(FIT_CLASSES) as FitClass[]) {
+    const type = BUILTIN_LOOKS[FIT_CLASSES[k].looks[0]]!.type;
+    for (const screen of FIT_SCREENS) {
+      for (const [id, p] of Object.entries(BUILTIN_PANELS)) {
+        for (const at of [p.size.default, p.size.min]) {
+          const f = panelFit(p, at, screen, type, MEASURED);
+          assert.equal(f.by, 'measured');
+          if (f.fits || !f.widen) continue;
+          const [c, r] = f.widen;
+          assert.ok(c >= Math.max(at[0], p.size.min[0]) && c <= Math.min(24, p.size.max[0]) && r >= p.size.min[1] && r <= Math.min(12, p.size.max[1]), `${id} ${k} ${f.widen}`);
+          assert.equal(panelFit(p, f.widen, screen, type, MEASURED).fits, true, `${id} ${k} at ${f.widen}`);
+        }
+      }
+    }
+  }
+});
+
+test('bundle budget: the measured table is a chunk of its own, never in a page\'s first load', (t) => {
+  const man = new URL('../dist/remote-manifest.json', import.meta.url);
+  const path = existsSync(man) ? man : new URL('../dist/.vite/remote-manifest.json', import.meta.url);
+  if (!existsSync(path)) return t.skip('no build (npm run test:budget)');
+  const m = JSON.parse(readFileSync(path, 'utf8')) as Record<string, { file: string; isEntry?: boolean; imports?: string[] }>;
+  const first = new Set<string>();
+  const walk = (k: string) => {
+    if (first.has(k) || !m[k]) return;
+    first.add(k);
+    for (const i of m[k]!.imports ?? []) walk(i);
+  };
+  for (const [k, e] of Object.entries(m)) if (e.isEntry) walk(k);
+  assert.ok(![...first].some((k) => k.includes('phonefit.gen')), 'the table is in a first load');
+});
+
+test('measured: the built-in designs\' own upright pages, which the browser draws without a fault, have no misfit', () => {
+  const flags: string[] = [];
+  let placed = 0;
+  for (const b of BUILTIN_DESIGNS) {
+    for (const pg of b.design.pages) {
+      // A design of more than one page has its page tabs above: the page is 60 px lower.
+      const screen = FIT_SCREENS[b.design.pages.length > 1 ? 2 : 0]!;
+      const panelOf = (id: string): Panel | null => BUILTIN_PANELS[pg.panels.find((x) => x.id === id)?.panel ?? ''] ?? null;
+      const a = pageArrangement(pg, screen.w - 12, screen.h - 12, rangesFor(pg, (r) => BUILTIN_PANELS[r]?.size ?? null))!;
+      placed += a.items.length;
+      const items = Object.fromEntries(a.items.map((it): [string, Place] => [it.p, [it.x, it.y, it.w, it.h]]));
+      const f = pageFit(items, panelOf, screen, BUILTIN_LOOKS['clean']!.type, MEASURED);
+      for (const m of f.misfits) flags.push(`${b.design.id} ${pg.id} ${m.id} ${m.at.join(',')} ${m.fit.by}`);
+    }
+  }
+  assert.equal(placed, 213);
+  // One, and right: Navigation's Aboard page puts Quantum at 10 by 4 under its page tabs, where the
+  // browser draws "of the jump" at 8.8 px in quantum travel (its own activity; the design's check
+  // draws that page in a ship's values only).
+  assert.deepEqual(flags, ['builtin-design-navigation aboard speed 0,8,10,4 measured']);
 });
