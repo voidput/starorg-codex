@@ -1,0 +1,10 @@
+{
+  "expect": "invalid value: member",
+  "answer": [
+    {
+      "t": "status",
+      "state": "connected",
+      "member": "Pilot‮One"
+    }
+  ]
+}

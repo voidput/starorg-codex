@@ -1,6 +1,7 @@
 //! Actions, plugin to host: the answer to one event is a JSON array of at most 32 of them, at
 //! most 256 KiB. There is no `room` action and no log action.
 
+use serde::de::{self, Deserializer};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
@@ -8,13 +9,15 @@ use super::lists::{HttpRoute, SecretName, SignInError, StatusReason, StatusState
 use super::team::TeamInput;
 use super::{
     MAX_ACTIONS, MAX_ANSWER, MAX_TEAM, MAX_WS_SEND, Opaque, RETRY_MAX_S, TIMER_MAX_MS,
-    TIMER_MIN_MS, TIMER_SLOTS, WasmError, check, valid_challenge, valid_label, valid_token_shape,
-    valid_verifier,
+    TIMER_MIN_MS, TIMER_SLOTS, WasmError, check, check_shape, strict_json, strict_value,
+    valid_challenge, valid_display_label, valid_token_shape, valid_verifier,
 };
 
 /// A `status` action: closed codes, the accepted member name and retry seconds. No free text.
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
+///
+/// Its `Deserialize` checks the wire shape and every rule of [`StatusAction::validate`], so a
+/// host-only value cannot come in by any path.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct StatusAction {
     pub state: StatusState,
     /// Required with `needs_sign_in`, `refused` and `unreachable`, of that state, never a
@@ -24,17 +27,21 @@ pub struct StatusAction {
     /// Required with the reason `sign_in_failed`, a code the plugin may report; absent otherwise.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sign_in_error: Option<SignInError>,
-    /// The name the relay accepted, only with `connected`. The host applies its label rule.
+    /// The name the relay accepted, only with `connected`, by the host's display label rule
+    /// (no control or hidden format characters). Never printed by `Debug`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub member: Option<String>,
+    pub member: Option<Opaque<String>>,
     /// Seconds to the next try, 1 to 30, required with `unreachable`; absent otherwise.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub retry_in_s: Option<u32>,
 }
 
 /// One action. An action without its capability is dropped by the host and counted.
-#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
-#[serde(tag = "t", rename_all = "snake_case", deny_unknown_fields)]
+///
+/// Its `Deserialize` checks the wire shape and every rule of [`Action::validate`]: there is no
+/// way in that skips them. [`Action::parse`] and [`parse_answer`] give the exact error.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+#[serde(tag = "t", rename_all = "snake_case")]
 pub enum Action {
     /// Open the socket: the host uses the saved address and `/ws`.
     WsOpen {},
@@ -78,16 +85,85 @@ pub enum Action {
     },
 }
 
+// The derived deserializers, without the rules, are private mirrors (`remote`): the public
+// `Deserialize` impls below always run the rules after them. A field added to `Action` or
+// `StatusAction` and not here does not compile; the fixture round trip holds the names.
+
+#[derive(Deserialize)]
+#[serde(remote = "StatusAction", deny_unknown_fields)]
+struct RawStatusAction {
+    state: StatusState,
+    #[serde(default)]
+    reason: Option<StatusReason>,
+    #[serde(default)]
+    sign_in_error: Option<SignInError>,
+    #[serde(default)]
+    member: Option<Opaque<String>>,
+    #[serde(default)]
+    retry_in_s: Option<u32>,
+}
+
+#[derive(Deserialize)]
+#[serde(
+    remote = "Action",
+    tag = "t",
+    rename_all = "snake_case",
+    deny_unknown_fields
+)]
+enum RawAction {
+    WsOpen {},
+    WsSend {
+        text: Opaque<String>,
+    },
+    WsClose {},
+    HttpPost {
+        id: u32,
+        route: HttpRoute,
+        #[serde(default)]
+        verifier: Option<Opaque<String>>,
+    },
+    SignInOpen {
+        challenge: String,
+    },
+    SecretSet {
+        name: SecretName,
+        value: Opaque<String>,
+    },
+    SecretDelete {
+        name: SecretName,
+    },
+    TimerSet {
+        slot: u8,
+        after_ms: u64,
+    },
+    TimerClear {
+        slot: u8,
+    },
+    Status(#[serde(with = "RawStatusAction")] StatusAction),
+    Team(TeamInput),
+    HelpReady {
+        ready: bool,
+    },
+}
+
 impl Action {
-    /// One action from JSON.
+    /// One action from JSON: an object, `{"t":..}` and its fields.
     pub fn parse(json: &[u8]) -> Result<Action, WasmError> {
-        let a: Action = serde_json::from_slice(json).map_err(|e| WasmError::from_serde(&e))?;
-        a.validate()?;
-        Ok(a)
+        Action::from_value(strict_json(json)?)
     }
 
     fn from_value(v: Value) -> Result<Action, WasmError> {
-        let a: Action = serde_json::from_value(v).map_err(|e| WasmError::from_serde(&e))?;
+        let Value::Object(obj) = &v else {
+            return Err(WasmError::WrongType);
+        };
+        let lists: &[&str] = if obj.get("t").and_then(Value::as_str) == Some("team") {
+            &["members", "fleet", "squads"]
+        } else {
+            &[]
+        };
+        check_shape(obj, lists, &[])?;
+        // The derived deserializer, then the rules.
+        let a = RawAction::deserialize(v).map_err(|e| WasmError::from_serde(&e))?;
         a.validate()?;
         Ok(a)
     }
@@ -151,6 +227,26 @@ impl Action {
     }
 }
 
+impl<'de> Deserialize<'de> for Action {
+    fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Action, D::Error> {
+        Action::from_value(strict_value(d)?).map_err(de::Error::custom)
+    }
+}
+
+impl<'de> Deserialize<'de> for StatusAction {
+    fn deserialize<D: Deserializer<'de>>(d: D) -> Result<StatusAction, D::Error> {
+        let v = strict_value(d)?;
+        let Value::Object(obj) = &v else {
+            return Err(de::Error::custom(WasmError::WrongType));
+        };
+        check_shape(obj, &[], &[]).map_err(de::Error::custom)?;
+        let s = RawStatusAction::deserialize(v)
+            .map_err(|e| de::Error::custom(WasmError::from_serde(&e)))?;
+        s.validate().map_err(de::Error::custom)?;
+        Ok(s)
+    }
+}
+
 impl StatusAction {
     pub fn validate(&self) -> Result<(), WasmError> {
         match (self.state.takes_reason(), self.reason) {
@@ -174,7 +270,7 @@ impl StatusAction {
         }
         if let Some(m) = &self.member {
             check(self.state == StatusState::Connected, "member")?;
-            check(valid_label(m), "member")?;
+            check(valid_display_label(&m.0), "member")?;
         }
         match (self.state == StatusState::Unreachable, self.retry_in_s) {
             (false, None) => Ok(()),
@@ -191,7 +287,13 @@ pub fn parse_answer(json: &[u8]) -> Result<Vec<Action>, WasmError> {
     if json.len() > MAX_ANSWER {
         return Err(WasmError::TooLarge("answer"));
     }
-    let items: Vec<Value> = serde_json::from_slice(json).map_err(|_| WasmError::Malformed)?;
+    let Value::Array(items) = strict_json(json).map_err(|e| match e {
+        WasmError::DuplicateKey => e,
+        _ => WasmError::Malformed,
+    })?
+    else {
+        return Err(WasmError::Malformed);
+    };
     if items.len() > MAX_ACTIONS {
         return Err(WasmError::TooManyActions);
     }

@@ -5,7 +5,8 @@
 //!   `http` and `frame`;
 //! - `actions/<t>[.<case>].json`: one action; `answer.json`: one answer;
 //! - `bad/<rule>.json`: `{"expect": <error text>, "head": .., "body": ..}` or
-//!   `{"expect": .., "answer": ..}`, one per rule;
+//!   `{"expect": .., "answer": ..}`, one per rule; `head_raw` or `answer_raw` instead holds the
+//!   message as a JSON string, for what a JSON value cannot hold (a key given twice);
 //! - `SHA256SUMS` over every other file, in `sha256sum` format, sorted by path.
 //!
 //! Each good fixture must parse and serialize back to the same JSON; each bad one must be
@@ -18,7 +19,7 @@ use std::path::{Path, PathBuf};
 
 use serde_json::Value;
 use sha2::{Digest, Sha256};
-use starorg_plugin_api::wasm::{Action, Event, parse_answer};
+use starorg_plugin_api::wasm::{Action, Event, StatusAction, parse_answer};
 
 const EVENTS: [&str; 14] = [
     "start",
@@ -95,7 +96,11 @@ fn every_event_round_trips() {
         let ev = Event::parse(text.as_bytes(), &body)
             .unwrap_or_else(|e| panic!("events/{stem}.json: {e}"));
         assert_eq!(ev.type_name(), t, "events/{stem}.json");
-        assert_eq!(value(&ev.head_json()), value(&text), "events/{stem}.json");
+        assert_eq!(
+            value(&ev.head_json().unwrap()),
+            value(&text),
+            "events/{stem}.json"
+        );
         assert_eq!(ev.body(), body.as_slice(), "events/{stem}.body");
         seen.insert(t.to_string());
     }
@@ -137,11 +142,20 @@ fn every_bad_fixture_is_refused_with_its_error() {
     for (stem, text) in bad {
         let v = value(&text);
         let expect = v["expect"].as_str().unwrap();
-        let got = if let Some(head) = v.get("head") {
+        let raw = |key: &str| {
+            v.get(key)
+                .and_then(Value::as_str)
+                .map(|s| s.as_bytes().to_vec())
+        };
+        let got = if let Some(head) =
+            raw("head_raw").or_else(|| v.get("head").map(|h| serde_json::to_vec(h).unwrap()))
+        {
             let body = v.get("body").and_then(Value::as_str).unwrap_or_default();
-            Event::parse(&serde_json::to_vec(head).unwrap(), body.as_bytes()).map(|_| ())
+            Event::parse(&head, body.as_bytes()).map(|_| ())
         } else {
-            parse_answer(&serde_json::to_vec(&v["answer"]).unwrap()).map(|_| ())
+            let answer =
+                raw("answer_raw").unwrap_or_else(|| serde_json::to_vec(&v["answer"]).unwrap());
+            parse_answer(&answer).map(|_| ())
         };
         match got {
             Ok(()) => panic!("bad/{stem}.json was accepted"),
@@ -196,4 +210,16 @@ fn the_sums_match() {
         "fixtures/wasm-v1/SHA256SUMS does not match the fixtures (STARORG_BLESS_WASM_SUMS=1 \
          rewrites it after a deliberate change)"
     );
+}
+#[test]
+fn deserialize_from_outside_runs_the_rules() {
+    use serde::Deserialize;
+    // A host-only reason, by the trait and by serde_json: no way in skips the rules.
+    let v = serde_json::json!({"t": "status", "state": "refused", "reason": "other_room"});
+    assert!(Action::deserialize(v.clone()).is_err());
+    assert!(serde_json::from_value::<Action>(v).is_err());
+    let v = serde_json::json!({"state": "refused", "reason": "other_room"});
+    assert!(StatusAction::deserialize(v).is_err());
+    let ok = serde_json::json!({"t": "status", "state": "waiting"});
+    assert!(Action::deserialize(ok).is_ok());
 }

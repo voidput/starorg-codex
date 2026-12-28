@@ -1,0 +1,4 @@
+{
+  "expect": "a key given twice",
+  "answer_raw": "[{\"t\":\"ws_close\",\"t\":\"ws_open\"}]"
+}

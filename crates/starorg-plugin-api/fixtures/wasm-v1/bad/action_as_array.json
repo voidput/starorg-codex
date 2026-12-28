@@ -1,0 +1,10 @@
+{
+  "expect": "wrong type or value",
+  "answer": [
+    [
+      "timer_set",
+      3,
+      50
+    ]
+  ]
+}

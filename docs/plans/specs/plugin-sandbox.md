@@ -244,6 +244,9 @@ snake_case: an unknown value refuses the message. The status lists are in sectio
 
 Wire shape: an event head is `{"v":1,"t":..,"now_ms":..,"mono_ms":..}` plus the event's fields
 at the same level; an action is `{"t":..}` plus its fields. Unknown fields refuse the message.
+So do a key given twice, `null` for a field (a `?` field is left out, never null), and an array
+where an object is expected; arrays stand only at `members`, `fleet` and `squads` of `team`, and
+inside the filtered `data`. The types' own `Deserialize` runs the same rules.
 The fields:
 
 | Event | Fields |

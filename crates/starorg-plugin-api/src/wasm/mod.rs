@@ -21,7 +21,9 @@ mod team;
 
 use std::fmt;
 
+use serde::de::{self, Deserializer, MapAccess, SeqAccess, Visitor};
 use serde::{Deserialize, Serialize};
+use serde_json::{Map, Value};
 
 pub use action::{Action, StatusAction, parse_answer};
 pub use event::{Event, EventKind, Secrets, StartSettings};
@@ -118,6 +120,8 @@ pub enum WasmError {
     UnexpectedBody,
     #[error("the body is not UTF-8")]
     BodyNotUtf8,
+    #[error("a key given twice")]
+    DuplicateKey,
 }
 
 impl WasmError {
@@ -133,6 +137,8 @@ impl WasmError {
             WasmError::UnknownField
         } else if text.starts_with("missing field") {
             WasmError::MissingField
+        } else if text.starts_with("duplicate field") || text.starts_with(DUPLICATE_KEY) {
+            WasmError::DuplicateKey
         } else {
             WasmError::WrongType
         }
@@ -140,7 +146,7 @@ impl WasmError {
 }
 
 /// A value that may hold a secret or other people's data: serialized as is, never printed.
-#[derive(Clone, Default, PartialEq, Serialize, Deserialize)]
+#[derive(Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(transparent)]
 pub struct Opaque<T>(pub T);
 
@@ -148,6 +154,118 @@ impl<T> fmt::Debug for Opaque<T> {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str("Opaque(..)")
     }
+}
+
+// ---------------------------------------------------------------------------------------
+// The wire shape
+// ---------------------------------------------------------------------------------------
+
+const DUPLICATE_KEY: &str = "duplicate key";
+
+/// A JSON value read without collapsing a key given twice: `serde_json::Value` keeps the last
+/// one silently, which would let a message say two things at once.
+struct StrictValue(Value);
+
+impl<'de> Deserialize<'de> for StrictValue {
+    fn deserialize<D: Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
+        d.deserialize_any(StrictVisitor).map(StrictValue)
+    }
+}
+
+struct StrictVisitor;
+
+impl<'de> Visitor<'de> for StrictVisitor {
+    type Value = Value;
+
+    fn expecting(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("JSON")
+    }
+    fn visit_bool<E>(self, v: bool) -> Result<Value, E> {
+        Ok(Value::Bool(v))
+    }
+    fn visit_i64<E>(self, v: i64) -> Result<Value, E> {
+        Ok(Value::from(v))
+    }
+    fn visit_u64<E>(self, v: u64) -> Result<Value, E> {
+        Ok(Value::from(v))
+    }
+    fn visit_f64<E>(self, v: f64) -> Result<Value, E> {
+        Ok(serde_json::Number::from_f64(v).map_or(Value::Null, Value::Number))
+    }
+    fn visit_str<E>(self, v: &str) -> Result<Value, E> {
+        Ok(Value::String(v.to_owned()))
+    }
+    fn visit_string<E>(self, v: String) -> Result<Value, E> {
+        Ok(Value::String(v))
+    }
+    fn visit_unit<E>(self) -> Result<Value, E> {
+        Ok(Value::Null)
+    }
+    fn visit_none<E>(self) -> Result<Value, E> {
+        Ok(Value::Null)
+    }
+    fn visit_seq<A: SeqAccess<'de>>(self, mut seq: A) -> Result<Value, A::Error> {
+        let mut out = Vec::new();
+        while let Some(StrictValue(v)) = seq.next_element()? {
+            out.push(v);
+        }
+        Ok(Value::Array(out))
+    }
+    fn visit_map<A: MapAccess<'de>>(self, mut map: A) -> Result<Value, A::Error> {
+        let mut out = Map::new();
+        while let Some(k) = map.next_key::<String>()? {
+            let StrictValue(v) = map.next_value()?;
+            if out.insert(k, v).is_some() {
+                return Err(de::Error::custom(DUPLICATE_KEY));
+            }
+        }
+        Ok(Value::Object(out))
+    }
+}
+
+/// Read JSON, refusing a key given twice anywhere in it.
+pub(crate) fn strict_json(bytes: &[u8]) -> Result<Value, WasmError> {
+    let mut de = serde_json::Deserializer::from_slice(bytes);
+    let StrictValue(v) =
+        StrictValue::deserialize(&mut de).map_err(|e| WasmError::from_serde(&e))?;
+    de.end().map_err(|_| WasmError::Malformed)?;
+    Ok(v)
+}
+
+/// [`strict_json`] through any deserializer: for the validating `Deserialize` impls.
+pub(crate) fn strict_value<'de, D: Deserializer<'de>>(d: D) -> Result<Value, D::Error> {
+    StrictValue::deserialize(d).map(|StrictValue(v)| v)
+}
+
+/// What serde's derived types would take but the wire shape does not: `null` for a field (an
+/// optional field is left out, never null), and an array where an object is expected (serde
+/// takes a struct as an array of its values, which skips the field names and with them the
+/// unknown-field rule). Arrays are allowed only at the keys `lists` of this object, and hold
+/// no array and no null; the insides of the keys `opaque` are not looked at.
+pub(crate) fn check_shape(
+    obj: &Map<String, Value>,
+    lists: &[&str],
+    opaque: &[&str],
+) -> Result<(), WasmError> {
+    for (k, v) in obj {
+        match v {
+            Value::Null => return Err(WasmError::WrongType),
+            _ if opaque.contains(&k.as_str()) => {}
+            Value::Object(o) => check_shape(o, &[], &[])?,
+            Value::Array(items) if lists.contains(&k.as_str()) => {
+                for item in items {
+                    match item {
+                        Value::Null | Value::Array(_) => return Err(WasmError::WrongType),
+                        Value::Object(o) => check_shape(o, &[], &[])?,
+                        _ => {}
+                    }
+                }
+            }
+            Value::Array(_) => return Err(WasmError::WrongType),
+            _ => {}
+        }
+    }
+    Ok(())
 }
 
 // ---------------------------------------------------------------------------------------
@@ -201,6 +319,37 @@ pub fn valid_invite(s: &str) -> bool {
 /// control characters.
 pub fn valid_label(s: &str) -> bool {
     !s.is_empty() && s.len() <= MAX_LABEL && s.trim() == s && !s.chars().any(char::is_control)
+}
+
+/// Characters that are not control characters but reorder, hide or break the text around
+/// them: a copy of `starorg_share::is_hidden_format` (the relay repository copies its text
+/// rules the same way); the test `hidden_format_is_starorg_share_s` holds the two together.
+fn is_hidden_format(c: char) -> bool {
+    matches!(
+        c,
+        '\u{00AD}'
+            | '\u{0600}'..='\u{0605}'
+            | '\u{061C}'
+            | '\u{06DD}'
+            | '\u{070F}'
+            | '\u{180E}'
+            | '\u{200B}'..='\u{200F}'
+            | '\u{2028}'..='\u{202E}'
+            | '\u{2060}'..='\u{206F}'
+            | '\u{FEFF}'
+            | '\u{FFF9}'..='\u{FFFB}'
+            | '\u{110BD}'
+            | '\u{1BCA0}'..='\u{1BCA3}'
+            | '\u{1D173}'..='\u{1D17A}'
+            | '\u{E0000}'..='\u{E007F}'
+    )
+}
+
+/// The host's display label rule (`starorg_share::display_label`) as already normalized: the
+/// label rule, and no hidden format character. For a name shown next to something the user
+/// judges: the member name the relay accepted.
+pub fn valid_display_label(s: &str) -> bool {
+    valid_label(s) && !s.chars().any(is_hidden_format)
 }
 
 /// Host random bytes: 64 lowercase hex characters.

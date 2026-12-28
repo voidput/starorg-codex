@@ -26,6 +26,9 @@ toml.workspace = true
 [dev-dependencies]
 # The SHA256SUMS check over the golden fixtures of `wasm`.
 sha2.workspace = true
+# Only for the test that holds `wasm`'s copy of the hidden-format rule to `starorg-share`'s.
+# Never a normal dependency: the relay repository copies `wasm` without it.
+starorg-share.workspace = true
 
 [lints]
 workspace = true

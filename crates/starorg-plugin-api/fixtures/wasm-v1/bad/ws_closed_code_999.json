@@ -1,0 +1,11 @@
+{
+  "expect": "invalid value: code",
+  "head": {
+    "v": 1,
+    "t": "ws_closed",
+    "now_ms": 1767225600000,
+    "mono_ms": 42000,
+    "code": 999,
+    "reason": ""
+  }
+}

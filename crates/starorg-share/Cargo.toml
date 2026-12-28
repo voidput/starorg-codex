@@ -11,7 +11,7 @@ publish.workspace = true
 
 # Only app/src-tauri and starorg-relay may depend on this crate for now: the CLI and the MCP
 # server never carry the app's relay code (crates/starorg-cli/tests/no_http.rs and ci.yml's
-# cli-deps job).
+# cli-deps job). starorg-plugin-api has it as a dev-dependency only, for a drift test.
 
 [features]
 # The test helpers (`secret::tests::fake_token`, `filter::tests::stuffed_frame`) for
