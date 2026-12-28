@@ -1018,6 +1018,50 @@ What makes one good, from the worked example:
   each panel, three for two rows of buttons, and leave panels out rather than squeeze them.
 - A title never repeats the only label under it.
 
+### An upright phone: warn and widen
+
+A phone held upright draws a design's tall arrangement in 390 px, so a size in cells made for a
+1080 px screen comes out at a third of its width there (8 columns: 120 px): names cut, type under
+the phone's 9.5 px floor, keys under 44 px. Owner's call: the editor warns and offers to widen;
+the format does not change. `app/src/lib/designer/phoneFit.ts` is the pure part (no DOM, no
+Svelte; not in any bundle until the editor imports it):
+
+- `panelFit(panel, [cols, rows], screen = UPRIGHT_PHONE, look.type?)` →
+  `{ fits, box, need, reason, widen }`. `reason` is `too-narrow`, `too-low`, `both` or `none-fits`
+  (no size the panel may take is known to read on that screen); `widen` is `[cols, rows]`, the
+  narrowest size that reads, inside the panel's size range and the 24 by 12 page, never narrower
+  than it is. It takes the panel's data (`size`, `elements`, `shapes`), so a player's own panel
+  works as a built-in does.
+- `pageFit(places, panelOf, screen?, look.type?)`, places by id as `[col, row, cols, rows]` →
+  `{ misfits, reflow, why }`: the panels that do not read, and the page with every widening done
+  and the panels in the way pushed down in their own column, in reading order (`grid.ts` `compact`):
+  no overlap, no other size changed. `reflow` is null with `why: 'no-room'` where that runs past
+  12 rows (move a panel to another page), or `'nothing'` to widen.
+- `cellBox(screen, cols, rows)`: the px DesignPage draws (6 px round the page, 8 px between cells on
+  touch, 6 with a pointer, a lying phone's 640 px page); the same as the render plan's `tilePx`.
+
+The rule is from data, not a measure of each part. A panel is known to read in two boxes, the ones
+the render check keeps clean on a phone: its smallest size on a phone lying down (844 by 390) and
+the whole upright width at half its usual height. A box at least as wide and as high as one of them
+reads where it draws the same arrangement of the panel (`shapes`); where it draws another, its keys
+must keep 44 px after the gap between elements (`keyCells`). A look with more type than the ones
+checked (names 14 px wide, figures 24 px: Hud, Clean, StarOrg) asks for that much more: of the
+built-in looks only Bulkhead (Orbitron figures) and Beacon (34 px figures).
+
+Checked against the browser on 2026-12-27 (`render-builtins.cjs --panels all --frames phone-up
+--cells every --samples auto`; `--at <file>` draws given sizes): 1505 tiles, 107 panels in Clean,
+StarOrg, Hud, Bulkhead and Beacon. **Never "reads" where the browser found a fault** (0 missed). It
+flags much that reads: at the usual size 2 of 107 panels pass, where the browser finds 61 to 84
+clean (Clean 70, StarOrg 61, Hud 69, Bulkhead 63, Beacon 84); every full-width tile passes but in
+Bulkhead and Beacon. The suggested sizes drew with
+0 findings in all five looks (181 sizes in Clean, StarOrg and Hud, 62 in Bulkhead, 136 in Beacon).
+`none-fits` comes only in Bulkhead (71 panels) and Beacon (42): the browser confirms it for 2 of
+them (Zone and law, Power at full width in Bulkhead); for the rest it means "not known to read".
+On the built-in designs' upright pages (clean in the browser) it flags 17 of the 104 panels placed
+inside their size range, and 101 of the 109 placed under their smallest size. So the editor should
+word it as advice ("may be cut on a phone held upright: widen to 18 columns?"), not as an error.
+Tests: `tests/designerphonefit.test.ts`, the browser's verdicts pinned.
+
 ### Built-in parity
 
 Everything the owner's OpenXeon tiles show, beside what a built-in or user-made panel can show here.
