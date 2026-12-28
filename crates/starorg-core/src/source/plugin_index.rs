@@ -95,7 +95,10 @@ pub const MAX_LIFTED: usize = 1024;
 /// Most block entries stored. A read that would store more is refused whole, so the old list
 /// stays and, after [`NETWORK_STOP_AFTER`], a network plugin stops: never fewer blocks.
 pub const MAX_STORED_BLOCKS: usize = 16 * 1024;
-/// Largest `index-state.json`.
+/// Largest `index-state.json`. Checked when a read or a statement is taken, not only when the
+/// file is loaded: a state that would not load again is never made, so a stop list that was
+/// stored can always be read back (16384 entries of the largest size do not fit; the byte cap
+/// is the one that binds first).
 pub const MAX_STATE_BYTES: u64 = 4 * 1024 * 1024;
 
 /// Read the list before a plugin starts when the last good read is older than this (1 h).
@@ -324,6 +327,8 @@ pub enum StatementError {
     BadVersion,
     /// A lifted block id of 0, one twice, or more than [`MAX_LIFTED`].
     BadLifted,
+    /// Storing it would make the state file larger than [`MAX_STATE_BYTES`].
+    NoRoom,
     /// A counter below the highest seen.
     CounterWentBack,
     /// The highest counter seen, with other content.
@@ -340,6 +345,7 @@ impl fmt::Display for StatementError {
             StatementError::BadCounter => "the signed statement has a bad counter",
             StatementError::BadVersion => "the signed statement has a bad minimum version",
             StatementError::BadLifted => "the signed statement has a bad list of lifted blocks",
+            StatementError::NoRoom => "the plugin stop list has no room for the signed statement",
             StatementError::CounterWentBack => {
                 "the signed statement is older than one already seen"
             }
@@ -359,7 +365,8 @@ pub enum StateError {
     /// plugin as stopped until a read stores a new state (task S9).
     #[error("the plugin stop list on disk is damaged")]
     Damaged,
-    /// A read would store more than [`MAX_STORED_BLOCKS`] block entries.
+    /// A read would store more than [`MAX_STORED_BLOCKS`] block entries, or make the file
+    /// larger than [`MAX_STATE_BYTES`].
     #[error("the plugin stop list would hold more entries than allowed")]
     TooManyBlocks,
     #[error("plugin stop list: {0}")]
@@ -929,13 +936,16 @@ pub fn read_before_start(now: u64, last_good_read: Option<u64>) -> bool {
 
 /// A read is due while the plugin runs: [`RETRY_AFTER_FAILURE`] after a failure that came
 /// after the last good read, else [`READ_EVERY`] after the last good read.
+/// A last good read more than [`CLOCK_SLACK`] ahead of `now` counts as none here too, so a
+/// failure after a clock set back still waits [`RETRY_AFTER_FAILURE`].
 pub fn read_due(now: u64, last_good_read: Option<u64>, last_failed_read: Option<u64>) -> bool {
+    let good = last_good_read.filter(|g| *g <= now.saturating_add(CLOCK_SLACK));
     if let Some(f) = last_failed_read
-        && last_good_read.is_none_or(|g| f >= g)
+        && good.is_none_or(|g| f >= g)
     {
         return now < f || now >= f.saturating_add(RETRY_AFTER_FAILURE);
     }
-    age(now, last_good_read).is_none_or(|a| a >= READ_EVERY)
+    age(now, good).is_none_or(|a| a >= READ_EVERY)
 }
 
 /// No list could be read for [`NETWORK_STOP_AFTER`] (or never): a plugin with a network
@@ -1041,11 +1051,21 @@ impl IndexState {
         Ok(state)
     }
 
-    /// Writes the state below `data`, atomically.
+    /// Writes the state below `data`, atomically. A state larger than [`MAX_STATE_BYTES`] is
+    /// refused and nothing is written, so the file on disk always loads again.
     pub fn save(&self, data: &Path) -> Result<(), StateError> {
-        let bytes = serde_json::to_vec_pretty(self).map_err(std::io::Error::other)?;
+        let bytes = self.encode()?;
         fsutil::write_atomic(&state_path(data), &bytes)?;
         Ok(())
+    }
+
+    /// The file's bytes (compact JSON); [`StateError::TooManyBlocks`] above [`MAX_STATE_BYTES`].
+    fn encode(&self) -> Result<Vec<u8>, StateError> {
+        let bytes = serde_json::to_vec(self).map_err(std::io::Error::other)?;
+        if bytes.len() as u64 > MAX_STATE_BYTES {
+            return Err(StateError::TooManyBlocks);
+        }
+        Ok(bytes)
     }
 
     fn well_formed(&self) -> bool {
@@ -1074,16 +1094,23 @@ impl IndexState {
 
     /// Stores a good read of the index: each block entry not stored exactly so is added (an
     /// entry that disappeared or changed lifts nothing), and the read time. Refused whole, with
-    /// nothing changed, when the store would exceed [`MAX_STORED_BLOCKS`].
+    /// nothing changed, when the store would exceed [`MAX_STORED_BLOCKS`] entries or its file
+    /// [`MAX_STATE_BYTES`].
     pub fn take_index(&mut self, index: &Index, now: u64) -> Result<(), StateError> {
         let mut all: BTreeSet<BlockEntry> = self.blocks.iter().cloned().collect();
         all.extend(index.blocked.iter().cloned());
         if all.len() > MAX_STORED_BLOCKS {
             return Err(StateError::TooManyBlocks);
         }
-        self.blocks = all.into_iter().collect();
-        self.last_good_read = Some(now);
-        self.last_failed_read = None;
+        let next = IndexState {
+            schema: STATE_SCHEMA,
+            last_good_read: Some(now),
+            last_failed_read: None,
+            blocks: all.into_iter().collect(),
+            statements: self.statements.clone(),
+        };
+        next.encode()?;
+        *self = next;
         Ok(())
     }
 
@@ -1095,7 +1122,7 @@ impl IndexState {
 
     /// Takes a checked statement: a higher counter replaces the stored one, the same counter
     /// with the same content changes nothing, and anything else is refused with nothing
-    /// changed.
+    /// changed; so is one that would make the file larger than [`MAX_STATE_BYTES`].
     pub fn take_statement(&mut self, s: &Statement) -> Result<(), StatementError> {
         let rec = StatementRecord {
             counter: s.counter,
@@ -1108,8 +1135,15 @@ impl IndexState {
                 Err(StatementError::CounterReused)
             }
             _ => {
-                self.statements.insert(s.id.clone(), rec);
-                Ok(())
+                let old = self.statements.insert(s.id.clone(), rec);
+                if self.encode().is_ok() {
+                    return Ok(());
+                }
+                match old {
+                    Some(o) => self.statements.insert(s.id.clone(), o),
+                    None => self.statements.remove(&s.id),
+                };
+                Err(StatementError::NoRoom)
             }
         }
     }

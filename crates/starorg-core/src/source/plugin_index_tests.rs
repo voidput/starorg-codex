@@ -705,6 +705,16 @@ fn when_the_list_is_read() {
     // A failure before the last good read does not count; a clock set back is due.
     assert!(!read_due(NOW + 10, Some(NOW), Some(NOW - 5)));
     assert!(read_due(failed - 1, Some(NOW - 50), Some(failed)));
+    // The clock set back more than the slack after a good read, then a failed read: the failure
+    // still waits 30 min (the good read in the future counts as none).
+    let back = NOW - 3600;
+    assert!(!read_due(back + 1, Some(NOW), Some(back)));
+    assert!(!read_due(
+        back + RETRY_AFTER_FAILURE - 1,
+        Some(NOW),
+        Some(back)
+    ));
+    assert!(read_due(back + RETRY_AFTER_FAILURE, Some(NOW), Some(back)));
     assert!(!list_too_old(NOW, Some(NOW)));
     assert!(list_too_old(NOW + NETWORK_STOP_AFTER, Some(NOW)));
 }
@@ -793,6 +803,106 @@ fn a_read_that_would_store_too_many_blocks_changes_nothing() {
         Err(StateError::TooManyBlocks)
     ));
     assert_eq!(st, before);
+}
+
+/// The largest version text: three numbers of 20 digits.
+const BIG_VERSION: &str = "18446744073709551615.18446744073709551615.18446744073709551615";
+
+/// A plugin id of [`MAX_ID_LEN`] characters, `n` in it.
+fn long_id(n: u64) -> String {
+    format!("p{n:059}.b.c")
+}
+
+/// An index of `count` block entries of the largest size, ids from `first`.
+fn big_index(first: u64, count: u64) -> Index {
+    let blocked: Vec<serde_json::Value> = (first..first + count)
+        .map(|n| {
+            serde_json::json!({ "block": u64::MAX - n, "plugin": long_id(n % 1000),
+                "versions": { "from": BIG_VERSION, "to": BIG_VERSION },
+                "reason": "security", "date": "2026-12-28" })
+        })
+        .collect();
+    parse_index(&index_json(&blocked)).unwrap()
+}
+
+#[test]
+fn a_full_stop_list_still_loads_and_keeps_its_blocks() {
+    let tmp = tempfile::tempdir().unwrap();
+    let mut st = IndexState::default();
+    st.take_index(
+        &parse_index(&index_json(&[block(1, "all".into(), "security")])).unwrap(),
+        NOW,
+    )
+    .unwrap();
+    // Indexes without a key, each under the index cap, fill the store with the largest entries
+    // until a read is refused for the file size, long before the entry count.
+    let mut refused = false;
+    for r in 0..40u64 {
+        let before = st.clone();
+        match st.take_index(&big_index(r * 600, 600), NOW + r + 1) {
+            Ok(()) => {}
+            Err(StateError::TooManyBlocks) => {
+                assert_eq!(st, before);
+                refused = true;
+                break;
+            }
+            Err(e) => panic!("{e}"),
+        }
+    }
+    assert!(refused);
+    assert!(st.blocks().len() < MAX_STORED_BLOCKS);
+    st.save(tmp.path()).unwrap();
+    assert!(std::fs::metadata(state_path(tmp.path())).unwrap().len() <= MAX_STATE_BYTES);
+    let loaded = IndexState::load(tmp.path()).unwrap();
+    assert_eq!(loaded, st);
+    assert_eq!(
+        loaded.state_with(&NONE, &relay(), v("1.0.0"), NOW, Some(NOW)),
+        PluginState::Blocked {
+            reason: ReasonCode::Security
+        }
+    );
+    // Statements cannot push it over either: refused with nothing changed, and it still loads.
+    let mut no_room = false;
+    for n in 0..400u64 {
+        let before = st.clone();
+        let s = Statement {
+            id: id(&long_id(n)),
+            counter: 1,
+            min_version: v(BIG_VERSION),
+            lifted: (u64::MAX - MAX_LIFTED as u64 + 1..=u64::MAX).collect(),
+        };
+        match st.take_statement(&s) {
+            Ok(()) => {}
+            Err(StatementError::NoRoom) => {
+                assert_eq!(st, before);
+                no_room = true;
+                break;
+            }
+            Err(e) => panic!("{e}"),
+        }
+    }
+    assert!(no_room);
+    st.save(tmp.path()).unwrap();
+    assert_eq!(IndexState::load(tmp.path()).unwrap(), st);
+    // A state too big to load again is never written.
+    let tmp2 = tempfile::tempdir().unwrap();
+    let mut over = st.clone();
+    while over.encode().is_ok() {
+        let n = over.statements.len() as u64 + 1000;
+        over.statements.insert(
+            id(&long_id(n)),
+            StatementRecord {
+                counter: 1,
+                min_version: v(BIG_VERSION),
+                lifted: (u64::MAX - MAX_LIFTED as u64 + 1..=u64::MAX).collect(),
+            },
+        );
+    }
+    assert!(matches!(
+        over.save(tmp2.path()),
+        Err(StateError::TooManyBlocks)
+    ));
+    assert!(!state_path(tmp2.path()).exists());
 }
 
 #[test]

@@ -908,13 +908,18 @@ all, a reason code, a date. No text and no link. `yanked` in the same file means
   valid one nothing installs (S10).
 - **The stop list on disk**: `<data>/plugins/index-state.json` (every block entry as seen, sorted,
   each once; the newest statement per plugin; the last good and last failed read), strict, no
-  unknown key, at most 4 MiB and 16384 entries. A read that would store more is refused whole (the
-  old list stays, and after 7 days a network plugin stops: never fewer blocks). A damaged file is
+  unknown key, compact JSON, at most 4 MiB and 16384 entries. A read that would store more is
+  refused whole (the old list stays, and after 7 days a network plugin stops: never fewer blocks).
+  **(S5 review)** Both caps are checked when a read or a statement is taken and again when the
+  file is written, not only when it is loaded: 16384 entries of the largest size are about 5 MiB,
+  so the byte cap binds first, and a state that would not load again is never made or written (a
+  statement that does not fit is refused, the old one stays). A damaged file is
   an error the slot treats as "every sandboxed plugin stopped" until a read stores a new state
   (S9); a missing one is a fresh PC.
 - **Evaluation**: a block beats "list too old"; when several cover a version the lowest block id
   gives the reason. A last good read more than 5 minutes in the future counts as none (the clock
-  was set back), so the list is too old until the next read. `MIN_AT_BUILD` is per plugin id; the
+  was set back), so the list is too old until the next read. **(S5 review)** It counts as none for when to read too,
+  so a failed read after the clock was set back still waits 30 min. `MIN_AT_BUILD` is per plugin id; the
   app release's lift list of this section is the constant `LIFTED_AT_BUILD`, empty. The install
   minimum is the highest of the signed one, `MIN_AT_BUILD` and the version floor.
 - **Addresses** (relay plugin spec, section 5: tags `v*`): package
