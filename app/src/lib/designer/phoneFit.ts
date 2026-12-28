@@ -185,16 +185,16 @@ export function panelFit(panel: FitPanel, cells: readonly [number, number], scre
   if (held) return { fits: true, box, need: need(held), reason: null, widen: null };
   // The least box that reads, no narrower and no lower than it is; else no narrower, at any height
   // its range allows (a known box may be lower: the whole width at half its usual height).
-  let best: { need: Known; widen: [number, number] } | null = null;
-  for (const lowest of [Math.max(rows, minR), minR]) {
-    for (let c = Math.max(cols, minC); c <= maxC && !best; c++) {
+  const narrowest = (lowest: number): { need: Known; widen: [number, number] } | null => {
+    for (let c = Math.max(cols, minC); c <= maxC; c++) {
       for (let r = lowest; r <= maxR; r++) {
         const n = holds(cellBox(screen, c, r));
-        if (n && (!best || c * r < best.widen[0] * best.widen[1])) best = { need: n, widen: [c, r] };
+        if (n) return { need: n, widen: [c, r] };
       }
     }
-    if (best) break;
-  }
+    return null;
+  };
+  const best = narrowest(Math.max(rows, minR)) ?? narrowest(minR);
   if (!best) {
     const least = known.reduce((a, b) => (b.w * b.h < a.w * a.h ? b : a));
     return { fits: false, box, need: need(least), reason: 'none-fits', widen: null };
