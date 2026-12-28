@@ -4921,6 +4921,25 @@ dependencies = [
 ]
 
 [[package]]
+name = "starorg-plugin-net"
+version = "2.1.0"
+dependencies = [
+ "base64 0.22.1",
+ "futures-util",
+ "getrandom 0.4.4",
+ "serde",
+ "serde_json",
+ "sha2",
+ "starorg-plugin-api",
+ "starorg-share",
+ "thiserror 2.0.21",
+ "tokio",
+ "tokio-tungstenite",
+ "ureq",
+ "url",
+]
+
+[[package]]
 name = "starorg-plugin-virpil"
 version = "2.1.0"
 dependencies = [

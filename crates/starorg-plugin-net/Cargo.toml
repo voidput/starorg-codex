@@ -1,0 +1,48 @@
+[package]
+name = "starorg-plugin-net"
+description = "Host network services for sandboxed plugins (plugin sandbox spec section 9): the address check on every connection, one WebSocket with its caps, reconnect floor and final-close lock, the two sign-in POSTs, the host's room check (GET /rooms and /healthz) and the loopback sign-in callback. No relay protocol beyond what section 9 lists (only the app may depend on this crate)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+publish.workspace = true
+
+# Only app/src-tauri may depend on this crate: the CLI and the MCP server must never link an
+# HTTP or WebSocket client (crates/starorg-cli/tests/no_http.rs and ci.yml's cli-deps job).
+# Every dependency below is one starorg-relay already has: no new third-party crate.
+
+[dependencies]
+# Relay address, client token, secrets, room id and the "my rooms" parser, clean_reason.
+starorg-share.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+# The PKCE S256 check of the plugin's verifier, and the random `state` of the callback.
+sha2.workspace = true
+getrandom.workspace = true
+base64 = "0.22"
+# The callback's query and the port of an address.
+url = "2"
+# The WebSocket runs on the app's Tokio runtime (Tauri's).
+tokio = { version = "1", default-features = false, features = ["rt", "sync", "time", "macros", "net"] }
+# The WebSocket client on a TCP stream this crate opened to a checked address. native-tls: the
+# OS TLS stack and trust store, like starorg-relay, starorg-net and ureq.
+tokio-tungstenite = { version = "0.30", default-features = false, features = ["connect", "native-tls"] }
+futures-util = { version = "0.3", default-features = false, features = ["sink", "std"] }
+# The POSTs and GETs: the same blocking HTTPS client as starorg-relay, with a resolver that
+# gives back only the checked addresses.
+ureq = { version = "3", default-features = false, features = ["native-tls-no-default"] }
+
+[dev-dependencies]
+# fake_token for the tests.
+starorg-share = { workspace = true, features = ["test-support"] }
+# Only for the drift tests that hold this crate's caps, grammars and failure codes to the
+# plugin interface's. Never a normal dependency (AGENTS.md: only the app and the plugin host
+# depend on starorg-plugin-api).
+starorg-plugin-api.workspace = true
+tokio = { version = "1", default-features = false, features = ["rt", "rt-multi-thread", "sync", "time", "macros", "net", "test-util"] }
+
+[lints]
+workspace = true

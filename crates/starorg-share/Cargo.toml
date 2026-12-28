@@ -1,6 +1,6 @@
 [package]
 name = "starorg-share"
-description = "The telemetry relay's pure rules for the desktop app: join links, relay addresses, the data-group allowlist, room ids, secrets that never print, label rules. No socket, no HTTP, no async runtime, no clock (only the app, starorg-relay and starorg-plugin-host may depend on this crate)"
+description = "The telemetry relay's pure rules for the desktop app: join links, relay addresses, the data-group allowlist, room ids, secrets that never print, label rules. No socket, no HTTP, no async runtime, no clock (only the app, starorg-relay, starorg-plugin-host and starorg-plugin-net may depend on this crate)"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -9,8 +9,8 @@ repository.workspace = true
 authors.workspace = true
 publish.workspace = true
 
-# Only app/src-tauri, starorg-relay and starorg-plugin-host (the team rebuild, S6) may depend on
-# this crate for now: the CLI and the MCP
+# Only app/src-tauri, starorg-relay, starorg-plugin-host (the team rebuild, S6) and
+# starorg-plugin-net (the host's network services, S7) may depend on this crate for now: the CLI and the MCP
 # server never carry the app's relay code (crates/starorg-cli/tests/no_http.rs and ci.yml's
 # cli-deps job). starorg-plugin-api has it as a dev-dependency only, for a drift test.
 

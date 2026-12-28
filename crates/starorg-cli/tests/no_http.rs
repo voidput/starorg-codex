@@ -12,6 +12,7 @@ const FORBIDDEN: &[&str] = &[
     "starorg-net",
     "starorg-relay",
     "starorg-share",
+    "starorg-plugin-net",
     "starorg-bridge",
     "starorg-lan",
     "starorg-signals",

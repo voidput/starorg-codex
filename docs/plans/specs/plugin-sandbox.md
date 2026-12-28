@@ -547,13 +547,21 @@ third-party crate comes in.
 - **Every connection is checked** (threat model enforcement point 4), each WebSocket connect,
   each POST and each GET, not only the save: the host resolves the name, sorts every answer into public,
   private or link-local, and loopback (an IPv4-mapped or translated IPv6 answer, `::ffff:0:0/96`
-  or `64:ff9b::/96`, is sorted by the IPv4 address inside it, as R16 says), and connects to an
+  or `64:ff9b::/96`, is sorted by the IPv4 address inside it; R16's outright refusal of those
+  stays for manifest-named `net` hosts, section 6), and connects to an
   address it checked, with the typed host
   name for TLS. If any answer is in a class the user has not confirmed for this address, nothing
   is connected and the page asks. Unspecified and multicast answers are refused. The port is
-  compared with the app's own ports as they are at that moment. The hooks exist (a resolver for
-  `ureq`; `client_async_tls_with_config` on an own TCP stream for the WebSocket); **not
-  verified** by a build.
+  compared with the app's own ports as they are at that moment. **Verified in S7 (12-28)** by a
+  build and a test (`tls_goes_to_the_checked_address_with_the_typed_name`): the WebSocket opens
+  its own `tokio::net::TcpStream` to the checked addresses and hands it to
+  `tokio_tungstenite::client_async_tls_with_config` with the typed `wss://<host>/ws` URL, and the
+  POSTs and GETs use `ureq::Agent::with_parts` with a resolver (`ureq::unversioned::resolver`,
+  not covered by ureq's semver: pinned by the lock file, re-checked on a ureq bump) that gives
+  back only the checked addresses; both put the typed host name into the TLS ClientHello (SNI),
+  which native-tls also checks the certificate against, and neither looks the name up again.
+  ureq's proxy from the environment is switched off, since a proxy would connect to an address
+  nobody checked.
 - **WebSocket**: one connection per plugin. The host owns it, so a stop closes it at once and no
   hello can go out after a stop: a `ws_send` after `stop` is dropped. The two-second wait for a
   hello on its way (`HELLO_WAIT`) is not needed any more.
@@ -612,6 +620,41 @@ third-party crate comes in.
   pasted token.
 - **Remove saved sign-in** is a host action that works with the plugin missing, blocked or
   failed.
+
+**Decided in S7 (12-28), the stricter reading where the text left room.** Code:
+`crates/starorg-plugin-net/` (`target.rs` the address check, `ws.rs` the WebSocket, the floor,
+the lock and the room id read, `http.rs` the two POSTs, `rooms.rs` the room check, `signin.rs`
+the callback). Copied from `starorg-relay`, which stays as it is until S16. It depends on what
+`starorg-relay` already has (Tokio, `tokio-tungstenite` with native-tls, `futures-util`, `ureq`
+with native-tls, `url`, `sha2`, `getrandom`, `base64`, `serde_json`) and on `starorg-share`;
+`starorg-plugin-api` is a dev-dependency only (drift tests of the caps, grammars and failure
+codes), since only the app and the plugin host may depend on it.
+
+- **Address classes.** Every answer is sorted, and one answer in a class not confirmed refuses
+  the name. Beyond the classes named above: `0.0.0.0/8` counts as unspecified; `240.0.0.0/4`, the
+  broadcast address, the deprecated IPv4-compatible `::/96` and `::ffff:0:0:0/96` are refused as
+  reserved; `100.64.0.0/10`, `192.0.0.0/24`, `198.18.0.0/15`, `fec0::/10` and `64:ff9b:1::/48` are
+  sorted as private. A `ws://` or `http://` address (allowed for loopback names only) is refused
+  when any answer is not loopback. The app's own ports are refused whatever the class. An IP
+  literal is not looked up. The lookup is given up after the request's own time limit.
+- **WebSocket.** `stop` drops the socket at once, without waiting for a close frame (no send can
+  hold it); `ws_close` does the same. A send before the upgrade is done is refused. Binary
+  messages are dropped. The floor counts every attempt that reached the connect, a stop included;
+  the first open of a slot is not held; a refusal by the lock or by mode `idle` does not count.
+  `ws_open` while a connection is open or waiting for the floor is refused, never queued.
+- **The room id read.** From the first text message only, the host reads `op`, `caps` and
+  `room_id` and nothing else: `op` must be `welcome` and `caps` must name `room_id`, as
+  `WelcomeRoom` reads it today (an id without the cap is not believed). The message itself still
+  reaches the plugin unchanged, after the id.
+- **POST.** Every asked-for POST counts against the 6 a minute, a refused one too. An exchange
+  aimed at another relay than the sign-in's is `refused` (no request). The token is sent only
+  when the origin it is stored under is this relay's and it is bound to this relay. A body that is
+  not UTF-8 is read with replacement characters and checked against 64 KiB again.
+- **Room check.** The 6 a minute is one budget for both GETs; over it `/rooms` answers `Busy`
+  with the wait. `/healthz` keeps today's 20 s. A redirect on `/healthz` is an answer (below 500)
+  and is not followed, as today.
+- **Callback.** The code's grammar (1 to 512 of `A-Za-z0-9-._~`) replaces today's "1 to 256 of
+  anything"; outside it the callback ends with `bad_callback`.
 
 ## 10. Typed team input
 

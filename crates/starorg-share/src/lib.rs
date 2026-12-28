@@ -13,8 +13,9 @@
 //! - the label rules ([`normalize_label`], [`display_label`]) and the relay's close text
 //!   ([`clean_reason`]).
 //!
-//! Only the desktop app, `starorg-relay` and `starorg-plugin-host` (which rebuilds a sandboxed
-//! plugin's team into [`team::Team`]) may depend on this crate for now.
+//! Only the desktop app, `starorg-relay`, `starorg-plugin-host` (which rebuilds a sandboxed
+//! plugin's team into [`team::Team`]) and `starorg-plugin-net` (the host's network services for
+//! sandboxed plugins) may depend on this crate for now.
 
 pub mod addr;
 pub mod filter;
