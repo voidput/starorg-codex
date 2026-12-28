@@ -44,3 +44,9 @@ test('a desk sheet has the panel at its usual and at its smallest size', () => {
   const [s] = plan({ panels: ['builtin-assists'], designs: [], looks: [], frames: ['desk'], samples: ['auto'], input: null });
   assert.deepEqual(s!.tiles.map((t) => t.title.split(', ').slice(0, 2).join(', ')), ['desk, default 8x4', 'desk, smallest 7x3']);
 });
+
+test('--at: the panels named, at the sizes given, on the screens chosen, and no other', () => {
+  const sheets = plan({ panels: ['all'], designs: [], looks: [], frames: ['phone-up'], samples: ['auto'], input: null, at: { 'builtin-assists': [[18, 3], [24, 4]], 'builtin-speed': [] } });
+  assert.deepEqual(sheets.map((s) => s.name), ['panel-assists-auto']);
+  assert.deepEqual(sheets[0]!.tiles.map((t) => [t.title.split(', ').slice(0, 2).join(', '), t.w, t.h]), [['phone-up, asked 18x3', 282, 202], ['phone-up, asked 24x4', 378, 272]]);
+});

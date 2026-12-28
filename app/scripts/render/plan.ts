@@ -25,6 +25,11 @@ export interface Job {
   overview?: boolean;
   /** The sizes a panel alone is drawn at (`CELLS`); default `full`. */
   cells?: CellSet;
+  /**
+   * Instead of `cells`: these sizes of each panel named, `[cols, rows]`, on every screen chosen
+   * (all when none), and no other panel. To check sizes found elsewhere (lib/designer/phoneFit.ts).
+   */
+  at?: Readonly<Record<string, readonly (readonly [number, number])[]>>;
 }
 
 /**
@@ -125,10 +130,10 @@ export function plan(job: Job): SheetPlan[] {
   unknown(job.designs, BUILTIN_DESIGNS.flatMap((d) => [d.design.id, d.design.id.replace('builtin-design-', '')]), 'design');
   for (const g of PANEL_GROUPS) {
     for (const [id, p] of Object.entries(g.panels)) {
-      if (!want(job.panels, g.id, id)) continue;
+      if (!want(job.panels, g.id, id) || (job.at && !job.at[id]?.length)) continue;
       const own = SAMPLE_OF[p.needs?.context[0] ?? (g.id === 'foot' ? 'foot' : g.id === 'quantum' ? 'quantum' : g.id === 'mining' ? 'mining' : g.id === 'ground' ? 'ground' : 'ship')];
       const auto = g.id === 'quantum' || id.includes('jump') ? 'quantum' : g.id === 'mining' ? 'mining' : g.id === 'ground' ? 'ground' : g.id === 'combat' || /banner|ship-status/.test(id) ? 'ship' : own;
-      const cells = panelCells(p.size, job.cells ?? 'full');
+      const cells: Cell[] = job.at ? Object.keys(FRAMES).flatMap((f) => job.at![id]!.map((c): Cell => [f, 'asked', c])) : panelCells(p.size, job.cells ?? 'full');
       for (const look of looks.length ? looks : ['hud']) {
         for (const s of job.samples) {
           const tiles: Tile[] = [];
