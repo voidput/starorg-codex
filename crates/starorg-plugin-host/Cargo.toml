@@ -20,6 +20,11 @@ starorg-devices.workspace = true
 # The `[devices]` table of profile.toml (profile schema 4) is parsed here, never in starorg-core.
 toml.workspace = true
 thiserror.workspace = true
+# Sandboxed plugin packages (docs/plans/specs/plugin-sandbox.md section 12): the minisign check
+# of a package's detached signature (prehashed only), the zip reader and the package hash.
+minisign-verify = "=0.3.0"
+zip = { version = "9", default-features = false, features = ["deflate-flate2-zlib-rs"] }
+sha2.workspace = true
 
 [dev-dependencies]
 # Frame bodies in the frame-tap tests.

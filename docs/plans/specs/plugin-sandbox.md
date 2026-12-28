@@ -707,7 +707,16 @@ No plugin draws anything. The window draws one generic plugin page from host fac
 - The reader: base64-decode, `Signature::decode`, `verify(data, &sig, false)`, and only then read
   `version:`. The last argument refuses legacy signatures; the app's updater passes `true`
   (`tauri-plugin-updater` 2.14.1, `src/updater.rs:1901-1907`), so its code is not copied.
-  **Not verified**: a full round trip through `minisign-verify`; task S4 does it first.
+  **Round trip checked on 2026-12-28 (S4)**: a fixture package signed with a throwaway key
+  pair in the tauri CLI's format verifies through `minisign-verify` 0.3.0 with
+  `verify(data, &sig, false)`, its `version:` reads, and a legacy (`Ed`) signature of the same
+  package by the same key is refused with `false` (and passes with `true`). The `tauri` CLI was
+  not installed, so the fixture was made by a scratch program doing what the CLI's `sign_file`
+  does: `minisign` crate 0.11.0 (the library the CLI signs with), the signature text wrapped
+  once in base64, rustc 1.99.0; the legacy one with `ed25519-dalek` 2.2.0. Not yet re-checked
+  with a `.sig` from the CLI itself: worth doing once in S15 with the real key. Fixtures and
+  how they were made: `crates/starorg-plugin-host/tests/fixtures/package-v1/README.md`; test
+  `tests/package_signature.rs`.
 - **A new key pair.** The app updater's key never signs a plugin, and a plugin key can never sign
   an app update. Two public keys are compiled in: current and spare. The spare's private half
   stays offline. Lost key: sign with the spare, add a new spare in the next app version. Stolen

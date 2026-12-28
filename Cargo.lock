@@ -4906,13 +4906,16 @@ dependencies = [
 name = "starorg-plugin-host"
 version = "2.1.0"
 dependencies = [
+ "minisign-verify",
  "serde_json",
+ "sha2",
  "starorg-devices",
  "starorg-plugin-api",
  "starorg-signals",
  "tempfile",
  "thiserror 2.0.21",
  "toml",
+ "zip",
 ]
 
 [[package]]

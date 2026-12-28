@@ -2,7 +2,10 @@
 //!
 //! Runs the plugins `starorg-plugin-api` describes. No Tauri, no async runtime and no game
 //! knowledge. The only files it touches are plugin storage (one capped file per plugin id in
-//! the folder the app gives it); the host's own state stays in memory.
+//! the folder the app gives it); the host's own state stays in memory. [`package`] and
+//! [`installed`] (sandboxed plugin packages and `installed.toml`, task S4 of
+//! `docs/plans/specs/plugin-sandbox.md`) also write below the data folder they are given, but
+//! nothing calls them yet.
 //!
 //! - [`Registry`] takes the built-ins and [`Registry::seal`] checks the graph.
 //! - [`Host`] runs one reconciler thread that owns every state change; commands wait for
@@ -13,8 +16,10 @@ mod audit;
 pub mod bindings;
 mod grants;
 mod host;
+pub mod installed;
 mod link;
 mod options;
+pub mod package;
 mod reconcile;
 mod registry;
 mod status;
@@ -43,9 +48,13 @@ mod broker_tests;
 #[cfg(test)]
 mod host_tests;
 #[cfg(test)]
+mod installed_tests;
+#[cfg(test)]
 mod options_tests;
 #[cfg(test)]
 mod ownership_tests;
+#[cfg(test)]
+mod package_tests;
 #[cfg(test)]
 mod registry_tests;
 #[cfg(test)]
