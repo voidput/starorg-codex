@@ -23,6 +23,14 @@ info, app screens, releases and the updater); see [CHANGELOG.md](../../../CHANGE
 
 ## 2.2 review findings left for 2.3
 
+From the review of the first four fixes (2026-12-27), small:
+
+- A window that first asks for the overlay's status after its thread stopped by a fault gets no status and never shows "Stopped"; only windows already listening do. `app/src-tauri/src/contract/game_overlay.rs:381`, `app/src-tauri/src/game_overlay/host.rs:255`. S
+- The Need help key can say "Sign in to the relay again" for a moment while a token refresh is still running. `app/src-tauri/src/relay.rs` (`help_off`). S
+- The contract mock for the relay imports its words from the designer's team module, the wrong way round for the layers. `app/src/lib/contract/mock-relay.ts:19`. S
+- Copies taken before a restore by 2.2 name one channel only, so against the next copy they still list the whole shared `user/` as changed. Display only. `app/src-tauri/src/settings_backup/store.rs:384`. S
+- The mock overlay's scene list has no "stopped" scene. `app/src/lib/contract/mock-game-overlay.ts:5`. S
+
 The 2.2 code review (2026-12-27) made 69 claims. Each was checked again against `local/2.3`
 (`074d0690`) on 2026-12-27: 26 are fixed, 28 are still there (below), 10 wait for the owner's word,
 4 could not be settled from the code, 1 was wrong. The id in brackets is the claim's number in the

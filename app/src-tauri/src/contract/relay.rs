@@ -528,9 +528,7 @@ impl HelpOff {
             HelpOff::Replaced => {
                 "Another connection with your account took over. Retry sharing to call for help."
             }
-            HelpOff::Refused => {
-                "The relay refused the connection. Check the room and its password."
-            }
+            HelpOff::Refused => "The relay refused the connection. The relay settings say why.",
             HelpOff::Unsupported => "This relay does not carry calls for help.",
         }
     }
