@@ -183,6 +183,8 @@ export const FIT_SCREENS: readonly FitScreen[] = [UPRIGHT_PHONE, { ...UPRIGHT_PH
  */
 export interface MeasuredFit {
   samples: readonly string[];
+  /** `textHash` of scripts/render/inspect.ts when the table was drawn: a changed check means a new table. */
+  check: string;
   /** `cols`, `rows`: the widest and highest box drawn (its largest, or more where a built-in design places it so). */
   panels: Readonly<Record<string, { hash: string; cols: number; reads: Readonly<Partial<Record<FitClass, readonly (readonly number[])[]>>> }>>;
 }
@@ -198,7 +200,11 @@ type Drawn = FitPanel & { title?: string; needs?: unknown };
 
 /** A short hash of what a panel draws (FNV-1a of its JSON): a changed copy of a built-in gets another. */
 export function panelHash(panel: Drawn): string {
-  const text = JSON.stringify([panel.title ?? null, panel.size, panel.elements, panel.shapes ?? null, panel.needs ?? null]);
+  return textHash(JSON.stringify([panel.title ?? null, panel.size, panel.elements, panel.shapes ?? null, panel.needs ?? null]));
+}
+
+/** FNV-1a of a text, 8 hex digits: also of the render check's own source (`MeasuredFit.check`). */
+export function textHash(text: string): string {
   let h = 0x811c9dc5;
   for (let i = 0; i < text.length; i++) {
     h ^= text.charCodeAt(i);

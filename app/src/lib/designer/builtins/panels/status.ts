@@ -124,8 +124,9 @@ export default panels({
           elements: [
             { ...score, size: 'l', at: [0, 0, 24, 11] },
             server([1, 11, 22, 7]),
-            { ...link, size: 'l', at: [1, 18, 12, 6] },
-            { ...dropped, size: 'l', at: [13, 18, 10, 6] },
+            // Halves: Disconnects in 10 of 24 was under its name at 9.5 px on a phone.
+            { ...link, size: 'l', at: [1, 18, 11, 6] },
+            { ...dropped, size: 'l', at: [12, 18, 11, 6] },
           ],
         },
         column: {

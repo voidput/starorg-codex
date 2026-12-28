@@ -1180,13 +1180,18 @@
 .cp-lamp[data-unverified] .cp-lamp-word {
   color: var(--look-muted);
 }
+/* In a grid of lamps every name is set by the longest one (--nmax): one size across the grid. */
 .cp-lamp > .cp-label {
-  font-size: min(var(--look-label-size), 40cqh, max(var(--least, 9.5px), calc((100cqw - 20px * var(--cp-k, 1)) / (var(--n, 1) * 0.79 * var(--cp-face, 1)))));
+  font-size: min(var(--look-label-size), 40cqh, max(var(--least, 9.5px), calc((100cqw - 20px * var(--cp-k, 1)) / (max(var(--n, 1), var(--nmax, 1)) * 0.79 * var(--cp-face, 1)))));
 }
 /* From here a name of seven letters fits at 11 px. */
 @container (min-width: 79px) {
   .cp-lamp[data-short] > .cp-label {
     --least: 11px;
+  }
+  /* In a grid with a longer name too, the short ones go as small as it does. */
+  .cp-lamps:not([data-short]) .cp-lamp[data-short] > .cp-label {
+    --least: 9.5px;
   }
 }
 .cp-lamp > .cp-missing {
@@ -1263,23 +1268,40 @@
     line-height: 1.1;
   }
 }
+/*
+ * No room for a name and a state word: the name stays, the word goes to the screen reader (a state
+ * word without what it is says nothing). A warning light, or a lamp in a warning or danger tone,
+ * says "!" that it is on, not colour alone.
+ */
 @container (max-height: 34px) and (max-width: 96px) {
-  .cp-lamp:not([data-alert]) > .cp-label {
-    display: none;
+  /* The name alone: it may take most of the cell's height; set tight, by a bold capital's width. */
+  .cp-lamp > .cp-label,
+  .cp-lamp[data-short] > .cp-label {
+    --least: 9.5px;
+    letter-spacing: 0;
+    font-size: min(var(--look-label-size), 70cqh, max(var(--least), calc((100cqw - 20px * var(--cp-k, 1)) / (max(var(--n, 1), var(--nmax, 1)) * 0.88 * var(--cp-face, 1)))));
   }
-  /* A warning light is its name: which one is on matters, and "!" says that it is, not colour alone. */
-  .cp-lamp[data-alert] > .cp-lamp-word {
+  /* A tile has no dot: with its state word gone, a lit one says so in its name. */
+  .cp[data-lamp='tile'] .cp-lamp[data-lit] > .cp-label {
+    font-weight: 700;
+    color: var(--look-text);
+  }
+  .cp-lamp > .cp-lamp-word {
     position: absolute;
     width: 1px;
     height: 1px;
     overflow: hidden;
     clip: rect(0 0 0 0);
   }
-  .cp-lamp[data-alert][data-lit] > .cp-label {
+  .cp-lamp[data-alert][data-lit] > .cp-label,
+  .cp-lamp:not([data-alert]):is([data-tone='warn'], [data-tone='danger']) > .cp-label {
     font-weight: 700;
     color: var(--look-text);
+    /* The name and its "!": one letter more to fit. */
+    font-size: min(var(--look-label-size), 70cqh, max(var(--least), calc((100cqw - 20px * var(--cp-k, 1)) / ((max(var(--n, 1), var(--nmax, 1)) + 1) * 0.88 * var(--cp-face, 1)))));
   }
-  .cp-lamp[data-alert][data-lit] > .cp-label::after {
+  .cp-lamp[data-alert][data-lit] > .cp-label::after,
+  .cp-lamp:not([data-alert]):is([data-tone='warn'], [data-tone='danger']) > .cp-label::after {
     content: '!';
   }
 }

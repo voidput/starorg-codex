@@ -132,7 +132,7 @@ export default panels({
     'builtin-ship-notes': {
       name: 'Decoys, zone and what is off',
       title: 'Status',
-      size: { default: [11, 2], min: [11, 2], max: [24, 6] },
+      size: { default: [12, 2], min: [12, 2], max: [24, 6] },
       needs: inShip,
       elements: [{ ...decoys, at: [0, 0, 5, 24] }, { ...noise, at: [5, 0, 5, 24] }, law([10, 0, 7, 24]), switchedOff([17, 2, 7, 20])],
       shapes: {
