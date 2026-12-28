@@ -121,7 +121,7 @@ export default panels({
     'builtin-current-contract': {
       name: 'Current contract',
       title: 'Current contract',
-      size: { default: [12, 5], min: [10, 4], max: [24, 8] },
+      size: { default: [12, 5], min: [12, 4], max: [24, 8] },
       elements: tracked(
         [nothing([0, 0, 13, 24]), { ...active, size: 'l', at: [13, 0, 11, 24] }],
         [stepBar([0, 0, 13, 12]), left([0, 12, 13, 12], 'l'), map([14, 0, 10, 24])],
@@ -157,7 +157,7 @@ export default panels({
     'builtin-session': {
       name: 'Session',
       title: 'Session',
-      size: { default: [8, 4], min: [7, 4], max: [12, 6] },
+      size: { default: [9, 4], min: [9, 4], max: [12, 6] },
       elements: [
         { ...played, size: 'xl', at: [0, 0, 24, 13] },
         { ...completed, size: 'l', at: [0, 14, 8, 10] },

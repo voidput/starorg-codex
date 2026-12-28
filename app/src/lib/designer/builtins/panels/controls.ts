@@ -143,7 +143,7 @@ export default panels({
     'builtin-switches': {
       name: 'Ship switches',
       title: 'Switches',
-      size: { default: [6, 5], min: [6, 3], max: [16, 8] },
+      size: { default: [8, 5], min: [8, 3], max: [16, 8] },
       needs: pilotSeat,
       elements: keys(SWITCHES.slice(0, 4), 2),
       shapes: { strip: { elements: keys(SWITCHES.slice(0, 4), 4) }, column: { elements: keys(SWITCHES.slice(0, 4), 1) } },

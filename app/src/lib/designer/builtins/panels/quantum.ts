@@ -246,7 +246,7 @@ export default panels({
     'builtin-jump-view': {
       name: 'Jump view',
       title: 'Jump',
-      size: { default: [12, 8], min: [8, 6], max: [24, 12] },
+      size: { default: [12, 8], min: [9, 6], max: [24, 12] },
       needs: flying,
       elements: [
         { ...phases, at: [0, 0, 24, 4] },
@@ -313,7 +313,7 @@ export default panels({
     'builtin-jump-check': {
       name: 'Jump check',
       title: 'Jump checks',
-      size: { default: [10, 5], min: [9, 4], max: [16, 12] },
+      size: { default: [12, 5], min: [10, 4], max: [16, 12] },
       needs: forSeat(flying, 'pilot'),
       elements: [
         check([0, 0, 24, 14], [[0, 0, 14, 7], [14, 0, 10, 7], [0, 7, 14, 7], [14, 7, 10, 7]]),

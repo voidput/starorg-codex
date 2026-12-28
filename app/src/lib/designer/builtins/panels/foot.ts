@@ -312,8 +312,9 @@ export default panels({
       elements: [figure([0, 0, 9, 24]), { ...health, at: [9, 0, 8, 16] }, { ...oxygen, at: [17, 0, 7, 16] }, worstBodyAlert([9, 16, 15, 8])],
       shapes: {
         strip: { elements: [figure([0, 0, 4, 24]), { ...health, at: [4, 0, 6, 24] }, { ...oxygen, at: [10, 0, 6, 24] }, worstBodyAlert([16, 0, 8, 24])] },
-        // The dials as wide as the figure leaves: a ring's name is 12 % of its box, 11 px from a 92 px box.
-        tall: { elements: [figure([0, 0, 10, 24]), { ...health, at: [10, 0, 14, 10] }, { ...oxygen, at: [10, 10, 14, 10] }, worstBodyAlert([10, 20, 14, 4])] },
+        // The dials as wide as the figure leaves: a ring's name is 12 % of its box, 11 px from a 92 px box
+        // (6 columns of an upright tablet leave the dials 16 of 24).
+        tall: { elements: [figure([0, 0, 8, 24]), { ...health, at: [8, 0, 16, 10] }, { ...oxygen, at: [8, 10, 16, 10] }, worstBodyAlert([8, 20, 16, 4])] },
         column: {
           elements: [
             figure([0, 0, 24, 13]),
@@ -367,7 +368,7 @@ export default panels({
     'builtin-air': {
       name: 'Air around you',
       title: 'Surroundings',
-      size: { default: [7, 4], min: [7, 3], max: [12, 6] },
+      size: { default: [7, 4], min: [7, 4], max: [12, 6] },
       elements: [
         { ...air, size: 'l', at: [0, 0, 24, 12] },
         { ...outside, at: [0, 13, 8, 11] },
@@ -404,7 +405,7 @@ export default panels({
     'builtin-zone': {
       name: 'Zone and law',
       title: 'Law',
-      size: { default: [7, 3], min: [6, 2], max: [12, 5] },
+      size: { default: [8, 3], min: [6, 2], max: [12, 5] },
       elements: [{ ...zone, size: 'l', at: [0, 0, 14, 24] }, { ...crime, size: 'l', at: [14, 0, 10, 24] }],
       shapes: {
         tall: { elements: [{ ...zone, size: 'l', at: [0, 0, 24, 12] }, { ...crime, size: 'l', at: [0, 12, 24, 12] }] },
@@ -414,7 +415,7 @@ export default panels({
     'builtin-foot-actions': {
       name: 'On foot actions',
       title: 'Actions',
-      size: { default: [10, 5], min: [10, 4], max: [24, 6] },
+      size: { default: [12, 5], min: [12, 4], max: [24, 6] },
       elements: keys(3),
       shapes: { tall: { elements: keys(2) }, column: { elements: keys(1) } },
     },
@@ -430,7 +431,7 @@ export default panels({
     'builtin-emotes': {
       name: 'Emotes',
       title: 'Emotes',
-      size: { default: [10, 4], min: [9, 3], max: [24, 6] },
+      size: { default: [12, 4], min: [12, 3], max: [24, 6] },
       elements: [
         { kind: 'button', at: [0, 0, 6, 12], action: 'emote_wave', label: 'Wave' },
         { kind: 'button', at: [6, 0, 6, 12], action: 'emote_salute', label: 'Salute' },
