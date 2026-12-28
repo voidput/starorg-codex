@@ -50,3 +50,11 @@ test('--at: the panels named, at the sizes given, on the screens chosen, and no 
   assert.deepEqual(sheets.map((s) => s.name), ['panel-assists-auto']);
   assert.deepEqual(sheets[0]!.tiles.map((t) => [t.title.split(', ').slice(0, 2).join(', '), t.w, t.h]), [['phone-up, asked 18x3', 282, 202], ['phone-up, asked 24x4', 378, 272]]);
 });
+
+test('--at: a screen of its own, a page with a message line drawn as DesignPage does', () => {
+  const [s] = plan({ panels: ['all'], designs: [], looks: [], frames: ['phone-up-784-line'], samples: ['auto'], input: null, at: { 'builtin-speed': [[24, 3]] }, screens: { 'phone-up-784-line': { w: 390, h: 784, input: 'touch', line: true } } });
+  // (772 - 11 * 8) / 11.62 = 58.9 a row: three of them and two gaps.
+  assert.deepEqual(s!.tiles.map((t) => [t.title.split(', ').slice(0, 2).join(', '), t.w, t.h]), [['phone-up-784-line, asked 24x3', 378, 193]]);
+  // Without `at` the screen is not one of the plan's.
+  assert.throws(() => plan({ panels: ['builtin-speed'], designs: [], looks: [], frames: ['phone-up-784-line'], samples: ['auto'], input: null, screens: { 'phone-up-784-line': { w: 390, h: 784, input: 'touch' } } }));
+});
