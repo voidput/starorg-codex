@@ -1467,20 +1467,36 @@ pub fn webview_audio_hint() -> Option<String> {
     if !cfg!(target_os = "linux") {
         return None;
     }
-    gst_hint(&gst_plugin_dirs())
+    let env = |k: &str| std::env::var_os(k).filter(|v| !v.is_empty());
+    let system = env("GST_PLUGIN_SYSTEM_PATH_1_0").or_else(|| env("GST_PLUGIN_SYSTEM_PATH"));
+    let extra = env("GST_PLUGIN_PATH_1_0").or_else(|| env("GST_PLUGIN_PATH"));
+    let (dirs, replaced) = gst_plugin_dirs(system.as_deref(), extra.as_deref());
+    if replaced && !dirs.iter().any(|d| d.is_dir()) {
+        // An AppImage built without its media framework: GStreamer is told to look only in a
+        // folder of the image that is not there, so the system's plugins are never read.
+        return Some(
+            "This build of the app carries no sound plugins (GStreamer), and it does not read \
+             the ones installed on this computer, so no sound can play here. Use a newer \
+             AppImage, the .deb or .rpm package, or export the sound and play it in another \
+             player."
+                .into(),
+        );
+    }
+    gst_hint(&dirs)
 }
 
-fn gst_plugin_dirs() -> Vec<PathBuf> {
+/// The folders GStreamer reads its plugins from, and whether the system's own folders were
+/// replaced: `GST_PLUGIN_SYSTEM_PATH` (as an AppImage's launcher sets it) stands in for them.
+fn gst_plugin_dirs(
+    system: Option<&std::ffi::OsStr>,
+    extra: Option<&std::ffi::OsStr>,
+) -> (Vec<PathBuf>, bool) {
     let mut v: Vec<PathBuf> = Vec::new();
-    for k in [
-        "GST_PLUGIN_SYSTEM_PATH_1_0",
-        "GST_PLUGIN_SYSTEM_PATH",
-        "GST_PLUGIN_PATH_1_0",
-        "GST_PLUGIN_PATH",
-    ] {
-        if let Some(p) = std::env::var_os(k) {
-            v.extend(std::env::split_paths(&p));
-        }
+    for p in [system, extra].into_iter().flatten() {
+        v.extend(std::env::split_paths(p).filter(|d| !d.as_os_str().is_empty()));
+    }
+    if system.is_some() {
+        return (v, true);
     }
     for d in [
         "/usr/lib/gstreamer-1.0",
@@ -1491,7 +1507,7 @@ fn gst_plugin_dirs() -> Vec<PathBuf> {
     ] {
         v.push(PathBuf::from(d));
     }
-    v
+    (v, false)
 }
 
 /// The hint for these GStreamer plugin folders (see [`webview_audio_hint`]).
@@ -1534,6 +1550,28 @@ mod sound_tests {
         );
         std::fs::write(dir.join("libgstautodetect.so"), b"").unwrap();
         assert_eq!(gst_hint(&[none, dir]), None);
+    }
+
+    // A Linux launcher's list, joined with ':' (Windows joins with ';').
+    #[cfg(unix)]
+    #[test]
+    fn a_system_path_from_the_launcher_stands_in_for_the_systems_folders() {
+        use std::ffi::OsStr;
+        let (dirs, replaced) = gst_plugin_dirs(None, None);
+        assert!(!replaced && dirs.contains(&PathBuf::from("/usr/lib/gstreamer-1.0")));
+        // An AppImage's launcher: its own folder and an empty entry, nothing of the system.
+        let (dirs, replaced) = gst_plugin_dirs(
+            Some(OsStr::new("/tmp/.mount_x/usr/lib/gstreamer-1.0:")),
+            Some(OsStr::new("/opt/more")),
+        );
+        assert!(replaced);
+        assert_eq!(
+            dirs,
+            [
+                PathBuf::from("/tmp/.mount_x/usr/lib/gstreamer-1.0"),
+                PathBuf::from("/opt/more")
+            ]
+        );
     }
 
     #[test]

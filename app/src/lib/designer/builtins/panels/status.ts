@@ -4,26 +4,19 @@
  * owns this file.
  */
 import type { BannerEl, Element, GaugeEl, LampsEl, ReadoutEl, Rect, StackEl } from '../../panel.ts';
-import { panels } from '../_panels.ts';
+import { panels, warnings } from '../_panels.ts';
 
-// ---- Alerts: one message, and the lights that say which; no counts beside them that could disagree.
-/** The worst one by name; for any other the lights say which. */
-const worst = {
-  kind: 'banner',
-  items: [
-    { when: { signal: 'alert.missile_incoming', is: true }, text: 'Missile inbound', tone: 'danger' },
-    { when: { signal: 'alert.hull_critical', is: true }, text: 'Hull critical', tone: 'danger' },
-    { when: { signal: 'alert.oxygen_low', is: true }, text: 'Oxygen low', tone: 'danger' },
-    { when: { signal: 'alert.active.severity', is: 'critical' }, text: 'Act now', note: 'See the lights', tone: 'danger' },
-    { when: { signal: 'alert.active.severity', is: 'warn' }, text: 'Check', note: 'See the lights', tone: 'warn' },
-  ],
-  calm: 'All clear',
-} satisfies Omit<BannerEl, 'at'>;
+// ---- Alerts: one message that names the worst one and what to do; the lights say what else is on.
+const worst = (at: Rect) => warnings(at);
 
-/** Which one it is, the ship first, then the body, the law and the server. The weaker rule of a pair holds with the stronger. */
+/**
+ * Which one it is, the ship first, then the body, the law and the server. The weaker rule of a pair
+ * holds with the stronger. A lock is the missile lamp's own state: the lock alerts fire on the way in
+ * only, and their states do not overlap (MINOR, MAJOR_ON, MAJOR_FLASHING).
+ */
 const LIGHTS: LampsEl['items'] = [
   { signal: 'alert.missile_incoming', label: 'Missile' },
-  { signal: 'alert.missile_lock', label: 'Lock' },
+  { signal: 'ship.lamp.misl', label: 'Lock', map: { off: 'Clear', nominal: 'Clear', minor: 'Warning', major: 'Locked', unknown: 'Unknown' } },
   { signal: 'alert.hit_warning', label: 'Hit' },
   { signal: 'alert.proximity_warning', label: 'Collision' },
   { signal: 'alert.shields_low', label: 'Shields' },
@@ -35,7 +28,7 @@ const LIGHTS: LampsEl['items'] = [
   { signal: 'alert.radiation', label: 'Radiation' },
   { signal: 'alert.crimestat_raised', label: 'Crime' },
 ];
-const lights = (at: Rect, columns: number): LampsEl => ({ kind: 'lamps', at, size: 'l', columns, items: LIGHTS.map((l) => ({ ...l, map: { active: 'Active', clear: 'Clear' } })) });
+const lights = (at: Rect, columns: number): LampsEl => ({ kind: 'lamps', at, size: 'l', columns, items: LIGHTS.map((l) => ({ map: { active: 'Active', clear: 'Clear' }, ...l })) });
 
 // ---- The server, with the limits of its own score (ok from 80, bad under 50), and the link to the game.
 const word = { kind: 'readout', signal: 'mission.server.health', label: 'Server', map: { ok: 'Good', degraded: 'Poor', bad: 'Bad', unknown: 'Not on one' }, tones: [{ is: 'degraded', tone: 'warn' }, { is: 'bad', tone: 'danger' }, { is: 'unknown', tone: 'dim' }] } satisfies Omit<ReadoutEl, 'at'>;
@@ -94,23 +87,23 @@ export default panels({
       name: 'Alerts',
       title: 'Alerts',
       size: { default: [6, 4], min: [5, 3], max: [12, 6] },
-      elements: [{ ...worst, at: [0, 0, 24, 24] }],
+      elements: [worst([0, 0, 24, 24])],
     },
     'builtin-alerts-large': {
       name: 'Alerts, large',
       title: 'Alerts',
-      size: { default: [14, 7], min: [10, 5], max: [24, 12] },
-      elements: [{ ...worst, at: [0, 0, 24, 8] }, lights([0, 9, 24, 15], 4)],
+      size: { default: [14, 7], min: [11, 5], max: [24, 12] },
+      elements: [worst([0, 0, 24, 8]), lights([0, 9, 24, 15], 4)],
       shapes: {
-        strip: { elements: [{ ...worst, at: [0, 0, 8, 24] }, lights([8, 0, 16, 24], 4)] },
-        tall: { elements: [{ ...worst, at: [0, 0, 24, 8] }, lights([0, 9, 24, 15], 2)] },
-        column: { elements: [{ ...worst, at: [0, 0, 24, 5] }, lights([0, 6, 24, 18], 1)] },
+        strip: { elements: [worst([0, 0, 8, 24]), lights([8, 0, 16, 24], 4)] },
+        tall: { elements: [worst([0, 0, 24, 8]), lights([0, 9, 24, 15], 2)] },
+        column: { elements: [worst([0, 0, 24, 5]), lights([0, 6, 24, 18], 1)] },
       },
     },
     'builtin-link': {
       name: 'Link and server',
       title: 'Connection',
-      size: { default: [9, 4], min: [8, 3], max: [14, 7] },
+      size: { default: [9, 4], min: [9, 4], max: [14, 7] },
       elements: [
         { ...score, size: 'l', at: [0, 0, 10, 15] },
         server([11, 1, 13, 13]),

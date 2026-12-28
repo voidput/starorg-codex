@@ -3,7 +3,7 @@
  * the join dialog's and the Live telemetry indicator's logic, kept out of the components so node
  * can test it. Plain sentences only; the backend (contract/relay.ts) decides what is sent.
  */
-import type { RelayBlock, RelayGroup, RelayGroupInfo, RelayGroups, RelayLinkCheck, RelayPendingLink, RelayPreview, RelayPublisher, RelayStatus } from './contract/relay';
+import type { RelayBlock, RelayGroup, RelayGroupInfo, RelayGroups, RelayLinkCheck, RelayPendingLink, RelayPreview, RelayAsk, RelayLeave, RelayOnStart, RelayPublisher, RelayStatus } from './contract/relay';
 import type { StatusTone } from './format';
 
 /**
@@ -239,6 +239,136 @@ export function sharingNote(s: Pick<RelayStatus, 'available' | 'settings' | 'gro
   if (!relayAvailable(s) || !s?.settings.enabled) return 'local';
   return Array.isArray(s.groups) && s.groups.some((g) => g.sends) ? 'sharing' : 'nothing_chosen';
 }
+
+/** The answers a reconnect question offers, in order (the first one is the main action). */
+export type AskAction = 'reconnect' | 'not_now' | 'dismiss' | 'try_again';
+
+export const ASK_LABEL: Record<AskAction, string> = {
+  reconnect: 'Reconnect',
+  not_now: 'Not now',
+  dismiss: 'Dismiss',
+  try_again: 'Try again',
+};
+
+/** What Reconnect turns on again, in words. */
+function askWhat(a: Pick<RelayAsk, 'share' | 'team'>): string {
+  if (a.share && a.team) return 'sharing and See my team, with the same kinds of data';
+  if (a.share) return 'sharing, with the same kinds of data';
+  return 'See my team';
+}
+
+export interface AskView {
+  tone: StatusTone;
+  title: string;
+  detail: string;
+  /** In order of the buttons. */
+  actions: AskAction[];
+  /** The main action (a filled button, the toast's button); none when no answer is safe by default. */
+  primary: AskAction | null;
+  labels: Record<AskAction, string>;
+}
+
+/**
+ * The reconnect question as the Live telemetry page and the toast show it. It says only what was
+ * checked. An older relay is asked only whether it answers, so then it never says the room is
+ * open. A relay with room ids lists the account's own open rooms (`GET /rooms`): open with the id
+ * from last time, another room of that name now, or not listed. A room refused after Reconnect
+ * reads as closed, or (close 4409) as another room of that name.
+ */
+export function askView(a: RelayAsk | null | undefined): AskView | null {
+  if (!a) return null;
+  const room = `Room \u201c${a.room}\u201d`;
+  const signIn = a.signed_in ? '' : ' Sign in again first: no sign-in for this relay is kept on this PC.';
+  const back = a.why === 'game_back' ? 'The game is running again. ' : '';
+  const v = (tone: StatusTone, title: string, detail: string, actions: AskAction[], primary: AskAction | null = actions[0] ?? null, labels: Partial<Record<AskAction, string>> = {}): AskView => ({
+    tone,
+    title,
+    detail,
+    actions,
+    primary,
+    labels: { ...ASK_LABEL, ...labels },
+  });
+  switch (a.check) {
+    case 'checking':
+      return v('info', `${back}${room} was on when the app last closed.`, `Checking whether ${a.host} answers. Nothing joins the room until you choose.`, ['not_now'], null);
+    case 'answers':
+      return v('info', `${back}${room}: reconnect?`, `${a.host} answers. Whether the room is still open shows only once you join. Reconnect turns on ${askWhat(a)}.${signIn}`, ['reconnect', 'not_now']);
+    case 'open': {
+      const n = a.online ?? 0;
+      return v('info', `${back}${room} is open, ${n} online. Reconnect?`, `${a.host} lists it among your open rooms. Reconnect turns on ${askWhat(a)}.`, ['reconnect', 'not_now']);
+    }
+    case 'other_room':
+      return a.refused
+        ? v(
+            'warning',
+            `A different room uses the name \u201c${a.room}\u201d now.`,
+            `${a.host} did not let you back in: the room you were in has closed, and another room has its name. Nothing is sent. Join it only if you know it is yours; Dismiss stops sharing and See my team.`,
+            ['dismiss', 'reconnect'],
+            null,
+            { reconnect: 'Join the new room' },
+          )
+        : v(
+            'warning',
+            `${back}A different room uses the name \u201c${a.room}\u201d now.`,
+            `The room you were in has closed, and ${a.host} lists another room of that name. Joining puts you in that other room, with whoever runs it. Nothing joins until you choose.`,
+            ['not_now', 'reconnect'],
+            null,
+            { reconnect: 'Join the new room' },
+          );
+    case 'not_listed':
+      return v('warning', `${room} is closed, or you are no longer in it.`, `${a.host} does not list it among your open rooms. Nothing was tried and nothing is sent.`, ['dismiss']);
+    case 'sign_in':
+      return v('warning', `${back}${room}: sign in again to check.`, `${a.host} did not take the sign-in kept on this PC, so whether the room is open is not known. Sign in again in the relay settings, then Try again.`, ['try_again', 'not_now'], null);
+    case 'unreachable': {
+      const wait = a.retry_in_s ? ` The relay asks to wait: try again in ${a.retry_in_s} s.` : '';
+      return v('warning', `Cannot reach ${a.host}.`, `${a.reason ? `${sentenceCase(a.reason)}. ` : ''}${room} was not joined.${wait}`, ['try_again', 'not_now']);
+    }
+    case 'closed':
+      return v('warning', `${room} has closed.`, 'The relay did not let you back in: the room is gone or its password changed. Nothing is sent.', ['dismiss']);
+  }
+}
+
+/** What a toast for the question stands for: one per question and check result (not while checking). */
+export function askToastKey(a: RelayAsk | null | undefined): string | null {
+  return a && a.check !== 'checking' ? `${a.why}:${a.room}:${a.check}` : null;
+}
+
+function sentenceCase(t: string): string {
+  return t ? t[0]!.toUpperCase() + t.slice(1) : t;
+}
+
+/** Minutes left, rounded up ("in 1 min" until the very end). */
+export function minutesLeft(seconds: number): number {
+  return Math.max(1, Math.ceil(seconds / 60));
+}
+
+/** The game-closed clock as the status line shows it; `stay`: offer Stay connected. */
+export function leaveView(l: RelayLeave | null | undefined): { tone: StatusTone; label: string; sentence: string; stay: boolean } | null {
+  if (!l) return null;
+  switch (l.state) {
+    case 'counting':
+      return { tone: 'warning', label: 'Game closed', sentence: `Game closed. Leaving the room in ${minutesLeft(l.left_s)} min.`, stay: true };
+    case 'stayed':
+      return { tone: 'info', label: 'Game closed', sentence: 'Game closed. You stay in the room until you stop sharing.', stay: false };
+    case 'left':
+      return { tone: 'muted', label: 'Left the room', sentence: `Left the room: the game was closed for ${l.after_min} minutes.`, stay: false };
+  }
+}
+
+/** "When the app starts". */
+export const ON_START_OPTIONS: { id: RelayOnStart; label: string }[] = [
+  { id: 'ask', label: 'Ask before reconnecting to the last room' },
+  { id: 'reconnect', label: 'Reconnect by myself' },
+];
+export const ON_START_HINT = 'If you were in a room when the app closed. Asking checks only that the relay answers; nothing joins the room until you choose.';
+
+/** "Leave the room when the game has been closed for": 5, 10, 15 minutes or never; a hand-edited value in range shows as its own choice. */
+export function leaveOptions(current: number | null): { id: string; label: string }[] {
+  const base = [5, 10, 15];
+  const mins = current !== null && !base.includes(current) ? [...base, current].sort((a, b) => a - b) : base;
+  return [...mins.map((m) => ({ id: String(m), label: `${m} minutes` })), { id: 'never', label: 'Never' }];
+}
+export const LEAVE_HINT = 'Sharing and See my team stop then, as with Stop sharing; you stay signed in. When the game starts again, the app asks before it reconnects.';
 
 /** Docked beside the page from this width of the screen's area (px), else over it with a dimmed page. */
 export const DRAWER_DOCK_MIN = 1100;

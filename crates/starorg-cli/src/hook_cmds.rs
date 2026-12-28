@@ -200,13 +200,12 @@ fn launch_hook(g: &GlobalOpts, kind: Kind, timeout: Option<u64>) -> ExitCode {
     ExitCode::from(exit::OK)
 }
 
-/// Whether a hook left work for later in `r`: out of time, or WHERE TO GET lines not built.
+/// Whether a hook left work for later in `r`: out of time, or WHERE TO GET or item-fact lines
+/// not built.
 fn left_for_later(r: &Report) -> bool {
     let late = |s: &str| s.contains("out of time") || s.contains(OBTAIN_LATER);
     (r.result == Outcome::Skipped && r.reason.as_deref().is_some_and(late))
-        || r.warnings
-            .iter()
-            .any(|w| w.kind == "obtain-hints" && w.detail.contains(OBTAIN_LATER))
+        || r.warnings.iter().any(starorg_core::apply::left_for_later)
 }
 
 /// The background job's lock (one at a time) and log, in the cache folder.
@@ -588,10 +587,6 @@ fn status(g: &GlobalOpts, s: &HookScripts, bin: Option<&Path>) -> ExitCode {
             "link": script.is_link, "result": result });
         if let BlockState::Broken { why } = st {
             res["reason"] = json!(why);
-        } else if st == BlockState::Outdated && hooks::has_legacy_markers(&text) {
-            res["reason"] = json!(
-                "written by starorg-strings (before 0.3.0); `starorg-codex hook install` replaces it in place"
-            );
         }
         let manual = hooks::manual_calls(&text);
         if !manual.is_empty() {

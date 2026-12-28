@@ -60,6 +60,31 @@
        {"_Type_": "SItemPortDef", "MaxSize": 2, "Types": [{"_Type_": "SItemPortDefTypes", "Type": "Missile"}]},
        {"_Type_": "SItemPortDef", "MaxSize": 2, "Types": [{"_Type_": "SItemPortDefTypes", "Type": "Missile"}]}]}]}},
 
+  {"_RecordName_": "AmmoParams.TEST_Chaff", "_RecordId_": "00000000-0000-0000-0000-0000000000a1",
+   "_RecordPath_": "libs/foundry/records/ammoparams/vehicle/test_chaff.xml",
+   "_RecordValue_": {"_Type_": "AmmoParams", "speed": 40.0, "lifetime": 2.0,
+     "projectileParams": {"_Type_": "CounterMeasureProjectileParams", "typeParams": {"_Type_": "CounterMeasureChaffParams",
+       "volumeSpawnDelay": 0.5, "volumeLifetime": 6.0, "radiusRange": {"_Type_": "Range", "minimum": 100.0, "maximum": 200.0}}}}},
+  {"_RecordName_": "EntityClassDefinition.TEST_Chaff_Launcher", "_RecordId_": "00000000-0000-0000-0000-0000000000a2",
+   "_RecordPath_": "libs/foundry/records/entities/scitem/ships/countermeasures/test_chaff_launcher.xml",
+   "_RecordValue_": {"_Type_": "EntityClassDefinition", "Components": [
+     {"_Type_": "SAttachableComponentParams", "AttachDef": {"_Type_": "SItemDefinition", "Type": "WeaponDefensive", "Size": 1, "Localization": {"_Type_": "SCItemLocalization", "Name": "@item_NameTEST_Rack_S3"}}},
+     {"_Type_": "SAmmoContainerComponentParams", "ammoParamsRecord": "file://./../../../libs/foundry/records/ammoparams/vehicle/test_chaff.json", "maxAmmoCount": 12}]}},
+  {"_RecordName_": "EntityClassDefinition.TEST_Bomb_Rack_S5", "_RecordId_": "00000000-0000-0000-0000-0000000000a3",
+   "_RecordPath_": "libs/foundry/records/entities/scitem/ships/missileracks/test_bomb_rack_s5.xml",
+   "_RecordValue_": {"_Type_": "EntityClassDefinition", "Components": [
+     {"_Type_": "SAttachableComponentParams", "AttachDef": {"_Type_": "SItemDefinition", "Type": "BombLauncher", "Size": 5, "Localization": {"_Type_": "SCItemLocalization", "Name": "@item_NameTEST_Rack_S3"}}},
+     {"_Type_": "SCItemMissileRackParams", "launchDelay": 0.25},
+     {"_Type_": "SItemPortContainerComponentParams", "Ports": [
+       {"_Type_": "SItemPortDef", "MaxSize": 5, "Types": [{"_Type_": "SItemPortDefTypes", "Type": "Bomb"}]}]}]}},
+  {"_RecordName_": "EntityClassDefinition.TEST_Bomb_S5", "_RecordId_": "00000000-0000-0000-0000-0000000000a4",
+   "_RecordPath_": "libs/foundry/records/entities/scitem/ships/weapons/bombs/test_bomb_s5.xml",
+   "_RecordValue_": {"_Type_": "EntityClassDefinition", "Components": [
+     {"_Type_": "SAttachableComponentParams", "AttachDef": {"_Type_": "SItemDefinition", "Type": "Bomb", "Size": 5, "Localization": {"_Type_": "SCItemLocalization", "Name": "@item_NameTEST_Rack_S3"}}},
+     {"_Type_": "SCItemBombParams", "maxLifetime": 120.0, "armTime": 2.5,
+      "explosionParams": {"_Type_": "ExplosionParams", "maxRadius": 40.0, "damage": {"_Type_": "DamageInfo", "DamagePhysical": 9000}}},
+     {"_Type_": "SHealthComponentParams", "Health": 300}]}},
+
   {"_RecordName_": "EntityClassDefinition.TEST_Shield_S1", "_RecordId_": "00000000-0000-0000-0000-000000000014",
    "_RecordPath_": "libs/foundry/records/entities/scitem/ships/shieldgenerator/test_shield_s1.xml",
    "_RecordValue_": {"_Type_": "EntityClassDefinition", "Components": [

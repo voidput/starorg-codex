@@ -5,7 +5,7 @@
    * licence you type. Your own sounds start ticked; callouts recorded for the bundled voice packs
    * (made with the paid voice plan) start unticked, because whether they may be re-shared is
    * still the owner's call. Sounds you did not make are your responsibility, and the card says
-   * so. Your own screens, looks and panels from the Designer can go in too: always unticked at first, each
+   * so. Your own screens, overlays, looks and panels from the Designer can go in too: always unticked at first, each
    * rebuilt by the same clean-up as sharing one. Nothing else goes in: no handle, path, device name, token or session data.
    */
   import { onMount } from 'svelte';
@@ -19,7 +19,8 @@
   import { packsApi, type PackExportOptions } from '@/lib/contract/packs';
   import { voiceUrlFor } from '@/lib/alertSound';
   import { packDocText } from '@/lib/designer/share';
-  import { shareDesign } from '@/lib/designer/packItems';
+  import { overlayPanelRefs } from '@/lib/designer/overlayDesigns';
+  import { shareDesign, shareOverlay } from '@/lib/designer/packItems';
   import { panelFor } from '@/lib/designer/viewer';
   import { designPanelRefs } from '@/lib/designer/designs';
   import { app } from '@/lib/stores/app.svelte';
@@ -64,8 +65,25 @@
       };
     }),
   );
+  const overlays = $derived(
+    designer.overlays.map((d) => {
+      const share = shareOverlay(d, app.overview?.app_version ?? '', designer.data.panels, designer.data.looks, designer.packItems);
+      return {
+        key: `overlay|${d.id}`,
+        kind: 'overlay' as const,
+        name: d.name,
+        danger: overlayPanelRefs(d).some((r) => {
+          const p = panelFor(r, designer.panels);
+          return !!p && buttonsOf(p).some((b) => b.dangerous);
+        }),
+        from: share.packs.map((p) => `${p.name} (${p.license ? `licence ${p.license}` : 'no licence given'})`),
+        text: () => share.text,
+      };
+    }),
+  );
   const docs = $derived([
     ...screens,
+    ...overlays,
     ...Object.entries(designer.data.looks).map(([k, l]) => ({ key: `look|${k}`, kind: 'look' as const, name: l.name, danger: false, from: [] as string[], text: () => packDocText('look', l) })),
     ...Object.entries(designer.data.panels).map(([k, p]) => ({ key: `panel|${k}`, kind: 'panel' as const, name: p.panel.name, danger: buttonsOf(p.panel).some((b) => b.dangerous), from: [] as string[], text: () => packDocText('panel', p.panel) })),
   ]);
@@ -126,7 +144,7 @@
 <Card.Root id="pack-export">
   <Card.Header>
     <Card.Title tabindex={-1} class={titleCls}>Export a pack</Card.Title>
-    <Card.Description>Save your own screens, looks and panels, and the sounds your alerts use, as a .codexpack to share. Only what you tick and type here goes in.</Card.Description>
+    <Card.Description>Save your own screens, overlays, looks and panels, and the sounds your alerts use, as a .codexpack to share. Only what you tick and type here goes in.</Card.Description>
   </Card.Header>
   <Card.Content class="grid gap-3 text-[13px]">
     {#if !options}
@@ -166,11 +184,11 @@
       </fieldset>{/if}
       {#if docs.length}
         <fieldset class="grid gap-1">
-          <legend class="mb-1 font-medium">Your screens, looks and panels</legend>
+          <legend class="mb-1 font-medium">Your screens, overlays, looks and panels</legend>
           {#each docs as d (d.key)}
             <div class="flex items-center gap-2 pointer-coarse:min-h-11">
               <Checkbox id="{uid}-{d.key}" checked={docsTicked.has(d.key)} onCheckedChange={(v) => toggleDoc(d.key, v === true)} />
-              <Label for="{uid}-{d.key}" class="font-normal">{d.kind === 'look' ? 'Look' : d.kind === 'mfd' ? 'Screen' : 'Panel'}: {d.name}{#if d.danger}<span class="text-warning text-[12px]"> (its dangerous buttons are removed for whoever adds it)</span>{/if}{#if d.from.length}<span class="text-warning text-[12px]"> (carries copies from {d.from.join(', ')}: keeping to their licence is up to you)</span>{/if}</Label>
+              <Label for="{uid}-{d.key}" class="font-normal">{d.kind === 'look' ? 'Look' : d.kind === 'mfd' ? 'Screen' : d.kind === 'overlay' ? 'Overlay' : 'Panel'}: {d.name}{#if d.danger}<span class="text-warning text-[12px]"> (its dangerous buttons are removed for whoever adds it)</span>{/if}{#if d.from.length}<span class="text-warning text-[12px]"> (carries copies from {d.from.join(', ')}: keeping to their licence is up to you)</span>{/if}</Label>
             </div>
           {/each}
         </fieldset>

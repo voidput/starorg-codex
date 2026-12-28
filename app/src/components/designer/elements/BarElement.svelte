@@ -13,6 +13,11 @@
   const utc = inUtc();
   const missing = $derived(wrong || isMissing(r));
   const level = $derived(wrong ? null : levelOf(r, def));
+  const bipolar = $derived(!!el.bipolar);
+  /** Signed deflection (-1..+1) from center 0.5 when bipolar is on. */
+  const signed = $derived(level === null ? 0 : (level - 0.5) * 2);
+  const posFill = $derived(Math.max(0, signed));
+  const negFill = $derived(Math.max(0, -signed));
   const slides = new Glide();
   const glide = $derived(slides.of(0, level));
   const text = $derived(readingText(r, def, { utc }));
@@ -26,7 +31,7 @@
   const fit = $derived(at(big ? 1.6 : 1));
 </script>
 
-<div class="cp-bar" data-dir={el.dir ?? 'right'} data-tone={tone ?? undefined} data-big={big || undefined} bind:clientWidth={w} bind:clientHeight={h}>
+<div class="cp-bar" data-dir={el.dir ?? 'right'} data-bipolar={bipolar || undefined} data-tone={tone ?? undefined} data-big={big || undefined} bind:clientWidth={w} bind:clientHeight={h}>
   <span class="cp-bar-head" style:--look-label-size="{fit.px}px">
     {#if el.label}<span class="cp-label">{el.label}</span>{/if}
     {#if wrong || isMissing(r) || level === null}
@@ -35,7 +40,15 @@
       <span class="cp-value cp-value-sm">{text}{#if word && fit.tone} <span class="cp-tone-word">{word}</span>{:else if word}<ToneMark {tone} /><span class="cp-sr"> {word}</span>{/if}</span>
     {/if}
   </span>
-  <span class="cp-track" role="meter" aria-label={el.label ?? def?.id ?? 'Level'} aria-valuemin={0} aria-valuemax={100} aria-valuenow={level === null ? undefined : Math.round(level * 100)} aria-valuetext={text}>
-    {#if level !== null}<span class="cp-fill" data-glide={glide} style:--cp-level={level.toFixed(3)}></span>{/if}
+  <span class="cp-track" role="meter" aria-label={el.label ?? def?.id ?? 'Level'} aria-valuemin={bipolar ? -100 : 0} aria-valuemax={100} aria-valuenow={level === null ? undefined : Math.round(bipolar ? signed * 100 : level * 100)} aria-valuetext={text}>
+    {#if bipolar}
+      <span class="cp-bar-zero" aria-hidden="true"></span>
+      {#if level !== null}
+        <span class="cp-fill-half" data-side="neg"><span class="cp-fill" data-glide={glide} style:--cp-level={negFill.toFixed(3)}></span></span>
+        <span class="cp-fill-half" data-side="pos"><span class="cp-fill" data-glide={glide} style:--cp-level={posFill.toFixed(3)}></span></span>
+      {/if}
+    {:else if level !== null}
+      <span class="cp-fill" data-glide={glide} style:--cp-level={level.toFixed(3)}></span>
+    {/if}
   </span>
 </div>

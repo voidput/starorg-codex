@@ -1,7 +1,7 @@
 ---
 title: Now
 tags: [docs, plans, now]
-updated: 2026-12-25
+updated: 2026-12-27
 ---
 
 # Now
@@ -10,9 +10,29 @@ Open items only; done work is in [CHANGELOG.md](../../../CHANGELOG.md) (2.0.0 is
 is pushed). Spec: [[specs/starorg-codex-v1]] ([plain](../specs/starorg-codex-v1.md)) and its
 addendum [[specs/starorg-codex-v1-addendum]] ([plain](../specs/starorg-codex-v1-addendum.md)).
 
-Release 2.1
+Release 2.2
 
-- [ ] Dumper's Repo blueprint upload ([[specs/dumpers-repo-upload]], [plain](../specs/dumpers-repo-upload.md)): built, off by default, on `dev`; waits for upstream to accept the `starorg-codex` client id (dumpers_repo PR 540), then a check against a real account
+- [ ] Dumper's Repo blueprint upload ([[specs/dumpers-repo-upload]], [plain](../specs/dumpers-repo-upload.md)): on `local/2.2` as a built-in plugin, off by default, under Settings > Add-ons > Plugins in the group "Other services and makers"; upstream took the `starorg-codex` app (dumpers_repo PR 542, its `third-party-blueprints` API; no app secret: upstream dropped it, PR 543). Owner: turn the plugin on, paste a `tp_` sync key from the site's Dumper Apps > StarOrg Codex page, upload, and check the blueprints show as acquired on dumpers-repo.com
+
+Owner checks for what is on `local/2.2` (short, in a real install):
+
+- [ ] Tester guide for the 2.1 test build: owner and testers run [[what-to-test-2.1]] ([plain](../../what-to-test-2.1.md)) on `StarOrg-Codex-2.2-test.AppImage` and report by block and step; its "Never seen in the real app yet" list goes first
+
+- [ ] What changed this patch: after a game patch (two builds read), open Home, find the **What changed this patch** card, open a line for one of your ships and one of your blueprints and compare with the game — [[specs/patch-news]] ([plain](../specs/patch-news.md))
+- [ ] Navigation over the game: pick a place on the Navigation page, turn on **Show my position over the game**, add the Navigation parts to the game overlay, type `/showlocation` in the game; the heading strip, Way to a place and radar show over the game. End guidance: the strip and Way to a place vanish. Set **Stop guiding when this close** (Settings > Add-ons > Plugins > Navigation) to 1 km and fly in: guidance ends by itself and the parts vanish — [[specs/nav-game-overlay]] ([plain](../specs/nav-game-overlay.md))
+- [ ] Team parts when alone: with See my team on and a team part over the game and on a stream, sit alone in a relay room: nothing is drawn; a teammate joins: the parts show — [[specs/relay-party-fleet]] ([plain](../specs/relay-party-fleet.md))
+- [ ] Sidebar: drag its right edge wider and narrower, double-click the edge (default width), restart (width kept); press the cog at the bottom of the sidebar: Settings opens
+- [ ] Timers page: Game data > Timers; line the hangar up with the doors in game (Just opened / Just closed), start a printer countdown, turn an alert on and press Test, then let one fire with Live telemetry off — [[specs/v21-timers-sounds-links]] ([plain](../specs/v21-timers-sounds-links.md))
+
+- [ ] Designer for whole stream overlays ([#160](https://github.com/voidput/starorg-codex/issues/160)): built with sharing, packs and assistant drafts; owner: a stream in OBS on Windows and Linux with a design added by **Add to OBS**, a run of some hours, a look at the editor in the app, and the owner's word on the choices table — [[specs/overlay-designer]] ([plain](../specs/overlay-designer.md))
+
+- [ ] Sidebar groups by task ([[specs/cockpit-group]], [plain](../specs/cockpit-group.md)): on `local/2.2`; owner: fold a few groups, restart, and look at it at the default window size with everything on
+
+- [ ] Ship deck map trial ([[specs/ship-deck-map]], [plain](../specs/ship-deck-map.md)): `dev deckmap` built on `feat/deck-map-trial`; owner, with the game closed: run it on a Carrack and a Constellation (commands in the spec's "As built" section), write down the time and peak memory, look at the SVGs, and answer the four questions there
+
+- [ ] Injuries from Game.log ([[specs/telemetry-injuries]], [plain](../specs/telemetry-injuries.md)): on `local/2.2`; owner: with Read Game.log events on, get hurt in LIVE, check the Vitals panel and the cockpit line, the severe/moderate toast and voice, and that a respawn clears it. The `nav.*` signals (on `local/2.2`) are catalogue version 6
+
+- [ ] Settings backup ([[specs/v2-settings-backup-plugin]], [plain](../specs/v2-settings-backup-plugin.md)): on `local/2.2`, off by default (tracking issue to be created). Owner: turn it on (Settings > Add-ons > Plugins), start and quit the game once and see two copies under Backups > Game settings; change a keybind, close the game, **Put this copy back**, check the old keybind is back, then press **Undo**
 
 Release and Windows
 
@@ -25,6 +45,8 @@ Release and Windows
 Apply, hooks and blueprints
 
 - [ ] Blueprint names with quotes are not imported from Game.log: fixed (#119); owner checks after updating that the Model-K2 / Verdict variants show as owned ([#118](https://github.com/voidput/starorg-codex/issues/118))
+
+- [ ] Blueprints received while the WHERE TO GET notes are applied are not imported from Game.log (the notice is written over several lines): fixed on `local/2.2`; owner checks after updating that Overrun Module and Deluge Module (HOTFIX, 2026-12-23) show as owned ([#188](https://github.com/voidput/starorg-codex/issues/188))
 
 - [ ] "Added in" on Blueprints: owner checks the chips, New in filter and Added in sort against a real install with the index downloaded ([#112](https://github.com/voidput/starorg-codex/issues/112)) — [[specs/first-seen-version]] ([plain](../specs/first-seen-version.md))
 - [ ] M1/M2 in-game checks (spec 13): owner plays a session with an applied LIVE file ([#10](https://github.com/voidput/starorg-codex/issues/10), [#14](https://github.com/voidput/starorg-codex/issues/14))
@@ -136,8 +158,10 @@ Apply
 - [ ] 2.1: missions show their place, a click opens the Lab map: on `dev`; owner: Read game data once, track a few contracts and open their places — [[specs/mission-places]] ([plain](../specs/mission-places.md))
 - [ ] 2.1: Developer tools plugin (Developer mode before) and Show internal names: on `dev`; owner: update a 1.x settings folder with Developer mode on and check that Explorer and both exports stay on
 - [ ] 2.1: ace pilot chance in the SPAWNS section: on `dev`; owner: Read game data once, apply, check a contract's text in game
+- [ ] Downed flag and last reported injuries on the bridge (`/api/medical`, snapshot `medical`): on `local/2.2`; owner: with Read Game.log events on, get hurt in LIVE and read `/api/medical`; `downed` waits for a build that sends `ACTOR_DOWNED` ([#189](https://github.com/voidput/starorg-codex/issues/189))
+
 - [ ] 2.1: refinery orders on the bridge ([#164](https://github.com/voidput/starorg-codex/issues/164)): on `dev`; owner: check it with real orders; next, the Edge mining tile reads `/api/refinery`
 - [ ] 2.1: community packs in the app; Sedona's missing lines
 - [ ] What goes in which release: [2.1, 2.2 and 2.3](../specs/v2-2-v2-3-roadmap.md)
 - [ ] 2.1: Ctrl+K finds ships, missions, blueprints, items and settings: built; owner: try it on LIVE
-- [ ] 2.2+: hangar and contested-zone timers, then their sounds (moved from 2.1, owner 2026-12-25)
+- [ ] 2.2: hangar and contested-zone timers and their alerts: on `local/2.2` (Game data > Timers, `/api/timers`); owner check under Release 2.2. Left: the Designer element (being built on `feat/timer-daylight-parts`) and the 70 recorded voice lines (owner's OK on voice credits)

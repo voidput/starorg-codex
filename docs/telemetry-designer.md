@@ -1,7 +1,7 @@
 ---
 title: "Designer: your own panels, looks and screens for Live telemetry"
 tags: [docs]
-updated: 2026-12-24
+updated: 2026-12-27
 ---
 
 # Designer: your own panels, looks and screens for Live telemetry
@@ -19,8 +19,8 @@ Written from the code: `app/src/components/screens/DesignerScreen.svelte`,
 
 ## Where it is
 
-Sidebar, COCKPIT group (shown while Live telemetry is on): **Cockpits**, with
-the **Designer** under it. The
+Sidebar, group Overlays & screens (shown while Live telemetry is on): the **Designer** first and
+**Cockpits** last. The
 Live telemetry page's Now tab has a **Your own cockpits** card with both, and your designs one
 press away.
 
@@ -44,8 +44,8 @@ deleted (a toast offers **Undo**).
 The panel editor has three columns:
 
 - **Catalogue** (left). *Signals*: every value the game sends that a panel may show, by family,
-  with its type and the value it reads now. *Elements*: the 35 kinds in five groups, each with a
-  drawn sample: values, instruments, controls, team, and words and logic (see below). Click one to add it at the first free place, or drag it onto the canvas. A signal
+  with its type and the value it reads now. *Elements*: the 38 kinds in six groups, each with a
+  drawn sample: values, instruments, navigation, controls, team, and words and logic (see below). Click one to add it at the first free place, or drag it onto the canvas. A signal
   becomes the element that suits it (a level a bar, a state a lamp, a heading a tape); an
   element is added without a signal and asks for one.
 - **Canvas** (centre): the panel at its real size on the screen you pick, scaled to fit, over
@@ -59,8 +59,13 @@ The panel editor has three columns:
   the signals it can draw), "Draw as", label, unit, format, tones, its own fields, **Text size** (the
   look's, large or very large: for the value a panel is about), **Show when**
   (conditions on signals, "all of" or "any of", 4 levels and 16 conditions at most) and its
-  place as numbers. A lamp or a readout of a state can say each state in your own words. With nothing selected: the panel's name, title, sizes on a page and the
-  activities it is shown in.
+  place as numbers. A lamp or a readout of a state can say each state in your own words. With nothing selected: the panel's name, title, sizes on a page, the
+  activities it is shown in and, ticked, the seats it is for (Pilot, Gunner, Crew): a panel for
+  the pilot's seat says "Pilot seat only" to a gunner or a passenger instead of its keys and
+  numbers. While the game does not say the seat, or on a replay, it shows.
+  The ready-made screens have a page for each seat that needs one (Passenger, Gunner, Aboard),
+  picked by the page logic from the seat; `seatdesigns.test.ts` keeps every page they show a seat
+  to at most one "seat only" panel.
 
 **Where it shows** lists this window, the cockpit display, a phone or tablet and the stream
 overlay, and why a surface leaves the panel (or part of it) out.
@@ -127,6 +132,13 @@ since a panel shows no names or places, and sends nothing to the game. A paired 
 *On the PC*, and a stream overlay leaves it out. The ready-made panel **Current contract**, under
 Missions, has it beside the steps done and the time left.
 
+**Heading strip** and **Planet radar** come from the plugin [Navigation](user-guide.md#the-way-to-a-place): which
+way to turn to your destination, how far, how long and the height, and the places around you with your
+heading up (north up while it is not known). Figures worked out since your last `/showlocation` have a
+**≈**. They tell where you are, so they and every other `nav.*` value read *Position is hidden* until you
+allow this PC's cockpit, or paired devices, in Settings > Add-ons > Plugins > Navigation. A stream overlay leaves
+the parts out and never gets the values.
+
 **Less and more** is a minus and a plus round a value. **Can be pressed when** on any of them takes a
 rule and a short reason ("Only in a ship") that a dimmed key shows.
 
@@ -143,11 +155,16 @@ is not what it presses says the real action under it.
 
 ### Team
 
-Four parts show the room of your relay while **See my team** is on
+Five parts show the room of your relay while **See my team** is on
 ([user guide](user-guide.md#see-my-team)). They read no signal of the game, so they need none.
 
 - **Party**: the members. **Size**: *Full* (two lines a member, bars and numbers), *Compact* (one line)
-  or *Strip* (a small tile a member, for a corner).
+  or *Strip* (a small tile a member, for a corner). Under **Squads**: **Group by squad** (on) puts the
+  rows under a heading a squad when the room has squads; **My squad first** (on) puts yours at the top
+  and, when rows run short, folds the others to one line each, who is down still listed; **My squad
+  only** (off) lists your squad alone. A strip has no headings: its tiles go by squad, each with a
+  tick in the squad type's colour.
+- **My squad**: your squad's name and type, who it reports to, its lead, members up and down.
 - **Fleet list**: the members in a ship, the worst hull first.
 - **Called target**: the target your room called.
 - **Need help**: the calls for help, and your own key on a screen that takes presses.
@@ -184,7 +201,7 @@ turns in them by their place, keys by what they do (flying, weapons, power, sens
 | Chart Room | the light one: navy, teal and plum on paper |
 | Beacon | the highest contrast and the largest type |
 
-A **theme picker** changes the whole cockpit without a copy: see [Cockpits](user-guide.md#the-cockpit-group-in-the-sidebar). Which look a
+A **theme picker** changes the whole cockpit without a copy: see [Cockpits](user-guide.md#the-sidebar). Which look a
 page is drawn in, first match first: the theme you picked for that place, the page's own look, the
 look of the ship you fly (if the design follows it), the design's look. A picked look that is gone
 is skipped. **Duplicate** takes the picked theme into the copy.
@@ -232,9 +249,12 @@ Best first:
   warning.
 - **Flight**: speed, heading, height, G and boost large, with gear, fuel, hull and assists beside them.
 - **Combat**: threats, shields and hull, guns, decoys and the keys of a fight.
+- **Pilot essentials**: only the must-haves, large: missile warning, shields and hull, decoys and
+  noise left, heading. No keys, and no speed, G or landed (the game's advanced HUD shows them).
 - **Controls pad**: large keys by group, a page for landing and doors, and one for on foot.
 - **Pocket**: the dashboard for a phone, with page keys under your thumb.
 - **Quantum travel**: the phases, the arrival and the checks before a jump.
+- **Navigation**: the way to a place on a planet and what is around you. Needs the plugin and its switch.
 - **Landing**: height over the ground, vertical speed, gear and speed.
 - **Ship systems**: what is left, the warning lights, every power switch, the last ten minutes.
 - **On foot**: your body, the air, the law and the everyday keys.
@@ -300,7 +320,8 @@ which keeps the version before it.
 - The designer is for the main window. The display window shows a design; it edits nothing.
   A paired phone or tablet (LAN view) shows the ready-made screens and yours while "Screens on
   this device" is on for it, but none from a pack. Pop-outs show no designs; the stream overlay shows single
-  panels (**Use as overlay**, see the stream overlay guide), not whole designs.
+  panels (**Use as overlay**) and overlay designs (the **Overlays** tab), not cockpit designs
+  ([stream overlay](telemetry-overlay.md#overlay-designs-a-whole-overlay-as-one-source)).
 - "Save as file" hands the file to the window's download; there is no native save dialog yet.
 - Panels draw only the signals the game sends: no radar, no contacts, no targets. The team parts
   are the one exception: they show what your relay's room shares.

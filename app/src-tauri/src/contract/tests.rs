@@ -345,10 +345,13 @@ fn samples() -> Value {
     v["obtain_status"] = json!(b.obtain_status().unwrap());
     let r = MockBackend::default();
     set_up(&r);
+    v["patch_news_not_read"] = json!(r.patch_news(live()).unwrap());
     v["read_game_data"] = json!(
         r.read_game_data(ReadGameDataRequest { target: live() })
             .unwrap()
     );
+    v["patch_news"] = json!(r.patch_news(live()).unwrap());
+    v["patch_news_no_earlier"] = json!(PatchNews::of("5.0.0.60112", None));
     let (token_off, token_on, fetched) = uex_samples();
     v["uex_token_status"] = json!(token_off);
     v["set_uex_token"] = json!(token_on);
@@ -368,14 +371,17 @@ fn samples() -> Value {
         .chain(super::tests_relay::relay_samples())
         .chain(super::tests_lan::lan_samples())
         .chain(super::tests_overlay::overlay_samples())
+        .chain(super::tests_game_overlay::game_overlay_samples())
         .chain(super::tests_plugins::plugin_samples())
         .chain(super::tests_devices::device_samples())
         .chain(super::tests_joysticks::joystick_samples())
         .chain(super::nav::tests::nav_samples())
+        .chain(super::tests_settings_backup::settings_backup_samples())
         .chain(super::tests_packs::packs_samples())
         .chain(super::cockpit::tests::cockpit_samples())
         .chain(super::design_drafts::tests::design_draft_samples())
         .chain(super::refinery::tests::refinery_samples())
+        .chain(super::timers::tests::timers_samples())
     {
         v[k] = x;
     }
@@ -421,6 +427,7 @@ fn patch_repo_samples() -> Vec<(&'static str, Value)> {
     let preview = b
         .preview_patch_repo(RepoUrlRequest {
             url: "https://github.com/OtherOrg/org-names.git".into(),
+            token: None,
         })
         .unwrap();
     let added = b
@@ -517,11 +524,13 @@ fn mock_patch_repos_add_review_accept_remove() {
     let pre = b
         .preview_patch_repo(RepoUrlRequest {
             url: "https://github.com/a/b".into(),
+            token: None,
         })
         .unwrap();
     assert_eq!(
         b.preview_patch_repo(RepoUrlRequest {
             url: "https://github.com/voidput/starorg-codex-patches".into(),
+            token: None,
         })
         .unwrap_err()
         .code,
@@ -534,6 +543,50 @@ fn mock_patch_repos_add_review_accept_remove() {
         })
         .unwrap();
     assert!(!v.repos.iter().find(|r| r.key == "a/b").unwrap().enabled);
+    // An access token makes a listed repo private; it is in no view and no debug text.
+    let token = format!("github_pat_{}", "Zq7_".repeat(20));
+    let req = RepoTokenRequest {
+        key: "a/b".into(),
+        token: Some(token.clone()),
+    };
+    assert!(!format!("{req:?}").contains(&token));
+    // Review fix (11): read from the window, never written back out.
+    assert!(!serde_json::to_string(&req).unwrap().contains(&token));
+    let url_req = RepoUrlRequest {
+        url: "https://github.com/a/b".into(),
+        token: Some(token.clone()),
+    };
+    assert!(!serde_json::to_string(&url_req).unwrap().contains(&token));
+    let back: RepoTokenRequest =
+        serde_json::from_value(json!({ "key": "a/b", "token": token })).unwrap();
+    assert_eq!(back.token.as_deref(), Some(token.as_str()));
+    let v = b.set_patch_repo_token(req).unwrap();
+    assert!(v.repos.iter().find(|r| r.key == "a/b").unwrap().private);
+    assert!(!json!(v).to_string().contains(&token));
+    for (key, token) in [("a/b", "ghp_x"), ("official", token.as_str())] {
+        assert!(
+            b.set_patch_repo_token(RepoTokenRequest {
+                key: key.into(),
+                token: Some(token.into()),
+            })
+            .is_err()
+        );
+    }
+    // Test answers in a sentence that holds no token; a bad one is refused without repeating it.
+    let said = b
+        .test_patch_repo_token(RepoTokenRequest {
+            key: "a/b".into(),
+            token: None,
+        })
+        .unwrap();
+    assert!(said.contains("a/b") && !said.contains("Zq7_"), "{said}");
+    let e = b
+        .test_patch_repo_token(RepoTokenRequest {
+            key: "a/b".into(),
+            token: Some("ghp_secretclassic".into()),
+        })
+        .unwrap_err();
+    assert!(!e.message.contains("ghp_secretclassic"), "{}", e.message);
     // Remove drops the repo and its switches; the official one cannot be removed.
     b.set_patch_enabled(PatchToggle {
         target: live(),
@@ -562,6 +615,7 @@ fn mock_patch_repos_add_review_accept_remove() {
     assert_eq!(
         b.preview_patch_repo(RepoUrlRequest {
             url: "https://github.com/c/d".into(),
+            token: None,
         })
         .unwrap_err()
         .code,
@@ -959,6 +1013,33 @@ pub(super) fn sorted(v: Value) -> Value {
     }
 }
 
+/// The same line, or the same key with a fraction that differs by less than a billionth: `sin`
+/// and `cos` give other last digits on Windows (the navigation samples).
+fn same_sample_line(a: &str, b: &str) -> bool {
+    fn split(line: &str) -> Option<(&str, f64)> {
+        let at = line.rfind(' ').map_or(0, |i| i + 1);
+        let number = line[at..].trim_end_matches(',');
+        let n = number.parse().ok().filter(|_| number.contains('.'))?;
+        Some((&line[..at], n))
+    }
+    a == b
+        || a.ends_with(',') == b.ends_with(',')
+            && matches!((split(a), split(b)), (Some((ka, x)), Some((kb, y)))
+                if ka == kb && (x - y).abs() <= 1e-9 * x.abs().max(y.abs()))
+}
+
+#[test]
+fn sample_lines_forgive_only_the_last_digits() {
+    let line = "    \"alt\": 1998.7225642419653,";
+    assert!(same_sample_line(line, line));
+    assert!(same_sample_line(line, "    \"alt\": 1998.7225642418489,"));
+    assert!(!same_sample_line(line, "    \"alt\": 1998.7226,"));
+    assert!(!same_sample_line(line, "    \"alt\": 1998.7225642418489"));
+    assert!(!same_sample_line(line, "    \"lat\": 1998.7225642419653,"));
+    assert!(!same_sample_line("  \"n\": 3,", "  \"n\": 4,"));
+    assert!(!same_sample_line("  \"v\": \"2.0\"", "  \"v\": \"2.1\""));
+}
+
 #[test]
 fn samples_match_the_committed_file() {
     let path = app_src().join("samples.gen.json");
@@ -974,10 +1055,10 @@ fn samples_match_the_committed_file() {
         .lines()
         .zip(text.lines())
         .enumerate()
-        .find(|(_, (a, b))| a != b)
+        .find(|(_, (a, b))| !same_sample_line(a, b))
         .map(|(i, (a, b))| format!("line {}: file {a:?}, now {b:?}", i + 1));
     assert!(
-        committed == text,
+        differs.is_none() && committed.lines().count() == text.lines().count(),
         "{} is out of date ({}): run UPDATE_CONTRACT_SAMPLES=1 cargo test -p starorg-codex-app, then npm run check",
         path.display(),
         differs.as_deref().unwrap_or("one is longer")
@@ -1547,6 +1628,34 @@ fn ts_unions_list_every_variant() {
             "NoteKind",
             names(&[NoteKind::Heading, NoteKind::Item, NoteKind::Text]),
         ),
+        (
+            "PatchNewsState",
+            names(&[
+                PatchNewsState::NotRead,
+                PatchNewsState::NoEarlier,
+                PatchNewsState::Ready,
+            ]),
+        ),
+        ("PatchWhat", names(&[PatchWhat::Ship, PatchWhat::Blueprint])),
+        (
+            "PatchRowState",
+            names(&[
+                PatchRowState::Changed,
+                PatchRowState::Added,
+                PatchRowState::Removed,
+            ]),
+        ),
+        (
+            "PatchPart",
+            names(&[
+                PatchPart::Name,
+                PatchPart::Stats,
+                PatchPart::Loadout,
+                PatchPart::Recipe,
+                PatchPart::Sources,
+                PatchPart::Price,
+            ]),
+        ),
     ];
     for (name, want) in cases {
         assert_eq!(ts_union(&ts, name), want, "types.ts union {name}");
@@ -1873,14 +1982,17 @@ fn ts_client_lists_every_command() {
                 || src.contains(&format!("$crate::contract::open::{name},"))
                 || src.contains(&format!("$crate::contract::lan::{name},"))
                 || src.contains(&format!("$crate::contract::overlay::{name},"))
+                || src.contains(&format!("$crate::contract::game_overlay::{name},"))
                 || src.contains(&format!("$crate::contract::plugins::{name},"))
                 || src.contains(&format!("$crate::contract::devices::{name},"))
                 || src.contains(&format!("$crate::contract::joysticks::{name},"))
                 || src.contains(&format!("$crate::contract::nav::{name},"))
+                || src.contains(&format!("$crate::contract::settings_backup::{name},"))
                 || src.contains(&format!("$crate::contract::packs::{name},"))
                 || src.contains(&format!("$crate::contract::cockpit::{name},"))
                 || src.contains(&format!("$crate::contract::design_drafts::{name},"))
-                || src.contains(&format!("$crate::contract::refinery::{name},")),
+                || src.contains(&format!("$crate::contract::refinery::{name},"))
+                || src.contains(&format!("$crate::contract::timers::{name},")),
             "{name} missing from contract_handler!"
         );
     }
@@ -2445,7 +2557,7 @@ fn dumpers_samples() -> (DumpersStatus, DumpersStatus, DumpersSyncReport) {
     let off = b.dumpers_status().unwrap();
     let on = b
         .set_dumpers_key(DumpersKeyRequest {
-            key: Some(format!("dr_{}", "0".repeat(48))),
+            key: Some(format!("tp_{}", "0".repeat(48))),
         })
         .unwrap();
     let mut s = b.get_settings().unwrap();
@@ -3794,6 +3906,29 @@ fn open_lab_builds_the_address_in_rust() {
     ] {
         assert!(open(bad.clone()).is_err(), "{bad}");
     }
+}
+
+#[test]
+fn patch_news_waits_for_the_game_data_and_compares_live_only() {
+    let b = MockBackend::default();
+    set_up(&b);
+    assert_eq!(b.patch_news(live()).unwrap(), PatchNews::not_read());
+    for t in [live(), hotfix()] {
+        if b.read_game_data(ReadGameDataRequest { target: t }).is_err() {
+            continue;
+        }
+    }
+    let r = b.patch_news(live()).unwrap();
+    assert_eq!(r.state, PatchNewsState::Ready);
+    assert_eq!(r.build.as_deref(), Some("4.10.200.58746"));
+    assert_eq!(r.from.as_deref(), Some("4.9.141.51240"));
+    assert_eq!(r.rows[0].what, PatchWhat::Ship);
+    let other = b.patch_news(hotfix()).unwrap();
+    assert!(matches!(
+        other.state,
+        PatchNewsState::NoEarlier | PatchNewsState::NotRead
+    ));
+    assert!(other.rows.is_empty());
 }
 
 #[test]

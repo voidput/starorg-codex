@@ -5,7 +5,7 @@
  * Read-only data; one author at a time owns this file.
  */
 import type { Choice, WheelEl } from '../../panel.ts';
-import { inShip, panels } from '../_panels.ts';
+import { panels, pilotSeat } from '../_panels.ts';
 
 const EMOTES: Choice[] = [
   { label: 'Wave', action: 'emote_wave' },
@@ -41,14 +41,15 @@ export default panels({
     'builtin-emote-wheel': {
       name: 'Emote wheel',
       title: 'Emotes',
-      size: { default: [6, 6], min: [5, 5], max: [12, 12] },
+      // Six columns at least: at five, two keys across leave "Disagree" under 11 px in a wide face.
+      size: { default: [6, 6], min: [6, 6], max: [12, 12] },
       elements: [{ ...emotes, at: [0, 0, 24, 24] }],
     },
     'builtin-ship-wheel': {
       name: 'Ship wheel',
       title: 'Ship',
-      needs: inShip,
-      size: { default: [6, 6], min: [5, 5], max: [12, 12] },
+      needs: pilotSeat,
+      size: { default: [6, 6], min: [5, 6], max: [12, 12] },
       elements: [{ ...ship, at: [0, 0, 24, 24] }],
     },
   },

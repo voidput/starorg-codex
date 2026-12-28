@@ -1210,7 +1210,7 @@ mod tests {
                 "zz_token_mid".to_string(),
                 "@item_desc_token_grade_2".to_string(),
             )]),
-            prices_fetched: None,
+            ..Default::default()
         };
         let p = Profile::default();
         let out = generate_with(&GameData::default(), &s, &p, &NoneOwned, None, Some(&h));
@@ -1468,7 +1468,7 @@ mod tests {
                 ("other".to_string(), "@item_DescOther".to_string()),
                 ("missing".to_string(), "@item_DescMissing".to_string()),
             ]),
-            prices_fetched: None,
+            ..Default::default()
         }
     }
 

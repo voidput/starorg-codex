@@ -233,6 +233,7 @@ pub const DUMP_USE: &[DumpUse] = &[
     DumpUse { dataset: "game-missions", schemas: &[1], verified: V200, not_before: None, needs: &["missions", "byGiver", "summary"], may_strip: &["description"], typed: None },
     // This repository's own domain; sc-gamedata ports it to the same shape.
     DumpUse { dataset: "game-npc-loadouts", schemas: &[1], verified: &[], not_before: None, needs: &["actors", "byLootTable", "summary"], may_strip: &[], typed: Some(typed_npc) },
+    DumpUse { dataset: "game-paints", schemas: &[1], verified: &[], not_before: None, needs: &["paints", "byVehicle", "summary"], may_strip: &[], typed: None },
     DumpUse { dataset: "game-quantum", schemas: &[1], verified: V200, not_before: None, needs: &["rules", "summary"], may_strip: &[], typed: None },
     DumpUse { dataset: "game-refining", schemas: &[1], verified: V200, not_before: None, needs: &["processes", "refinables", "workloadTiers", "settings", "summary"], may_strip: &["description", "rawDescription", "refinedDescription"], typed: None },
     DumpUse { dataset: "game-reputation", schemas: &[1], verified: V200, not_before: None, needs: &["standings", "byOrganisation", "summary"], may_strip: &[], typed: None },
@@ -1030,6 +1031,32 @@ mod tests {
         assert!(dump_use(starorg_gamedata::search_index::NAME).is_none());
         assert_ne!(rule_key("game-loot"), rule_key("game-mining"));
         assert_eq!(rule_key("game-loot"), rule_key("game-loot"));
+    }
+
+    /// A local extraction is stamped with a version this app also takes from a dump, so the
+    /// two sources of one build never differ by stamp alone (`starorg_gamedata::schemas`).
+    #[test]
+    fn local_schema_versions_are_ones_the_dump_rows_accept() {
+        let all = crate::worker::extractable();
+        for d in &all {
+            let n = starorg_gamedata::schemas::version(d)
+                .unwrap_or_else(|| panic!("{d} has no local schema version"));
+            if let Some(u) = dump_use(d) {
+                assert!(
+                    u.schemas.contains(&n),
+                    "{d}@{n} is not in its row's {:?}",
+                    u.schemas
+                );
+                let stamped = json!({"_build": TAG, "_schema": format!("{d}@{n}")});
+                assert!(
+                    !u.accepts(&stamped, TAG, None, None)
+                        .err()
+                        .unwrap_or_default()
+                        .contains("schema"),
+                    "{d}"
+                );
+            }
+        }
     }
 
     fn tags(extra: Value) -> Value {

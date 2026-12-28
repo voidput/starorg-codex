@@ -248,7 +248,7 @@ mod tests {
             e["message"]
                 .as_str()
                 .unwrap_or("")
-                .contains("display window"),
+                .contains("This window cannot"),
             "refused by the display guard, not by the arguments: {e}"
         );
     }

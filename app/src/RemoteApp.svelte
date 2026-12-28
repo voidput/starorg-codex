@@ -46,6 +46,10 @@
    *   (AlertFrame.svelte; the most severe of an event's, a lesser one leaves a stronger frame).
    */
   import { onDestroy, onMount, untrack } from 'svelte';
+  import LoaderCircle from '@lucide/svelte/icons/loader-circle';
+  import Unlink from '@lucide/svelte/icons/unlink';
+  import WifiOff from '@lucide/svelte/icons/wifi-off';
+  import { leave, rise, slide } from '@/lib/motion';
   import DisplayShell, { type ShellBar } from '@/components/telemetry/display/DisplayShell.svelte';
   import ActionsPad from '@/components/telemetry/display/ActionsPad.svelte';
   import RemoteAlerts from '@/components/remote/RemoteAlerts.svelte';
@@ -62,7 +66,8 @@
   import { demoActionsApi, parseReady, showActionsTab, type ActionsReady, type RemoteActionsApi } from '@/lib/remote/actions';
   import { forgetPaired, loadPaired, savePaired, forgetPending, loadSecret, saveSecret, secretFromHash, type Paired } from '@/lib/remote/protocol';
   import { createRemoteTransport, unpairedTransport, type RemoteTransport } from '@/lib/remote/transport';
-  import { ScreenChoice, isScreenId, type PcScreen, type RemoteScreensApi } from '@/lib/remote/screens';
+  import { FILL_SCREEN, REMOTE_FILL_KEY, ScreenChoice, isScreenId, offersFill, type PcScreen, type RemoteScreensApi } from '@/lib/remote/screens';
+  import { windowStore } from '@/lib/remote/windowStore';
   import { lanNoteOf, remoteHero, takeBanners, type AlertBanner } from '@/lib/remote/view';
   import LinkDiagram from '@/components/telemetry/LinkDiagram.svelte';
   import { LINK_DIAGRAM } from '@/lib/linkDiagram';
@@ -113,6 +118,8 @@
       return null;
     }
   })();
+  /** This window's own first: two windows of one device each keep their screen and page. */
+  const own = windowStore(tab, storage);
   const firstSecret = secretFromHash(window.location.hash);
   if (firstSecret) saveSecret(tab, firstSecret, Date.now());
   let secret = $state(firstSecret ?? loadSecret(tab, Date.now()));
@@ -240,8 +247,8 @@
   let screensApi = $state.raw<RemoteScreensApi | null>(null);
   /** The PC shows screens on this device; null: not answered yet. */
   let screensOn = $state<boolean | null>(null);
-  /** Kept on this device, so a reload opens the open screen again. */
-  const choice = new ScreenChoice(mock ? null : storage);
+  /** Kept for this window, so a reload opens the open screen again. */
+  const choice = new ScreenChoice(mock ? null : own);
   if (mock && isScreenId(params.get('screen'))) choice.pick(params.get('screen'));
   let screen = $state<string | null>(choice.open);
   let lastScreen = $state<string | null>(choice.last);
@@ -276,6 +283,30 @@
     // Turned off on the PC: back to the display's pages (the choice is kept for when it is on again).
     if (!on && extra === 'screens') extra = null;
     screensOn = on;
+  }
+  // A large window (a second monitor) whose player never opened a screen: the Cockpit page offers
+  // the one that fills it without scrolling. Asked, never opened by itself.
+  let winW = $state(0);
+  let winH = $state(0);
+  let fillHidden = $state(readFillHidden());
+  function readFillHidden(): boolean {
+    try {
+      return !mock && storage?.getItem(REMOTE_FILL_KEY) === '1';
+    } catch {
+      return false;
+    }
+  }
+  function hideFill() {
+    fillHidden = true;
+    try {
+      if (!mock) storage?.setItem(REMOTE_FILL_KEY, '1');
+    } catch {
+      /* put away while the page is open only */
+    }
+  }
+  function openFill() {
+    openScreen(FILL_SCREEN.id);
+    extra = 'screens';
   }
   /** The tab's own part of the page, fetched when it is first shown. */
   let Screens = $state.raw<typeof import('@/components/remote/RemoteScreens.svelte').default | null>(null);
@@ -328,12 +359,13 @@
 
   function readPage(): DisplayPage {
     try {
-      return parsePage(storage?.getItem(DISPLAY_PAGE_KEY), DISPLAY_PAGES);
+      return parsePage(own.getItem(DISPLAY_PAGE_KEY), DISPLAY_PAGES);
     } catch {
       return 'cockpit';
     }
   }
   let page = $state<DisplayPage>(readPage());
+  const fillOffer = $derived(page === 'cockpit' && extra === null && offersFill({ on: screensOn, last: lastScreen, hidden: fillHidden, width: winW, height: winH }));
   function selectTab(p: DisplayPage | 'actions' | 'screens') {
     screenGone = false;
     if (p === 'actions' || p === 'screens') {
@@ -346,7 +378,7 @@
     extra = null;
     page = p;
     try {
-      storage?.setItem(DISPLAY_PAGE_KEY, p);
+      own.setItem(DISPLAY_PAGE_KEY, p);
     } catch {
       /* remembered while open only */
     }
@@ -460,15 +492,25 @@
 {#snippet bar(b: ShellBar)}
   <RemoteBar page={extra ?? page} {showActions} showScreens={screensOn === true} bar={lost ? { ...b, link: { tone: 'warning', label: 'Reconnecting' } } : b} onpage={selectTab} ondevice={() => (extra = extra === 'device' ? null : 'device')} />
   {#if lost}
-    <div class="bg-warning/15 border-warning/40 flex flex-wrap items-center gap-x-4 gap-y-1 border-b px-4 py-2">
-      <p class="text-foreground min-w-0 flex-1 basis-[24ch] text-[14px]" role="status">Lost the connection to your PC. Trying again… What is shown is from before.</p>
+    <!-- Drops in under the bar when the PC goes, fades when it is back (lib/motion.ts). -->
+    <div class="bg-warning/15 border-warning/40 flex flex-wrap items-center gap-x-4 gap-y-1 border-b px-4 py-2" in:slide={{ y: -8 }} out:leave={{ y: -8 }}>
+      <p class="text-foreground flex min-w-0 flex-1 basis-[24ch] items-start gap-2 text-[14px]" role="status"><WifiOff class="text-warning mt-0.5 size-4 shrink-0" aria-hidden="true" /><span>Lost the connection to your PC. Trying again… What is shown is from before.</span></p>
       {#if LINK_DIAGRAM.pc_lost}<LinkDiagram view={LINK_DIAGRAM.pc_lost} compact />{/if}
     </div>
   {/if}
 {/snippet}
 
-{#snippet alertsBand()}
-  <RemoteAlerts {banners} {sound} ondismiss={dismiss} onsound={setSound} />
+{#snippet band()}
+  {#if banners.length}<RemoteAlerts {banners} {sound} ondismiss={dismiss} onsound={setSound} />{/if}
+  {#if fillOffer}
+    <div class="bg-card/60 flex flex-wrap items-center gap-x-4 gap-y-1 border-b px-4 py-1.5" role="region" aria-label="Fill this screen" data-fill-offer>
+      <p class="text-foreground min-w-0 flex-1 basis-[24ch] text-[14px]">{FILL_SCREEN.name} shows it all on this screen, without scrolling. More under Screens.</p>
+      <div class="flex shrink-0 gap-2">
+        <button type="button" class="bg-primary text-primary-foreground focus-visible:ring-ring/60 inline-flex h-11 items-center rounded-lg px-4 text-[14px] font-medium outline-none focus-visible:ring-2" onclick={openFill}>Fill this screen</button>
+        <button type="button" class="text-muted-foreground focus-visible:ring-ring/60 inline-flex h-11 items-center rounded-lg px-3 text-[14px] outline-none focus-visible:ring-2" onclick={hideFill}>Not now</button>
+      </div>
+    </div>
+  {/if}
 {/snippet}
 
 {#snippet actionsPage()}
@@ -503,13 +545,16 @@
   <RemoteDevice name={deviceName} pc={base.replace(/^https?:\/\//, '')} {actions} sound={deviceSound} onforget={unpair} onclose={() => (extra = null)} />
 {/snippet}
 
+<svelte:window bind:innerWidth={winW} bind:innerHeight={winH} />
+
 <div class="remote-root bg-background text-foreground h-full">
   {#if removed}
-    <div class="grid h-full place-items-center p-4">
+    <div class="grid h-full place-items-center p-4" in:rise>
       <div class="grid max-w-[44ch] justify-items-center gap-3 text-center" role="alert">
+        <Unlink class="text-muted-foreground size-8" aria-hidden="true" />
         <h1 class="text-[20px] font-semibold">Removed on the PC</h1>
         <p class="text-muted-foreground text-[15px]">Your PC no longer knows this device. Pair it again to keep watching.</p>
-        <button type="button" class="bg-primary text-primary-foreground focus-visible:ring-ring/60 inline-flex h-11 items-center rounded-lg px-5 text-[15px] font-medium outline-none focus-visible:ring-2" onclick={unpair}>Pair again</button>
+        <button type="button" class="press bg-primary text-primary-foreground focus-visible:ring-ring/60 focus-visible:ring-offset-background inline-flex h-11 items-center rounded-lg px-5 text-[15px] font-medium outline-none focus-visible:ring-2 focus-visible:ring-offset-2" onclick={unpair}>Pair again</button>
       </div>
     </div>
   {:else if !paired}
@@ -519,10 +564,10 @@
     <div class="h-full">{@render screensPart()}</div>
     <AlertNow fire={frameFire} />
   {:else if ready}
-    <DisplayShell {page} onpage={selectPage} {bar} canStart={false} buttons={!!pad && showActions} {lost} lanNote={lanNoteOf(telemetry.status)} hero={(h) => remoteHero(h, lanNoteOf(telemetry.status))} where="on the PC" above={banners.length ? alertsBand : null} extra={extra === 'actions' ? actionsPage : extra === 'screens' ? screensPage : extra === 'device' ? devicePage : null} below={quickBar} belowOn={extra !== 'actions' && extra !== 'screens'} />
+    <DisplayShell {page} onpage={selectPage} {bar} canStart={false} buttons={!!pad && showActions} {lost} lanNote={lanNoteOf(telemetry.status)} hero={(h) => remoteHero(h, lanNoteOf(telemetry.status))} where="on the PC" above={banners.length || fillOffer ? band : null} extra={extra === 'actions' ? actionsPage : extra === 'screens' ? screensPage : extra === 'device' ? devicePage : null} below={quickBar} belowOn={extra !== 'actions' && extra !== 'screens'} />
   {:else}
-    <div class="grid justify-items-start gap-2 p-4">
-      <p class="text-muted-foreground text-[15px]" role="status">Connecting to your PC…</p>
+    <div class="grid justify-items-start gap-2 p-4" in:rise>
+      <p class="text-muted-foreground inline-flex items-center gap-2 text-[15px]" role="status"><LoaderCircle class="size-4 shrink-0 motion-safe:animate-spin" aria-hidden="true" />Connecting to your PC…</p>
       {#if LINK_DIAGRAM.pc_connecting}<LinkDiagram view={LINK_DIAGRAM.pc_connecting} />{/if}
     </div>
   {/if}

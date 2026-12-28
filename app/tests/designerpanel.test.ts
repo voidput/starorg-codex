@@ -64,7 +64,7 @@ const EVERY_KIND = [
   { kind: 'list', at: [20, 2, 4, 2], signal: 'alert.fired', rows: 3 },
   { kind: 'button', at: [0, 4, 4, 2], action: 'v_lights', label: 'Lights', icon: 'flashlight', state: 'control.lights' },
   { kind: 'stack', at: [4, 4, 8, 4], cases: [{ when: { signal: 'control.gear', is: 'DOWN' }, elements: [{ kind: 'text', at: [4, 4, 8, 4], text: 'Landing' }] }], else: [{ kind: 'readout', at: [4, 4, 8, 4], signal: 'ship.speed' }] },
-  { kind: 'frame', at: [12, 4, 12, 4], edge: 'bottom' },
+  { kind: 'frame', at: [12, 4, 10, 4], edge: 'bottom' },
   { kind: 'levels', at: [0, 8, 4, 4], items: [{ signal: 'ship.hull', label: 'Hull', tones: [{ below: 0.3, tone: 'danger' }] }, { signal: 'ship.boost' }], style: 'columns' },
   { kind: 'dial', at: [4, 8, 4, 4], signal: 'ship.g', label: 'G', min: -2, max: 12, marks: [{ at: 6, tone: 'warn' }], peak: 'ship.g_peak' },
   { kind: 'steps', at: [8, 8, 4, 4], steps: [{ label: 'Up', when: { signal: 'control.gear', is: 'UP' } }, { label: 'Down', when: { signal: 'control.gear', is: 'DOWN' }, tone: 'ok' }], trail: true, label: 'Gear' },
@@ -80,15 +80,22 @@ const EVERY_KIND = [
   { kind: 'guns', at: [0, 16, 8, 4], rows: 4 },
   { kind: 'sounds', at: [8, 16, 8, 4], label: 'Alert sounds' },
   { kind: 'map', at: [16, 16, 8, 4], label: 'Go there' },
-  { kind: 'wheel', at: [16, 20, 8, 4], label: 'Ship', items: [{ label: 'Lights', action: 'v_lights', when: { signal: 'control.lights', is: 'ON' }, icon: 'flashlight' }, { label: 'Wave', action: 'emote_wave' }] },
+  { kind: 'nav_strip', at: [0, 6, 2, 2], size: 'l' },
+  { kind: 'nav_radar', at: [2, 6, 1, 2] },
+  { kind: 'timers', at: [3, 6, 1, 1], rows: 3, started: true },
+  { kind: 'daylight', at: [3, 7, 1, 1], size: 'l' },
+  { kind: 'body', at: [22, 4, 2, 4], size: 'l' },
+  { kind: 'jump_view', at: [22, 20, 2, 4], size: 'l', style: 'drake' },
+  { kind: 'wheel', at: [16, 20, 6, 4], label: 'Ship', items: [{ label: 'Lights', action: 'v_lights', when: { signal: 'control.lights', is: 'ON' }, icon: 'flashlight' }, { label: 'Wave', action: 'emote_wave' }] },
   { kind: 'party', at: [0, 20, 4, 4], size: 'strip', max: 5, hide_empty: true, label: 'Wing' },
   { kind: 'fleet', at: [4, 20, 4, 4], size: 'compact', max: 12 },
   { kind: 'target', at: [8, 20, 4, 4], label: 'Called' },
-  { kind: 'help', at: [12, 20, 4, 4], max: 3, hide_empty: true },
+  { kind: 'help', at: [12, 20, 2, 4], max: 3, hide_empty: true },
+  { kind: 'squad', at: [14, 20, 2, 4], hide_empty: true, label: 'Mine' },
 ];
 
-test('all 35 element kinds parse with all their own fields kept and nothing to report', () => {
-  assert.equal(ELEMENT_KINDS.length, 35);
+test('all 42 element kinds parse with all their own fields kept and nothing to report', () => {
+  assert.equal(ELEMENT_KINDS.length, 42);
   const r = ok(parsePanel(doc(EVERY_KIND)));
   assert.deepEqual(r.issues, []);
   assert.deepEqual(r.panel.elements, EVERY_KIND);
@@ -330,4 +337,17 @@ test('review: an action named like an Object member never throws (humanName by o
     assert.equal(buttonsOf(r.panel, { dangerous: ['constructor', '__proto__'] }).length, 1, a);
   }
   assert.equal(humanName('constructor'), 'Constructor');
+});
+
+test('bar and gauge accept optional bipolar center-zero flag and reject non-boolean values', () => {
+  const r = ok(parsePanel(doc([
+    { kind: 'bar', at: [0, 0, 12, 12], signal: 'ship.hull', label: 'Bal', bipolar: true },
+    { kind: 'gauge', at: [12, 0, 12, 12], signal: 'ship.hull', label: 'Roll', sweep: 180, bipolar: true },
+  ])));
+  assert.equal(r.issues.length, 0);
+  assert.equal((r.panel.elements[0] as { bipolar?: boolean }).bipolar, true);
+  assert.equal((r.panel.elements[1] as { bipolar?: boolean }).bipolar, true);
+  const bad = ok(parsePanel(doc([{ kind: 'bar', at: [0, 0, 12, 12], signal: 'ship.hull', bipolar: 'yes' }])));
+  assert.ok(codes(bad).includes('bad_value'));
+  assert.equal((bad.panel.elements[0] as { bipolar?: boolean }).bipolar, undefined);
 });

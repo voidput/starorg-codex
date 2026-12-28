@@ -774,6 +774,11 @@
       <span class="flex-1"></span>
       <ShowIdsToggle />
     </div>
+    {#if summary && Array.isArray(summary.corrections) && summary.corrections.length}
+      {#each summary.corrections as line (line)}
+        <p class="text-muted-foreground m-0 text-[12.5px]" role="note">{line}. Those records count as the same.</p>
+      {/each}
+    {/if}
     {#if sources.length < 2}
       <p class="text-muted-foreground m-0 text-[12.5px]">Two sources are needed: read another channel's game data (Apply or Preview changes), use WHERE TO GET again after a game update (the build before stays in the cache), download two published LIVE builds, or add a dataset folder on the Datasets screen.</p>
     {/if}

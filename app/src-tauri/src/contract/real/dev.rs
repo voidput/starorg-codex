@@ -28,6 +28,7 @@ use starorg_core::dev::readable::{self, LabelKind, Lookup, MapLookup, NoLookup};
 use starorg_core::dev::record;
 use starorg_core::discovery::Channel;
 use starorg_core::lock;
+use starorg_core::schema_corrections;
 use starorg_core::source::dump::{self as dumps, DumpCache, DumpError, DumpFiles, DumpTransport};
 use starorg_data::devworker::{ExportDone, ExportProgress, Reply, Request, WorkerInfo};
 use std::cell::RefCell;
@@ -1735,7 +1736,8 @@ impl DevBackend for RealBackend {
         let b = self.gamedata_only(&req.target, &req.target.channel)?;
         let ra: Vec<(String, &Dataset)> = a.iter().map(|x| (x.0.clone(), &*x.1)).collect();
         let rb: Vec<(String, &Dataset)> = b.iter().map(|x| (x.0.clone(), &*x.1)).collect();
-        let tables = diff::diff_sources(&ra, &rb, &|_, _| {});
+        let mut tables = diff::diff_sources(&ra, &rb, &|_, _| {});
+        schema_corrections::correct_sources(&mut tables, &ra, &rb);
         let rb: Vec<(String, &Dataset)> = b.iter().map(|x| (x.0.clone(), &*x.1)).collect();
         let (marks, removed) = starorg_core::dev::sections::compare_marks(&tables, &rb);
         let (added, changed) = marks.iter().fold((0, 0), |(a, c), m| match m.1 {
@@ -2265,7 +2267,8 @@ impl DevBackend for RealBackend {
             self.job_step(&mut job, 3, "Comparing", Some(progress));
             let ra: Vec<(String, &Dataset)> = a.iter().map(|x| (x.0.clone(), &*x.1)).collect();
             let rb: Vec<(String, &Dataset)> = b.iter().map(|x| (x.0.clone(), &*x.1)).collect();
-            let tables = diff::diff_sources(&ra, &rb, &|_, _| {});
+            let mut tables = diff::diff_sources(&ra, &rb, &|_, _| {});
+            let corrections = schema_corrections::correct_sources(&mut tables, &ra, &rb);
             let la = self.source_lookup(&req.target, &req.a);
             let lb = self.source_lookup(&req.target, &req.b);
             let summary = DevDiffSummary {
@@ -2273,6 +2276,7 @@ impl DevBackend for RealBackend {
                 b: req.b.clone(),
                 tables: tables.iter().map(|t| t.summary.clone()).collect(),
                 ms: t0.elapsed().as_millis() as u64,
+                corrections,
             };
             *lock_or(&self.dev.diff) = Some(DiffState {
                 summary: summary.clone(),
@@ -2324,6 +2328,11 @@ impl DevBackend for RealBackend {
                 tb.as_ref(),
                 req.identity.as_deref(),
             );
+            let side = |s: &[(String, Arc<Dataset>)]| {
+                s.iter().find(|x| x.0 == req.dataset).map(|x| x.1.clone())
+            };
+            let (da, db) = (side(&st.a), side(&st.b));
+            schema_corrections::correct_one(&mut st.tables[pos], da.as_deref(), db.as_deref());
         }
         let in_group = diff_group_filter(&req, &st.a, &st.b);
         let la: &dyn Lookup = st.la.as_deref().map_or(&NoLookup, |l| l);
@@ -2400,6 +2409,18 @@ impl DevBackend for RealBackend {
         let la: &dyn Lookup = st.la.as_deref().map_or(&NoLookup, |l| l);
         let lb: &dyn Lookup = st.lb.as_deref().map_or(&NoLookup, |l| l);
         let mut changes = diff::field_changes(&a, &b);
+        let side = |s: &[(String, Arc<Dataset>)]| {
+            s.iter().find(|x| x.0 == req.dataset).map(|x| x.1.clone())
+        };
+        let (da, db) = (side(&st.a), side(&st.b));
+        schema_corrections::retain_real_changes(
+            &mut changes,
+            &req.dataset,
+            &req.table,
+            &req.id,
+            da.as_deref(),
+            db.as_deref(),
+        );
         diff::annotate_changes(&mut changes, la, lb);
         diff::name_positions(&mut changes, &a, &b, la, lb);
         // Values neither build's GameData names (record names, GUIDs): ask the explorer.

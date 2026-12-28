@@ -249,3 +249,56 @@ test('See my team: off by default, made-up teammates while on, help only by a pr
   assert.deepEqual(await h.relay_team(none), samples.relay_team_off);
   stop();
 });
+
+test('the mock answers the reconnect question as the app: Reconnect restores, Not now keeps off', async () => {
+  const fail = (code: string, message: string): never => {
+    throw new Fail(code, message);
+  };
+  const make = (demo: string) => createRelayMock({ status: samples.relay_status as RelayStatus, sharing: samples.relay_status_sharing as RelayStatus, demo }, { fail, log: () => {}, telemetryOn: () => true });
+  const a = make('ask');
+  const asked = (await a.handlers.relay_status(none)) as RelayStatus;
+  assert.equal(asked.settings.enabled, false);
+  assert.equal(asked.ask?.check, 'answers');
+  const back = (await a.handlers.relay_answer({ req: { answer: 'reconnect' } })) as RelayStatus;
+  assert.equal(back.ask, null);
+  assert.equal(back.settings.enabled, true);
+  assert.equal(back.settings.team, true);
+  await assert.rejects(async () => a.handlers.relay_answer({ req: { answer: 'reconnect' } }), /nothing to reconnect to/);
+  const n = make('ask');
+  const kept = (await n.handlers.relay_answer({ req: { answer: 'not_now' } })) as RelayStatus;
+  assert.equal(kept.ask, null);
+  assert.equal(kept.settings.enabled, false);
+  assert.equal(kept.settings.team, false);
+  assert.equal(kept.settings.room, 'test125');
+  const c = make('counting');
+  const stayed = (await c.handlers.relay_answer({ req: { answer: 'stay_connected' } })) as RelayStatus;
+  assert.deepEqual(stayed.leave, { state: 'stayed' });
+  const g = make('ask_closed');
+  const gone = (await g.handlers.relay_answer({ req: { answer: 'dismiss' } })) as RelayStatus;
+  assert.equal(gone.settings.enabled, false);
+  assert.equal(gone.publisher.state, 'off');
+  assert.equal(gone.ask, null);
+  // A room the relay no longer lists: nothing to reconnect to; Dismiss switches off.
+  const nl = make('room_gone');
+  await assert.rejects(async () => nl.handlers.relay_answer({ req: { answer: 'reconnect' } }), /nothing to reconnect to/);
+  assert.equal(((await nl.handlers.relay_answer({ req: { answer: 'dismiss' } })) as RelayStatus).ask, null);
+  // Another room refused (4409): Try again changes nothing, Dismiss switches off.
+  const r = make('room_refused');
+  assert.equal(((await r.handlers.relay_answer({ req: { answer: 'try_again' } })) as RelayStatus).ask?.check, 'other_room');
+  const off = (await r.handlers.relay_answer({ req: { answer: 'dismiss' } })) as RelayStatus;
+  assert.equal(off.settings.enabled, false);
+  assert.equal(off.publisher.state, 'off');
+});
+
+test('the start and leave settings are kept and clamped as the app does', async () => {
+  const { h } = mock(true);
+  const base = { enabled: false, address: 'wss://relay.example.org', room: 'alpha', member_name: null, groups: groups([]), team: false };
+  let s = (await h.set_relay_settings({ req: { settings: { ...base, on_start: 'reconnect', leave_after_min: 40 }, password: null } })) as RelayStatus;
+  assert.equal(s.settings.on_start, 'reconnect');
+  assert.equal(s.settings.leave_after_min, 15);
+  s = (await h.set_relay_settings({ req: { settings: { ...base, on_start: 'ask', leave_after_min: null }, password: null } })) as RelayStatus;
+  assert.equal(s.settings.on_start, 'ask');
+  assert.equal(s.settings.leave_after_min, null);
+  s = (await h.set_relay_settings({ req: { settings: { ...base, on_start: 'ask', leave_after_min: 2 }, password: null } })) as RelayStatus;
+  assert.equal(s.settings.leave_after_min, 5);
+});

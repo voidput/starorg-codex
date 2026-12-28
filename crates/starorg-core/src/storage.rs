@@ -15,7 +15,7 @@
 //! | Live telemetry session history | `<data>/telemetry/sessions/history.json` ([`telemetry_sessions_dir`]) | 2000 rows, 2 MiB (`starorg_telemetry::gamelog::stints`) |
 //! | Live telemetry mission history | `<data>/telemetry/missions/runs.json` ([`telemetry_missions_dir`]) | 2000 rows, 1 MiB (`starorg_telemetry::gamelog::missions::store`) |
 //! | Live telemetry alert sounds | `<data>/telemetry/sounds/` ([`telemetry_sounds_dir`]) | 32 files of 2 MiB ([`crate::telemetry::sound_library`]) |
-//! | Backups | `<data>/channels/<install>/<CHANNEL>/backups/`, `<data>/hooks/backups/` | [`crate::backup::KEEP_NEWEST`] + builds |
+//! | Backups | `<data>/channels/<install>/<CHANNEL>/backups/`, `<data>/hooks/backups/`, `<data>/backups/` | [`crate::backup::KEEP_NEWEST`] + builds |
 //!
 //! **One cap for the cache folder** ([`DEFAULT_CAP`], 1 GiB; `[storage] cache_max_mb` in
 //! `config.toml`). After a write ([`enforce`]: a game-data entry stored, a dataset extracted,
@@ -279,9 +279,13 @@ impl Report {
     }
 }
 
-/// Backups of every channel (`<data>/channels/*/*/backups`) and of the launch hooks.
+/// Backups of every channel (`<data>/channels/*/*/backups`) and of the launch hooks, and the
+/// copies of the game's settings (Settings backup, `<data>/backups`).
 fn backups(dirs: &AppDirs) -> Usage {
-    let mut u = usage(&dirs.data.join("hooks").join("backups"));
+    let mut u = add(
+        usage(&dirs.data.join("hooks").join("backups")),
+        usage(&dirs.data.join("backups")),
+    );
     for (_, install) in entries(&dirs.data.join("channels")) {
         for (_, ch) in entries(&install) {
             u = add(u, usage(&crate::backup::backups_dir(&ch)));

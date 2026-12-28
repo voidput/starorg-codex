@@ -53,6 +53,7 @@
     blocked = null,
     guard = null,
     name = null,
+    tip = null,
     class: klass = '',
   }: {
     cell: ButtonCell;
@@ -79,6 +80,8 @@
     guard?: (() => boolean) | null;
     /** The spoken name when the drawing has none of its own. */
     name?: string | null;
+    /** The tooltip in place of the action's id (a panel's key: why it cannot be pressed now). */
+    tip?: string | null;
     class?: string;
   } = $props();
 
@@ -203,7 +206,7 @@
       data-action-btn
       data-hold={held || undefined}
       class={cn(
-        'ab-btn bg-card focus-visible:ring-ring/60 relative grid min-w-0 flex-1 content-center justify-items-center gap-0.5 rounded-xl border text-center font-medium outline-none focus-visible:ring-2',
+        'ab-btn press bg-card focus-visible:ring-ring/60 relative grid min-w-0 flex-1 content-center justify-items-center gap-0.5 rounded-xl border text-center font-medium outline-none focus-visible:ring-2',
         sizeClass[size],
         toneClass[v.tone],
         v.dangerous && 'border-destructive/70 text-destructive border-2',
@@ -211,7 +214,7 @@
         v.pending && 'border-primary ring-primary/50 border-2 ring-2 ring-inset',
         v.disabled && 'border-dashed',
       )}
-      title={v.note ? `${v.note} (${cell.action})` : cell.action}
+      title={tip ?? (v.note ? `${v.note} (${cell.action})` : cell.action)}
       aria-label={name ?? undefined}
       aria-disabled={v.disabled || v.pending || blocked !== null ? 'true' : undefined}
       aria-busy={v.pending || undefined}
@@ -259,7 +262,7 @@
           type="button"
           data-action-btn
           class={cn(
-            'ab-btn bg-card focus-visible:ring-ring/60 relative grid min-w-0 flex-1 content-center justify-items-center gap-0.5 rounded-xl border text-center font-medium outline-none focus-visible:ring-2',
+            'ab-btn press bg-card focus-visible:ring-ring/60 relative grid min-w-0 flex-1 content-center justify-items-center gap-0.5 rounded-xl border text-center font-medium outline-none focus-visible:ring-2',
             sizeClass[size],
             v.lit ? 'border-foreground/70 bg-foreground/10 border-2' : v.tone === 'na' ? toneClass.na : 'border-border',
             v.dangerous && 'border-destructive/70 text-destructive border-2',

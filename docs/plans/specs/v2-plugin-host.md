@@ -2,7 +2,7 @@
 title: "2.x plugin host: manifests, dependencies, lifecycle and grants (P2)"
 tags: [docs, plans, specs]
 status: draft
-updated: 2026-12-25
+updated: 2026-12-27
 ---
 
 # 2.x plugin host: manifests, dependencies, lifecycle and grants (P2)
@@ -11,14 +11,6 @@ Phase P2 of [the 2.x framework](v2-plugin-framework.md). Covers the two crates
 `starorg-plugin-api` and `starorg-plugin-host`: the manifest, the trait a built-in implements,
 the dependency graph, the five states, holds, the capability broker, the contract commands and
 the Plugins section in Settings. Draft; H1 to H16 are built (see "Built so far" under Tasks).
-
-**2026-12-25.** For 2.3 the [plugin sandbox](plugin-sandbox.md) adds to this spec: manifest keys
-`shared`, `user_origin`, `sign_in`, `secrets` and `team` (first-party only); and a compiled-in
-**slot** for `tools.starorg.relay`, so the registry stays sealed with the same ids (section 12's
-stand-in pattern). Availability stays fixed for the process: "not installed" and "blocked" are
-readiness reasons of the slot, looked at again on every pass. R10 is unchanged for
-the registry; a package may carry a `tools.starorg.` id only when a compiled-in key signed it and
-a slot with that id exists. `net-user-address` stays built-in only and has no user after 2.3.
 
 ## Scope and non-goals
 
@@ -92,6 +84,7 @@ kind = ["sink"]                  # one or more, see below
 experimental = true              # optional, default false: the row carries the badge
 session_only = false             # optional, default false: true = the switch is never saved
 min_app = "2.0.0"                # optional: older apps say "needs a newer app"
+party = "third"                  # optional (2.2): "first" or "third", the Plugins list's group; not built in = third
 
 [depends]
 requires = ["tools.starorg.telemetry"]   # plugin ids; cannot run without them
@@ -109,6 +102,8 @@ hid = []                                       # shape owned by v2-devices-and-b
 publish = []                                   # signal families this plugin fills
 frames = []                                    # "raw", "bridge-v1"
 trusted = []                                   # see the table below
+# refused for every plugin in this version (threat model T19)
+screen = false                                 # pictures of the game window; never third party
 
 [settings]                                     # optional, declarative
 # [settings.brightness]
@@ -136,6 +131,7 @@ trusted = []                                   # see the table below
 | | `signal_sources` | subset of `game`, `replay`, `mock` |
 | | `net` | host names, no IP literals, no wildcards |
 | | `kind = ["device"]` | `signals` must be empty (umbrella section 7) |
+| | `screen` | a yes/no. The parser reads it; the registry refuses `true` for a third-party plugin (loaded, or a built-in with `party = "third"`) with "never given to a third-party plugin", and for a first-party built-in with "not available in this version" (threat model T19, R37; [mining auto-read](mining-auto-read.md)) |
 | `[settings]` | field | `type` known, `default` of that type, inside `min`/`max`, one of `options` |
 | `[provides]` | any key | refused in api `"1"` |
 
@@ -145,6 +141,8 @@ trusted = []                                   # see the table below
 |---|---|
 | `install` | reads the game install folder |
 | `user-cfg` | adds and removes its own line in `USER.cfg` |
+| `user-folder` | writes a channel's `user/` folder and `USER.cfg`, on a restore the player confirmed ([Settings backup](v2-settings-backup-plugin.md)) |
+| `pick-folder` | writes into the one folder the player picked with the system dialog; the path never comes from the plugin |
 | `game-log` | reads `Game.log` and `logbackups/` |
 | `game-exe` | reads the schema from `StarCitizen.exe` |
 | `game-port` | connects to the game's loopback service |
@@ -593,6 +591,12 @@ manifest's `[settings]` table: `label`, optional `help`, `default`. Nothing new 
   switch row each (`PluginOptions.svelte`, anchor `<plugin anchor>-<key>`). An option may ask a
   question before it turns on (`optionQuestion` in `lib/plugins.ts`, a memory warning); its row
   reads on while the question is open.
+- **Choices** (2.2): an `enum` field is a row too, with a select of its `options`. Kept as text in the
+  same table (`plugin_choices`, `set_plugin_choice`; `OptionStore::{get_choice, set_choice}`); a saved
+  value the manifest no longer lists reads as the `default`. Read by `PluginCtx::choice(key)` and
+  `Host::choice(id, key)`; in `PluginInfo.options` it has `choices` and `value` (`on` false); changed by
+  `plugin_set_option { id, key, on, value }` (`Host::set_choice`; a value not in `options` is refused).
+  First user: Navigation's "Stop guiding when this close".
 
 ### 10. Plugins section in Settings
 
@@ -605,6 +609,13 @@ relay's holds its controls.
 
 Since 2.0's Settings tree every plugin has its own page under Plugins and the list is short and
 nested; see [settings-tree](settings-tree.md), "Built so far". What follows is the first version.
+
+Since 2.2 the list (and the rail under it) has two groups, **StarOrg** and **Other services and
+makers**, each with its own "n of m plugins on". The group is data: `[plugin] party = "first" |
+"third"` in the manifest (optional, rule `Party`), served as `PluginInfo.party`. The host decides:
+a built-in is what its manifest says (first when silent), anything not built in is third party
+whatever it claims (`PluginOrigin::party`). Built-ins: Virpil LEDs and Dumper's Repo are third
+party, the rest first.
 
 One row per plugin, in start order:
 

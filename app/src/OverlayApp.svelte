@@ -19,6 +19,7 @@
   import OverlayShip from '@/components/overlay/OverlayShip.svelte';
   import { fitScale, overlayShapeKey } from '@/lib/overlay/fit';
   import { framePos, makerFrame } from '@/lib/overlay/graphic';
+  import { ALERT_OUT_MS } from '@/lib/overlay/motion';
   import type { BarPart } from '@/lib/overlay/items';
   import { overlayIdOf } from '@/lib/overlay/options';
   import { addCard, liveCards, overlay, STALE_GRACE_MS } from '@/lib/overlay/state.svelte';
@@ -123,6 +124,12 @@
   const pos = $derived(framePos(c?.corner ?? 'center'));
   /** Nothing at all while the app has no live data. */
   const drawn = $derived(overlay.link !== 'idle');
+  /**
+   * Settled: a moment after the first drawing. Until then a part that appears does so at once (no
+   * entrance when the page opens or OBS loads the source); from then on it fades in
+   * (lib/overlay/motion.ts reads `data-settled`).
+   */
+  let settled = $state(false);
 
   /**
    * The scale in force: the asked one, lowered until every widget fits the box (lib/overlay/fit).
@@ -153,11 +160,23 @@
     const el = root;
     if (!el) return;
     let live = true;
-    // A card sliding in (or a fill moving) is outside its box for a moment: measure once the
-    // movement is over, never mid-way (that would lower the scale for good).
+    // A card sliding in, leaving (taken out of the flow while it fades) or moving to its new place
+    // (`translate`), or a part
+    // fading in, is outside its box for a moment: measure once the movement is over, never mid-way
+    // (that would lower the scale for good). A transition starts as an empty placeholder
+    // animation (no keyframes) and then runs its own: both count as moving.
     const measure = () => {
       if (!live) return;
-      const moving = (el.getAnimations?.({ subtree: true }) ?? []).filter((a) => a.playState === 'running' && a.effect instanceof KeyframeEffect && a.effect.getKeyframes().some((k) => 'transform' in k));
+      const moving = (el.getAnimations?.({ subtree: true }) ?? []).filter((a) => {
+        if (a.playState !== 'running' || !(a.effect instanceof KeyframeEffect)) return false;
+        const frames = a.effect.getKeyframes();
+        return frames.length === 0 || frames.some((k) => 'transform' in k || 'translate' in k);
+      });
+      // A card on its way out is held in place out of the flow (absolute) until it has gone.
+      if (el.querySelector('.ov-card[style*="absolute"]')) {
+        window.setTimeout(measure, ALERT_OUT_MS);
+        return;
+      }
       if (moving.length) void Promise.allSettled(moving.map((a) => a.finished)).then(measure);
       else fitScale(el, asked);
     };
@@ -176,6 +195,13 @@
   $effect(() => {
     if (overlay.sound) unlock();
     else player.stop();
+  });
+
+  // Settled (above): a moment after the first drawing.
+  $effect(() => {
+    if (!drawn || settled) return;
+    const t = window.setTimeout(() => (settled = true), 1000);
+    return () => window.clearTimeout(t);
   });
 </script>
 
@@ -200,6 +226,7 @@
     data-maker-border={maker?.border}
     data-maker-glass={maker?.glass ? '' : undefined}
     data-plate-set={c.bg > 0 ? '' : undefined}
+    data-settled={settled ? '' : undefined}
     style:width="{c.w}px"
     style:height="{c.h}px"
     style:--ov-bg={c.bg / 100}

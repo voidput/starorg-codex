@@ -60,10 +60,12 @@ pub enum Rule {
     Trusted,
     Settings,
     Provides,
+    /// `party` is neither `"first"` nor `"third"`.
+    Party,
 }
 
 impl Rule {
-    pub const ALL: [Rule; 25] = [
+    pub const ALL: [Rule; 26] = [
         Rule::Syntax,
         Rule::UnknownKey,
         Rule::Missing,
@@ -89,6 +91,7 @@ impl Rule {
         Rule::Trusted,
         Rule::Settings,
         Rule::Provides,
+        Rule::Party,
     ];
 }
 
@@ -155,6 +158,38 @@ impl PluginKind {
     }
 }
 
+/// Whose service or hardware a plugin works with (`party`), so the Plugins list can show the
+/// app's own apart from integrations with others.
+///
+/// - `First`: StarOrg's own: it uses only the game's files, this PC, or StarOrg's own services.
+/// - `Third`: it works with a service or a hardware maker StarOrg does not run.
+///
+/// A manifest only states it; the host decides what is shown
+/// (`starorg_plugin_host::PluginStatus::party`): a plugin that is not built in is always
+/// `Third`, whatever its manifest says.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub enum Party {
+    First,
+    Third,
+}
+
+impl Party {
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Party::First => "first",
+            Party::Third => "third",
+        }
+    }
+
+    fn parse(text: &str) -> Option<Party> {
+        Some(match text {
+            "first" => Party::First,
+            "third" => Party::Third,
+            _ => return None,
+        })
+    }
+}
+
 /// Kind names kept for a later API and refused in api `"1"`.
 pub const RESERVED_KINDS: [&str; 2] = ["source", "panel"];
 
@@ -191,6 +226,11 @@ pub enum Trusted {
     Install,
     /// Adds and removes its own line in `USER.cfg`.
     UserCfg,
+    /// Writes a channel's `user/` folder and `USER.cfg`: a restore the player confirmed.
+    UserFolder,
+    /// Writes into the one folder the player picked with the system's dialog. The path never
+    /// comes from the plugin.
+    PickFolder,
     /// Reads `Game.log` and `logbackups/`.
     GameLog,
     /// Reads the schema from `StarCitizen.exe`.
@@ -213,9 +253,11 @@ pub enum Trusted {
 }
 
 impl Trusted {
-    pub const ALL: [Trusted; 11] = [
+    pub const ALL: [Trusted; 13] = [
         Trusted::Install,
         Trusted::UserCfg,
+        Trusted::UserFolder,
+        Trusted::PickFolder,
         Trusted::GameLog,
         Trusted::GameExe,
         Trusted::GamePort,
@@ -231,6 +273,8 @@ impl Trusted {
         match self {
             Trusted::Install => "install",
             Trusted::UserCfg => "user-cfg",
+            Trusted::UserFolder => "user-folder",
+            Trusted::PickFolder => "pick-folder",
             Trusted::GameLog => "game-log",
             Trusted::GameExe => "game-exe",
             Trusted::GamePort => "game-port",
@@ -285,6 +329,10 @@ pub struct Capabilities {
     pub frames: Vec<FrameName>,
     /// Built-in only.
     pub trusted: Vec<Trusted>,
+    /// Reads pictures of the game window (`screen = true`), for the mining scanner and refinery
+    /// screens (threat model T19). Parsed so a manifest that asks is refused by name: the host
+    /// never grants it to a third-party plugin, and grants it to no plugin in this version.
+    pub screen: bool,
     selector: Selector,
 }
 
@@ -300,6 +348,7 @@ impl Default for Capabilities {
             publish: Vec::new(),
             frames: Vec::new(),
             trusted: Vec::new(),
+            screen: false,
             selector: Selector::of(Vec::new()),
         }
     }
@@ -381,6 +430,8 @@ pub struct Manifest {
     /// The switch is never saved: the plugin starts off at every app start.
     pub session_only: bool,
     pub min_app: Option<Version>,
+    /// `[plugin] party`, when the manifest states it.
+    pub party: Option<Party>,
     pub depends: Depends,
     pub capabilities: Capabilities,
     /// In key order.
@@ -415,6 +466,7 @@ impl Manifest {
                 "experimental",
                 "session_only",
                 "min_app",
+                "party",
             ],
         )?;
 
@@ -453,6 +505,16 @@ impl Manifest {
             }
             None => None,
         };
+        let party = match opt_str(plugin, "plugin", "party")? {
+            Some(text) => Some(Party::parse(text).ok_or_else(|| {
+                err(
+                    "plugin.party",
+                    Rule::Party,
+                    format!("{text:?}: give \"first\" or \"third\""),
+                )
+            })?),
+            None => None,
+        };
 
         let depends = parse_depends(table(&doc, "", "depends")?, &id)?;
         let capabilities = parse_capabilities(table(&doc, "", "capabilities")?)?;
@@ -485,6 +547,7 @@ impl Manifest {
             experimental,
             session_only,
             min_app,
+            party,
             depends,
             capabilities,
             settings,
@@ -731,6 +794,7 @@ fn parse_capabilities(t: Option<&Table>) -> Result<Capabilities, ManifestError> 
             "publish",
             "frames",
             "trusted",
+            "screen",
         ],
     )?;
 
@@ -808,7 +872,7 @@ fn parse_capabilities(t: Option<&Table>) -> Result<Capabilities, ManifestError> 
                     Rule::Publish,
                     format!(
                         "{entry:?} is not a whole signal family: one of control.*, ship.*, \
-                         alert.*, mission.*, game.*, identity.*"
+                         alert.*, mission.*, game.*, identity.*, nav.*, timers.*"
                     ),
                 )
             })?;
@@ -837,6 +901,8 @@ fn parse_capabilities(t: Option<&Table>) -> Result<Capabilities, ManifestError> 
         })?);
     }
 
+    let screen = opt_bool(t, AT, "screen")?.unwrap_or(false);
+
     Ok(Capabilities {
         signals: signals.into_iter().map(str::to_string).collect(),
         signal_sources,
@@ -847,6 +913,7 @@ fn parse_capabilities(t: Option<&Table>) -> Result<Capabilities, ManifestError> 
         publish,
         frames,
         trusted,
+        screen,
         selector,
     })
 }

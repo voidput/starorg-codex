@@ -143,8 +143,11 @@ test('damage flash: the gauge animates once and not under reduced motion', () =>
   assert.match(src, /prefers-reduced-motion: reduce\)[\s\S]*\.gauge-lost \{\s*display: none;/);
   assert.match(src, /iterations: HULL_FLICKERS \/ 2/);
   assert.match(src, /matchMedia\('\(prefers-reduced-motion: reduce\)'\)\.matches\) return;/);
-  // A small hit stays readable: at least 6px wide, inside the bar, and a brief glow (a shadow).
+  // A small hit stays readable: at least 6px wide, inside the bar, and a brief glow: a ring layer
+  // whose shadow is drawn once and fades by opacity (animating box-shadow repainted every frame).
   assert.match(src, /width: max\(\{[^}]+\}%, 6px\)/);
   assert.match(src, /left: min\(\{[^}]+\}%, 100% - 6px\)/);
-  assert.match(src, /boxShadow: GLOW \}, \{ boxShadow: GLOW, offset: 0\.35 \}, \{ boxShadow: 'none' \}\], \{ duration: 500, iterations: 1 \}/);
+  assert.doesNotMatch(src, /boxShadow/);
+  assert.match(src, /\.gauge-ring \{[^}]*box-shadow:[^}]*animation: gauge-lost 500ms linear 1 both;/);
+  assert.match(src, /prefers-reduced-motion: reduce\)[\s\S]*\.gauge-ring \{\s*display: none;/);
 });

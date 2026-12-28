@@ -489,10 +489,7 @@ fn stale_reasons(a: &Applied, inp: &Inputs) -> Vec<String> {
     }
     // The WHERE TO GET lines were left out for lack of time (a launch hook) or because the
     // datasets were not built yet: apply again once they are.
-    if a.warnings
-        .iter()
-        .any(|w| w.kind == "obtain-hints" && w.detail.contains(OBTAIN_LATER))
-    {
+    if a.warnings.iter().any(left_for_later) {
         r.push(STALE_OBTAIN.into());
     }
     r
@@ -534,6 +531,10 @@ pub fn change_key(inp: &Inputs) -> String {
 /// In an `obtain-hints` warning: the lines it names were left for a later run (out of
 /// time, or the datasets not built yet), so the output goes stale with [`STALE_OBTAIN`].
 pub const OBTAIN_LATER: &str = "left for the next run";
+/// Whether a warning says WHERE TO GET or item-fact lines were left for a later run.
+pub fn left_for_later(w: &Warning) -> bool {
+    matches!(w.kind.as_str(), "obtain-hints" | "item-facts") && w.detail.contains(OBTAIN_LATER)
+}
 /// The stale reason of an output whose WHERE TO GET lines were left for later.
 pub const STALE_OBTAIN: &str = "where to get";
 
@@ -948,6 +949,7 @@ fn counts_json(c: &Counts, g: &crate::enhance::Generated) -> serde_json::Value {
         "missions": n(&[C::MissionTitles, C::MissionDescriptions]),
         "ship_names": n(&[C::ShipNames]),
         "obtain_hints": n(&[C::ObtainHints]),
+        "item_facts": n(&[C::ItemFacts]),
         "missing_names": n(&[C::MissingNames]),
         "generated": c.generated,
         "loc_patches": c.loc_patches,
@@ -1208,6 +1210,18 @@ pub trait ObtainSource: Send + Sync {
     fn ready(&self, _channel: &str) -> bool {
         true
     }
+    /// The item facts asked for (spec item-text-data), and one warning per kind left out.
+    fn facts(
+        &self,
+        _channel: &str,
+        _want: crate::model::FactsWanted,
+    ) -> (crate::model::ItemFacts, Vec<String>) {
+        Default::default()
+    }
+    /// [`Self::ready`] for [`Self::facts`].
+    fn facts_ready(&self, _channel: &str, _want: crate::model::FactsWanted) -> bool {
+        true
+    }
 }
 
 /// A shared [`ObtainSource`], for [`ApplyOpts`].
@@ -1232,7 +1246,8 @@ pub struct ObtainStats {
 }
 
 /// The obtain hints for `gd` under `profile`: asked from `source` only when the profile
-/// has `obtain` on, with `desc` filled from `gd` (the build's own description keys). A
+/// has `obtain` on, with `desc` filled from `gd` (the build's own description keys). The
+/// item facts of `profile` come with them ([`ObtainHints::facts`]), also with `obtain` off. A
 /// failure never stops the caller: it comes back as `obtain-hints` warnings and the
 /// blocks it feeds are left out.
 pub fn obtain_hints(
@@ -1245,15 +1260,33 @@ pub fn obtain_hints(
     Vec<Warning>,
     Option<ObtainStats>,
 ) {
-    let Some(src) = source.filter(|_| profile.obtain) else {
+    let want = profile.facts_wanted();
+    let Some(src) = source.filter(|_| profile.obtain || want.any()) else {
         return (None, Vec::new(), None);
     };
     let t = Instant::now();
-    let fetched = src.0.fetch(channel);
+    let mut fetched = if profile.obtain {
+        src.0.fetch(channel)
+    } else {
+        ObtainFetch::default()
+    };
+    let mut fact_warnings = Vec::new();
+    if want.any() {
+        let (facts, left) = src.0.facts(channel, want);
+        fact_warnings = left;
+        if !facts.is_empty() {
+            fetched.hints.get_or_insert_default().facts = facts;
+        }
+    }
     let mut warnings: Vec<Warning> = fetched
         .warnings
         .iter()
         .map(|w| Warning::new("obtain-hints", w.clone()))
+        .chain(
+            fact_warnings
+                .iter()
+                .map(|w| Warning::new("item-facts", w.clone())),
+        )
         .collect();
     let hints = fetched.hints.map(|mut h| {
         h.fill_descs(gd);
@@ -1270,7 +1303,18 @@ pub fn obtain_hints(
         items: hints.as_ref().map_or(0, |h| h.items.len()),
         notes: fetched.notes.clone(),
     };
-    (hints, warnings, Some(stats))
+    (hints, warnings, profile.obtain.then_some(stats))
+}
+
+/// Whether everything `profile` asks of `source` can be had now ([`ObtainSource::ready`]).
+fn obtain_ready(
+    source: &ObtainProvider,
+    profile: &crate::enhance::profile::Profile,
+    channel: &str,
+) -> bool {
+    let want = profile.facts_wanted();
+    (!profile.obtain || source.0.ready(channel))
+        && (!want.any() || source.0.facts_ready(channel, want))
 }
 
 enum LoadErr {
@@ -1478,10 +1522,10 @@ pub fn apply(ctx: &Ctx, t: &Target<'_>, opts: &ApplyOpts, source: &dyn GameSourc
                 file,
                 ..
             }) if reasons == [STALE_OBTAIN]
-                && opts
-                    .obtain
-                    .as_ref()
-                    .is_some_and(|o| !o.0.ready(&t.channel.name)) =>
+                && opts.obtain.as_ref().is_some_and(|o| {
+                    let p = inputs.profile.enhance();
+                    p.is_ok_and(|p| !obtain_ready(o, &p, &t.channel.name))
+                }) =>
             {
                 r.output_sha256 = sha256;
                 r.target = file.map(|f| f.real);

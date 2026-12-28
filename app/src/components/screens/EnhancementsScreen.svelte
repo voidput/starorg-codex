@@ -473,6 +473,15 @@
             </Card.Content>
           </Card.Root>
           <Card.Root>
+            <Card.Header><Card.Title>Item facts</Card.Title><Card.Description>Lines from the game files after an item's description. A line with nothing new to say is left out.</Card.Description></Card.Header>
+            <Card.Content class="grid gap-1">
+              <SwitchRow id="paint-ships" label="Add the ships a paint fits" hint="On paints, such as “Fits: Drake Cutlass Black, Drake Cutlass Blue”." checked={d.paint_ships} onchange={(v) => edit((p) => (p.paint_ships = v))} />
+              <SwitchRow id="law" label="Add where goods are illegal" hint="On commodities: “Illegal in: …”, and for controlled goods the most you may carry there. Only what each jurisdiction lists itself." checked={d.law} onchange={(v) => edit((p) => (p.law = v))} />
+              <SwitchRow id="consumables" label="Add what food, drink and medicine do" hint="Hunger, thirst and health they restore, blood drug level and effects, where the game's text does not say." checked={d.consumables} onchange={(v) => edit((p) => (p.consumables = v))} />
+              <SwitchRow id="containers" label="Add storage to armour and clothing" hint="“Storage: 1,500 µSCU”, where the game's text gives no amount or another one." checked={d.containers} onchange={(v) => edit((p) => (p.containers = v))} />
+            </Card.Content>
+          </Card.Root>
+          <Card.Root>
             <Card.Header>
               <Card.Title>Colour test</Card.Title>
               <Card.Description>Shows what each text style looks like in the game, so better colours can be picked. For testing; turn it off when done.</Card.Description>
@@ -658,6 +667,17 @@
                   {#each cat.lines as l (l.key)}
                     <SwitchRow id="line-{l.key}" size="sm" label={l.label} disabled={!isOn(d, cat.id)} checked={lineOn(d, l.key)} onchange={(v) => setLine(l.key, v)} />
                   {/each}
+                </div>
+              {/if}
+              {#if cat.id === 'missiles'}
+                <div class="mt-2 border-t pt-2">
+                  <SwitchRow
+                    id="ordnance"
+                    label="Add bombs, bomb racks and countermeasures"
+                    hint="Stats of more bombs, bomb slots and launch delay of racks, and what flares and chaff launchers hold. Racks and launchers follow the Components switch."
+                    checked={d.ordnance}
+                    onchange={(v) => edit((p) => (p.ordnance = v))}
+                  />
                 </div>
               {/if}
             </Card.Content>

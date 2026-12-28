@@ -21,6 +21,14 @@ use starorg_core::usercfg;
 /// The key the `quest-items` patch preview shows (the Decryption Key's description).
 const QUEST_PATCH_SAMPLE: &str = "Kaboos_DecryptioKeycard1_desc";
 
+/// Preview label and the line that shows it, per kind of item fact.
+const FACT_SAMPLES: [(&str, &str); 4] = [
+    ("Paint", "\\nFits: "),
+    ("Commodity (law)", "\\nIllegal in: "),
+    ("Food, drink or medicine", "\\nRestores: "),
+    ("Armour or clothing", "\\nStorage: "),
+];
+
 /// The row's result has a WHERE TO GET block (Normal, Detailed) or `Get:` line (Short)
 /// its stock text did not.
 fn has_obtain(r: &StringRow) -> bool {
@@ -132,6 +140,15 @@ fn preview_rows(rows: &[StringRow]) -> Vec<PreviewItem> {
                 label
             };
             out.push(item(r, label, "obtain-hints"));
+        }
+    }
+    // Item facts (spec item-text-data): one example per kind that is on.
+    for (label, marker) in FACT_SAMPLES {
+        if let Some(r) = rows.iter().filter(changed).find(|r| {
+            let new = r.result.contains(marker) && !r.original.contains(marker);
+            new && r.source == StringSource::Enhanced && !out.iter().any(|x| x.key == r.key)
+        }) {
+            out.push(item(r, label, "item-facts"));
         }
     }
     // Missing names (spec missing-names): a key stock lacks, shown as the game showed it.
@@ -526,8 +543,12 @@ pub fn doctor(b: &RealBackend) -> DoctorReport {
     )];
     for s in &hooks.scripts {
         hook_checks.push(chk(
-            match s.status {
+            match &s.status {
                 HookState::Current => CheckLevel::Ok,
+                // A block from before 0.3 may still run: a warning, with the way on.
+                HookState::Broken { why } if why.as_str() == starorg_core::hooks::OLD_BLOCK => {
+                    CheckLevel::Warn
+                }
                 HookState::Broken { .. } => CheckLevel::Error,
                 HookState::Outdated => CheckLevel::Warn,
                 _ => CheckLevel::Info,
@@ -575,6 +596,9 @@ fn kebab_state(s: &HookState) -> String {
         HookState::Absent => "not installed".into(),
         HookState::Current => "installed".into(),
         HookState::Outdated => "outdated".into(),
+        HookState::Broken { why } if why.as_str() == starorg_core::hooks::OLD_BLOCK => {
+            format!("old block ({why})")
+        }
         HookState::Broken { why } => format!("broken ({why})"),
         HookState::Missing => "no script".into(),
     }

@@ -21,6 +21,7 @@ import {
   guardWord,
   offByDefault,
   overriddenHint,
+  tokenProblem,
   overriddenLabel,
   reviewSections,
   startPatchRepos,
@@ -248,7 +249,7 @@ function fakeAddApi() {
   return {
     calls,
     api: {
-      previewPatchRepo: async (req: { url: string }) => (calls.push(`preview ${req.url}`), review),
+      previewPatchRepo: async (req: { url: string; token: string | null }) => (calls.push(`preview ${req.url}${req.token ? ' with token' : ''}`), review),
       reviewPatchRepo: async (req: { key: string }) => (calls.push(`review ${req.key}`), review),
       cancelPatchRepoPreview: async (req: { key: string }) => (calls.push(`cancel ${req.key}`), null),
       addPatchRepo: async (req: { key: string; commit: string }) => (calls.push(`add ${req.key} ${req.commit}`), samples.list_patch_repos),
@@ -275,6 +276,33 @@ test('add flow: a bad address requests nothing; Fetch, then Cancel deletes what 
   assert.deepEqual(calls, ['preview https://github.com/SomeOrg/pack', 'cancel someorg/pack']);
   await addCancel(f, api);
   assert.equal(calls.length, 2, 'cancelled once');
+});
+
+test('add flow: a private repository needs a fine-grained token, sent with Fetch and then forgotten', async () => {
+  const { api, calls } = fakeAddApi();
+  const f = addFlow(false);
+  f.url = 'https://github.com/someorg/pack';
+  f.private = true;
+  addNext(f);
+  assert.equal(f.step, 'address');
+  assert.match(f.problem!, /Paste/);
+  for (const bad of [`ghp_${'a'.repeat(36)}`, 'ssh-ed25519 AAAA', 'github_pat_short', `github_pat_${'a'.repeat(20)} x`]) {
+    assert.ok(tokenProblem(bad), bad);
+    assert.ok(!tokenProblem(bad)!.includes(bad), 'the message never repeats it');
+  }
+  assert.match(tokenProblem('ssh-ed25519 AAAA')!, /SSH key/);
+  f.token = ` github_pat_${'a'.repeat(40)} `;
+  addNext(f);
+  assert.equal(f.step, 'notice');
+  await addFetch(f, api, null);
+  assert.deepEqual(calls, ['preview https://github.com/someorg/pack with token']);
+  assert.equal(f.token, '');
+  // Unticked: no token goes along.
+  const g = addFlow(false);
+  Object.assign(g, { url: f.url, token: 'left over', private: false });
+  addNext(g);
+  await addFetch(g, api, null);
+  assert.equal(calls.at(-1), 'preview https://github.com/someorg/pack');
 });
 
 test('add flow: Add names the commit shown, and closing after Add cancels nothing', async () => {
@@ -304,7 +332,7 @@ test('add flow: closing before Fetch cancels nothing; a failed Fetch shows why',
 test('add flow: closing while Fetch runs deletes what it brings, once', async () => {
   const { api, calls } = fakeAddApi();
   let release!: () => void;
-  const slow = { ...api, previewPatchRepo: (req: { url: string }) => new Promise<RepoReview>((r) => (release = () => r(api.previewPatchRepo(req) as unknown as RepoReview))) };
+  const slow = { ...api, previewPatchRepo: (req: { url: string; token: string | null }) => new Promise<RepoReview>((r) => (release = () => r(api.previewPatchRepo(req) as unknown as RepoReview))) };
   const f = addFlow(false);
   f.url = 'https://github.com/someorg/pack';
   addNext(f);
@@ -336,7 +364,30 @@ test('add flow: Add of a commit fetched again meanwhile shows the new review in 
   assert.equal(f.fetched, 'someorg/pack', 'Cancel still deletes it');
   // Nothing left to review: back to the notice, where Fetch asks again.
   const gone = { ...changed, reviewPatchRepo: async () => Promise.reject(new Error('someorg/pack is not in the list.')) };
+  const before = calls.length;
   await addConfirm(f, gone);
   assert.equal(f.step, 'notice');
   assert.match(f.problem!, /not in the list/);
+  assert.deepEqual(calls.slice(before), ['cancel someorg/pack'], 'what was fetched is deleted before it is forgotten');
+  assert.equal(f.fetched, null);
+});
+
+test('add flow: a private repository that changed meanwhile goes back to the token, and what was fetched is deleted', async () => {
+  const { api, calls } = fakeAddApi();
+  const stale = Object.assign(new Error('The repository changed since you looked at it.'), { code: 'stale' });
+  const f = addFlow(false);
+  f.url = 'https://github.com/someorg/pack';
+  f.private = true;
+  f.token = `github_pat_${'a'.repeat(40)}`;
+  addNext(f);
+  await addFetch(f, api, null);
+  const changed = { ...api, addPatchRepo: async () => Promise.reject(stale) };
+  const before = calls.length;
+  assert.equal(await addConfirm(f, changed), null);
+  // The backend forgot the token at that failed Add: no review is asked for, the token is typed again.
+  assert.deepEqual(calls.slice(before), ['cancel someorg/pack']);
+  assert.equal(f.step, 'address');
+  assert.equal(f.review, null);
+  assert.equal(f.fetched, null);
+  assert.match(f.problem!, /access token/);
 });

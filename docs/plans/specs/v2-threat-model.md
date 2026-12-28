@@ -2,7 +2,7 @@
 title: "2.x plugin framework threat model"
 tags: [docs, plans, specs]
 status: draft
-updated: 2026-12-25
+updated: 2026-12-27
 ---
 
 # 2.x plugin framework threat model
@@ -10,34 +10,6 @@ updated: 2026-12-25
 What can go wrong when integrations become plugins, which rule in the 2.x specs stops each
 case, and which test proves the rule. Phase P0 of [v2-plugin-framework.md](v2-plugin-framework.md):
 written before any loader, host or bus exists. Nothing here is built.
-
-**2026-12-25, changes from the [plugin sandbox](plugin-sandbox.md) (2.3, one first-party
-plugin). TM8, the second pass with the chosen engine, is still owed.**
-
-- L3 in 2.3 has no host functions at all: events in, actions out. R1 is read as "an action
-  without its capability is dropped".
-- R16 is unchanged for manifest-named `net` hosts. The new `user_origin` capability may reach a
-  loopback or private address, because the user types it into a host field and the plugin can
-  name no host, port, path, method, header or body (sandbox spec, section 6). T5's requests cannot be
-  made through it. The app's own ports are refused as a target.
-- Enforcement point 4 holds for `user_origin` too: every connection is resolved and checked, and
-  a class of address the user has not confirmed is not connected to (sandbox spec, section 9).
-- R8 is tightened for 2.3: the version floor survives a removal, and a signed minimum version
-  holds on a fresh install (sandbox spec, section 13).
-- R10: unchanged in the registry; see the slot in the sandbox spec, section 5.
-- R12: the slot's row says "Installed plugin (sandboxed)" with id, version and the start of the
-  hash, so compiled-in code and downloaded code cannot be mixed up.
-- T2, new residual: the plugin's signing key and the index sit behind one GitHub account. A
-  takeover of it gives a signed package and its entry; the user's update review is what is left
-  (sandbox spec, section 12). The index alone, without a key, cannot lift a block a PC has seen,
-  offer a version below the signed minimum it has seen, or put words or links in the app.
-- Open 1 (signing) is taken as recommended for first-party packages: minisign, with a key that
-  is not the updater's. Author keys for third parties stay open.
-- Open 6: an official index opens in 2.3 with one first-party entry and a stop list.
-- T15 and Open 7: the Store policy text was read (research); no certification answer exists.
-  The sandbox spec proposes a build constant and asks the owner.
-- New asset: teammate data handed in by a plugin. The host rebuilds every value and keeps the
-  rules of [party and fleet](relay-party-fleet.md) section 8.
 
 ## Scope and non-goals
 
@@ -160,7 +132,7 @@ Five places carry the model. Sketches show the shape, not final code. Owners are
    ```toml
    # Refused for a third-party plugin, whatever the user answers:
    [capabilities]
-   trusted = ["install", "user-cfg", "game-log", "game-port", "app-data"]   # built-in only
+   trusted = ["install", "user-cfg", "user-folder", "pick-folder", "app-data"]   # built-in only, as is every `trusted` name
    publish = ["control.*"]         # built-in only, as is `frames`
    signals = ["identity.*"]        # wildcard on identity: must be listed by name
    net = ["127.0.0.1", "localhost", "10.0.0.5", "printer.local"]
@@ -168,10 +140,16 @@ Five places carry the model. Sketches show the shape, not final code. Owners are
    # inputs together with `signals`, `net` or `[depends]`
    ```
 
+   `user-folder` can change a player's binds. Its one user, Settings backup, writes only on a restore
+   the player confirmed against a comparison (a stamp of the files shown), with the game closed, after
+   a copy of the files in place, and only to paths under `user/` or `USER.cfg` whose links stay
+   inside the install or the shared `user/`. `pick-folder` writes only below a folder from the
+   system dialog, and deletes there only files its own `copy.json` lists.
+
 ### Threats
 
 Each threat: the scenario, the rule that stops it, the check that proves the rule, and what
-is left. Rule ids (R1 to R36; not the umbrella's research tasks R1 and R2) are listed per
+is left. Rule ids (R1 to R38; not the umbrella's research tasks R1 and R2) are listed per
 owning spec at the end. "2.0" or "P4"/"P5" says when the rule must hold.
 
 #### T1. Malicious third-party plugin (P5)
@@ -495,6 +473,61 @@ owning spec at the end. "2.0" or "P4"/"P5" says when the rule must hold.
   other tools the player gave it.
   A program with the user's rights could write the layouts file directly; drafts give it nothing more.
 
+#### T19. Screen capture for mining auto-read (2.3)
+
+- What it can see: [mining auto-read](mining-auto-read.md) reads the mining scanner and the
+  refinery screen from pictures of the game window. A picture of the game can hold far more than
+  those numbers: other players' handles, chat, the player's own handle, ship names, the wallet
+  balance (A1). A picture of the desktop could hold anything the user has open.
+- Scenario: a plugin asks for pictures to read something else; a third-party plugin gets them
+  and sends them away; the reader keeps running when the game is not in front and catches
+  another window; pictures end up in a log, a diagnostics report, a crash dump or a file.
+- Rule: R37 `screen` is its own capability (`[capabilities] screen = true`), apart from
+  `trusted`. It is **never granted to a third-party plugin**, loaded or built in with
+  `party = "third"`; in this version it is granted to **no plugin at all**: the registry refuses
+  a first-party built-in that asks with "not available in this version". When the built-in
+  reader comes, these hold before it is granted:
+  - Who may ask: the built-in mining reader only.
+  - Consent: off by default, its own switch, and a visible "reading the screen" mark while
+    it is on.
+  - Scope: it reads only while the game window is in front and stops at once when it is not;
+    only the scanner and refinery regions, never the desktop.
+  - Data: pictures stay in memory in the reader; only the parsed numbers and words leave it.
+    No picture is saved, sent, logged or put in a diagnostics report.
+- Check: `starorg-plugin-host` `registry_tests.rs`
+  (`screen_is_refused_for_a_third_party_and_not_available_to_a_first_party`);
+  `starorg-plugin-api` `tests/manifests.rs` (`screen` parses; every existing manifest leaves it
+  off); the app's `plugins` tests (no built-in asks for it).
+- Open: the capture way on each platform. Windows: what the Store build may do under its
+  capabilities (T15). Linux Wayland: the system's screen-sharing portal asks the user each
+  session, and KDE behaviour is not checked yet; X11 lets any program read the screen, so the
+  focus rule is the app's own. How the "game in front" check works on each desktop
+  ([game overlay](game-overlay.md) already reads it on KDE through KWin).
+- Residual: any program with the user's rights can already take pictures of the screen on X11
+  and Windows; this rule only keeps the app and its plugins from adding one more way.
+
+#### T20. A private patch repo's access token leaking or reaching too far (2.3)
+
+- Scenario: the GitHub access token of a private patch repository ([private patch repos](private-patch-repos.md))
+  ends up in `config.toml`, a log or Activity line, a diagnostics report, a contract sample, a view sent to
+  the window or an error message; a redirect carries it to another host; the transport made for one repo
+  is used for another; a token that can do more than read one repository is pasted; or a repo marked
+  private is asked without its token, as a public one.
+- Rule: R38 the token lives only in the app's token store (OS keyring, or the owner-only file when
+  there is none) under a slot per repo; `config.toml` records `private = true` only. It is read only
+  where a transport is made, and sent only in the `Authorization` header of requests to `api.github.com`
+  over HTTPS, through a transport bound to that one repository (another address is refused before a
+  request). No redirect is followed. Only fine-grained tokens are taken; every type that holds one
+  prints `[redacted]`. A private repo without its token is not requested. Remove deletes the token
+  first and removes nothing if that fails. The CLI and MCP never open the store.
+- Check: `crates/starorg-net/src/patch_repos.rs` tests (token only to the API host, never across a
+  redirect, refused for another repo, 401/403/404 words without the token);
+  `app/src-tauri/tests/real_patch_repos.rs` (token in no file, view, diagnostics or log; missing token
+  means no request; Delete token and Remove delete it); `RepoToken::parse` tests.
+- Residual: anyone with the user's rights can read the keyring entry or the fallback file, as for every
+  other token the app keeps. A token shared across an org is readable by every member who has it, and
+  GitHub sees which account's token read the repository.
+
 ### What 2.0 must enforce, and what waits
 
 | Rule area | 2.0 (P1 to P3, built-ins only) | P4 | P5 |
@@ -592,6 +625,18 @@ and gates". Rule ids match the threats above.
 
 - R36 the assistant drafts, the player saves: a switch of its own, off by default; drafts read as
   imports; only the round the player saw is saved; the version before a Replace is kept.
+
+[mining-auto-read.md](mining-auto-read.md) (2.3)
+
+- R37 `screen` is never granted to a third-party plugin and, until the built-in reader is
+  agreed, to no plugin; the reader's switch is off by default with a visible mark, reads only
+  the game window while it is in front, and no picture leaves the reader.
+
+[private-patch-repos.md](private-patch-repos.md) (2.3)
+
+- R38 the access token in the token store only, sent to `api.github.com` only by a transport bound
+  to its repository, no redirect followed, fine-grained tokens only, redacted everywhere, no request
+  for a private repo without it, deleted before the repo is removed.
 
 [v2-virpil-leds.md](v2-virpil-leds.md)
 

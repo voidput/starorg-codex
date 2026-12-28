@@ -28,6 +28,7 @@ fn settings(enabled: bool, groups: RelayGroups) -> RelaySettings {
         member_name: Some("Test Pilot".into()),
         groups,
         team: false,
+        ..RelaySettings::default()
     }
 }
 
@@ -86,6 +87,43 @@ fn sharing() -> RelayStatus {
     s.frames_sent = 1;
     h.shutdown();
     s
+}
+
+/// A relaunch with sharing and See my team left on: the question, after the relay answered
+/// (stand-ins); then the answer Not now.
+fn asked() -> (RelayStatus, RelayStatus) {
+    let b = MockBackend::default().with_relay_available(true);
+    save(
+        &b,
+        RelaySettings {
+            team: true,
+            ..settings(true, ship_location())
+        },
+        Some(PASSWORD),
+    );
+    b.relay_paste_token(RelayTokenRequest {
+        token: TOKEN.into(),
+    })
+    .unwrap();
+    b.relay_host().settle_launch();
+    b.relay_host().join_starts();
+    let ask = b.relay_status().unwrap();
+    let not_now = b
+        .relay_answer(RelayAnswerRequest {
+            answer: RelayAnswer::NotNow,
+        })
+        .unwrap();
+    (ask, not_now)
+}
+
+/// Sharing on without the game, then ten minutes: the app left the room by itself.
+fn left() -> RelayStatus {
+    let b = MockBackend::default().with_relay_available(true);
+    save(&b, settings(true, ship_location()), Some(PASSWORD));
+    let h = b.relay_host();
+    h.advance(std::time::Duration::from_secs(600));
+    h.leave_tick(h.now());
+    b.relay_status().unwrap()
 }
 
 /// The relay's samples, merged into samples.gen.json by `tests::samples`.
@@ -162,6 +200,10 @@ pub(super) fn relay_samples() -> Vec<(&'static str, Value)> {
         ("relay_team", json!(super::mock_relay::sample_team())),
         ("relay_team_off", json!(d.relay_team().unwrap())),
         ("relay_need_help", json!(super::mock_relay::sample_team())),
+        ("relay_ask_event", json!(RELAY_ASK_EVENT)),
+        ("relay_status_ask", json!(asked().0)),
+        ("relay_answer", json!(asked().1)),
+        ("relay_status_left", json!(left())),
         (
             "relay_event_unreachable",
             json!(RelayEvent {

@@ -232,7 +232,9 @@
   display: block;
   height: max(6px, 0.58em);
   overflow: hidden;
-  background: var(--look-track);
+  /* The recessed well of every track (customPanel.css `.cp-track`). */
+  background: color-mix(in srgb, var(--cp-well) 65%, var(--look-track));
+  box-shadow: inset 0 1px 1px var(--cp-well);
   /* The start mark: an empty bar still shows where it begins. */
   border-left: 2px solid var(--look-muted);
 }
@@ -240,10 +242,31 @@
   background: transparent;
   border: 1px dashed var(--look-muted);
 }
-/* As wide as the track and cut at the level: the look's segments then line up from row to row. */
+/* As wide as the track and cut at the level, not scaled: the look's segments then line up from row to row. */
 .cp-tm-track .cp-tm-fill {
   width: 100%;
+  transform: none;
+  will-change: auto;
   clip-path: inset(0 calc(100% - var(--cp-level) * 100%) 0 0);
+  /* Its edge is the clip; the cap rides `.cp-tm-cap`. */
+  box-shadow: none;
+}
+/* A seen change slides (lib/designer/glide.ts; timings: customPanel.css `--panel-*`). */
+.cp-tm-track .cp-tm-fill[data-glide] {
+  transition: clip-path var(--panel-tick) var(--panel-step);
+  will-change: auto;
+}
+/* Its leading cap (the 2.5 px hot core of every fill, customPanel.css `.cp-fill`): a layer as wide as the track, moved to the level; it steps with the clip. */
+.cp-tm-cap {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  transform: translateX(calc((var(--cp-level) - 1) * 100%));
+  box-shadow: inset -2.5px 0 0 var(--cp-hot-core);
+}
+.cp-tm-cap[data-glide] {
+  transition: transform var(--panel-tick) var(--panel-step);
+  will-change: transform;
 }
 .cp-tm-value[data-tone='ok'] .cp-tm-fill {
   background: var(--look-ok);
@@ -270,6 +293,12 @@
   display: block;
   height: 100%;
   background: var(--look-accent);
+  transform-origin: left;
+  transform: scaleX(var(--cp-level));
+}
+.cp-tm-seg > span[data-glide] {
+  transition: transform var(--panel-base) var(--panel-follow);
+  will-change: transform;
 }
 .cp-tm-num {
   color: var(--look-text);
@@ -571,6 +600,8 @@ ul[data-size='strip']:not([data-one]) > .cp-tm-more {
   border-radius: var(--look-radius);
   cursor: pointer;
   touch-action: none;
+  /* WebKitGTK (the app on Linux) knows only the prefixed one: a long press there would select the name. */
+  -webkit-user-select: none;
   user-select: none;
 }
 .cp[data-corner='square'] .cp-tm-key,
@@ -621,4 +652,95 @@ ul[data-size='strip']:not([data-one]) > .cp-tm-more {
   from {
     transform: scaleX(0);
   }
+}
+
+/* ---- squads (docs/plans/specs/relay-squads.md) ---- */
+/* A tick in the colour of a squad's type (the look's own token); the word goes with it. */
+.cp-tm-sqt {
+  flex: none;
+  width: 4px;
+  height: 1em;
+  border-radius: 1px;
+  background: var(--sq, var(--look-muted));
+}
+.cp-tm-group {
+  display: flex;
+  align-items: center;
+  gap: 0.5em;
+  box-sizing: border-box;
+  min-width: 0;
+  height: calc(var(--tm) * 1.4 + 6px);
+  padding: 0 6px;
+  border-bottom: max(1px, var(--look-edge-width)) solid var(--look-edge);
+  background: linear-gradient(var(--look-surface), var(--look-surface)), linear-gradient(var(--look-surface), var(--look-surface)), var(--look-surface);
+  color: var(--look-heading);
+  font-weight: 700;
+  white-space: nowrap;
+}
+.cp-tm-gname {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  text-transform: var(--look-caps);
+  letter-spacing: 0.04em;
+}
+.cp-tm-group[data-folded] .cp-tm-gname {
+  color: var(--look-text);
+  font-weight: 600;
+  text-transform: none;
+  letter-spacing: 0;
+}
+.cp-tm-gword {
+  flex: none;
+  color: var(--look-muted);
+  font-weight: 600;
+}
+.cp-tm-gcount {
+  flex: none;
+  margin-left: auto;
+  color: var(--look-text);
+  font-family: var(--look-value-face, var(--look-face));
+  font-variant-numeric: tabular-nums;
+}
+/* My squad (elements/SquadElement.svelte). */
+.cp-tm-squad {
+  display: grid;
+  gap: 0.35em;
+  align-content: start;
+  padding: 6px 8px;
+  border: 1px solid var(--look-edge);
+  border-radius: calc(var(--look-radius) / 2);
+  background: linear-gradient(var(--look-surface), var(--look-surface)), linear-gradient(var(--look-surface), var(--look-surface)), var(--look-surface);
+}
+.cp-tm-squad-name {
+  display: flex;
+  align-items: center;
+  gap: 0.5em;
+  min-width: 0;
+  color: var(--look-heading);
+  font-weight: 700;
+  white-space: nowrap;
+}
+.cp-tm-squad-name b {
+  min-width: 0;
+  overflow: hidden;
+  font-weight: inherit;
+  text-overflow: ellipsis;
+}
+.cp-tm-squad-sub {
+  color: var(--look-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.cp-tm-squad-counts {
+  display: flex;
+  gap: 1.2em;
+  color: var(--look-text);
+  font-family: var(--look-value-face, var(--look-face));
+  font-variant-numeric: tabular-nums;
+}
+.cp-tm-squad-counts [data-down] {
+  color: var(--look-danger);
+  font-weight: 700;
 }

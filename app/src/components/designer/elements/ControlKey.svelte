@@ -16,8 +16,9 @@
   import { CHANGED_WORDS, guardAction, guardClick, guardDown, guardStart, guardUp, type GuardState, type KeyFaceView } from '@/lib/designer/keys';
   import type { ButtonView } from '@/lib/cockpit/press';
   import KeyFace from './KeyFace.svelte';
+  import { reportKeyOff } from '@/lib/designer/keysOff.svelte';
 
-  let { action, face, reason = null, why = true, hint = '', knob = null, name = null, px = 15, wide = 1 }: { action: string; face: KeyFaceView; reason?: string | null; /** Show the reason on the key (off: its element says it once). */ why?: boolean; hint?: string; knob?: 'on' | 'off' | null; name?: string | null; px?: number; wide?: number } = $props();
+  let { action, face, reason = null, why: _why = true, hint = '', knob = null, name = null, like = undefined, px = 15, wide = 1 }: { action: string; face: KeyFaceView; reason?: string | null; /** Kept for callers: the reason is never on the key now, its panel says it once. */ why?: boolean; hint?: string; knob?: 'on' | 'off' | null; name?: string | null; /** Sizes the name as if it were this text (KeyFace `like`): keys side by side share one size. */ like?: string; px?: number; wide?: number } = $props();
 
   // Its answers come with the control states: read while a key is drawn.
   $effect(() => controls.hold());
@@ -74,8 +75,8 @@
     if (v.word) return { text: v.word.text, tone: v.word.ok ? 'ok' : 'warn' };
     if (v.phase === 'sending') return { text: 'Sending\u2026', tone: null };
     if (v.phase === 'waiting') return { text: 'Sent, waiting\u2026', tone: null };
-    if (reason !== null) return { text: why ? reason : '', tone: null };
-    if (v.disabled) return { text: v.disabled, tone: null };
+    // Why it cannot be pressed: in its tooltip and spoken name, and once in the panel's head; the face only dims.
+    if (reason !== null || v.disabled) return { text: '', tone: null };
     if (v.dangerous && controls.kind === 'local') return { text: 'Asks first', tone: 'danger' };
     if (v.warns) return { text: v.warns, tone: 'warn' };
     return { text: hint, tone: null };
@@ -84,6 +85,10 @@
   // (`face` is ActionButton's snippet below.)
   const drawn = $derived(now.warns && face.tone !== 'danger' ? { ...face, tone: 'warn' as const } : face);
   const dim = $derived(reason !== null || !!now.disabled);
+  /** Why it cannot be pressed now, if so. */
+  const off = $derived(reason ?? now.disabled ?? null);
+  reportKeyOff(() => off);
+  const spoken = $derived(off ? `${name ?? [face.label, face.word].filter(Boolean).join(' ')}, ${off}` : name);
 </script>
 
 <svelte:window onpointerup={up} onpointercancel={up} onkeyup={up} />
@@ -99,10 +104,10 @@
   onkeydowncapture={(e) => (e.key === 'Enter' || e.key === ' ') && !e.repeat && down()}
   onclickcapture={click}
 >
-  <ActionButton cell={{ kind: 'one', action: sends }} size="bar" blocked={reason} guard={settled} {name} class="cp-ab">
+  <ActionButton cell={{ kind: 'one', action: sends }} size="bar" blocked={reason} guard={settled} name={spoken} tip={off} class="cp-ab">
     {#snippet face(v)}
       {@const s = subOf(v)}
-      <KeyFace face={drawn} sub={s.text} subTone={s.tone} cool={v.word?.ok === true} {knob} {px} {wide} />
+      <KeyFace face={drawn} sub={s.text} subTone={s.tone} cool={v.word?.ok === true} {knob} {like} {px} {wide} />
     {/snippet}
   </ActionButton>
 </span>

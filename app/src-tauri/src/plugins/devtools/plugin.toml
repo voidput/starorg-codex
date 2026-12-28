@@ -8,6 +8,7 @@ description = "Adds Explorer, Datasets, Diff and Files to the sidebar, and shows
 version = "1.0.0"
 api = "1"
 kind = ["server"]
+party = "first"
 experimental = true
 
 [capabilities]

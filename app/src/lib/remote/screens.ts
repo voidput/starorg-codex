@@ -31,12 +31,27 @@ export interface RemoteScreensApi {
   want(ids: readonly string[] | null): void;
 }
 
-/** The screen that is open, kept on this device so a reload shows it again. */
+/** The screen that is open, kept for this window so a reload shows it again (windowStore.ts). */
 export const REMOTE_SCREEN_KEY = 'starorg.remote.screen';
 /** The screen that was open last, for the mark in the list. */
 export const REMOTE_SCREEN_LAST_KEY = 'starorg.remote.screen.last';
-/** Which of the PC's settings this device has followed already: `<device id> <rev>`. */
+/** Which of the PC's settings this window has followed already: `<device id> <rev>`. */
 export const REMOTE_SCREEN_SEEN_KEY = 'starorg.remote.screen.seen';
+
+/** "Not now" on the offer to fill a large screen ([`offersFill`]): set once, it stays away. */
+export const REMOTE_FILL_KEY = 'starorg.remote.fill.hidden';
+/** The screen that offer opens (as lib/displaySets.ts `FIRST_SCREEN`; a test compares them). */
+export const FILL_SCREEN = { id: 'builtin-design-dashboard', name: 'Full dashboard' } as const;
+/** The narrowest window it is made to: a monitor or a large tablet lying down. */
+export const FILL_MIN_WIDTH = 1200;
+
+/**
+ * Whether the Cockpit page offers a screen that fills the window without scrolling: a large
+ * window lying down, on a device the PC shows screens on, where no screen was ever opened and
+ * the offer was not put away.
+ */
+export const offersFill = (o: { on: boolean | null; last: string | null; hidden: boolean; width: number; height: number }): boolean =>
+  o.on === true && o.last === null && !o.hidden && o.width >= FILL_MIN_WIDTH && o.width > o.height;
 
 /** The theme picked on this device for the screens it shows; absent: each screen's own look. */
 export const REMOTE_THEME_KEY = 'starorg.remote.theme';
@@ -59,7 +74,7 @@ export function parsePcScreen(v: unknown): PcScreen | null {
 }
 
 /**
- * Which screen is open on this device, kept in its storage. A choice made on the PC is followed
+ * Which screen is open in this window, kept in its storage. A choice made on the PC is followed
  * once; after that Back or another pick here stands until the PC sets one again. A pairing of its
  * own counts from the start (`device`). Without storage it holds while the page is open.
  */

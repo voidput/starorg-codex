@@ -9,13 +9,15 @@
   import { Button } from '@/components/ui/button';
   import * as Dialog from '@/components/ui/dialog';
   import PanelOverlayObs from './PanelOverlayObs.svelte';
-  import { PANEL_SLOTS, panelOverlayUrl, type PanelSlot } from '@/lib/designer/overlaySources';
+  import { PANEL_SLOTS, panelOverlayUrl, type OverlaySource, type PanelSlot } from '@/lib/designer/overlaySources';
   import { dropOverlay, putOverlay } from '@/lib/designer/layouts';
   import { lookFor } from '@/lib/designer/viewer';
   import { designer } from '@/lib/designer/store.svelte';
   import { overlayApi, type OverlayStatus } from '@/lib/contract/overlay';
   import { toast } from '@/lib/stores/toast.svelte';
   import { toContractError } from '@/lib/contract/client';
+
+  let { ondesign }: { /** "Make a design from this": the source as the start of an overlay design. */ ondesign?: (src: OverlaySource) => void } = $props();
 
   let obsFor = $state<PanelSlot | null>(null);
   const obsSrc = $derived(obsFor ? designer.data.overlays[obsFor] : undefined);
@@ -58,8 +60,8 @@
 
 {#if list.length}
   <section aria-labelledby="dz-ov-h" class="grid gap-2">
-    <h2 id="dz-ov-h" class="text-[15px] font-semibold">On the stream overlay <span class="text-muted-foreground text-[12.5px] font-normal">({list.length} of {PANEL_SLOTS.length})</span></h2>
-    {#if status && !status.enabled}<p class="text-warning text-[12.5px]" role="status">The stream overlay is off (Cockpit > Stream overlay): these URLs show nothing until it is on.</p>{/if}
+    <h2 id="dz-ov-h" class="text-[15px] font-semibold">Single panels on the stream overlay <span class="text-muted-foreground text-[12.5px] font-normal">({list.length} of {PANEL_SLOTS.length})</span></h2>
+    {#if status && !status.enabled}<p class="text-warning text-[12.5px]" role="status">The stream overlay is off (Overlays & screens > Stream overlay): these URLs show nothing until it is on.</p>{/if}
     <ul class="grid gap-1.5">
       {#each list as { slot, src } (slot)}
         <li class="dz-box flex flex-wrap items-center gap-2 px-3 py-2">
@@ -70,6 +72,7 @@
           </span>
           <Button size="sm" variant="outline" aria-label="Add {src.name} to OBS" onclick={() => (obsFor = slot)}>Add to OBS</Button>
           <Button size="sm" variant="outline" aria-label="Copy the URL of {src.name}" onclick={() => void copy(panelOverlayUrl(port, slot))}><Copy aria-hidden="true" /> Copy URL</Button>
+          {#if ondesign}<Button size="sm" variant="outline" aria-label="Make a design from {src.name}" onclick={() => ondesign(src)}>Make a design from this</Button>{/if}
           <Button size="icon-sm" variant="ghost" aria-label="Remove {src.name}" onclick={() => void remove(slot)}><Trash2 aria-hidden="true" /></Button>
         </li>
       {/each}

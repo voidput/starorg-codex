@@ -30,7 +30,7 @@
 import { api, toContractError } from '@/lib/contract/client';
 import { DISPLAY_SLOTS, displaySlot, isDisplayWindow, lowestSlot, readDisplayAudio, windowLabel, writeDisplayAudio, type DisplaySlot } from '@/lib/display';
 import { telemetryApi, type TelemetryAlert, type TelemetryAlerts, type TelemetryAlertSettings, type TelemetrySoundLibrary, type TelemetrySoundSettings } from '@/lib/contract/telemetry';
-import { AlertAudioQueue, mergeRecent } from '@/lib/telemetryAlerts';
+import { AlertAudioQueue, mergeRecent, silencedBy } from '@/lib/telemetryAlerts';
 import { topFired, type NowFire } from '@/lib/alertFrame';
 import { offerSounds, soundModeOf, type SoundMode } from '@/lib/designer/soundMode';
 import { DEFAULT_PREFS, playbackSteps, planOfAlert, playsHere, prefsOf, type Silence } from '@/lib/soundPlan';
@@ -134,10 +134,13 @@ class TelemetryAlertsState {
     this.recent = v.recent;
     // Sound is chosen while a stream runs: start the audio now, not when the first alert comes.
     if (v.settings.notifications === 'in_app_sound' && this.streamActive && !this.inDisplay) void ensureRunning();
-    if (v.settings.notifications !== 'in_app_sound' || v.settings.sounds.muted) {
+    // Mute stops everything; Notifications away from sound stops the rules' alerts only: a
+    // timer alert has its own switch and ignores that choice (`followTimers`).
+    const silenced = silencedBy(v.settings);
+    if (silenced === 'all') {
       this.queue.clear();
       stopAll();
-    }
+    } else if (silenced === 'rules' && this.queue.dropRules(Date.now())) stopAll();
     return v;
   }
 
@@ -188,10 +191,35 @@ class TelemetryAlertsState {
     this.audioRunning = canPlay();
     const offAudio = onAudioState((r) => (this.audioRunning = r));
     const offAlive = keepAudioAlive({ wants: () => this.wantsSound() && this.streamActive, onWake: () => this.pump() });
+    const offTimers = this.followTimers(false);
     return () => {
       offAudio();
       offAlive();
+      offTimers();
     };
+  }
+
+  /**
+   * The hangar and zone timers' alerts (contract/timers.rs): sent to every window as they come due,
+   * with no stream and whatever Notifications says, since each timer has its own switch. Same
+   * toast, queue and owner as a rule's alert. Returns the stop.
+   */
+  private followTimers(quiet: boolean): () => void {
+    let stop: (() => void) | null = null;
+    let gone = false;
+    void api
+      .onTimerAlerts((fired) => this.takeTimers(fired, quiet))
+      .then((off) => (gone ? off() : (stop = off)))
+      .catch(() => {});
+    return () => {
+      gone = true;
+      stop?.();
+    };
+  }
+
+  /** Timer alerts that came due; `quiet` in the display window (sound only, if it plays). */
+  takeTimers(fired: readonly TelemetryAlert[], quiet = false): void {
+    if (fired.length) this.deliver(fired, quiet, false, true);
   }
 
   /**
@@ -214,12 +242,14 @@ class TelemetryAlertsState {
     tell(canPlay());
     const offAudio = onAudioState(tell);
     const offAlive = keepAudioAlive({ onWake: () => this.pump() });
+    const offTimers = this.followTimers(true);
     // Closing: the main window plays until a display says otherwise.
     const closing = () => writeDisplayAudio(store, false, this.slot);
     window.addEventListener('pagehide', closing);
     return () => {
       offAudio();
       offAlive();
+      offTimers();
       window.removeEventListener('pagehide', closing);
       closing();
     };
@@ -300,7 +330,7 @@ class TelemetryAlertsState {
    * A test alert of one rule (or `event:<kind>`): toast and sound as a real one, ignoring the
    * cooldown, through this window's volume, mute and "critical only".
    */
-  async test(rule: string): Promise<void> {
+  async test(rule: string, timer = false): Promise<void> {
     unlock();
     this.testSilence = null;
     try {
@@ -310,7 +340,7 @@ class TelemetryAlertsState {
         const { silence } = playbackSteps(planOfAlert(a), a.severity, prefsOf(sounds));
         if (silence && silence !== 'no-plan') this.testSilence = { rule, why: silence };
       }
-      this.deliver([a], false, true);
+      this.deliver([a], false, true, timer);
     } catch (e) {
       toast('error', 'No test alert', toContractError(e).message);
     }
@@ -334,9 +364,10 @@ class TelemetryAlertsState {
     return playsHere(this.view?.settings.sounds.display ?? null, quiet, this.displayOpen, displayAudio, this.lowest);
   }
 
-  private deliver(list: readonly TelemetryAlert[], quiet: boolean, test: boolean): void {
+  /** `timer`: a hangar or zone timer's alert, behind its own switch, not Notifications. */
+  private deliver(list: readonly TelemetryAlert[], quiet: boolean, test: boolean, timer = false): void {
     // The backend sends alerts only while notifications are on; a choice just switched off wins.
-    if (this.view && this.view.settings.notifications === 'off') return;
+    if (!timer && this.view && this.view.settings.notifications === 'off') return;
     const play = test ? !quiet : this.plays(quiet);
     // The display owns the sound but its audio does not run (the main window plays this one):
     // try to start it, so the next alert is its own again.
@@ -348,7 +379,7 @@ class TelemetryAlertsState {
         this.toastOf.set(a.rule, toast(a.severity === 'info' ? 'info' : 'warning', a.text, a.severity === 'critical' ? 'Critical alert' : null, undefined, TOAST_MS[a.severity]));
       }
       // `pc_sound` false: the plan is for a paired device with its own sound on.
-      if (play && a.pc_sound !== false) this.queue.submit(a, Date.now());
+      if (play && a.pc_sound !== false) this.queue.submit(a, Date.now(), timer);
     }
     this.pump();
   }

@@ -414,16 +414,16 @@ const shots = [
     await p.getByRole('button', { name: /^Relay settings/ }).dispatchEvent('click');
     await p.locator('[data-quick-settings]').waitFor({ state: 'detached' });
   }, '&telemetry=on&alerts=sound&relay=ready'],
-  // The Cockpit group (docs/plans/specs/cockpit-group.md): the sidebar expanded and as icons, and
+  // The live data's pages (docs/plans/specs/cockpit-group.md): the sidebar expanded and as icons, and
   // each page. Run with SIZES=1280x800,1000x700 for the two sizes the spec asks for.
   ['cockpit-live', 'telemetry', async (p) => {
     await p.getByRole('tab', { name: /^Now/ }).waitFor();
-    await p.getByRole('navigation', { name: 'Screens' }).getByRole('list', { name: 'Cockpit' }).waitFor();
+    await p.getByRole('navigation', { name: 'Screens' }).getByRole('list', { name: 'Live', exact: true }).waitFor();
   }, '&telemetry=missions'],
   ['cockpit-live-collapsed', 'telemetry', async (p) => {
     await p.getByRole('tab', { name: /^Now/ }).waitFor();
-    await p.getByRole('button', { name: /^Live telemetry, and the pages/ }).click();
-    await p.getByRole('menuitem', { name: 'Missions & stats' }).waitFor();
+    await p.getByRole('button', { name: /^Sharing, and the pages/ }).click();
+    await p.getByRole('menuitem', { name: 'Team relay' }).waitFor();
   }, '&telemetry=missions', true],
   // Cockpit buttons (docs/plans/specs/telemetry-interactive-cockpit.md, stage 1.5) on the Live
   // page: ready, a hold in progress, armed, disabled with the reason said once (game actions

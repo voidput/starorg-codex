@@ -49,6 +49,7 @@ mod tests {
                 "**/Libs/Planets/resources/*.resource",
                 "**/ObjectContainers/PU/system/*/*.socpak",
                 "**/ObjectContainers/PU/system/*/*system.socpak",
+                "**/Scripts/Entities/Vehicles/Implementations/Xml/**",
                 "Data/Game.dcb",
                 "Data/Game2.dcb",
                 "Data/Localization/english/global.ini",

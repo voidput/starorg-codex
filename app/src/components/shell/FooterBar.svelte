@@ -7,7 +7,7 @@
    * ("Apply when game closes"), else the spot stays empty.
    */
   import { app } from '@/lib/stores/app.svelte';
-  import { fmtDate } from '@/lib/format';
+  import { fmtDate, statusView } from '@/lib/format';
   import ShieldCheck from '@lucide/svelte/icons/shield-check';
   import Info from '@lucide/svelte/icons/info';
   import LifeBuoy from '@lucide/svelte/icons/life-buoy';
@@ -21,12 +21,15 @@
   let about = $state(false);
 
   const ch = $derived(app.channel);
+  const view = $derived(ch ? statusView(ch.status, ch.set_up) : { label: '', tone: 'muted', hint: '' });
   const cache = $derived(ch ? `Game data: ${{ fresh: 'ready', missing: 'not read', stale: 'out of date' }[ch.cache]}` : '');
 </script>
 
-<footer class="bg-sidebar text-muted-foreground mono flex h-6 shrink-0 items-center gap-4 overflow-hidden border-t px-3 text-[11px] whitespace-nowrap max-md:gap-3">
+<footer class="bg-sidebar text-muted-foreground statusbar mono flex h-6 shrink-0 items-center gap-4 overflow-hidden border-t px-3 text-[11px] whitespace-nowrap max-md:gap-3">
   {#if ch}
-    <span class="min-w-0 truncate" title={`${ch.channel} ${ch.build.version ?? 'unknown build'}`}>{ch.channel} {ch.build.version ?? 'unknown build'}</span>
+    <!-- UI redesign mock: the state of the channel in one sentence, first. -->
+    <span class="status-lead min-w-0 truncate" data-tone={view.tone}><span class="status-dot" aria-hidden="true"></span>{ch.channel}: {view.hint}</span>
+    <span class="max-lg:hidden min-w-0 truncate" title={`${ch.channel} ${ch.build.version ?? 'unknown build'}`}>{ch.channel} {ch.build.version ?? 'unknown build'}</span>
     <span class="max-lg:hidden">Data.p4k {fmtDate(ch.p4k_time)}</span>
     <span class="max-md:hidden">{cache}</span>
   {:else}

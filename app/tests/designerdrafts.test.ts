@@ -3,11 +3,12 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { DesignDraft } from '../src/lib/contract/designDrafts.ts';
 import { createCockpitMock, demoCockpitDoc } from '../src/lib/contract/mock-cockpit.ts';
-import { addEdit, applyDraft, bringBack, bringBackShared, bringBackWords, draftChanges, droppedBefore, fingerprint, keepsBefore, parseBefore, readDraft, replaceEdit, savedId, type DraftReading } from '../src/lib/designer/drafts.ts';
+import { addEdit, applyDraft, bringBack, bringBackShared, bringBackWords, draftChanges, droppedBefore, fingerprint, keepsBefore, parseBefore, readDraft, replaceEdit, roomForOverlay, savedId, type DraftReading } from '../src/lib/designer/drafts.ts';
 import { designPanelRefs, parseDesign, type Design } from '../src/lib/designer/designs.ts';
-import { designsOf, docForSave, dropDesign, dropPanel, loadLayouts, putDesign, putPanel, type LayoutsParts, type LoadedLayouts } from '../src/lib/designer/layouts.ts';
+import { designsOf, docForSave, dropDesign, dropOverlayDesign, dropPanel, loadLayouts, putDesign, putOverlayDesign, putPanel, type LayoutsParts, type LoadedLayouts } from '../src/lib/designer/layouts.ts';
+import { MAX_OVERLAYS, OVERLAY_SLOTS, blankOverlay, type OverlayDesign } from '../src/lib/designer/overlayDesigns.ts';
 import { BUILTIN_PANELS } from '../src/lib/designer/builtins/index.ts';
-import { exportDesign, exportLook, exportPanel } from '../src/lib/designer/share.ts';
+import { exportDesign, exportLook, exportOverlay, exportPanel } from '../src/lib/designer/share.ts';
 
 type Ok = Extract<DraftReading, { ok: true }>;
 type Doc = { panels: { name: string; elements: Record<string, unknown>[] }[]; looks: { name: string; colour: Record<string, string> }[]; layouts: Record<string, any>[] };
@@ -414,4 +415,86 @@ test('bringing back says which other designs use a panel it writes over', () => 
   assert.deepEqual(bringBackShared(parseBefore(n.before)!, n), [{ name: 'Landing', by: ['Second'] }]);
   const same = after(n, (p) => putPanel(p, PANEL, l.panels[PANEL]!.panel));
   assert.deepEqual(bringBackShared(parseBefore(same.before)!, same), [], 'it is the same already');
+});
+
+const over = (more: Partial<OverlayDesign> = {}): OverlayDesign => ({
+  ...blankOverlay('overlay-2', 'My stream'),
+  crime_stat: true,
+  sound: false,
+  pages: [{ id: 'page-1', name: 'Flight', parts: [{ id: 'part', panel: PANEL, x: 0.05, y: 0.05, w: 0.2, h: 0.2, effect: 'fade' }, { id: 'alerts', alerts: true, x: 0.7, y: 0.7, w: 0.2, h: 0.2, effect: 'fade' }] }],
+  ...more,
+});
+/** The demo layouts with a stream overlay that uses the player's own panel. */
+const withOverlay = () => after(mine(), (p) => putOverlayDesign(p, 'overlay-2', over()));
+const sharedOverlay = (l: LoadedLayouts) => JSON.parse(exportOverlay(l.overlayDesigns['overlay-2']!, '2.1.0', (id) => l.panels[id]?.panel ?? null, (id) => l.looks[id] ?? null).text) as { panels: { elements: Record<string, unknown>[] }[]; overlays: Record<string, any>[] };
+const overlayChange = (l: LoadedLayouts, document: unknown): DesignDraft => draft(document, { kind: 'overlay', replaces: { id: 'overlay-2', rev: l.rev }, own: { u0: PANEL } });
+
+test('a stream overlay handed back unchanged changes nothing; its switches stay the player\'s', () => {
+  const l = withOverlay();
+  const doc = sharedOverlay(l);
+  assert.ok(!('crime_stat' in doc.overlays[0]!));
+  doc.overlays[0]!.sound = true;
+  const r = ok(readDraft(overlayChange(l, doc), l));
+  const res = applyDraft(r, l, true);
+  assert.equal(savedId(res), 'overlay-2');
+  assert.deepEqual([res.overlay!.crime_stat, res.overlay!.sound], [true, false]);
+  assert.deepEqual(draftChanges(res, l), []);
+  const n = after(l, replaceEdit(res, r.over!, 'overlay'));
+  assert.deepEqual(n.overlayDesigns, l.overlayDesigns);
+  assert.deepEqual(n.panels, l.panels);
+  assert.ok(r.over!.shared.some((s) => s.by.length), 'the panel is used by the demo design too');
+});
+
+test('a changed overlay in words, replaced, brought back after a restart, also when it was deleted', () => {
+  const l = withOverlay();
+  const doc = sharedOverlay(l);
+  const d = doc.overlays[0]!;
+  d.name = 'Quiet stream';
+  d.w = 2560;
+  d.h = 1440;
+  d.look = 'ops';
+  d.pages[0].parts[1].x = 0.1;
+  d.pages[0].parts[1].show = { signal: 'game.in_ship', is: true };
+  d.pages[0].parts.push({ id: 'new', panel: 'builtin-speed', x: 0, y: 0, w: 0.1, h: 0.1, effect: 'fade' });
+  d.pages.push({ id: 'b', name: 'Foot', parts: [] });
+  const r = ok(readDraft(overlayChange(l, doc), l));
+  const res = applyDraft(r, l, true);
+  assert.deepEqual(draftChanges(res, l), [
+    'Name: "My stream" becomes "Quiet stream"',
+    'Size: 1920 x 1080 becomes 2560 x 1440',
+    'Look: HUD becomes Operations',
+    'Page Flight: added Speed; parts moved or resized; parts show at other times',
+    'New page Foot: empty',
+  ]);
+  const print = fingerprint(l, r.over!);
+  const n = after(l, replaceEdit(res, r.over!, 'overlay'));
+  assert.notEqual(fingerprint(n, r.over!), print);
+  assert.equal(n.overlayDesigns['overlay-2']!.name, 'Quiet stream');
+  assert.ok(keepsBefore(n, r.over!, 'overlay'));
+  const b = parseBefore(n.before)!;
+  assert.deepEqual([b.kind, b.name, b.overlay!.crime_stat], ['overlay', 'My stream', true]);
+  assert.deepEqual(after(n, bringBack(b)).overlayDesigns, l.overlayDesigns);
+  const gone = after(n, (p) => dropOverlayDesign(p, 'overlay-2'));
+  assert.deepEqual(after(gone, bringBack(parseBefore(gone.before)!)).overlayDesigns, l.overlayDesigns);
+  assert.match(bringBackWords(b, after(gone, (p) => putOverlayDesign(p, 'overlay-2', over({ name: 'Other' })))).line, /Other is at its address in OBS now/);
+  assert.equal(parseBefore({ ...n.before, overlay: 3 } as never), null);
+  assert.equal(parseBefore({ ...n.before, id: 'design-1' } as never), null);
+});
+
+test('a new overlay goes to a free place with both switches off; a panel it does not carry is nobody\'s', () => {
+  const l = withOverlay();
+  const doc = sharedOverlay(l);
+  Object.assign(doc.overlays[0]!, { crime_stat: true, sound: true });
+  doc.overlays[0]!.pages[0].parts[0].panel = 'panel-pack0001';
+  const res = applyDraft(ok(readDraft(draft(doc, { kind: 'overlay' }), l)), l, false);
+  assert.equal(savedId(res), 'overlay-1');
+  assert.deepEqual([res.overlay!.crime_stat, res.overlay!.sound], [false, false]);
+  assert.match(res.overlay!.pages[0]!.parts[0]!.panel!, /^gone-/);
+  const n = after(l, addEdit(res));
+  assert.equal(n.overlayDesigns['overlay-1']!.name, 'My stream (imported)');
+  assert.deepEqual(n.overlayDesigns['overlay-2'], l.overlayDesigns['overlay-2']);
+  const full = after(l, (p) => OVERLAY_SLOTS.reduce((q, s) => putOverlayDesign(q, s, over({ id: s })), p));
+  assert.equal(Object.keys(full.overlayDesigns).length, MAX_OVERLAYS);
+  assert.equal(roomForOverlay(full), null);
+  assert.deepEqual(after(full, addEdit(applyDraft(ok(readDraft(draft(doc, { kind: 'overlay' }), full)), full, false))).overlayDesigns, full.overlayDesigns, 'with no room nothing is written over');
 });

@@ -66,6 +66,10 @@ pub(crate) fn implicit(m: &Manifest, in_use: bool) -> Vec<Grant> {
     for t in &c.trusted {
         add(Capability::Trusted, t.as_str().to_string());
     }
+    // Unreachable while the registry refuses `screen`; kept so a grant is never silent.
+    if c.screen {
+        add(Capability::Screen, String::new());
+    }
     out
 }
 

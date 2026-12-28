@@ -29,8 +29,8 @@ x86_64 only. The summary for all platforms is in the
 | Flavour | Needs |
 |---|---|
 | AppImage | glibc 2.35+ and a `fusermount3` or `fusermount` program: `fuse3` on Arch, Debian, Ubuntu, Fedora and openSUSE (most desktops have it). The AppImage runtime has FUSE built in, so libfuse2 is **not** needed. No FUSE at all: `--appimage-extract-and-run` |
-| .deb | Debian 12 or Ubuntu 22.04+; apt installs `libwebkit2gtk-4.1-0` and `libgtk-3-0`, and recommends `gstreamer1.0-plugins-good` and `libayatana-appindicator3-1` |
-| .rpm | WebKitGTK 4.1 (`webkit2gtk4.1` on Fedora, `libwebkit2gtk-4_1-0` on openSUSE); recommends `gstreamer1-plugins-good` and `libayatana-appindicator-gtk3` (Fedora) or `gstreamer-plugins-good` and `libayatana-appindicator3-1` (openSUSE) |
+| .deb | Debian 12 or Ubuntu 22.04+; apt installs `libwebkit2gtk-4.1-0` and `libgtk-3-0`, and recommends `gstreamer1.0-plugins-good`, `libayatana-appindicator3-1` and `libgtk-layer-shell0` |
+| .rpm | WebKitGTK 4.1 (`webkit2gtk4.1` on Fedora, `libwebkit2gtk-4_1-0` on openSUSE); recommends `gstreamer1-plugins-good`, `libayatana-appindicator-gtk3` and `gtk-layer-shell` (Fedora) or `gstreamer-plugins-good`, `libayatana-appindicator3-1` and `libgtk-layer-shell0` (openSUSE) |
 | CLI tarball | Nothing: a static binary |
 
 For Settings > Look and window (close or minimize to tray, start minimized) only: the tray icon needs
@@ -40,15 +40,20 @@ For Settings > Look and window (close or minimize to tray, start minimized) only
 (StatusNotifierItem) icons: KDE, Xfce, Cinnamon and most others do; GNOME needs the
 AppIndicator extension. Without either the switches change nothing and Settings says so.
 
+For the game overlay on Wayland only: gtk-layer-shell 0.6 or newer, `gtk-layer-shell` on Arch/CachyOS
+and Fedora, `libgtk-layer-shell0` on Debian, Ubuntu and openSUSE. The AppImage brings its own.
+Without it the app runs as before. GNOME cannot show the overlay over a fullscreen game.
+
 For Developer mode only:
 
 - **Sounds** play through GStreamer and need its "good" plugins: Arch/CachyOS
   `gst-plugins-good`, Debian/Ubuntu `gstreamer1.0-plugins-good`, Fedora
   `gstreamer1-plugins-good`, openSUSE `gstreamer-plugins-good`. The .deb and .rpm pull them in
-  as recommended packages (unless you turned recommends off). The AppImage cannot play sounds
-  on most distros: it bundles GStreamer 1.20 (from Ubuntu 22.04) without plugins, and that
-  core cannot load your system's plugins. Use the .deb, .rpm or a source build,
-  or Export the sound instead.
+  as recommended packages (unless you turned recommends off). The AppImage carries its own
+  plugins from 2.2 on (GStreamer's base and good sets with the PulseAudio and PipeWire
+  outputs), so alert sounds, voices and Developer mode's sounds play without anything
+  installed. An AppImage before 2.2 has GStreamer without plugins and cannot load your
+  system's, so it plays no sound: update it, or use the .deb or .rpm.
 - **The 3D model viewer** needs WebGL 2 in WebKitGTK, which means a working GPU driver with
   hardware acceleration. On some older WebKitGTK builds, `--safe-gpu` and
   `WEBKIT_DISABLE_COMPOSITING_MODE=1` can turn WebGL off, see [Troubleshooting](#troubleshooting).
@@ -65,7 +70,7 @@ All files are on the [release page](https://github.com/voidput/starorg-codex/rel
 | Contains | The app (`starorg-codex-app`) with WebKitGTK bundled | `/usr/bin/starorg-codex-app`, menu entry, icons; uses the system `libwebkit2gtk-4.1-0` | Same as the .deb | `starorg-codex` (static) and `LICENSE` | What you build |
 | CLI included | No: add the CLI tarball | No: add the CLI tarball | No: add the CLI tarball | Yes | `cargo build -p starorg-cli` |
 | Updates | In the app (Settings > Online and privacy > Check for updates, off by default): download, signature check, replace, restart ([updates](updates.md)) | The app tells you; install the new .deb with apt | The app tells you; install the new .rpm with dnf/zypper | Download the new tarball (or rerun the installer script) | `git pull` and rebuild |
-| Uninstall | Delete the file (and the menu entry, if you made one) | `sudo apt remove star-org-codex` | `sudo dnf remove star-org-codex` | Delete `~/.local/bin/starorg-codex` and the `starorg-strings` link | Delete the build |
+| Uninstall | Delete the file (and the menu entry, if you made one) | `sudo apt remove star-org-codex` | `sudo dnf remove star-org-codex` | Delete `~/.local/bin/starorg-codex` | Delete the build |
 
 **Run Remove first.** Uninstalling any flavour leaves the game as it is. To put the game back
 to stock, use **Remove** in the app or `starorg-codex remove --all` *before* you uninstall.
@@ -92,21 +97,27 @@ Until 0.3.0 everything was called `starorg-strings`: the CLI, the app binary
 (`starorg-strings-app`), the release files, the folders above and the webview storage
 (`tools.starorg.strings`). From 0.3.0:
 
-- **Folders move by themselves.** The first start of the app *or* the CLI renames each
-  `starorg-strings` folder (and `tools.starorg.strings`) to its new name and says so once
-  (Activity in the app, one line on stderr from the CLI). If a folder is on another drive it
-  is copied, every file is checked, and the old one is kept. A start at the same time (app and
-  a launch hook) waits for the other; nothing is moved twice. When a new folder already
-  exists the old one is never touched: Activity (and `starorg-codex status` / `doctor`) names
-  it so you can delete it once you no longer need it. If a move fails the old folder stays in
-  use and Activity says why.
-- **The CLI keeps its old name for one release.** The tarball and the installer script add a
-  `starorg-strings` link to `starorg-codex`; called by that name it works the same and prints
-  one deprecation line. The link goes away in the release after 0.3.
-- **Launch hooks:** blocks written by 0.2 (`# >>> starorg-strings hook >>>`) show as
-  *Outdated* in Settings > Game > Launch hooks and in `starorg-codex hook status`. Install them again
-  (the button, or `starorg-codex hook install --bin ~/.local/bin/starorg-codex`): the old block
-  is replaced in place, with a backup, and calls `starorg-codex`.
+- **Folders:** versions 0.3 to 2.0 renamed each `starorg-strings` folder (and
+  `tools.starorg.strings`) on their first start. Later versions do not: they never read, move or
+  delete an old folder. Coming from 0.2, start version 2.0 once before you update. If an old
+  config or data folder is there and its new `starorg-codex` folder is not, 2.2 and later stop
+  at start before creating anything and say what they found and how to keep it: start 2.0 once,
+  or move each folder by hand (for example `mv ~/.config/starorg-strings
+  ~/.config/starorg-codex` and the same for `~/.local/share` and `~/.cache`), then start again.
+  The app's **Start fresh anyway** (asked twice) and the CLI's `--start-fresh` go on with empty
+  settings instead and leave the old folders as they are. When old and new folders are both
+  there, the app says once in Activity where the old ones are; `starorg-codex status` and
+  `doctor` always do. If you started fresh and want the old settings after all, quit, move the
+  new `starorg-codex` folders aside, then do one of the two steps above. On another drive 2.0
+  copies the folder and keeps the old one, which you can then delete.
+- **The CLI's old name is gone** from the tarball and the installer script. An old
+  `starorg-strings` link the script made stays and works (it points at `starorg-codex`) until you
+  delete it; `--uninstall` removes it.
+- **Launch hooks:** blocks written by 0.2 (`# >>> starorg-strings hook >>>`) may still run
+  (through the old link) but are not updated. Settings > Game > Launch hooks shows them as
+  *Old block*; `starorg-codex hook status` reports `broken` with the reason "written before
+  version 0.3: remove it and install the hook again". Remove them (the button, or
+  `starorg-codex hook uninstall`), then install them again.
 - **Packages:** the .deb/.rpm replace `/usr/bin/starorg-strings-app` with
   `/usr/bin/starorg-codex-app` (same package, `star-org-codex`). The installer script with
   `--app` replaces the old `starorg-strings-app.desktop` menu alias and icon.
@@ -287,7 +298,7 @@ lookup) shows as *Outdated*; install again to pin the path. If you move the CLI 
 block shows as *Outdated* again.
 
 `hook uninstall` removes the block again. A block written by 0.2 (old `starorg-strings`
-markers) is reported as outdated and `hook install` replaces it in place. Use `--prefix` (or `--prelaunch-script` /
+markers) is reported as `broken`, "written before version 0.3" (*Old block* in the app): `hook install` refuses it, `hook uninstall` removes it. Use `--prefix` (or `--prelaunch-script` /
 `--postexit-script`) when the prefix is not found automatically.
 
 A hook never holds up the launcher: `--timeout` (60 s before launch, 120 s after exit by
@@ -464,7 +475,7 @@ Tick each box; when something differs, note what you saw.
 
 ### Stream overlay (OBS)
 
-- [ ] Turn on Live telemetry. On Cockpit > **Stream overlay** turn the switch
+- [ ] Turn on Live telemetry. On Overlays & screens > **Stream overlay** turn the switch
       on: the badge says "Listening on 127.0.0.1:8768, waiting for an OBS page".
 - [ ] Add a browser source: in OBS **+** -> **Browser**, name it "Codex ship bar". Press
       **Copy OBS URL** on Ship status bar and paste it into **URL** (Local file unticked), enter
@@ -498,7 +509,7 @@ Tick each box; when something differs, note what you saw.
 | AppImage: nothing happens, or `No suitable fusermount binary found on the $PATH` | Install `fuse3` (it provides `fusermount3`), or run it with `--appimage-extract-and-run`. libfuse2 does not help |
 | AppImage: "Permission denied" | `chmod +x StarOrg-Codex.AppImage`; also check the folder is not on a `noexec` mount |
 | AppImage crashes at start on a rolling distro (Arch, CachyOS), Wayland errors in the terminal | A library bundled in the AppImage clashes with newer system ones. Try `GDK_BACKEND=x11 ./StarOrg-Codex.AppImage`, or extract it (`--appimage-extract`), delete `squashfs-root/usr/lib/libwayland-*` and run `squashfs-root/AppRun`. Building from source uses only system libraries |
-| Window blank, white or black, or flickers (often NVIDIA) | The app already sets WebKitGTK workarounds on NVIDIA (`__NV_DISABLE_EXPLICIT_SYNC=1` on KDE Wayland, `WEBKIT_DISABLE_DMABUF_RENDERER=1` on X11 and Hyprland). If it still fails, start it with `--safe-gpu` (adds `WEBKIT_DISABLE_COMPOSITING_MODE=1` too), or set `WEBKIT_DISABLE_DMABUF_RENDERER=1` yourself. If you set any of these variables yourself, the app leaves all of them alone. On some older WebKitGTK builds `--safe-gpu` can also turn WebGL off, so the Developer mode 3D model viewer may not work |
+| Window blank, white or black, or flickers (often NVIDIA) | The app already sets WebKitGTK workarounds on NVIDIA (`__NV_DISABLE_EXPLICIT_SYNC=1` and `WEBKIT_DISABLE_DMABUF_RENDERER=1` on KDE Wayland, `WEBKIT_DISABLE_DMABUF_RENDERER=1` on X11 and Hyprland). If it still fails, start it with `--safe-gpu` (adds `WEBKIT_DISABLE_COMPOSITING_MODE=1` too), or set `WEBKIT_DISABLE_DMABUF_RENDERER=1` yourself. If you set any of these variables yourself, the app leaves all of them alone. On some older WebKitGTK builds `--safe-gpu` can also turn WebGL off, so the Developer mode 3D model viewer may not work |
 | No icon in the taskbar on Wayland | The window's app id is `starorg-codex-app`; the packages and the installer script ship a `starorg-codex-app.desktop` for it. For a hand-placed AppImage, run the installer with `--app` or create that file |
 | .deb: "unable to locate package" | Use `./` before the file name: `sudo apt install ./StarOrg.Codex_<v>_amd64.deb` |
 | "No Star Citizen install found" | Start the RSI Launcher in the prefix once (it writes the log we read), or Browse / `--prefix` / `--game-dir` ([first run](#first-run-find-the-game-in-the-wine-prefix)) |
@@ -510,7 +521,7 @@ Tick each box; when something differs, note what you saw.
 | A cockpit display: dragging by touch does nothing (Wayland) | Some compositors start a window move only from a mouse button. Drag the handle with the mouse once, or use the keyboard shortcuts above; Fullscreen and Close work by touch |
 | Touches on the Xeneon Edge land on the main monitor | Map the touch panel to its output: KDE Plasma System Settings > Touchscreen -> pick the device > Target display; GNOME and X11 map it with `xinput map-to-output <device> <output>` (X11) or the panel's display settings. This is a desktop setting, not the app's |
 | Developer mode: the 3D view says "The webview has no WebGL here (...)" | The model viewer needs WebGL 2. On some older WebKitGTK builds, `--safe-gpu` and `WEBKIT_DISABLE_COMPOSITING_MODE=1` can turn it off: try the app without them (and unset the variable). Otherwise check that the GPU driver is installed and working. "Export .glb" works either way; open the file in Blender |
-| Developer mode: a sound will not play ("The app's webview could not play…", or `NotSupportedError`) | WebKitGTK plays sounds through GStreamer and needs gst-plugins-good for its audio output (`autoaudiosink`) and for `.wav`: Arch/CachyOS `sudo pacman -S gst-plugins-good`, Debian/Ubuntu `gstreamer1.0-plugins-good`, Fedora `gstreamer1-plugins-good`, openSUSE `gstreamer-plugins-good`; then restart the app. The AppImage cannot play sounds on most distros (it bundles GStreamer 1.20 without plugins and cannot use the system's): use the .deb, .rpm or a source build. Exporting the sound works everywhere |
+| Developer mode: a sound will not play ("The app's webview could not play…", or `NotSupportedError`) | WebKitGTK plays sounds through GStreamer and needs gst-plugins-good for its audio output (`autoaudiosink`) and for `.wav`: Arch/CachyOS `sudo pacman -S gst-plugins-good`, Debian/Ubuntu `gstreamer1.0-plugins-good`, Fedora `gstreamer1-plugins-good`, openSUSE `gstreamer-plugins-good`; then restart the app. The AppImage has its own plugins from 2.2 on; an older AppImage has none and cannot use the system's (the app then says "This build of the app carries no sound plugins"): update it, or use the .deb or .rpm. Exporting the sound works everywhere |
 | In-game text unchanged | The game reads `global.ini` only at start: restart the game. Check that `USER.cfg` in the channel folder has `g_language = english` |
 | Devices shows "No permission" ("Linux does not let this app open the device yet") for a Virpil device | Save the udev rule the screen shows ([Virpil LEDs](#virpil-leds-device-access)), run the two commands, then unplug the device and plug it in again. The app never installs the rule |
 | LAN view: a phone or tablet cannot open the page (it waits, then times out) | LAN view must be on with Live telemetry on (the card shows the address in use), and the device on the same network. A firewall that blocks incoming connections must let the port through on your home network only: `sudo ufw allow from 192.168.0.0/16 to any port 8766 proto tcp` (ufw; use your network's range), or `sudo firewall-cmd --zone=home --add-port=8766/tcp` with your connection in the `home` zone (firewalld; add `--permanent` to keep it). Use the port shown on the card if you changed it. The stream overlay (127.0.0.1 only) needs no firewall rule |

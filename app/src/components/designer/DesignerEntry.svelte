@@ -1,7 +1,7 @@
 <script lang="ts">
   /**
    * Live telemetry -> Now: "Your own screens" (docs/plans/specs/v2-panel-designer.md 5): the way
-   * into Cockpits and Cockpits > Designer from the Live telemetry page, with your
+   * into Cockpits and Overlays & screens > Designer from the Live telemetry page, with your
    * screen designs one press away. Draws no panel and polls nothing itself.
    */
   import * as Card from '@/components/ui/card';

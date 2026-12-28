@@ -3,7 +3,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { BUILTIN_LOOKS, COLOUR_TOKENS, LOOK_FORMAT, SURFACE_FLOOR, VARIANTS, checkLook, colourDistance, contrastRatio, lookToCssVars, parseColour, parseLook, type Look } from '../src/lib/designer/look.ts';
+import { BUILTIN_LOOKS, COLOUR_TOKENS, LOOK_FORMAT, SURFACE_FLOOR, VARIANTS, checkLook, colourDistance, contrastRatio, depthOf, lookToCssVars, mixColours, parseColour, parseLook, type Look } from '../src/lib/designer/look.ts';
 
 const RLO = String.fromCharCode(0x202e);
 
@@ -200,4 +200,83 @@ test('review: floor off and a clear surface over a see-through bg: the worst of 
   l.colour.surface = '#06101a00';
   const f = checkLook(l);
   assert.ok(f.some((x) => x.kind === 'contrast' && x.fg === 'text'), 'white text over a white stream frame');
+});
+
+test('depth: every look, saved ones too, gets a well, and its words keep their contrast in it', () => {
+  const plate = (l: Look) => {
+    const s = parseColour(l.colour.surface)!;
+    const b = parseColour(l.colour.bg)!;
+    // The surface as seen over its bg made opaque (as depthOf measures it).
+    const bg = `#${b.slice(0, 3).map((v) => Math.round(v).toString(16).padStart(2, '0')).join('')}`;
+    return mixColours(l.colour.surface.slice(0, 7), bg, s[3]);
+  };
+  const saved = { ...structuredClone(BUILTIN_LOOKS.hud), colour: { ...BUILTIN_LOOKS.hud.colour, surface: '#3a3f46', muted: '#a9b0b8' } };
+  for (const l of [...Object.values(BUILTIN_LOOKS), saved]) {
+    const d = depthOf(l);
+    const v = lookToCssVars(l);
+    assert.equal(v['--look-well'], d.well, l.name);
+    assert.ok(d.wellAlpha >= 0 && d.wellAlpha <= 0.34, `${l.name}: ${d.wellAlpha}`);
+    const p = plate(l);
+    const shade = /rgba\((\d+), (\d+), (\d+)/.exec(d.well)!.slice(1).map(Number);
+    const well = mixColours(`#${shade.map((x) => x.toString(16).padStart(2, '0')).join('')}`, p, d.wellAlpha);
+    for (const ink of ['text', 'heading', 'muted'] as const) {
+      const need = Math.min(4.5, contrastRatio(l.colour[ink], p)) - 0.02;
+      assert.ok(contrastRatio(l.colour[ink], well) >= need, `${l.name}: ${ink} in a well ${contrastRatio(l.colour[ink], well).toFixed(2)} < ${need.toFixed(2)}`);
+    }
+  }
+  // A light plate is shaded toward its ink, a dark one toward black.
+  assert.match(depthOf(BUILTIN_LOOKS.light).well, /^rgba\(16, 22, 29,/);
+  assert.match(depthOf(BUILTIN_LOOKS.starorg).well, /^rgba\(0, 0, 0,/);
+});
+
+test('keycap button variant and StarOrg Instrument built-in look parse cleanly and pass checkLook', () => {
+  assert.deepEqual([...VARIANTS.button], ['flat', 'legend', 'pill', 'keycap']);
+  const inst = BUILTIN_LOOKS['starorg-instrument'];
+  assert.ok(inst, 'starorg-instrument exists');
+  assert.equal(inst.variants.button, 'keycap');
+  assert.deepEqual(checkLook(inst), []);
+  const r = parseLook(JSON.parse(JSON.stringify(inst)));
+  assert.ok(r.ok && r.issues.length === 0);
+  assert.equal(lookToCssVars(inst)['--look-button-variant'], 'keycap');
+  // Any other look may take it without changing the rest (StarOrg keeps flat keys: two themes never share a shape, designerthemes).
+  const h = parseLook({ ...BUILTIN_LOOKS.hud, variants: { ...BUILTIN_LOOKS.hud.variants, button: 'keycap' } });
+  assert.ok(h.ok && h.look.variants.button === 'keycap' && h.issues.length === 0);
+});
+
+test('keycap: the face is built from the key fill, so a lit or a dim lit key keeps its ink readable', () => {
+  const css = readFileSync(new URL('../src/components/designer/controls.css', import.meta.url), 'utf8');
+  const keycap = css.slice(css.indexOf('Tactile keycap'), css.indexOf('/* On: lit. */'));
+  // No keycap rule paints a face of its own colour: every face is the key's fill.
+  assert.match(keycap, /\.ab-btn::before \{[^}]*background: linear-gradient\(180deg, color-mix\(in srgb, var\(--key-fill\) 88%, var\(--look-text\) 12%\) 0%, var\(--key-fill\) 100%\)/);
+  assert.doesNotMatch(keycap, /background: linear-gradient\([^;]*var\(--look-accent\)/);
+  assert.doesNotMatch(keycap, /#000|#fff|rgba?\(/);
+  // The lit key's halo follows the look's glow (none under reduced motion, in performance mode, over the game).
+  assert.match(keycap, /0 0 calc\(var\(--look-glow\) \* 10px\)/);
+  for (const [id, l] of Object.entries(BUILTIN_LOOKS)) {
+    if (l.variants.button !== 'keycap') continue;
+    const c = l.colour;
+    const surface = c.surface.slice(0, 7);
+    // On: the accent face (the top 12 % toward the text) under the on-accent ink; dim and on: the face 30 % accent, the text on it.
+    for (const [fill, ink, what] of [[c.accent, c.on_accent, 'on'], [mixColours(c.accent, surface, 0.3), c.text, 'dim on']] as const) {
+      for (const face of [fill, mixColours(c.text, fill, 0.12)]) assert.ok(contrastRatio(ink, face) >= 4.5, `${id} ${what}: ${contrastRatio(ink, face).toFixed(2)}`);
+    }
+  }
+});
+
+test('hazard stripes are one switch, off for every look: a solid tone mark unless --hazard-gap is set', () => {
+  const files = ['components/designer/controls.css', 'components/designer/customPanel.css', 'components/designer/instruments.css', 'components/designer/jumpView.css', 'components/designer/team.css', 'overlay.css'];
+  for (const f of files) {
+    // Its comments say how to turn it on; the rules themselves never do.
+    const css = readFileSync(new URL(`../src/${f}`, import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+    // Nothing turns it on.
+    assert.doesNotMatch(css, /--hazard-gap\s*:/, f);
+    // Every stripe in a hazard tone falls back to that same tone (solid) while the switch is unset.
+    for (const m of css.matchAll(/repeating-linear-gradient\(([^;]*)/g)) {
+      const g = m[1]!;
+      if (!/--look-danger|--ov-danger|--key-tone|--tone\b/.test(g)) continue;
+      const tone = /var\((--look-danger|--ov-danger|--key-tone|--tone)\)/.exec(g)![1];
+      assert.ok(g.includes(`var(--hazard-gap, var(${tone}))`), `${f}: ${g}`);
+    }
+  }
+  for (const l of Object.values(BUILTIN_LOOKS)) assert.equal(lookToCssVars(l)['--hazard-gap'], undefined, l.name);
 });

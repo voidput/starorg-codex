@@ -1,6 +1,6 @@
 //! What the host shows about its plugins: one row each, in start order.
 
-use starorg_plugin_api::{PluginKind, PluginRef, PluginState, SetupTarget};
+use starorg_plugin_api::{Party, PluginKind, PluginRef, PluginState, SetupTarget};
 
 use crate::registry::PluginOrigin;
 
@@ -16,6 +16,9 @@ pub enum Capability {
     Publish,
     Frames,
     Trusted,
+    /// Pictures of the game window (threat model T19). Never granted to a third-party plugin;
+    /// granted to no plugin in this version (the registry refuses a manifest that asks).
+    Screen,
 }
 
 impl Capability {
@@ -30,6 +33,7 @@ impl Capability {
             Capability::Publish => "publish",
             Capability::Frames => "frames",
             Capability::Trusted => "trusted",
+            Capability::Screen => "screen",
         }
     }
 }
@@ -63,6 +67,8 @@ pub struct PluginStatus {
     pub experimental: bool,
     pub session_only: bool,
     pub origin: PluginOrigin,
+    /// First or third party ([`PluginOrigin::party`]).
+    pub party: Party,
     /// The switch, whatever the state.
     pub enabled: bool,
     pub state: PluginState,

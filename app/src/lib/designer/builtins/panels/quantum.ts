@@ -5,9 +5,9 @@
  * progress are not sent by every build: a jump without any of them shows what is known instead of
  * a row of N/A. Read-only data; one author at a time owns this file.
  */
-import type { BannerEl, BarEl, ButtonEl, Element, GaugeEl, ProgressEl, ReadoutEl, Rect, StackEl, StepsEl, TextSize, TimerEl } from '../../panel.ts';
+import type { BannerEl, BarEl, ButtonEl, Element, GaugeEl, JumpViewEl, ProgressEl, ReadoutEl, Rect, StackEl, StepsEl, TextSize, TimerEl } from '../../panel.ts';
 import type { Rule } from '../../rules.ts';
-import { JUMP_STEPS, panels } from '../_panels.ts';
+import { BEFORE_JUMP, CALIBRATED, JUMP_STEPS, SPOOLED, SPOOLING, forSeat, panels } from '../_panels.ts';
 
 /** Quantum drives are in ships: hidden on foot and in a ground vehicle. */
 const flying = { context: ['ship', 'quantum', 'mining', 'salvage'], empty: 'No ship' } satisfies { context: ('ship' | 'quantum' | 'mining' | 'salvage')[]; empty: string };
@@ -18,23 +18,25 @@ const travelling: Rule = { signal: STATE, is: 'traveling' };
 const measured: Rule = {
   all: [travelling, { any: [{ signal: 'ship.quantum.eta', above: -1 }, { signal: 'ship.quantum.distance', above: -1 }, { signal: 'ship.quantum.progress', above: -1 }] }],
 };
-const spooled: Rule = { signal: 'ship.quantum.spool', above: 0.985 };
-const calibrated: Rule = { signal: 'ship.quantum.calibration', above: 0.985 };
 const idle: Rule = { signal: STATE, is: 'idle' };
 
 const WORDS = { off: 'Off', idle: 'Idle', aligning: 'Aligning', traveling: 'In travel', cooldown: 'Cooling down' };
-/** The drive's phase in words; an idle drive says how far along it is. */
+const OK: ReadoutEl['tones'] = [{ is: 'idle', tone: 'ok' }, { is: 'aligning', tone: 'ok' }];
+/**
+ * The drive's phase in words; before a jump it says how far along it is, from the spool and the
+ * calibration themselves: the game keeps the drive `idle` through both on some builds.
+ */
 function phase(at: Rect, size: TextSize): StackEl {
-  const say = (word: string, tones?: ReadoutEl['tones']): ReadoutEl => ({ kind: 'readout', at, size, signal: STATE, label: 'Drive', map: { ...WORDS, idle: word }, tones: tones ?? [{ is: 'off', tone: 'dim' }] });
+  const say = (word: string, aligning = word, tones?: ReadoutEl['tones']): ReadoutEl => ({ kind: 'readout', at, size, signal: STATE, label: 'Drive', map: { ...WORDS, idle: word, aligning }, tones: tones ?? [{ is: 'off', tone: 'dim' }] });
   return {
     kind: 'stack',
     at,
     cases: [
-      { when: { all: [idle, spooled, calibrated] }, elements: [say('Ready', [{ is: 'idle', tone: 'ok' }])] },
-      { when: { all: [idle, spooled] }, elements: [say('Spooled')] },
-      { when: { all: [idle, { signal: 'ship.quantum.spool', above: 0 }] }, elements: [say('Spooling')] },
+      { when: { all: [BEFORE_JUMP, SPOOLED, CALIBRATED] }, elements: [say('Ready', 'Ready', OK)] },
+      { when: { all: [BEFORE_JUMP, SPOOLING, { signal: 'ship.quantum.spool', below: 0.985 }] }, elements: [say('Spooling')] },
+      { when: { all: [idle, SPOOLED] }, elements: [say('Spooled', 'Aligning')] },
     ],
-    else: [say('Idle')],
+    else: [say('Idle', 'Aligning')],
   };
 }
 
@@ -46,30 +48,52 @@ const ringDone = { kind: 'progress', ...done, done_text: 'Arrived', style: 'ring
 const phases = { kind: 'steps', steps: JUMP_STEPS, trail: true } satisfies Omit<StepsEl, 'at'>;
 const spool = { signal: 'ship.quantum.spool', label: 'Spool' };
 const calibration = { signal: 'ship.quantum.calibration', label: 'Calibration' };
-/** The limit of the alert rule `quantum_low`. */
-const LOW_FUEL: ReadoutEl['tones'] = [{ below: 0.2, tone: 'warn' }];
+/**
+ * The limit of the alert rule `quantum_low` (at or below 20 %; levels move in steps of 0.01, so a
+ * tone's "below" is one step above). Exactly nothing: a ship without a quantum drive reads so for
+ * good, and the alert keeps quiet there, so it is muted, as on Reserves, large.
+ */
+const LOW_FUEL: ReadoutEl['tones'] = [{ is: 0, tone: 'dim' }, { below: 0.21, tone: 'warn' }];
 const fuel = { signal: 'ship.fuel.quantum', label: 'Quantum fuel', tones: LOW_FUEL };
 
 const bar = (s: Omit<BarEl, 'kind' | 'at'>, at: Rect, size: TextSize = 'm'): BarEl => ({ kind: 'bar', ...s, size, at });
 const dial = (s: Omit<GaugeEl, 'kind' | 'at'>, at: Rect): GaugeEl => ({ kind: 'gauge', ...s, sweep: 270, size: 'l', at });
 
-/** A route is plotted and the drive can go; and, for half a minute after it, that you are there. */
-const READY: Rule = { signal: 'alert.qt_available', is: true };
+/** Getting a jump ready: the spool has begun, or the quantum mode is on. */
+const PREPARING: Rule = { any: [SPOOLING, { signal: 'control.operator_mode', is: 'QUANTUM' }] };
+
+/**
+ * What the drive waits for, as the next thing to do; and, for half a minute after a jump, that you
+ * are there. Ready is read from the spool and the calibration, both full: not from an alert, which
+ * a player may switch off and which only says the ship is high enough. Under the quantum floor no
+ * jump goes, so that comes first, but only while a jump is being got ready: flying low over a moon
+ * with the drive at rest is no warning. A drive that is off says so; it spools nothing.
+ */
 const news = (at: Rect): BannerEl => ({
   kind: 'banner',
   at,
   items: [
     { when: { all: [{ signal: 'game.log.quantum_arrived.since', below: 30 }, { signal: STATE, not: 'traveling' }] }, text: 'Arrived', tone: 'ok' },
-    { when: READY, text: 'Jump ready', tone: 'ok' },
+    { when: { all: [{ signal: 'ship.quantum.floor', is: 'low' }, BEFORE_JUMP, PREPARING] }, text: 'Too low: climb', tone: 'warn' },
+    { when: { all: [BEFORE_JUMP, SPOOLED, CALIBRATED] }, text: 'Jump ready', tone: 'ok' },
+    { when: { all: [BEFORE_JUMP, SPOOLED] }, text: 'Align to your target', tone: 'dim' },
+    { when: { all: [BEFORE_JUMP, SPOOLING] }, text: 'Spooling', tone: 'dim' },
+    { when: { signal: STATE, is: 'cooldown' }, text: 'Drive cooling down', tone: 'dim' },
   ],
-  calm: 'Not ready to jump',
+  calm: 'Drive idle',
 });
+const OFF: Rule = { signal: STATE, is: 'off' };
+/** In place of `news` while the drive is off (a banner holds six messages). */
+const newsOff = (at: Rect): BannerEl => ({ kind: 'banner', at, items: [{ when: OFF, text: 'Drive off', tone: 'dim' }], calm: 'Drive idle' });
 
 /** What shows before the jump, in it, and in a jump the game sends no figures of; one place on the panel. */
-function halves(at: Rect, before: Element[], during: Element[], blind: Element[]): StackEl {
-  return { kind: 'stack', at, cases: [{ when: measured, elements: during }, { when: travelling, elements: blind }], else: before };
+function halves(at: Rect, before: Element[], during: Element[], blind: Element[], off?: Element[]): StackEl {
+  return { kind: 'stack', at, cases: [{ when: measured, elements: during }, { when: travelling, elements: blind }, ...(off ? [{ when: OFF, elements: off }] : [])], else: before };
 }
 const noFigures = (at: Rect): Element => ({ kind: 'text', at, size: 'l', role: 'note', text: 'No arrival time from the game' });
+
+/** The jump as a picture (jumpView.ts): the portal as the drive calibrates, the tunnel, the time left. */
+const view = (at: Rect): JumpViewEl => ({ kind: 'jump_view', at, size: 'l' });
 
 const floor = { kind: 'readout', signal: 'ship.quantum.floor', label: 'Path', map: { clear: 'Clear path', low: 'Too low' }, tones: [{ is: 'low', tone: 'warn' }] } satisfies Omit<ReadoutEl, 'at'>;
 const mode = { kind: 'readout', signal: 'control.master_mode', label: 'Mode', map: { NAV: 'NAV', SCM: 'SCM', STEALTH: 'Stealth' } } satisfies Omit<ReadoutEl, 'at'>;
@@ -80,7 +104,7 @@ const quantumMode = { kind: 'button', action: 'v_set_quantum_mode' } satisfies O
 const starmap = { kind: 'button', action: 'v_starmap', label: 'Starmap', icon: 'map' } satisfies Omit<ButtonEl, 'at'>;
 
 const FAULT: Rule = { any: [{ signal: 'ship.lamp.qdrv', is: 'minor' }, { signal: 'ship.lamp.qdrv', is: 'major' }] };
-const SHORT: Rule = { signal: 'ship.fuel.quantum', below: 0.2 };
+const SHORT: Rule = { signal: 'ship.fuel.quantum', between: [0.005, 0.205] };
 const FLOOR: Rule = { any: [{ signal: 'ship.quantum.floor', is: 'clear' }, { signal: 'ship.quantum.floor', is: 'low' }] };
 
 /**
@@ -95,9 +119,10 @@ function check(at: Rect, [a, b, c, d]: readonly [Rect, Rect, Rect, Rect]): Stack
     at,
     cases: [
       { when: { any: [FAULT, SHORT] }, elements: [{ ...drive, size: 'xl', at: a }, { ...tank, size: 'xl', at: b }, { ...floor, at: c }, { ...mode, at: d }] },
-      { when: FLOOR, elements: [{ ...floor, size: 'l', at: a }, { ...mode, size: 'l', at: b }, { ...drive, at: c }, { ...tank, at: d }] },
+      { when: FLOOR, elements: [{ ...floor, size: 'xl', at: a }, { ...mode, size: 'xl', at: b }, { ...drive, size: 'l', at: c }, { ...tank, size: 'l', at: d }] },
     ],
-    else: [{ ...mode, size: 'l', at: wide }, { ...drive, at: c }, { ...tank, at: d }],
+    // The lower two as large as their room allows: no hole between the mode and them.
+    else: [{ ...mode, size: 'xl', at: wide }, { ...drive, size: 'l', at: c }, { ...tank, size: 'l', at: d }],
   };
 }
 
@@ -109,7 +134,7 @@ export default panels({
     'builtin-quantum': {
       name: 'Quantum',
       title: 'Quantum',
-      size: { default: [7, 5], min: [6, 4], max: [12, 8] },
+      size: { default: [7, 5], min: [7, 4], max: [12, 8] },
       needs: flying,
       elements: [
         phase([0, 0, 14, 8], 'l'),
@@ -117,7 +142,7 @@ export default panels({
         halves(
           [0, 8, 24, 16],
           [bar(spool, [0, 8, 24, 8]), bar(calibration, [0, 16, 24, 8])],
-          [{ ...eta, size: 'l', at: [0, 8, 9, 9] }, { ...distance, at: [9, 8, 15, 9] }, bar(done, [0, 17, 24, 7])],
+          [{ ...eta, size: 'l', at: [0, 8, 11, 9] }, { ...distance, at: [11, 8, 13, 9] }, bar(done, [0, 17, 24, 7])],
           [noFigures([0, 10, 24, 6])],
         ),
       ],
@@ -173,6 +198,7 @@ export default panels({
           [news([0, 6, 24, 5]), dial(spool, [0, 11, 12, 13]), dial(calibration, [12, 11, 12, 13])],
           [{ ...eta, size: 'xl', at: [0, 6, 14, 10] }, { ...distance, size: 'xl', at: [0, 16, 14, 8] }, { ...ringDone, at: [15, 6, 9, 18] }],
           [noFigures([0, 11, 12, 8]), dial(fuel, [12, 6, 12, 18])],
+          [newsOff([0, 6, 24, 5]), dial(spool, [0, 11, 12, 13]), dial(calibration, [12, 11, 12, 13])],
         ),
       ],
       shapes: {
@@ -184,6 +210,7 @@ export default panels({
               [news([0, 7, 8, 17]), dial(spool, [8, 7, 8, 17]), dial(calibration, [16, 7, 8, 17])],
               [{ ...eta, size: 'xl', at: [0, 7, 8, 17] }, { ...distance, size: 'xl', at: [8, 7, 9, 17] }, { ...ringDone, at: [17, 7, 7, 17] }],
               [noFigures([0, 11, 12, 8]), dial(fuel, [12, 7, 12, 17])],
+          [newsOff([0, 7, 8, 17]), dial(spool, [8, 7, 8, 17]), dial(calibration, [16, 7, 8, 17])],
             ),
           ],
         },
@@ -195,6 +222,7 @@ export default panels({
               [news([0, 4, 24, 4]), dial(spool, [0, 8, 24, 8]), dial(calibration, [0, 16, 24, 8])],
               [{ ...eta, size: 'xl', at: [0, 4, 13, 6] }, { ...distance, size: 'l', at: [13, 4, 11, 6] }, { ...ringDone, at: [0, 10, 24, 14] }],
               [noFigures([0, 5, 24, 3]), dial(fuel, [0, 9, 24, 14])],
+          [newsOff([0, 4, 24, 4]), dial(spool, [0, 8, 24, 8]), dial(calibration, [0, 16, 24, 8])],
             ),
           ],
         },
@@ -206,6 +234,77 @@ export default panels({
               [news([0, 9, 24, 3]), dial(spool, [0, 12, 24, 6]), dial(calibration, [0, 18, 24, 6])],
               [{ ...eta, size: 'xl', at: [0, 9, 24, 4] }, { ...distance, size: 'l', at: [0, 13, 24, 3] }, { ...ringDone, at: [0, 16, 24, 8] }],
               [noFigures([0, 9, 24, 3]), dial(fuel, [0, 13, 24, 11])],
+          [newsOff([0, 9, 24, 3]), dial(spool, [0, 12, 24, 6]), dial(calibration, [0, 18, 24, 6])],
+            ),
+          ],
+        },
+      },
+    },
+    // The jump as a picture, large, with the phases over it. Beside it what the picture does not
+    // say: before the jump what the drive waits for, spool and calibration; in it the distance left
+    // and how much is done (the picture says the time left); in a jump without figures, the fuel.
+    'builtin-jump-view': {
+      name: 'Jump view',
+      title: 'Jump',
+      size: { default: [12, 8], min: [8, 6], max: [24, 12] },
+      needs: flying,
+      elements: [
+        { ...phases, at: [0, 0, 24, 4] },
+        view([0, 5, 15, 19]),
+        halves(
+          [16, 5, 8, 19],
+          [news([16, 5, 8, 6]), bar(spool, [16, 12, 8, 6]), bar(calibration, [16, 18, 8, 6])],
+          [{ ...distance, size: 'l', at: [16, 5, 8, 8] }, { ...ringDone, at: [16, 13, 8, 11] }],
+          [dial(fuel, [16, 5, 8, 19])],
+        ),
+      ],
+      shapes: {
+        strip: {
+          elements: [
+            { ...phases, at: [0, 0, 24, 6] },
+            view([0, 7, 11, 17]),
+            halves(
+              [12, 7, 12, 17],
+              [news([12, 7, 12, 5]), bar(spool, [12, 12, 12, 6]), bar(calibration, [12, 18, 12, 6])],
+              [{ ...distance, size: 'xl', at: [12, 7, 12, 9] }, bar(done, [12, 16, 12, 8])],
+              [dial(fuel, [12, 7, 12, 17])],
+            ),
+          ],
+        },
+        // Near square (an upright phone's page, full width): the picture over the rest, the bars side by side and whole.
+        desk: {
+          elements: [
+            { ...phases, at: [0, 0, 24, 4] },
+            view([0, 4, 24, 12]),
+            halves(
+              [0, 16, 24, 8],
+              [news([0, 16, 24, 3]), bar(spool, [0, 19, 12, 5]), bar(calibration, [12, 19, 12, 5])],
+              [{ ...distance, at: [0, 16, 12, 8] }, bar(done, [12, 16, 12, 8])],
+              [dial(fuel, [0, 16, 24, 8])],
+            ),
+          ],
+        },
+        tall: {
+          elements: [
+            { ...phases, at: [0, 0, 24, 3] },
+            view([0, 3, 24, 15]),
+            halves(
+              [0, 18, 24, 6],
+              [news([0, 18, 24, 2]), bar(spool, [0, 20, 12, 4]), bar(calibration, [12, 20, 12, 4])],
+              [{ ...distance, at: [0, 18, 12, 6] }, bar(done, [12, 18, 12, 6])],
+              [dial(fuel, [0, 18, 24, 6])],
+            ),
+          ],
+        },
+        column: {
+          elements: [
+            { ...phases, at: [0, 0, 24, 6] },
+            view([0, 6, 24, 12]),
+            halves(
+              [0, 18, 24, 6],
+              [news([0, 18, 24, 2]), bar(spool, [0, 20, 24, 2]), bar(calibration, [0, 22, 24, 2])],
+              [{ ...distance, at: [0, 18, 24, 3] }, bar(done, [0, 21, 24, 3])],
+              [bar(fuel, [0, 18, 24, 6])],
             ),
           ],
         },
@@ -215,7 +314,7 @@ export default panels({
       name: 'Jump check',
       title: 'Jump checks',
       size: { default: [10, 5], min: [9, 4], max: [16, 12] },
-      needs: flying,
+      needs: forSeat(flying, 'pilot'),
       elements: [
         check([0, 0, 24, 14], [[0, 0, 14, 7], [14, 0, 10, 7], [0, 7, 14, 7], [14, 7, 10, 7]]),
         { ...nav, at: [0, 14, 8, 10] },

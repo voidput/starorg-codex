@@ -19,14 +19,14 @@
   import { designDraftsApi, type DesignDraft } from '@/lib/contract/designDrafts';
   import type { TelemetrySignals } from '@/lib/contract/telemetry';
   import { SHAPE_LABEL } from '@/lib/designer/designs';
-  import { addEdit, applyDraft, draftChanges, droppedBefore, fingerprint, keepsBefore, readDraft, replaceEdit, savedId } from '@/lib/designer/drafts';
+  import { addEdit, applyDraft, draftChanges, droppedBefore, fingerprint, keepsBefore, readDraft, replaceEdit, roomForOverlay, savedId } from '@/lib/designer/drafts';
   import { fmtDateTime } from '@/lib/format';
   import { DesignerConflict, designer } from '@/lib/designer/store.svelte';
   import { cn } from '@/lib/utils';
   import { drafts } from '@/lib/stores/designDrafts.svelte';
   import { toast } from '@/lib/stores/toast.svelte';
 
-  let { draft, sample, game, full, startOpen, onedit, ondone }: { draft: DesignDraft; sample: TelemetrySignals; /** Actions the game lists now; null: not known. */ game: ReadonlySet<string> | null; /** No room for another design. */ full: boolean; startOpen: boolean; onedit: (id: string) => void; /** The draft is saved, replaced or discarded: its card goes. */ ondone: () => void } = $props();
+  let { draft, sample, game, full, startOpen, onedit, ondone }: { draft: DesignDraft; sample: TelemetrySignals; /** Actions the game lists now; null: not known. */ game: ReadonlySet<string> | null; /** No room for another design. */ full: boolean; startOpen: boolean; onedit: (id: string, kind: DesignDraft['kind']) => void; /** The draft is saved, replaced or discarded: its card goes. */ ondone: () => void } = $props();
 
   const uid = $props.id();
   let open = $state(untrack(() => startOpen));
@@ -36,7 +36,7 @@
   let busy = $state(false);
   let asking = $state(false);
 
-  const KIND = { design: 'design', panel: 'panel', look: 'look' } as const;
+  const KIND = { design: 'design', panel: 'panel', look: 'look', overlay: 'stream overlay' } as const;
   const newer = $derived(draft.round !== shown.round);
   const reading = $derived(readDraft(shown, designer.data, { keepDangerous: keep, gameActions: game, panels: designer.panels }));
   const over = $derived(reading.ok ? reading.over : null);
@@ -45,8 +45,10 @@
   const next = $derived(reading.ok ? applyDraft(reading, designer.data, !!reading.over) : null);
   const changes = $derived(next && over ? draftChanges(next, designer.data, designer.panels) : []);
   const removed = $derived(preview ? preview.panels.reduce((n, p) => n + p.removed.length, 0) : 0);
-  const pages = $derived(next?.design?.pages ?? []);
-  const now = $derived(over && shown.kind === 'design' ? (designer.designs.find((d) => d.id === over.id) ?? null) : null);
+  const pages = $derived(next?.design?.pages ?? next?.overlay?.pages ?? []);
+  const nowDesign = $derived(over && shown.kind === 'design' ? (designer.designs.find((d) => d.id === over.id) ?? null) : null);
+  const nowOverlay = $derived(over && shown.kind === 'overlay' ? (designer.overlays.find((d) => d.id === over.id) ?? null) : null);
+  const now = $derived(nowDesign ?? nowOverlay);
   /** The page there is now that goes with the one shown: by name, else by place. */
   const nowPage = $derived.by(() => {
     const name = pages[page]?.name;
@@ -58,7 +60,7 @@
   const name = $derived(preview?.name ?? shown.name);
   /** Nothing of the file is known, so nothing can be said about what it holds, and it is never written over. */
   const fileNewer = $derived(designer.data.state === 'newer');
-  const cannotAdd = $derived(shown.kind === 'design' && full && !fileNewer);
+  const cannotAdd = $derived(((shown.kind === 'design' && full) || (shown.kind === 'overlay' && !roomForOverlay(designer.data))) && !fileNewer);
   const dangerous = $derived(preview ? removed + preview.panels.reduce((n, p) => n + p.buttons.filter((b) => b.dangerous).length, 0) : 0);
   /** The kept version: a Replace of what the assistant wrote leaves it, any other takes its place. */
   const stays = $derived(!!over && keepsBefore(designer.data, over, shown.kind));
@@ -83,7 +85,8 @@
     try {
       await designer.change(
         replace ? replaceEdit(res, r.over!, kind) : addEdit(res),
-        (l) => !replace || fingerprint(l, r.over!) === print,
+        // A new overlay goes to a free place: another window may have taken it since.
+        (l) => (replace ? fingerprint(l, r.over!) === print : !res.overlay || !Object.hasOwn(l.overlayDesigns ?? {}, res.overlay.id)),
         false,
         async (req) => {
           const v = await designDraftsApi.save({ id, round, saved_as: savedId(res), save: req });
@@ -108,7 +111,8 @@
     try {
       await save(replace);
     } catch (e) {
-      if (e instanceof DesignerConflict) asking = true;
+      if (e instanceof DesignerConflict && replace) asking = true;
+      else if (e instanceof DesignerConflict) toast('info', 'Not saved', 'Another overlay was saved at the same moment. Try again.');
       else toast('error', 'Not saved', toContractError(e).message);
     } finally {
       busy = false;
@@ -162,17 +166,18 @@
           {#if over}
             <figure class="grid min-w-0 content-start gap-1">
               <figcaption class="text-muted-foreground text-[12px]">Now</figcaption>
-              {#if shown.kind === 'design'}
-                {#if now && nowPage >= 0}<DraftDrawing design={now} page={nowPage} panels={designer.panels} looks={designer.looks} {sample} />
+              {#if shown.kind === 'design' || shown.kind === 'overlay'}
+                {#if now && nowPage >= 0}<DraftDrawing design={nowDesign} overlay={nowOverlay} page={nowPage} panels={designer.panels} looks={designer.looks} {sample} />
                 {:else}<p class="text-muted-foreground rounded-md border border-dashed p-4 text-center text-[12.5px]">This page is new.</p>{/if}
               {:else}<DraftDrawing panel={shown.kind === 'panel' ? (designer.data.panels[over.id]?.panel ?? null) : null} look={shown.kind === 'look' ? (designer.data.looks[over.id] ?? null) : null} panels={designer.panels} looks={designer.looks} {sample} />{/if}
             </figure>
           {/if}
           <figure class="grid min-w-0 content-start gap-1">
-            <figcaption class="text-muted-foreground text-[12px]">{over ? 'The draft' : 'With sample values'}{next.design ? ` · ${SHAPE_LABEL[next.design.hints.shape]}` : ''}</figcaption>
-            <DraftDrawing design={next.design} {page} panel={shown.kind === 'panel' ? (next.panels[0]?.panel ?? null) : null} look={shown.kind === 'look' ? (next.looks[0]?.look ?? null) : null} panels={nextPanels} looks={nextLooks} {sample} />
+            <figcaption class="text-muted-foreground text-[12px]">{over ? 'The draft' : 'With sample values'}{next.design ? ` · ${SHAPE_LABEL[next.design.hints.shape]}` : next.overlay ? ` · ${next.overlay.w} x ${next.overlay.h}` : ''}</figcaption>
+            <DraftDrawing design={next.design} overlay={next.overlay} {page} panel={shown.kind === 'panel' ? (next.panels[0]?.panel ?? null) : null} look={shown.kind === 'look' ? (next.looks[0]?.look ?? null) : null} panels={nextPanels} looks={nextLooks} {sample} />
           </figure>
         </div>
+        {#if shown.kind === 'overlay'}<p class="text-muted-foreground text-[12.5px]">Everybody who watches your stream sees it. Parts drawn faintly show only at times. {over ? 'CrimeStat and alert sounds stay as you set them.' : 'CrimeStat and alert sounds are off until you turn them on.'}</p>{/if}
         {#if over}
           <div>
             <h4 class="text-[12.5px] font-semibold">What changes</h4>
@@ -180,11 +185,12 @@
             {:else}<p class="text-muted-foreground text-[12.5px]">Nothing: it is the same as yours.</p>{/if}
           </div>
         {/if}
-        {#if preview.panels.length || preview.looks.length || preview.design?.missing.length || preview.unreadable.length}
+        {#if preview.panels.length || preview.looks.length || preview.design?.missing.length || preview.overlay?.missing.length || preview.unreadable.length}
           <!-- It scrolls: the arrow keys need it in the tab order. -->
           <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
           <section class="focus-visible:ring-ring/60 grid max-h-[45dvh] min-w-0 gap-3 overflow-y-auto rounded-md border p-3 outline-none focus-visible:ring-2" tabindex="0" aria-label="What it holds">
             {#if preview.design?.missing.length}<p class="text-warning text-[12.5px]">Panels that are not there: {preview.design.missing.join(', ')} (drawn as "missing" until then).</p>{/if}
+            {#if preview.overlay?.missing.length}<p class="text-warning text-[12.5px]">Panels that are not there: {preview.overlay.missing.join(', ')} (they draw nothing).</p>{/if}
             {#each preview.unreadable as u, i (i)}<p class="text-warning text-[12.5px]">{u}</p>{/each}
             <ImportItems panels={preview.panels} looks={preview.looks} lookNote="It is saved as it is; it cannot be saved from the look editor until these are fixed." />
           </section>
@@ -211,8 +217,8 @@
           <Button size="sm" class="pointer-coarse:min-h-11" variant={over && !over.newer ? 'outline' : 'default'} disabled={busy || newer || cannotAdd || fileNewer} onclick={() => void run(false)}>Save as new</Button>
         {/if}
         <ConfirmButton size="sm" variant="ghost" class="pointer-coarse:min-h-11" disabled={busy || newer} confirmLabel="Discard it?" onconfirm={() => void discard()}>Discard</ConfirmButton>
-        {#if over && shown.kind === 'design'}<Button size="sm" variant="ghost" class="pointer-coarse:min-h-11" onclick={() => onedit(over!.id)}>Open yours in the Designer</Button>{/if}
-        {#if cannotAdd}<span class="text-muted-foreground text-[12.5px]">No room for another design: delete one to save this as new.</span>{/if}
+        {#if over && (shown.kind === 'design' || shown.kind === 'overlay')}<Button size="sm" variant="ghost" class="pointer-coarse:min-h-11" onclick={() => onedit(over!.id, shown.kind)}>Open yours in the Designer</Button>{/if}
+        {#if cannotAdd}<span class="text-muted-foreground text-[12.5px]">No room for another {shown.kind === 'overlay' ? 'overlay' : 'design'}: delete one to save this as new.</span>{/if}
       </div>
     {/if}
   </div>

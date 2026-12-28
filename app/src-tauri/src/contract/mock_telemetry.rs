@@ -179,6 +179,8 @@ pub struct TelemetryMock {
     pub lan: starorg_core::config::LanPrefs,
     /// `[overlay]` (the stream overlay; off by default).
     pub overlay: starorg_core::config::OverlayPrefs,
+    /// `[game_overlay]`.
+    pub game_overlay: starorg_core::config::GameOverlayPrefs,
     /// The alert sound library (in memory): each import adds a synthetic WAV.
     pub sounds: Vec<(TelemetrySoundFile, Vec<u8>)>,
     /// The Game.log watches (in memory).
@@ -230,6 +232,7 @@ impl Default for TelemetryMock {
             bridge: starorg_core::config::BridgePrefs::default(),
             lan: starorg_core::config::LanPrefs::default(),
             overlay: starorg_core::config::OverlayPrefs::default(),
+            game_overlay: starorg_core::config::GameOverlayPrefs::default(),
             watches: Vec::new(),
             sounds: Vec::new(),
             port_kept_over: None,
@@ -457,6 +460,9 @@ impl TelemetryBackend for MockBackend {
     fn telemetry_refinery_orders(&self) -> Option<Vec<crate::contract::refinery::RefineryOrder>> {
         crate::contract::refinery::RefineryBackend::refinery_for_bridge(self)
     }
+    fn telemetry_timers(&self) -> Option<starorg_core::timers::Timers> {
+        crate::contract::timers::TimersBackend::timers_saved(self)
+    }
     fn telemetry_plugins_changed(&self) {
         self.plugins.host().refresh();
     }
@@ -481,6 +487,13 @@ impl TelemetryBackend for MockBackend {
             .map(|v| v.doc)
     }
 
+    fn telemetry_position(&self, show: crate::navlive::Show) -> bool {
+        use crate::contract::{nav::NavBackend, plugins::PluginBackend};
+        self.plugins_host()
+            .option(crate::plugins::NAV_ID, show.option())
+            .unwrap_or(false)
+            && self.nav_switch()
+    }
     fn telemetry_host(&self) -> &crate::telemetry::TelemetryHost {
         &self.telemetry
     }
@@ -733,7 +746,7 @@ impl TelemetryBackend for MockBackend {
         crate::contract::overlay::overlay_wants_background(
             &self.tele().overlay,
             self.telemetry.overlay(),
-        )
+        ) || self.telemetry.game_overlay().wants_stream()
     }
 
     fn telemetry_bridge_activity(&self, line: &str, warn: bool) {

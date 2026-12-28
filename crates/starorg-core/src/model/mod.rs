@@ -12,6 +12,7 @@
 //! lives here: it comes from the stock `global.ini` at generation time, so the model holds
 //! no CIG prose.
 
+pub mod facts;
 pub mod items;
 pub mod missions;
 pub mod namesake;
@@ -19,9 +20,10 @@ pub mod obtain;
 pub mod quest;
 pub mod ships;
 
+pub use facts::{ConsumableFact, FactsWanted, ItemFacts, LawFact};
 pub use items::{
-    Ammo, Capacitor, Component, Damage, Falloff, FireKind, FireMode, ItemIdentity, LocKeys, MinMax,
-    Missile, SignatureDetection, Weapon, WeaponAmmo, WeaponClass,
+    Ammo, Capacitor, Component, Countermeasure, Damage, Falloff, FireKind, FireMode, ItemIdentity,
+    LocKeys, MinMax, Missile, SignatureDetection, Weapon, WeaponAmmo, WeaponClass,
 };
 pub use missions::{
     AFFINITY_SCOPE, Blueprint, BlueprintPool, BlueprintPoolEntry, BlueprintReward, BlueprintTier,
@@ -62,7 +64,10 @@ use std::collections::BTreeMap;
 ///   `contractResultReputationAmounts.reputationScope`): the standing and affinity tracks.
 /// - 12: the chance an ace pilot joins a contract's fight (`Contract::ace_chance`, from
 ///   `AllEncounters_AcePilotChance_BP`).
-pub const GAMEDATA_SCHEMA: u32 = 12;
+/// - 13: ordnance: bombs (`bombs`, from `SCItemBombParams`), bomb slots and launch delay of
+///   every rack (`bombCount`, `bombSize`, `launchDelay` in its `stats`), and what a
+///   countermeasure launcher's round does (`Countermeasure`, on the ammo and the launcher).
+pub const GAMEDATA_SCHEMA: u32 = 13;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -81,6 +86,10 @@ pub struct GameData {
     pub weapons: Vec<Weapon>,
     #[serde(default)]
     pub missiles: Vec<Missile>,
+    /// Bombs that are no missile record (`SCItemBombParams` only). Apart from `missiles`, so
+    /// their text comes with the `ordnance` setting alone. Local extraction only.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub bombs: Vec<Missile>,
     #[serde(default)]
     pub ammo: Vec<Ammo>,
     #[serde(default)]
@@ -137,6 +146,7 @@ impl Default for GameData {
             components: Vec::new(),
             weapons: Vec::new(),
             missiles: Vec::new(),
+            bombs: Vec::new(),
             ammo: Vec::new(),
             ships: Vec::new(),
             contracts: Vec::new(),
@@ -202,6 +212,8 @@ impl GameData {
         self.weapons
             .sort_by(|a, b| a.item.record_name.cmp(&b.item.record_name));
         self.missiles
+            .sort_by(|a, b| a.item.record_name.cmp(&b.item.record_name));
+        self.bombs
             .sort_by(|a, b| a.item.record_name.cmp(&b.item.record_name));
         self.ammo.sort_by(|a, b| a.record_name.cmp(&b.record_name));
         self.ships.sort_by(|a, b| a.record_name.cmp(&b.record_name));

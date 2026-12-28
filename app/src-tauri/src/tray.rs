@@ -2,8 +2,10 @@
 //!
 //! The three switches are `[window]` in `config.toml` (`starorg_core::config::WindowPrefs`),
 //! all off by default: then there is no tray icon and the window behaves as it always did.
-//! The icon exists only while at least one switch is on (or the app was started with
-//! [`MINIMIZED_FLAG`]); it is added and removed when the switches change, no restart needed.
+//! The icon exists only while at least one switch is on, the game overlay's switch is on (its
+//! menu has the overlay's Show/Hide), or the app was started with [`MINIMIZED_FLAG`]; it is added
+//! and removed when they change, no restart needed. An icon there for the overlay alone changes
+//! nothing of what closing or minimizing the window does.
 //!
 //! The window must never become unreachable. Hiding happens only while the icon is there, and
 //! when it cannot be made (Linux without an AppIndicator library or without a tray in the
@@ -62,6 +64,35 @@ const MAIN: &str = "main";
 const TRAY_ID: &str = "starorg-tray";
 const MENU_SHOW: &str = "starorg-tray-show";
 const MENU_QUIT: &str = "starorg-tray-quit";
+const MENU_OVERLAY: &str = "starorg-tray-overlay";
+
+/// The menu's "Game overlay" item as the game overlay's status asks for it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct OverlayItem {
+    pub text: &'static str,
+    /// It does what `--overlay toggle` does now. The tray never turns the overlay's switch on:
+    /// that is the player's consent, given in the app.
+    pub enabled: bool,
+    /// Not hidden by the player.
+    pub checked: bool,
+}
+
+/// [`OverlayItem`] of a status of the game overlay.
+pub fn overlay_item(st: &crate::contract::game_overlay::GameOverlayStatus) -> OverlayItem {
+    use crate::game_overlay::plan::NotShown;
+    let (text, enabled) = if !st.prefs.enabled {
+        ("Game overlay (off in the app)", false)
+    } else if st.reason == Some(NotShown::GameNotRunning) {
+        ("Game overlay (waiting for the game)", false)
+    } else {
+        ("Game overlay", true)
+    };
+    OverlayItem {
+        text,
+        enabled,
+        checked: enabled && st.reason != Some(NotShown::Hidden),
+    }
+}
 
 /// The switches as the window events read them, plus what the tray is doing.
 #[derive(Default)]
@@ -75,6 +106,10 @@ pub struct TrayState {
     broken: AtomicBool,
     /// "Quit" from the tray menu: closing must not be turned into hiding.
     quitting: AtomicBool,
+    /// The game overlay's switch is on: an icon for its menu item.
+    overlay_on: AtomicBool,
+    /// The "Game overlay" item as it is drawn now.
+    overlay: Mutex<Option<OverlayItem>>,
 }
 
 /// What [`TrayState`] decides, kept apart from Tauri so it can be tested.
@@ -95,9 +130,36 @@ impl TrayState {
         *self.prefs.lock().unwrap_or_else(|p| p.into_inner()) = p;
     }
 
-    /// An icon is wanted: a switch is on, or the flag was given.
+    /// An icon is wanted: a switch is on, the game overlay's too, or the flag was given.
     pub fn wants_icon(&self) -> bool {
-        self.flag || self.prefs().any()
+        self.flag || self.prefs().any() || self.overlay_on.load(Ordering::SeqCst)
+    }
+
+    /// A new status of the game overlay: whether the icon must come or go, and the item to draw
+    /// when it changed.
+    pub fn overlay_status(
+        &self,
+        st: &crate::contract::game_overlay::GameOverlayStatus,
+    ) -> (bool, Option<OverlayItem>) {
+        let on = st.prefs.enabled;
+        let icon_changes = self.overlay_on.swap(on, Ordering::SeqCst) != on;
+        let item = overlay_item(st);
+        let mut drawn = self.overlay.lock().unwrap_or_else(|p| p.into_inner());
+        let changed = drawn.as_ref() != Some(&item);
+        *drawn = Some(item.clone());
+        (icon_changes, changed.then_some(item))
+    }
+
+    fn overlay_now(&self) -> OverlayItem {
+        self.overlay
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .clone()
+            .unwrap_or(OverlayItem {
+                text: "Game overlay (off in the app)",
+                enabled: false,
+                checked: false,
+            })
     }
 
     fn has_icon(&self) -> bool {
@@ -322,7 +384,8 @@ fn sync_on_main<R: tauri::Runtime>(app: &tauri::AppHandle<R>, state: &TrayState)
             state.icon.store(false, Ordering::SeqCst);
             return false;
         }
-        let built = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| build(app)));
+        let item = state.overlay_now();
+        let built = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| build(app, &item)));
         let ok = match built {
             Ok(Ok(())) => true,
             Ok(Err(e)) => {
@@ -343,8 +406,9 @@ fn sync_on_main<R: tauri::Runtime>(app: &tauri::AppHandle<R>, state: &TrayState)
     } else if !want && has {
         drop(app.remove_tray_by_id(TRAY_ID));
         state.icon.store(false, Ordering::SeqCst);
-        // Nothing may stay hidden without the icon.
-        show_main(app);
+        // Nothing may stay hidden without the icon; a window in sight is left where it is (the
+        // overlay's switch turned off in it must not pull it forward).
+        show_if_hidden(app);
         !state.broken.load(Ordering::SeqCst) && platform_has_tray()
     } else {
         state.icon.store(has, Ordering::SeqCst);
@@ -352,12 +416,28 @@ fn sync_on_main<R: tauri::Runtime>(app: &tauri::AppHandle<R>, state: &TrayState)
     }
 }
 
-fn build<R: tauri::Runtime>(app: &tauri::AppHandle<R>) -> tauri::Result<()> {
-    use tauri::menu::{Menu, MenuItem};
+/// The menu's "Game overlay" item of the icon there now, to change it in place.
+struct OverlayMenuItem<R: tauri::Runtime>(Mutex<Option<tauri::menu::CheckMenuItem<R>>>);
+
+fn build<R: tauri::Runtime>(app: &tauri::AppHandle<R>, item: &OverlayItem) -> tauri::Result<()> {
+    use tauri::Manager;
+    use tauri::menu::{CheckMenuItem, Menu, MenuItem, PredefinedMenuItem};
     use tauri::tray::TrayIconBuilder;
     let show = MenuItem::with_id(app, MENU_SHOW, "Show StarOrg Codex", true, None::<&str>)?;
+    let overlay = CheckMenuItem::with_id(
+        app,
+        MENU_OVERLAY,
+        item.text,
+        item.enabled,
+        item.checked,
+        None::<&str>,
+    )?;
     let quit = MenuItem::with_id(app, MENU_QUIT, "Quit", true, None::<&str>)?;
-    let menu = Menu::with_items(app, &[&show, &quit])?;
+    let line = PredefinedMenuItem::separator(app)?;
+    let menu = Menu::with_items(app, &[&show, &line, &overlay, &line, &quit])?;
+    if let Some(held) = app.try_state::<OverlayMenuItem<R>>() {
+        *held.0.lock().unwrap_or_else(|p| p.into_inner()) = Some(overlay.clone());
+    }
     let mut b = TrayIconBuilder::with_id(TRAY_ID)
         .tooltip("StarOrg Codex")
         .menu(&menu)
@@ -376,6 +456,54 @@ pub fn show_main<R: tauri::Runtime>(app: &tauri::AppHandle<R>) {
         let _ = w.show();
         let _ = w.unminimize();
         let _ = w.set_focus();
+    }
+}
+
+/// [`show_main`] when the window is hidden or minimized; else nothing.
+fn show_if_hidden<R: tauri::Runtime>(app: &tauri::AppHandle<R>) {
+    use tauri::Manager;
+    if let Some(w) = app.get_webview_window(MAIN)
+        && (!w.is_visible().unwrap_or(true) || w.is_minimized().unwrap_or(false))
+    {
+        show_main(app);
+    }
+}
+
+/// The game overlay's status changed: the icon comes or goes with its switch, and the menu's
+/// item follows (set in place: the menu of a Linux AppIndicator is a GTK menu, which shows a
+/// change the next time it opens). From the overlay's own thread.
+pub fn overlay_status<R: tauri::Runtime>(
+    app: &tauri::AppHandle<R>,
+    st: &crate::contract::game_overlay::GameOverlayStatus,
+) {
+    use tauri::Manager;
+    let Some(state) = app.try_state::<Arc<TrayState>>() else {
+        return;
+    };
+    let state = state.inner().clone();
+    let (icon, item) = state.overlay_status(st);
+    if icon {
+        // Not waited for: the overlay's thread goes on.
+        let a = app.clone();
+        let _ = app.run_on_main_thread(move || {
+            sync_on_main(&a, &state);
+        });
+    } else if let Some(item) = item {
+        let a = app.clone();
+        let _ = app.run_on_main_thread(move || set_item(&a, &item));
+    }
+}
+
+/// Draw the menu's "Game overlay" item as `item` says.
+fn set_item<R: tauri::Runtime>(app: &tauri::AppHandle<R>, item: &OverlayItem) {
+    use tauri::Manager;
+    let Some(held) = app.try_state::<OverlayMenuItem<R>>() else {
+        return;
+    };
+    if let Some(i) = held.0.lock().unwrap_or_else(|p| p.into_inner()).as_ref() {
+        let _ = i.set_text(item.text);
+        let _ = i.set_enabled(item.enabled);
+        let _ = i.set_checked(item.checked);
     }
 }
 
@@ -403,9 +531,18 @@ pub fn init<R: tauri::Runtime>(
     use tauri::Manager;
     let state = Arc::new(TrayState::new(prefs, flag));
     app.manage(state.clone());
+    app.manage(OverlayMenuItem::<R>(Mutex::new(None)));
     let s = state.clone();
     app.on_menu_event(move |app, e| match e.id().as_ref() {
         MENU_SHOW => show_main(app),
+        // The same way as a second launch with `--overlay toggle`. The item's tick follows the
+        // status that comes back, not the click.
+        MENU_OVERLAY => {
+            crate::deeplink::to_overlay(app, crate::game_overlay::Switch::Toggle);
+            if let Some(item) = s.overlay.lock().unwrap_or_else(|p| p.into_inner()).clone() {
+                set_item(app, &item);
+            }
+        }
         MENU_QUIT => {
             s.quitting.store(true, Ordering::SeqCst);
             // The normal exit path: RunEvent::Exit still stops the MCP server and telemetry.
@@ -541,6 +678,96 @@ mod tests {
     fn the_flag_is_not_a_worker_call() {
         let a: Vec<std::ffi::OsString> = ["app", "--minimized"].iter().map(Into::into).collect();
         assert_eq!(crate::worker_main(&a), None);
+    }
+
+    fn status(
+        enabled: bool,
+        reason: Option<crate::game_overlay::plan::NotShown>,
+    ) -> crate::contract::game_overlay::GameOverlayStatus {
+        let mut st = crate::contract::game_overlay::GameOverlayStatus::idle(
+            starorg_core::config::GameOverlayPrefs {
+                enabled,
+                ..Default::default()
+            },
+            true,
+            String::new(),
+        );
+        st.reason = reason;
+        st
+    }
+
+    #[test]
+    fn the_overlay_switch_makes_an_icon_but_close_still_quits() {
+        use crate::game_overlay::plan::NotShown;
+        let s = TrayState::new(WindowPrefs::default(), false);
+        let (icon, _) = s.overlay_status(&status(true, Some(NotShown::GameNotRunning)));
+        assert!(icon && s.wants_icon());
+        s.icon.store(true, Ordering::SeqCst);
+        assert!(
+            !s.close_hides() && !s.minimize_hides(),
+            "the icon alone hides nothing"
+        );
+        assert_eq!(s.start(), Start::Shown);
+        // The same status again: no change to make.
+        assert_eq!(
+            s.overlay_status(&status(true, Some(NotShown::GameNotRunning))),
+            (false, None)
+        );
+        // Its switch off: the icon goes (no tray switch is on).
+        let (icon, item) = s.overlay_status(&status(false, Some(NotShown::Off)));
+        assert!(icon && !s.wants_icon());
+        assert_eq!(item.unwrap().text, "Game overlay (off in the app)");
+        // With Close to tray on, closing hides as before.
+        s.set_prefs(p(true, false, false));
+        assert!(s.wants_icon() && s.close_hides());
+    }
+
+    #[test]
+    fn the_menu_item_follows_the_overlay() {
+        use crate::game_overlay::plan::NotShown as N;
+        let item = |on, r| overlay_item(&status(on, r));
+        let it = |text, enabled, checked| OverlayItem {
+            text,
+            enabled,
+            checked,
+        };
+        assert_eq!(
+            item(false, Some(N::Off)),
+            it("Game overlay (off in the app)", false, false)
+        );
+        assert_eq!(
+            item(true, Some(N::GameNotRunning)),
+            it("Game overlay (waiting for the game)", false, false)
+        );
+        assert_eq!(item(true, None), it("Game overlay", true, true), "shown");
+        assert_eq!(
+            item(true, Some(N::Hidden)),
+            it("Game overlay", true, false),
+            "hidden by you"
+        );
+        for r in [
+            N::GameNotInFront,
+            N::NothingToShow,
+            N::Opening,
+            N::TelemetryOff,
+        ] {
+            assert_eq!(
+                item(true, Some(r)),
+                it("Game overlay", true, true),
+                "{r:?}: not hidden by you"
+            );
+        }
+    }
+
+    #[test]
+    fn the_menu_toggles_the_way_the_flag_does() {
+        // One path: the item calls the same function as a second launch with --overlay toggle.
+        let src = include_str!("tray.rs");
+        let toggle = "crate::deeplink::to_overlay(app, crate::game_overlay::Switch::Toggle)";
+        assert_eq!(src.matches(toggle).count(), 2, "the call, and this test");
+        let flag = include_str!("deeplink.rs");
+        assert!(flag.contains("Launch::Overlay(s) => to_overlay(app, s)"));
+        assert!(flag.contains("b.0.telemetry_host().game_overlay().switch(s);"));
     }
 
     #[test]

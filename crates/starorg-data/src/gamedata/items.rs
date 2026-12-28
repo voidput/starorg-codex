@@ -10,9 +10,9 @@ use super::json::{
 use serde_json::Value;
 use starorg_core::model::items::{SequenceEntry, burst_sustained_rate, sequence_fire_rate};
 use starorg_core::model::{
-    Ammo, Capacitor, Component, Damage, Falloff, FireKind, FireMode, ItemIdentity, LocKeys, MinMax,
-    Missile, SignatureDetection, Weapon, WeaponAmmo, WeaponClass, is_placeholder_name,
-    items::DAMAGE_TYPES,
+    Ammo, Capacitor, Component, Countermeasure, Damage, Falloff, FireKind, FireMode, ItemIdentity,
+    LocKeys, MinMax, Missile, SignatureDetection, Weapon, WeaponAmmo, WeaponClass,
+    is_placeholder_name, items::DAMAGE_TYPES,
 };
 use std::collections::BTreeMap;
 
@@ -92,9 +92,34 @@ pub fn parse_ammo(name: &str, id: &str, path: &str, v: &Value) -> Ammo {
         damage,
         damage_total: None,
         falloff: falloff(at(v, "projectileParams.damageDropParams")),
+        countermeasure: countermeasure(v),
     };
     a.derive();
     a
+}
+
+/// What a flare or chaff round does; none for every other ammo.
+fn countermeasure(v: &Value) -> Option<Countermeasure> {
+    let t = at(v, "projectileParams.typeParams")?;
+    let chaff = match text(t.get("_Type_"))? {
+        "CounterMeasureFlareParams" => false,
+        "CounterMeasureChaffParams" => true,
+        _ => return None,
+    };
+    let radius = match (
+        num_at(t, "radiusRange.minimum"),
+        num_at(t, "radiusRange.maximum"),
+    ) {
+        (Some(min), Some(max)) => Some(MinMax { min, max }),
+        _ => None,
+    };
+    Some(Countermeasure {
+        chaff,
+        lifetime: num(v.get("lifetime")),
+        radius,
+        cloud_delay: num(t.get("volumeSpawnDelay")),
+        cloud_lifetime: num(t.get("volumeLifetime")),
+    })
 }
 
 /// Identity of an entity record: `AttachDef`, loc keys, template flag.
@@ -410,12 +435,20 @@ pub fn parse_component(
         c.detail.damage_multiplier = damage_map(s.get("damageMultiplier"));
         c.detail.deflection = damage_map(at(s, "armorDeflection.deflectionValue"));
         "armor"
-    } else if component(entity, "SCItemMissileRackParams").is_some() {
+    } else if let Some(r) = component(entity, "SCItemMissileRackParams") {
         let (count, size) = ports_of_type(entity, "Missile");
         stats.insert("missileCount".into(), count as f64);
         if let Some(s) = size {
             stats.insert("missileSize".into(), s);
         }
+        let (count, size) = ports_of_type(entity, "Bomb");
+        if count > 0 {
+            stats.insert("bombCount".into(), count as f64);
+            if let Some(s) = size {
+                stats.insert("bombSize".into(), s);
+            }
+        }
+        pick(&mut stats, r, &["launchDelay"]);
         "missileRacks"
     } else if let Some(s) = component(entity, "SCItemInventoryContainerComponentParams")
         .filter(|_| is_type(&["CargoGrid"]))
@@ -689,7 +722,26 @@ pub fn parse_missile(item: ItemIdentity, entity: &Value) -> Option<Missile> {
         boost_duration: num(g.get("boostPhaseDuration")),
         max_lifetime: num(params.get("maxLifetime")),
         explosion_radius: num_at(params, "explosionParams.maxRadius"),
+        arm_time: None,
         health: health(entity),
+    })
+}
+
+/// A bomb that is no missile record: `SCItemBombParams` holds its fuse and explosion.
+pub fn parse_bomb(item: ItemIdentity, entity: &Value) -> Option<Missile> {
+    let params = component(entity, "SCItemBombParams")?;
+    let damage = damage_info(at(params, "explosionParams.damage"));
+    Some(Missile {
+        item,
+        is_bomb: true,
+        damage_total: damage.map(|d| d.total()),
+        damage_type: damage.and_then(|d| d.dominant()).map(str::to_string),
+        damage,
+        max_lifetime: num(params.get("maxLifetime")),
+        explosion_radius: num_at(params, "explosionParams.maxRadius"),
+        arm_time: num(params.get("armTime")),
+        health: health(entity),
+        ..Default::default()
     })
 }
 

@@ -58,9 +58,11 @@ export const FULL: Rect = [0, 0, PANEL_GRID, PANEL_GRID];
 /** Kinds the palette offers, by group, in its order (every kind). */
 export const PALETTE_GROUPS: readonly { label: string; kinds: readonly ElementKind[] }[] = [
   { label: 'Values', kinds: ['readout', 'bar', 'gauge', 'tape', 'compass', 'lamp', 'lamps', 'timer', 'list', 'guns'] },
-  { label: 'Instruments', kinds: ['levels', 'dial', 'steps', 'progress', 'chart', 'spark', 'banner', 'ship', 'shield', 'clock'] },
+  { label: 'Instruments', kinds: ['levels', 'dial', 'steps', 'progress', 'chart', 'spark', 'banner', 'ship', 'body', 'jump_view', 'shield', 'clock'] },
+  { label: 'Navigation', kinds: ['nav_strip', 'nav_radar', 'daylight'] },
+  { label: 'Timers', kinds: ['timers'] },
   { label: 'Controls', kinds: ['button', 'toggle', 'selector', 'stepper', 'wheel', 'page', 'sounds', 'map'] },
-  { label: 'Team', kinds: ['party', 'fleet', 'target', 'help'] },
+  { label: 'Team', kinds: ['party', 'squad', 'fleet', 'target', 'help'] },
   { label: 'Words and logic', kinds: ['text', 'frame', 'stack'] },
 ];
 export const PALETTE: readonly ElementKind[] = PALETTE_GROUPS.flatMap((g) => g.kinds);
@@ -90,6 +92,8 @@ export const KIND_LABEL: Readonly<Record<ElementKind | 'placeholder', string>> =
   banner: 'Banner',
   clock: 'Clock',
   ship: 'Ship diagram',
+  body: 'Body figure',
+  jump_view: 'Jump view',
   toggle: 'Switch',
   selector: 'Mode selector',
   stepper: 'Less and more',
@@ -97,10 +101,15 @@ export const KIND_LABEL: Readonly<Record<ElementKind | 'placeholder', string>> =
   sounds: 'Alert sounds',
   map: 'Contract on the map',
   wheel: 'Wheel',
+  nav_strip: 'Heading strip',
+  nav_radar: 'Planet radar',
+  daylight: 'Light at a place',
+  timers: 'Timers',
   party: 'Party',
   fleet: 'Fleet list',
   target: 'Called target',
   help: 'Need help',
+  squad: 'My squad',
   placeholder: 'Newer element',
 };
 
@@ -129,6 +138,8 @@ export const KIND_HINT: Readonly<Record<ElementKind, string>> = {
   banner: 'One large message while its rule holds',
   clock: 'Local time, UTC or the session',
   ship: 'Shield faces, hull and warnings round the ship',
+  body: 'The parts Game.log last reported injured, with their tier',
+  jump_view: 'A quantum jump as a picture: the portal drawn as the drive calibrates, the tunnel, the arrival',
   toggle: 'On and off, drawn as a switch',
   selector: 'Up to eight choices, the one in force lit',
   stepper: 'Minus and plus round a value',
@@ -136,10 +147,15 @@ export const KIND_HINT: Readonly<Record<ElementKind, string>> = {
   sounds: 'On, Critical only or Off for the alert sounds',
   map: 'Opens the tracked contract\'s place on StarOrg Lab\'s map',
   wheel: 'Two to twelve actions round a ring: emotes, ship keys',
+  nav_strip: 'Which way to turn to your destination, how far and how long',
+  nav_radar: 'Your destination and the places around you',
+  daylight: 'Light or night at your destination, how long it lasts, the next hours as a bar',
+  timers: 'The executive hangars and the timers you started, counting down',
   party: 'Your room\'s members: hull, shield, health, who is down',
   fleet: 'Your room\'s ships, the worst hull first',
   target: 'The target someone in your room called',
   help: 'Who called for help, and the key that calls',
+  squad: 'Your squad in the room: its type, who it reports to, members up and down',
 };
 
 /** Size a new element takes on the inner grid, `[w, h]`. */
@@ -168,12 +184,18 @@ export const DEFAULT_SIZE: Readonly<Record<ElementKind, [number, number]>> = {
   banner: [24, 8],
   clock: [12, 6],
   ship: [16, 16],
+  body: [10, 20],
+  jump_view: [16, 16],
   toggle: [8, 8],
   selector: [24, 10],
   stepper: [16, 7],
   page: [8, 6], sounds: [24, 8], map: [12, 8],
   wheel: [12, 24],
-  party: [24, 24], fleet: [24, 16], target: [24, 6], help: [24, 8],
+  nav_strip: [24, 12],
+  nav_radar: [16, 24],
+  daylight: [24, 8],
+  timers: [24, 10],
+  party: [24, 24], fleet: [24, 16], target: [24, 6], help: [24, 8], squad: [24, 8],
 };
 
 /** Kinds that need a signal (`signal`) to be kept on save. */
@@ -274,6 +296,12 @@ export function newElement(kind: ElementKind, at: Rect, signal?: string): Elemen
     case 'frame':
       return { kind, at, edge: 'bottom' };
     case 'guns':
+    case 'nav_strip':
+    case 'nav_radar':
+    case 'timers':
+    case 'daylight':
+    case 'body':
+    case 'jump_view':
       return { kind, at };
     case 'button':
       return { kind, at, action: '' };
@@ -313,6 +341,7 @@ export function newElement(kind: ElementKind, at: Rect, signal?: string): Elemen
     case 'fleet':
     case 'target':
     case 'help':
+    case 'squad':
       return { kind, at };
     case 'wheel':
       return structuredClone({ ...TEMPLATES.wheel.element, at }) as unknown as Element;
@@ -575,7 +604,7 @@ export function elementName(el: Element): string {
   if (el.kind === 'levels' || el.kind === 'chart') return `${kind}: ${el.items.map((i) => i.label ?? i.signal).join(', ')}`;
   if (el.kind === 'selector' || el.kind === 'wheel') return `${kind}: ${el.label ?? el.items.map((i) => i.label).join(', ')}`;
   if (el.kind === 'banner') return `${kind}: ${el.items[0]?.text ?? ''}`;
-  if (el.kind === 'toggle' || el.kind === 'stepper' || el.kind === 'page' || el.kind === 'sounds' || el.kind === 'map' || el.kind === 'clock' || el.kind === 'party' || el.kind === 'fleet' || el.kind === 'target' || el.kind === 'help') return el.label ? `${kind}: ${el.label}` : kind;
+  if (el.kind === 'toggle' || el.kind === 'stepper' || el.kind === 'page' || el.kind === 'sounds' || el.kind === 'map' || el.kind === 'clock' || el.kind === 'party' || el.kind === 'fleet' || el.kind === 'target' || el.kind === 'help' || el.kind === 'squad') return el.label ? `${kind}: ${el.label}` : kind;
   if (el.kind === 'placeholder') return `${kind}: ${el.wanted}`;
   if ('signal' in el) return `${kind}: ${('label' in el && el.label) || el.signal || 'no signal'}`;
   return kind;

@@ -112,6 +112,18 @@ export default builtinDesign({
         column: { line: [0, 0, 24, 1], vitals: [0, 1, 24, 3], actions: [0, 4, 24, 3], air: [0, 7, 24, 1], law: [0, 8, 24, 1], contract: [0, 9, 24, 1], emotes: [0, 10, 24, 1], pages: [0, 11, 24, 1] },
       },
     }),
+    page({
+      id: 'passenger',
+      name: 'Passenger',
+      panels: { jump: 'builtin-jump-view', ship: 'builtin-shields-large', threats: 'builtin-threats', fuel: 'builtin-fuel', contract: 'builtin-contract', you: 'builtin-you', pages: 'builtin-page-keys' },
+      forms: {
+        strip: { jump: [0, 0, 10, 12], ship: [10, 0, 7, 8], fuel: [10, 8, 7, 4], threats: [17, 0, 7, 6], contract: [17, 6, 7, 6] },
+        wide: { jump: [0, 0, 13, 8], ship: [13, 0, 11, 6], fuel: [13, 6, 11, 3], threats: [0, 8, 13, 4], contract: [13, 9, 11, 3] },
+        desk: { jump: [0, 0, 13, 8], ship: [13, 0, 11, 6], fuel: [13, 6, 11, 3], threats: [0, 8, 13, 4], contract: [13, 9, 11, 3] },
+        tall: { jump: [0, 0, 24, 4], ship: [0, 4, 24, 2], threats: [0, 6, 24, 1], fuel: [0, 7, 24, 2], contract: [0, 9, 24, 2], pages: [0, 11, 24, 1] },
+        column: { jump: [0, 0, 24, 4], ship: [0, 4, 24, 3], threats: [0, 7, 24, 1], fuel: [0, 8, 24, 1], contract: [0, 9, 24, 1], you: [0, 10, 24, 1], pages: [0, 11, 24, 1] },
+      },
+    }),
   ],
   follow: DASHBOARD_FOLLOW,
   rules: DASHBOARD_RULES,

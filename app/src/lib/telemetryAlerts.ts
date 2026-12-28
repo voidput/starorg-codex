@@ -80,6 +80,17 @@ export interface Queued {
   t: number;
   /** Time it waited only because the pump ran late (a hidden window's throttled timer), ms: not counted toward `ttlMs`. */
   late?: number;
+  /** A hangar or zone timer's alert: behind its own switch, so the Notifications choice never drops it (`dropRules`). */
+  timer?: boolean;
+}
+
+/**
+ * What a change of the alert settings silences: `all` on Mute, `rules` when Notifications is
+ * not "In app + sound" (a timer alert ignores that choice: it has its own switch), else nothing.
+ */
+export function silencedBy(s: { notifications: string; sounds: { muted: boolean } }): 'all' | 'rules' | null {
+  if (s.sounds.muted) return 'all';
+  return s.notifications === 'in_app_sound' ? null : 'rules';
 }
 
 /**
@@ -100,7 +111,7 @@ export interface Queued {
 export class AlertAudioQueue {
   private queue: Queued[] = [];
   private lastStart = -Infinity;
-  private playing: { alert: TelemetryAlert; severity: AlertSeverity; until: number } | null = null;
+  private playing: { alert: TelemetryAlert; severity: AlertSeverity; until: number; timer: boolean } | null = null;
   /** When the pump asked to run next (`wakeAt`), or null. */
   private due: number | null = null;
 
@@ -118,11 +129,12 @@ export class AlertAudioQueue {
     return this.queue.length;
   }
 
-  submit(alert: TelemetryAlert, now: number): void {
+  /** `timer`: a hangar or zone timer's alert (kept by `dropRules`). */
+  submit(alert: TelemetryAlert, now: number, timer = false): void {
     if (!hasSound(alert)) return;
     // A newer alert of the same rule replaces a waiting one; a higher stage drops lower ones.
     this.queue = this.queue.filter((q) => q.alert.rule !== alert.rule && !escalates(alert.rule, q.alert.rule));
-    this.queue.push({ alert, t: now });
+    this.queue.push({ alert, t: now, ...(timer ? { timer } : {}) });
     while (this.queue.length > this.max) {
       // Drop the least important, oldest first.
       let low = 0;
@@ -137,6 +149,16 @@ export class AlertAudioQueue {
 
   clear(): void {
     this.queue = [];
+  }
+
+  /**
+   * Drop the waiting rule alerts and keep the timers' (Notifications turned away from sound).
+   * True when a rule alert still plays at `now`, so the caller stops the sound; a timer's that
+   * plays goes on.
+   */
+  dropRules(now: number): boolean {
+    this.queue = this.queue.filter((q) => q.timer);
+    return !!this.playing && !this.playing.timer && now < this.playing.until;
   }
 
   /** The alert to start now and whether it cuts off the one playing, or null. */
@@ -178,7 +200,7 @@ export class AlertAudioQueue {
     } else if (now - this.lastStart < this.gapMs && !(sev === RANK.critical && lastSev < sev) && !higherStage && !cutsIn) return null;
     this.queue = this.queue.filter((q) => q !== top);
     this.lastStart = now;
-    this.playing = { alert: top.alert, severity: top.alert.severity, until: now + estDuration(top.alert) };
+    this.playing = { alert: top.alert, severity: top.alert.severity, until: now + estDuration(top.alert), timer: !!top.timer };
     return { alert: top.alert, preempt };
   }
 

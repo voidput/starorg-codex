@@ -8,7 +8,7 @@
  * Pure: no Svelte, no contract client, so node tests import it directly.
  */
 
-import { BRIDGE_PLUGIN, DEVTOOLS_PLUGIN, MCP_PLUGIN, MODEL_EXPORTS, RELAY_PLUGIN, SOUND_EXPORTS, TELEMETRY_PLUGIN, pluginAnchor, pluginOfAnchor, type PluginNode } from './plugins.ts';
+import { BRIDGE_PLUGIN, DEVTOOLS_PLUGIN, DUMPERS_PLUGIN, MCP_PLUGIN, MODEL_EXPORTS, RELAY_PLUGIN, SETTINGS_BACKUP_PLUGIN, SOUND_EXPORTS, TELEMETRY_PLUGIN, pluginAnchor, pluginOfAnchor, type PluginNode } from './plugins.ts';
 import type { TreeItem } from './navTree.ts';
 
 export type SettingsCat = 'game' | 'telemetry' | 'look' | 'online' | 'addons' | 'storage' | 'advanced';
@@ -138,7 +138,7 @@ export interface SettingEntry {
   anchor: string;
   fallback?: string;
   /** Not in Settings but on this page of the app: picking it goes there. */
-  page?: 'share-overlay';
+  page?: 'share-overlay' | 'game-overlay';
 }
 
 export const SETTINGS_INDEX: readonly SettingEntry[] = [
@@ -177,6 +177,10 @@ export const SETTINGS_INDEX: readonly SettingEntry[] = [
   { id: 'overlay', cat: 'telemetry', sec: 'Stream overlay', label: 'Stream overlay (OBS)', one: 'Ship status, alerts and the tracked contract as an OBS Browser Source, served only on this PC.', words: 'obs stream streaming overlay browser source twitch youtube broadcast port 8768', anchor: 'overlay-on', fallback: 'stream-overlay', page: 'share-overlay' },
   { id: 'overlay-url', cat: 'telemetry', sec: 'Stream overlay', label: 'Copy an overlay URL for OBS', one: 'The link and size to paste into an OBS Browser Source, per overlay.', words: 'obs browser source link url copy width height size scene', anchor: 'stream-overlay', page: 'share-overlay' },
   { id: 'overlay-privacy', cat: 'telemetry', sec: 'Stream overlay', label: 'What the stream overlay may show', one: 'Earnings, location, ship name, CrimeStat, handles and shard, each off or on per overlay.', words: 'obs privacy hide earnings location ship name crimestat handle names shard sample data test alert', anchor: 'stream-overlay', page: 'share-overlay' },
+  { id: 'game-overlay', cat: 'telemetry', sec: 'Game overlay', label: 'Show an overlay over the game', one: 'One of your overlays over the running game; every click and key goes on to the game.', words: 'overlay in game show in game open overlay hud over the game ingame in-game on top transparent click through switch', anchor: 'game-overlay', page: 'game-overlay' },
+  { id: 'game-overlay-place', cat: 'telemetry', sec: 'Game overlay', label: 'Where the game overlay shows', one: 'Its overlay, monitor, size, opacity, and where it sits on a wider or taller screen.', words: 'main monitor primary screen scale size opacity transparent corner anchor position ultrawide wider taller shape spread edges keep preview crimestat', anchor: 'game-overlay', page: 'game-overlay' },
+  { id: 'game-overlay-arrange', cat: 'telemetry', sec: 'Game overlay', label: 'Arrange the game overlay on screen', one: 'Move and size its parts where you will see them, over the game or the desktop.', words: 'arrange on screen edit layout drag move resize position panels save copy continue hud', anchor: 'game-overlay', page: 'game-overlay' },
+  { id: 'game-overlay-key', cat: 'telemetry', sec: 'Game overlay', label: 'A key for the game overlay', one: 'The command that shows and hides it, for a desktop shortcut or a Stream Deck key.', words: 'hotkey keyboard shortcut toggle hide show stream deck command line', anchor: 'game-overlay', page: 'game-overlay' },
   // Look and window
   { id: 'theme', cat: 'look', sec: 'Appearance', label: 'Theme', one: 'System, Dark or Light.', words: 'dark light mode', anchor: 'set-theme', fallback: 'appearance' },
   { id: 'accent', cat: 'look', sec: 'Appearance', label: 'Accent colour', one: 'The colour of buttons, switches and highlights.', words: 'color cyan green amber orange rose violet', anchor: 'set-accent', fallback: 'appearance' },
@@ -194,7 +198,7 @@ export const SETTINGS_INDEX: readonly SettingEntry[] = [
   { id: 'release-repo', cat: 'online', sec: 'Downloads', label: 'Release repository', one: 'Where updates are looked for on github.com.', words: 'mirror owner name', anchor: 'net-repo', fallback: 'net-updates' },
   { id: 'patch-repos', cat: 'online', sec: 'Downloads', label: 'Download text fixes from patch repositories', one: 'Gets new text fixes from the official repository and any you added.', words: 'patches github repository network internet online privacy', anchor: 'net-patch-repos' },
   { id: 'uex', cat: 'online', sec: 'Downloads', label: 'Download UEX market prices', one: 'Adds player-reported shop and kiosk prices to Where to get.', words: 'uexcorp token fetch now prices market data network internet online privacy', anchor: 'net-uex' },
-  { id: 'dumpers', cat: 'online', sec: 'Downloads', label: "Upload blueprints to Dumper's Repo", one: 'Marks the blueprints you own as acquired on dumpers-repo.com.', words: 'dumpers repo blueprint upload sync api key network internet online privacy', anchor: 'net-dumpers' },
+  { id: 'dumpers-moved', cat: 'online', sec: 'Downloads', label: "Upload blueprints to Dumper's Repo", one: "Now the Dumper's Repo plugin, under Add-ons › Plugins.", words: 'dumper dumpers repo blueprint upload moved network internet online privacy', anchor: 'net-dumpers' },
   { id: 'starorg-net', cat: 'online', sec: 'Downloads', label: 'Connect StarOrg Tools', one: 'Lets you sign in to starorg.tools to sync blueprints and your hangar.', words: 'starorg account network internet online privacy', anchor: 'net-starorg' },
   { id: 'dumps', cat: 'online', sec: 'Downloads', label: 'Download published LIVE builds for Diff', one: 'Lets Diff compare old and new LIVE builds.', words: 'diff dumps github network internet online privacy', dev: true, anchor: 'net-dumps' },
   { id: 'starorg-signin', cat: 'online', sec: 'StarOrg Tools', label: 'StarOrg Tools sign-in', one: 'Sign in with Discord, characters to push, Sync now.', words: 'discord login logout sign out sync now', anchor: 'starorg' },
@@ -206,6 +210,7 @@ export const SETTINGS_INDEX: readonly SettingEntry[] = [
   { id: 'sync-auto', cat: 'online', sec: 'StarOrg Tools', label: 'Sync automatically after the game closes', one: 'Runs the sync switches when you quit the game.', words: 'auto exit', anchor: 'sync-auto', fallback: 'starorg' },
   { id: 'sync-chars', cat: 'online', sec: 'StarOrg Tools', label: 'Characters to push', one: 'Which characters a push covers.', words: 'character', anchor: 'sync-chars', fallback: 'starorg' },
   // Add-ons
+  { id: 'settings-backup', cat: 'addons', sec: 'Settings backup', plugin: SETTINGS_BACKUP_PLUGIN, label: 'Settings backup', one: 'Keeps copies of your game settings, keybinds and characters, and puts them back.', words: 'actionmaps user.cfg controls copy restore folder profile characters presets', anchor: pluginAnchor(SETTINGS_BACKUP_PLUGIN) },
   { id: 'packs', cat: 'addons', sec: 'Packs', label: 'Packs', one: 'Add, preview, switch and remove packs of sounds, looks and panels.', words: 'addon add-on pack codexpack sounds tones voice look theme panel install remove folder dev', anchor: 'packs' },
   { id: 'pack-export', cat: 'addons', sec: 'Export a pack', label: 'Export a pack', one: 'Saves your own alert sounds as a .codexpack to share.', words: 'share export codexpack sounds', anchor: 'pack-export' },
   // Storage and help
@@ -220,7 +225,10 @@ export const SETTINGS_INDEX: readonly SettingEntry[] = [
   { id: 'memory-limit', cat: 'addons', sec: 'Developer tools', plugin: DEVTOOLS_PLUGIN, label: 'Memory limit', one: 'How much RAM a developer job or MCP extraction may use.', words: 'ram gb', dev: true, anchor: 'memory-limit', fallback: pluginAnchor(DEVTOOLS_PLUGIN) },
   { id: 'model-exports', cat: 'addons', sec: 'Developer tools', plugin: DEVTOOLS_PLUGIN, label: 'Model exports', one: 'Export model… in the Explorer: GLB, STL and 3MF files.', words: 'glb stl 3mf 3d print starbreaker export', dev: true, anchor: `${pluginAnchor(DEVTOOLS_PLUGIN)}-${MODEL_EXPORTS}`, fallback: pluginAnchor(DEVTOOLS_PLUGIN) },
   { id: 'sound-exports', cat: 'addons', sec: 'Developer tools', plugin: DEVTOOLS_PLUGIN, label: 'Sound exports', one: 'Export sounds… in the Explorer: .ogg, .wav and .opus files.', words: 'audio wem ogg wav opus export', dev: true, anchor: `${pluginAnchor(DEVTOOLS_PLUGIN)}-${SOUND_EXPORTS}`, fallback: pluginAnchor(DEVTOOLS_PLUGIN) },
-  { id: 'plugins', cat: 'addons', sec: 'Plugins', label: 'Plugins', one: 'What runs inside the app, its switches, states and what each may do.', words: 'plugin built-in extension grant audit activity pause relay team share sharing virpil leds lights devices', anchor: 'plugins' },
+  { id: 'dumpers', cat: 'addons', sec: "Dumper's Repo", plugin: DUMPERS_PLUGIN, label: "Dumper's Repo", one: 'Marks the blueprints you own as acquired on dumpers-repo.com, a community site.', words: "dumper dumpers dumper's repo dumpers-repo blueprint upload plugin third party network online", anchor: pluginAnchor(DUMPERS_PLUGIN) },
+  { id: 'dumpers-key', cat: 'addons', sec: "Dumper's Repo", plugin: DUMPERS_PLUGIN, label: "Dumper's Repo sync key", one: 'The tp_ key from dumpers-repo.com: save it, replace it or remove it.', words: 'dumper dumpers key token api tp_ keyring', anchor: 'net-dumpers-key', fallback: pluginAnchor(DUMPERS_PLUGIN) },
+  { id: 'dumpers-sync', cat: 'addons', sec: "Dumper's Repo", plugin: DUMPERS_PLUGIN, label: "Sync now to Dumper's Repo", one: 'Uploads the blueprints your account there is missing; the last result shows under it.', words: 'dumper dumpers upload sync now automatically auto send new blueprints', anchor: 'dumpers-upload', fallback: pluginAnchor(DUMPERS_PLUGIN) },
+  { id: 'plugins', cat: 'addons', sec: 'Plugins', label: 'Plugins', one: 'What runs inside the app, its switches, states and what each may do.', words: 'plugin built-in extension grant audit activity pause relay team share sharing virpil leds lights devices first party third party other services makers', anchor: 'plugins' },
   { id: 'mcp', cat: 'addons', sec: 'Local MCP server', plugin: MCP_PLUGIN, label: 'Local MCP server', one: 'Lets an AI assistant on this PC ask read-only questions about your game data.', words: 'claude code desktop ai assistant mcp token experimental plugin', anchor: 'mcp-server' },
   { id: 'mcp-drafts', cat: 'addons', sec: 'Local MCP server', plugin: MCP_PLUGIN, label: 'Let an assistant draft cockpit designs', one: 'Your assistant reads your designs and hands in drafts; you save them.', words: 'claude ai assistant mcp cockpit design draft panel look', anchor: 'mcp-drafts' },
   { id: 'cli', cat: 'advanced', sec: 'Command line', label: 'Command line', one: 'Everything the app does is also a command; scripts and launch hooks use it.', words: 'cli terminal command exit codes remove', anchor: 'cli' },
@@ -244,6 +252,9 @@ const PLUGIN_SECTIONS: Record<string, string> = {
   'dev-mode': DEVTOOLS_PLUGIN,
   'devtools-workers': DEVTOOLS_PLUGIN,
   'devtools-elsewhere': DEVTOOLS_PLUGIN,
+  'dumpers-key': DUMPERS_PLUGIN,
+  'dumpers-upload': DUMPERS_PLUGIN,
+  'dumpers-privacy': DUMPERS_PLUGIN,
 };
 
 /** Old anchors that moved: where they land now. */
@@ -366,7 +377,8 @@ export function downloadRows(s: DownloadInputs, opts: { storeManaged?: boolean }
   rows.push(
     { id: 'net-patch-repos', label: 'Download text fixes', host: 'github.com', on: s.patch_repos?.download ?? true, cat: 'online' },
     { id: 'net-uex', label: 'Download UEX market prices', host: 'api.uexcorp.space', on: s.network.uex, cat: 'online' },
-    { id: 'net-dumpers', label: "Upload blueprints to Dumper's Repo", host: 'dcyugmcvlmhlfmillzma.supabase.co', on: s.network.dumpers, cat: 'online' },
+    // A plugin since 2.1 (its switch is still `network.dumpers`): counted here all the same.
+    { id: 'net-dumpers', label: "Dumper's Repo plugin (blueprint upload)", host: 'dcyugmcvlmhlfmillzma.supabase.co', on: s.network.dumpers, cat: 'online' },
     { id: 'net-starorg', label: 'Connect StarOrg Tools', host: s.starorg?.environment === 'dev' ? 'dev.starorg.tools' : 'starorg.tools', on: s.network.starorg, cat: 'online' },
     { id: 'data-prebuilt', label: 'Download prebuilt game data', host: 'github.com', on: s.data?.prebuilt_dumps ?? true, cat: 'game' },
   );

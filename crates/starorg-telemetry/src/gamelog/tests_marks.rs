@@ -334,3 +334,36 @@ fn a_test_run_counts_and_shows_the_newest_lines() {
     let none = watch::scan(Some(std::path::Path::new("/nonexistent/Game.log")), "door").unwrap();
     assert!(!none.found);
 }
+
+#[test]
+fn injury_signals_say_which_parts_worst_first_and_na_once_the_game_is_gone() {
+    let mut r = Rig::new();
+    let mut g = GameLog::new(false);
+    // Nothing yet: no text, none counted, worst `none`.
+    r.step(&g, false, T0);
+    assert_eq!(r.get("game.log.injuries"), Value::NotAvailable);
+    assert_eq!(r.get("game.log.injuries.count"), Value::Count(0));
+    assert!(matches!(r.get("game.log.injuries.worst"), Value::State(s) if s.key == "none"));
+    g.fold_line(&notice(
+        1,
+        "Moderate Injury Detected - Right leg - Tier 2 Treatment Required ",
+    ));
+    g.fold_line(&notice(
+        2,
+        "Severe Injury Detected - Torso - Tier 1 Treatment Required ",
+    ));
+    assert!(r.step(&g, false, T0 + 3000).0);
+    assert_eq!(
+        r.get("game.log.injuries"),
+        Value::Text("TORSO T1 · R LEG T2".into())
+    );
+    assert_eq!(r.get("game.log.injuries.count"), Value::Count(2));
+    assert!(matches!(r.get("game.log.injuries.worst"), Value::State(s) if s.key == "severe"));
+    // An injury is no mark: the last event is not about it.
+    assert_eq!(r.get("game.log.last_event"), Value::NotAvailable);
+    // The game is gone: N/A, nothing claims what happened since.
+    r.step(&g, true, T0 + 4000);
+    assert_eq!(r.get("game.log.injuries"), Value::NotAvailable);
+    assert_eq!(r.get("game.log.injuries.count"), Value::NotAvailable);
+    assert_eq!(r.get("game.log.injuries.worst"), Value::NotAvailable);
+}

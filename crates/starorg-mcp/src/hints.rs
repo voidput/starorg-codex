@@ -10,7 +10,8 @@
 use crate::sources::{LootContainer, MinedReport, OreQuality};
 use starorg_core::apply::{OBTAIN_LATER, ObtainFetch, ObtainProvider, ObtainSource};
 use starorg_core::model::{
-    LootHint, MinedHint, ObtainHints, QualityHint, QualityOverride, SellHint, ShopHint,
+    FactsWanted, ItemFacts, LootHint, MinedHint, ObtainHints, QualityHint, QualityOverride,
+    SellHint, ShopHint,
 };
 use starorg_gamedata::query::obtain::AreaSummary;
 use starorg_gamedata::query::sells::{MatchStats, SellRow};
@@ -127,6 +128,19 @@ impl ObtainSource for ToolsObtain {
 
     fn ready(&self, channel: &str) -> bool {
         !self.stored_only || self.tools.stored_obtain_hints(channel).is_some()
+    }
+
+    fn facts(&self, channel: &str, want: FactsWanted) -> (ItemFacts, Vec<String>) {
+        let mode = crate::facts::FactsMode {
+            extract: self.extract,
+            deadline: self.deadline,
+            later: self.stored_only,
+        };
+        self.tools.item_facts(channel, want, mode)
+    }
+
+    fn facts_ready(&self, channel: &str, want: FactsWanted) -> bool {
+        !self.stored_only || self.tools.item_facts_ready(channel, want)
     }
 }
 

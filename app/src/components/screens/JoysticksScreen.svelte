@@ -1,6 +1,6 @@
 <script lang="ts">
   /**
-   * Cockpit > Joysticks (the plugin Joystick slots, experimental): one row per joystick slot of the
+   * Devices > Joysticks (the plugin Joystick slots, experimental): one row per joystick slot of the
    * channel, against the order the user saved as good, and the console lines that put the binds
    * back, to copy. The words are in lib/joysticks.ts; Rust compares.
    *
@@ -23,6 +23,8 @@
   import { toContractError } from '@/lib/contract/client';
   import { joysticksApi, type JoystickSlots } from '@/lib/contract/joysticks';
   import { SETTLE_MS, SIMPLE_WAY, TEXT, bindsText, blockLines, headline, howTo, rowState, saveAction, sources, stickName } from '@/lib/joysticks';
+  import { offersCopy } from '@/lib/settingsBackup';
+  import JoystickCopyOffer from './JoystickCopyOffer.svelte';
   import { app } from '@/lib/stores/app.svelte';
   import { telemetry } from '@/lib/stores/telemetry.svelte';
   import { toast } from '@/lib/stores/toast.svelte';
@@ -148,6 +150,7 @@
             <p class="max-w-[85ch] text-[13px]"><strong class="font-semibold">{TEXT.saves}</strong> {TEXT.after}</p>
           </div>
         {/if}
+        {#if offersCopy(view)}<JoystickCopyOffer {view} />{/if}
         {#if view.saved_unreadable}<p class="text-warning pl-7.5 text-[13px]">{TEXT.unreadable}</p>{/if}
       </Card.Content>
     </Card.Root>

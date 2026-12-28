@@ -4,7 +4,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { Glide } from '../src/lib/designer/glide.ts';
+import { GLIDE_HOLD_MS, Glide, RISE_HOLD_MS, Rise, Scroll, Swap, Turn, unwrap } from '../src/lib/designer/glide.ts';
 import { MISSING_WORD, decodeWire, formatNumber, isStale, levelOf, readSignal, readingText, ruleValue, sameWire, toRuleValues, toneFor, type Reading } from '../src/lib/designer/values.ts';
 import { Poller } from '../src/lib/designer/poller.ts';
 import { elementsFor, parsePanel } from '../src/lib/designer/panel.ts';
@@ -205,12 +205,84 @@ test('poller: a read that never answers times out, reports, and polling goes on'
 
 test('a level slides only when its change is seen', () => {
   const g = new Glide();
-  assert.equal(g.of(0, 0.5), undefined, 'the first one is just drawn');
-  assert.equal(g.of(0, 0.504), undefined);
-  assert.equal(g.of(0, 0.4), true);
-  assert.equal(g.of(1, 0.9), undefined, 'another part has its own past');
-  assert.equal(g.of(0, null), undefined);
-  assert.equal(g.of(0, 0.9), undefined, 'back from no data: nothing to slide from');
+  assert.equal(g.of(0, 0.5, 0), undefined, 'the first one is just drawn');
+  assert.equal(g.of(0, 0.504, 200), undefined);
+  assert.equal(g.of(0, 0.4, 400), true);
+  assert.equal(g.of(0, 0.402, 460), true, 'a hair in the middle of a slide keeps it sliding: taking the transition away would snap it');
+  assert.equal(g.of(0, 0.403, 400 + GLIDE_HOLD_MS), undefined, 'once the slide is over a hair is set');
+  assert.equal(g.of(1, 0.9, 700), undefined, 'another part has its own past');
+  assert.equal(g.of(0, null, 800), undefined);
+  assert.equal(g.of(0, 0.9, 820), undefined, 'back from no data: nothing to slide from');
+});
+
+test('a heading turns the short way round, and only a seen turn slides', () => {
+  assert.equal(unwrap(359, 1), 361);
+  assert.equal(unwrap(1, 359), -1);
+  assert.equal(unwrap(720, 10), 730);
+  const t = new Turn();
+  assert.deepEqual(t.of(350, 0), { deg: 350, glide: undefined }, 'the first one is just drawn');
+  assert.deepEqual(t.of(10, 200), { deg: 370, glide: true }, 'through north: 20 degrees on, not 340 back');
+  assert.deepEqual(t.of(10.1, 260), { deg: 370.1, glide: true }, 'a fraction in the middle of a turn keeps it turning');
+  assert.deepEqual(t.of(10.2, 200 + GLIDE_HOLD_MS), { deg: 370.2, glide: undefined }, 'a fraction of a degree is set');
+  assert.equal(t.of(null, 600), null);
+  assert.deepEqual(t.of(90, 700), { deg: 90, glide: undefined }, 'back from no data: nothing to turn from');
+});
+
+test("a tape's scale slides under its mark, and is drawn anew after a jump", () => {
+  const s = new Scroll();
+  assert.deepEqual(s.of(1000, 200, undefined, 0), { anchor: 1000, at: 1000, shift: 0, glide: undefined });
+  assert.deepEqual(s.of(1050, 200, undefined, 200), { anchor: 1000, at: 1050, shift: 0.25, glide: true }, 'the ticks stay, the strip moves');
+  assert.deepEqual(s.of(1051, 200, undefined, 200 + GLIDE_HOLD_MS), { anchor: 1000, at: 1051, shift: 0.255, glide: undefined }, 'a hair: set, not slid');
+  assert.deepEqual(s.of(1140, 200, undefined, 800), { anchor: 1000, at: 1140, shift: 0.7, glide: true });
+  assert.deepEqual(s.of(1230, 200, undefined, 900), { anchor: 1230, at: 1230, shift: 0, glide: undefined }, 'a span from the anchor: drawn anew round it');
+  assert.deepEqual(s.of(5000, 200, undefined, 1000), { anchor: 5000, at: 5000, shift: 0, glide: undefined }, 'a jump is not slid');
+  const deg = new Scroll();
+  deg.of(355, 90, 360);
+  assert.deepEqual(deg.of(5, 90, 360), { anchor: 355, at: 365, shift: 10 / 90, glide: true }, 'through north the short way');
+  assert.equal(deg.of(null, 90, 360), null);
+});
+
+test('a lamp is marked once each time it turns worse, never for how it opens', () => {
+  const r = new Rise();
+  let t = 0;
+  const at = (tone: string | null, dt = 10_000) => r.of(tone, (t += dt));
+  assert.equal(at('danger'), 0, 'a page that opens on a warning does not flash');
+  assert.equal(at('ok'), 0);
+  assert.equal(at('warn'), 1);
+  assert.equal(at('warn'), 1, 'still caution: no second mark');
+  assert.equal(at('danger'), 2, 'caution to warning');
+  assert.equal(at('warn'), 2, 'better is not marked');
+  assert.equal(at(null), 2, 'no reading');
+  assert.equal(at('warn'), 2, 'back from no reading to the same tone: no rise');
+  assert.equal(at('danger'), 3);
+});
+
+test('a lamp hovering on a limit is washed once, not on every crossing', () => {
+  const r = new Rise();
+  let t = 0;
+  const at = (tone: string | null, dt: number) => r.of(tone, (t += dt));
+  assert.equal(at('ok', 0), 0);
+  assert.equal(at('warn', 200), 1);
+  for (let i = 0; i < 20; i++) {
+    at('ok', 200);
+    assert.equal(at('warn', 200), 1, 'a jitter across the limit at 5 Hz');
+  }
+  // Long at caution, a moment ok, caution again: it was that bad a moment ago.
+  assert.equal(at('ok', 30_000), 1);
+  assert.equal(at('warn', 500), 1);
+  assert.equal(at('ok', 200), 1);
+  assert.equal(at('warn', RISE_HOLD_MS + 1), 2, 'calm for longer than the hold: marked again');
+  assert.equal(at('danger', 200), 3, 'worse than it has been: marked at once');
+});
+
+test('a message that changes fades over the one before, never when it is first drawn', () => {
+  const s = new Swap<string>();
+  assert.deepEqual(s.of('All quiet', 'a'), { n: 0, was: null }, 'a page opens without a fade');
+  assert.deepEqual(s.of('All quiet', 'a2'), { n: 0, was: null }, 'the same words: nothing changes');
+  assert.deepEqual(s.of('SHIELDS DOWN', 'b'), { n: 1, was: 'a2' });
+  const again = s.of('SHIELDS DOWN', 'b');
+  assert.equal(again.n, 1, 'redrawn with the same words: the fade is not started again');
+  assert.deepEqual(s.of('All quiet', 'c'), { n: 2, was: 'b' });
 });
 
 test('the same value again is the same: plain ones and the little objects by content', () => {

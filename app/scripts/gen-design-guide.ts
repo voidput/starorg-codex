@@ -23,6 +23,7 @@ import { writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { isDeepStrictEqual } from 'node:util';
+import { BUILTIN_OVERLAYS } from '../src/lib/designer/builtins/overlays.ts';
 import { BUILTIN_DESIGNS } from '../src/lib/designer/builtins/designs.ts';
 import { BUILTIN_PANELS, PANEL_GROUPS } from '../src/lib/designer/builtins/index.ts';
 import { FAMILY_LABEL, kindWords, signalWords } from '../src/lib/designer/catalog.ts';
@@ -31,17 +32,20 @@ import {
   BACKDROPS, BUILTIN_LOOKS, BUILTIN_LOOK_IDS, COLOUR_TOKENS, CORNERS, FACES, FRAMES, FRAME_MARKS, GLOW_ON, KEY_FACES, LARGE_PX, LOOK_FORMAT, LOOK_NOTES, LOOK_VERSION, MAX_ACCENTS, MAX_LOOK_NAME,
   MAX_RAIL_COLORS, MIN_ACCENTS, MIN_LARGE_CONTRAST, MIN_TEXT_CONTRAST, MOTIONS, OFF_ON, RAILS, RANGES, SEE_THROUGH, SPREADS, TITLE_AT, VARIANTS, checkLook, parseLook,
 } from '../src/lib/designer/look.ts';
+import { CANVAS_H, CANVAS_SIZES, CANVAS_W, EFFECTS, EFFECT_MS, MAX_OVERLAYS, MAX_OVERLAY_PAGES, MAX_PARTS, MIN_PART, OVERLAY_KIND, PART_SCALE, parseOverlay, partSize, safePx } from '../src/lib/designer/overlayDesigns.ts';
 import { MIN_WORD_PX, SIZE_FACTOR } from '../src/lib/designer/fit.ts';
 import { MAX_LOGIC_RULES, WAIT_MS_DEFAULT, WAIT_MS_MAX } from '../src/lib/designer/pageLogic.ts';
 import {
   ALIGNS, BAR_DIRS, CLOCKS, CONTEXTS, DANGEROUS_ACTIONS, ELEMENT_KINDS, FORMATS, FRAME_EDGES, GAUGE_SWEEPS, ICONS, KEY_LOOKS, LEVEL_STYLES, MAX_BANNERS, MAX_BANNER_TEXT, MAX_CASES, MAX_CHART_LINES,
-  MAX_CHOICES, MAX_DEPTH, MAX_ELEMENTS, MAX_LABEL, MAX_LAMPS, MAX_LEVELS, MAX_MAP, MAX_MARKS, MAX_NAME, MAX_SHIP_MARKS, MAX_SLICES, MAX_STATES, MIN_SLICES, MAX_STEPS, MAX_TEAM_ROWS, MAX_TEXT, MAX_TONES, MAX_UNIT, PAGE_COLS, PAGE_GOES,
+  MAX_CHOICES, MAX_DEPTH, SEATS, MAX_ELEMENTS, MAX_LABEL, MAX_LAMPS, MAX_LEVELS, MAX_MAP, MAX_MARKS, MAX_NAME, MAX_SHIP_MARKS, MAX_SLICES, MAX_STATES, MIN_SLICES, MAX_STEPS, MAX_TEAM_ROWS, MAX_TEXT, MAX_TONES, MAX_UNIT, PAGE_COLS, PAGE_GOES,
   PAGE_MAX_ROWS, PANEL_FORMAT, PANEL_GRID, PANEL_VERSION, PROGRESS_STYLES, SIZED_KINDS, SIZES, TEAM_SIZES, TEXT_ROLES, TONES, accepts, buttonsOf, parsePanel, type ElementKind, type SignalUse,
 } from '../src/lib/designer/panel.ts';
 import { RULE_MAX_DEPTH, RULE_MAX_LEAVES, RULE_MAX_TEXT } from '../src/lib/designer/rules.ts';
 import { INPUT_KINDS, SHAPES, SHAPE_RATIO, TOUCH_MIN_PX } from '../src/lib/designer/shapes.ts';
-import { FILE_MAX_BYTES, MAX_FILE_LOOKS, MAX_FILE_PANELS, SHARE_FORMAT, SHARE_VERSION, buildPreview, exportDesign, exportLook, exportPanel, readShareText, type ShareFile } from '../src/lib/designer/share.ts';
+import { FILE_MAX_BYTES, MAX_FILE_LOOKS, MAX_FILE_PANELS, SHARE_FORMAT, SHARE_VERSION, buildPreview, exportDesign, exportLook, exportOverlay, exportPanel, readShareText, type ShareFile } from '../src/lib/designer/share.ts';
 import { SIGNALS } from '../src/lib/designer/signals.ts';
+import { neverShown } from '../src/lib/designer/values.ts';
+import { JUMP_STYLES } from '../src/lib/designer/jumpView.ts';
 import { ACTION_WORDS, humanName } from '../src/lib/telemetry.ts';
 
 // ---- Field tables ---------------------------------------------------------------------------------
@@ -100,8 +104,8 @@ const lamp: Fields = { signal: req(signal('lamp_item')), label, icon, map };
 export const ELEMENTS: Record<ElementKind, { about: string; fields: Fields }> = {
   readout: { about: 'A value as figures or words, with a label.', fields: { signal: req(signal('readout')), format, unit: text(MAX_UNIT), label, icon, map, tones, align: oneOf(ALIGNS) } },
   text: { about: 'Fixed words.', fields: { text: req(text(MAX_TEXT)), role: oneOf(TEXT_ROLES), align: oneOf(ALIGNS) } },
-  bar: { about: 'A level as a bar.', fields: { signal: req(signal('bar')), label, tones, dir: oneOf(BAR_DIRS) } },
-  gauge: { about: 'A level as an arc.', fields: { signal: req(signal('gauge')), label, tones, sweep: oneOf(GAUGE_SWEEPS, 'Degrees.') } },
+  bar: { about: 'A level as a bar.', fields: { signal: req(signal('bar')), label, tones, dir: oneOf(BAR_DIRS), bipolar: bool('Fill outward from the middle (center zero).') } },
+  gauge: { about: 'A level as an arc.', fields: { signal: req(signal('gauge')), label, tones, sweep: oneOf(GAUGE_SWEEPS, 'Degrees.'), bipolar: bool('Fill outward from top center (center zero).') } },
   tape: { about: 'A moving scale (heading, speed, height).', fields: { signal: req(signal('tape')), step: number(0.1, 10_000), span: number(1, 100_000, 'How much of the scale shows.') } },
   compass: { about: 'A compass rose.', fields: { signal: req(signal('compass')) } },
   lamp: { about: 'One state as a lamp.', fields: { ...lamp, signal: req(signal('lamp')) } },
@@ -141,11 +145,18 @@ export const ELEMENTS: Record<ElementKind, { about: string; fields: Fields }> = 
   page: { about: 'Goes to another page of the design. Sends nothing to the game.', fields: { go: { ...req(oneOf(PAGE_GOES)), ex: 'named' }, page: text(MAX_NAME, 'The page\'s name, for `named`.'), label, icon } },
   sounds: { about: 'On, Critical only or Off for the alert sounds of the player\'s PC. Sends nothing to the game.', fields: { label } },
   map: { about: 'Opens the tracked contract\'s place on StarOrg Lab\'s map, in the browser of the player\'s PC. Never names the place; sends nothing to the game.', fields: { label } },
-  party: { about: 'The members of the player\'s room on a relay, the urgent first: ship, hull, shield, health, who is down. Binds no signal; empty unless the player has "See my team" on. Give such a panel no `title`: the part has its own header.', fields: { size: oneOf(TEAM_SIZES, 'Two lines a member, one line, or a chip.'), max: int(1, MAX_TEAM_ROWS, 'Members at most; as many as fit without it.'), hide_empty: bool('Draw nothing while there is nothing to show.'), label } },
+  party: { about: 'The members of the player\'s room on a relay, the urgent first: ship, hull, shield, health, who is down. Binds no signal; empty unless the player has "See my team" on. Give such a panel no `title`: the part has its own header.', fields: { size: oneOf(TEAM_SIZES, 'Two lines a member, one line, or a chip.'), max: int(1, MAX_TEAM_ROWS, 'Members at most; as many as fit without it.'), hide_empty: bool('Draw nothing while there is nothing to show. Over the game and on a stream an empty part (or one listing only the player) always draws nothing.'), hide_me: bool('Leave the player\'s own row out: only the teammates are listed. The head count still counts the player; alone, the part shows its empty line.'), squads: bool('Rows under a heading a squad (name, type, count) when the room has squads, those in none last. Default true; a strip has no headings, its chips go by squad.'), my_squad_first: bool('The player\'s squad first; when rows run short the other squads fold to one line each ("Bravo · flight 5: 1 down"), their down and dead members still listed. Default true.'), my_squad_only: bool('Only the player\'s squad. Default false; in no squad the part says so.'), label } },
+  squad: { about: 'The player\'s own squad in a relay room: its name and type, the squad it reports to, its lead, members up and down. As `party`; "You are in no squad" or "This room has no squads" otherwise.', fields: { hide_empty: bool(), label } },
   fleet: { about: 'The room\'s ships, the worst hull first. As `party`; `strip` is the three worst.', fields: { size: oneOf(TEAM_SIZES), max: int(1, MAX_TEAM_ROWS), hide_empty: bool(), label } },
   target: { about: 'The target someone in the room called. As `party`.', fields: { hide_empty: bool(), label } },
   help: { about: 'Who in the room called for help and where, and the key that calls (held 0.6 s; it sends the name of the player\'s place to the room, nothing to the game).', fields: { max: int(1, MAX_TEAM_ROWS), hide_empty: bool(), label } },
   guns: { about: 'The seat\'s guns by name with their state.', fields: { rows: int(1, 8) } },
+  nav_strip: { about: 'Which way to turn to the destination of the Navigation page, with distance, time and height; "Type /showlocation" while there is no fix. Where the player is: "Position is hidden" on each screen until the player shows it there with its own switch of the plugin Navigation (this PC\'s cockpit, paired devices, over the game). Shows on the game overlay; never on a stream or OBS page.', fields: { plain: bool('Words only, no heading scale: the compact "way to a place".') } },
+  nav_radar: { about: 'The destination and the places around the player on a radar. Hidden and shown like nav_strip; never on a stream.', fields: {} },
+  daylight: { about: 'Light or night at the destination picked on the Navigation page ("Light, 36 min left", "Night, 1 h 12 min until sunrise") and the next hours as a bar. Needs no /showlocation, but where the player goes is their choice of place: hidden and shown like nav_strip; never on a stream.', fields: {} },
+  timers: { about: 'The executive hangars and the timers the player started on the Timers page, the first to change first, each with its state and the time left. Runs with Live telemetry off. An own countdown reads "Own countdown, 45 min", never the name the player gave it. Over the game a part with nothing to show draws nothing.', fields: { rows: int(1, 7, 'Rows at most, the hangars counted; as many as fit without it.'), started: bool('Only the timers the player started: the hangars are left out.') } },
+  body: { about: 'A plain body figure: each part Game.log last reported injured filled in its tone with its tier (T1 severe, T2 moderate, T3 minor), from `game.log.injuries`. Last reported, not live: no line says an injury was treated, so a part stays marked until 30 minutes after its notice. Says "Turn on Read Game.log events" while that is off. Binds no signal; put health, oxygen and alerts beside it.', fields: {} },
+  jump_view: { about: 'A quantum jump as a picture, from `ship.quantum.*` (binds no signal): while the drive calibrates a dot draws a portal\'s outline (the spool fills its faint track first); calibrated, it closes and flares once ("Ready to jump"); on engage it opens into a tunnel with the time left under it, and distance and progress where the build sends them; in the last 12 seconds a marker grows in the middle; in the cooldown it dims. Drive off or no data: the quiet face, no portal. Moves only while calibrating or in quantum, at most 30 frames a second, never over the game, on a stream, in a look without motion or under reduced motion: there it is a still picture with the same words.', fields: { style: oneOf(JUMP_STYLES, 'The portal\'s shape: `auto` (or absent) the maker\'s of a ship maker look and a neutral ring for any other look; `ring` or a maker id for that one always.') } },
 };
 
 /** The fields every element has. */
@@ -162,7 +173,11 @@ export const PANEL: Fields = {
   name: req(text(MAX_NAME)),
   title: text(MAX_NAME, 'Drawn on the panel.'),
   size: req(object({ default: req({ ...cells, ex: [8, 6] }), min: { ...cells, ex: [4, 3] }, max: { ...cells, ex: [24, 12] } })),
-  needs: object({ context: { t: 'list', of: CONTEXTS, max: CONTEXTS.length }, empty: text(MAX_NAME, 'Shown instead in any other activity.') }, 'Shown only during these activities.'),
+  needs: object({
+    context: { t: 'list', of: CONTEXTS, max: CONTEXTS.length },
+    seat: { t: 'list', of: SEATS, max: SEATS.length, about: 'And only from these seats (game.mode: a turret is gunner, a passenger crew). For keys and instruments only a pilot or a gunner acts on; read-only ship state needs none. Ignored while the seat is not known.' },
+    empty: text(MAX_NAME, 'Shown instead in any other activity or seat; default "Pilot seat only" and the like for a seat need, else "Not now".'),
+  }, 'Shown only during these activities.'),
   elements: { t: 'elements', req: true },
   shapes: object(Object.fromEntries(SHAPES.map((s) => [s, object({ elements: { t: 'elements' } })])), 'A different arrangement for a panel tile of that shape; `elements` is used for every other.'),
 };
@@ -199,6 +214,43 @@ export const DESIGN: Fields = {
   }, undefined, 1)),
   logic: object({ on: bool('Follow what the player does.'), rules: list(MAX_LOGIC_RULES, { when: req(rule()), page: req({ t: 'id', about: 'A page\'s id.', ex: 'page-1' }) }, 'The first that holds picks the page.'), default: { t: 'id', null: true, about: 'The page otherwise; null: the page stays.', ex: 'page-1' }, wait_ms: int(0, WAIT_MS_MAX) }, 'Page logic.'),
   pack_items: { t: 'object', about: 'Not in a shared file.' },
+};
+
+const fraction = (about: string, ex: number): Field => ({ ...number(0, 1, about), ex });
+export const OVERLAY: Fields = {
+  kind: req(oneOf([OVERLAY_KIND])),
+  id: { t: 'id', about: 'Any; the app gives its own.', ex: 'd0' },
+  name: req(text(MAX_NAME)),
+  w: { ...int(CANVAS_W[0], CANVAS_W[1], 'The canvas in pixels: the size of the stream, or of the monitor it shows on over the game.'), ex: 1920 },
+  h: { ...int(CANVAS_H[0], CANVAS_H[1]), ex: 1080 },
+  look: { t: 'id', about: 'A ready-made look\'s id, or l0 for the file\'s own first look.', ex: 'hud' },
+  follow_maker: { ...bool('Draw in the look of the flown ship\'s maker when there is one.'), ex: true },
+  crime_stat: bool('Only the player turns this on; not in a shared file.'),
+  sound: bool('Only the player turns this on; not in a shared file.'),
+  pages: req(list(MAX_OVERLAY_PAGES, {
+    id: { t: 'id', ex: 'page-1' },
+    name: req(text(MAX_NAME)),
+    look: { t: 'id', about: 'For this page only.', ex: 'hud' },
+    parts: req(list(MAX_PARTS, {
+      id: req({ t: 'id', about: 'This page\'s name for it.', ex: 'part' }),
+      panel: { t: 'id', one: true, about: 'A ready-made panel\'s id, or u0, u1... for the file\'s own panels in order.', ex: 'builtin-speed' },
+      alerts: { ...bool('true: the alerts in words, as cards. One such part a page.'), one: true },
+      x: req(fraction('Left edge as a fraction of the canvas\'s width.', 0.1)),
+      y: req(fraction('Upper edge as a fraction of its height.', 0.1)),
+      w: req(fraction(`Width as a fraction, ${MIN_PART} at least.`, 0.2)),
+      h: req(fraction('Height as a fraction.', 0.2)),
+      show: rule('Shown only while it holds. A part whose rule cannot be read is left out.'),
+      effect: oneOf(EFFECTS, 'How it comes and goes; fade unless given.'),
+      scale: number(PART_SCALE[0], PART_SCALE[1], 'The part\'s own size: its panel\'s type, bars, icons and gaps drawn this much larger, on top of the canvas\'s type size. 1 unless given; 0.85 is 85 %. Make the box larger or smaller by the same factor with it, so the panel keeps its layout. Older builds draw it at 1.'),
+      party: object({
+        hide_me: bool('Your own row is not listed.'),
+        squads: bool('Rows under their squad\'s name; true unless given.'),
+        my_squad_first: bool('Your squad first; true unless given.'),
+        my_squad_only: bool('Only your squad.'),
+      }, 'This part\'s own party list options, put on every party list of its panel; the panel\'s own unless given. The overlay reads all four when it is there.'),
+    }, 'Drawn in this order: a later one lies over an earlier one.')),
+  }, undefined, 1)),
+  logic: DESIGN.logic!,
 };
 
 // ---- The tables against the parsers -----------------------------------------------------------------
@@ -294,6 +346,10 @@ export function checkTables(): void {
     const r = parseDesign(v);
     return { out: r?.design ?? null, issues: r?.issues ?? ['not a design'] };
   });
+  check('overlay', OVERLAY, (v) => {
+    const r = parseOverlay(v);
+    return { out: r?.design ?? null, issues: r?.issues ?? ['not an overlay'] };
+  });
 }
 
 // ---- The guide ----------------------------------------------------------------------------------------
@@ -348,6 +404,50 @@ export const EXAMPLE = {
   ],
 };
 
+/**
+ * An overlay over the game on a 4K monitor: teammates at the left without the player's own row,
+ * vitals at the lower left, the ship's shields and hull a size larger at the lower right while in a
+ * ship, the alerts at the upper right. The middle stays free. It must import without an issue.
+ */
+export const GAME_EXAMPLE = {
+  format: SHARE_FORMAT,
+  version: SHARE_VERSION,
+  kind: OVERLAY_KIND,
+  name: 'Over the game',
+  panels: [
+    {
+      format: PANEL_FORMAT,
+      version: PANEL_VERSION,
+      name: 'Teammates',
+      size: { default: [8, 9], min: [5, 3], max: [24, 12] },
+      elements: [{ kind: 'party', at: [0, 0, 24, 24], size: 'compact', hide_me: true, hide_empty: true, my_squad_first: true }],
+    },
+  ],
+  looks: [],
+  overlays: [
+    {
+      kind: OVERLAY_KIND,
+      id: 'd0',
+      name: 'Over the game',
+      w: 3840,
+      h: 2160,
+      look: 'hud',
+      pages: [
+        {
+          id: 'page-1',
+          name: 'Page 1',
+          parts: [
+            { id: 'team', panel: 'u0', x: 0.017, y: 0.3, w: 0.15, h: 0.3 },
+            { id: 'vitals', panel: 'builtin-vitals', x: 0.017, y: 0.74, w: 0.15, h: 0.22 },
+            { id: 'shields', panel: 'builtin-shields', x: 0.79, y: 0.62, w: 0.19, h: 0.34, scale: 1.25, show: { signal: 'game.in_ship', is: true } },
+            { id: 'alerts', alerts: true, x: 0.75, y: 0.03, w: 0.23, h: 0.25 },
+          ],
+        },
+      ],
+    },
+  ],
+};
+
 const USES: readonly SignalUse[] = ['bar', 'gauge', 'level_item', 'tape', 'compass', 'lamp', 'lamp_item', 'button_state', 'ship_hull', 'dial', 'dial_peak', 'progress', 'progress_goal', 'progress_time', 'shield', 'ship', 'spark', 'chart_item', 'timer', 'list'];
 
 /** Stacks inside each other that the parser takes. */
@@ -373,6 +473,10 @@ export function guide(): Record<string, unknown> {
   checkStacks();
   const ok = buildPreview(EXAMPLE as unknown as Record<string, unknown>);
   if (!ok.ok || ok.preview.unreadable.length || ok.preview.panels.some((p) => p.issues.length || p.newer.length) || ok.preview.design?.missing.length) throw new Error(`the example does not import: ${JSON.stringify(ok)}`);
+  const team = ['builtin-party', 'builtin-party-compact', 'builtin-party-strip', 'builtin-my-squad', 'builtin-fleet', 'builtin-called-target', 'builtin-need-help'];
+  if (team.some((id) => !BUILTIN_PANELS[id])) throw new Error('a team panel named in the guide is gone');
+  const game = buildPreview(GAME_EXAMPLE as unknown as Record<string, unknown>);
+  if (!game.ok || game.preview.unreadable.length || game.preview.panels.some((p) => p.issues.length || p.newer.length) || game.preview.overlay?.missing.length || game.preview.overlay?.design.pages[0]?.parts.length !== 4) throw new Error(`the game example does not import: ${JSON.stringify(game)}`);
   const usable = SIGNALS.filter((s) => s.retired === null);
   return {
     v: 1,
@@ -383,11 +487,12 @@ export function guide(): Record<string, unknown> {
         file: {
           format: SHARE_FORMAT,
           version: SHARE_VERSION,
-          kind: '"mfd": a design with the panels and the look of its own. "panel": one panel. "look": one look.',
+          kind: '"mfd": a design with the panels and the look of its own. "panel": one panel. "look": one look. "overlay": an overlay, for a stream or over the game, with the panels and the look of its own.',
           name: 'The name of the item.',
           panels: 'The file\'s own panels; a page names them u0, u1... in order.',
           looks: 'The file\'s own looks: l0, l1...',
           layouts: 'For "mfd": exactly one design.',
+          overlays: 'For "overlay": exactly one overlay (topic overlays).',
         },
         advice: [
           'Start from what is there: designs_list, then design_read of the design nearest to the wish. Ready-made panels can be used by id without copying them.',
@@ -396,7 +501,7 @@ export function guide(): Record<string, unknown> {
           'The check does not measure text. Look at design_picture: where words come out small, give the panel a larger tile or fewer elements.',
           `On a touch screen a key needs ${TOUCH_MIN_PX} px each way.`,
         ],
-        limits: { bytes_of_a_file: FILE_MAX_BYTES, designs: MAX_DESIGNS, pages: MAX_PAGES, panels_on_a_page: MAX_PAGE_PANELS, elements_in_a_panel: MAX_ELEMENTS, stacks_inside_each_other: MAX_STACKS, name: MAX_NAME, label: MAX_LABEL },
+        limits: { bytes_of_a_file: FILE_MAX_BYTES, designs: MAX_DESIGNS, overlays: MAX_OVERLAYS, pages: MAX_PAGES, panels_on_a_page: MAX_PAGE_PANELS, elements_in_a_panel: MAX_ELEMENTS, stacks_inside_each_other: MAX_STACKS, name: MAX_NAME, label: MAX_LABEL },
       },
       screens: {
         shapes: Object.fromEntries(SHAPES.map((s) => [s, { label: SHAPE_LABEL[s], px: SHAPE_SIZE[s] }])),
@@ -418,12 +523,38 @@ export function guide(): Record<string, unknown> {
         contrast: `text, heading and muted on surface, and on_accent on accent: ${MIN_TEXT_CONTRAST}:1 at least. ok, warn and danger on surface the same, or ${MIN_LARGE_CONTRAST}:1 when value_size is ${LARGE_PX} or more; they must look different from each other and from every palette accent.`,
         look: LOOK,
       },
+      overlays: {
+        what: 'An overlay is one see-through canvas with parts on pages; a part is a panel or the alerts in words, placed anywhere. Panels, looks and rules are those of a cockpit design. One overlay has two uses, and the player picks: on a stream (an OBS Browser Source, everybody who watches sees it) and over the game on the player\'s own monitor (the Game overlay: see-through, every click goes on to the game, only the player sees it). Ask which one is meant; advice and game_advice below are for each. design_read of a ready-made overlay is a whole stream example; game_example is one over the game.',
+        canvas: `w and h in pixels, ${CANVAS_W[1]} at most. For a stream the stream's size: ${CANVAS_SIZES.map((s) => s.label).join(', ')}. Over the game the monitor's own pixels (e.g. 3840 x 2160, 5120 x 2160, 3440 x 1440, 5120 x 1440): monitor below says the player's when the app has told it; else ask the player.`,
+        size: `A page cell of a panel's own size is about 50 px on a 1920 by 1080 canvas: a panel of 8 by 6 cells is ${[partSize({ w: 1920, h: 1080 }, [8, 6])].map((s) => `w ${s.w}, h ${s.h}`)[0]}.`,
+        logic: `Page logic as for a design: the first rule that holds picks the page, else default. Pages and parts come and go in ${EFFECT_MS} ms, or at once where the PC asks for less motion.`,
+        advice: [
+          'Leave the picture free: the middle and the lower middle belong to the game. Little and in the corners reads best.',
+          `Keep ${safePx({ w: 1920, h: 1080 })} px (3 % of the shorter side) from every edge.`,
+          'Everybody who watches reads it. Values that name the player are never sent; CrimeStat and sounds stay off until the player turns them on.',
+          'Nothing presses on a stream: buttons are drawn as lamps, so take panels that show values.',
+          'Use show for what matters only at times (fuel below a quarter, a quantum jump, an alert), so the overlay is quiet otherwise.',
+        ],
+        game_advice: [
+          'The canvas is the monitor\'s pixels, so a part is where it is drawn: x 0.02 on a 5120 wide canvas is 102 px from the edge.',
+          'Keep the middle free (about the centre 30 % across and 40 % down): aim, landing and what is ahead are there. Keep clear of the game\'s own HUD: the visor and the ship\'s screens in the lower middle and the chat and notices at the left and the top. The sides between them are best.',
+          'Type grows with the canvas (a 2160 px high canvas draws it twice as large as 1080), so on a 4K or ultrawide canvas parts read as on a 1080 p screen. Give a part scale 1.25 to 1.5 for what must be read at a glance; under 0.75 text reads badly over a moving picture. Make its box larger or smaller by the same factor.',
+          `Keep 3 % of the shorter side from every edge: ${safePx({ w: 1920, h: 1080 })} px on 1080, ${safePx({ w: 3840, h: 2160 })} px on 2160.`,
+          'Six parts a page or fewer, few and large; give the rest a show rule (in a ship, on foot, an alert, fuel low) or a page of its own with page logic.',
+          'Parts only over the game: the team panels (builtin-party, builtin-party-compact, builtin-party-strip, builtin-my-squad, builtin-fleet, builtin-called-target, builtin-need-help, or a panel with a party, squad, fleet, target or help element). On a stream and on the LAN view they are never drawn. They are empty until the player turns on "See my team" in a relay room, and the app offers them in its parts lists only while the player is in a relay room (the Navigation parts only while Navigation is on); a design may still hold them. hide_me on a party element leaves the player\'s own row out; squads, my_squad_first and my_squad_only group it by the room\'s squads.',
+          'CrimeStat and alert sounds stay the player\'s switches, on the Game overlay page: leave crime_stat and sound out.',
+          'design_draft answers with advice for the game (a part over the centre or at the edge, text too small, too many parts): follow it unless the player wants otherwise. Then look at design_picture: a large canvas comes out smaller there, so judge the places, not the type.',
+          'Only the player saves it, shows it over the game and arranges it on the monitor: design_draft_status says how.',
+        ],
+        game_example: GAME_EXAMPLE,
+        overlay: OVERLAY,
+      },
     },
     elements: Object.fromEntries(ELEMENT_KINDS.map((k) => [k, { about: ELEMENTS[k].about, ...(SIZED_KINDS.includes(k) ? { sized: true } : {}), fields: ELEMENTS[k].fields }])),
     families: Object.fromEntries([...new Set(SIGNALS.map((s) => s.family))].filter((f) => f !== 'identity').map((f) => [f, FAMILY_LABEL[f]])),
-    signals: Object.fromEntries(usable.filter((s) => !s.identity).map((s) => [s.id, `${signalWords(s.id)} (${kindWords(s)})`])),
-    identity: SIGNALS.filter((s) => s.identity).map((s) => s.id),
-    uses: Object.fromEntries(USES.map((u) => [u, usable.filter((s) => !s.identity && accepts(u, s)).map((s) => s.id)])),
+    signals: Object.fromEntries(usable.filter((s) => !neverShown(s)).map((s) => [s.id, `${signalWords(s.id)} (${kindWords(s)})`])),
+    identity: SIGNALS.filter(neverShown).map((s) => s.id),
+    uses: Object.fromEntries(USES.map((u) => [u, usable.filter((s) => !neverShown(s) && accepts(u, s)).map((s) => s.id)])),
     actions: Object.fromEntries(knownActions().map((a) => [a, humanName(a)])),
     dangerous: DANGEROUS_ACTIONS,
     icons: ICONS,
@@ -447,6 +578,7 @@ export function readyMade(): Record<string, unknown> {
     design: Object.fromEntries(BUILTIN_DESIGNS.map(({ design: d, about }) => [d.id, { name: d.name, about, shape: d.hints.shape, document: shared(exportDesign(d, '', () => null, () => null)) }])),
     panel: Object.fromEntries(PANEL_GROUPS.flatMap((g) => Object.entries(g.panels).map(([id, p]) => [id, { name: p.name, group: g.label, size: p.size.default, document: shared(exportPanel(p, '')) }]))),
     look: Object.fromEntries(BUILTIN_LOOK_IDS.map((id) => [id, { name: BUILTIN_LOOKS[id]!.name, about: LOOK_NOTES[id], document: shared(exportLook(BUILTIN_LOOKS[id]!, '')) }])),
+    overlay: Object.fromEntries(BUILTIN_OVERLAYS.map(({ design: d, about }) => [d.id, { name: d.name, about, canvas: [d.w, d.h], document: shared(exportOverlay(d, '', () => null, () => null)) }])),
   };
 }
 
@@ -471,12 +603,23 @@ export function exportFixture(): Record<string, unknown> {
   const read = parseDesign(src);
   if (!read || read.issues.length) throw new Error(`the design fixture: ${JSON.stringify(read?.issues)}`);
   const d = read.design;
+  const over = parseOverlay({
+    ...structuredClone(BUILTIN_OVERLAYS.find((b) => b.design.logic)!.design),
+    name: 'My stream',
+    look: 'look-9c',
+    crime_stat: true,
+    sound: true,
+  }, 'overlay-2')!.design;
+  const [first] = over.pages;
+  first!.look = 'look-9c';
+  for (const [i, ref] of ['panel-7f3a', 'panel-gone'].entries()) first!.parts.filter((p) => p.panel)[i]!.panel = ref;
   return {
-    layouts: { v: 1, rev: 12, panels, looks, layouts: [d], overlays: {} },
+    layouts: { v: 1, rev: 12, panels, looks, layouts: [d], overlays: {}, overlay_designs: { 'overlay-2': over } },
     exports: {
       design: { id: d.id, document: shared(exportDesign(d, '', (id) => panels[id] ?? null, (id) => looks[id] ?? null)) },
       panel: { id: 'panel-7f3a', document: shared(exportPanel(panel.panel, '')) },
       look: { id: 'look-9c', document: shared(exportLook(look, '')) },
+      overlay: { id: over.id, document: shared(exportOverlay(over, '', (id) => panels[id] ?? null, (id) => looks[id] ?? null)) },
     },
   };
 }

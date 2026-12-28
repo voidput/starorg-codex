@@ -130,6 +130,9 @@ is a reasonable guess, not observed behaviour.
 | `qt_available` | `$qt_floor_margin` ≥ 0 in NAV with `$quantum_seen` (re-arms at −250 or −15 % of the floor, the deeper) | info | vehicle | 300 s | on | no |
 | `pull_up` | `$time_to_ground` ≤ 4 s (re-arms at 8), in a spaceship with the gear up, not landed; for 0.3 s | critical | pilot | 10 s | on | no |
 | `heart_rate_high` | `actor.vitals.heart_rate` ≥ 160 (re-arms at 130) for 3 s while alive | warn | any | 120 s | off | no |
+| `injury_severe` | event `injury` with severity=severe | critical | any | 5 s | on | yes |
+| `injury_moderate` | event `injury` with severity=moderate | warn | any | 5 s | on | yes |
+| `injury_minor` | event `injury` with severity=minor | info | any | 5 s | off | yes |
 
 Notes on the table:
 
@@ -195,6 +198,13 @@ Notes on the table:
   ahead in level flight is not seen. Unverified: the 4 s and the 20 m/s have never been tried in flight.
 - `heart_rate_high` is off by default: how high a sprint alone takes the pulse is not known. 160 is
   where the panels turn the pulse red.
+- `injury_severe`, `injury_moderate` and `injury_minor` read the HUD notice `<Severity> Injury
+  Detected - <Part> - Tier <n> Treatment Required` from Game.log (seen in 4.10 and 5.0 builds, not
+  in every one) as an `injury` event with `severity`, `part`, `part_text` and `tier`; the toast is
+  the event's text ("Severe injury: torso. Tier 1 treatment"), the speech "Severe injury, torso"
+  (`{part_text}`). A repeat of the same notice for the same part within 60 s is no new event. Minor is off
+  by default: minor injuries come often and a med pen treats them. A severity the app does not know
+  fires no rule ([spec](plans/specs/telemetry-injuries.md)).
 
 ## Alerts about your team
 

@@ -6,6 +6,7 @@
  */
 import samples from './samples.gen.json';
 import type { RefineryView } from './refinery';
+import type { TimersView } from './timers';
 import type * as T from './types';
 
 interface Samples {
@@ -243,6 +244,9 @@ interface Samples {
   lab_item: T.LabTarget | null;
   palette_search: T.PaletteSearch;
   palette_search_not_set_up: T.PaletteSearch;
+  patch_news: T.PatchNews;
+  patch_news_not_read: T.PatchNews;
+  patch_news_no_earlier: T.PatchNews;
   lab_items: Record<string, T.LabTarget>;
   telemetry_event: string;
   telemetry_status: T.TelemetryStatus;
@@ -329,6 +333,10 @@ interface Samples {
   relay_team: T.RelayTeam;
   relay_team_off: T.RelayTeam;
   relay_need_help: T.RelayTeam;
+  relay_ask_event: string;
+  relay_status_ask: T.RelayStatus;
+  relay_answer: T.RelayStatus;
+  relay_status_left: T.RelayStatus;
   open_link_event: string;
   open_pending_link: T.OpenLink | null;
   open_pending_link_none: T.OpenLink | null;
@@ -384,13 +392,28 @@ interface Samples {
   joystick_slots: T.JoystickSlots;
   joystick_slots_save: T.JoystickSlots;
   joystick_slots_scenes: Record<string, T.JoystickSlots>;
+  game_overlay_status: T.GameOverlayStatus;
+  game_overlay_set: T.GameOverlayStatus;
+  game_overlay_scenes: Record<string, T.GameOverlayStatus>;
+  game_overlay_event: string;
+  game_overlay_page_event: string;
   nav_daylight: T.NavDaylight;
   nav_daylight_places: T.NavDaylight;
   nav_read: T.NavSpot;
   nav_read_here: T.NavSpot;
   nav_way: T.NavWay;
+  nav_live: T.NavLive;
+  settings_backup_overview: T.SettingsBackupOverview;
+  settings_backup_list: T.SettingsBackupList;
+  settings_backup_lists: Record<string, T.SettingsBackupList>;
+  settings_backup_compare: T.SettingsComparison;
+  settings_backup_joysticks: T.SettingsJoystickCopy | null;
+  settings_backup_restore: T.SettingsRestored;
+  settings_backup_now: T.SettingsBackupMade;
   refinery_orders_get: RefineryView;
   refinery_orders_save: null;
+  timers_get: TimersView;
+  timers_change: TimersView;
   overlay_obs_info: T.OverlayObsInfo;
   overlay_obs_added: T.OverlayObsAdded;
   packs_list_empty: T.PacksStatus;

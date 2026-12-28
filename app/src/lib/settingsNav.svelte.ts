@@ -8,7 +8,7 @@
  */
 import { tick } from 'svelte';
 import { PLUGINS_KEY, TREE_KEY, parseTreeState, pluginKey, pluginOfSection, revealChain, type SettingsCat, type TreeKey } from '@/lib/settings';
-import { pluginAnchor, pluginOfAnchor, pluginParents, pluginTree } from '@/lib/plugins';
+import { groupedTree, pluginAnchor, pluginOfAnchor, pluginParents } from '@/lib/plugins';
 import { plugins } from '@/lib/stores/plugins.svelte';
 import type { Settings } from '@/lib/contract/types';
 import { app } from '@/lib/stores/app.svelte';
@@ -64,7 +64,7 @@ class SettingsNav {
     this.section = null;
     this.plugin = id;
     this.setExpanded(PLUGINS_KEY, true);
-    for (const p of pluginParents(pluginTree(plugins.rows), id)) this.setExpanded(pluginKey(p), true);
+    for (const p of pluginParents(groupedTree(plugins.rows), id)) this.setExpanded(pluginKey(p), true);
     if (plugins.rows.some((p) => p.requires.some((r) => r.id === id))) this.setExpanded(pluginKey(id), true);
   }
 }

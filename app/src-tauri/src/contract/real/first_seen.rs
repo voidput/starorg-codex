@@ -31,7 +31,11 @@ pub(super) struct FirstSeenHost {
 
 /// The local build of some game data (else of the channel's build manifest): `Data.Version`,
 /// the branch's short version, the channel.
-fn local_build(channel: &str, gd: &GameData, manifest: Option<&BuildInfo>) -> Option<LocalBuild> {
+pub(super) fn local_build(
+    channel: &str,
+    gd: &GameData,
+    manifest: Option<&BuildInfo>,
+) -> Option<LocalBuild> {
     let b = gd.build.as_ref().or(manifest)?;
     Some(LocalBuild {
         build: b.version.clone(),

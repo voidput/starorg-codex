@@ -3,9 +3,12 @@
    * Session stats: played, deaths, ships lost, kills (only when served), earned, net (signed,
    * coloured), missions done. Missing values read "unknown", never 0. No wallet line: the
    * projection has no balance. The graphic look draws each as a tile (big value, label under).
-   * No sparkline: the projection carries no history, and none is added for a picture.
+   * No sparkline: the projection carries no history, and none is added for a picture. Shown while
+   * the overlay runs it fades in (lib/overlay/motion.ts); it goes at once, so a style switch never
+   * shows the old and the new block side by side.
    */
   import { overlaySessionItems } from '@/lib/overlay/items';
+  import { part } from '@/lib/overlay/motion';
   import type { SessionData } from '@/lib/overlay/types';
 
   let { session, plate, graphic = false, pos = 'right' }: { session: SessionData | null; plate: boolean; graphic?: boolean; pos?: 'left' | 'center' | 'right' } = $props();
@@ -18,7 +21,7 @@
 </script>
 
 {#if rows.length > 0 && graphic}
-  <div class="ov-w ovg-frame ovg-session" data-maker-pos={pos} data-widget="session">
+  <div class="ov-w ovg-frame ovg-session" data-maker-pos={pos} data-widget="session" in:part>
     <div class="ov-label">Session</div>
     <div class="ovg-tiles">
       {#each rows as r (r.id)}
@@ -30,7 +33,7 @@
     </div>
   </div>
 {:else if rows.length > 0}
-  <div class="ov-w ov-block" data-plate={plate ? '' : undefined} data-widget="session">
+  <div class="ov-w ov-block" data-plate={plate ? '' : undefined} data-widget="session" in:part>
     <div class="ov-label">Session</div>
     <dl class="ov-rows" style="margin:0">
       {#each rows as r (r.id)}

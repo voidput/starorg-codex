@@ -884,6 +884,10 @@ export interface DevDiffSummary {
   b: string;
   tables: DiffTable[];
   ms: number;
+  /** One line per dataset whose sides differ by a data correction (a change in how it is
+   * read between their `_schema` versions): how many records differ only by it, and why.
+   * Those records count as the same. Absent when none. */
+  corrections?: string[];
 }
 
 export interface DevDiffRecordsRequest {

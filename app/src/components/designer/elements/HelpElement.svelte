@@ -7,7 +7,7 @@
    */
   import LifeBuoy from '@lucide/svelte/icons/life-buoy';
   import type { HelpEl } from '@/lib/designer/panel';
-  import { HELP_HOLD_MS, TEAM_LABEL, emptyText, helpKey, helpRows, teamFit, type HelpHost, type TeamFeed } from '@/lib/designer/team';
+  import { HELP_HOLD_MS, TEAM_LABEL, emptyText, helpKey, helpRows, teamFit, teamHidden, type HelpHost, type TeamFeed } from '@/lib/designer/team';
   import TeamHead from './TeamHead.svelte';
   import '../team.css';
 
@@ -54,7 +54,7 @@
   const isKey = (e: KeyboardEvent) => e.key === 'Enter' || e.key === ' ';
 </script>
 
-{#if !(empty && el.hide_empty && !keyed)}
+{#if !teamHidden('help', feed, empty, { hide_empty: el.hide_empty, keyed })}
   <div class="cp-team" style:--tm="{px}px" style:--tm-row="{rowH}px" data-keyed={keyed || undefined}>
     <TeamHead label={el.label ?? TEAM_LABEL.help} count={rows.length ? String(rows.length) : ''} {feed} />
     <div class="cp-tm-list" bind:clientWidth={w} bind:clientHeight={h}>

@@ -6,8 +6,8 @@ use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use futures_util::{SinkExt, StreamExt};
 use serde_json::{Value, json};
 use starorg_relay::{
-    ClientToken, Door, Group, InviteCode, Mode, Publisher, PublisherConfig, RelayAddress,
-    Selection, Status,
+    ClientToken, Door, Group, InviteCode, Mode, Publisher, PublisherConfig, RelayAddress, RoomId,
+    Selection, Status, WelcomeRoom,
 };
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -47,6 +47,8 @@ enum Behaviour {
     Room(usize),
     /// Close with this code and reason right after the hello.
     CloseAfterHello(u16, &'static str),
+    /// A relay with room ids: welcome with the cap and this room's id.
+    WelcomeWithId,
 }
 
 struct Server {
@@ -101,6 +103,12 @@ async fn server(b: Behaviour) -> Server {
                     Behaviour::Welcome => {
                         let _ = ws.send(Message::text(welcome.to_string())).await;
                     }
+                    Behaviour::WelcomeWithId => {
+                        let mut w = welcome.clone();
+                        w["caps"] = json!(["state", "room_id"]);
+                        w["room_id"] = ROOM_ID.into();
+                        let _ = ws.send(Message::text(w.to_string())).await;
+                    }
                 }
                 while let Some(Ok(m)) = ws.next().await {
                     if let Message::Text(t) = m {
@@ -120,8 +128,11 @@ fn config(port: u16) -> PublisherConfig {
         door: Door::Invite(InviteCode::parse(INVITE).unwrap()),
         member_name: Some("Zed".into()),
         mode: Mode::Publish,
+        room_id: None,
     }
 }
+
+const ROOM_ID: &str = "0123456789abcdef0123456789abcdef";
 
 async fn wait_for(p: &Publisher, want: impl Fn(&Status) -> bool) -> Status {
     let mut rx = p.watch_status();
@@ -454,4 +465,83 @@ async fn a_token_of_another_relay_is_never_sent() {
     assert_eq!(hello["token"], tok_b.expose_secret());
     p.stop().await;
     assert_eq!(a.conns.load(Ordering::SeqCst), 0);
+}
+
+#[tokio::test]
+async fn an_old_relay_gives_no_room_id_and_the_hello_field_changes_nothing() {
+    let mut srv = server(Behaviour::Welcome).await;
+    let cfg = PublisherConfig {
+        room_id: RoomId::parse(ROOM_ID),
+        ..config(srv.port)
+    };
+    let p = Publisher::spawn(
+        cfg,
+        token_for(srv.port, 2_000_000_000),
+        Selection::none().with(Group::Pilot),
+    );
+    wait_for(&p, |s| matches!(s, Status::Connected { .. })).await;
+    let hello = srv.msgs.recv().await.unwrap();
+    assert!(hello.contains(ROOM_ID), "{hello}");
+    assert_eq!(
+        p.welcome_room(),
+        Some(WelcomeRoom {
+            cap: false,
+            id: None
+        })
+    );
+    p.stop().await;
+}
+
+#[tokio::test]
+async fn a_new_relay_gives_the_room_id() {
+    let mut srv = server(Behaviour::WelcomeWithId).await;
+    let p = Publisher::spawn(
+        config(srv.port),
+        token_for(srv.port, 2_000_000_000),
+        Selection::none().with(Group::Pilot),
+    );
+    wait_for(&p, |s| matches!(s, Status::Connected { .. })).await;
+    let hello = srv.msgs.recv().await.unwrap();
+    assert!(!hello.contains("room_id"), "{hello}");
+    assert_eq!(
+        p.welcome_room(),
+        Some(WelcomeRoom {
+            cap: true,
+            id: RoomId::parse(ROOM_ID)
+        })
+    );
+    p.stop().await;
+}
+
+#[tokio::test]
+async fn no_reconnect_after_4409() {
+    let srv = server(Behaviour::CloseAfterHello(
+        4409,
+        "another room has this name now",
+    ))
+    .await;
+    let cfg = PublisherConfig {
+        room_id: RoomId::parse(ROOM_ID),
+        ..config(srv.port)
+    };
+    let p = Publisher::spawn(
+        cfg,
+        token_for(srv.port, 2_000_000_000),
+        Selection::none().with(Group::Pilot),
+    );
+    let st = wait_for(&p, |s| matches!(s, Status::Refused { .. })).await;
+    assert_eq!(
+        st,
+        Status::Refused {
+            reason: starorg_relay::rooms::OTHER_ROOM_REASON.into()
+        }
+    );
+    assert_eq!(p.close_code(), Some(4409));
+    tokio::time::sleep(Duration::from_millis(2500)).await;
+    assert_eq!(
+        srv.conns.load(Ordering::SeqCst),
+        1,
+        "reconnected after 4409"
+    );
+    p.stop().await;
 }

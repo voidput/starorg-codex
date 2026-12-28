@@ -7,7 +7,8 @@
  * Every special case has its own reading, so each element draws it on purpose:
  * `no_data` (null), `no_ship`, `na`, `unknown_signal` (an id this build lacks), `identity`
  * (never served to a panel), `no_watch` (a Game.log watch that is not set up on this PC),
- * `alert_off` (an alert the user switched off), `needs_log` and `needs_missions` (values of a switch
+ * `alert_off` (an alert the user switched off), `hidden` (`nav.*`: where the player is, in an answer
+ * only where the player shows it), `needs_log` and `needs_missions` (values of a switch
  * that is off: "Read Game.log events", "Missions"), `bad` (a value of a shape the encoding does not have).
  */
 import type { SignalWire, TelemetrySignals } from '../contract/telemetry';
@@ -25,9 +26,11 @@ export type Reading =
   | { t: 'needs_log' }
   | { t: 'needs_missions' }
   | { t: 'identity' }
+  | { t: 'hidden' }
   | { t: 'bad' }
   | { t: 'bool'; v: boolean }
-  | { t: 'number'; v: number }
+  /** `approx`: worked out since the last reading of the position, drawn with "≈". */
+  | { t: 'number'; v: number; approx?: true }
   | { t: 'text'; v: string }
   | { t: 'state'; key: string; on: boolean | null; pending: boolean; caution: boolean }
   | { t: 'ratios'; v: number[] }
@@ -35,7 +38,7 @@ export type Reading =
   | { t: 'pulse'; count: number };
 
 /** The readings with no value to draw. */
-export type MissingReading = Extract<Reading, { t: 'no_data' | 'no_ship' | 'na' | 'unknown_signal' | 'no_watch' | 'alert_off' | 'needs_log' | 'needs_missions' | 'identity' | 'bad' }>;
+export type MissingReading = Extract<Reading, { t: 'no_data' | 'no_ship' | 'na' | 'unknown_signal' | 'no_watch' | 'alert_off' | 'needs_log' | 'needs_missions' | 'identity' | 'hidden' | 'bad' }>;
 
 export function isMissing(r: Reading): r is MissingReading {
   return Object.prototype.hasOwnProperty.call(MISSING_WORD, r.t);
@@ -52,6 +55,7 @@ export const MISSING_WORD: Readonly<Record<MissingReading['t'], string>> = {
   needs_log: 'Turn on Read Game.log events',
   needs_missions: 'Turn on Missions in Settings',
   identity: 'Not shown here',
+  hidden: 'Position is hidden',
   bad: 'N/A',
 };
 
@@ -75,6 +79,15 @@ export function whyMissing(r: MissingReading, id?: string): string {
 
 /** A key's state word has room for one short word; the reason beside it says the rest. */
 export const keyWord = (r: MissingReading): string => (r.t === 'alert_off' ? MISSING_WORD.na : r.t === 'needs_log' || r.t === 'needs_missions' ? MISSING_WORD.no_data : MISSING_WORD[r.t]);
+
+/** Where the player is (`nav.*`, crates/starorg-signals): identity class, yet a panel may show it. */
+export const isPositionSignal = (id: string): boolean => id.startsWith('nav.');
+/** Names, the wallet, the account: no panel ever reads these. */
+export const neverShown = (d: SignalDef): boolean => d.identity && !isPositionSignal(d.id);
+/** The figures of `nav.*` that move on by themselves between two readings of the position. */
+const ESTIMATED = /^nav\.(distance|bearing|turn|eta|altitude_diff|near\d\.(distance|bearing))$/;
+/** `id` may be an estimate: it is marked "≈" by `nav.quality`, which a panel then reads too. */
+export const isEstimated = (id: string): boolean => ESTIMATED.test(id);
 
 const own = (o: object, k: string) => Object.prototype.hasOwnProperty.call(o, k);
 const fin = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
@@ -101,12 +114,16 @@ export function decodeWire(w: SignalWire | undefined): Reading {
 export function readSignal(sig: TelemetrySignals | null, id: string): Reading {
   const def = signalDef(id);
   if (!def) return { t: 'unknown_signal' };
-  if (def.identity) return { t: 'identity' };
-  if (!sig || !sig.values || typeof sig.values !== 'object' || !own(sig.values, id)) return { t: 'no_data' };
+  if (neverShown(def)) return { t: 'identity' };
+  if (!sig || !sig.values || typeof sig.values !== 'object' || !own(sig.values, id)) return { t: sig && isPositionSignal(id) ? 'hidden' : 'no_data' };
   // A watch that is not set up reads N/A in its count (publish.rs `LogSignals`).
   const watch = /^game\.log\.watch[1-8](?=\.|$)/.exec(id)?.[0];
   if (watch && decodeWire(sig.values[`${watch}.count`]).t === 'na') return { t: 'no_watch' };
   const r = decodeWire(sig.values[id]);
+  if (r.t === 'number' && isEstimated(id)) {
+    const q = decodeWire(sig.values['nav.quality']);
+    return q.t === 'state' && (q.key === 'estimate' || q.key === 'poor') ? { ...r, approx: true } : r;
+  }
   // A counter is never N/A for a rule that is off, only in a recording, which has no Game.log.
   if (r.t === 'na' && def.family === 'alert' && def.kind.t !== 'alert_pulse' && def.kind.t !== 'pulse') return { t: 'alert_off' };
   if (r.t === 'no_data') return switchOf(id, sig) ?? r;
@@ -129,7 +146,7 @@ export function whySilent(ids: readonly string[], drawn: readonly string[], sig:
     gone.push({ id, r });
   }
   if (!gone.length) return null;
-  if (gone.every((g) => g.r.t === 'alert_off')) return whyMissing(gone[0]!.r);
+  if (gone.every((g) => g.r.t === 'alert_off') || gone.every((g) => g.r.t === 'hidden')) return whyMissing(gone[0]!.r);
   if (gone.every((g) => g.r.t === 'na' || g.r.t === 'alert_off')) {
     const other = gone.find((g) => g.r.t === 'na' && !SHIPS_OWN.test(g.id)) ?? gone.find((g) => g.r.t === 'na')!;
     return whyMissing(other.r, other.id);
@@ -144,12 +161,13 @@ export const SILENT_SHORT: Readonly<Record<string, string>> = {
   'Not on this ship': 'Not on here',
   'Not available now': 'Not now',
   [MISSING_WORD.alert_off]: 'Alert off',
+  [MISSING_WORD.hidden]: 'Hidden',
   [MISSING_WORD.needs_log]: 'Game.log is off',
   [MISSING_WORD.needs_missions]: 'Missions is off',
 };
 
 /** Alerts that only a line of Game.log raises; `contract_ready` comes from the missions kept from it. */
-const LOG_ALERTS = /^alert\.(leaving_armistice|session_\w+|qt_arrived|corpse|refinery_done)$/;
+const LOG_ALERTS = /^alert\.(leaving_armistice|session_\w+|qt_arrived|corpse|refinery_done|injury_\w+)$/;
 /**
  * The switch a value waits for. Nothing publishes `game.log.*` and `mission.*` while theirs is off,
  * so with frames coming in (`game.link`) "no data from the game" would send the player looking in
@@ -165,14 +183,15 @@ function switchOf(id: string, sig: TelemetrySignals): MissingReading | null {
 /**
  * The rule view of an answer: a number, a word (a state's key, a text) or true/false (a bool, an
  * alert level's `active`), a pulse its count. Missing values and ratio lists are left out, so a
- * rule on them never holds (rules.ts). Identity signals are never in an answer, so never here.
+ * rule on them never holds (rules.ts). Identity signals are never in an answer, so never here;
+ * `nav.*` is where the player shows it.
  */
 export function toRuleValues(sig: TelemetrySignals | null): RuleValues {
   const out: Record<string, string | number | boolean> = Object.create(null);
   if (!sig || !sig.values || typeof sig.values !== 'object') return out;
   for (const id of Object.keys(sig.values)) {
     const def = signalDef(id);
-    if (!def || def.identity) continue;
+    if (!def || neverShown(def)) continue;
     const v = ruleValue(sig.values[id]);
     if (v !== undefined) out[id] = v;
   }
@@ -342,12 +361,25 @@ export function unitOf(def: SignalDef | undefined, format: Format | undefined): 
   return u === 'credits' ? '' : u;
 }
 
+/** Units a formatted figure can end with ("81%", "1,900 m", "12.3 km"); a degree stays on its figure. */
+const TRAILING_UNIT = /^(.*\d)\s?(%|m|km|Mm|Gm|m\/s|km\/s|G|bpm|°C|K|fps|ms|SCU)$/;
+
+/**
+ * A figure and its unit apart, so the unit is drawn smaller after it (`.cp-unit`, half the
+ * figure's size): the element's own unit when it has one, else one the format wrote on the end.
+ */
+export function splitUnit(text: string, unit = ''): { figure: string; unit: string } {
+  if (unit) return { figure: text, unit };
+  const m = TRAILING_UNIT.exec(text);
+  return m ? { figure: m[1]!, unit: m[2]! } : { figure: text, unit: '' };
+}
+
 /** A reading as words: the number formatted, a state's key through `map`, missing ones their word. */
 export function readingText(r: Reading, def: SignalDef | undefined, opts: { format?: Format; map?: Record<string, string>; now?: number; utc?: boolean } = {}): string {
   const mapped = (k: string) => (opts.map && Object.prototype.hasOwnProperty.call(opts.map, k) ? opts.map[k]! : k);
   switch (r.t) {
     case 'number':
-      return formatNumber(r.v, def, opts.format, opts.now, opts.utc);
+      return `${r.approx ? '≈' : ''}${formatNumber(r.v, def, opts.format, opts.now, opts.utc)}`;
     case 'bool':
       return mapped(r.v ? 'true' : 'false') === (r.v ? 'true' : 'false') ? (r.v ? 'YES' : 'NO') : mapped(r.v ? 'true' : 'false');
     case 'text':

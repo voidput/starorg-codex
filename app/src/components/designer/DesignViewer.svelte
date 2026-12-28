@@ -8,6 +8,11 @@
    * `pointer` page tabs with Left / Right / Home / End and Page Up / Page Down; `view` nothing
    * presses (buttons draw as their state lamps) and no page controls. The page shown is kept
    * per window (`win`) in localStorage.
+   *
+   * `embedded`: drawn inside a scrolling page (Live telemetry), not a window of its own. The page
+   * tabs show with `view` input too (picking a page sends nothing to the game) and wrap instead of
+   * scrolling sideways; Page Up / Page Down are left to the page's scroll; on a narrow frame the
+   * "Following what you do" words are for screen readers only.
    */
   import { setContext, untrack, type Snippet } from 'svelte';
   import type { PageNav } from '@/lib/designer/keys';
@@ -22,7 +27,7 @@
   import type { FollowPage } from '@/lib/followPage';
   import { cn } from '@/lib/utils';
 
-  let { design, win, input, theme = null, context = null, bar = undefined }: { design: Design; win: string; input: InputKind; /** The theme picked for this place (lib/designer/viewer.ts `pageLook`); null: the design's own look. */ theme?: string | null; context?: FollowPage | null; bar?: Snippet } = $props();
+  let { design, win, input, theme = null, context = null, bar = undefined, embedded = false }: { design: Design; win: string; input: InputKind; /** The theme picked for this place (lib/designer/viewer.ts `pageLook`); null: the design's own look. */ theme?: string | null; context?: FollowPage | null; bar?: Snippet; /** Inside a scrolling page: see above. */ embedded?: boolean } = $props();
 
   const uid = $props.id();
   function readPage(): number {
@@ -61,7 +66,7 @@
   const look = $derived(pageLook(design, pi, designer.looks, maker, theme));
   const panelOf = (ref: string) => panelFor(ref, designer.panels);
   const missing = (ref: string) => missingLabel(design, ref);
-  const controls = $derived(input !== 'view' && design.pages.length > 1);
+  const controls = $derived((input !== 'view' || embedded) && design.pages.length > 1);
   let tabs = $state<HTMLDivElement | null>(null);
   let dropped = $state(0);
 
@@ -94,7 +99,7 @@
     go(to, true);
   }
   function pageKey(e: KeyboardEvent) {
-    if (!controls) return;
+    if (!controls || embedded) return;
     if (e.key === 'PageDown') {
       e.preventDefault();
       go(pi + 1);
@@ -120,11 +125,11 @@
 </script>
 
 <!-- svelte-ignore a11y_no_static_element_interactions -->
-<div class="dz-view flex h-full min-h-0 flex-col" style:background={look.colour.bg} onkeydown={pageKey}>
+<div class="dz-view @container/dv flex h-full min-h-0 flex-col" style:background={look.colour.bg} onkeydown={pageKey}>
   {#if controls || bar}
     <div class={cn('flex shrink-0 items-center gap-2 px-2 py-1.5', input === 'touch' && 'py-2')} style:background="color-mix(in srgb, {look.colour.surface.slice(0, 7)} 85%, transparent)" style:color={look.colour.text}>
       {#if controls}
-        <div bind:this={tabs} role="tablist" tabindex="-1" aria-label="Pages of {design.name}" class="flex min-w-0 flex-1 gap-1 overflow-x-auto" onkeydown={tabKey}>
+        <div bind:this={tabs} role="tablist" tabindex="-1" aria-label="Pages of {design.name}" class={cn('flex min-w-0 flex-1 gap-1', embedded ? 'flex-wrap' : 'overflow-x-auto')} onkeydown={tabKey}>
           {#each design.pages as p, i (p.id)}
             <button
               type="button"
@@ -151,7 +156,7 @@
           <span class="shrink-0 text-[12px]" style:color={look.colour.muted} role="status">Following paused</span>
           <button type="button" class="shrink-0 rounded-md border px-2.5 text-[12.5px] font-semibold outline-none focus-visible:ring-2 {input === 'touch' ? 'min-h-11' : 'min-h-8'}" style:border-color={look.colour.accent} style:color={look.colour.text} onclick={() => (follow = resumeFollow(follow))}>Follow again</button>
         {:else}
-          <span class="shrink-0 text-[12px]" style:color={look.colour.muted} role="status">Following what you do</span>
+          <span class={cn('shrink-0 text-[12px]', embedded && '@max-[48rem]/dv:sr-only')} style:color={look.colour.muted} role="status">Following what you do</span>
         {/if}
       {/if}
       {#if bar}{@render bar()}{/if}
@@ -161,6 +166,6 @@
     <DesignPage {page} {look} {panelOf} {input} {context} {missing} gap={input === 'touch' ? 8 : 6} bind:dropped />
   </div>
   {#if dropped}
-    <p class="shrink-0 px-2 pb-1.5 text-[12px]" style:color={look.colour.muted} role="status">{dropped} {dropped === 1 ? 'panel does' : 'panels do'} not fit this screen's shape. Arrange this shape in Cockpit > Designer > Screens.</p>
+    <p class="shrink-0 px-2 pb-1.5 text-[12px]" style:color={look.colour.muted} role="status">{dropped} {dropped === 1 ? 'panel does' : 'panels do'} not fit this screen's shape. Arrange this shape in Overlays & screens > Designer > Screens.</p>
   {/if}
 </div>

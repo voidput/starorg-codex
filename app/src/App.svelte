@@ -11,6 +11,8 @@
   import { onMount, tick } from 'svelte';
   import * as Tooltip from '@/components/ui/tooltip';
   import Sidebar from '@/components/shell/Sidebar.svelte';
+  import TopBar from '@/components/shell/TopBar.svelte';
+  import FlowStrip from '@/components/shell/FlowStrip.svelte';
   import AppHeader from '@/components/shell/AppHeader.svelte';
   import FooterBar from '@/components/shell/FooterBar.svelte';
   import Toaster from '@/components/shell/Toaster.svelte';
@@ -22,12 +24,14 @@
   import PatchesScreen from '@/components/screens/PatchesScreen.svelte';
   import BlueprintsScreen from '@/components/screens/BlueprintsScreen.svelte';
   import ShipsScreen from '@/components/screens/ShipsScreen.svelte';
-  import BackupsScreen from '@/components/screens/BackupsScreen.svelte';
+  import BackupsHub from '@/components/screens/BackupsHub.svelte';
+  import SettingsRestoreDialog from '@/components/backups/SettingsRestoreDialog.svelte';
   import ActivityScreen from '@/components/screens/ActivityScreen.svelte';
   import ShopsScreen from '@/components/screens/ShopsScreen.svelte';
   import CommoditiesScreen from '@/components/screens/CommoditiesScreen.svelte';
   import LootScreen from '@/components/screens/LootScreen.svelte';
   import WikeloScreen from '@/components/screens/WikeloScreen.svelte';
+  import TimersScreen from '@/components/screens/TimersScreen.svelte';
   import SetupWizard from '@/components/wizard/SetupWizard.svelte';
   import UnsavedDialog from '@/components/common/UnsavedDialog.svelte';
   import ReplaceDialog from '@/components/common/ReplaceDialog.svelte';
@@ -37,7 +41,7 @@
   import FullEmpty from '@/components/common/FullEmpty.svelte';
   import { Button } from '@/components/ui/button';
   import Wand from '@lucide/svelte/icons/wand-sparkles';
-  import { findNav, isCockpitScreen, isShareScreen, isCommoditiesScreen, isDevScreen, isTelemetryScreen, navItems, type ScreenId } from '@/lib/nav';
+  import { findNav, flatItems, groupOf, sidebarGroups, isCockpitScreen, isShareScreen, isCommoditiesScreen, isDevScreen, isTelemetryScreen, navItems, type NavOff, type ScreenId } from '@/lib/nav';
   import ExplorerScreen from '@/components/screens/ExplorerScreen.svelte';
   import DatasetsScreen from '@/components/screens/DatasetsScreen.svelte';
   import DiffScreen from '@/components/screens/DiffScreen.svelte';
@@ -60,6 +64,8 @@
   import { updates } from '@/lib/stores/update.svelte';
   import { relay } from '@/lib/stores/relay.svelte';
   import { share } from '@/lib/stores/shareState.svelte';
+  import { gameOverlay } from '@/lib/stores/gameOverlay.svelte';
+  import GameOverlayScreen from '@/components/screens/GameOverlayScreen.svelte';
   import SharePage from '@/components/screens/SharePage.svelte';
   import { drafts } from '@/lib/stores/designDrafts.svelte';
   import CockpitsScreen from '@/components/screens/CockpitsScreen.svelte';
@@ -89,15 +95,23 @@
   const joysticksPhase = $derived(plugins.phase(JOYSTICKS_PLUGIN));
   const navPhase = $derived(plugins.phase(NAV_PLUGIN));
   const parts = $derived({ devices: devicesPhase === 'on', joysticks: joysticksPhase === 'on', nav: navPhase === 'on', without: share.without });
+  /** Off, or not read yet: the sidebar says neither of the other. */
+  const navOff = $derived<NavOff>({
+    off: [...share.off, ...(gameOverlay.status && !gameOverlay.on ? (['game-overlay'] as const) : [])],
+    unread: [...share.unread, ...(gameOverlay.status ? [] : (['game-overlay'] as const))],
+  });
   /**
    * With Developer mode off the Dev screens are not rendered; their routes fall back to Home. A
-   * Cockpit page while Live telemetry is off says so instead (TelemetryOff.svelte); the Designer
+   * page of the live data while Live telemetry is off says so instead (TelemetryOff.svelte); the Designer
    * works without it.
    */
   const screen = $derived<ScreenId>(isDevScreen(app.screen) && !devOn ? 'home' : app.screen);
+  // UI redesign mock: the top bar lists the groups; the sidebar the pages of the open one.
+  const topGroups = $derived(sidebarGroups(devOn, telemetryOn, parts, navOff, screen));
+  const groupPages = $derived(flatItems(topGroups.filter((g) => g.items.some((i) => i.id === (screen === 'tele-view' ? 'tele-screens' : screen) || i.children?.some((c) => c.id === screen)))).length);
   const page = $derived(findNav(screen));
-  /** Screens that work on one channel's files show "Set up <channel>" instead of an error. */
-  const needsSetup = $derived(!!app.channel && !app.channel.set_up && ['enhancements', 'strings', 'patches', 'blueprints', 'ships', 'backups'].includes(app.screen));
+  /** Screens that work on one channel's files (Backups does it itself) show "Set up <channel>" instead of an error. */
+  const needsSetup = $derived(!!app.channel && !app.channel.set_up && ['enhancements', 'strings', 'patches', 'blueprints', 'ships'].includes(app.screen));
 
   function go(s: ScreenId) {
     app.go(s);
@@ -161,6 +175,9 @@
   // A starorg-codex://relay/join link the OS handed over (at start or later) opens its confirm
   // dialog; nothing is saved before the user confirms.
   onMount(() => relay.startJoinLinks());
+  // "Reconnect to the last room?" after a start or the game's return: on the Live telemetry page
+  // a notice, elsewhere a toast. Nothing joins a room before the user answers.
+  onMount(() => relay.startAsk(() => app.screen === 'telemetry'));
   // A starorg-codex://open/<screen>?q= link (at start or later): that screen with its search
   // filled in. Only navigates; nothing is applied or saved.
   onMount(() => watchOpenLinks({ pendingLink: () => openApi.pendingLink(), onOpenLink: (cb) => api.onOpenLink(cb) }, (l) => app.openLink(l)));
@@ -187,6 +204,7 @@
       // Which plugins are on: pages and the sidebar ask it.
       void plugins.ensure();
       share.ensure();
+      gameOverlay.ensure();
       // Patch repos: the one-time notice, then a background check of the repos that are due.
       patchReposAtStart();
     });
@@ -198,12 +216,14 @@
 <Tooltip.Provider>
   <a href="#main" class="bg-primary text-primary-foreground sr-only z-50 rounded px-3 py-1 focus:not-sr-only focus:fixed focus:top-2 focus:left-2">Skip to content</a>
   <div class="flex h-full flex-col" inert={app.wizard}>
+    <TopBar groups={topGroups} current={screen === 'tele-view' ? 'tele-screens' : screen} ongo={(s) => go(s)} onsearch={() => (palette = true)} waiting={drafts.waiting} />
     <div class="relative flex min-h-0 flex-1">
-      <Sidebar bind:current={() => (screen === 'tele-view' ? 'tele-screens' : screen), (s) => go(s)} version={app.overview?.app_version ?? ''} dev={devOn} telemetry={telemetryOn} {parts} off={share.hidden} waiting={drafts.waiting} />
+      {#if groupPages > 1}<Sidebar scoped bind:current={() => (screen === 'tele-view' ? 'tele-screens' : screen), (s) => go(s)} version={app.overview?.app_version ?? ''} dev={devOn} telemetry={telemetryOn} {parts} off={navOff} waiting={drafts.waiting} />{/if}
       <div class="flex min-w-0 flex-1 flex-col">
         <AppHeader {page} />
         <main id="main" bind:this={main} tabindex="-1" aria-labelledby="page-title" class="min-h-0 flex-1 overflow-y-auto px-3 py-4 outline-none sm:px-6 sm:py-5">
           <UpdateBanner />
+          {#if groupOf(screen === 'tele-view' ? 'tele-screens' : screen) === 'screens' && screen !== 'tele-view'}<FlowStrip {screen} ongo={(s) => go(s)} />{/if}
           {#if needsSetup && app.channel}
             <FullEmpty icon={Wand} title={`${app.channel.channel} is not set up`}>
               Set up {app.channel.channel} to see its {page.label.toLowerCase()}. Setup asks before anything is written to the game.
@@ -229,6 +249,8 @@
             <LootScreen />
           {:else if screen === 'wikelo'}
             <WikeloScreen />
+          {:else if screen === 'timers'}
+            <TimersScreen />
           {:else if screen === 'nav'}
             {#if navPhase === 'off' || navPhase === 'unavailable'}
               <PluginOff plugin={NAV_PLUGIN} name="Navigation" text={DAYLIGHT.off} />
@@ -244,6 +266,8 @@
             {#if telemetry.status}<SharingScreen />{/if}
           {:else if isShareScreen(screen)}
             {#if telemetry.status}{#key screen}<SharePage {screen} />{/key}{/if}
+          {:else if screen === 'game-overlay'}
+            {#if telemetry.status}<GameOverlayScreen />{/if}
           {:else if screen === 'tele-screens'}
             {#if telemetry.status}<CockpitsScreen />{/if}
           {:else if screen === 'devices'}
@@ -263,7 +287,7 @@
           {:else if screen === 'tele-view'}
             {#if telemetry.status}<CockpitViewScreen />{/if}
           {:else if screen === 'backups'}
-            <BackupsScreen />
+            <BackupsHub />
           {:else if screen === 'activity'}
             <ActivityScreen />
           {:else if screen === 'explorer'}
@@ -288,6 +312,7 @@
   {#if !app.wizard}<CommandPalette bind:open={palette} go={(s) => go(s)} />{/if}
   <UnsavedDialog />
   <ReplaceDialog />
+  <SettingsRestoreDialog />
   <!-- Only in a build with the relay (relay.available). -->
   {#if relay.available}
     <RelayJoinDialog />

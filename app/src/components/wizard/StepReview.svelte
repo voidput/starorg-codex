@@ -82,6 +82,7 @@
       [n.missiles, 'missiles', true],
       [n.missions, 'missions', true],
       [n.obtain_hints, '"Where to get" lines', false],
+      [n.item_facts, 'item facts', false],
       [n.missing_names, 'missing names added', false],
     ];
     return parts

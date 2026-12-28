@@ -1,7 +1,7 @@
 ---
 title: StarOrg Codex
 tags: [docs]
-updated: 2026-12-23
+updated: 2026-12-27
 ---
 
 # StarOrg Codex
@@ -27,9 +27,12 @@ updated: 2026-12-23
 
 ## Maintainers
 - [[release|Release process]] ([plain](release.md))
+- [[release-notes-2.1.0|Release notes 2.1.0]] ([plain](release-notes-2.1.0.md))
 - [[release-notes-2.0.0|Release notes 2.0.0 (draft)]] ([plain](release-notes-2.0.0.md))
 - [[ci|CI and security checks]] ([plain](ci.md))
 - [[windows-test-checklist|Windows real-install test checklist]] ([plain](windows-test-checklist.md))
+- [[windows-overlay-test-checklist|Windows overlay test checklist (2.1, draft)]] ([plain](windows-overlay-test-checklist.md))
+- [[what-to-test-2.1|What to test in the 2.1 test build]] ([plain](what-to-test-2.1.md))
 - [[store-listing|Microsoft Store listing draft]] ([plain](store-listing.md))
 
 ## Plans
@@ -38,21 +41,26 @@ updated: 2026-12-23
 - [[plans/specs/dumpers-repo-upload|Dumper's Repo blueprint upload]] ([plain](plans/specs/dumpers-repo-upload.md))
 - [[plans/specs/model-print|Model export: 3D print processing (experimental)]] ([plain](plans/specs/model-print.md))
 - [[plans/specs/obtain-hints|Obtain hints: where to get it, in descriptions]] ([plain](plans/specs/obtain-hints.md))
+- [[plans/specs/item-text-data|Item text data: ordnance, paints, law, consumables and storage]] ([plain](plans/specs/item-text-data.md))
 - [[plans/specs/missing-names|Missing names: names for item keys stock lacks, and a raw-key guard]] ([plain](plans/specs/missing-names.md))
 - [[plans/specs/live-telemetry|Live telemetry (experimental): the game's local gRPC service in the app]] ([plain](plans/specs/live-telemetry.md))
 - [[plans/specs/patch-repos|Patch repos: patches from git repositories, without an app update]] ([plain](plans/specs/patch-repos.md))
+- [[plans/specs/private-patch-repos|Private patch repos: an org's patches in a private GitHub repository]] ([plain](plans/specs/private-patch-repos.md))
 - [[plans/specs/mcp-standalone|Standalone MCP: game data from the published dumps, UEX and the wikis, no install needed]] ([plain](plans/specs/mcp-standalone.md))
 - [[plans/specs/flight-model-blocks|Flight model blocks: boost from the block the game uses]] ([plain](plans/specs/flight-model-blocks.md))
 - [[plans/specs/crafting-data|Crafting data: recipes, quality and blueprint sources in the MCP server]] ([plain](plans/specs/crafting-data.md))
 - [[plans/specs/wikelo-trades|Wikelo trades: what he wants, what he gives, what changed]] ([plain](plans/specs/wikelo-trades.md))
 - [[plans/specs/sc-telemetry-port|Port sc-telemetry and its local bridge into the app]] ([plain](plans/specs/sc-telemetry-port.md))
 - [[plans/specs/telemetry-relay|Telemetry relay: share chosen live data with a team's own relay]] ([plain](plans/specs/telemetry-relay.md))
+- [[plans/specs/ui-ux-redesign|UI/UX redesign: research and proposal]] ([plain](plans/specs/ui-ux-redesign.md))
+- [[plans/specs/instrument-design-language|StarOrg Instrument Design Language: overlays and MFD craft]] ([plain](plans/specs/instrument-design-language.md))
 - [[plans/specs/telemetry-xeon-port|Live telemetry page: more live info (ship, location, farm, session, long-term stats)]] ([plain](plans/specs/telemetry-xeon-port.md))
 - [[plans/specs/telemetry-display-window|Telemetry display: a second window for the Corsair Xeneon Edge]] ([plain](plans/specs/telemetry-display-window.md))
 - [[plans/specs/telemetry-lan-view|LAN view: Live telemetry on your own phone or tablet (opt-in actions per device)]] ([plain](plans/specs/telemetry-lan-view.md))
 - [[plans/specs/telemetry-interactive-cockpit|Interactive cockpit: stateful controls, panels, layouts, windows and sharing]] ([plain](plans/specs/telemetry-interactive-cockpit.md))
 - [[plans/specs/obs-overlay|Stream overlay: a local-only OBS view of Live telemetry]] ([plain](plans/specs/obs-overlay.md))
 - [[plans/specs/telemetry-refinery-atc|Live telemetry: refinery done, ATC place hint, missile lamp and quantum fuel checks]] ([plain](plans/specs/telemetry-refinery-atc.md))
+- [[plans/specs/telemetry-injuries|Live telemetry: injuries from Game.log]] ([plain](plans/specs/telemetry-injuries.md))
 - [[plans/specs/first-seen-version|Added in: the game version that added a blueprint or mission]] ([plain](plans/specs/first-seen-version.md))
 - [[plans/specs/telemetry-displayinfo|Live telemetry: the displayinfo line and this PC's fps]] ([plain](plans/specs/telemetry-displayinfo.md))
 - [[plans/specs/mission-rep-all-factions|Mission reputation: every faction a contract changes]] ([plain](plans/specs/mission-rep-all-factions.md))
@@ -63,12 +71,14 @@ updated: 2026-12-23
 - [[plans/specs/cockpit-ship-model|Cockpit: the current ship in 3D]] ([plain](plans/specs/cockpit-ship-model.md))
 - [[plans/specs/alert-sounds|Alert sounds: per-alert choice, volumes, own files and Game.log event sounds]] ([plain](plans/specs/alert-sounds.md))
 - [[plans/specs/refinery-orders|Refinery orders: your work orders with a countdown, marked READY from Game.log]] ([plain](plans/specs/refinery-orders.md))
+- [[plans/specs/patch-news|What changed this patch, for your ships and blueprints]] ([plain](plans/specs/patch-news.md))
 - [[plans/specs/blueprint-plan-materials|Blueprints Plan: summed materials]] ([plain](plans/specs/blueprint-plan-materials.md))
 - [[plans/specs/maker-theme|Ship maker theme: the accent and cockpit frames follow your ship's maker]] ([plain](plans/specs/maker-theme.md))
 - [[plans/specs/apply-on-game-close|Apply when the game closes, and always apply automatically when needed]] ([plain](plans/specs/apply-on-game-close.md))
 - [[plans/specs/v2-plugin-framework|2.x: plugin framework and device integrations (draft)]] ([plain](plans/specs/v2-plugin-framework.md))
 - [[plans/specs/v2-threat-model|2.x plugin framework threat model]] ([plain](plans/specs/v2-threat-model.md))
 - [[plans/specs/v2-signals|2.x signals: the catalogue and the bus (P1)]] ([plain](plans/specs/v2-signals.md))
+- [[plans/specs/v2-settings-backup-plugin|2.x Settings backup: the game's user folder, kept and restorable]] ([plain](plans/specs/v2-settings-backup-plugin.md))
 - [[plans/specs/v2-plugin-host|2.x plugin host: manifests, dependencies, lifecycle and grants (P2)]] ([plain](plans/specs/v2-plugin-host.md))
 - [[plans/specs/v2-telemetry-plugin|2.x Live telemetry as a built-in plugin (P2)]] ([plain](plans/specs/v2-telemetry-plugin.md))
 - [[plans/specs/v2-bridge-and-mcp-plugins|2.x the telemetry bridge and the MCP server as built-in plugins (P2)]] ([plain](plans/specs/v2-bridge-and-mcp-plugins.md))
@@ -77,7 +87,8 @@ updated: 2026-12-23
 - [[plans/specs/v21-timers-sounds-links|2.1 / 2.2: hangar timers, sounds, StarOrg Tools and Lab links]] ([plain](plans/specs/v21-timers-sounds-links.md))
 - [[plans/specs/mission-places|2.1 missions show their place and open the Lab map]] ([plain](plans/specs/mission-places.md))
 - [[plans/specs/v2-plugin-repo-structure|2.x plugin repo structure: built-ins, third-party repos and the plugin index]] ([plain](plans/specs/v2-plugin-repo-structure.md))
-- [[plans/specs/overlay-designer|2.1 overlay designer: whole stream overlays]] ([plain](plans/specs/overlay-designer.md))
+- [[plans/specs/overlay-designer|2.2 overlay designer: whole stream overlays]] ([plain](plans/specs/overlay-designer.md))
+- [[plans/specs/game-overlay|2.2 game overlay: one of your overlays over the running game]] ([plain](plans/specs/game-overlay.md))
 - [[plans/specs/mcp-cockpit-designs|2.1 cockpit designs over MCP]] ([plain](plans/specs/mcp-cockpit-designs.md))
 - [[plans/specs/v2-panel-designer|2.x panel designer: user-made panels, looks and overlays]] ([plain](plans/specs/v2-panel-designer.md))
 - [[plans/specs/v2-content-packs|2.x content packs: user-added sounds, looks, panels and layouts]] ([plain](plans/specs/v2-content-packs.md))
@@ -90,6 +101,8 @@ updated: 2026-12-23
 - [[plans/specs/relay-party-fleet|Party and fleet view on the relay (2.2)]] ([plain](plans/specs/relay-party-fleet.md))
 - [[plans/specs/plugin-sandbox|Plugin sandbox (2.3): WebAssembly plugins, first for the relay]] ([plain](plans/specs/plugin-sandbox.md))
 - [[plans/specs/relay-plugin|Relay plugin (2.3): the telemetry relay leaves the app]] ([plain](plans/specs/relay-plugin.md))
+
+- [[plans/specs/relay-squads|Squads from the relay in the team parts (2.2)]] ([plain](plans/specs/relay-squads.md))
 - [[plans/specs/mining-auto-read|Mining auto-read: scanner and refinery screens (2.3 spec)]] ([plain](plans/specs/mining-auto-read.md))
 - [[plans/specs/ship-deck-map|Ship deck map opened from a key (2.2 spike, 2.3)]] ([plain](plans/specs/ship-deck-map.md))
 

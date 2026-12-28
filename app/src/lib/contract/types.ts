@@ -204,6 +204,8 @@ export interface ApplyCounts {
   missions: number;
   /** Descriptions that got a WHERE TO GET block. */
   obtain_hints: number;
+  /** Descriptions that got an item fact: `Fits:`, `Illegal in:`, `Restores:`, `Storage:`. */
+  item_facts: number;
   /** Item name keys stock lacks that got a name, and description keys that got a sibling's description. */
   missing_names: number;
   overrides: number;
@@ -449,6 +451,16 @@ export interface Profile {
   missing_names: boolean;
   /** `Self-repair: 91s` in component stat blocks: the seconds one self-repair takes. On in Recommended and Everything, off in Minimal. */
   repair_time: boolean;
+  /** Bombs, bomb slots and launch delay of racks, and countermeasure launchers in the stat blocks. This and the four below: on in Everything only. */
+  ordnance: boolean;
+  /** `Fits: <ships>` on paints. */
+  paint_ships: boolean;
+  /** `Illegal in:` and `Controlled:` on commodities. */
+  law: boolean;
+  /** `Restores:` and `Effects:` on food, drink and medical items. */
+  consumables: boolean;
+  /** `Storage:` on armour and clothing whose stock text gives none, or another amount. */
+  containers: boolean;
   /** `<category>.<line>` keys from ProfileSchema. */
   lines_off: string[];
   stats_above: boolean;
@@ -494,7 +506,7 @@ export interface UexTokenRequest {
   token: string | null;
 }
 
-/** Dumper's Repo upload. Never the API key itself. */
+/** Dumper's Repo upload. Never the sync key itself. */
 export interface DumpersStatus {
   key_set: boolean;
   store: TokenStoreKind | null;
@@ -504,7 +516,7 @@ export interface DumpersStatus {
   last_error: string | null;
 }
 
-/** Save (`key`) or remove (`null` or empty) the Dumper's Repo API key. */
+/** Save (`key`) or remove (`null` or empty) the Dumper's Repo sync key. */
 export interface DumpersKeyRequest {
   key: string | null;
 }
@@ -1610,6 +1622,8 @@ export interface PatchRepoView {
   declared_name: string | null;
   description: string;
   enabled: boolean;
+  /** Read with an access token (kept in the keyring, never sent here). */
+  private: boolean;
   /** False for the official repo while the app has no id for it ("not published yet"). */
   published: boolean;
   pin: RepoPinView | null;
@@ -1652,6 +1666,14 @@ export interface RepoCheckRequest {
 
 export interface RepoUrlRequest {
   url: string;
+  /** A private repository's access token; kept by the backend, never sent back. */
+  token?: string | null;
+}
+
+/** Save, or delete (null), a listed repository's access token. */
+export interface RepoTokenRequest {
+  key: string;
+  token: string | null;
 }
 
 export interface RepoCommitRequest {
@@ -2541,6 +2563,44 @@ export interface PaletteSearch {
   groups: HitGroup[];
 }
 
+// What changed this patch (docs/plans/specs/patch-news.md) -------------------------------
+
+export type PatchNewsState = 'not-read' | 'no-earlier' | 'ready';
+export type PatchWhat = 'ship' | 'blueprint';
+export type PatchRowState = 'changed' | 'added' | 'removed';
+export type PatchPart = 'name' | 'stats' | 'loadout' | 'recipe' | 'sources' | 'price';
+/** One changed value, readable. No `old`: it is new; no `new`: it is gone. */
+export interface PatchChange {
+  part: PatchPart;
+  label: string;
+  old: string | null;
+  new: string | null;
+  /** Of the old value, for numbers. */
+  percent: number | null;
+}
+export interface PatchRow {
+  what: PatchWhat;
+  /** Hull id or blueprint key. */
+  id: string;
+  name: string;
+  state: PatchRowState;
+  changes: PatchChange[];
+}
+export interface PatchNews {
+  state: PatchNewsState;
+  /** The channel's current build; null while it is not read. */
+  build: string | null;
+  /** The build it is compared with (`ready` only). */
+  from: string | null;
+  /** Ships, then blueprints: only those that changed, came or went. */
+  rows: PatchRow[];
+  /** How many of the player's ships and blueprints were looked at. */
+  ships: number;
+  blueprints: number;
+  /** Parts one of the two builds did not have read. */
+  not_compared: PatchPart[];
+}
+
 export type LabArmorSlot = 'undersuit' | 'helmet' | 'core' | 'arms' | 'legs' | 'backpack';
 export type LabGunSlot = 'primary' | 'sidearm';
 export interface LabItemRequest {
@@ -2561,7 +2621,9 @@ export type * from './designDrafts';
 export type * from './overlay';
 export type * from './plugins';
 export type * from './devices';
+export type * from './gameOverlay';
 export type * from './joysticks';
+export type * from './settingsbackup';
 export type * from './nav';
 export type * from './packs';
 // Experimental: local MCP server (docs/mcp.md) --------------------------------------------

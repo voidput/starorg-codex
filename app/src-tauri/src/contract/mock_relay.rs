@@ -63,7 +63,16 @@ pub fn sample_team() -> RelayTeam {
         &mut b,
         json!({"op": "snap", "now": NOW,
         "room": {"owner": "9", "priority": {"topic": "targets", "id": "Example_Target", "name": "Juno", "ts": NOW - 130_000}},
-        "topics": {"targets": [{"id": "Example_Target", "data": {"status": "hostile"}}]},
+        "topics": {"targets": [{"id": "Example_Target", "data": {"status": "hostile"}}],
+            // Squads as the relay's web page writes them (docs/plans/specs/relay-squads.md).
+            "squads": [
+                {"id": "s:alpha", "exp": NOW + 600_000, "data": {"kind": "squad", "name": "Alpha", "type": "command", "parent": ""}},
+                {"id": "s:bravo", "exp": NOW + 600_000, "data": {"kind": "squad", "name": "Bravo", "type": "flight", "parent": "alpha"}},
+                {"id": "m:test-pilot", "exp": NOW + 600_000, "data": {"kind": "member", "name": "Test Pilot", "squad": "alpha"}},
+                {"id": "m:juno", "exp": NOW + 600_000, "data": {"kind": "member", "name": "Juno", "squad": "alpha", "lead": true}},
+                {"id": "m:mara", "exp": NOW + 600_000, "data": {"kind": "member", "name": "Mara", "squad": "bravo", "lead": true}},
+                {"id": "m:ibis", "exp": NOW + 600_000, "data": {"kind": "member", "name": "Ibis", "squad": "bravo"}}
+            ]},
         "members": {
             "Test Pilot": member(ship("RSI_Perseus", 0.87, 1.0), NOW, "RSI Perseus", "Area18"),
             "Juno": member(ship("AEGS_Gladius", 0.22, 0.0), NOW, "Aegis Gladius", "Area18"),

@@ -10,6 +10,7 @@
 
 pub mod check;
 pub mod descs;
+pub mod facts;
 pub mod format;
 pub mod items;
 pub mod missions;
@@ -53,8 +54,12 @@ pub enum Category {
     /// "Used in" lines on quest items (`Profile::quest_hints`, addendum §13).
     QuestHints,
     /// "WHERE TO GET" blocks on item and commodity descriptions (`Profile::obtain`, spec
-    /// obtain-hints). The only category that extends an edit another category owns.
+    /// obtain-hints). With [`Self::ItemFacts`] the only one that extends an edit another
+    /// category owns.
     ObtainHints,
+    /// `Fits:`, `Illegal in:`, `Restores:`, `Storage:` lines on item and commodity
+    /// descriptions (spec item-text-data).
+    ItemFacts,
     /// Names for entity name keys stock lacks, and sibling descriptions for description keys
     /// stock lacks (`Profile::missing_names`, spec missing-names). The only category that
     /// adds keys instead of editing stock lines.
@@ -62,7 +67,7 @@ pub enum Category {
 }
 
 impl Category {
-    pub const ALL: [Category; 16] = [
+    pub const ALL: [Category; 17] = [
         Self::Ships,
         Self::Components,
         Self::ShipWeapons,
@@ -78,6 +83,7 @@ impl Category {
         Self::ColourTest,
         Self::QuestHints,
         Self::ObtainHints,
+        Self::ItemFacts,
         Self::MissingNames,
     ];
 
@@ -98,6 +104,7 @@ impl Category {
             Self::ColourTest => "colour-test",
             Self::QuestHints => "quest-hints",
             Self::ObtainHints => "obtain-hints",
+            Self::ItemFacts => "item-facts",
             Self::MissingNames => "missing-names",
         }
     }
@@ -118,13 +125,14 @@ impl Category {
                 | Self::MissionDescriptions
                 | Self::QuestHints
                 | Self::ObtainHints
+                | Self::ItemFacts
         )
     }
 
     /// May append to a key another category already wrote (after its text), instead of
     /// being left out as `owned-by-other`.
     pub fn extends(&self) -> bool {
-        matches!(self, Self::ObtainHints)
+        matches!(self, Self::ObtainHints | Self::ItemFacts)
     }
 }
 
@@ -1184,9 +1192,11 @@ pub fn generate_named(
         en.assign(cat, claims);
     }
     if p.missiles {
+        let bombs = gd.bombs.iter().filter(|_| p.ordnance);
         let claims = gd
             .missiles
             .iter()
+            .chain(bombs)
             .filter(|m| !m.item.is_template)
             .filter_map(|m| {
                 Some(Claim {
@@ -1275,7 +1285,10 @@ pub fn generate_named(
         quest::generate(&mut en, gd);
     }
 
-    // After every description generator: it extends their edits.
+    // After every description generator: both extend their edits.
+    if let Some(h) = obtain.filter(|_| p.facts_wanted().any()) {
+        facts::generate(&mut en, h);
+    }
     if p.obtain {
         let empty = crate::model::ObtainHints::default();
         obtain::generate(&mut en, gd, obtain.unwrap_or(&empty));

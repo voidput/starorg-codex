@@ -256,7 +256,7 @@ test('export: a version of three numbers, and the licences the designs repositor
 test('people read "screen", never the word of the file', () => {
   assert.equal(kindLabel('mfd'), 'Screens');
   const read = (f: string) => readFileSync(new URL(`../src/components/${f}`, import.meta.url), 'utf8');
-  const said = [kindHint('mfd'), packSummary(preview.pack), ...previewRows(preview.pack).map((r) => `${r.label} ${r.detail}`), exportedText({ screens: 2, sounds: 0, looks: 0, panels: 0 })];
+  const said = [kindHint('mfd'), packSummary(preview.pack), ...previewRows(preview.pack).map((r) => `${r.label} ${r.detail}`), exportedText({ screens: 2, sounds: 0, looks: 0, panels: 0, overlays: 0 })];
   for (const t of said) assert.doesNotMatch(t, /mfd/i, t);
   assert.equal(said.at(-1), '2 screens');
   // Markup: the word only ever as a kind in code, not in text between tags (the script comes first in each file).

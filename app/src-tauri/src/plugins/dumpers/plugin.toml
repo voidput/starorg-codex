@@ -1,0 +1,22 @@
+# Dumper's Repo as a built-in plugin (docs/plans/specs/dumpers-repo-upload.md): uploads the
+# blueprints you own on LIVE to your account on dumpers-repo.com, a community site StarOrg does
+# not run. The switch is `network.dumpers` in app.json, the 2.1 "Upload blueprints to Dumper's
+# Repo" switch, so whoever had that on has this on. Off by default.
+[plugin]
+id = "tools.starorg.dumpers"
+name = "Dumper's Repo"
+description = "Marks the blueprints you own on LIVE as acquired on dumpers-repo.com. Nothing is sent until you save your key."
+version = "1.0.0"
+api = "1"
+kind = ["sink"]
+party = "third"                 # dumpers-repo.com is run by its own community, not by StarOrg
+experimental = true
+
+[capabilities]
+# The site's one function host (starorg_net::dumpers::HOST); nothing else is asked.
+net = ["dcyugmcvlmhlfmillzma.supabase.co"]
+trusted = [
+  "game-log",                   # new blueprint unlocks in LIVE's Game.log ("Send new blueprints automatically")
+  "app-data",                   # the owned blueprints, the upload record (dumpers.json) and the key
+  "game-data",                  # record keys of the blueprints, from LIVE's cached game data
+]

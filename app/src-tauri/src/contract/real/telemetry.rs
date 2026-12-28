@@ -389,6 +389,9 @@ impl TelemetryBackend for RealBackend {
     fn telemetry_refinery_orders(&self) -> Option<Vec<crate::contract::refinery::RefineryOrder>> {
         crate::contract::refinery::RefineryBackend::refinery_for_bridge(self)
     }
+    fn telemetry_timers(&self) -> Option<starorg_core::timers::Timers> {
+        crate::contract::timers::TimersBackend::timers_saved(self)
+    }
     fn telemetry_plugins_changed(&self) {
         self.plugins.host().refresh();
     }
@@ -408,6 +411,13 @@ impl TelemetryBackend for RealBackend {
             .map(|v| v.doc)
     }
 
+    fn telemetry_position(&self, show: crate::navlive::Show) -> bool {
+        use crate::contract::{nav::NavBackend, plugins::PluginBackend};
+        self.plugins_host()
+            .option(crate::plugins::NAV_ID, show.option())
+            .unwrap_or(false)
+            && self.nav_switch()
+    }
     fn telemetry_host(&self) -> &crate::telemetry::TelemetryHost {
         &self.telemetry
     }
@@ -917,7 +927,7 @@ impl TelemetryBackend for RealBackend {
         crate::contract::overlay::overlay_wants_background(
             &starorg_core::config::overlay_prefs(&self.config()),
             self.telemetry.overlay(),
-        )
+        ) || self.telemetry.game_overlay().wants_stream()
     }
 
     fn telemetry_devices_wants(&self) -> bool {

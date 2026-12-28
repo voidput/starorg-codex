@@ -2,7 +2,7 @@
 title: Party and fleet view on the relay
 tags: [docs, plans, specs]
 status: active
-updated: 2026-12-25
+updated: 2026-12-27
 ---
 
 # Party and fleet view on the relay
@@ -22,6 +22,14 @@ the host rebuilds ([plugin sandbox](plugin-sandbox.md), section 10), so the host
 one validated copy in memory ("the host keeps no copy" in section 8 no longer holds); without
 the plugin the parts read "Needs the Telemetry relay plugin". Sections 4 and 5 describe code
 that moves to the plugin's repository.
+
+**As built (2026-12-27, on `local/2.2`):** steps 1 and 2 of section 13 are merged: receiving the
+room, See my team, life state, Need help, and the party, fleet, target and need help parts
+(squads and a My squad part came on top). Over the game and on a stream the team parts draw
+nothing while the team is empty: while the room is not live, while a part has nothing to show,
+and while a party or fleet lists nobody but the player (`app/src/lib/designer/team.ts`,
+`teamHidden`; a help part with its key stays). Left: only the owner's in-game checks of
+section 6.5 (downed, revived, dead, dead in a ship).
 
 ## 1. What the player gets
 
@@ -465,7 +473,8 @@ palette group of their own, **Team** (`PALETTE_GROUPS`). They bind no signal.
 |---|---|---|
 | `size` | party, fleet | `full`, `compact`, `strip` |
 | `max` | party, fleet, help | 1 to 12 |
-| `hide_empty` | all | draw nothing with no team, no target or no call |
+| `hide_empty` | all | draw nothing with no team, no target or no call. Always so over the game and on a stream (2026-12-26, `TeamFeed.quiet`, set by `DesignOverlayView.svelte` and `PanelOverlayApp.svelte`; `team.ts` `teamHidden`): there a part also goes while the link is not `live`, and a party or fleet that lists nobody but the player (or only rows that left). The help key keeps its part where it can be pressed; over the game and on a stream it cannot. Editor, arrange and previews draw the made-up team |
+| `hide_me` | party | "Leave me out of the list" (2026-12-26, off when absent): the own row (`me`) is not listed. The header count stays the people in the room (you too); "+N more" counts the rows listed; alone, the empty line. Older builds drop the field and list you |
 | `label` | all | the header word; default PARTY, FLEET, TARGET, NEED HELP |
 
 - In the editor they draw made-up members; "live data" draws the real feed in this window.
@@ -628,7 +637,7 @@ No test contacts a real relay.
 2. **Names on a stream.** One switch per source shows the team as it is. A second choice,
    "Member 1, Member 2", can follow if streamers ask.
 3. **A target's note.** Not read in 2.2 (free text by another person).
-4. **Squads.** Later; nothing here blocks them.
+4. **Squads.** In 2.2: [relay squads](relay-squads.md).
 5. **Better than DOWN.** After the owner's four checks (6.5).
 
 ## Accepted risk, and one switch to turn it all off

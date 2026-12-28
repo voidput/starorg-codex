@@ -15,7 +15,47 @@ copies, the remembered tab migrated), Sharing (Bridge, Relay, LAN view with pair
 a placeholder line for an OBS overlay) and Display window (open and configure the telemetry
 display window: monitor, Windowed / Borderless / Fullscreen, what it shows).
 
-User-facing: [user guide, The Cockpit group in the sidebar](../../user-guide.md#the-cockpit-group-in-the-sidebar).
+User-facing: [user guide, The sidebar](../../user-guide.md#the-sidebar).
+
+## Sidebar groups by task (2.2, owner, 2026-12-26)
+
+The Cockpit group had become a catch-all. The sidebar is regrouped by what the player is there to
+do. Where a section below says something else about the sidebar, this one is right; the pages
+themselves, their ids and what they do off did not change.
+
+One list, top to bottom (`navGroups` in `app/src/lib/nav.ts`):
+
+| Group (`id`) | Pages |
+|---|---|
+| no heading | Home |
+| Game text (`text`) | Enhancements, Strings, Patches, Backups (from App; keeps Alt+7) |
+| My stuff (`mine`) | Ships, Blueprints |
+| Game data (`data`) | Shops, Commodities, Mining, Loot, Wikelo, Navigation while its plugin is on |
+| Live (`live`) | Live telemetry, Missions & stats, Sharing > Programs on this PC, Team relay, Phone or tablet |
+| Overlays & screens (`screens`) | Designer, Game overlay, Stream overlay, Cockpits |
+| Devices (`devices`) | Lights (page id `devices`; needs Live telemetry and its plugin), Joysticks (its plugin); no group without either |
+| Dev (`dev`) | as before, only in Developer mode |
+| App (`app`) | Activity, Settings |
+
+- **The exception to "nothing that is off is listed"** (that rule: owner, 2026-12-25; the exception:
+  owner, 2026-12-26): Game overlay and Stream overlay are listed while Live telemetry is on even
+  when they are off (`LISTED_WHILE_OFF`), dimmed, with the word "off"; as icons with a line through
+  the icon and "(off)" in the name. A click opens the page. A build without the stream overlay
+  (`NavParts.without`) leaves it out. While the state is not read the entry is not listed (`NavOff.unread`), so nothing says "off"
+  and takes it back.
+- **Live telemetry off**: Live and Overlays & screens are not in the sidebar, the Designer
+  included (its page still works, from the palette's Live telemetry entry and old links). With a page
+  of either on show, Live shows with the one entry Live telemetry, as the Cockpit group did.
+- **Headings fold.** Each is a button with `aria-expanded`, in the same roving order as the items
+  (`shownItems` gives it the key `group:<id>`; `stepTree` treats it as a branch). All are open by
+  default, so the folded ones are what is kept, in a key of its own (`starorg:nav-folded`).
+  `starorg:nav-open` keeps its form, and the ids of the branches there were up to 2.1. Going to a
+  page unfolds its group, by the rule branches have; folded by hand with the page on show, it stays
+  folded and its heading is marked. Waiting assistant drafts mark a folded heading too.
+- **As icons** every top page shows; folding does not apply there.
+- **Lights** is the sidebar's line, Devices stays the page's title (`NavItem.title`), and the
+  palette says both: "Devices: Lights". Joysticks is no longer under it.
+- **Low windows**: up to 820 px high the rows are 28 px instead of 32 (not on touch screens).
 
 ## Built so far
 

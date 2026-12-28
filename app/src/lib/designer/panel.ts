@@ -22,6 +22,9 @@
  * - an element kind this build does not know is kept as a `placeholder` (its place only) and an
  *   unknown signal id is kept as written; both are listed in `newer` ("needs a newer version");
  * - identity-class bindings (`identity.*`, the mission texts) are listed in `identity`;
+ * - `needs`: activities (`context`) and seats (`seat`, optional) from fixed lists, unknown words
+ *   left out; no activity, no need. `seat` came without a version step: an older build drops the
+ *   key as unknown and shows the panel from every seat;
  * - from an import (the default), dangerous actions are removed unless `keepDangerous`; every
  *   button is listed with its label and its real action (`buttons`).
  *
@@ -31,8 +34,14 @@ import type { FollowPage } from '../followPage.ts';
 import { humanName } from '../telemetry.ts';
 import { evalRule, ruleSignals, validSignalId, validateRule, type Rule, type RuleScalar, type RuleValues } from './rules.ts';
 import { SHAPES, isShape, type Shape } from './shapes.ts';
+import { isEstimated, isPositionSignal } from './values.ts';
 import { isIdentitySignal, signalDef, type SignalDef } from './signals.ts';
 import { GUN_SIGNALS } from './guns.ts';
+import { BODY_SIGNALS } from './body.ts';
+import { JUMP_SIGNALS, JUMP_STYLES, type JumpStyle } from './jumpView.ts';
+import { RADAR_SIGNALS, STRIP_SIGNALS } from './nav.ts';
+import { MAX_TIMER_ROWS, TIMERS_SIGNALS } from './timersPart.ts';
+import { DAYLIGHT_SIGNALS } from './daylightPart.ts';
 import { cleanText } from './text.ts';
 
 export const PANEL_FORMAT = 'starorg-codex-panel';
@@ -60,7 +69,7 @@ export const MAX_REPORT = 200;
 /** Longest JSON text of one panel document (the file cap of cockpit 8.2). */
 export const PANEL_MAX_TEXT = 256 * 1024;
 
-export const ELEMENT_KINDS = ['readout', 'text', 'bar', 'gauge', 'tape', 'compass', 'lamp', 'lamps', 'shield', 'spark', 'timer', 'list', 'button', 'stack', 'frame', 'levels', 'dial', 'steps', 'progress', 'chart', 'banner', 'clock', 'ship', 'toggle', 'selector', 'stepper', 'page', 'guns', 'sounds', 'map', 'wheel', 'party', 'fleet', 'target', 'help'] as const;
+export const ELEMENT_KINDS = ['readout', 'text', 'bar', 'gauge', 'tape', 'compass', 'lamp', 'lamps', 'shield', 'spark', 'timer', 'list', 'button', 'stack', 'frame', 'levels', 'dial', 'steps', 'progress', 'chart', 'banner', 'clock', 'ship', 'toggle', 'selector', 'stepper', 'page', 'guns', 'sounds', 'map', 'wheel', 'party', 'fleet', 'target', 'help', 'squad', 'nav_strip', 'nav_radar', 'timers', 'daylight', 'body', 'jump_view'] as const;
 export type ElementKind = (typeof ELEMENT_KINDS)[number];
 
 export const FORMATS = ['int', '1dp', 'percent', 'distance', 'speed', 'heading', 'duration', 'clock', 'credits_delta', 'text'] as const;
@@ -74,14 +83,14 @@ export type TextRole = (typeof TEXT_ROLES)[number];
 export const BAR_DIRS = ['right', 'up'] as const;
 export const GAUGE_SWEEPS = [180, 240, 270] as const;
 /** The kinds that show the player's team (team.ts). They bind no signal; a stream source draws them only with its Teammates switch on, a paired device never. */
-export const TEAM_KINDS: readonly ElementKind[] = ['party', 'fleet', 'target', 'help'];
+export const TEAM_KINDS: readonly ElementKind[] = ['party', 'squad', 'fleet', 'target', 'help'];
 /** Three sizes of one design (`size` of `party` and `fleet`): two lines a member, one line, a chip. */
 export const TEAM_SIZES = ['full', 'compact', 'strip'] as const;
 export type TeamSize = (typeof TEAM_SIZES)[number];
 /** Members one part shows at most: what the relay client hands on. */
 export const MAX_TEAM_ROWS = 12;
 /** The kinds with a text size (`size`): those that draw words or figures. */
-export const SIZED_KINDS: readonly ElementKind[] = ['readout', 'text', 'bar', 'gauge', 'tape', 'compass', 'lamp', 'lamps', 'shield', 'timer', 'list', 'levels', 'dial', 'steps', 'progress', 'chart', 'banner', 'clock', 'ship', 'guns'];
+export const SIZED_KINDS: readonly ElementKind[] = ['readout', 'text', 'bar', 'gauge', 'tape', 'compass', 'lamp', 'lamps', 'shield', 'timer', 'list', 'levels', 'dial', 'steps', 'progress', 'chart', 'banner', 'clock', 'ship', 'guns', 'nav_strip', 'nav_radar', 'timers', 'daylight', 'body', 'jump_view'];
 /** Text sizes: the look's own (`m`), or larger for the value a panel is about (fit.ts `SIZE_FACTOR`). */
 export const SIZES = ['m', 'l', 'xl'] as const;
 export type TextSize = (typeof SIZES)[number];
@@ -110,6 +119,9 @@ export const MAX_SHIP_MARKS = 6;
 /** Longest message of a banner: it has to be read in a glance. */
 export const MAX_BANNER_TEXT = 40;
 export const CONTEXTS: readonly FollowPage[] = ['foot', 'ship', 'ground', 'quantum', 'mining', 'salvage'];
+/** The seats of `needs.seat`: the keys of `game.mode` for a player in a seat (lib/designer/seat.ts). */
+export const SEATS = ['pilot', 'gunner', 'crew'] as const;
+export type Seat = (typeof SEATS)[number];
 
 /**
  * Icons a panel may name: a subset of the Lucide icons the app already bundles (file names under
@@ -193,6 +205,8 @@ export interface BarEl extends Base {
   label?: string;
   tones?: ToneRule[];
   dir?: (typeof BAR_DIRS)[number];
+  /** Fill outward from the middle (center zero), for signed or balanced readings. */
+  bipolar?: boolean;
 }
 export interface GaugeEl extends Base {
   kind: 'gauge';
@@ -200,6 +214,8 @@ export interface GaugeEl extends Base {
   label?: string;
   tones?: ToneRule[];
   sweep?: (typeof GAUGE_SWEEPS)[number];
+  /** Fill outward from top center (center zero), e.g. roll or trim arcs. */
+  bipolar?: boolean;
 }
 export interface TapeEl extends Base {
   kind: 'tape';
@@ -251,6 +267,40 @@ export interface ListEl extends Base {
 export interface GunsEl extends Base {
   kind: 'guns';
   rows?: number;
+}
+/** The body figure (body.ts): the parts Game.log last reported injured, a fixed source with no fields of its own. */
+export interface BodyEl extends Base {
+  kind: 'body';
+}
+/**
+ * A quantum trip as a picture (jumpView.ts), a fixed source: the drive's state and figures. `style`:
+ * the portal's shape, `auto` (absent) the look's maker's, else a neutral ring.
+ */
+export interface JumpViewEl extends Base {
+  kind: 'jump_view';
+  style?: JumpStyle;
+}
+/** The way to the destination (nav.ts), a fixed source: turn, distance, time and height under a heading scale. */
+export interface NavStripEl extends Base {
+  kind: 'nav_strip';
+  /** Words only, no heading scale: the compact "way to a place". */
+  plain?: boolean;
+}
+/** The destination and the places around the pilot (nav.ts), a fixed source. */
+export interface NavRadarEl extends Base {
+  kind: 'nav_radar';
+}
+/** The hangar doors and the started timers (timersPart.ts), a fixed source: `timers.*`. */
+export interface TimersEl extends Base {
+  kind: 'timers';
+  /** Rows at most, the hangars counted. */
+  rows?: number;
+  /** Only what the player started: the hangars are left out. */
+  started?: boolean;
+}
+/** Light or night at the destination, with the next hours as a bar (daylightPart.ts), a fixed source. */
+export interface DaylightEl extends Base {
+  kind: 'daylight';
 }
 export interface ButtonEl extends Base {
   kind: 'button';
@@ -463,12 +513,24 @@ export interface PartyEl extends TeamBase {
   kind: 'party';
   size?: TeamSize;
   max?: number;
+  /** Your own row is not listed, only your teammates; the head count still counts you. Absent: listed. */
+  hide_me?: boolean;
+  /** Rows under their squad's name when the room has squads (docs/plans/specs/relay-squads.md). Absent: on. */
+  squads?: boolean;
+  /** Your own squad's rows before the others. Absent: on. */
+  my_squad_first?: boolean;
+  /** Only your own squad's rows. Absent: off. */
+  my_squad_only?: boolean;
 }
 /** The room's ships, the worst hull first. */
 export interface FleetEl extends TeamBase {
   kind: 'fleet';
   size?: TeamSize;
   max?: number;
+}
+/** Your squad in the room: its name and type, who it reports to, its lead, members up and down. */
+export interface SquadEl extends TeamBase {
+  kind: 'squad';
 }
 /** The target someone in the room called. */
 export interface TargetEl extends TeamBase {
@@ -492,7 +554,7 @@ export interface PlaceholderEl {
   raw?: Record<string, unknown>;
 }
 
-export type Element = ReadoutEl | TextEl | BarEl | GaugeEl | TapeEl | CompassEl | LampEl | LampsEl | ShieldEl | SparkEl | TimerEl | ListEl | GunsEl | ButtonEl | StackEl | FrameEl | LevelsEl | DialEl | StepsEl | ProgressEl | ChartEl | BannerEl | ClockEl | ShipEl | ToggleEl | SelectorEl | StepperEl | PageEl | SoundsEl | MapEl | WheelEl | PartyEl | FleetEl | TargetEl | HelpEl | PlaceholderEl;
+export type Element = ReadoutEl | TextEl | BarEl | GaugeEl | TapeEl | CompassEl | LampEl | LampsEl | ShieldEl | SparkEl | TimerEl | ListEl | GunsEl | ButtonEl | StackEl | FrameEl | LevelsEl | DialEl | StepsEl | ProgressEl | ChartEl | BannerEl | ClockEl | ShipEl | ToggleEl | SelectorEl | StepperEl | PageEl | SoundsEl | MapEl | WheelEl | PartyEl | FleetEl | TargetEl | HelpEl | SquadEl | NavStripEl | NavRadarEl | TimersEl | DaylightEl | PlaceholderEl | BodyEl | JumpViewEl;
 
 export interface PanelSize {
   default: [number, number];
@@ -506,7 +568,8 @@ export interface Panel {
   name: string;
   title?: string;
   size: PanelSize;
-  needs?: { context: FollowPage[]; empty?: string };
+  /** Shown only in these activities and, with `seat`, only from these seats; `empty` is said otherwise. */
+  needs?: { context: FollowPage[]; seat?: Seat[]; empty?: string };
   elements: Element[];
   /** Inner arrangements by the panel tile's own shape (5.4); `elements` is the default. */
   shapes?: Partial<Record<Shape, { elements: Element[] }>>;
@@ -750,7 +813,8 @@ function icon(o: Raw, path: string, ctx: Ctx): IconName | undefined {
 function noteSignal(id: string, path: string, ctx: Ctx): SignalDef | undefined {
   const def = signalDef(id);
   if (!def) note(ctx, 'newer', `signal:${id}@${path}`, () => ctx.newer.push({ path, what: 'signal', name: id }));
-  if (isIdentitySignal(id)) note(ctx, 'identity', `identity:${id}@${path}`, () => ctx.identity.push({ path, signal: id }));
+  // `nav.*` is not refused, only hidden until the player shows it (values.ts `neverShown`).
+  if (isIdentitySignal(id) && !isPositionSignal(id)) note(ctx, 'identity', `identity:${id}@${path}`, () => ctx.identity.push({ path, signal: id }));
   return def;
 }
 
@@ -996,7 +1060,7 @@ function element(v: unknown, path: string, within: Rect, depth: number, ctx: Ctx
     case 'gauge': {
       const s = sig(kind);
       if (!s) return null;
-      const el = set({ kind, ...base, signal: s } as BarEl | GaugeEl, { label: label(), tones: tones(o, path, ctx) });
+      const el = set({ kind, ...base, signal: s } as BarEl | GaugeEl, { label: label(), tones: tones(o, path, ctx), bipolar: flag(o, 'bipolar', path, ctx) });
       if (kind === 'bar') return set(el, { dir: pick(o, 'dir', BAR_DIRS, path, ctx) });
       return set(el, { sweep: pick(o, 'sweep', GAUGE_SWEEPS, path, ctx) });
     }
@@ -1056,6 +1120,18 @@ function element(v: unknown, path: string, within: Rect, depth: number, ctx: Ctx
     }
     case 'guns':
       return set({ kind, ...base } as GunsEl, { rows: bounded(o, 'rows', 1, 8, true, path, ctx) });
+    case 'nav_strip':
+      return set({ kind, ...base } as NavStripEl, { plain: flag(o, 'plain', path, ctx) });
+    case 'nav_radar':
+      return set({ kind, ...base } as NavRadarEl, {});
+    case 'timers':
+      return set({ kind, ...base } as TimersEl, { rows: bounded(o, 'rows', 1, MAX_TIMER_ROWS, true, path, ctx), started: flag(o, 'started', path, ctx) });
+    case 'daylight':
+      return set({ kind, ...base } as DaylightEl, {});
+    case 'body':
+      return set({ kind, ...base } as BodyEl, {});
+    case 'jump_view':
+      return set({ kind, ...base } as JumpViewEl, { style: pick(o, 'style', JUMP_STYLES, path, ctx) });
     case 'button': {
       const action = own(o, 'action');
       if (!validActionName(action)) {
@@ -1143,9 +1219,10 @@ function element(v: unknown, path: string, within: Rect, depth: number, ctx: Ctx
       return set({ kind, ...base } as MapEl, { label: label() });
     case 'party':
     case 'fleet':
-      return set({ kind, ...base } as PartyEl | FleetEl, { size: pick(o, 'size', TEAM_SIZES, path, ctx), max: bounded(o, 'max', 1, MAX_TEAM_ROWS, true, path, ctx), hide_empty: flag(o, 'hide_empty', path, ctx), label: label() });
+      return set({ kind, ...base } as PartyEl | FleetEl, { size: pick(o, 'size', TEAM_SIZES, path, ctx), max: bounded(o, 'max', 1, MAX_TEAM_ROWS, true, path, ctx), hide_empty: flag(o, 'hide_empty', path, ctx), ...(kind === 'party' ? { hide_me: flag(o, 'hide_me', path, ctx), squads: flag(o, 'squads', path, ctx), my_squad_first: flag(o, 'my_squad_first', path, ctx), my_squad_only: flag(o, 'my_squad_only', path, ctx) } : {}), label: label() });
     case 'target':
-      return set({ kind, ...base } as TargetEl, { hide_empty: flag(o, 'hide_empty', path, ctx), label: label() });
+    case 'squad':
+      return set({ kind, ...base } as TargetEl | SquadEl, { hide_empty: flag(o, 'hide_empty', path, ctx), label: label() });
     case 'help':
       return set({ kind, ...base } as HelpEl, { max: bounded(o, 'max', 1, MAX_TEAM_ROWS, true, path, ctx), hide_empty: flag(o, 'hide_empty', path, ctx), label: label() });
     case 'stack': {
@@ -1390,8 +1467,11 @@ export function parsePanel(v: unknown, opts: ParseOpts = {}): PanelParse {
   if (needs) {
     const ctxs = Array.isArray(own(needs, 'context')) ? (own(needs, 'context') as unknown[]) : [];
     const context = CONTEXTS.filter((c) => ctxs.includes(c));
+    // Seats as contexts: known words in their fixed order, the others left out; a seat alone (no activity) is no need.
+    const seats = Array.isArray(own(needs, 'seat')) ? (own(needs, 'seat') as unknown[]) : [];
+    const seat = SEATS.filter((x) => seats.includes(x));
     const empty = text(needs, 'empty', MAX_NAME, 'needs', ctx);
-    if (context.length) panel.needs = empty ? { context, empty } : { context };
+    if (context.length) panel.needs = { context, ...(seat.length ? { seat } : {}), ...(empty ? { empty } : {}) };
   }
   const grid: Rect = [0, 0, PANEL_GRID, PANEL_GRID];
   panel.elements = list(own(o, 'elements'), 'elements', grid, 1, ctx, eopts);
@@ -1490,10 +1570,20 @@ export function buttonsOf(panel: Panel, opts: { dangerous?: readonly string[] } 
   return out;
 }
 
+/** Only messages: banners, or stacks whose every case (and its else) is banners or nothing. */
+function onlyBanners(els: readonly Element[]): boolean {
+  return els.every((e) => e.kind === 'banner' || (e.kind === 'stack' && e.cases.every((c) => onlyBanners(c.elements)) && onlyBanners(e.else ?? [])));
+}
+
+/** A message line: messages alone, a stack of them included (builtins `warnings`). */
+export function isMessageLine(p: Pick<Panel, 'elements'>): boolean {
+  return p.elements.length > 0 && onlyBanners(p.elements);
+}
+
 /** Drawn without its title and plate: page keys alone, or a message line or team parts (they have their own plates) given no title. */
 export function isBare(p: Pick<Panel, 'elements' | 'title'>): boolean {
   if (!p.elements.length) return false;
-  return p.elements.every((e) => e.kind === 'page') || (!p.title && (p.elements.every((e) => e.kind === 'banner') || p.elements.every((e) => TEAM_KINDS.includes(e.kind as ElementKind))));
+  return p.elements.every((e) => e.kind === 'page') || (!p.title && (isMessageLine(p) || p.elements.every((e) => TEAM_KINDS.includes(e.kind as ElementKind))));
 }
 
 /** Every signal id the panel reads (bindings, button states, rules), once each, in order of first use. */
@@ -1543,6 +1633,24 @@ export function signalsOf(panel: Panel): string[] {
       case 'guns':
         GUN_SIGNALS.forEach(add);
         break;
+      case 'nav_strip':
+        STRIP_SIGNALS.forEach(add);
+        break;
+      case 'nav_radar':
+        RADAR_SIGNALS.forEach(add);
+        break;
+      case 'timers':
+        TIMERS_SIGNALS.forEach(add);
+        break;
+      case 'daylight':
+        DAYLIGHT_SIGNALS.forEach(add);
+        break;
+      case 'body':
+        BODY_SIGNALS.forEach(add);
+        break;
+      case 'jump_view':
+        JUMP_SIGNALS.forEach(add);
+        break;
       case 'banner':
         e.items.forEach((x) => ruleSignals(x.when).forEach(add));
         break;
@@ -1567,12 +1675,16 @@ export function signalsOf(panel: Panel): string[] {
       case 'fleet':
       case 'target':
       case 'help':
+      case 'squad':
       case 'placeholder':
         break;
       default:
         add(e.signal);
     }
   });
+  // An estimated figure is marked "≈" by the quality (values.ts `readSignal`): a device or the game
+  // overlay serves only what a panel reads (panel_overlay.rs `reads_bound` does the same).
+  if (out.some(isEstimated)) add('nav.quality');
   return out;
 }
 

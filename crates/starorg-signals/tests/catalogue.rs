@@ -229,7 +229,8 @@ fn version_3_adds_81_plain_log_signals() {
         assert!(d.from_log() && d.family == Family::Game, "{}", d.id);
         assert_eq!(d.class, Class::Plain, "{}", d.id);
     }
-    assert_eq!(signals().iter().filter(|d| d.from_log()).count(), 81);
+    // And version 5's three injury signals.
+    assert_eq!(signals().iter().filter(|d| d.from_log()).count(), 84);
     // The only text is one of a fixed list of words.
     let texts: Vec<_> = added
         .iter()
@@ -237,6 +238,48 @@ fn version_3_adds_81_plain_log_signals() {
         .map(|d| d.id)
         .collect();
     assert_eq!(texts, ["game.log.last_event"]);
+}
+
+#[test]
+fn version_6_adds_30_navigation_signals_and_none_is_plain() {
+    let added: Vec<_> = signals().iter().filter(|d| d.since == 6).collect();
+    assert_eq!(added.len(), 30);
+    for d in signals().iter().filter(|d| d.family == Family::Nav) {
+        assert_eq!(d.class, Class::Identity, "{}", d.id);
+        assert!(d.since == 6 || d.id.starts_with("nav.sun"), "{}", d.id);
+    }
+    // So no wildcard takes them.
+    assert!(Selector::parse(&["nav.*"]).map_or(true, |s| s.ids().is_empty()));
+}
+
+#[test]
+fn version_7_adds_the_light_at_the_destination_and_the_timers() {
+    let added: Vec<_> = signals().iter().filter(|d| d.since == 7).collect();
+    assert_eq!(added.len(), 27);
+    let sun: Vec<_> = added
+        .iter()
+        .filter(|d| d.family == Family::Nav)
+        .map(|d| d.id)
+        .collect();
+    assert_eq!(
+        sun,
+        ["nav.sun", "nav.sun.rise", "nav.sun.set", "nav.sun.day"]
+    );
+    // The light at a place the player picked is that choice: identity like the way there.
+    for d in added.iter().filter(|d| d.family == Family::Nav) {
+        assert_eq!(d.class, Class::Identity, "{}", d.id);
+    }
+    // The timers need no game, no ship and no stream: plain, and a wildcard takes them.
+    let timers: Vec<_> = added
+        .iter()
+        .filter(|d| d.family == Family::Timers)
+        .collect();
+    assert_eq!(timers.len(), 23);
+    for d in &timers {
+        assert_eq!(d.class, Class::Plain, "{}", d.id);
+        assert!(!d.needs_ship && d.id.starts_with("timers."), "{}", d.id);
+    }
+    assert_eq!(Selector::parse(&["timers.*"]).unwrap().ids().len(), 23);
 }
 
 #[test]
@@ -253,6 +296,27 @@ fn version_4_adds_two_plain_alerts() {
     }
 }
 
+#[test]
+fn version_5_adds_the_injury_alerts_and_signals_all_plain() {
+    let added: Vec<_> = signals().iter().filter(|d| d.since == 5).collect();
+    let ids: Vec<_> = added.iter().map(|d| d.id).collect();
+    assert_eq!(
+        ids,
+        [
+            "alert.injury_severe",
+            "alert.injury_moderate",
+            "alert.injury_minor",
+            "game.log.injuries",
+            "game.log.injuries.count",
+            "game.log.injuries.worst",
+        ]
+    );
+    for d in added {
+        assert_eq!(d.class, Class::Plain, "{}", d.id);
+        assert!(!d.needs_ship, "{}", d.id);
+    }
+}
+
 /// Free text can hold a name. Every text signal is identity class, except these,
 /// whose values come from a closed or build-defined list (spec Open 9; threat model R19).
 #[test]
@@ -262,6 +326,9 @@ fn text_signals_are_identity_unless_listed() {
         "game.channel",
         "game.locomotion",
         "game.log.last_event",
+        // Body parts and tiers from a fixed list ("TORSO T1 · L ARM T3"; a part the app does
+        // not know reads OTHER).
+        "game.log.injuries",
         // Ship gun models: game data's names, or the class without the item's number.
         "ship.gun1.name",
         "ship.gun2.name",
@@ -271,6 +338,14 @@ fn text_signals_are_identity_unless_listed() {
         "ship.gun6.name",
         "ship.gun7.name",
         "ship.gun8.name",
+        // The next timers: the built-in names (the hangars, the vault door, the presets) or "Own
+        // countdown" with its length. The names the player typed are never in them.
+        "timers.next1.name",
+        "timers.next2.name",
+        "timers.next3.name",
+        "timers.next4.name",
+        "timers.next5.name",
+        "timers.next6.name",
     ];
     for def in signals() {
         if matches!(def.kind, Kind::Text { .. }) {

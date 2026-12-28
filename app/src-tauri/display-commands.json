@@ -28,6 +28,7 @@
     "cockpit_layouts_get",
     "relay_team",
     "relay_need_help",
-    "open_lab"
+    "open_lab",
+    "timers_get"
   ]
 }

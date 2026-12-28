@@ -7,7 +7,7 @@ use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
 use starorg_plugin_api::{
-    FrameName, Manifest, PluginKind, Rule, SettingType, SettingValue, Trusted, Version,
+    FrameName, Manifest, Party, PluginKind, Rule, SettingType, SettingValue, Trusted, Version,
 };
 use starorg_signals::{Family, SignalId, Source};
 
@@ -93,6 +93,7 @@ fn the_sink_fixture_reads_as_written() {
     assert_eq!(m.min_app, Some(Version::new(2, 0, 0)));
     assert!(!m.fits_app(Version::new(1, 12, 0)));
     assert!(m.fits_app(Version::new(2, 0, 0)));
+    assert_eq!(m.party, Some(Party::Third));
     assert_eq!(
         m.depends
             .requires
@@ -232,4 +233,39 @@ fn the_sibling_specs_built_in_shapes_parse() {
         Manifest::parse(&text).unwrap_or_else(|e| panic!("{e}\n{text}"));
     }
     assert!(Manifest::parse(&mcp).unwrap().session_only);
+}
+
+/// `party` may be left out: the host then treats a built-in as first party.
+#[test]
+fn party_is_optional() {
+    assert_eq!(good("provider.toml").party, None);
+}
+
+/// `screen` (threat model T19) parses as a yes/no; every manifest without it, the fixtures
+/// included, reads as before with `screen` off.
+#[test]
+fn screen_parses_and_existing_manifests_leave_it_off() {
+    let head = "[plugin]\nid = \"com.example.s\"\nname = \"S\"\ndescription = \"S.\"\n\
+                version = \"1.0.0\"\napi = \"1\"\nkind = [\"sink\"]\n[capabilities]\n";
+    assert!(
+        Manifest::parse(&format!("{head}screen = true\n"))
+            .unwrap()
+            .capabilities
+            .screen
+    );
+    assert!(
+        !Manifest::parse(&format!("{head}screen = false\n"))
+            .unwrap()
+            .capabilities
+            .screen
+    );
+    let e = Manifest::parse(&format!("{head}screen = \"yes\"\n")).unwrap_err();
+    assert_eq!(
+        (e.key.as_str(), e.rule),
+        ("capabilities.screen", Rule::Type)
+    );
+    for (name, text) in files("good") {
+        let m = Manifest::parse(&text).unwrap_or_else(|e| panic!("{name}: {e}"));
+        assert!(!m.capabilities.screen, "{name}");
+    }
 }

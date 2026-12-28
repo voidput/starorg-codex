@@ -146,6 +146,10 @@ pub fn gamelog_feed(view: &starorg_telemetry::gamelog::GameLogView) -> (Value, V
 
 /// The running publisher, as the host drives it.
 pub trait PublisherPort: Send {
+    /// What the last `welcome` said about the room's id (stand-ins: nothing).
+    fn welcome_room(&self) -> Option<starorg_relay::WelcomeRoom> {
+        None
+    }
     fn set_frame(&self, frame: Value);
     fn set_signals(&self, signals: Value);
     fn set_session(&self, session: Value);
@@ -181,6 +185,9 @@ struct LivePort {
 }
 
 impl PublisherPort for LivePort {
+    fn welcome_room(&self) -> Option<starorg_relay::WelcomeRoom> {
+        self.publisher.welcome_room()
+    }
     fn set_frame(&self, frame: Value) {
         self.publisher.set_frame(frame);
     }
@@ -277,6 +284,17 @@ pub trait RelayAuth: Send + Sync {
     ) -> Result<TokenGrant, SignInFail>;
     /// A fresh token for `token` (bound to `relay`); a token-free message on failure.
     fn refresh(&self, relay: &RelayAddress, token: &ClientToken) -> Result<TokenGrant, String>;
+    /// Whether the relay server answers at all ([`starorg_relay::signin::answers`]): no
+    /// token, no room, nothing about the player. A message on failure. A stand-in that does not
+    /// say asks nothing and fails.
+    fn answers(&self, _relay: &RelayAddress) -> Result<(), String> {
+        Err("this build cannot ask the relay".into())
+    }
+    /// `GET /rooms` with the token (only to its own relay): the account's open rooms. A
+    /// stand-in that does not say is an older relay without it.
+    fn my_rooms(&self, _relay: &RelayAddress, _token: &ClientToken) -> starorg_relay::MyRooms {
+        starorg_relay::MyRooms::NotSupported
+    }
 }
 
 /// [`starorg_relay::signin`] over the network.
@@ -310,6 +328,14 @@ impl RelayAuth for NetAuth {
 
     fn refresh(&self, relay: &RelayAddress, token: &ClientToken) -> Result<TokenGrant, String> {
         starorg_relay::signin::refresh(relay, token).map_err(|e| e.to_string())
+    }
+
+    fn answers(&self, relay: &RelayAddress) -> Result<(), String> {
+        starorg_relay::signin::answers(relay).map_err(|e| e.to_string())
+    }
+
+    fn my_rooms(&self, relay: &RelayAddress, token: &ClientToken) -> starorg_relay::MyRooms {
+        starorg_relay::rooms::my_rooms(relay, token)
     }
 }
 
@@ -634,6 +660,8 @@ struct RunKey {
     door: Door,
     member: Option<String>,
     mode: Mode,
+    /// Dropping the stored id (the user chose the room of that name) starts a new connection.
+    room_id: Option<starorg_relay::RoomId>,
 }
 
 struct Run {
@@ -695,6 +723,8 @@ struct State {
     /// Commands that stopped sharing before they wait for their write
     /// ([`RelayHost::change_stopping`]): nothing starts until each has reconciled.
     holds: u32,
+    /// The reconnect question and the game-closed clock ([`session`]).
+    asking: session::Session,
 }
 
 /// The window in which a relay's connected, lost and renewed lines are written once each and
@@ -804,6 +834,18 @@ struct Inner {
     links: crate::deeplink::PendingLinks,
     /// The relay keyring entries, read once ([`SecretCache`]).
     secrets: Mutex<SecretCache>,
+    /// Told that the reconnect question or the leave clock changed
+    /// ([`RelayHost::set_ask_emitter`]).
+    on_ask: Mutex<Option<Arc<dyn Fn() + Send + Sync>>>,
+    /// `config.toml` could not be switched off at launch ([`RelayHost::settle_launch`]): sharing
+    /// and See my team read as off until a save of the user's own.
+    masked: AtomicBool,
+    /// Tests: how far [`RelayHost::now`] is ahead of the real clock, in ms.
+    #[cfg(test)]
+    skew: std::sync::atomic::AtomicU64,
+    /// Tests: the leave clock gets its own thread (off: the test calls `leave_tick`).
+    #[cfg(test)]
+    leave_driver: AtomicBool,
     /// Tests: the `starorg-relay-start` threads, joined by [`RelayHost::join_starts`].
     #[cfg(test)]
     starts: Mutex<Vec<std::thread::JoinHandle<()>>>,
@@ -877,6 +919,8 @@ struct Plan {
     token: ClientToken,
     selection: Selection,
     mode: Mode,
+    /// The room from last time (`[relay] room_id`), sent in `hello`.
+    room_id: Option<starorg_relay::RoomId>,
 }
 
 struct Eval {
@@ -1052,6 +1096,7 @@ impl RelayHost {
                     ended: 0,
                     closed: false,
                     holds: 0,
+                    asking: session::Session::new(),
                 }),
                 emit: Mutex::new(None),
                 on_team: Mutex::new(None),
@@ -1063,6 +1108,12 @@ impl RelayHost {
                 telemetry_switch: Mutex::new(()),
                 links: crate::deeplink::PendingLinks::default(),
                 secrets: Mutex::new(SecretCache::default()),
+                on_ask: Mutex::new(None),
+                masked: AtomicBool::new(false),
+                #[cfg(test)]
+                skew: Default::default(),
+                #[cfg(test)]
+                leave_driver: AtomicBool::new(false),
                 #[cfg(test)]
                 starts: Mutex::default(),
                 #[cfg(test)]
@@ -1471,7 +1522,7 @@ impl RelayHost {
                 }
             }
             RelayFeed::Link(true) => {
-                let start = {
+                let (start, back) = {
                     let mut s = self.state();
                     if stale(&s) {
                         return;
@@ -1482,14 +1533,21 @@ impl RelayHost {
                     if !was {
                         s.inputs += 1;
                     }
-                    !was && s.run.is_none() && !s.closed
+                    let back = !was && self.game_back(&mut s);
+                    (!was && s.run.is_none() && !s.closed, back && !s.closed)
                 };
                 // Off the stream's own thread: a start reads config.toml and the keyring.
-                if start {
+                if start || back {
                     let me = self.clone();
                     let started = std::thread::Builder::new()
                         .name("starorg-relay-start".into())
-                        .spawn(move || me.reconcile());
+                        .spawn(move || {
+                            // Left by the clock: ask (or reconnect by itself) before anything.
+                            if back {
+                                me.after_game_back();
+                            }
+                            me.reconcile();
+                        });
                     #[cfg(test)]
                     if let Ok(t) = started {
                         lock(&self.inner.starts).push(t);
@@ -1507,6 +1565,7 @@ impl RelayHost {
                     s.live = false;
                     s.lost_at = Some(Instant::now());
                     s.inputs += 1;
+                    self.game_gone(&mut s);
                 }
             }
             RelayFeed::Ended => {
@@ -1521,6 +1580,7 @@ impl RelayHost {
                     s.signals = None;
                     s.session = None;
                     s.life.reset();
+                    self.game_gone(&mut s);
                     // Under the same lock as the stop: a reconcile in flight sees it.
                     s.inputs += 1;
                     self.stop_locked(&mut s, RelayBlock::NotLive.describe())
@@ -1881,8 +1941,10 @@ impl RelayHost {
     fn load_prefs(&self) -> RelayPrefs {
         // A config.toml that cannot be read counts as everything off.
         let p = self.deps().config.load().unwrap_or_default();
+        let masked = self.inner.masked.load(Ordering::SeqCst);
         RelayPrefs {
-            enabled: self.on() && p.sharing(),
+            enabled: self.on() && p.sharing() && !masked,
+            team: p.team && !masked,
             plugin: self.on(),
             ..p
         }
@@ -1961,6 +2023,10 @@ impl RelayHost {
                 token,
                 selection,
                 mode,
+                room_id: prefs
+                    .room_id
+                    .as_deref()
+                    .and_then(starorg_relay::RoomId::parse),
             }),
             _ => None,
         };
@@ -2091,6 +2157,9 @@ impl RelayHost {
             if old && tries < RECONCILE_TRIES {
                 continue;
             }
+            if !old {
+                self.session_reconciled(&mut s, &prefs);
+            }
             if old {
                 s.note(
                     LogLevel::Warn,
@@ -2136,6 +2205,7 @@ impl RelayHost {
             door: p.door.clone(),
             member: p.member.clone(),
             mode: p.mode,
+            room_id: p.room_id.clone(),
         };
         if let Some(run) = s.run.as_mut()
             && run.key == key
@@ -2177,6 +2247,7 @@ impl RelayHost {
             door: p.door,
             member_name: p.member,
             mode: p.mode,
+            room_id: p.room_id,
         };
         let port = (self.deps().spawn)(config, p.token.clone(), p.selection);
         if let Some(f) = &s.frame {
@@ -2258,6 +2329,8 @@ impl RelayHost {
         let mut refresh = None;
         let grace_over;
         let team_changed;
+        let mut asked = false;
+        let mut store_id = None;
         let mut happened = Vec::new();
         {
             let mut s = self.state();
@@ -2280,6 +2353,7 @@ impl RelayHost {
             }
             run.told = pulses;
             let host = run.relay.host().to_string();
+            let room = run.key.room.clone();
             let expiring = run
                 .token
                 .claims()
@@ -2358,6 +2432,10 @@ impl RelayHost {
                 if let Some((level, msg)) = line {
                     s.note(level, msg);
                 }
+                asked = self.session_saw(&mut s, &st, &room, &host, code);
+                if matches!(st, Status::Connected { .. }) {
+                    store_id = self.session_welcomed(&mut s);
+                }
                 s.status = st.clone();
                 s.frames_sent = sent;
                 *last_count = Instant::now();
@@ -2379,6 +2457,12 @@ impl RelayHost {
         }
         for (st, n) in events {
             self.emit(st, n);
+        }
+        if asked {
+            self.tell_ask();
+        }
+        if let Some(w) = store_id {
+            self.store_room_id(w);
         }
         if team_changed {
             self.tell_team();
@@ -2560,6 +2644,7 @@ impl RelayHost {
             signals,
             session,
             team,
+            (ask, leave),
         ) = {
             let s = self.state();
             (
@@ -2576,6 +2661,7 @@ impl RelayHost {
                 s.signals.clone(),
                 s.session.clone(),
                 team_status(s.run.as_ref(), prefs.team),
+                self.session_status(&s),
             )
         };
         let parsed = RelayAddress::parse_setting(&prefs.address);
@@ -2673,6 +2759,8 @@ impl RelayHost {
             preview,
             never_sent: NEVER_SENT.iter().map(|s| s.to_string()).collect(),
             team,
+            ask,
+            leave,
         }
     }
 
@@ -2793,7 +2881,7 @@ impl RelayHost {
             .map(|r| r.origin().to_string())
             != relay.as_ref().map(|r| r.origin().to_string());
         let moved = before.enabled && other_relay;
-        let prefs = RelayPrefs {
+        let mut prefs = RelayPrefs {
             // The same for See my team: it shows the user's sign-in to whoever runs that relay.
             team: s.team && !(before.team && other_relay),
             address: relay
@@ -2809,11 +2897,22 @@ impl RelayHost {
             .prefs()
             .groups,
             plugin: true,
+            on_start: s.on_start.into(),
+            leave_after: s
+                .leave_after_min
+                .map_or(starorg_core::config::RelayLeaveAfter::NEVER, |m| {
+                    starorg_core::config::RelayLeaveAfter::minutes(m)
+                }),
+            resume: before.resume,
+            // Dropped below when the address or the room changes ([`Self::session_saved`]).
+            room_id: before.room_id.clone(),
             ..RelayPrefs::default()
         }
         // The one place that gives the consent: the user's own Start sharing (the window never
         // sends `enabled` on a switch that did not count, [`Self::load_prefs`]).
         .switched(s.enabled && !moved);
+        // A switch turned on, or another relay or room: the reconnect question is answered.
+        self.session_saved(&before, &mut prefs);
         let write =
             || self.save_settings(&prefs, relay.as_ref(), room.as_deref(), password.as_deref());
         // Sharing off, no group, the password removed: stopped before the wait. So is a change
@@ -2879,6 +2978,8 @@ impl RelayHost {
         // On a failure the keyring may have changed before it: the reconcile of
         // [`Self::change`] has the publisher follow it (a removed password stops it).
         saved?;
+        // The file says what the user saw now: a launch's mask is over.
+        self.inner.masked.store(false, Ordering::SeqCst);
         let mut lines = Vec::new();
         if before.enabled && !prefs.enabled {
             // Stopping keeps the sign-in (sharing is started and stopped often; only Sign out
@@ -3081,13 +3182,17 @@ impl RelayHost {
     pub fn sign_out(&self) -> CmdResult<RelayStatus> {
         self.need_on()?;
         self.state().cancel.store(true, Ordering::Relaxed);
+        self.session_forget();
         self.change_stopping(RelayBlock::SignedOut.describe(), || {
             let prefs = self.load_prefs();
             // Off too: a sign-in later is a sign-in, not a start.
             let off = self
                 .deps()
                 .config
-                .save(&prefs.clone().switched(false))
+                .save(&RelayPrefs {
+                    resume: Default::default(),
+                    ..prefs.clone().switched(false)
+                })
                 .map_err(|e| {
                     err(
                         ErrorCode::Internal,
@@ -3260,12 +3365,17 @@ impl RelayHost {
     fn save_join(&self, j: &starorg_relay::JoinRequest) -> CmdResult<()> {
         let mut prefs = self.load_prefs();
         let paused = turns_sharing_off(&prefs, j);
+        // Another relay or room: the id of the one from last time means nothing there.
+        if leaves_room(&prefs, j) {
+            prefs.room_id = None;
+        }
         // A link never moves See my team to another relay or room either.
         let blind = prefs.team && leaves_room(&prefs, j);
         prefs.address = j.relay.origin().to_string();
         prefs.room = j.room.clone();
-        // "Start it again?" was about the relay before.
+        // "Start it again?" and "Reconnect?" were about the relay before.
         prefs.was_on = false;
+        prefs.resume = Default::default();
         if paused {
             prefs = prefs.switched(false);
         }
@@ -3277,6 +3387,7 @@ impl RelayHost {
             .config
             .save(&prefs)
             .map_err(|e| err(ErrorCode::Internal, format!("config.toml not saved: {e}")))?;
+        self.session_forget();
         self.state().note(
             LogLevel::Info,
             if paused {
@@ -3335,6 +3446,10 @@ pub mod fake {
         pub team_changed: bool,
         pub pulses: Pulses,
         pub helps: Vec<Option<HelpCall>>,
+        /// The room id each publisher's hello would carry.
+        pub room_ids: Vec<Option<String>>,
+        /// What the welcome says about the room's id (`None`: no welcome read yet).
+        pub welcome: Option<starorg_relay::WelcomeRoom>,
     }
 
     /// A publisher that connects to nothing: it reports `Connected` at once (or the status
@@ -3346,6 +3461,9 @@ pub mod fake {
     }
 
     impl PublisherPort for FakePort {
+        fn welcome_room(&self) -> Option<starorg_relay::WelcomeRoom> {
+            lock(&self.seen).welcome.clone()
+        }
         fn set_frame(&self, frame: Value) {
             lock(&self.seen).frames.push(frame);
         }
@@ -3423,6 +3541,8 @@ pub mod fake {
                         let mut s = lock(&me.seen);
                         s.spawned += 1;
                         s.modes.push(config.mode);
+                        s.room_ids
+                            .push(config.room_id.as_ref().map(|i| i.as_str().to_string()));
                     }
                     *lock(&me.status) = (
                         Status::Connected {
@@ -3463,6 +3583,14 @@ pub mod fake {
     pub struct FakeAuth {
         pub refresh_ok: bool,
         pub refreshed: Mutex<u32>,
+        /// What [`RelayAuth::answers`] says: `None` answers, `Some(reason)` does not.
+        pub unreachable: Mutex<Option<String>>,
+        /// The relays asked whether they answer, by origin.
+        pub asked: Mutex<Vec<String>>,
+        /// What [`RelayAuth::my_rooms`] answers; `None`: an older relay (404).
+        pub rooms: Mutex<Option<starorg_relay::MyRooms>>,
+        /// Each `GET /rooms`: the relay asked and the relay of the token sent with it.
+        pub rooms_asked: Mutex<Vec<(String, Option<String>)>>,
     }
 
     impl Default for FakeAuth {
@@ -3470,6 +3598,10 @@ pub mod fake {
             Self {
                 refresh_ok: true,
                 refreshed: Mutex::new(0),
+                unreachable: Mutex::new(None),
+                asked: Mutex::new(Vec::new()),
+                rooms: Mutex::new(None),
+                rooms_asked: Mutex::new(Vec::new()),
             }
         }
     }
@@ -3518,6 +3650,28 @@ pub mod fake {
                 Err("the relay sign-in has expired: sign in again".into())
             }
         }
+
+        fn answers(&self, relay: &RelayAddress) -> Result<(), String> {
+            lock(&self.asked).push(relay.origin().to_string());
+            match lock(&self.unreachable).clone() {
+                None => Ok(()),
+                Some(reason) => Err(reason),
+            }
+        }
+
+        fn my_rooms(&self, relay: &RelayAddress, token: &ClientToken) -> starorg_relay::MyRooms {
+            // As the real one: a token of another relay is never sent.
+            if !token.is_for(relay) {
+                return starorg_relay::MyRooms::SignIn;
+            }
+            lock(&self.rooms_asked).push((
+                relay.origin().to_string(),
+                token.origin().map(str::to_string),
+            ));
+            lock(&self.rooms)
+                .clone()
+                .unwrap_or(starorg_relay::MyRooms::NotSupported)
+        }
     }
 
     /// In-memory deps over `relay` and `auth`; the browser opens nothing.
@@ -3533,7 +3687,14 @@ pub mod fake {
     }
 }
 
+mod session;
+pub use session::LeaveClock;
+
 #[cfg(test)]
 mod tests;
 #[cfg(test)]
 mod tests_off;
+#[cfg(test)]
+mod tests_rooms;
+#[cfg(test)]
+mod tests_session;

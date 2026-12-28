@@ -381,6 +381,10 @@ pub struct ApplyCounts {
     /// Descriptions that got a WHERE TO GET block (spec obtain-hints).
     #[serde(default)]
     pub obtain_hints: u32,
+    /// Descriptions that got an item fact: `Fits:`, `Illegal in:`, `Restores:`, `Storage:`
+    /// (spec item-text-data).
+    #[serde(default)]
+    pub item_facts: u32,
     /// Name keys stock lacks that got a name, and description keys stock lacks (or holds as a
     /// placeholder) that got a sibling's description (spec missing-names).
     #[serde(default)]
@@ -847,6 +851,17 @@ pub struct Profile {
     /// `Self-repair: 91s` in component stat blocks: the seconds one self-repair takes. On
     /// in Recommended and Everything, off in Minimal.
     pub repair_time: bool,
+    /// Bombs, bomb slots and launch delay of racks, and countermeasure launchers in the stat
+    /// blocks. This and the four below (spec item-text-data): on in Everything only.
+    pub ordnance: bool,
+    /// `Fits: <ships>` on paints.
+    pub paint_ships: bool,
+    /// `Illegal in:` and `Controlled:` on commodities.
+    pub law: bool,
+    /// `Restores:` and `Effects:` on food, drink and medical items.
+    pub consumables: bool,
+    /// `Storage:` on armour and clothing whose stock text gives none, or another amount.
+    pub containers: bool,
     /// Stat lines switched off, as `<category>.<line>` (keys from [`ProfileSchema`]).
     pub lines_off: Vec<String>,
     pub stats_above: bool,
@@ -911,7 +926,7 @@ pub struct UexTokenRequest {
     pub token: Option<String>,
 }
 
-/// Dumper's Repo upload (`dumpers_status`). Never the API key itself.
+/// Dumper's Repo upload (`dumpers_status`). Never the sync key itself.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct DumpersStatus {
     pub key_set: bool,
@@ -922,7 +937,7 @@ pub struct DumpersStatus {
     pub last_error: Option<String>,
 }
 
-/// Save (`key`) or remove (`null` or empty) the Dumper's Repo API key.
+/// Save (`key`) or remove (`null` or empty) the Dumper's Repo sync key.
 #[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct DumpersKeyRequest {
     pub key: Option<String>,
@@ -1618,6 +1633,8 @@ pub struct PatchRepoView {
     pub declared_name: Option<String>,
     pub description: String,
     pub enabled: bool,
+    /// Read with an access token (kept in the system keyring, never sent to the window).
+    pub private: bool,
     /// False for the official repo while the app has no id for it ("not published yet"):
     /// it is never requested.
     pub published: bool,
@@ -1681,10 +1698,43 @@ pub struct RepoCheckRequest {
     pub reason: RepoCheckReason,
 }
 
-/// The Add dialog's Fetch: the address as typed.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+/// The Add dialog's Fetch: the address as typed, and a private repository's access token (held
+/// in memory until Add stores it in the keyring).
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct RepoUrlRequest {
     pub url: String,
+    /// Read from the window, never written back out.
+    #[serde(default, skip_serializing)]
+    pub token: Option<String>,
+}
+
+/// Never prints the token.
+impl std::fmt::Debug for RepoUrlRequest {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("RepoUrlRequest")
+            .field("url", &self.url)
+            .field("token", &self.token.as_ref().map(|_| "[redacted]"))
+            .finish()
+    }
+}
+
+/// Save (`token`) or delete (`null` or empty) the access token of a listed repository.
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RepoTokenRequest {
+    pub key: String,
+    /// Read from the window, never written back out.
+    #[serde(default, skip_serializing)]
+    pub token: Option<String>,
+}
+
+/// Never prints the token.
+impl std::fmt::Debug for RepoTokenRequest {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("RepoTokenRequest")
+            .field("key", &self.key)
+            .field("token", &self.token.as_ref().map(|_| "[redacted]"))
+            .finish()
+    }
 }
 
 /// Add or Accept update: the commit the review showed.
@@ -3166,6 +3216,78 @@ pub struct PaletteSearch {
     pub loot: LootDataState,
     /// Groups with a match, best match first in each.
     pub groups: Vec<HitGroup>,
+}
+
+// ---------------------------------------------------------------------------------------
+// What changed this patch (docs/plans/specs/patch-news.md)
+// ---------------------------------------------------------------------------------------
+
+pub use starorg_core::patch_news::{
+    Change as PatchChange, Part as PatchPart, Row as PatchRow, RowState as PatchRowState,
+    What as PatchWhat,
+};
+
+/// Whether the Home card has something to say.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum PatchNewsState {
+    /// The channel's current build has not been read ("Read game data"), or it is not set up.
+    NotRead,
+    /// This is the first build of the channel the app has read: nothing to compare with.
+    NoEarlier,
+    Ready,
+}
+
+/// `patch_news`: what changed for the player's ships and blueprints between the build on
+/// screen and the one read before it. Reads nothing new and sends nothing anywhere.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct PatchNews {
+    pub state: PatchNewsState,
+    /// The channel's current build (`4.10.200.58746`); `null` while it is not read.
+    pub build: Option<String>,
+    /// The build it is compared with (`ready` only).
+    pub from: Option<String>,
+    /// Ships, then blueprints, each by name. Only those that changed, came or went.
+    pub rows: Vec<PatchRow>,
+    /// How many of the player's ships and blueprints were looked at.
+    pub ships: u32,
+    pub blueprints: u32,
+    /// Parts one of the two builds did not have read, so they were not compared.
+    pub not_compared: Vec<PatchPart>,
+}
+
+impl PatchNews {
+    pub fn not_read() -> Self {
+        Self {
+            state: PatchNewsState::NotRead,
+            build: None,
+            from: None,
+            rows: Vec::new(),
+            ships: 0,
+            blueprints: 0,
+            not_compared: Vec::new(),
+        }
+    }
+
+    /// `report`: the core comparison of `build`; `None` when no earlier build is kept.
+    pub fn of(build: &str, report: Option<starorg_core::patch_news::Report>) -> Self {
+        let mut out = Self {
+            build: Some(build.to_string()),
+            ..Self::not_read()
+        };
+        match report {
+            None => out.state = PatchNewsState::NoEarlier,
+            Some(r) => {
+                out.state = PatchNewsState::Ready;
+                out.from = Some(r.from);
+                out.rows = r.rows;
+                out.ships = u32::try_from(r.ships).unwrap_or(u32::MAX);
+                out.blueprints = u32::try_from(r.blueprints).unwrap_or(u32::MAX);
+                out.not_compared = r.not_compared;
+            }
+        }
+        out
+    }
 }
 
 /// The build's own groups, then the Shops and Loot screens' items, then the game records.

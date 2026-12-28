@@ -5,6 +5,7 @@
  */
 import { faceHits, newShip, nextMaker, nextPeak, shieldFaces } from './graphic.ts';
 import { parseOptions } from './options.ts';
+import { gateHits } from './motion.ts';
 import type { MakerSeen } from '../makerTheme.ts';
 import type { Card } from './cards.ts';
 import type { BarData, Cosmetics, Link, MissionData, OverlayConfig, SessionData, WidgetName } from './types';
@@ -28,6 +29,8 @@ class OverlayState {
   cards = $state<Card[]>([]);
   /** Per shield face: how many hits it has flashed for (a new number restarts the flash). */
   hits = $state<number[]>([]);
+  /** When each face last flashed (ms): at most one flash per face per 2 s (motion.ts `gateHits`). */
+  private hitAt: number[] = [];
   /** The highest speed seen since the ship changed (class, or boarding; the speed gauge's scale). */
   peak = $state(0);
   /** The ship maker kept for the frames (only while the app serves it: the maker accent). */
@@ -39,8 +42,10 @@ class OverlayState {
     const prev = this.bar;
     const before = shieldFaces(prev).faces;
     const after = shieldFaces(b).faces;
-    const hit = faceHits(before, after);
-    this.hits = after.map((_, i) => (this.hits.length === after.length ? (this.hits[i] ?? 0) : 0) + (hit[i] ? 1 : 0));
+    const same = this.hits.length === after.length;
+    const g = gateHits(faceHits(before, after), same ? this.hitAt : [], typeof performance !== 'undefined' ? performance.now() : Date.now());
+    this.hitAt = g.last;
+    this.hits = after.map((_, i) => (same ? (this.hits[i] ?? 0) : 0) + (g.flash[i] ? 1 : 0));
     this.peak = nextPeak(newShip(prev, b) ? 0 : this.peak, b.speed);
     this.maker = nextMaker(this.maker, b.maker);
     this.bar = b;

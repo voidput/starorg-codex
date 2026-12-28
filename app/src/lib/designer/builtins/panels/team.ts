@@ -26,9 +26,14 @@ export default panels({
       size: { default: [24, 3], min: [6, 2], max: [24, 6] },
       elements: [{ kind: 'party', at: [0, 0, 24, 24], size: 'strip' }],
     },
+    'builtin-my-squad': {
+      name: 'My squad',
+      size: { default: [6, 3], min: [5, 2], max: [24, 6] },
+      elements: [{ kind: 'squad', at: [0, 0, 24, 24] }],
+    },
     'builtin-fleet': {
       name: 'Fleet list',
-      size: { default: [8, 5], min: [5, 3], max: [24, 12] },
+      size: { default: [8, 5], min: [6, 3], max: [24, 12] },
       elements: [{ kind: 'fleet', at: [0, 0, 24, 24], size: 'full' }],
     },
     'builtin-called-target': {

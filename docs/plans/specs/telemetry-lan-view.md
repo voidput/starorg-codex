@@ -103,8 +103,8 @@ request included, answers `404`.
 | `POST /api/session` | a paired device | opens a session; `401` only for a wrong key or unknown device, `409 {"error":"challenge_stale"}` for a used, expired or foreign challenge |
 | `GET /api/events` | signed | the window's telemetry events through `remote_event`, at most 5 frames a second, a comment line every second |
 | `POST /api/c/<name>` | signed | the read-only views in `REMOTE_SERVED` |
-| `POST /api/c/cockpit_screens` | signed, screens on | `{}`: the user's own designs (`id, name, shape, made_for, shapes, pages`); `{"id"}`: `{design, panels, looks}` of that one; `403 screens_off`, `404 no_screen`, `400 bad_body`, `429 rate_limited` over 2 a second |
-| `POST /api/c/cockpit_signals` | signed, screens on | `{"ids": [...]}` (320 at most): `{version, at_ms, values}` of those a device may see, plus `game.link`; `403 screens_off`, `400 bad_body`, `429 rate_limited` over 10 a second |
+| `POST /api/c/cockpit_screens` | signed, screens on | `{}`: the user's own designs (`id, name, shape, made_for, shapes, pages`); `{"id"}`: `{design, panels, looks}` of that one; `403 screens_off`, `404 no_screen`, `400 bad_body`, `429 rate_limited` over 4 a second |
+| `POST /api/c/cockpit_signals` | signed, screens on | `{"ids": [...]}` (400 at most): `{version, at_ms, values}` of those a device may see, plus `game.link`; `403 screens_off`, `400 bad_body`, `429 rate_limited` over 20 a second |
 | `POST /api/c/alert_sound` | signed | `{"id"}`: the bytes of one of the user's own alert sounds, only one a sound choice names now; `404 no_sound`, `400 bad_body`, `429 rate_limited` over 4 a second |
 | `POST /api/me` | signed | `{name, actions, now_ms}` (the PC's clock), and `screens: true` only while they are on, then with `screen: {id, rev}` when the PC set one: the device's name on the PC and `ready` / `device_off` / `game_actions_off` / `not_running` |
 | `POST /api/c/telemetry_actions` | signed, actions ready | `{actions: [{action_name, category}], pc_only}` (the dangerous ones are not in `actions`, only named in `pc_only`; kept 30 s, an empty one 5 s, dropped when actions stop being ready); `503 list_failed` when the game's list could not be read; else `403 {"error":"actions_off","reason"}` |
@@ -344,7 +344,7 @@ A paired device can show screen designs (`lan/screens.rs`, `lib/remote/screens.t
   at every request, so turning it off counts at the next one; a failed save leaves it off and
   is tried again with the next request (as a revoked "Allow actions" is). The tick is fresh for
   each request, and Activity says "paired X (screens on)".
-- **A rate per device and route**: 10 value requests and 2 screen requests a second, else `429`;
+- **A rate per device and route**: 20 value requests and 4 screen requests a second (two windows), else `429`;
   the page then shows what it has and asks again a second later.
 - **Two routes of their own**, not commands: `telemetry_signals` and `cockpit_layouts_get` stay
   `404`, and `REMOTE_SERVED` is unchanged.

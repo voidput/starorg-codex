@@ -2,7 +2,7 @@
   /** `target`: what someone in the room called, its status in a word, who and how long ago. */
   import Crosshair from '@lucide/svelte/icons/crosshair';
   import type { TargetEl } from '@/lib/designer/panel';
-  import { TEAM_LABEL, emptyText, targetView, type TeamFeed } from '@/lib/designer/team';
+  import { TEAM_LABEL, emptyText, targetView, teamHidden, type TeamFeed } from '@/lib/designer/team';
   import { textWidth } from '@/lib/designer/fit';
   import TeamHead from './TeamHead.svelte';
   import '../team.css';
@@ -18,7 +18,7 @@
   const idPx = $derived(t && w > 0 ? Math.max(px, Math.min(valuePx, (w - valuePx * 1.6 - (t.status && !narrow ? textWidth(t.status.length + 3, px, true) * wide : 0) - 24) / (textWidth(t.id.length, 1) * wide * 1.06))) : valuePx);
 </script>
 
-{#if !(empty && el.hide_empty)}
+{#if !teamHidden('target', feed, empty, { hide_empty: el.hide_empty })}
   <div class="cp-team" style:--tm="{px}px">
     <TeamHead label={el.label ?? TEAM_LABEL.target} {feed} />
     <div class="cp-tm-list" bind:clientWidth={w}>

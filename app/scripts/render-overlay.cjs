@@ -16,7 +16,8 @@
 //   face sent, shields off, not on the pilot seat, on foot with foot=show, quantum idle,
 //   spooling and aligning, no system lamps, high G, anim=off);
 // - `pulse-<preset>`: the LOW pulse frozen at its dimmest, on purpose (the others are at rest:
-//   anim=off, or shot after the pulse's four beats), with the contrast check at that minimum;
+//   anim=off, or shot after the pulse's four beats), with the contrast check at that minimum; the
+//   critical badge's ring is finished (at rest) in every shot;
 // - `contrast-<preset>-<theme>-<bright|dark>` (graphic style) and `contrast-text-...` (text
 //   style on a 70% plate): every preset on a flat bright and a flat dark frame; each text's
 //   colour is checked against what is behind it (its plates composited over that frame, with
@@ -334,22 +335,23 @@ async function main() {
     const page = await ctx.newPage();
     await page.goto(base + url);
     await page.waitForTimeout(wait);
-    // Freeze the LOW pulse at a given point of its beat (350 ms: its dimmest).
-    if (pulseAt !== null) {
-      for (const f of page.frames()) {
-        await f
-          .evaluate((t) => {
-            for (const a of document.getAnimations()) {
-              if (a.animationName === 'ovg-pulse') {
-                a.pause();
-                a.currentTime = t;
-              }
+    // The critical badge's ring (ov-crit, 3 beats of 1.4 s) is shown at rest (no ring, the badge
+    // at full strength) in every shot, so shots taken mid-beat do not differ between runs; with
+    // `pulseAt`, the LOW pulse is frozen at that point of its beat (350 ms: its dimmest).
+    for (const f of page.frames()) {
+      await f
+        .evaluate((t) => {
+          for (const a of document.getAnimations()) {
+            if (a.animationName === 'ov-crit') a.finish();
+            else if (t !== null && a.animationName === 'ovg-pulse') {
+              a.pause();
+              a.currentTime = t;
             }
-          }, pulseAt)
-          .catch(() => null);
-      }
-      await page.waitForTimeout(50);
+          }
+        }, pulseAt)
+        .catch(() => null);
     }
+    await page.waitForTimeout(50);
     if (check) {
       for (const f of [page, ...page.frames().filter((x) => x !== page.mainFrame())]) {
         if (process.env.OVERLAY_DEBUG) {

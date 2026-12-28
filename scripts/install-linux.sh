@@ -1,7 +1,6 @@
 #!/bin/sh
-# Install StarOrg Codex on Linux for the current user: the `starorg-codex` CLI (plus a
-# `starorg-strings` link, its pre-0.3.0 name, for one release) and, with --app, the AppImage
-# with a menu entry. Downloads from GitHub releases with curl,
+# Install StarOrg Codex on Linux for the current user: the `starorg-codex` CLI and, with --app,
+# the AppImage with a menu entry. Downloads from GitHub releases with curl,
 # checks every file against the release's SHA256SUMS, never uses sudo, writes only below
 # $HOME (or the XDG dirs you point it at). See docs/linux.md.
 #
@@ -17,8 +16,8 @@ BIN_DIR="${XDG_BIN_HOME:-$HOME/.local/bin}"
 DATA_HOME="${XDG_DATA_HOME:-$HOME/.local/share}"
 CACHE_HOME="${XDG_CACHE_HOME:-$HOME/.cache}"
 APP_ID="starorg-codex-app"
-# Names before 0.3.0: the CLI keeps a link under its old name for one release; the old menu
-# entry and icon are replaced.
+# Names before 0.3.0, never installed any more: --uninstall removes them, and a new install
+# replaces the old menu entry and icon. An old CLI link is left as it is (see the end).
 LEGACY_CLI="starorg-strings"
 LEGACY_APP_ID="starorg-strings-app"
 APPIMAGE_NAME="StarOrg-Codex.AppImage"
@@ -219,20 +218,8 @@ sums="$(dl "$BASE/SHA256SUMS")" ||
 
 in_sums() { printf '%s\n' "$sums" | awk -v n="$1" '$2 == n || $2 == "*" n { f = 1 } END { exit !f }'; }
 
-# Releases before 0.3.0 (--version 0.2.0) ship starorg-strings-<tag>-...: installed under
-# that name, without the link, as they were.
 CLI_NAME="starorg-codex"
 CLI_ASSET="$CLI_NAME-$TAG-linux-x86_64.tar.gz"
-if ! in_sums "$CLI_ASSET" && in_sums "$LEGACY_CLI-$TAG-linux-x86_64.tar.gz"; then
-    CLI_NAME="$LEGACY_CLI"
-    CLI_ASSET="$CLI_NAME-$TAG-linux-x86_64.tar.gz"
-    CLI_DEST="$LEGACY_CLI_DEST"
-    # Its AppImage still has the old window id and icon name.
-    APP_ID="$LEGACY_APP_ID"
-    DESKTOP_DEST="$LEGACY_DESKTOP"
-    ICON_DEST="$LEGACY_ICON"
-    warn "$TAG is from before the rename to starorg-codex: installing it as $LEGACY_CLI"
-fi
 in_sums "$CLI_ASSET" || die "$CLI_ASSET is not in SHA256SUMS of $TAG"
 
 APP_ASSET=""
@@ -258,7 +245,6 @@ if [ "$DRY_RUN" = 1 ]; then
         fi
     done
     say "  would install the CLI to $CLI_DEST"
-    [ "$CLI_NAME" = "$LEGACY_CLI" ] || say "  would link $LEGACY_CLI_DEST -> starorg-codex (the old name, until the next release)"
     if [ "$WANT_APP" = 1 ]; then
         say "  would install the app to $APP_DEST"
         say "  would write $DESKTOP_DEST and $ICON_DEST"
@@ -319,12 +305,16 @@ cp "$cli_bin" "$CLI_DEST.new"
 chmod 0755 "$CLI_DEST.new"
 mv -f "$CLI_DEST.new" "$CLI_DEST"
 say "installed $CLI_DEST ($("$CLI_DEST" --version 2>/dev/null || echo "version unknown"))"
-if [ "$CLI_NAME" != "$LEGACY_CLI" ]; then
-    # The old name for scripts and LUG Helper hooks that still call it (it prints a
-    # deprecation line). Replaces a 0.2 binary of that name in one rename.
-    ln -sf starorg-codex "$LEGACY_CLI_DEST.new"
-    mv -f "$LEGACY_CLI_DEST.new" "$LEGACY_CLI_DEST"
-    say "linked $LEGACY_CLI_DEST -> starorg-codex (the old name works until the next release)"
+if [ -e "$LEGACY_CLI_DEST" ] || [ -L "$LEGACY_CLI_DEST" ]; then
+    # The name before 0.3, made by an older run of this script. It is kept (launch hooks from
+    # 0.2 call it) and not made any more; a link to $CLI_DEST runs the new version.
+    if [ -L "$LEGACY_CLI_DEST" ]; then
+        say "note: $LEGACY_CLI_DEST (the name before 0.3) is a link that runs $CLI_DEST."
+    else
+        say "note: $LEGACY_CLI_DEST (the name before 0.3) is an old copy and is not updated."
+    fi
+    say "  Launch hooks written before 0.3 call it: remove them and install them again"
+    say "  (starorg-codex hook uninstall, then hook install), then delete it."
 fi
 
 if [ "$WANT_APP" = 1 ]; then
@@ -362,11 +352,9 @@ Terminal=false
 EOF
     say "installed $DESKTOP_DEST"
     # The 0.2 menu entry and icon (named after the old window id) would show the app twice.
-    if [ "$APP_ID" != "$LEGACY_APP_ID" ]; then
-        for f in "$LEGACY_DESKTOP" "$LEGACY_ICON"; do
-            remove_file "$f"
-        done
-    fi
+    for f in "$LEGACY_DESKTOP" "$LEGACY_ICON"; do
+        remove_file "$f"
+    done
     if command -v update-desktop-database >/dev/null 2>&1; then
         update-desktop-database "$DATA_HOME/applications" >/dev/null 2>&1 || true
     fi

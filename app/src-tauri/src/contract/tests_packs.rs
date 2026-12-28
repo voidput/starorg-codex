@@ -596,7 +596,8 @@ fn ts_mirror_lists_every_variant_and_command() {
             PackKind::Sounds,
             PackKind::Look,
             PackKind::Panel,
-            PackKind::Mfd
+            PackKind::Mfd,
+            PackKind::Overlay
         ])
     );
     assert_eq!(
@@ -871,6 +872,7 @@ fn an_exported_pack_installs_back_with_equal_looks_and_panels() {
     let look = include_str!("../../../../fixtures/pack-export/look.json");
     let panel = include_str!("../../../../fixtures/pack-export/panel.json");
     let screen = include_str!("../../../../fixtures/pack-export/screen.json");
+    let overlay = include_str!("../../../../fixtures/pack-export/overlay.json");
     let b = MockBackend::default();
     let doc = |kind, text: &str| PackExportDoc {
         kind,
@@ -887,6 +889,7 @@ fn an_exported_pack_installs_back_with_equal_looks_and_panels() {
             sounds: vec![],
             docs: vec![
                 doc(PackKind::Mfd, screen),
+                doc(PackKind::Overlay, overlay),
                 doc(PackKind::Look, look),
                 doc(PackKind::Panel, panel),
                 doc(PackKind::Panel, panel),
@@ -894,11 +897,22 @@ fn an_exported_pack_installs_back_with_equal_looks_and_panels() {
         })
         .unwrap()
         .unwrap();
-    assert_eq!((r.sounds, r.looks, r.panels, r.screens), (0, 1, 2, 1));
+    assert_eq!(
+        (r.sounds, r.looks, r.panels, r.screens, r.overlays),
+        (0, 1, 2, 1, 1)
+    );
     let bytes = std::fs::read(b.packs.base().join("exports/my.own.codexpack")).unwrap();
     let c = crate::packs::read_bytes(bytes, None).unwrap();
     assert!(c.skipped.is_empty());
-    assert_eq!(c.kinds, [PackKind::Look, PackKind::Panel, PackKind::Mfd]);
+    assert_eq!(
+        c.kinds,
+        [
+            PackKind::Look,
+            PackKind::Panel,
+            PackKind::Mfd,
+            PackKind::Overlay
+        ]
+    );
     assert_eq!(c.info.pack_version, "2.1.0");
     assert_eq!(c.info.author.as_deref(), Some("Zed"));
     assert_eq!(c.info.license.as_deref(), Some("CC-BY-SA-4.0"));
@@ -917,6 +931,7 @@ fn an_exported_pack_installs_back_with_equal_looks_and_panels() {
     };
     assert_eq!(back(PackKind::Look)[0].text, look);
     assert_eq!(back(PackKind::Mfd)[0].text, screen);
+    assert_eq!(back(PackKind::Overlay)[0].text, overlay);
     let panels = back(PackKind::Panel);
     assert_eq!(panels.len(), 2, "two of one name get two files");
     assert!(panels.iter().all(|p| p.text == panel));
@@ -967,6 +982,22 @@ fn an_export_refuses_what_is_not_a_look_or_panel_document() {
         let e = try_doc(PackKind::Mfd, &bad.to_string()).unwrap_err();
         assert!(e.contains(key) && !e.contains("SECRET"), "{e}");
     }
+    // An overlay the same way; its CrimeStat and sound switches are never written.
+    let overlay: Value = serde_json::from_str(include_str!(
+        "../../../../fixtures/pack-export/overlay.json"
+    ))
+    .unwrap();
+    assert!(try_doc(PackKind::Overlay, &overlay.to_string()).is_ok());
+    for key in ["crime_stat", "sound", "author"] {
+        let mut bad = overlay.clone();
+        bad["overlays"][0][key] = true.into();
+        assert!(
+            try_doc(PackKind::Overlay, &bad.to_string()).is_err(),
+            "{key}"
+        );
+    }
+    assert!(try_doc(PackKind::Overlay, &good.to_string()).is_err());
+    assert!(try_doc(PackKind::Mfd, &overlay.to_string()).is_err());
     let mut look = good.clone();
     look["kind"] = "look".into();
     assert!(try_doc(PackKind::Mfd, &look.to_string()).is_err());

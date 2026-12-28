@@ -15,6 +15,7 @@ import { NO_TEAM, SAMPLE_TEAM, type TeamFeed } from './team.ts';
 import { cleanText } from './text.ts';
 import { validSignalId } from './rules.ts';
 import { isIdentitySignal } from './signals.ts';
+import { isPositionSignal } from './values.ts';
 import type { PanelStreamHandlers } from './panelStream.ts';
 
 export interface PanelSourcePage {
@@ -36,6 +37,14 @@ export function slotOf(path: string): string | null {
   return m ? m[1]! : null;
 }
 
+/** A look as the app serves it: a built-in by its id, or a document; the HUD look for anything else. */
+export function readLook(v: unknown): Look {
+  const lk = obj(v);
+  if (lk && isBuiltinLookId(lk.builtin)) return BUILTIN_LOOKS[lk.builtin];
+  const r = lk?.doc ? parseLook(lk.doc) : null;
+  return r?.ok ? r.look : BUILTIN_LOOKS.hud;
+}
+
 /** A `hello`'s `source` or a `config`, read; null when it is not one. */
 export function readSource(v: unknown): PanelSourcePage | null {
   const o = obj(v);
@@ -43,29 +52,27 @@ export function readSource(v: unknown): PanelSourcePage | null {
   const id = typeof o.id === 'string' && /^panel-[1-8]$/.test(o.id) ? o.id : null;
   if (!id) return null;
   const p = parsePanel(o.panel, { source: 'import' });
-  const lk = obj(o.look);
-  let look: Look = BUILTIN_LOOKS.hud;
-  if (lk && isBuiltinLookId(lk.builtin)) look = BUILTIN_LOOKS[lk.builtin];
-  else if (lk && lk.doc) {
-    const r = parseLook(lk.doc);
-    if (r.ok) look = r.look;
-  }
   return {
     id,
     name: typeof o.name === 'string' ? o.name.slice(0, 40) : 'Panel overlay',
     w: num(o.w, 120, 3840, 480),
     h: num(o.h, 40, 2160, 360),
     panel: p.ok ? p.panel : null,
-    look,
+    look: readLook(o.look),
   };
 }
 
-/** A `values` event as the signals answer the renderer reads: catalogue-shaped ids only, never identity. */
-export function readValues(v: unknown, seq: number, atMs: number): TelemetrySignals {
+/**
+ * A `values` event as the signals answer the renderer reads: catalogue-shaped ids only, never
+ * identity. `position`: the game overlay's window, the player's own screen, keeps `nav.*` (where the
+ * player is); the app sends it there only with Navigation's "Show my position over the game" on
+ * (game_overlay/desk.rs `AppSource::values`). A stream page never passes it.
+ */
+export function readValues(v: unknown, seq: number, atMs: number, position = false): TelemetrySignals {
   const o = obj(obj(v)?.values) ?? {};
   const values: Record<string, SignalWire> = {};
   for (const [k, x] of Object.entries(o).slice(0, 512)) {
-    if (!validSignalId(k) || isIdentitySignal(k)) continue;
+    if (!validSignalId(k) || (isIdentitySignal(k) && !(position && isPositionSignal(k)))) continue;
     values[k] = x as SignalWire;
   }
   return { version: 1, seq, at_ms: atMs, values };
@@ -125,7 +132,7 @@ export function readTeam(raw: unknown): RelayTeam | null {
 }
 
 /** Links that carry current values (`sample`: the overlay's made-up ones). */
-const LIVE_LINKS: readonly string[] = ['streaming', 'replay', 'sample'];
+export const LIVE_LINKS: readonly string[] = ['streaming', 'replay', 'sample'];
 /** No event for this long (the app sends one a second): the values read STALE. */
 export const QUIET_MS = 3000;
 

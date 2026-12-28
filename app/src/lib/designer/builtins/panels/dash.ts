@@ -6,27 +6,21 @@
  */
 import type { BannerEl, BarEl, ButtonEl, Element, ReadoutEl, Rect, StackEl, TimerEl } from '../../panel.ts';
 import type { Rule } from '../../rules.ts';
-import { inShip, panels } from '../_panels.ts';
+import { inShip, panels, pilotSeat, warnings } from '../_panels.ts';
 
-/** One thin row over a page: small quiet words while all is well. */
-const line: BannerEl = {
-  kind: 'banner',
-  at: [0, 0, 24, 24],
-  items: [
-    { when: { signal: 'alert.missile_incoming', is: true }, text: 'Missile inbound', tone: 'danger' },
-    { when: { signal: 'alert.missile_locked', is: true }, text: 'Missile locked', tone: 'danger' },
-    { when: { signal: 'alert.hull_critical', is: true }, text: 'Hull critical', tone: 'danger' },
-    { when: { signal: 'alert.oxygen_low', is: true }, text: 'Oxygen low', tone: 'danger' },
-    { when: { signal: 'alert.active.severity', is: 'critical' }, text: 'Act now', tone: 'danger' },
-    { when: { signal: 'alert.active.severity', is: 'warn' }, text: 'Check the lights', tone: 'warn' },
-  ],
-  calm: 'All clear',
-};
+/** One thin row over a page: small quiet words while all is well; an alert by name, with what to do. */
+const line = warnings([0, 0, 24, 24]);
 
-const LOW: BarEl['tones'] = [{ below: 0.25, tone: 'danger' }, { below: 0.5, tone: 'warn' }];
-const health = { kind: 'bar', signal: 'actor.health', label: 'Health', tones: LOW } satisfies Omit<BarEl, 'at'>;
-const oxygen = { kind: 'bar', signal: 'actor.oxygen', label: 'Oxygen', tones: LOW } satisfies Omit<BarEl, 'at'>;
-const pulse = { kind: 'readout', signal: 'actor.heart_rate', label: 'Pulse', format: 'int', tones: [{ below: 40, tone: 'danger' }, { above: 159, tone: 'danger' }] } satisfies Omit<ReadoutEl, 'at'>;
+/**
+ * The limits of the alert rules (alerts.default.json): health_low at or below 30 %, health_half at or
+ * below 50 %, oxygen_low at or below 25 %, heart_rate_high (a warning) from 160. The rules say "at or
+ * below" and a tone says "below"; the levels move in steps of 0.01, so a tone's limit is one step above.
+ */
+const HEALTH: BarEl['tones'] = [{ below: 0.31, tone: 'danger' }, { below: 0.51, tone: 'warn' }];
+const AIR: BarEl['tones'] = [{ below: 0.26, tone: 'danger' }];
+const health = { kind: 'bar', signal: 'actor.health', label: 'Health', tones: HEALTH } satisfies Omit<BarEl, 'at'>;
+const oxygen = { kind: 'bar', signal: 'actor.oxygen', label: 'Oxygen', tones: AIR } satisfies Omit<BarEl, 'at'>;
+const pulse = { kind: 'readout', signal: 'actor.heart_rate', label: 'Pulse', format: 'int', tones: [{ below: 40, tone: 'danger' }, { above: 159, tone: 'warn' }] } satisfies Omit<ReadoutEl, 'at'>;
 
 // ---- The contract followed, and the next one to come back.
 const TRACKED: Rule = { signal: 'mission.tracked.present', is: true };
@@ -80,6 +74,19 @@ const keys = (columns: 1 | 2 | 4, [x, y, w, h]: Rect): ButtonEl[] => {
 // ---- On foot: how the game runs, who is near, and a drink too many.
 const fps = { kind: 'readout', signal: 'game.perf.fps', label: 'Frame rate', format: 'int', tones: [{ below: 30, tone: 'warn' }] } satisfies Omit<ReadoutEl, 'at'>;
 const ping = { kind: 'readout', signal: 'game.net.ping', label: 'Ping', format: 'int', tones: [{ above: 199, tone: 'warn' }] } satisfies Omit<ReadoutEl, 'at'>;
+/**
+ * Ping comes only while the game's own debug display is on (as on Performance): then the figure,
+ * with the game running and none, one short line says why in place of an empty figure.
+ */
+const pingOr = (at: Rect): StackEl => ({
+  kind: 'stack',
+  at,
+  cases: [
+    { when: { signal: 'game.net.ping', above: -1 }, elements: [{ ...ping, at }] },
+    { when: { signal: 'game.running', is: true }, elements: [{ kind: 'text', at, role: 'note', text: 'Ping: debug display off' }] },
+  ],
+  else: [{ ...ping, at }],
+});
 const DRUNK: Rule = { signal: 'actor.intoxication', above: 0 };
 const nearby = (at: Rect): StackEl => ({
   kind: 'stack',
@@ -94,8 +101,9 @@ const thirds = (a: (at: Rect) => Element, b: (at: Rect) => Element, c: (at: Rect
 });
 const at = <T extends object>(e: T) => (r: Rect) => ({ ...e, at: r }) as unknown as Element;
 const you = thirds(at(health), at(oxygen), at(pulse));
-const contract = thirds(steps, time, cooldown);
-const more = thirds(at(fps), at(ping), nearby);
+/** Cooldown, the longest of the three names, a column wider than in the other rows: whole at 11 px in a 9-column row. */
+const contract = { ...thirds(steps, time, cooldown), elements: [steps([0, 0, 8, 24]), time([9, 0, 7, 24]), cooldown([17, 0, 7, 24])] };
+const more = thirds(at(fps), pingOr, nearby);
 
 export default panels({
   id: 'dash',
@@ -110,7 +118,7 @@ export default panels({
     'builtin-you': {
       name: 'You, compact',
       title: 'You',
-      size: { default: [8, 2], min: [8, 2], max: [24, 6] },
+      size: { default: [9, 2], min: [9, 2], max: [24, 6] },
       elements: you.elements,
       shapes: { desk: you.down, tall: you.down, column: you.down },
     },
@@ -124,7 +132,7 @@ export default panels({
     'builtin-ship-notes': {
       name: 'Decoys, zone and what is off',
       title: 'Status',
-      size: { default: [8, 2], min: [8, 2], max: [24, 6] },
+      size: { default: [10, 2], min: [10, 2], max: [24, 6] },
       needs: inShip,
       elements: [{ ...decoys, at: [0, 0, 5, 24] }, { ...noise, at: [5, 0, 5, 24] }, law([10, 0, 7, 24]), switchedOff([17, 2, 7, 20])],
       shapes: {
@@ -137,7 +145,7 @@ export default panels({
       name: 'Mode and calls',
       title: 'Mode',
       size: { default: [8, 4], min: [8, 3], max: [24, 8] },
-      needs: inShip,
+      needs: pilotSeat,
       // The lit key says which mode it is.
       elements: keys(2, [0, 0, 24, 24]),
       shapes: { strip: { elements: keys(4, [0, 0, 24, 24]) }, tall: { elements: keys(1, [0, 0, 24, 24]) }, column: { elements: keys(1, [0, 0, 24, 24]) } },
@@ -147,7 +155,7 @@ export default panels({
       title: 'Game',
       size: { default: [8, 2], min: [8, 2], max: [24, 6] },
       elements: more.elements,
-      shapes: { desk: more.down, tall: more.down, column: more.down },
+      shapes: { wide: more.down, desk: more.down, tall: more.down, column: more.down },
     },
   },
 });

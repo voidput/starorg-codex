@@ -921,6 +921,32 @@ impl LogSignals {
             count(on.then_some(now.ships_nearby)),
         );
         set("game.log.disconnects", Value::Count(now.disconnects));
+        // The injuries the HUD reported: the player's own body, like the vitals. While the game
+        // is gone they read N/A (nothing says what happened since); none is N/A too, with a
+        // count of 0 and `none` as the worst.
+        let inj = &now.injuries;
+        set(
+            "game.log.injuries",
+            text((!closed).then_some(inj.text.as_str())),
+        );
+        set(
+            "game.log.injuries.count",
+            count((!closed).then_some(inj.count)),
+        );
+        set(
+            "game.log.injuries.worst",
+            if closed {
+                Value::NotAvailable
+            } else {
+                state_value(
+                    sig("game.log.injuries.worst"),
+                    inj.worst.map_or("none", |w| w.key()),
+                    None,
+                    false,
+                    false,
+                )
+            },
+        );
         let last = [Some(&now.marks), contracts]
             .into_iter()
             .flatten()

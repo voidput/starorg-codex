@@ -56,6 +56,12 @@
     }
   });
 
+  // Another text is another question: a tick given to the one before does not count for it.
+  $effect(() => {
+    void ack;
+    acked = false;
+  });
+
   async function go() {
     busy = true;
     error = null;

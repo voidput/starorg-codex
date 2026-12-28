@@ -26,6 +26,7 @@
 //! | `string` | strings-english; the channel's applied `global.ini` |
 //! | `diff` | one dataset, in two channels or two cached builds |
 //! | `status` | none (what is cached, memory) |
+//! | `site` | none: StarOrg Lab's surface sites, baked into the crate ([`crate::sites`]) |
 
 use crate::owned;
 
@@ -353,6 +354,24 @@ pub fn definitions(channels: &[String]) -> Vec<ToolDef> {
                     "ground": {"type": "string", "description": "Words in a ground layer or spawn group, e.g. \"granite\", \"harvestables\"."}
                 }),
                 &["body"],
+            ),
+        ),
+        d(
+            "site",
+            "Surface sites of the Lab map",
+            "A surface site of StarOrg Lab's map (settlement, outpost, compound, outlaw stash, cave, bunker, derelict...) by words of its name or its map id: type, size, body and system, region with its biome, cluster, latitude and longitude, altitude, who holds it and whether hostile by default, the site plan as tile counts, and where the data has it (Nyx I) the loot: ship component pools with each component's chance per slot and of at least one in the pool's slots, other containers, and the board contracts that can send a player there; `map` opens the Lab map on it. Several matches answer rows (name, kind, body, region, cluster, id) to pick from. The data is the Lab's, of one LIVE build (`source`), baked into this server: not read from this install's Data.p4k.",
+            schema(
+                channels,
+                merge(
+                    json!({
+                        "query": {"type": "string", "description": "Words of the site's name, e.g. \"Liberated Stronghold Sigma\", or its map id (\"s:Nyx1:4b6f7792ed\", from a previous answer)."},
+                        "body": {"type": "string", "description": "Only sites on this planet or moon, e.g. \"Nyx I\", \"Daymar\"."},
+                        "system": {"type": "string", "description": "Only sites in this system: Stanton, Pyro or Nyx."},
+                        "kind": {"type": "string", "description": "Only this kind of site, e.g. \"compound\", \"outlaw stash\", \"cave\", \"bunker\"."}
+                    }),
+                    paging(),
+                ),
+                &["query"],
             ),
         ),
         d(
@@ -3963,6 +3982,14 @@ fn diff(ctx: &Ctx<'_>, a: &Args<'_>) -> ToolResult<Value> {
     let filter = a.str("match").map(str::to_lowercase);
     let keep = |k: &str| filter.as_ref().is_none_or(|f| k.to_lowercase().contains(f));
     let named = |k: &str, v: &Value| keep(k) || label(v).is_some_and(|n| keep(&n));
+    // A change in how this dataset is read between the two sides' `_schema` versions: changes
+    // under its paths are a data correction, not a game change (none today: inert until a
+    // file of a newer version exists).
+    let correction = {
+        use starorg_core::schema_corrections::{between, schema_in};
+        between(&ds, schema_in(&from_val), schema_in(&to_val))
+    };
+    let mut corrected: Vec<String> = Vec::new();
     // Without what only one build's data was read with, which would mark every record.
     let mut notes: Vec<String> = Vec::new();
     let (from_val, to_val) = recipes::comparable(&ds, from_val, to_val, &mut notes);
@@ -4007,6 +4034,16 @@ fn diff(ctx: &Ctx<'_>, a: &Args<'_>) -> ToolResult<Value> {
                             }
                         }
                         Some(old) if *old != *v => {
+                            use std::borrow::Cow;
+                            let (old, v): (Cow<Value>, Cow<Value>) = match correction {
+                                Some(c) => (Cow::Owned(c.strip(old)), Cow::Owned(c.strip(v))),
+                                None => (Cow::Borrowed(*old), Cow::Borrowed(*v)),
+                            };
+                            if old == v {
+                                corrected.push(key.clone());
+                                continue;
+                            }
+                            let (old, v) = (old.as_ref(), v.as_ref());
                             changed += 1;
                             if named(key, v) {
                                 let mut f = Vec::new();
@@ -4027,7 +4064,12 @@ fn diff(ctx: &Ctx<'_>, a: &Args<'_>) -> ToolResult<Value> {
                 }
             }
             (Some(Value::Object(p)), Some(Value::Object(q))) => {
+                // A dataset-level entry the correction covers (`rules.flightModel`).
+                let covered = |k: &str| correction.is_some_and(|c| c.covers(&[coll.as_str(), k]));
                 for (key, v) in q {
+                    if covered(key) {
+                        continue;
+                    }
                     match p.get(key) {
                         None => {
                             added += 1;
@@ -4045,7 +4087,7 @@ fn diff(ctx: &Ctx<'_>, a: &Args<'_>) -> ToolResult<Value> {
                     }
                 }
                 for (key, v) in p {
-                    if !q.contains_key(key) {
+                    if !q.contains_key(key) && !covered(key) {
                         removed += 1;
                         if keep(key) {
                             changes.push(json!({"collection": coll, "key": key, "change": "removed", "from": compact(v, 4)}));
@@ -4069,6 +4111,14 @@ fn diff(ctx: &Ctx<'_>, a: &Args<'_>) -> ToolResult<Value> {
         "summary": summary,
         "changes": page(&changes, a)?,
     });
+    if let Some(c) = correction
+        && !corrected.is_empty()
+    {
+        notes.insert(0, c.note(corrected.len()));
+        // The records that differ only by it, by key (the first 50).
+        corrected.truncate(50);
+        v["corrected"] = json!(corrected);
+    }
     // Named as the newer side names them, where it can.
     let names = Ctx::for_channel(ctx.store, Some(&to_ch.name));
     let names = names.as_ref().unwrap_or(ctx);
@@ -4969,6 +5019,10 @@ impl Tools {
         }
         if name == "builds" {
             return builds_tool(&self.store, &a);
+        }
+        // Baked data: answers without a game install.
+        if name == "site" {
+            return more::site(&self.store, &a);
         }
         if name.starts_with("uex_") {
             return uex_tool(&self.store, name, &a);

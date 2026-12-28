@@ -8,6 +8,7 @@
    * colour is never the only signal. Beside the tabs (outside the tab list) a link to the other
    * page shows while one of its tabs has a dot ([`otherPageBadge`]): new Session events or more
    * open contracts are still seen from Live telemetry.
+   * The chosen tab's underline grows from its middle (`tab-line`, app.css: transform only).
    */
   import Gauge from '@lucide/svelte/icons/gauge';
   import ListChecks from '@lucide/svelte/icons/list-checks';
@@ -79,9 +80,9 @@
       tabindex={on ? 0 : -1}
       title={b.hint ? `${t.hint}. ${b.hint}.` : t.hint}
       class={cn(
-        'tele-tab relative flex shrink-0 items-center gap-1.5 rounded-t-md px-3 pt-2 pb-2.5 text-[13px] font-semibold whitespace-nowrap outline-none',
+        'tele-tab tab-line relative flex shrink-0 items-center gap-1.5 rounded-t-md px-3 pt-2 pb-2.5 text-[13px] font-semibold whitespace-nowrap outline-none',
         'focus-visible:ring-ring/60 focus-visible:ring-2 focus-visible:ring-inset',
-        on ? 'text-foreground after:bg-primary after:absolute after:inset-x-2 after:-bottom-px after:h-0.5 after:rounded-full' : 'text-muted-foreground hover:text-foreground hover:bg-accent/40',
+        on ? 'text-foreground' : 'text-muted-foreground hover:text-foreground hover:bg-accent/40',
       )}
       onclick={() => go(t.id)}
     >

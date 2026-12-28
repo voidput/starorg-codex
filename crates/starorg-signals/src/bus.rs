@@ -136,7 +136,7 @@ pub(crate) struct Inner {
 struct PubState {
     token: u64,
     owner: &'static str,
-    families: u8,
+    families: u16,
     /// 0: no stream.
     epoch: u64,
 }
@@ -198,7 +198,7 @@ impl Inner {
     }
 
     /// Every non-pulse signal of `families` goes back to its first value.
-    fn reset(&mut self, families: u8, source: Source, at_ms: u64) -> bool {
+    fn reset(&mut self, families: u16, source: Source, at_ms: u64) -> bool {
         let mut woke = false;
         for id in SignalId::all() {
             let def = id.def();
@@ -395,7 +395,7 @@ pub struct Publisher {
     pub(crate) shared: Arc<Shared>,
     pub(crate) slot: usize,
     pub(crate) token: u64,
-    families: u8,
+    families: u16,
 }
 
 impl Publisher {
@@ -508,14 +508,14 @@ impl Publisher {
         self.clear(epoch, self.families, at_ms, true);
     }
 
-    fn clear(&self, epoch: Epoch, families: u8, at_ms: u64, end: bool) {
+    fn clear(&self, epoch: Epoch, families: u16, at_ms: u64, end: bool) {
         self.clear_if(epoch, families, at_ms, end, |_| true);
     }
 
     fn clear_if(
         &self,
         epoch: Epoch,
-        families: u8,
+        families: u16,
         at_ms: u64,
         end: bool,
         pick: fn(&SignalDef) -> bool,
@@ -987,7 +987,10 @@ mod tests {
         }
         for family in Family::ALL {
             let Ok(s) = Selector::parse(&[format!("{}.*", family.prefix())]) else {
-                assert_eq!(family, Family::Identity);
+                assert!(
+                    matches!(family, Family::Identity | Family::Nav),
+                    "{family:?}"
+                );
                 continue;
             };
             assert!(bus.subscribe(&s, SubOptions::default(), &PlainOnly).is_ok());
