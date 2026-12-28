@@ -26,7 +26,7 @@
  * matches: run --stale after changing a built-in panel (until then the app answers them by the rule).
  * Erasable TypeScript only, so plain `node` runs it.
  */
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -134,6 +134,16 @@ async function grid(r: Renderer, k: FitClass) {
   console.log(`${boxes} boxes in ${looks.join(', ')}: ${bad.size} with a finding; ${cols} read where a wider one at that height does not, ${rows} where a higher one at that width does not`);
 }
 
+/** A part kept by an earlier run (--keep), or null when there is none: read outright, never asked for first. */
+function partOf(file: string): Record<string, number[]> | null {
+  try {
+    return JSON.parse(readFileSync(file, 'utf8')) as Record<string, number[]>;
+  } catch (e) {
+    if ((e as NodeJS.ErrnoException).code === 'ENOENT') return null;
+    throw e;
+  }
+}
+
 async function main() {
   const t0 = Date.now();
   const r: Renderer = await openRenderer();
@@ -145,7 +155,14 @@ async function main() {
     // Which panels to draw: all; or --only <ids>; or --stale, those whose hash or box range no
     // longer matches the table (and new ones). Every other entry is written back as it was.
     const all = Object.keys(BUILTIN_PANELS).sort();
-    const was = existsSync(OUT) ? ((await import(OUT)) as { PHONE_FIT: MeasuredFit }).PHONE_FIT : null;
+    // Read without asking first whether it is there: a missing table is null, any other fault stops the run.
+    const was = await (import(OUT) as Promise<{ PHONE_FIT: MeasuredFit }>).then(
+      (m) => m.PHONE_FIT,
+      (e: NodeJS.ErrnoException) => {
+        if (e.code === 'ERR_MODULE_NOT_FOUND') return null;
+        throw e;
+      },
+    );
     const oi = process.argv.indexOf('--only');
     const only = oi > 0 ? (process.argv[oi + 1] ?? '').split(',').map((x) => x.trim()).filter(Boolean) : null;
     for (const id of only ?? []) if (!BUILTIN_PANELS[id]) throw new Error(`no built-in panel ${id}`);
@@ -164,8 +181,9 @@ async function main() {
       for (let s = 0; s < FIT_SCREENS.length && ids.length; s++) {
         // A part done is kept (--keep <folder>), so a run stopped half way goes on from there.
         const part = keep ? resolve(keep, `phonefit-${k}-${s}.json`) : null;
-        const f = part && existsSync(part) ? (JSON.parse(readFileSync(part, 'utf8')) as Record<string, number[]>) : await reading(r, k, s, ids);
-        if (part) writeFileSync(part, JSON.stringify(f));
+        const kept = part ? partOf(part) : null;
+        const f = kept ?? (await reading(r, k, s, ids));
+        if (part && !kept) writeFileSync(part, JSON.stringify(f));
         for (const [id, rows] of Object.entries(f)) ((reads[id] ??= {})[k] ??= [])[s] = rows;
       }
     }
