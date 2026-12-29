@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 use starorg_core::fsutil;
 
 use super::Reason;
-use super::files::{Read, valid_path};
+use super::files::{Read, USER_CFG, valid_path};
 use crate::contract::types::Build;
 
 /// Kept whatever their age.
@@ -377,7 +377,20 @@ pub fn changed(before: Option<&Copy>, copy: &Copy) -> Vec<String> {
     let Some(before) = before else {
         return Vec::new();
     };
-    let (old, new) = (map(before), map(copy));
+    let (mut old, mut new) = (map(before), map(copy));
+    // A copy taken before a restore into a channel that shares its `user/` folder holds that folder
+    // too (it names the channels sharing it); the channel's own copies hold its `USER.cfg` alone.
+    // Between such two only `USER.cfg` is compared: the folder is not one of the set's files.
+    let wide =
+        |c: &Copy| c.manifest.reason == Reason::BeforeRestore && c.manifest.channels.len() > 1;
+    let narrow = |c: &Copy| {
+        c.manifest.reason != Reason::BeforeRestore
+            && c.manifest.files.iter().all(|f| f.path == USER_CFG)
+    };
+    if (wide(before) && narrow(copy)) || (narrow(before) && wide(copy)) {
+        old.retain(|p, _| p == USER_CFG);
+        new.retain(|p, _| p == USER_CFG);
+    }
     let mut out: BTreeSet<String> = new
         .iter()
         .filter(|(p, s)| old.get(*p) != Some(s))

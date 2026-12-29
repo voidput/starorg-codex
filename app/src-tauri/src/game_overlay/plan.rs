@@ -24,6 +24,8 @@ pub enum NotShown {
     /// The window is there and its page is loading, or waits to be loaded again.
     Opening,
     NothingToShow,
+    /// The overlay's own thread stopped by a fault: only a restart of the app brings it back.
+    Stopped,
 }
 
 impl NotShown {

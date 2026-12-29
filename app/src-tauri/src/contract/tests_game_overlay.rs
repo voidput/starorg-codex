@@ -92,6 +92,7 @@ fn scenes() -> Map<String, Value> {
         ("opening", waiting(N::Opening)),
         ("nothing-to-show", waiting(N::NothingToShow)),
         ("page-failed", waiting(N::PageFailed)),
+        ("stopped", waiting(N::Stopped)),
         (
             "error",
             GameOverlayStatus {

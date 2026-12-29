@@ -24,7 +24,7 @@
 </script>
 
 <select class={cn('border-input bg-background focus-visible:ring-ring/60 h-8 min-w-0 rounded-md border px-2 text-[13px] outline-none focus-visible:ring-2', className)} aria-label={ariaLabel} value={value ?? ''} onchange={(e) => { const v = e.currentTarget.value || null; onchange(v, v && nameOf(v)); void settle(e.currentTarget); }}>
-  {#if !device}<option value="">Classic pages</option>{/if}
+  {#if !device && value === null}<option value="">Classic pages (no longer offered)</option>{/if}
   {#if !known && value}<option {value}>{fromPack ? `${name ?? 'A cockpit'} (from a pack)` : designer.loaded ? `missing: ${name ?? 'a cockpit'}` : (name ?? 'Reading your cockpits…')}</option>{/if}
   {#each groups as g (g.key)}
     <optgroup label={g.label}>{#each g.screens as s (s.id)}<option value={s.id}>{s.name}</option>{/each}</optgroup>

@@ -415,6 +415,8 @@ export interface MissionSettings {
   title_rep_em: number;
   /** [BP Owned] when every blueprint the contract can award is owned. */
   title_owned: boolean;
+  /** [Ace] when a contract of the title can bring an ace pilot. Off by default. */
+  title_ace: boolean;
   owned_em: number;
   /** Colour the whole owned line, not only [Owned]. */
   owned_line: boolean;

@@ -707,6 +707,34 @@ fn colour_settings_on_markers_titles_and_lists() {
     assert!(!added(&g, &stock, "zeta_haul_desc").contains("[Owned]"));
 }
 
+/// `[Ace]` (`title_ace`) is off by default; on, it follows the other tags of a title whose
+/// contract can bring an ace pilot, and no other title gets it.
+#[test]
+fn ace_title_tag_is_off_by_default() {
+    let (mut gd, stock) = fixture();
+    let p = Profile::default();
+    assert!(!p.mission.title_ace);
+    let title = |gd: &GameData, p: &Profile| {
+        let g = generate(gd, &stock, p, &NoneOwned);
+        value(&g, &stock, "zeta_haul_title").unwrap()
+    };
+    let plain = title(&gd, &p);
+    let mut on = Profile::default();
+    on.mission.title_ace = true;
+    // No contract of the title can bring one: nothing added.
+    assert_eq!(title(&gd, &on), plain);
+    let mut tagged = 0;
+    for c in &mut gd.contracts {
+        if c.title_key.as_deref() == Some("@zeta_haul_title") {
+            c.ace_chance = Some(0.25);
+            tagged += 1;
+        }
+    }
+    assert!(tagged > 0);
+    assert_eq!(title(&gd, &p), plain, "off by default");
+    assert_eq!(title(&gd, &on), format!("{plain} <EM4>[Ace]</EM4>"));
+}
+
 #[test]
 fn bp_owned_title_tag() {
     let (gd, stock) = fixture();

@@ -51,11 +51,12 @@ export default builtinDesign({
     page({
       id: 'gunner',
       name: 'Gunner',
-      panels: { threats: 'builtin-threats', guns: 'builtin-guns', defence: 'builtin-defence', actions: 'builtin-gunner-actions', you: 'builtin-you' },
+      // Where the guns have a tall place, the lower half names them: four short words do not fill it.
+      panels: { threats: 'builtin-threats', guns: 'builtin-guns', defence: 'builtin-defence', actions: 'builtin-gunner-actions', you: 'builtin-you', gunlist: 'builtin-gun-list' },
       forms: {
-        strip: { threats: [0, 0, 10, 5], guns: [0, 5, 10, 7], defence: [10, 0, 8, 9], actions: [18, 0, 6, 12], you: [10, 9, 8, 3] },
-        wide: { threats: [0, 0, 14, 3], guns: [0, 3, 14, 6], defence: [14, 0, 10, 6], actions: [14, 6, 10, 6], you: [0, 9, 14, 3] },
-        desk: { threats: [0, 0, 13, 3], guns: [0, 3, 13, 6], defence: [13, 0, 11, 6], actions: [13, 6, 11, 6], you: [0, 9, 13, 3] },
+        strip: { threats: [0, 0, 10, 5], guns: [0, 5, 10, 3], gunlist: [0, 8, 10, 4], defence: [10, 0, 8, 9], actions: [18, 0, 6, 12], you: [10, 9, 8, 3] },
+        wide: { threats: [0, 0, 14, 3], guns: [0, 3, 14, 3], gunlist: [0, 6, 14, 3], defence: [14, 0, 10, 6], actions: [14, 6, 10, 6], you: [0, 9, 14, 3] },
+        desk: { threats: [0, 0, 13, 3], guns: [0, 3, 13, 3], gunlist: [0, 6, 13, 3], defence: [13, 0, 11, 6], actions: [13, 6, 11, 6], you: [0, 9, 13, 3] },
         tall: { threats: [0, 0, 24, 2], guns: [0, 2, 24, 3], defence: [0, 5, 24, 4], actions: [0, 9, 24, 3] },
         column: { threats: [0, 0, 24, 1], guns: [0, 1, 24, 3], defence: [0, 4, 24, 4], actions: [0, 8, 24, 3], you: [0, 11, 24, 1] },
       },

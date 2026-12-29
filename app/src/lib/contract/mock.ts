@@ -421,6 +421,7 @@ function presetProfile(p: T.Preset): T.Profile {
       title_bp_em: 4,
       title_rep_em: 4,
       title_owned: true,
+      title_ace: false,
       owned_em: 4,
       owned_line: false,
       missing_marker: false,
@@ -597,6 +598,7 @@ export function preview(p: T.Profile): T.PreviewItem[] {
     if (m.title_blueprint) tt += wrap(m.title_bp_em, m.title_owned ? '[BP Owned]' : '[BP]');
     // A guild paying 100 and the company 150: each with title_rep_factions.
     if (m.title_reputation) tt += wrap(m.title_rep_em, m.title_rep_factions ? '[100 / 150 Rep]' : '[150 Rep]');
+    if (m.title_ace) tt += wrap(m.title_rep_em, '[Ace]');
   }
   // The sample character owns the first blueprint of the list.
   const prose = 'Recover the synthetic cargo.';

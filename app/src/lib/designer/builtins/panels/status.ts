@@ -4,7 +4,7 @@
  * owns this file.
  */
 import type { BannerEl, Element, GaugeEl, LampsEl, ReadoutEl, Rect, StackEl } from '../../panel.ts';
-import { panels, warnings } from '../_panels.ts';
+import { panels, warnings, warningsOver } from '../_panels.ts';
 
 // ---- Alerts: one message that names the worst one and what to do; the lights say what else is on.
 const worst = (at: Rect) => warnings(at);
@@ -28,6 +28,8 @@ const LIGHTS: LampsEl['items'] = [
   { signal: 'alert.radiation', label: 'Radiation' },
   { signal: 'alert.crimestat_raised', label: 'Crime' },
 ];
+/** The message over the lights while one holds; the lights alone, over the whole panel, while none does. */
+const both = (line: Rect, under: Rect, columns: number): StackEl => warningsOver([0, 0, 24, 24], line, [lights(under, columns)], [lights([0, 0, 24, 24], columns)]);
 const lights = (at: Rect, columns: number): LampsEl => ({ kind: 'lamps', at, size: 'l', columns, items: LIGHTS.map((l) => ({ map: { active: 'Active', clear: 'Clear' }, ...l })) });
 
 // ---- The server, with the limits of its own score (ok from 80, bad under 50), and the link to the game.
@@ -93,11 +95,11 @@ export default panels({
       name: 'Alerts, large',
       title: 'Alerts',
       size: { default: [14, 7], min: [11, 5], max: [24, 12] },
-      elements: [worst([0, 0, 24, 8]), lights([0, 9, 24, 15], 4)],
+      elements: [both([0, 0, 24, 8], [0, 9, 24, 15], 4)],
       shapes: {
-        strip: { elements: [worst([0, 0, 8, 24]), lights([8, 0, 16, 24], 4)] },
-        tall: { elements: [worst([0, 0, 24, 8]), lights([0, 9, 24, 15], 2)] },
-        column: { elements: [worst([0, 0, 24, 5]), lights([0, 6, 24, 18], 1)] },
+        strip: { elements: [both([0, 0, 8, 24], [8, 0, 16, 24], 4)] },
+        tall: { elements: [both([0, 0, 24, 8], [0, 9, 24, 15], 2)] },
+        column: { elements: [both([0, 0, 24, 5], [0, 6, 24, 18], 1)] },
       },
     },
     'builtin-link': {
@@ -124,8 +126,9 @@ export default panels({
           elements: [
             { ...score, size: 'l', at: [0, 0, 24, 11] },
             server([1, 11, 22, 7]),
-            { ...link, size: 'l', at: [1, 18, 12, 6] },
-            { ...dropped, size: 'l', at: [13, 18, 10, 6] },
+            // Halves: Disconnects in 10 of 24 was under its name at 9.5 px on a phone.
+            { ...link, size: 'l', at: [1, 18, 11, 6] },
+            { ...dropped, size: 'l', at: [12, 18, 11, 6] },
           ],
         },
         column: {

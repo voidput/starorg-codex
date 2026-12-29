@@ -11,7 +11,7 @@
  * a dial's needle, the jump view's phase and drawing, the running animations, and every
  * requestAnimationFrame callback of the app with what it cost.
  *
- *   node scripts/render-motion.cjs --out <folder> [--only jump,levels,team,alerts,overlay,wheel,jump-drake,jump-greys]
+ *   node scripts/render-motion.cjs --out <folder> [--only jump,levels,radar,hit,team,alerts,overlay,wheel,jump-drake,jump-greys]
  *        [--modes on,reduced,look,still] [--every 80]
  *
  * Modes: `on` motion on; `reduced` the system's reduced motion; `look` a look with motion none
@@ -115,6 +115,28 @@ function trip() {
 }
 
 /** One level stepped up and down, across its warn (0.5) and danger (0.25) limits, to 0 and 100 %, then quick readings and a hair's change in the middle of a slide. */
+/** The nav radar as the ship turns: three turns that are seen (its marks slide), then readings a hair apart (simply set). */
+function radarSteps() {
+  const s = [0, 30, 75, 20].map((h, i) => ({ at: 600 + i * 700, set: { 'nav.heading': h }, mark: `heading ${h}` }));
+  for (let i = 1; i <= 4; i++) s.push({ at: 3400 + i * 200, set: { 'nav.heading': 20 + i * 0.2 }, mark: i === 1 ? 'hair' : '' });
+  return { steps: s, until: 4600 };
+}
+
+/** Shield faces under fire: one hit, a burst faster than a mark fades, a hair, a recharge. */
+function hitSteps() {
+  const f = (a, b, c, d) => ({ 'ship.shield.faces': [a, b, c, d] });
+  const s = [
+    { at: 400, set: f(0.9, 0.9, 0.9, 0.9), mark: 'full' },
+    { at: 1200, set: f(0.6, 0.9, 0.9, 0.9), mark: 'hit' },
+    { at: 2600, set: f(0.5, 0.9, 0.9, 0.9), mark: 'burst' },
+    { at: 2800, set: f(0.4, 0.9, 0.9, 0.9), mark: '' },
+    { at: 3000, set: f(0.3, 0.9, 0.9, 0.9), mark: '' },
+    { at: 4200, set: f(0.29, 0.9, 0.9, 0.9), mark: 'hair' },
+    { at: 5000, set: f(0.9, 0.9, 0.9, 0.9), mark: 'recharge' },
+  ];
+  return { steps: s, until: 6200 };
+}
+
 function levelSteps(signal, extra = () => ({})) {
   const v = [0.5, 0.9, 0.45, 0.2, 0.05, 0, 1, 0.6, 0.3];
   const s = v.map((x, i) => ({ at: 600 + i * 700, set: { [signal]: x, ...extra(x) }, mark: `${Math.round(x * 100)}%` }));
@@ -208,6 +230,8 @@ const SCENARIOS = {
   'jump-drake': { crop: [0, 110, 470, 300], spec: { kind: 'panel', panel: 'builtin-jump-view', look: 'maker-drake', w: 720, h: 420 }, sample: 'qoff', make: trip, windows: [['engage', 7900, 9600, 50], ['tunnel', 10000, 11000, 66]] },
   'jump-greys': { crop: [0, 110, 470, 300], spec: { kind: 'panel', panel: 'builtin-jump-view', look: 'maker-greys', lookMotion: 'fade', w: 720, h: 420 }, sample: 'qoff', make: trip, windows: [['engage', 7900, 9600, 50], ['tunnel', 10000, 11000, 66]] },
   levels: { spec: { kind: 'panel', panel: LEVELS, look: 'hud', w: 900, h: 560 }, sample: 'ship', make: () => levelSteps('ship.hull', (x) => ({ 'ship.fuel.hydrogen': 1 - x })), windows: [['up', 1200, 2000, 40], ['danger', 2500, 3400, 60], ['ends', 3900, 5400, 60], ['quick', 7000, 10200, 60]] },
+  hit: { spec: { kind: 'panel', panel: panelOf([{ kind: 'shield', at: [0, 0, 12, 24], signal: 'ship.shield.faces', total: true }, { kind: 'ship', at: [12, 0, 12, 24], signal: 'ship.shield.faces' }]), look: 'hud', w: 640, h: 360 }, sample: 'ship', make: hitSteps, windows: [['hit', 1150, 1750, 50], ['burst', 2550, 3250, 50]] },
+  radar: { spec: { kind: 'panel', panel: 'builtin-nav-radar', look: 'hud', w: 480, h: 480 }, sample: 'ship', make: radarSteps, windows: [['turn', 1250, 2250, 40], ['hair', 3500, 4300, 100]] },
   rows: { spec: { kind: 'panel', panel: ROWS, look: 'hud', w: 300, h: 160 }, sample: 'ship', make: () => levelSteps('ship.hull', (x) => ({ 'ship.fuel.hydrogen': 1 - x, 'ship.fuel.quantum': x / 2 })), windows: [['steps', 1200, 5400, 100]] },
   team: { spec: { kind: 'panel', panel: panelOf([{ kind: 'party', at: [0, 0, 24, 24], size: 'full' }]), look: 'hud', w: 520, h: 520 }, sample: 'ship', team: true, make: () => { const l = levelSteps('x'); return { steps: l.steps.map((s) => ({ at: s.at, member: ['Test Pilot', { hull: s.set.x, health: s.set.x, shield: 1 - s.set.x }], mark: s.mark })), until: l.until }; }, windows: [['steps', 1200, 5400, 100], ['quick', 7000, 10200, 60]] },
   alerts: { spec: { kind: 'panel', panel: ALERTS, look: 'hud', w: 720, h: 420 }, sample: 'combat', patch: calm, make: alertSteps, windows: [['swap', 700, 2700, 80], ['pulse', 2700, 7600, 250], ['settle', 7500, 12000, 250]] },

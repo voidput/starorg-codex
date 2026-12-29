@@ -52,6 +52,10 @@ export interface ActionsTransport {
   press(action: string, confirmed: boolean, holdMs?: number | null): Promise<PadPress>;
 }
 
+/** Game actions are on, the game is read, and it lists no action: not spawned yet, or the game
+ *  was started before "Metrics + actions" was chosen (it reads USER.cfg at start only). */
+export const NO_ACTIONS_YET = 'The game lists its actions once you have spawned. If you turned game actions on while the game was running, restart the game.';
+
 /** "Allow game actions": Live telemetry on and "Metrics + actions" chosen. The Live telemetry
  *  screen's Actions tab and the display window's Actions page both read this. */
 export function gameActionsOn(s: Pick<TelemetrySettings, 'enabled' | 'triggers'> | null | undefined): boolean {

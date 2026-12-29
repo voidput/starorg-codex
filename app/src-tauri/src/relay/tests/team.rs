@@ -404,6 +404,45 @@ fn help_only_by_a_press() {
     assert!(h.need_help(true).is_err() && h.team() == RelayTeam::default());
 }
 
+/// Need help says why it cannot call: a player who shares is never told to start sharing.
+#[test]
+fn need_help_says_why_it_cannot_call() {
+    let (h, _, _) = seeing(false, ship(), true);
+    assert_eq!(h.team().help.why_off, Some(HelpOff::NotSharing));
+    let (h, relay, _) = seeing(true, ship(), false);
+    assert_eq!(h.team().help.why_off, None);
+    let connected = relay.status_now();
+    for (status, off) in [
+        (Status::Connecting, HelpOff::NotConnected),
+        (Status::Waiting, HelpOff::NotConnected),
+        (Status::NeedsSignIn, HelpOff::SignIn),
+        (Status::Replaced, HelpOff::Replaced),
+        (
+            Status::Refused {
+                reason: "wrong password".into(),
+            },
+            HelpOff::Refused,
+        ),
+        (connected, HelpOff::Unsupported),
+    ] {
+        relay.seen().no_help = off == HelpOff::Unsupported;
+        relay.set_status(status);
+        let key = h.team().help;
+        assert!(!key.ready);
+        assert_eq!(key.why_off, Some(off));
+        let e = h.need_help(true).unwrap_err();
+        assert_eq!(e.message, off.words());
+        assert!(!e.message.contains("Start sharing"), "{}", e.message);
+    }
+    assert!(relay.seen().helps.is_empty());
+    // Sharing switched on, but Live telemetry off: nothing is sent, and the key says so.
+    relay.set_status(relay.status_now());
+    h.set_telemetry_on(false);
+    assert_eq!(h.team().help.why_off, Some(HelpOff::Blocked));
+    // The plugin off: the empty answer says not sharing, as the field's doc does.
+    assert_eq!(RelayTeam::default().help.why_off, Some(HelpOff::NotSharing));
+}
+
 #[test]
 fn a_build_without_the_relay_has_no_team() {
     let relay = FakeRelay::default();

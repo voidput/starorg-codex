@@ -84,7 +84,6 @@
         {/each}
         {#if !designer.loaded}<p class="text-muted-foreground px-2 py-1.5 text-[12px]" role="status">Reading your cockpits…</p>{/if}
         <DropdownMenu.Separator class="bg-border -mx-1 my-1 h-px" />
-        {@render screen(null, 'Classic pages')}
         <DropdownMenu.Item class={ITEM} onSelect={() => (telePanels.quickOpen = false, app.go('tele-screens'))}>All cockpits…</DropdownMenu.Item>
       </DropdownMenu.Content>
     </DropdownMenu.Portal>

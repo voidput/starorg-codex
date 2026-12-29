@@ -2,7 +2,7 @@
   /**
    * The Blueprints top bar, the same in every view: All · Owned · Not owned with live counts, the
    * search (blueprint names, makers, mission titles, factions, systems; `/` focuses it), whose
-   * ownership counts (characters and channels), the "…" menu (Import from Smart Citizen,
+   * ownership counts (characters and channels), the "…" menu (Import from files,
    * Ownership sources, Characters) and, set apart, the view picker. The bar is a size container:
    * the view picker drops its words before the search gets narrow, and on a narrow window the
    * search takes a row of its own.
@@ -176,7 +176,7 @@
         <DropdownMenu.Content class={menuCls} align="end" sideOffset={6}>
           <DropdownMenu.Item class={itemCls} disabled={!onimport} onSelect={() => onimport?.()}>
             <FileInput class="mt-0.5 size-4 shrink-0" aria-hidden="true" />
-            <span>Import from Smart Citizen<span class="text-muted-foreground block text-[11px]">Read owned blueprints from its tracker export</span></span>
+            <span>Import from files<span class="text-muted-foreground block text-[11px]">Read owned blueprints from an export file</span></span>
           </DropdownMenu.Item>
           <DropdownMenu.Item class={itemCls} disabled={!onsources} onSelect={() => onsources?.()}>
             <ListTree class="mt-0.5 size-4 shrink-0" aria-hidden="true" />

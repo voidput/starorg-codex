@@ -170,6 +170,8 @@ pub trait Source {
     /// Navigation's "Show my position over the game" is on (with the plugin): a Preview then
     /// draws made-up `nav.*` too.
     fn position(&self) -> bool;
+    /// The relay's team now, for whether the team parts draw; `None`: no relay.
+    fn team(&self) -> Option<starorg_relay::team::Team>;
     fn link(&self) -> &'static str;
     fn last_alert(&self) -> u64;
     fn alerts(&self, seen: u64, last: u64) -> Vec<HubAlert>;
@@ -403,7 +405,7 @@ impl<D: Desk, S: Source> Engine<D, S> {
     /// [`Self::run`]; a fault in it never leaves the window over the game, where nothing could take
     /// it away any more.
     fn run_guarded(mut self, rx: &Receiver<Msg>, now: impl Fn() -> i64) {
-        if catch_unwind(AssertUnwindSafe(|| self.run(rx, now))).is_ok() {
+        if catch_unwind(AssertUnwindSafe(|| self.run(rx, &now))).is_ok() {
             return;
         }
         // Not `close`: the fault may have come between the window and the note of it.
@@ -416,6 +418,11 @@ impl<D: Desk, S: Source> Engine<D, S> {
                 "Game overlay: stopped by a fault in it. Restart the app to use it again",
                 true,
             );
+        }));
+        // The last status: the page, its quick settings and the tray no longer say "Showing".
+        let _ = catch_unwind(AssertUnwindSafe(|| {
+            (self.arrange, self.preview) = (None, None);
+            self.publish(Err(NotShown::Stopped), now());
         }));
     }
 
@@ -1434,7 +1441,19 @@ impl<D: Desk, S: Source> Engine<D, S> {
             self.desk.send(kind, data);
         }
         let alerts = v.alerts(&s.design);
-        let showing = v.parts.len() > usize::from(alerts) || (alerts && now < w.card_until);
+        // Only parts that draw: over the live game a Navigation part with nothing to guide by, or a
+        // team part with no room or nobody in it, draws nothing (a Preview makes them up).
+        let team = std::cell::OnceCell::new();
+        let team = || team.get_or_init(|| self.src.team()).clone();
+        let drawn = match self.preview {
+            Some(_) => v.parts.len(),
+            None => v
+                .parts
+                .iter()
+                .filter(|x| s.draws(&v.page, x, &read, &team))
+                .count(),
+        };
+        let showing = drawn > usize::from(alerts) || (alerts && now < w.card_until);
         if showing {
             w.hide_at = None;
             if now - w.last_beat >= BEAT_MS {

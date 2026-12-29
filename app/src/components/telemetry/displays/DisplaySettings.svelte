@@ -267,13 +267,13 @@
   <Card.Root aria-labelledby="{uid}-shows">
     <Card.Header>
       <Card.Title id="{uid}-shows">What it shows</Card.Title>
-      <Card.Description>A cockpit, or Classic pages: Cockpit (vitals, ship, shields), Missions (open contracts and cooldowns), Session (this session, the server, events) and, while it is on, Actions (big buttons that press game actions).</Card.Description>
+      <Card.Description>The cockpit this display shows and how it is used.</Card.Description>
     </Card.Header>
     <Card.Content class="grid gap-3">
       <div class="flex flex-wrap items-center gap-x-3 gap-y-1.5 rounded-md border px-3 py-2" id="display-screen" data-setting-row>
         <div class="grid min-w-48 flex-1 gap-0.5">
           <span class="text-[12.5px] font-medium">Cockpit</span>
-          <span class="text-muted-foreground text-[12px]">What this display shows, or Classic pages.</span>
+          <span class="text-muted-foreground text-[12px]">What this display shows.</span>
         </div>
         <ScreenSelect ariaLabel="Cockpit of display {slot}" class="w-64 max-w-full" value={opensWith} name={displays.nameOf(opensWith ?? '') ?? displays.screenName(slot).replace(/^missing: /, '')} onchange={(id, name) => displays.pickScreen(slot, id, name)} />
       </div>
@@ -284,13 +284,15 @@
         </div>
         <Segmented ariaLabel="Input of display {slot}" size="sm" value={input} onchange={pickInput} options={[{ id: 'auto', label: 'Automatic' }, { id: 'touch', label: 'Touch' }, { id: 'pointer', label: 'Pointer' }, { id: 'view', label: 'View only' }]} />
       </div>
+      {#if !opensWith}
       <div class="flex flex-wrap items-center gap-x-3 gap-y-1.5 rounded-md border px-3 py-2" id="display-page" data-setting-row>
         <div class="grid min-w-48 flex-1 gap-0.5">
           <span class="text-[12.5px] font-medium">Page it shows</span>
-          <span class="text-muted-foreground text-[12px]">{opensWith ? 'Used with Classic pages only: pick those as its cockpit first.' : isOpen ? 'The open window switches now.' : 'The page it opens on; its own tabs change it too.'}</span>
+          <span class="text-muted-foreground text-[12px]">{isOpen ? 'The open window switches now.' : 'The page it opens on; its own tabs change it too.'}</span>
         </div>
         <Segmented ariaLabel="Page the display shows" size="sm" options={pageOptions} value={page} onchange={pickPage} />
       </div>
+      {/if}
       <div class="grid gap-1 rounded-md border px-3 py-2" id="display-actions" data-setting-row>
         <SwitchRow
           id="{uid}-actions"

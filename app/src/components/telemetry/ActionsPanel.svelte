@@ -24,7 +24,7 @@
   import ToneBadge from '@/components/common/ToneBadge.svelte';
   import ActionButton from '@/components/telemetry/controls/ActionButton.svelte';
   import { groupActions, humanName } from '@/lib/telemetry';
-  import { gameActionsOn } from '@/lib/actionsPad';
+  import { gameActionsOn, NO_ACTIONS_YET } from '@/lib/actionsPad';
   import { cellsOf } from '@/lib/cockpit/controlSets';
   import { controls } from '@/lib/stores/controls.svelte';
   import { telemetry } from '@/lib/stores/telemetry.svelte';
@@ -104,7 +104,7 @@
       </p>
     {/if}
     {#if count === 0}
-      <p class="text-muted-foreground text-[12px]">{list?.source === 'none' ? 'Start reading the game to see its actions.' : 'The game lists its actions once you have spawned (and only with its trigger setting on).'}</p>
+      <p class="text-muted-foreground text-[12px]">{list?.source === 'none' ? 'Start reading the game to see its actions.' : NO_ACTIONS_YET}</p>
     {:else}
       <div class="grid gap-3">
         {#each groups as g (g.category)}

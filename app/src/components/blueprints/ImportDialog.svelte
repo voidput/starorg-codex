@@ -73,9 +73,9 @@
 <Dialog.Root bind:open>
   <Dialog.Content class="flex max-h-[min(85dvh,44rem)] flex-col overflow-hidden sm:max-w-xl">
     <Dialog.Header>
-      <Dialog.Title>Import from Smart Citizen</Dialog.Title>
+      <Dialog.Title>Import from files</Dialog.Title>
       <Dialog.Description>
-        Reads Smart Citizen's blueprint tracker export (owned-blueprints.json). Ticked blueprints are added to one character on {target.channel}; nothing is removed.
+        Reads owned blueprints from an export file. Ticked blueprints are added to one character on {target.channel}; nothing is removed.
       </Dialog.Description>
     </Dialog.Header>
     {#if !report}
@@ -84,7 +84,15 @@
           <span class="text-muted-foreground text-[12px]" id="imp-char">Add to character</span>
           <SelectField ariaLabel="Add to character" options={characters.map((c) => ({ id: c.id, label: `${characterLabel(c, characters)} (${c.owned} owned)` }))} value={character} onchange={(v) => (character = v)} class="max-w-72" />
         </div>
-        <p class="text-muted-foreground text-[12px]">Next, pick the owned-blueprints export file you saved (JSON), then pick it again to confirm.</p>
+        <div class="grid gap-1 rounded-md border px-3 py-2 text-[12px]" data-import-formats>
+          <span class="font-medium">Files it reads</span>
+          <ul class="text-muted-foreground list-disc pl-4">
+            <li>JSON (<span class="font-mono">.json</span>): Smart Citizen's blueprint tracker export, <span class="font-mono">owned-blueprints.json</span>, version 1.</li>
+            <li>Saved as UTF-8, or as UTF-16 ("Unicode" in Windows Notepad). Up to 16 MB.</li>
+          </ul>
+          <span class="text-muted-foreground">No other file type is read yet.</span>
+        </div>
+        <p class="text-muted-foreground text-[12px]">Next, pick the file, then pick it again to confirm.</p>
       </div>
     {:else}
       {@const r = report}

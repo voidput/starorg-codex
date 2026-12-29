@@ -385,6 +385,7 @@ CrimeStat included. A game capture does not."
 | `nothing-to-show` | On. No part of this overlay shows right now. |
 | `page-failed` | The overlay's page stopped three times. The app is fine. Try again. |
 | `error` | Could not open the window: (the text) |
+| `stopped` | The game overlay stopped because of a fault. Restart the app to bring it back. (No Try again; the tray item is greyed out.) |
 
 Shown: "Showing (name) on (monitor)". The game in exclusive full screen may hide it on Windows:
 the page says to use borderless.
