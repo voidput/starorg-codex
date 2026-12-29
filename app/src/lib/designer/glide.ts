@@ -91,6 +91,35 @@ export class Scroll {
   }
 }
 
+/** A shield face that loses this share at once took a hit: about what one burst takes off. */
+export const HIT_FROM = 0.03;
+/** A face under fire is marked at most this often: one mark fades as the next begins, never a strobe. */
+export const HIT_HOLD_MS = 600;
+
+/**
+ * Counts the times a level fell by a step that is seen (a shield face that took a hit): a key for a
+ * one-off mark on that face (ShieldElement, ShipElement). The first level is only noted, a rise is
+ * never marked, and no reading (null) forgets the level, so its return marks nothing.
+ */
+export class Hit {
+  #last = new Map<string | number, number>();
+  #at = new Map<string | number, number>();
+  #n = new Map<string | number, number>();
+  of(part: string | number, level: number | null, now = clock()): number {
+    const before = this.#last.get(part);
+    if (level === null || !Number.isFinite(level)) {
+      this.#last.delete(part);
+      return this.#n.get(part) ?? 0;
+    }
+    this.#last.set(part, level);
+    if (before !== undefined && before - level >= HIT_FROM && now - (this.#at.get(part) ?? -Infinity) >= HIT_HOLD_MS) {
+      this.#at.set(part, now);
+      this.#n.set(part, (this.#n.get(part) ?? 0) + 1);
+    }
+    return this.#n.get(part) ?? 0;
+  }
+}
+
 /** How bad a tone is: a lamp that rises on this is marked once. */
 const RANK: Record<string, number> = { warn: 1, danger: 2 };
 

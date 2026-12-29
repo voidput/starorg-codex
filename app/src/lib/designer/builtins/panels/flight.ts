@@ -197,7 +197,7 @@ export default panels({
     'builtin-altitude': {
       name: 'Altitude',
       title: 'Height',
-      size: { default: [8, 5], min: [6, 4], max: [14, 8] },
+      size: { default: [8, 5], min: [7, 4], max: [14, 8] },
       needs: pilotSeat,
       elements: [
         { ...altitude, size: 'xl', at: [0, 0, 24, 13] },

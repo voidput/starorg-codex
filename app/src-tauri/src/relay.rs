@@ -840,6 +840,10 @@ struct Inner {
     /// `config.toml` could not be switched off at launch ([`RelayHost::settle_launch`]): sharing
     /// and See my team read as off until a save of the user's own.
     masked: AtomicBool,
+    /// Whether sharing is switched on, as last read from `config.toml`, and when: the team is
+    /// asked for several times a second while a team part is over the game
+    /// ([`RelayHost::wanted_lately`]).
+    wanted: Mutex<Option<(Instant, bool)>>,
     /// Tests: how far [`RelayHost::now`] is ahead of the real clock, in ms.
     #[cfg(test)]
     skew: std::sync::atomic::AtomicU64,
@@ -1030,6 +1034,31 @@ fn with_life(frame: Arc<Value>, life: &LifeTracker, now: f64, team: bool) -> Arc
     Arc::new(f)
 }
 
+/// How long [`RelayHost::wanted_lately`] keeps what it read.
+const WANTED_FOR: Duration = Duration::from_secs(2);
+
+/// Why Need help cannot call now; `None`: it can. `wanted`: sharing is switched on (read only
+/// when nothing shares).
+fn help_off(run: Option<&Run>, wanted: impl FnOnce() -> bool) -> Option<HelpOff> {
+    let Some(r) = run.filter(|r| r.key.mode.sends()) else {
+        return Some(if wanted() {
+            HelpOff::Blocked
+        } else {
+            HelpOff::NotSharing
+        });
+    };
+    if r.port.help_ready() {
+        return None;
+    }
+    Some(match r.port.status() {
+        Status::Connected { .. } => HelpOff::Unsupported,
+        Status::NeedsSignIn => HelpOff::SignIn,
+        Status::Replaced => HelpOff::Replaced,
+        Status::Refused { .. } => HelpOff::Refused,
+        _ => HelpOff::NotConnected,
+    })
+}
+
 /// See my team in the status: no count, no name.
 fn team_status(run: Option<&Run>, on: bool) -> RelayTeamStatus {
     let run = run.filter(|r| r.key.mode.receives());
@@ -1110,6 +1139,7 @@ impl RelayHost {
                 secrets: Mutex::new(SecretCache::default()),
                 on_ask: Mutex::new(None),
                 masked: AtomicBool::new(false),
+                wanted: Mutex::new(None),
                 #[cfg(test)]
                 skew: Default::default(),
                 #[cfg(test)]
@@ -1938,6 +1968,21 @@ impl RelayHost {
 
     /// The settings as they count: a switch without this version's consent (left on in 1.x)
     /// reads as off everywhere, from the first look on.
+    /// Sharing is switched on, read from `config.toml` at most every [`WANTED_FOR`]: for the
+    /// words on the Need help key only. A press reads the file itself.
+    fn wanted_lately(&self) -> bool {
+        let mut w = self.inner.wanted.lock().unwrap_or_else(|p| p.into_inner());
+        let now = Instant::now();
+        if let Some((at, on)) = *w
+            && now.saturating_duration_since(at) < WANTED_FOR
+        {
+            return on;
+        }
+        let on = self.load_prefs().enabled;
+        *w = Some((now, on));
+        on
+    }
+
     fn load_prefs(&self) -> RelayPrefs {
         // A config.toml that cannot be read counts as everything off.
         let p = self.deps().config.load().unwrap_or_default();
@@ -2795,6 +2840,7 @@ impl RelayHost {
                 left_s: left,
                 place: call.place().map(str::to_string),
                 system: call.system().map(str::to_string),
+                why_off: help_off(run, || self.wanted_lately()),
             },
         }
     }
@@ -2807,10 +2853,9 @@ impl RelayHost {
         {
             let mut s = self.state();
             let now = Instant::now();
-            let ready = s.run.as_ref().is_some_and(|r| r.port.help_ready());
             if on {
-                if !ready {
-                    return Err(err(ErrorCode::Invalid, "Start sharing to call for help."));
+                if let Some(off) = help_off(s.run.as_ref(), || self.load_prefs().enabled) {
+                    return Err(err(ErrorCode::Invalid, off.words()));
                 }
                 if s.called_at.is_some_and(|t| now - t < HELP_EVERY) {
                     return Err(err(
@@ -3446,6 +3491,8 @@ pub mod fake {
         pub team_changed: bool,
         pub pulses: Pulses,
         pub helps: Vec<Option<HelpCall>>,
+        /// The relay carries no calls for help.
+        pub no_help: bool,
         /// The room id each publisher's hello would carry.
         pub room_ids: Vec<Option<String>>,
         /// What the welcome says about the room's id (`None`: no welcome read yet).
@@ -3512,7 +3559,9 @@ pub mod fake {
             lock(&self.seen).helps.push(call);
         }
         fn help_ready(&self) -> bool {
-            self.mode.sends() && matches!(self.status(), Status::Connected { .. })
+            !lock(&self.seen).no_help
+                && self.mode.sends()
+                && matches!(self.status(), Status::Connected { .. })
         }
     }
 

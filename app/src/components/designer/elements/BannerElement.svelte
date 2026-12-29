@@ -27,7 +27,7 @@
   /** Nothing read is said in the banner's own place: it has the room, and may have no title beside it. */
   const replaying = getContext<(() => boolean) | undefined>('cockpit-replay');
   const why = $derived(b.t === 'missing' && !['unknown_signal', 'identity', 'bad'].includes(b.r.t) ? (b.r.t === 'no_data' && replaying?.() ? 'Not in this recording' : whyMissing(b.r)) : null);
-  const text = $derived(b.t === 'on' ? b.item.text : b.t === 'partly' && el.calm ? PARTLY_WORDS : (why ?? el.calm ?? ''));
+  const text = $derived(b.t === 'on' ? b.item.text : b.t === 'partly' ? PARTLY_WORDS : (why ?? el.calm ?? ''));
   const tone = $derived(b.t === 'on' ? (b.item.tone ?? 'warn') : null);
   const icon = $derived(tone === 'danger' || tone === 'warn');
   const iconW = $derived(icon && h >= 34 && w >= 170 ? Math.min(h * 0.5, w * 0.16, 72) : 0);

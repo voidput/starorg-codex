@@ -3,6 +3,7 @@ import { BUILTIN_DESIGNS } from '../../src/lib/designer/builtins/designs.ts';
 import { PANEL_GROUPS } from '../../src/lib/designer/builtins/index.ts';
 import { pageHeight, surfaceScale } from '../../src/lib/designer/fit.ts';
 import { BUILTIN_LOOK_IDS } from '../../src/lib/designer/look.ts';
+import { cellBox, type FitScreen } from '../../src/lib/designer/phoneFit.ts';
 import type { InputKind } from '../../src/lib/designer/shapes.ts';
 import type { FollowPage } from '../../src/lib/followPage.ts';
 import type { SampleName } from './samples.ts';
@@ -25,6 +26,13 @@ export interface Job {
   overview?: boolean;
   /** The sizes a panel alone is drawn at (`CELLS`); default `full`. */
   cells?: CellSet;
+  /**
+   * Instead of `cells`: these sizes of each panel named, `[cols, rows]`, on every screen chosen
+   * (all when none), and no other panel. To check sizes found elsewhere (lib/designer/phoneFit.ts).
+   */
+  at?: Readonly<Record<string, readonly (readonly [number, number])[]>>;
+  /** More screens by id, for `at` only (an upright phone with page tabs: 390 by 784; a page with a message line). */
+  screens?: Readonly<Record<string, FitScreen>>;
 }
 
 /**
@@ -120,23 +128,24 @@ export function plan(job: Job): SheetPlan[] {
   const looks = job.looks.includes('all') ? [...BUILTIN_LOOK_IDS] : job.looks;
   const frames = (id: string) => !job.frames.length || job.frames.includes(id);
   unknown(looks, BUILTIN_LOOK_IDS, 'look');
-  unknown(job.frames, Object.keys(FRAMES), 'screen');
+  const screens = { ...(job.at ? job.screens : undefined), ...FRAMES };
+  unknown(job.frames, Object.keys(screens), 'screen');
   unknown(job.panels, PANEL_GROUPS.flatMap((g) => [g.id, ...Object.keys(g.panels)]), 'panel or group');
   unknown(job.designs, BUILTIN_DESIGNS.flatMap((d) => [d.design.id, d.design.id.replace('builtin-design-', '')]), 'design');
   for (const g of PANEL_GROUPS) {
     for (const [id, p] of Object.entries(g.panels)) {
-      if (!want(job.panels, g.id, id)) continue;
+      if (!want(job.panels, g.id, id) || (job.at && !job.at[id]?.length)) continue;
       const own = SAMPLE_OF[p.needs?.context[0] ?? (g.id === 'foot' ? 'foot' : g.id === 'quantum' ? 'quantum' : g.id === 'mining' ? 'mining' : g.id === 'ground' ? 'ground' : 'ship')];
       const auto = g.id === 'quantum' || id.includes('jump') ? 'quantum' : g.id === 'mining' ? 'mining' : g.id === 'ground' ? 'ground' : g.id === 'combat' || /banner|ship-status/.test(id) ? 'ship' : own;
-      const cells = panelCells(p.size, job.cells ?? 'full');
+      const cells: Cell[] = job.at ? Object.keys(screens).flatMap((f) => job.at![id]!.map((c): Cell => [f, 'asked', c])) : panelCells(p.size, job.cells ?? 'full');
       for (const look of looks.length ? looks : ['hud']) {
         for (const s of job.samples) {
           const tiles: Tile[] = [];
           for (const [f, word, [cw, ch]] of cells) {
             if (!frames(f)) continue;
-            const fr = FRAMES[f]!;
+            const fr = screens[f]!;
             const input = job.input ?? fr.input;
-            const { w, h, scale } = tilePx(fr, cw, ch, input);
+            const { w, h, scale } = job.screens && Object.hasOwn(job.screens, f) && !Object.hasOwn(FRAMES, f) ? cellBox({ ...fr, input }, cw, ch) : tilePx(fr, cw, ch, input);
             const sample = (s === 'auto' ? auto : s) as SampleName;
             tiles.push({ title: `${f}, ${word} ${cw}x${ch}, ${sample}${looks.length > 1 ? `, ${look}` : ''}`, kind: 'panel', id, page: 0, look, w, h, scale, sample, input });
           }

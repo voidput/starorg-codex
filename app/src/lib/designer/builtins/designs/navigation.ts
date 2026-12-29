@@ -29,7 +29,11 @@ export default builtinDesign({
   sample: 'ship',
   pages: [
     nav,
-    seatPage(nav, 'aboard', 'Aboard', { speed: 'builtin-quantum', height: 'builtin-fuel' }),
+    // Upright, Quantum takes a row from the radar: in a jump its last line is under the size that reads at four rows.
+    seatPage(nav, 'aboard', 'Aboard', { speed: 'builtin-quantum', height: 'builtin-fuel' }, {
+      tall: { way: [0, 0, 24, 3], radar: [0, 3, 24, 4], speed: [0, 7, 10, 5], height: [10, 7, 14, 5] },
+      column: { way: [0, 0, 24, 3], radar: [0, 3, 24, 4], speed: [0, 7, 10, 5], height: [10, 7, 14, 5] },
+    }),
   ],
   rules: [
     { when: seatIs('gunner', 'crew'), page: 'aboard' },

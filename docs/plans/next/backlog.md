@@ -23,6 +23,14 @@ info, app screens, releases and the updater); see [CHANGELOG.md](../../../CHANGE
 
 ## 2.2 review findings left for 2.3
 
+From the review of the first four fixes (2026-12-27), small:
+
+- A window that first asks for the overlay's status after its thread stopped by a fault gets no status and never shows "Stopped"; only windows already listening do. `app/src-tauri/src/contract/game_overlay.rs:381`, `app/src-tauri/src/game_overlay/host.rs:255`. S
+- The Need help key can say "Sign in to the relay again" for a moment while a token refresh is still running. `app/src-tauri/src/relay.rs` (`help_off`). S
+- The contract mock for the relay imports its words from the designer's team module, the wrong way round for the layers. `app/src/lib/contract/mock-relay.ts:19`. S
+- Copies taken before a restore by 2.2 name one channel only, so against the next copy they still list the whole shared `user/` as changed. Display only. `app/src-tauri/src/settings_backup/store.rs:384`. S
+- The mock overlay's scene list has no "stopped" scene. `app/src/lib/contract/mock-game-overlay.ts:5`. S
+
 The 2.2 code review (2026-12-27) made 69 claims. Each was checked again against `local/2.3`
 (`074d0690`) on 2026-12-27: 26 are fixed, 28 are still there (below), 10 wait for the owner's word,
 4 could not be settled from the code, 1 was wrong. The id in brackets is the claim's number in the
@@ -48,14 +56,11 @@ schema is not taken as the build before). Merge `local/2.2` first.
 ### Settings backup
 
 - Backups > Game settings shows a loading skeleton for ever when the plugin list could not be read at start: no error, no Retry, although the backend could answer. Ask for the list anyway and show its error. `app/src/components/backups/SettingsCopies.svelte:44` and `:118`. S [124-3]
-- When LIVE and PTU share one `user/` folder, the copy made before a restore is filed under "Only LIVE" although putting it back changes PTU too, and the next normal copy then lists every settings file as changed although nothing changed. Compare only what both copies can hold, or list before-restore copies apart with the channels they touch. `app/src-tauri/src/settings_backup/restore.rs:67`. M [124-4]
 - A copy is labelled "Game started" when the app, or the plugin, is started in the middle of a game session with Live telemetry streaming: the first reading of "game is running" counts as a start. Treat a first reading of "running" as already running. `app/src-tauri/src/plugins/settingsbackup/mod.rs:150` (`Game::signal`, `:79`). S [124-5]
 - When a restore fails part way, taking it back fails too, and there was no copy from before, the app says "Everything is as it was" while a restored file is left in the game folder. Say that files were left behind. `app/src-tauri/src/settings_backup/restore.rs:351`. S [124-6]
 
 ### Overlay and Designer
 
-- The window over the game stays up, and the status says "Showing", when its only parts draw nothing: Navigation parts without a destination or a fix, or team parts with the relay off or nobody else in the room. The player sees an empty overlay that still costs the game its direct picture path, and "nothing to show" is never reached. Count only parts that draw. `app/src-tauri/src/game_overlay/host.rs:1437`. M [91-1]
-- If the overlay's own thread fails, the window closes but the Game overlay page, quick settings and the tray keep the last status ("Showing", item ticked) for the rest of the session; only Activity says it stopped. Publish a last status and let the page show the error. `app/src-tauri/src/game_overlay/host.rs:405`, `app/src/lib/stores/gameOverlay.svelte.ts:56`. S [91-4]
 - The tray's "Game overlay" item is ticked and can be clicked in states where the click does nothing (no overlay chosen, Live telemetry off, a missing library, a desktop that cannot). Grey it out with a short reason for each. `app/src-tauri/src/tray.rs:85`. S [91-5]
 - An overlay that shows only alerts: after a short hide (alt-tab, the hide key) during an alert card's time, the window comes back empty for the rest of that time, with status "Showing". Forget the card's end time when the page is told to drop its cards. `app/src-tauri/src/game_overlay/host.rs:1342` (`rest`). S [91-6]
 - The Game overlay switch in quick settings flips back without a word when the change is refused (settings file not writable, overlay stopped). Show the error line as the Game overlay page does. `app/src/components/telemetry/QuickSettingsPanel.svelte:310`. S [91-9]
@@ -69,7 +74,6 @@ schema is not taken as the build before). Merge `local/2.2` first.
 ### Relay and team
 
 - In a room of more than 12 members the squad headings, "ALPHA n", and My squad's UP and DOWN now show no numbers at all (`120530b2` took out the wrong ones), and a squad lead beyond the 12 rows handed on is not named. Count per squad in the relay client before the list is cut to 12 and hand the counts on. `crates/starorg-relay/src/team.rs` (`Book::team`), `app/src/lib/designer/team.ts:215` (`cutShort`). M [204-3]
-- The Need help key says "Start sharing to call for help" for every reason it is off: also while the player is sharing and the link is reconnecting or in the lobby, and on a relay that does not carry help calls. A downed player who already shares is told to start sharing. Give the reason and say it. `app/src/lib/designer/team.ts:474`, `app/src-tauri/src/relay.rs:2813`. S [204-4]
 - Relay settings and the user guide say the team sees when you are "incapacitated or dead". What is sent with the game's current build is DOWN (health 0), the one state the text does not name. `app/src/lib/relay.ts:34` and `:100`, `docs/user-guide.md:2551`. S [204-6]
 - With See my team on but sharing stopped, My squad and a party set to My squad only say "You are in no squad" although the player is seated in one on the relay page; the app has no name for them then. Say that a squad needs sharing. `app/src/lib/designer/team.ts:445`, `app/src/components/designer/elements/PartyElement.svelte:30`. S [204-7]
 - With See my team off, every team part says "Not connected to your team" and nothing names the switch in Relay settings. A new user who adds the Team design sees four panels of that. Tell "off" from "not connected" and name the switch. `app/src/lib/designer/team.ts:443`. S [204-8]

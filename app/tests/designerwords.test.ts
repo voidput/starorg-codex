@@ -69,7 +69,7 @@ test('a spooled and aligned drive reads Jump ready, with no alert needed; before
 test('the warning line names the alert and what to do, the worst first; nothing points at lights', () => {
   const quiet: RuleValues = { 'alert.active.severity': 'none' };
   const line = (v: RuleValues) => banner('builtin-alert-line', { ...quiet, ...v });
-  assert.equal(line({}), 'All clear');
+  assert.equal(line({}), undefined, 'quiet: nothing is drawn');
   assert.equal(line({ 'alert.active.severity': 'warn', 'alert.boost_low': true }), 'Boost low: ease off');
   assert.equal(line({ 'alert.active.severity': 'warn', 'alert.gear_overspeed': true }), 'Too fast for the gear: gear up');
   assert.equal(line({ 'alert.active.severity': 'warn', 'alert.hunger_low': true, 'alert.shields_low': true }), 'Shields low: break off');
@@ -100,17 +100,20 @@ test('a missile lock is said as long as the lamp shows it, also after an evaded 
   for (const key of ['major', 'minor']) {
     assert.equal(banner('builtin-alert-line', after(key)), 'Missile lock: evade', key);
     assert.equal(banner('builtin-alerts', after(key)), 'Missile lock: evade', key);
-    assert.equal(banner('builtin-warning-banner', after(key)), 'Missile lock', key);
+    assert.equal(banner('builtin-warning-banner', after(key)), 'Missile lock: evade', key);
   }
   assert.equal(banner('builtin-threats', after('major')), 'Missile locked');
   assert.equal(banner('builtin-threats', after('minor')), 'Lock warning');
   // Inbound (flashing): the stage 3 alert holds and outranks the lamp.
   assert.equal(banner('builtin-threats', { ...after('major'), 'alert.missile_incoming': true }), 'Missile inbound');
   for (const key of ['off', 'nominal']) {
-    assert.equal(banner('builtin-threats', after(key)), 'No threats', key);
-    assert.equal(banner('builtin-alert-line', after(key)), 'All clear', key);
+    assert.equal(banner('builtin-threats', after(key)), undefined, key);
+    assert.equal(banner('builtin-alert-line', after(key)), undefined, key);
   }
   // The lights of Alerts, large: the lock lamp reads the lamp, not the alert that is false now.
-  const lamps = BUILTIN_PANELS['builtin-alerts-large']!.elements.find((e) => e.kind === 'lamps');
+  // They stand in the message's stack: under it while one holds, over the whole panel while none does.
+  const stack = BUILTIN_PANELS['builtin-alerts-large']!.elements.find((e) => e.kind === 'stack');
+  assert.ok(stack && stack.kind === 'stack' && stack.cases.every((c) => c.elements.some((e) => e.kind === 'lamps')));
+  const lamps = stack.else?.find((e) => e.kind === 'lamps');
   assert.ok(lamps && lamps.kind === 'lamps' && lamps.items.some((i) => i.signal === 'ship.lamp.misl' && i.map?.major === 'Locked'));
 });

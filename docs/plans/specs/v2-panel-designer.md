@@ -1017,6 +1017,97 @@ What makes one good, from the worked example:
 - `tall` serves a 1080x1920 monitor and a 390x844 phone: two rows (140 px on the phone) at least for
   each panel, three for two rows of buttons, and leave panels out rather than squeeze them.
 - A title never repeats the only label under it.
+- A value never draws without its name, on a ready-made screen or at a panel's usual or smallest
+  size: the render check flags it (`dropped`: a readout, a dial drawn plain or a stepper's value
+  whose label gave way, `data-unnamed`; a lamp whose state word shows and name does not). The
+  renderer keeps the name as long as it can: a readout puts a two-word label on two lines and
+  shrinks its value to 9.5 px before the label goes (`readoutFit`); a lamp in a cell too small for
+  name and state shows the name and gives the state word to the screen reader (a lamp in a warning
+  tone says "!"), and a grid of them takes fewer columns where its names then fit (`lampColumns`).
+  Where that is not enough, a shape or a size: Law stacks short of a strip, Surroundings is two by
+  two on a wide tile. Kinds that cannot drop a name: a bar, gauge, timer and levels always draw
+  their label (a long one is cut, which the check flags as `cut`); steps, selector heads and a
+  wheel's hub are headings over items that name themselves.
+
+### An upright phone: warn and widen
+
+A phone held upright draws a design's tall arrangement in 390 px, so a size in cells made for a
+1080 px screen comes out at a third of its width there (8 columns: 120 px): names cut, type under
+the phone's 9.5 px floor, keys under 44 px. Owner's call: the editor warns and offers to widen;
+the format does not change. `app/src/lib/designer/phoneFit.ts` is the pure part (no DOM, no
+Svelte; in no bundle until the editor imports it):
+
+- `panelFit(panel, [cols, rows], screen = UPRIGHT_PHONE, look.type?, measured?)` →
+  `{ fits, box, need, reason, widen, by }`. `reason` is `too-narrow`, `too-low`, `both` or
+  `none-fits`; `widen` is `[cols, rows]`, the narrowest size that reads, inside the panel's size
+  range and the 24 by 12 page, never narrower than it is (no lower where a box that high reads).
+  `by` says which layer spoke: `measured` (word it as a fact) or `rule` (word it as advice).
+- `pageFit(places, panelOf, screen?, look.type?, measured?)`, places by id as
+  `[col, row, cols, rows]` → `{ misfits, reflow, why }`: the panels that do not read, and the page
+  with every widening done and the panels in the way pushed down in their own column, in reading
+  order (`grid.ts` `compact`): no overlap, no other size changed. `reflow` is null with
+  `why: 'no-room'` where that runs past 12 rows, or `'nothing'` to widen. A message line on the page
+  (a bare 24 by 1 panel of messages) is left out and makes the other rows higher, as DesignPage draws.
+- `loadMeasured()`: the table, its own chunk (90 KB, 7.5 KB gzip; the helper itself is 14 KB gzip
+  with what it imports). The editor awaits it once and passes it on.
+- `cellBox(screen, cols, rows)`: the px DesignPage draws (6 px round the page, 8 px between cells on
+  touch, a lying phone's 640 px page, a message line's row 0.62 of the others).
+- Screens: `FIT_SCREENS` are the upright phone (390 by 844, touch) alone and under a design's page
+  tabs (784; a design of more than one page), each with and without a message line. Pass the one
+  the page is drawn on.
+
+**Measured layer** (`builtins/phonefit.gen.ts`, written by `node scripts/gen-phone-fit.ts`, which
+drives the render check itself, `render-builtins.cjs` as a module): every built-in panel, every box
+from 1 by 1 to its largest (or larger, where a built-in design places it so), on the four screens,
+in three type classes (`FIT_CLASSES`: normal = Clean, StarOrg, StarOrg instrument, Light and Hud;
+Bulkhead; Beacon), in the samples `auto` and `low`; a box reads where none of them has a finding.
+A look takes the least class at least as large by `typeFactor`; past all of them the rule answers.
+It is keyed by a hash of what a panel draws (`panelHash`: title, sizes, elements, shapes, where it
+shows), so a changed copy of a built-in goes to the rule; `tests/designerphonefit.test.ts` fails,
+naming the panels, when a built-in changes without a new table. Every box is drawn because reading
+is not monotone: in Clean, 190 of 18836 boxes read where a wider one at that height does not, 126
+where a higher one does not, in 50 panels (a tile's own shape picks another form of the panel;
+`--grid` counts it). A full generation takes 85 minutes with the game running (`--keep <folder>`
+resumes); 72 tiles a second, a dozen to a sheet (hundreds at once leave some unsettled).
+
+After changing built-in panels, `node scripts/gen-phone-fit.ts --stale` draws only the panels whose
+hash or box range no longer matches the table, and new ones; removed ones go and every other entry
+is written back byte for byte (`--only <id,id>` names them instead). It takes 30 s for one panel of
+12 by 6 boxes and 231 s for five, one of them 24 by 6, with the game running. Checked on 2026-12-27:
+a scratch change to Speed's usual size made `--stale` redraw Speed alone, its entry equal to the full
+run's but for the hash and to a targeted render of all its 1728 boxes; four more panels gave the same.
+Until the table is redrawn the guard test fails, naming the panels and the command, and the app
+stays correct: a panel without a matching entry is answered by the rule. The table also holds the hash
+of the render check itself (`check`, of `render/inspect.ts`): when the check changes the guard test
+fails and `--stale` draws every panel again (77 minutes on 2026-12-28). A change to the renderer
+(`fit.ts`, an element, the CSS) is not hashed: draw the panels it touches with `--only`, or all.
+
+**Rule layer** (a player's own panel, an edited copy, another screen, more type than every class):
+a panel is known to read in two boxes the render check keeps clean on a phone: its smallest size
+on a phone lying down (844 by 390) and the whole upright width at half its usual height. A box at
+least as wide and as high reads where it draws the same arrangement of the panel (`shapes`); where
+it draws another, its keys must keep 44 px after the gap between elements (`keyCells`).
+
+Checked against the browser on 2026-12-27 (`render-builtins.cjs --panels all --frames phone-up
+--cells every --samples auto,low`, 7 looks, 107 panels: the usual, the smallest and the full-width
+tile), per class (a box is a fault where any look of the class has a finding):
+
+| Class | Measured: reads / flagged / false alarm / missed | Rule: reads / flagged / false alarm / missed |
+|---|---|---|
+| normal | 196 / 103 / 0 / 0 | 109 / 103 / 87 / 0 |
+| bulkhead | 194 / 105 / 0 / 0 | 35 / 105 / 159 / 0 |
+| beacon | 238 / 61 / 0 / 0 | 3 / 61 / 235 / 0 |
+
+On 2026-12-28, with the check for a value without its name and the table drawn again, normal:
+measured 192 / 107 / 0 / 0, rule 109 / 107 / 83 / 0. At the usual size in the normal class the rule
+passes 2 panels, the measured layer the 57 the browser draws whole. The rule's suggested sizes drew with 0 findings (`--at`, auto and low: 180 in
+Clean, StarOrg and Hud each, 57 in Bulkhead, 80 in Beacon); the measured layer's are boxes the table
+holds as reading. On the built-in
+designs' own upright pages (213 placements, 109 of them under the panel's smallest size) the
+measured layer flagged one, rightly: Navigation's Aboard page put Quantum at 10 by 4 under its page
+tabs, where in quantum travel "of the jump" is drawn at 8.8 px (the design's own check draws that
+page in a ship's values only). The page gives it 10 by 5 now, and the measured layer flags none.
+The rule alone flags 125 of them.
 
 ### Built-in parity
 

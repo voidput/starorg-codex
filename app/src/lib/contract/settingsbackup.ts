@@ -36,6 +36,8 @@ export interface SettingsCopy {
   left_out: number;
   /** The game wrote while the files were read. */
   while_writing: boolean;
+  /** The channels whose files it holds. A copy taken before a restore names every channel that shares the `user/` folder: putting it back changes them all. */
+  channels: string[];
 }
 
 export interface SettingsSet {

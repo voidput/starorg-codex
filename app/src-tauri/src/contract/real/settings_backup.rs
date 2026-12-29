@@ -429,8 +429,16 @@ impl SettingsBackupBackend for RealBackend {
                     newest.push(SettingsNewest {
                         install: f.ui_id(),
                         root: path_text(&f.install.root),
+                        // A channel's own set is that channel's, also when its newest copy was
+                        // taken before a restore and names the channels sharing `user/` too.
+                        channels: c
+                            .manifest
+                            .channels
+                            .iter()
+                            .filter(|n| key.starts_with(SHARED) || key_of(n) == key)
+                            .cloned()
+                            .collect(),
                         set: key,
-                        channels: c.manifest.channels.clone(),
                         copies: copies.len() as u32,
                         time: fsutil::rfc3339(c.manifest.time),
                     });

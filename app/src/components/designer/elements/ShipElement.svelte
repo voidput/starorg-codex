@@ -11,7 +11,7 @@
   import { TONE_WORD, isMissing, levelOf, readSignal, toneFor, type Reading } from '@/lib/designer/values';
   import { signalWords } from '@/lib/designer/catalog';
   import { textWidth, wordPx } from '@/lib/designer/fit';
-  import { Glide } from '@/lib/designer/glide';
+  import { Glide, Hit } from '@/lib/designer/glide';
   import MissingFace from './MissingFace.svelte';
   import PanelIcon from './PanelIcon.svelte';
 
@@ -25,7 +25,9 @@
   const word = (t: string) => (t === 'danger' ? 'danger' : t === 'warn' ? 'warn' : 'ok');
   const gone = $derived(wrong || isMissing(r) || !faces.length);
   const slides = new Glide();
-  const arcs = $derived(faceArcs(gone ? 4 : faces.length).map((a, i) => ({ ...a, v: faces[i] ?? 0, glide: slides.of(i, faces[i] ?? 0), tone: word(levelTone(faces[i] ?? 0, LOW.shield)) })));
+  /** A face that took a hit is marked once on its outer edge (instruments.css `.cp-face-hit`). */
+  const hits = new Hit();
+  const arcs = $derived(faceArcs(gone ? 4 : faces.length).map((a, i) => ({ ...a, v: faces[i] ?? 0, glide: slides.of(i, faces[i] ?? 0), hit: hits.of(i, gone ? null : (faces[i] ?? null)), tone: word(levelTone(faces[i] ?? 0, LOW.shield)) })));
   const hullTone = $derived(hull === null ? null : word(levelTone(hull, 0.3)));
   const hullGlide = $derived(slides.of('hull', hull));
 
@@ -68,6 +70,7 @@
         <path class="cp-ring-track" {d} stroke-width={S} />
         {#if a.tone === 'danger'}<path class="cp-ring-wash" d={arcPath(c, c, Math.max(4, R - S * 0.85), a.start, a.end)} stroke-width={Math.max(1.5, S * 0.25)} />{/if}
         <path class="cp-ring-fill" data-glide={a.glide} data-tone={a.tone} {d} stroke-width={S} pathLength="100" stroke-dasharray={arcs.length > 1 ? dashMid(a.v) : dash(a.v)} />
+        {#key a.hit}{#if a.hit > 0}<path class="cp-face-hit" d={arcPath(c, c, R + S / 2 + 0.5, a.start, a.end)} stroke-width={Math.max(1.5, S * 0.3)} />{/if}{/key}
         {#if facePx >= 10 && arcs.length > 1}
           {@const p = polar(c, c, R - S / 2 - facePx * 1.25, a.mid)}
           <text class="cp-face-text" data-tone={a.tone} x={p[0]} y={p[1]} font-size={facePx} text-anchor="middle" dominant-baseline="central">{Math.round(a.v * 100)}</text>

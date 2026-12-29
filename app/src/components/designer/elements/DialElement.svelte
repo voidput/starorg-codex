@@ -78,8 +78,8 @@
 <div class="cp-dial" data-tone={tone ?? undefined} bind:clientWidth={w} bind:clientHeight={h}>
   <span class="cp-sr">{name}: {v === null ? '' : `${text} ${unit}`}{word ? `, ${word}` : ''}{peak !== null ? `, peak ${readingText(peakR!, def, { format, now, utc })}` : ''}, scale {short(lo)} to {short(hi)}</span>
   {#if small || !w}
-    <span class="cp-dial-plain">
-      {#if plain.label}<span class="cp-label" aria-hidden="true" style:font-size="{plain.labelPx}px">{name}</span>{/if}
+    <span class="cp-dial-plain" data-unnamed={name && !plain.label ? name : undefined}>
+      {#if plain.label}<span class="cp-label" aria-hidden="true" style:font-size="{plain.labelPx}px" style:white-space={plain.lines === 2 ? 'normal' : undefined}>{name}</span>{/if}
       {#if v === null}<MissingFace r={isMissing(r) ? r : { t: 'bad' }} wrong={wrong || !isMissing(r)} />{:else}<span class="cp-value" aria-hidden="true" style:font-size="{plain.valuePx}px"><FigureText {text} {unit} showUnit={plain.unit} /></span>{/if}
     </span>
   {:else}

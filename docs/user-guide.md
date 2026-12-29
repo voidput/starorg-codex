@@ -2640,7 +2640,8 @@ Squads are never shown on a stream, a paired device, LAN view or to the MCP serv
 
 **Need help**: hold the key. It sends the name of the place you are at to your room, never
 coordinates, and only when you hold it. Press again to take it back; it also ends by itself. It works while
-you share. An overlay has no key: overlays take no clicks (the game overlay only while you arrange it, and it has no key then either).
+you share and are in the room; when it cannot call, the key says why (not sharing, not connected to
+your room, or a relay that does not carry calls for help). An overlay has no key: overlays take no clicks (the game overlay only while you arrange it, and it has no key then either).
 
 The team's data stays in this PC's memory and is gone when you stop. It never goes to a phone or
 tablet. A [stream overlay](telemetry-overlay.md#panel-overlay-sources-your-own-panels) shows it only
@@ -3430,7 +3431,8 @@ recordings, performance captures and files over 16 MB. Turning it on takes the f
 - **Unchanged files make no new copy;** the newest copy's time moves to now.
 - **Where to see them:** **Backups > Game settings**, newest first, each with its time, why it was
   taken, the game build and what changed since the copy before. Channels that share one `user` folder
-  show one list for it.
+  show one list for it. A copy taken before a restore is listed with the channel it was for and holds
+  the shared folder too, so it says which channels putting it back changes.
 - **Put a copy back:** close the game (it saves its settings when it closes). **Put this copy back**
   takes every file, **Choose files...** some of them, **Put into another channel...** takes, for
   example, your LIVE keybinds to PTU. A window shows which files are replaced and what you lose, and

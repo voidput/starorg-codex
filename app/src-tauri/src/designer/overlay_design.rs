@@ -23,6 +23,7 @@ use super::panel_overlay::{
 };
 use super::rules::{self, Rule};
 use serde_json::{Map, Value as Json, json};
+use starorg_relay::team::{Member, Row, Team, TeamLink};
 use std::collections::{BTreeMap, BTreeSet};
 
 /// The fixed slots an overlay design may take (routes are exact: `/d/<slot>`).
@@ -375,6 +376,96 @@ impl Serving {
     /// The part is drawn: the alerts in words, or a panel that is there.
     fn has(&self, p: &Page, x: &Part) -> bool {
         x.panel.is_none() || self.ids.contains_key(&(p.id.clone(), x.id.clone()))
+    }
+
+    /// Whether a part that shows over the live game draws anything there, with `read` the values
+    /// its page gets. It draws nothing as a panel of Navigation parts with nothing to guide by and
+    /// no title of the player's own (nav.ts `navGone`, `ownNavTitle`), or as an untitled panel of
+    /// team parts each of which has nothing to draw from `team` (team.ts `teamHidden`, panel.ts
+    /// `isBare`; [`team_draws`]). `team` is asked only for such a panel; `None`: no relay. When
+    /// it is not sure, a part draws.
+    pub fn draws(
+        &self,
+        page: &str,
+        part: &str,
+        read: &BTreeMap<String, Json>,
+        team: &dyn Fn() -> Option<Team>,
+    ) -> bool {
+        let of = |v: &Json, id: &str| {
+            v.as_array()
+                .and_then(|a| a.iter().find(|x| x["id"].as_str() == Some(id)))
+                .cloned()
+        };
+        let Some(n) = of(&self.config["pages"], page)
+            .and_then(|p| of(&p["parts"], part))
+            .and_then(|x| x["panel"].as_u64())
+        else {
+            return true;
+        };
+        let panel = &self.config["panels"][n as usize];
+        let shapes = panel["shapes"].as_object().into_iter().flatten();
+        let els: Vec<&Json> = std::iter::once(&panel["elements"])
+            .chain(shapes.map(|(_, s)| &s["elements"]))
+            .filter_map(Json::as_array)
+            .flatten()
+            .collect();
+        let kinds: Vec<&str> = els
+            .iter()
+            .map(|e| e["kind"].as_str().unwrap_or(""))
+            .collect();
+        let title = panel["title"].as_str().filter(|t| !t.is_empty());
+        if kinds.is_empty() {
+            return true;
+        }
+        if kinds
+            .iter()
+            .all(|k| matches!(*k, "nav_strip" | "nav_radar"))
+        {
+            let gone = |k: &str| match k {
+                "nav_strip" => !read.get("nav.dest").is_some_and(Json::is_string),
+                _ => !read
+                    .get("nav.quality")
+                    .and_then(|q| q["key"].as_str())
+                    .is_some_and(|k| k != "none"),
+            };
+            let own = title.is_some_and(|t| !["Way to go", "Around you"].contains(&t));
+            return own || !kinds.iter().all(|k| gone(k));
+        }
+        let teamed = kinds
+            .iter()
+            .all(|k| super::panel_overlay::TEAM_KINDS.contains(k));
+        if !teamed || title.is_some() {
+            return true;
+        }
+        team().is_some_and(|t| els.iter().any(|e| team_draws(e, &t)))
+    }
+}
+
+/// Whether one team part draws over the live game (team.ts `teamHidden` with `emptyText`): only on
+/// a live link, and then a party or fleet that lists somebody besides the player, a called target,
+/// a running call for help (the player's own too), or the player's squad. Not sure: it draws.
+pub fn team_draws(el: &Json, t: &Team) -> bool {
+    if t.link != TeamLink::Live {
+        return false;
+    }
+    let other = |m: &Member| !m.me && m.row != Row::Left;
+    match el["kind"].as_str().unwrap_or("") {
+        "party" => t.members.iter().any(other),
+        "fleet" => t
+            .fleet
+            .iter()
+            .filter_map(|&i| t.members.get(usize::from(i)))
+            .any(other),
+        "target" => t.target.is_some(),
+        "help" => t
+            .members
+            .iter()
+            .any(|m| m.help.as_ref().is_some_and(|h| h.left_s > 0)),
+        "squad" => t
+            .my_squad
+            .as_ref()
+            .is_some_and(|id| t.squads.iter().any(|q| q.id == *id)),
+        _ => true,
     }
 }
 

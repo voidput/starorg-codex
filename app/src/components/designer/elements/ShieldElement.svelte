@@ -9,7 +9,7 @@
   import { arcPath, dash, dashMid, faceArcs, levelTone } from '@/lib/overlay/graphic';
   import { LOW } from '@/lib/overlay/items';
   import { isMissing, readingText, type Reading } from '@/lib/designer/values';
-  import { Glide } from '@/lib/designer/glide';
+  import { Glide, Hit } from '@/lib/designer/glide';
   import { inUtc } from '@/lib/designer/zone';
   import MissingFace from './MissingFace.svelte';
 
@@ -17,10 +17,12 @@
   const utc = inUtc();
   const faces = $derived(r.t === 'ratios' && !wrong ? r.v : []);
   const slides = new Glide();
+  /** A face that took a hit is marked once on its outer edge (instruments.css `.cp-face-hit`). */
+  const hits = new Hit();
   const arcs = $derived(faceArcs(faces.length).map((a, i) => {
     const v = faces[i] ?? 0;
     const t = levelTone(v, LOW.shield);
-    return { ...a, glide: slides.of(i, v), d: arcPath(50, 50, 40, a.start, a.end), wash: arcPath(50, 50, 33.5, a.start, a.end), dash: faces.length > 1 ? dashMid(v) : dash(v), tone: t === 'danger' ? 'danger' : t === 'warn' ? 'warn' : 'ok' };
+    return { ...a, glide: slides.of(i, v), hit: hits.of(i, faces[i] ?? null), d: arcPath(50, 50, 40, a.start, a.end), wash: arcPath(50, 50, 33.5, a.start, a.end), dash: faces.length > 1 ? dashMid(v) : dash(v), tone: t === 'danger' ? 'danger' : t === 'warn' ? 'warn' : 'ok' };
   }));
 </script>
 
@@ -38,6 +40,7 @@
         <path class="cp-gauge-track" d={a.d} />
         {#if a.tone === 'danger'}<path class="cp-ring-wash" d={a.wash} stroke-width="2" />{/if}
         <path class="cp-gauge-fill" data-glide={a.glide} data-tone={a.tone} d={a.d} pathLength="100" stroke-dasharray={a.dash} />
+        {#key a.hit}{#if a.hit > 0}<path class="cp-face-hit" d={arcPath(50, 50, 45, a.start, a.end)} stroke-width="1.6" />{/if}{/key}
       {/each}
     </svg>
     {#if el.total}<span class="cp-value cp-shield-total">{readingText(r, def, { utc })}</span>{/if}

@@ -46,7 +46,8 @@ export type GameOverlayReason =
   | 'hidden'
   | 'game-not-in-front'
   | 'opening'
-  | 'nothing-to-show';
+  | 'nothing-to-show'
+  | 'stopped';
 
 export interface GameOverlayStatus {
   prefs: GameOverlayPrefs;

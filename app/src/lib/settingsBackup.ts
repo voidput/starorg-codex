@@ -67,6 +67,8 @@ export function copyNotes(c: SettingsCopy): string[] {
   const out: string[] = [];
   if (c.left_out) out.push(`Incomplete: ${files(c.left_out)} left out (too large, or held open by the game)`);
   if (c.while_writing) out.push(TEXT.whileWriting);
+  // Taken before a restore into a channel that shares its user folder: it holds the others' files too.
+  if (c.reason === 'before_restore' && Array.isArray(c.channels) && c.channels.length > 1) out.push(`Putting it back changes ${c.channels.join(' and ')}: they share one user folder`);
   return out;
 }
 

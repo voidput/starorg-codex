@@ -55,6 +55,8 @@ export function gameOverlayLine(s: GameOverlayStatus, names: { design: string | 
       return { tone: 'success', label: 'On', text: 'No part of this overlay shows right now.' };
     case 'page-failed':
       return { tone: 'destructive', label: 'Stopped', text: "The overlay's page stopped three times. The app is fine.", step: 'retry' };
+    case 'stopped':
+      return { tone: 'destructive', label: 'Stopped', text: 'The game overlay stopped because of a fault. Restart the app to bring it back.' };
     case 'error':
       return { tone: 'destructive', label: 'Not opened', text: `Could not open the window: ${s.error ?? 'no reason was given'}`, step: 'retry' };
   }

@@ -177,7 +177,9 @@ test('every state says what is happening, and what to do about it', () => {
   assert.match(line('library-missing').text, /gtk-layer-shell \(Arch, Fedora\).*libgtk-layer-shell0 \(Debian, Ubuntu\)/);
   assert.ok(!line('library-missing').text.includes('KWin'));
   assert.match(line('library-missing-kde').text, /Or let KWin/);
-  assert.deepEqual(['page-failed', 'error', 'library-missing', 'hidden', 'shown'].map((k) => line(k).step), ['retry', 'retry', 'check', 'show', undefined]);
+  assert.deepEqual(['page-failed', 'error', 'library-missing', 'hidden', 'shown', 'stopped'].map((k) => line(k).step), ['retry', 'retry', 'check', 'show', undefined, undefined]);
+  // Stopped by a fault: no Try again, which could only fail; a restart brings it back.
+  assert.equal(line('stopped').text, 'The game overlay stopped because of a fault. Restart the app to bring it back.');
   assert.match(line('preview').text, /made-up values, \d+ s left/);
   assert.equal(desktopLine('plain'), null);
 });

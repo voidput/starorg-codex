@@ -4,7 +4,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { GLIDE_HOLD_MS, Glide, RISE_HOLD_MS, Rise, Scroll, Swap, Turn, unwrap } from '../src/lib/designer/glide.ts';
+import { GLIDE_HOLD_MS, Glide, HIT_FROM, HIT_HOLD_MS, Hit, RISE_HOLD_MS, Rise, Scroll, Swap, Turn, unwrap } from '../src/lib/designer/glide.ts';
 import { MISSING_WORD, decodeWire, formatNumber, isStale, levelOf, readSignal, readingText, ruleValue, sameWire, toRuleValues, toneFor, type Reading } from '../src/lib/designer/values.ts';
 import { Poller } from '../src/lib/designer/poller.ts';
 import { elementsFor, parsePanel } from '../src/lib/designer/panel.ts';
@@ -240,6 +240,21 @@ test("a tape's scale slides under its mark, and is drawn anew after a jump", () 
   deg.of(355, 90, 360);
   assert.deepEqual(deg.of(5, 90, 360), { anchor: 355, at: 365, shift: 10 / 90, glide: true }, 'through north the short way');
   assert.equal(deg.of(null, 90, 360), null);
+});
+
+test('a shield face is marked when it loses a seen share at once, not for how it opens, rises or returns', () => {
+  const h = new Hit();
+  let t = 0;
+  const at = (v: number | null, dt = 1000) => h.of('front', v, (t += dt));
+  assert.equal(at(0.4), 0, 'the first level is only noted');
+  assert.equal(at(0.4 - HIT_FROM / 2), 0, 'a hair is no hit');
+  assert.equal(at(0.2), 1, 'a hit');
+  assert.equal(at(0.1, HIT_HOLD_MS - 1), 1, 'under fire: not marked again while the mark is fresh');
+  assert.equal(at(0.02, HIT_HOLD_MS), 2);
+  assert.equal(at(0.9), 2, 'recharging is not marked');
+  assert.equal(at(null), 2, 'no reading');
+  assert.equal(at(0.1), 2, 'back from no reading, lower: nothing to compare with');
+  assert.equal(h.of('rear', 0.5, t), 0, 'each face counts for itself');
 });
 
 test('a lamp is marked once each time it turns worse, never for how it opens', () => {
