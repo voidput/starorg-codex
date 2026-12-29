@@ -350,11 +350,12 @@ export const lastValue = (l: LastOpened): string => ('set' in l ? `set:${l.set}`
 export const FIRST_SCREEN = { id: 'builtin-design-dashboard', name: 'Full dashboard' } as const;
 
 /**
- * What opening a display does about its screen. No stored screen means the classic pages, for a
- * display that was told so (`chosen`) and for sets. Never told: Full dashboard, once ('new'), and
- * said when that display was used before, which showed the classic pages then ('upgrade').
+ * What opening a display does about its screen. A stored screen is kept. None: Full dashboard,
+ * once ('new'), and said ('upgrade') when that display was used before or was told to show the
+ * classic pages, which are no longer offered (2.2; the pages themselves stay as the fallback of
+ * a display whose choice cannot be stored).
  */
-export const firstOpen = (d: { screen: string | null; chosen: boolean; used: boolean }): 'keep' | 'new' | 'upgrade' => (d.screen !== null || d.chosen ? 'keep' : d.used ? 'upgrade' : 'new');
+export const firstOpen = (d: { screen: string | null; chosen: boolean; used: boolean }): 'keep' | 'new' | 'upgrade' => (d.screen !== null ? 'keep' : d.used || d.chosen ? 'upgrade' : 'new');
 
 /**
  * The display was open before: it says which page it shows as it opens, and nothing but an open
