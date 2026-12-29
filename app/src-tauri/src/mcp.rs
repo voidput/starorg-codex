@@ -299,7 +299,22 @@ mod tests {
             .trim_start_matches("http://")
             .trim_end_matches("/mcp")
             .to_string();
-        assert!(std::net::TcpStream::connect(addr).is_err());
+        // Nothing listens there any more. Another test running beside this one may be given
+        // the freed port at once, so a connection that opens must not be this server: the
+        // token it accepted a moment ago gets no 200.
+        if let Ok(mut s) = std::net::TcpStream::connect(&addr) {
+            let _ = s.set_read_timeout(Some(std::time::Duration::from_secs(2)));
+            let _ = write!(
+                s,
+                "POST /mcp HTTP/1.1\r\nAuthorization: Bearer {token}\r\nContent-Type: application/json\r\nContent-Length: 2\r\n\r\n{{}}"
+            );
+            let mut out = Vec::new();
+            let _ = s.read_to_end(&mut out);
+            assert!(
+                !String::from_utf8_lossy(&out).starts_with("HTTP/1.1 200"),
+                "the stopped server still answers on {addr}"
+            );
+        }
         let log: Vec<String> = host.take_log().into_iter().map(|(_, m)| m).collect();
         assert!(log[0].starts_with("Local MCP server started on http://127.0.0.1:"));
         assert_eq!(log.last().unwrap(), "Local MCP server stopped");
