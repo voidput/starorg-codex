@@ -213,7 +213,8 @@ export default panels({
       size: { default: [12, 5], min: [12, 4], max: [24, 6] },
       needs: pilotSeat,
       elements: grid(PILOT_KEYS, 2),
-      shapes: { strip: { elements: grid(PILOT_KEYS, 3) }, wide: { elements: grid(PILOT_KEYS, 3) }, tall: { elements: stacked(PILOT_KEYS) }, column: { elements: stacked(PILOT_KEYS) } },
+      // A place a little taller than wide (the key column of an MFD page): two across, so six keys are squares and not strips.
+      shapes: { strip: { elements: grid(PILOT_KEYS, 3) }, wide: { elements: grid(PILOT_KEYS, 3) }, tall: { elements: grid(PILOT_KEYS, 2) }, column: { elements: stacked(PILOT_KEYS) } },
     },
     'builtin-gunner-actions': {
       name: 'Gunner actions',
