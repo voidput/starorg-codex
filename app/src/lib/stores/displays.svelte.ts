@@ -110,7 +110,7 @@ class Displays {
   }
 
   /** What a display shows, or opens with while it is closed: Full dashboard where nobody picked one yet (`#firstScreen`). */
-  opensWith = (slot: DisplaySlot): string | null => this.shows[slot] ?? (displayWin.isOpen(slot) || this.#chosen.includes(slot) ? null : FIRST_SCREEN.id);
+  opensWith = (slot: DisplaySlot): string | null => this.shows[slot] ?? (displayWin.isOpen(slot) ? null : FIRST_SCREEN.id);
 
   /** The screen a display shows, by name: "Classic pages", "Flight", or "missing: ...". */
   screenName(slot: DisplaySlot): string {
@@ -170,7 +170,7 @@ class Displays {
     const kept = this.setScreen(slot, FIRST_SCREEN.id, FIRST_SCREEN.name);
     if (!kept) toast('warning', 'The display opens with Classic pages', NOT_KEPT);
     // Said once, and perhaps behind the game (the open when it starts): it stays until dismissed.
-    else if (what === 'upgrade') toast('info', `The display opens with ${FIRST_SCREEN.name} now`, 'The pages it had are Classic pages, last in the menu beside Open cockpit.', undefined, null);
+    else if (what === 'upgrade') toast('info', `The display opens with ${FIRST_SCREEN.name} now`, 'Its own pages from before cockpits (Classic pages) are no longer offered.', undefined, null);
   }
 
   async #run<T>(f: () => Promise<T>): Promise<T | null> {
@@ -273,7 +273,7 @@ class Displays {
         const slot = DISPLAY_SLOTS[i];
         if (!slot) break;
         used.push(slot);
-        if (!this.setScreen(slot, e.screen, e.screen_name)) {
+        if (!this.setScreen(slot, e.screen ?? FIRST_SCREEN.id, e.screen ? e.screen_name : FIRST_SCREEN.name)) {
           failed++;
           notes.push(`${displayName(slot)}: ${NOT_KEPT}`);
           continue;

@@ -81,13 +81,13 @@
   import { controls } from '@/lib/stores/controls.svelte';
   import DesignViewer from '@/components/designer/DesignViewer.svelte';
   import { missingScreen, writeScreen } from '@/lib/designer/screenChoice';
+  import { FIRST_SCREEN } from '@/lib/displaySets';
   import { readTheme } from '@/lib/designer/themes';
   import DisplayDesignShell from '@/components/telemetry/display/DisplayDesignShell.svelte';
   import { designer } from '@/lib/designer/store.svelte';
   import { builtinDesignOf } from '@/lib/designer/builtins/designs';
   import { VIEW_DESIGN_KEY, VIEW_INPUT_KEY, VIEW_THEME_KEY, parseTheme, screenInput, viewWin } from '@/lib/designer/viewer';
   import { followPage } from '@/lib/followPage';
-  import LayoutGrid from '@lucide/svelte/icons/layout-grid';
   import '@/components/designer/designer.css';
 
   // The ship maker theme, as the main window's setting says (it comes with the appearance).
@@ -193,9 +193,10 @@
   /** A screen that is gone (deleted, or its pack removed or switched off): said in its place. */
   const goneScreen = $derived(missingScreen(win, designId));
   const designContext = $derived(followPage(telemetry.context, telemetry.frame?.snapshot));
-  function classicPages() {
-    designId = null;
-    writeScreen(win, null);
+  /** The way out of a cockpit that is gone: the default one (Classic pages are no longer offered). */
+  function defaultCockpit() {
+    designId = FIRST_SCREEN.id;
+    writeScreen(win, FIRST_SCREEN.id, FIRST_SCREEN.name);
   }
 
   // ---- Window controls -----------------------------------------------------------------------
@@ -381,19 +382,15 @@
   <div class="fixed inset-0 flex flex-col bg-black">
     <DisplayDesignShell bar={designBar}>
       {#key shownDesign.id}
-        <DesignViewer design={shownDesign} {win} theme={designTheme} input={screenInput(designInput, coarse)} context={designContext}>
-          {#snippet bar()}
-            <button type="button" class="flex min-h-11 items-center gap-1.5 rounded-md border border-white/20 px-3 text-[13px] text-white/90 outline-none focus-visible:ring-2 focus-visible:ring-white/70" onclick={classicPages}><LayoutGrid class="size-4" aria-hidden="true" /> Classic pages</button>
-          {/snippet}
-        </DesignViewer>
+        <DesignViewer design={shownDesign} {win} theme={designTheme} input={screenInput(designInput, coarse)} context={designContext} />
       {/key}
     </DisplayDesignShell>
   </div>
 {:else if goneScreen}
   <div class="fixed inset-0 grid place-content-center gap-3 bg-black p-6 text-center text-white" role="status" data-screen-missing>
     <p class="text-[18px] font-semibold">{goneScreen}</p>
-    <p class="text-white/75">It was deleted, or its pack was removed or switched off. Pick another cockpit in the main window, or go back to Classic pages.</p>
-    <div><button type="button" class="min-h-11 rounded-md border border-white/30 px-4 text-[14px] outline-none focus-visible:ring-2 focus-visible:ring-white/70" onclick={classicPages}>Classic pages</button></div>
+    <p class="text-white/75">It was deleted, or its pack was removed or switched off. Pick another cockpit in the main window, or open {FIRST_SCREEN.name}.</p>
+    <div><button type="button" class="min-h-11 rounded-md border border-white/30 px-4 text-[14px] outline-none focus-visible:ring-2 focus-visible:ring-white/70" onclick={defaultCockpit}>{FIRST_SCREEN.name}</button></div>
   </div>
 {:else}
   <DisplayShell {page} onpage={selectPage} {bar} join {pages} buttons={buttonsOn} actions={actionsOn ? actionsPage : null} below={quickBar} belowOn={page !== 'actions' || !actionsOn} />

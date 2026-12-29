@@ -147,13 +147,6 @@
       <PackScreens {sample} {theme}>
         {#snippet actions(it, pack)}<OpenOn design={{ id: it.ref, name: it.name }} {theme} from={pack} full={noRoom} onhere={() => here(it.ref)} onduplicate={() => void duplicate(it)} />{/snippet}
       </PackScreens>
-      <section class="dz-box flex flex-wrap items-center gap-x-3 gap-y-2 p-2.5" aria-labelledby="screens-classic">
-        <div class="grid min-w-48 flex-1 gap-0.5">
-          <h2 id="screens-classic" class="text-[13.5px] font-semibold">Classic pages</h2>
-          <p class="text-muted-foreground text-[12.5px]">The display's own pages from before cockpits: Cockpit, Missions, Session and Actions, one at a time.</p>
-        </div>
-        <div class="flex flex-wrap items-center gap-1"><OpenOn design={{ id: null, name: 'Classic pages' }} /></div>
-      </section>
     {/if}
   </div>
 
