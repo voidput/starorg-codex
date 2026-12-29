@@ -405,13 +405,14 @@ const GUN_SLOTS: usize = 8;
 /// What the body figure reads (body.ts `BODY_SIGNALS`): the injuries Game.log reported.
 const BODY_SIGNALS: [&str; 2] = ["game.log.injuries", "game.log.injuries.count"];
 /// What the jump view reads (jumpView.ts `JUMP_SIGNALS`): the drive's state and figures.
-const JUMP_SIGNALS: [&str; 6] = [
+const JUMP_SIGNALS: [&str; 7] = [
     "ship.quantum.state",
     "ship.quantum.spool",
     "ship.quantum.calibration",
     "ship.quantum.eta",
     "ship.quantum.distance",
     "ship.quantum.progress",
+    "ship.quantum.destination_kind",
 ];
 /// The jump view's portal shapes (jumpView.ts `JUMP_STYLES`): the look's, a plain ring, a maker's.
 const JUMP_STYLES: [&str; 19] = [

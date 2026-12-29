@@ -48,6 +48,14 @@ HEAD
   cat scripts/notices/xyxyll-MIT.txt
   echo '```'
   echo
+  echo "## Stay On Target"
+  echo
+  echo "What sort of place a quantum jump ends at (crates/starorg-telemetry/src/destination.rs) and the colours of seven ship makers' looks (app/src/lib/designer/makers.ts) are adapted from Stay On Target (https://github.com/Adobe-Wan/stay-on-target), under the MIT License:"
+  echo
+  echo '```'
+  cat scripts/notices/stay-on-target-MIT.txt
+  echo '```'
+  echo
   echo "## Bundled fonts"
   echo
   echo "Barlow Condensed (one weight, unmodified) in app/src/assets/fonts/, under the SIL Open Font License 1.1:"

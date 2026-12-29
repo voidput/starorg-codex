@@ -639,6 +639,26 @@ fn a_jump_counts_from_the_longest_distance_seen() {
 }
 
 #[test]
+fn the_destination_is_a_kind_never_a_name() {
+    let rig = Rig::new();
+    rig.frame(&jumping("TRAVELING", None), Mode::Pilot, None);
+    assert_eq!(
+        rig.get("ship.quantum.destination_kind"),
+        Value::NotAvailable
+    );
+    let q = serde_json::json!({"state": "QUANTUM_TRAVEL_STATE_TRAVELING",
+        "destination": {"id": "SomeRecord", "display_name": "Port Tressler"}});
+    let f = frame_of(serde_json::json!({"vehicle": {"state": {"quantum_travel": q}}}));
+    rig.frame(&f, Mode::Pilot, None);
+    assert_eq!(rig.key("ship.quantum.destination_kind"), "station");
+    let keys = match sig("ship.quantum.destination_kind").def().kind {
+        starorg_signals::Kind::State { keys } => keys,
+        _ => unreachable!(),
+    };
+    assert_eq!(keys, crate::destination::KINDS);
+}
+
+#[test]
 fn the_quantum_floor_is_a_word_never_a_height() {
     let rig = Rig::new();
     let mut f = frame_of(serde_json::json!({"vehicle": {"state": {

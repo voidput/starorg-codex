@@ -18,4 +18,5 @@ export default makerLook(
     frame: { frame: 'box', title_at: 'inside', rail: 'right', rail_colors: [C, dim(0.35), C, dim(0.35), C], rail_marks: 'on', frame_marks: 'off', edge_double: 'off' },
     variants: { bar: 'segments', gauge: 'arc', readout: 'plain', lamp: 'tile', button: 'legend', tape: 'ticks' },
   },
+  { warn: '#fff04d' },
 );

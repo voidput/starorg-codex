@@ -1,4 +1,4 @@
-/** Grey's Market: no frame, a rail of mismatched grey blocks, scan lines, a monospaced face: a second-hand screen. */
+/** Grey's Market: no frame, a rail of mismatched blocks, scan lines, a monospaced face: a second-hand screen. */
 import { mixHex } from '../../../makerTheme.ts';
 import { LOOK_MAKERS } from '../../makers.ts';
 import { makerLook } from '../_looks.ts';
@@ -10,7 +10,7 @@ const dim = (part: number) => mixHex('#090d13', C, part).toLowerCase();
 export default makerLook(
   'greys',
   136,
-  'Mismatched grey rail, scan lines',
+  'Mismatched rail, scan lines',
   {
     shape: { corner: 'square', radius: 0, edge_width: 1, pad: 10, gap: 8 },
     type: { face: 'jetbrains_mono', label_size: 12, value_size: 22, caps: true },

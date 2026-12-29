@@ -6,7 +6,7 @@
  * tests/designersignals.test.ts fails when this file and a fresh generation differ.
  */
 
-export const CATALOGUE_VERSION = 7;
+export const CATALOGUE_VERSION = 8;
 
 export type Family = 'control' | 'ship' | 'alert' | 'mission' | 'game' | 'identity' | 'actor' | 'nav' | 'timers';
 export type Unit = '' | 'm/s' | 'm' | 'deg' | 'G' | 'ratio' | '%' | 's' | 'ms' | 'fps' | 'credits' | 'bpm' | '°C' | 'kg/m³';
@@ -389,6 +389,7 @@ export const SIGNALS: readonly SignalDef[] = [
   { id: "timers.next6.name", family: 'timers', kind: { t: 'text', maxChars: 48 }, identity: false, since: 7, retired: null, verified: true, needsShip: false },
   { id: "timers.next6.state", family: 'timers', kind: { t: 'state', keys: ["closed","open","running","ready","imploded"] }, identity: false, since: 7, retired: null, verified: true, needsShip: false },
   { id: "timers.next6.at", family: 'timers', kind: { t: 'time_ms' }, identity: false, since: 7, retired: null, verified: true, needsShip: false },
+  { id: "ship.quantum.destination_kind", family: 'ship', kind: { t: 'state', keys: ["marker","world","station","surface","rocks"] }, identity: false, since: 8, retired: null, verified: false, needsShip: true },
 ];
 
 const BY_ID: ReadonlyMap<string, SignalDef> = new Map(SIGNALS.map((s) => [s.id, s]));

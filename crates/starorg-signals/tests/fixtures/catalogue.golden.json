@@ -3140,7 +3140,16 @@
       "retired": null,
       "since": 7,
       "verified": true
+    },
+    {
+      "class": "plain",
+      "id": "ship.quantum.destination_kind",
+      "kind": "state:marker|world|station|surface|rocks",
+      "needs_ship": true,
+      "retired": null,
+      "since": 8,
+      "verified": false
     }
   ],
-  "version": 7
+  "version": 8
 }

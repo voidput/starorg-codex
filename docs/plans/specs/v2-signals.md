@@ -440,6 +440,11 @@ under R19 because its values are a closed list the build defines: the built-in n
 countdown, <length>"; the name the player types is never published (the `PLAIN_TEXT` list of the
 catalogue test names them). A paired device gets `timers.*`.
 
+**Version 8** (`CATALOGUE_VERSION` 8, 350 signals, 1 appended): `ship.quantum.destination_kind`, state
+`marker`, `world`, `station`, `surface`, `rocks`, `Class::Plain`: what sort of place the jump ends at, from
+the destination's name (`crates/starorg-telemetry/src/destination.rs`; method from Stay On Target, MIT). The
+name itself is never a signal. `N/A` without a destination. English names; unverified in a real frame.
+
 ### 5. The bus
 
 One `Bus` per app process. It keeps the latest `Sample` of every catalogue id and tells

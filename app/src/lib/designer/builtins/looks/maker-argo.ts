@@ -12,5 +12,5 @@ export default makerLook(
     frame: { frame: 'box', title_at: 'bar', rail: 'off', rail_colors: [], rail_marks: 'off', frame_marks: 'off', edge_double: 'off' },
     variants: { bar: 'solid', gauge: 'arc', readout: 'plain', lamp: 'tile', button: 'legend', tape: 'ticks' },
   },
-  { danger: '#ff4a5e' },
+  { warn: '#fff04d', danger: '#ff4a5e' },
 );

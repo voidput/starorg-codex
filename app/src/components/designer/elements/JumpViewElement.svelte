@@ -15,7 +15,7 @@
   import type { JumpViewEl } from '@/lib/designer/panel';
   import type { TelemetrySignals } from '@/lib/contract/telemetry';
   import type { Look } from '@/lib/designer/look';
-  import { ENGAGE_MS, FRAME_MS, JumpClock, MARKER, PORTALS, engageFrame, follow, hotRun, jumpWords, moves, pathOf, phaseOf, pointAt, portalOf, scanLines, shares, spokenJump, streaksOf, tunnelRings } from '@/lib/designer/jumpView';
+  import { DESTINATIONS, ENGAGE_MS, FRAME_MS, JumpClock, PORTALS, destinationOf, engageFrame, follow, hotRun, jumpWords, moves, pathOf, phaseOf, pointAt, portalOf, scanLines, shares, spokenJump, streaksOf, tunnelRings, type DestinationKind } from '@/lib/designer/jumpView';
   import { MIN_WORD_PX, textWidth } from '@/lib/designer/fit';
   import MissingFace from './MissingFace.svelte';
 
@@ -34,9 +34,15 @@
     fine: pathOf(shape.fine),
     alt: shape.alt ? pathOf(shape.alt) : '',
     scan: shape.tunnel.pixel ? pathOf(scanLines(shape)) : '',
-    diamond: pathOf(MARKER.diamond),
-    ticks: pathOf(MARKER.ticks),
   });
+  /** Where the jump ends. The drive may drop its destination as it arrives, so the cooldown keeps the last one. */
+  let lastPlace = $state<DestinationKind>('marker');
+  $effect(() => {
+    const now = destinationOf(values);
+    if (phase.t === 'traveling') lastPlace = now ?? 'marker';
+  });
+  const place = $derived(phase.t === 'cooldown' ? lastPlace : (destinationOf(values) ?? 'marker'));
+  const dest = $derived({ mark: pathOf(DESTINATIONS[place].mark), fine: pathOf(DESTINATIONS[place].fine), dot: DESTINATIONS[place].dot });
   const words = $derived(jumpWords(phase));
   const said = $derived(spokenJump(phase));
 
@@ -137,6 +143,12 @@
   const R = 34;
 </script>
 
+{#snippet destination()}
+  <path class="cp-jump-mark" d={dest.mark} />
+  <path class="cp-jump-fine" d={dest.fine} />
+  {#if dest.dot}<circle class="cp-jump-spot" r={dest.dot} />{/if}
+{/snippet}
+
 {#if phase.t === 'missing'}
   <div class="cp-jump" data-phase="missing"><MissingFace r={phase.r} /></div>
 {:else}
@@ -165,8 +177,8 @@
             {/each}
           </g>
           {#if near > 0}
-            <g class="cp-jump-marker" transform="scale({0.3 + 0.9 * near})">
-              <path class="cp-jump-mark" d={d.diamond} /><path class="cp-jump-fine" d={d.ticks} /><circle class="cp-jump-spot" r={MARKER.dot} />
+            <g class="cp-jump-marker" data-place={place} transform="scale({0.3 + 0.9 * near})">
+              {@render destination()}
             </g>
           {/if}
           {#if eng}
@@ -203,7 +215,7 @@
             {/if}
             {#if phase.t === 'cooldown'}
               <!-- As large as the arrival left it (`0.3 + 0.9 * near` at its end): it dims, it does not shrink. -->
-              <g class="cp-jump-marker" transform="scale(1.2)"><path class="cp-jump-mark" d={d.diamond} /><path class="cp-jump-fine" d={d.ticks} /><circle class="cp-jump-spot" r={MARKER.dot} /></g>
+              <g class="cp-jump-marker" data-place={place} transform="scale(1.2)">{@render destination()}</g>
             {/if}
           </g>
           {#key flare}

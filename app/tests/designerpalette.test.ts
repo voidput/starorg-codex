@@ -23,7 +23,8 @@ test('looks from before palettes: not one value or CSS variable has changed', ()
   const sum = createHash('sha256').update(JSON.stringify(old.map((id) => [id, BUILTIN_LOOKS[id], lookToCssVars(BUILTIN_LOOKS[id]!)]))).digest('hex').slice(0, 16);
   assert.equal(old.length, 24);
   // 2026-12-27: every look gained the derived --look-well (look.ts depthOf), the panels' --cp-well; no token changed.
-  assert.equal(sum, '83e97d39d4657e7b', 'taken before palettes existed: these looks are in saved designs, change them only on purpose');
+  // 2026-12-29: seven makers took the colour measured from their cockpits (makers.ts); Argo and Greycat a lemon caution.
+  assert.equal(sum, '67bac5d9d865aa29', 'taken before palettes existed: these looks are in saved designs, change them only on purpose');
   for (const id of old) {
     const l = BUILTIN_LOOKS[id]!;
     assert.equal(turnLook(l, 3), l);
