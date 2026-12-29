@@ -34,7 +34,7 @@
 
 use crate::collate::locale_compare;
 use crate::domain::{Domain, DomainError, ParseContext, field};
-use crate::domains::components::{Component, index_containers, parse_component};
+use crate::domains::components::{Component, ContainerIndex, index_containers, parse_component};
 use crate::entity::{component, referenced_name, vec};
 use crate::helpers_ships::item_common::{attach_def, health_resistances};
 use crate::helpers_ships::weapons::{
@@ -157,6 +157,11 @@ pub struct VehicleContext<'a> {
     pub localization: &'a Localization,
     /// Ship item records by lower-case short name.
     pub items: HashMap<String, &'a GameRecord>,
+    /// Every entity by lower-case short name: what a port mounts is not always a ship item
+    /// (a cargo bay is a door).
+    pub entities: &'a HashMap<String, &'a GameRecord>,
+    /// Inventory container records by lower-case short name.
+    pub containers: ContainerIndex<'a>,
     pub components: HashMap<String, Component>,
     pub weapons: HashMap<String, WeaponSummary>,
     pub missiles: HashMap<String, MissileSummary>,
@@ -269,6 +274,78 @@ pub fn stock_loadout_entries(record: &GameRecord, items: &HashMap<String, &GameR
         }
     }
     out
+}
+
+/// How deep a mounted item's own loadout is followed for cargo grids.
+const NESTED_GRID_DEPTH: usize = 6;
+
+/// A grid whose container takes no item (`inventoryType.maxPermittedItemSize` 0, 0, 0) is
+/// gadget storage, not cargo: the Carrack's "Entity 1scu", the Clipper's "Entity".
+fn takes_no_item(grid: &GameRecord, containers: &ContainerIndex<'_>) -> bool {
+    let container = component(grid, "SCItemInventoryContainerComponentParams")
+        .and_then(|c| referenced_name(c.get("containerParams")))
+        .and_then(|name| containers.get(&name.to_lowercase()));
+    let size = container
+        .and_then(|c| c.value.get("inventoryType"))
+        .and_then(|t| t.get("maxPermittedItemSize"));
+    size.is_some_and(|size| {
+        ["x", "y", "z"]
+            .iter()
+            .all(|k| size.get(*k).and_then(Value::as_f64) == Some(0.0))
+    })
+}
+
+/// The cargo grids a ship holds a level down. A port's item can bring a loadout of its own
+/// that the ship's loadout does not repeat: the Constellation Taurus mounts a cargo bay door
+/// with `loadout: null`, and the door's own default loadout holds the main grid. Each entry
+/// of `entries` with no children is followed through its item's own loadout, to
+/// [`NESTED_GRID_DEPTH`], and every `CargoGrid` found is added under it. A `Module` is not
+/// followed (a swappable module's cargo is the module's), nor is a grid that
+/// [`takes_no_item`]. Only grids are added, so nothing else of the ship changes.
+pub fn nested_cargo_grids(
+    entries: &mut Vec<Entry>,
+    entities: &HashMap<String, &GameRecord>,
+    containers: &ContainerIndex<'_>,
+) {
+    fn follow(
+        item: &GameRecord,
+        parent: usize,
+        depth: usize,
+        entities: &HashMap<String, &GameRecord>,
+        containers: &ContainerIndex<'_>,
+        out: &mut Vec<Entry>,
+    ) {
+        if depth == 0 || str_(attach_def(item).get("Type")) == Some("Module") {
+            return;
+        }
+        for child in loadout_entries(item).into_iter().filter(|c| c.parent.is_none()) {
+            let Some(record) = entities.get(&child.item.to_lowercase()).copied() else {
+                continue;
+            };
+            if str_(attach_def(record).get("Type")) == Some("CargoGrid") {
+                if !takes_no_item(record, containers) {
+                    out.push(Entry {
+                        parent: Some(parent),
+                        ..child
+                    });
+                }
+                continue;
+            }
+            follow(record, parent, depth - 1, entities, containers, out);
+        }
+    }
+    for i in 0..entries.len() {
+        if entries.iter().any(|c| c.parent == Some(i)) {
+            continue;
+        }
+        let Some(item) = entities.get(&entries[i].item.to_lowercase()).copied() else {
+            continue;
+        };
+        if str_(attach_def(item).get("Type")) == Some("CargoGrid") {
+            continue;
+        }
+        follow(item, i, NESTED_GRID_DEPTH, entities, containers, entries);
+    }
 }
 
 /// `round(value, 2)`.
@@ -440,7 +517,8 @@ pub fn parse_loadout(record: &GameRecord, ctx: &VehicleContext<'_>) -> Resolved 
     let mut turrets = 0u32;
     let mut racks = 0u32;
 
-    let entries = stock_loadout_entries(record, &ctx.items);
+    let mut entries = stock_loadout_entries(record, &ctx.items);
+    nested_cargo_grids(&mut entries, ctx.entities, &ctx.containers);
     for entry in &entries {
         let Some(item_record) = ctx.items.get(&entry.item.to_lowercase()).copied() else {
             continue;
@@ -822,6 +900,8 @@ pub fn build_vehicle_context<'a>(
     VehicleContext {
         localization,
         items,
+        entities,
+        containers,
         components,
         weapons,
         missiles,
@@ -887,6 +967,10 @@ impl Domain for Ships {
             "**/entities/spaceships/**",
             "**/entities/groundvehicles/**",
             "**/entities/scitem/ships/**",
+            // What holds a cargo grid a level down (`nested_cargo_grids`): cargo bay doors
+            // and lifts.
+            "**/entities/scitem/doors/**",
+            "**/entities/scitem/vehicles/**",
             "**/ammoparams/**",
             "**/inventorycontainers/**",
         ]
@@ -1096,6 +1180,82 @@ mod tests {
             own("missile_01_attach", "misl_s09_test", Some(0)),
             own("missile_02_attach", "misl_s09_test", Some(0)),
         ]);
+    }
+
+    #[test]
+    fn a_grid_in_a_mounted_items_own_loadout_is_the_ships() {
+        // The Constellation Taurus: a cargo bay door mounted with no loadout, whose own
+        // default loadout holds the grid. A module's grid and gadget storage stay out.
+        let own = |entries: Vec<Value>| {
+            json!({"_Type_": "SEntityComponentDefaultLoadoutParams", "loadout": {"entries": entries}})
+        };
+        let grid = |short: &str, container: &str| {
+            ship_item(short, "cargogrid", "CargoGrid", "@x", vec![json!({
+                "_Type_": "SCItemInventoryContainerComponentParams",
+                "containerParams": format!("file://./x/{container}.json")})])
+        };
+        let container = |short: &str, permitted: f64| {
+            normalize_record(
+                json!({"_RecordName_": format!("InventoryContainer.{short}"), "_RecordId_": short,
+                    "_RecordValue_": {"_Type_": "InventoryContainer",
+                        "interiorDimensions": {"_Type_": "Vec3", "x": 5.0, "y": 17.5, "z": 3.75},
+                        "inventoryType": {"_Type_": "InventoryClosedContainerType",
+                            "maxPermittedItemSize": {"_Type_": "Vec3", "x": permitted, "y": permitted, "z": permitted}}}}),
+                &format!("libs/foundry/records/inventorycontainers/ships/{short}"),
+            )
+            .unwrap()
+        };
+        let door = |short: &str, ty: &str, entries: Vec<Value>| {
+            record(
+                short,
+                &format!("libs/foundry/records/entities/scitem/doors/{}", short.to_lowercase()),
+                json!([{"_Type_": "SAttachableComponentParams", "AttachDef": {"Type": ty}}, own(entries)]),
+            )
+        };
+        let ship = record(
+            "RSI_Taurus",
+            "libs/foundry/records/entities/spaceships/rsi_taurus",
+            json!([own(vec![
+                entry("hardpoint_cargogrid_tail", "Grid_Tail", None),
+                entry("hardpoint_cargo_bay", "door_bay.json", None),
+                entry("hardpoint_module", "Module_Cargo", None),
+                entry("hardpoint_locker", "Door_Locker", None),
+            ])]),
+        );
+        let set = RecordSet::new(vec![
+            ship.clone(),
+            grid("Grid_Tail", "c_tail"),
+            grid("Grid_Main", "c_main"),
+            grid("Grid_Module", "c_main"),
+            grid("Grid_Gadgets", "c_gadgets"),
+            container("c_tail", 2.5),
+            container("c_main", 2.5),
+            container("c_gadgets", 0.0),
+            // The grid is two levels down: the door holds a lift, the lift holds the grid.
+            door("Door_Bay", "Door", vec![entry("hardpoint_lift", "Lift", None)]),
+            door("Lift", "Misc", vec![entry("hardpoint_cargogrid", "grid_main.json", None)]),
+            door("Module_Cargo", "Module", vec![entry("hardpoint_cargogrid", "Grid_Module", None)]),
+            door("Door_Locker", "Door", vec![entry("hardpoint_storage", "Grid_Gadgets", None)]),
+        ]);
+        let (loc, entities) = (localization(), index_entities(&set));
+        let ctx = build_vehicle_context(&set, &loc, &entities);
+        let mut entries = loadout_entries(&ship);
+        nested_cargo_grids(&mut entries, ctx.entities, &ctx.containers);
+        let grids: Vec<(&str, Option<usize>)> = entries
+            .iter()
+            .filter(|e| e.item.to_lowercase().starts_with("grid_"))
+            .map(|e| (e.item.as_str(), e.parent))
+            .collect();
+        assert_eq!(grids, [("Grid_Tail", None), ("grid_main", Some(1))]);
+
+        let resolved = parse_loadout(&ship, &ctx);
+        let listed: Vec<&str> = resolved.loadout.as_ref().unwrap()["cargoGrids"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|g| g["item"].as_str().unwrap())
+            .collect();
+        assert_eq!(listed, ["Grid_Tail", "Grid_Main"]);
     }
 
     #[test]
