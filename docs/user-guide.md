@@ -2058,8 +2058,8 @@ What the pages of Live and Overlays & screens hold:
     a look of yours or a pack's. The pictures change at once, and what you open or duplicate takes it.
     Nothing is written into a cockpit. An open display has its own **Theme** under **Open now**, so two
     displays can differ; Cockpit view has one too, and a display set keeps each display's.
-  - The cockpits: yours, the ready-made ones (Full dashboard first), those from packs, and
-    **Classic pages** last. **Open** puts one in a window of its own. If it is open already, the
+  - The cockpits: yours, the ready-made ones (Full dashboard first), and those from packs.
+    **Open** puts one in a window of its own. If it is open already, the
     card says on which display and the button brings it to the front. With all three displays in
     use it asks which one to replace. **Open on…** picks the display, **This window** (full view;
     Escape leaves it, **Back to Cockpits** goes back) or a paired phone or tablet that has
@@ -2068,8 +2068,7 @@ What the pages of Live and Overlays & screens hold:
     **3** the **Monitor** it opens on (centred there at its last size; **Where the desktop puts it**
     forgets the place) with **Fullscreen when it opens**, the **Window mode** (Windowed, Borderless,
     and Fullscreen while it is open), the **Cockpit** it shows, whether it is a touch screen (**This
-    display is**), and with Classic pages the **Page it shows** (while the window is open it shows
-    the page it shows now, following included, and a pick switches it at once). The monitor is
+    display is**). The monitor is
     chosen while the window is closed (open, drag it there: its place is remembered), and not on
     Wayland, where the desktop places windows. Opening it when the game starts is there too.
 
@@ -2216,9 +2215,9 @@ On Windows a tap or click on the display does not make it the active window, so 
 mouse and keyboard. To use the display's own keys (Tab, F11, Esc), pick it in the taskbar first.
 
 The first time, **Open cockpit** opens **Full dashboard**. After that it opens what you opened last.
-If you used the display in 1.x, it opens Full dashboard once instead of the pages it had, and the
-app says so. Those pages are **Classic pages**, last in the menu beside the button and on Cockpits.
-What you pick stays, Classic pages too.
+If you used the display in 1.x, or picked **Classic pages** for it before 2.2, it opens Full
+dashboard instead of the pages it had, and the app says so once. Classic pages (the display's own
+pages from before cockpits) are no longer offered from 2.2. What you pick stays.
 
 A key on a cockpit that cannot be pressed now is drawn dimmed with a dashed edge. Its panel says
 why once, beside its title (*Not available now*, *On the PC only*...), and the key's tooltip says
@@ -2229,7 +2228,7 @@ quieter colours; its words and numbers stay as readable as before.
 
 Up to three displays can be open, each with its own cockpit, size, place and mode. The
 arrow beside **Open cockpit** lists **Close all**, your display sets, your own cockpits, the
-ready-made ones, those from packs, Classic pages, and **All cockpits…** for the page. The button
+ready-made ones, those from packs, and **All cockpits…** for the page. The button
 itself opens what you opened last (**Open** and the set's name for a set), or closes it.
 
 A **display set** is a named list of displays: which cockpit, on which monitor, windowed,
