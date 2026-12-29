@@ -110,6 +110,24 @@ export interface FollowState {
   pending: { page: string; since: number } | null;
   /** A manual pick: following waits until the context (`matching`) is no longer this one. */
   paused: { context: number } | null;
+  /** When the player was first seen in a vehicle ([`SEAT_SETTLE_MS`]); null on foot. Absent: not looked yet. */
+  seated?: number | null;
+}
+
+/**
+ * How long after taking a seat the operator mode is not believed. The game goes on sending the
+ * mode of the last ship (MINING after a mining run) for a moment after the player sits down, so
+ * the mining page showed and then gave way to the ship's (owner report, 2026-12-29). Nobody
+ * sits down and is mining within this time, so a real mining mode only shows this much later.
+ */
+export const SEAT_SETTLE_MS = 4000;
+const OPERATOR_MODE = 'control.operator_mode';
+
+/** The values the rules read now: without the operator mode while the seat is new. */
+function settled(values: RuleValues, seated: number | null, now: number): RuleValues {
+  if (seated === null || now - seated >= SEAT_SETTLE_MS || now < seated || !(OPERATOR_MODE in values)) return values;
+  const { [OPERATOR_MODE]: _, ...rest } = values;
+  return rest;
 }
 
 export function startFollow(shown: string): FollowState {
@@ -123,6 +141,11 @@ export function startFollow(shown: string): FollowState {
  */
 export function followStep(s: FollowState, l: PageLogic, values: RuleValues, pages: readonly string[], now: number): FollowState {
   if (!pages.includes(s.shown) && pages.length) s = { ...s, shown: pages[0]! };
+  // Already seated when first looked at (the page opened in flight): nothing to wait for.
+  const inShip = values['game.in_ship'] === true;
+  const seated = !inShip ? null : s.seated === undefined ? now - SEAT_SETTLE_MS : (s.seated ?? now);
+  if (seated !== s.seated) s = { ...s, seated };
+  values = settled(values, seated, now);
   if (!l.on) return s.pending || s.paused ? { ...s, pending: null, paused: null } : s;
   if (s.paused) {
     if (matching(l, values) === s.paused.context) return s.pending ? { ...s, pending: null } : s;
