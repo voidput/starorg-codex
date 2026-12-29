@@ -1,5 +1,13 @@
 # Changelog
 
+## [2.1.1](https://github.com/voidput/starorg-codex/compare/v2.1.0...v2.1.1) (2026-12-28)
+
+
+### Bug Fixes
+
+* **ships:** Match ships by hand offers every ship, the row's maker first ([a9b6a91](https://github.com/voidput/starorg-codex/commit/a9b6a915e59630aee4458184365d5d7a680a5c2f))
+* **ships:** Match ships by hand offers every ship, the row's maker first ([cd7697a](https://github.com/voidput/starorg-codex/commit/cd7697a7ff659118fb6bde4be5c259114259f585))
+
 ## [2.1.0](https://github.com/voidput/starorg-codex/compare/v2.0.0...v2.1.0) (2026-12-28)
 
 
