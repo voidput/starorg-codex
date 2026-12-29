@@ -415,6 +415,11 @@ pub fn title_tags(group: &[&Contract], m: &Mission, all_owned: bool) -> Option<S
     {
         out.push_str(&wrap(m.title_rep_em, format!("{r} Rep")));
     }
+    // No number: a `%` may not stand inside a title (validate `percent_rule_ok`); the chance
+    // is in SPAWNS.
+    if m.title_ace && group.iter().any(|c| c.ace_chance.is_some()) {
+        out.push_str(&wrap(m.title_rep_em, "Ace".into()));
+    }
     (!out.is_empty()).then_some(out)
 }
 
@@ -1243,7 +1248,7 @@ pub fn generate(
     let titles = groups(&contracts, |c| c.title_key.as_ref());
     let m = &p.mission;
     let lk = Lookup::new(gd, en.stock, p, owned, names);
-    if m.title_blueprint || m.title_reputation {
+    if m.title_blueprint || m.title_reputation || m.title_ace {
         for (key, group) in titles.values() {
             let all_owned = m.title_blueprint && m.title_owned && lk.all_owned(group);
             if let Some(t) = title_tags_for(en.stock.value(key), group, m, all_owned) {

@@ -22847,6 +22847,7 @@
       "rep_affinity": true,
       "reward_em": 0,
       "spawns": true,
+      "title_ace": false,
       "title_blueprint": true,
       "title_bp_em": 4,
       "title_em": true,
