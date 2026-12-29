@@ -640,7 +640,8 @@ const shots = [
     await p.getByRole('menuitem', { name: /^Flight desk/ }).waitFor();
     const items = await p.getByRole('menuitem').allInnerTexts();
     const at = (n) => items.findIndex((t) => t.trim().startsWith(n));
-    if (!(at('Flight desk') < at('Full dashboard') && at('Full dashboard') < at('Classic pages') && at('Classic pages') < at('All cockpits'))) throw new Error(`the order is ${JSON.stringify(items)}`);
+    if (!(at('Flight desk') < at('Full dashboard') && at('Full dashboard') < at('All cockpits'))) throw new Error(`the order is ${JSON.stringify(items)}`);
+    if (at('Classic pages') !== -1) throw new Error('Classic pages are offered');
     await forgetDisplays(p);
   }, '&telemetry=on&designer=demo'],
   ['cockpit-displays-editor', 'tele-display', async (p) => {
@@ -663,18 +664,17 @@ const shots = [
   ['cockpit-displays-open', 'tele-display', async (p) => {
     await withSet(p);
     await openSet(p);
-    const rows = await p.getByRole('list', { name: 'Open displays' }).getByRole('listitem').evaluateAll((ls) => ls.map((l) => [l.querySelector('span').textContent, l.querySelector('select').selectedOptions[0].text, l.querySelectorAll('span')[1].textContent].join(' ')));
-    const want = [/Display 1[\s\S]*Flight[\s\S]*Fullscreen, MOCK-EDGE/, /Display 2[\s\S]*Classic pages[\s\S]*Borderless, MOCK-MAIN/, /Display 3[\s\S]*missing: Old desk[\s\S]*Windowed/];
+    const rows = await p.getByRole('list', { name: 'Open displays' }).getByRole('listitem').evaluateAll((ls) => ls.map((l) => [l.querySelector('span').textContent, l.querySelector('select').selectedOptions[0].text, l.querySelector('span.flex-1').textContent].join(' ')));
+    const want = [/Display 1[\s\S]*Flight[\s\S]*Fullscreen, MOCK-EDGE/, /Display 2[\s\S]*Full dashboard[\s\S]*Borderless, MOCK-MAIN/, /Display 3[\s\S]*missing: Old desk[\s\S]*Windowed/];
     want.forEach((w, i) => { if (!w.test(rows[i] ?? '')) throw new Error(`display ${i + 1} reads ${JSON.stringify(rows[i])}`); });
     await p.getByText(/Display 3: MOCK-OTHER is not connected, so it opened windowed\./).waitFor();
     const wins = p.context().pages().filter((x) => x !== p);
     if (wins.length !== 3) throw new Error(`${wins.length} display windows`);
     const at = (n) => wins.find((x) => (new URL(x.url()).searchParams.get('slot') ?? '1') === n);
     await at('3').getByText('missing: Old desk').waitFor();
-    await at('2').getByRole('tab', { name: 'Cockpit' }).waitFor();
-    // Only the first shows a design; a screen given to one leaves the others.
-    await at('1').getByRole('button', { name: 'Classic pages' }).waitFor();
-    if (await at('2').getByRole('button', { name: 'Classic pages' }).count()) throw new Error('display 2 shows a design');
+    // A line of the set without a cockpit opens Full dashboard (Classic pages are no longer offered).
+    for (const n of ['1', '2']) if (await at(n).getByRole('button', { name: 'Classic pages' }).count()) throw new Error(`display ${n} offers Classic pages`);
+    if ((await at('2').evaluate(() => localStorage.getItem('starorg.cockpit.display-2.design'))) !== 'builtin-design-dashboard') throw new Error('display 2 does not show Full dashboard');
     await closeDisplays(p);
   }, '&telemetry=on'],
   ['cockpit-displays-save', 'tele-display', async (p) => {
@@ -709,8 +709,8 @@ const shots = [
     await p.getByRole('menuitem', { name: /^Display 2\s*replaces Combat/ }).click();
     await p.getByRole('button', { name: 'Bring Landing to the front' }).waitFor();
     if ((await shows(2)) !== 'Landing') throw new Error(`display 2 shows ${await shows(2)}`);
-    await p.getByRole('button', { name: 'Open Classic pages', exact: true }).click();
-    await p.getByRole('button', { name: 'Bring Classic pages to the front' }).waitFor();
+    await p.getByRole('button', { name: 'Open Full dashboard', exact: true }).click();
+    await p.getByRole('button', { name: 'Bring Full dashboard to the front' }).waitFor();
     await p.getByRole('button', { name: 'Open Combat', exact: true }).click();
     await p.getByText('All 3 displays are in use. Pick the one to replace.').waitFor();
     await p.getByRole('menuitem', { name: /^Display 1\s*replaces Flight/ }).click();
@@ -737,13 +737,14 @@ const shots = [
     if (await p.getByRole('menuitem', { name: /^Test phone/ }).count()) throw new Error('a phone with its screens off is offered');
     await p.getByRole('menuitem', { name: /^Test tablet/ }).click();
     await p.getByText('Flight on Test tablet').waitFor();
-    await p.getByRole('button', { name: 'Open Classic pages on…' }).click();
-    if (await p.getByRole('menuitem', { name: /^Test tablet|^This window/ }).count()) throw new Error('Classic pages are offered to a device or this window');
+    if (await p.getByRole('button', { name: /Classic pages/ }).count()) throw new Error('Classic pages are offered');
   }, '&telemetry=on&lan=on'],
   ['cockpit-first-open', 'telemetry', async (p) => {
     // What the button's first click opens: never opened (Full dashboard, nothing said), a 1.x
-    // display (Full dashboard, said once), Classic pages picked (they stay).
+    // display (Full dashboard, said once), Classic pages picked before 2.2 (the same: no longer offered).
     const go = async (seed) => {
+      // The display closed by the run before may still write what it showed: wait it out first.
+      await p.waitForTimeout(800);
       await p.evaluate((o) => {
         for (const k of Object.keys(localStorage)) if (/^starorg\.(cockpit\.display|telemetry\.display)/.test(k)) localStorage.removeItem(k);
         for (const [k, v] of Object.entries(o)) localStorage.setItem(k, v);
@@ -773,7 +774,7 @@ const shots = [
     const old = await go({ 'starorg.telemetry.display.window': place, [SHOWN]: 'missions' });
     if (old.screen !== full || old.said[0] !== 1) throw new Error(`a 1.x display: ${JSON.stringify(old)}`);
     const classic = await go({ [SHOWN]: 'cockpit', 'starorg.cockpit.display.chosen': '1' });
-    if (classic.screen !== null || classic.said.some(Boolean)) throw new Error(`Classic pages picked: ${JSON.stringify(classic)}`);
+    if (classic.screen !== full || classic.said[0] !== 1) throw new Error(`Classic pages picked: ${JSON.stringify(classic)}`);
     const mine = await go({ [SHOWN]: 'cockpit', 'starorg.cockpit.display.design': 'builtin-design-combat' });
     if (mine.screen !== 'builtin-design-combat' || mine.said.some(Boolean)) throw new Error(`a screen picked: ${JSON.stringify(mine)}`);
     await closeDisplays(p);
