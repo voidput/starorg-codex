@@ -6,28 +6,20 @@
 ### Features
 
 * **app:** Classic pages are no longer offered ([1df695e](https://github.com/voidput/starorg-codex/commit/1df695e04345fc7a0083d01628ce00e5d1204ec0))
-* **app:** Classic pages are no longer offered ([06c4ec4](https://github.com/voidput/starorg-codex/commit/06c4ec455f59fb61bd001c4a462c2bdac8674b6f))
 * **missions:** an optional [Ace] tag in contract titles ([f0da0b1](https://github.com/voidput/starorg-codex/commit/f0da0b18cc025c007af7629c080dc06eda8b52a4))
-* **missions:** an optional [Ace] tag in contract titles ([dc845d6](https://github.com/voidput/starorg-codex/commit/dc845d6dd44774aaa8e8e99f38d493faec9fdc02))
 
 
 ### Bug Fixes
 
 * **app:** say that the game must be restarted after game actions are turned on ([1066b1f](https://github.com/voidput/starorg-codex/commit/1066b1f4c4e53834cd4f7d5a79f05007a9f50dea))
-* **app:** say that the game must be restarted after game actions are turned on ([f36351d](https://github.com/voidput/starorg-codex/commit/f36351df312cda1639485c76824aabbf120f153a))
 * **app:** the alert rules list stays open when a rule is switched off ([4eb5100](https://github.com/voidput/starorg-codex/commit/4eb51006d5a8dc3521d397fbfe61bd3918c505be))
-* **app:** the alert rules list stays open when a rule is switched off ([835c160](https://github.com/voidput/starorg-codex/commit/835c1602bd6893ec3b86ab6b0da11e69cb77633f))
 * **blueprints:** match owned blueprints logged under another text mod's names ([dfc6e2e](https://github.com/voidput/starorg-codex/commit/dfc6e2e91d13354641c29af041ac9a99b08b50a0))
-* **blueprints:** match owned blueprints logged under another text mod's names ([032c347](https://github.com/voidput/starorg-codex/commit/032c34798064de101f1ca9c5ed15f3ae7b6c7aca))
 * **blueprints:** the import is called Import from files and lists what it reads ([ec42105](https://github.com/voidput/starorg-codex/commit/ec421059db7724a739a68f1e09d184bb426996ec))
-* **blueprints:** the import is called Import from files and lists what it reads ([57e08c3](https://github.com/voidput/starorg-codex/commit/57e08c3ce25f43ef5325622c1527903804ebc50a))
 * **designer:** a new seat does not flash the mining page ([20ddee9](https://github.com/voidput/starorg-codex/commit/20ddee9e4e87f2c88a20256205ea253eb745f857))
-* **designer:** a new seat does not flash the mining page ([a3fb7b6](https://github.com/voidput/starorg-codex/commit/a3fb7b6bd8ecc4436656a24d0fe8ade6f79b5e8b))
 * **designer:** combat keys are squares in a place taller than wide ([6c6f02c](https://github.com/voidput/starorg-codex/commit/6c6f02c23b0b275ce4d737bda521583c3c95e4da))
 * **designer:** the alert lights take the whole panel while no warning holds ([9fb0681](https://github.com/voidput/starorg-codex/commit/9fb06817e9040c9f32e056570bae4efa59b2b2f0))
 * **designer:** the gunner and quantum pages fill their room ([028e552](https://github.com/voidput/starorg-codex/commit/028e55262132aab09e0a6491f97a81b0d66f2213))
 * **gamedata:** count cargo grids a mounted item holds itself ([df12010](https://github.com/voidput/starorg-codex/commit/df12010066eae02ffa60c03a8f9c4aedb9e8acd3))
-* **gamedata:** count cargo grids a mounted item holds itself ([03a31cc](https://github.com/voidput/starorg-codex/commit/03a31cc2f96d08e6361d34ce74031a7626d7f677))
 
 ## [2.1.1](https://github.com/voidput/starorg-codex/compare/v2.1.0...v2.1.1) (2026-12-28)
 
