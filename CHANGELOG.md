@@ -1,5 +1,26 @@
 # Changelog
 
+## [2.2.0](https://github.com/voidput/starorg-codex/compare/v2.1.1...v2.2.0) (2026-12-29)
+
+
+### Features
+
+* **app:** Classic pages are no longer offered ([1df695e](https://github.com/voidput/starorg-codex/commit/1df695e04345fc7a0083d01628ce00e5d1204ec0))
+* **missions:** an optional [Ace] tag in contract titles ([f0da0b1](https://github.com/voidput/starorg-codex/commit/f0da0b18cc025c007af7629c080dc06eda8b52a4))
+
+
+### Bug Fixes
+
+* **app:** say that the game must be restarted after game actions are turned on ([1066b1f](https://github.com/voidput/starorg-codex/commit/1066b1f4c4e53834cd4f7d5a79f05007a9f50dea))
+* **app:** the alert rules list stays open when a rule is switched off ([4eb5100](https://github.com/voidput/starorg-codex/commit/4eb51006d5a8dc3521d397fbfe61bd3918c505be))
+* **blueprints:** match owned blueprints logged under another text mod's names ([dfc6e2e](https://github.com/voidput/starorg-codex/commit/dfc6e2e91d13354641c29af041ac9a99b08b50a0))
+* **blueprints:** the import is called Import from files and lists what it reads ([ec42105](https://github.com/voidput/starorg-codex/commit/ec421059db7724a739a68f1e09d184bb426996ec))
+* **designer:** a new seat does not flash the mining page ([20ddee9](https://github.com/voidput/starorg-codex/commit/20ddee9e4e87f2c88a20256205ea253eb745f857))
+* **designer:** combat keys are squares in a place taller than wide ([6c6f02c](https://github.com/voidput/starorg-codex/commit/6c6f02c23b0b275ce4d737bda521583c3c95e4da))
+* **designer:** the alert lights take the whole panel while no warning holds ([9fb0681](https://github.com/voidput/starorg-codex/commit/9fb06817e9040c9f32e056570bae4efa59b2b2f0))
+* **designer:** the gunner and quantum pages fill their room ([028e552](https://github.com/voidput/starorg-codex/commit/028e55262132aab09e0a6491f97a81b0d66f2213))
+* **gamedata:** count cargo grids a mounted item holds itself ([df12010](https://github.com/voidput/starorg-codex/commit/df12010066eae02ffa60c03a8f9c4aedb9e8acd3))
+
 ## [2.1.1](https://github.com/voidput/starorg-codex/compare/v2.1.0...v2.1.1) (2026-12-28)
 
 
