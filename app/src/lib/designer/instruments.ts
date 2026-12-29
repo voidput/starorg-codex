@@ -3,7 +3,7 @@
  * which layout fits a cell, shares of a goal, the banner's message, the clock. Pure; node tests
  * (tests/designerinstruments.test.ts).
  */
-import type { BannerItem, Mark, ToneRule, Tone } from './panel.ts';
+import type { BannerEl, BannerItem, Mark, ToneRule, Tone } from './panel.ts';
 import { evalRule, ruleSignals, type Rule, type RuleValues } from './rules.ts';
 import { signalDef, type SignalDef } from './signals.ts';
 import { unreadable } from './keys.ts';
@@ -190,6 +190,11 @@ export function bannerOf(items: readonly BannerItem[], rule: RuleValues, sig: Te
   const weight = (x: BannerItem) => WEIGHT[x.tone ?? 'warn'];
   const most = Math.max(...items.map(weight));
   return items.some((x) => weight(x) === most && readsOff(x.when, sig)) ? { t: 'partly' } : { t: 'calm' };
+}
+
+/** A message with nothing to say and no calm words: it draws nothing, and a panel of such messages alone takes no plate and no title. */
+export function bannerSilent(el: Pick<BannerEl, 'items' | 'calm'>, rule: RuleValues, sig: TelemetrySignals | null): boolean {
+  return !el.calm && bannerOf(el.items, rule, sig).t === 'calm';
 }
 
 /** The size a message fills its cell at, on one or two lines; `line`:

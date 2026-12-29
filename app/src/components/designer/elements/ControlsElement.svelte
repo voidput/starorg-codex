@@ -221,8 +221,8 @@
 {:else if el.kind === 'stepper'}
   <div class="cp-stepper" role="group" aria-label={el.label ?? 'Less or more'} data-upright={upright || undefined} bind:clientWidth={w} bind:clientHeight={h}>
     {@render key(el.minus, { look: 'plain', tone: null, label: '', word: '', icon: 'minus' }, `${el.label ?? ''} less`.trim(), null, null, false)}
-    <span class="cp-stepper-mid">
-      {#if el.label && valueFit.label}<span class="cp-label" style:font-size="{valueFit.labelPx}px">{el.label}</span>{/if}
+    <span class="cp-stepper-mid" data-unnamed={el.label && value && !valueFit.label ? el.label : undefined}>
+      {#if el.label && valueFit.label}<span class="cp-label" style:font-size="{valueFit.labelPx}px" style:white-space={valueFit.lines === 2 ? 'normal' : undefined}>{el.label}</span>{/if}
       {#if r && isMissing(r)}<MissingFace {r} compact />
       {:else if value}<span class="cp-value" style:font-size="{valueFit.valuePx}px"><FigureText text={value} {unit} showUnit={valueFit.unit} /></span>{/if}
       {#if shut}<span class="cp-stepper-why">{shut}</span>{/if}

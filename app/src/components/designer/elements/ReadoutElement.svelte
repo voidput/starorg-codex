@@ -1,10 +1,11 @@
 <script lang="ts">
   /**
    * `readout`: a number or word with its label, unit and icon; variants plain, boxed, row (the
-   * look). In a small cell the tone word goes first, then the type shrinks, then the unit goes, last
-   * the label (lib/designer/fit.ts `readoutFit`): a value is never cut short. Before the label goes
-   * in a row too short to have it above the value, it goes beside it ("FOOD 82%"). The screen reader
-   * text always has every part.
+   * look). In a small cell the tone word goes first, then the type shrinks, then the unit goes, then
+   * the label takes two lines and the value shrinks under it, last the label goes
+   * (lib/designer/fit.ts `readoutFit`): a value is never cut short. Before the label goes in a row
+   * too short to have it above the value, it goes beside it ("FOOD 82%"). A label that went is
+   * marked `data-unnamed` for the render check. The screen reader text always has every part.
    */
   import type { ReadoutEl, Tone } from '@/lib/designer/panel';
   import type { SignalDef } from '@/lib/designer/signals';
@@ -59,9 +60,9 @@
   const fit = $derived(beside && side ? side : above);
 </script>
 
-<div class="cp-readout" data-align={el.align ?? 'start'} data-tone={tone ?? undefined} data-beside={beside ? '' : undefined} style:--cp-beside-px={beside ? `${fit.labelPx}px` : undefined} bind:clientWidth={w} bind:clientHeight={h}>
+<div class="cp-readout" data-align={el.align ?? 'start'} data-tone={tone ?? undefined} data-beside={beside ? '' : undefined} data-unnamed={el.label && !fit.label ? el.label : undefined} style:--cp-beside-px={beside ? `${fit.labelPx}px` : undefined} bind:clientWidth={w} bind:clientHeight={h}>
   {#if (el.label || el.icon) && fit.label}
-    <span class="cp-label" style:font-size="{fit.labelPx}px" aria-hidden={missing ? undefined : 'true'}>{#if el.icon}<PanelIcon name={el.icon} class="cp-icon" />{/if}{el.label ?? ''}</span>
+    <span class="cp-label" style:font-size="{fit.labelPx}px" style:white-space={fit.lines === 2 ? 'normal' : undefined} aria-hidden={missing ? undefined : 'true'}>{#if el.icon}<PanelIcon name={el.icon} class="cp-icon" />{/if}{el.label ?? ''}</span>
   {/if}
   {#if missing}
     <MissingFace r={isMissing(r) ? r : { t: 'bad' }} {wrong} />

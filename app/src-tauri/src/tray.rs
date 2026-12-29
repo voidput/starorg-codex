@@ -82,6 +82,8 @@ pub fn overlay_item(st: &crate::contract::game_overlay::GameOverlayStatus) -> Ov
     use crate::game_overlay::plan::NotShown;
     let (text, enabled) = if !st.prefs.enabled {
         ("Game overlay (off in the app)", false)
+    } else if st.reason == Some(NotShown::Stopped) {
+        ("Game overlay (stopped, restart the app)", false)
     } else if st.reason == Some(NotShown::GameNotRunning) {
         ("Game overlay (waiting for the game)", false)
     } else {
@@ -738,6 +740,11 @@ mod tests {
         assert_eq!(
             item(true, Some(N::GameNotRunning)),
             it("Game overlay (waiting for the game)", false, false)
+        );
+        assert_eq!(
+            item(true, Some(N::Stopped)),
+            it("Game overlay (stopped, restart the app)", false, false),
+            "a fault stopped it: a click would go nowhere"
         );
         assert_eq!(item(true, None), it("Game overlay", true, true), "shown");
         assert_eq!(

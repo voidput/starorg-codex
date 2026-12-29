@@ -901,6 +901,37 @@
 .cp-nav-fov {
   fill: color-mix(in srgb, var(--look-accent) 11%, transparent);
 }
+/*
+ * A shield face that took a hit (glide.ts `Hit`): a line of the text colour along its outer edge,
+ * once, fading. Opacity of a path of its own only; with no motion it is never seen (the level and
+ * its tone say it).
+ */
+.cp-face-hit {
+  fill: none;
+  stroke: var(--look-text);
+  stroke-linecap: butt;
+  opacity: 0;
+  pointer-events: none;
+  animation: cp-hit var(--panel-flash) var(--panel-ease) both;
+}
+@keyframes cp-hit {
+  from {
+    opacity: 0.95;
+  }
+  to {
+    opacity: 0;
+  }
+}
+.cp[data-motion='none'] .cp-face-hit {
+  animation: none;
+}
+/* A place or the destination that moved by a step that is seen slides there, its name with it (NavRadarElement.svelte, glide.ts). */
+.cp-nav-goal[data-glide],
+.cp-nav-place[data-glide],
+.cp-nav-name[data-glide] {
+  transition: transform var(--panel-base) var(--panel-follow);
+  will-change: transform;
+}
 .cp-nav-axis {
   stroke: color-mix(in srgb, var(--look-muted) 16%, transparent);
   stroke-width: 1;

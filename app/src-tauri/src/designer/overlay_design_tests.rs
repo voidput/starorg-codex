@@ -389,3 +389,68 @@ fn a_design_that_says_position_still_streams_no_position() {
     assert!(got.keys().all(|k| !k.starts_with("nav.")), "{got:?}");
     assert!(got.contains_key("ship.speed"), "{got:?}");
 }
+
+/// Over the live game a part draws as its page draws it (team.ts `teamHidden`, nav.ts `navGone`):
+/// an untitled team part with nothing of its own kind goes, one with something of it stays, and a
+/// title of the player's own or another element keeps the panel.
+#[test]
+fn a_part_draws_over_the_game_as_its_page_draws_it() {
+    let kinds = ["party", "fleet", "target", "help", "squad"];
+    let at = |id: &str, p: &str| json!({"id": id, "panel": p, "x": 0, "y": 0, "w": 0.2, "h": 0.2});
+    let mut parts: Vec<Json> = kinds.iter().map(|k| at(k, &format!("p-{k}"))).collect();
+    parts.extend([
+        at("titled", "p-titled"),
+        at("mixed", "p-mixed"),
+        at("way", "builtin-nav-strip"),
+    ]);
+    let mut panels: BTreeMap<String, Json> = kinds
+        .iter()
+        .map(|k| {
+            let p = panel(json!([{"kind": k, "at": [0, 0, 12, 12]}]));
+            (format!("p-{k}"), p)
+        })
+        .collect();
+    let mut titled = panel(json!([{"kind": "party", "at": [0, 0, 12, 12]}]));
+    titled["title"] = json!("Wing");
+    panels.insert("p-titled".into(), titled);
+    panels.insert(
+        "p-mixed".into(),
+        panel(json!([{"kind": "party", "at": [0, 0, 12, 12]}, {"kind": "text", "at": [12, 0, 12, 12], "text": "Hi"}])),
+    );
+    let mut d = design(Json::Array(parts), json!({}));
+    (d.privacy.teammates, d.privacy.position) = (true, true);
+    let s = serve(d, &panels, &BTreeMap::new());
+    let none = BTreeMap::new();
+    let draws = |part: &str, t: &Team| s.draws("a", part, &none, &|| Some(t.clone()));
+
+    let full = crate::contract::mock_relay::sample_team().team;
+    assert_eq!(full.link, TeamLink::Live);
+    let mut alone = full.clone();
+    alone.members.retain(|m| m.me);
+    (alone.fleet, alone.target, alone.my_squad) = (Vec::new(), None, None);
+    for k in kinds {
+        assert!(draws(k, &full), "{k} with others");
+        assert!(!draws(k, &alone), "{k} alone");
+    }
+    // Alone, but with something of its own kind: drawn.
+    let mut a = alone.clone();
+    a.my_squad = full.my_squad.clone();
+    assert!(draws("squad", &a) && !draws("party", &a));
+    let mut a = alone.clone();
+    a.members[0].help = full.members.iter().find_map(|m| m.help.clone());
+    assert!(draws("help", &a), "the player's own call");
+    let mut a = alone.clone();
+    a.target = full.target.clone();
+    assert!(draws("target", &a));
+    // Not live, or no relay: nothing.
+    let mut lost = full.clone();
+    lost.link = TeamLink::Lost;
+    assert!(!draws("party", &lost));
+    assert!(!s.draws("a", "party", &none, &|| None));
+    // A title of the player's own, or another element: the panel stays.
+    assert!(draws("titled", &alone) && draws("mixed", &alone));
+    // Navigation: only with a destination.
+    assert!(!draws("way", &alone));
+    let to = values(json!({"nav.dest": "Synthetic Outpost"}));
+    assert!(s.draws("a", "way", &to, &|| None));
+}

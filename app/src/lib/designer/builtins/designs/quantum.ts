@@ -24,7 +24,7 @@ export default builtinDesign({
       forms: {
         strip: { line: [0, 0, 24, 1], jump: [0, 1, 14, 11], check: [14, 1, 10, 7], ship: [14, 8, 6, 4], you: [20, 8, 4, 4] },
         wide: { line: [0, 0, 24, 1], jump: [0, 1, 14, 9], check: [14, 1, 10, 7], ship: [14, 8, 10, 4], you: [0, 10, 14, 2] },
-        desk: { line: [0, 0, 24, 1], jump: [0, 1, 24, 5], check: [0, 6, 13, 6], ship: [13, 6, 11, 6] },
+        desk: { line: [0, 0, 24, 1], jump: [0, 1, 14, 8], check: [14, 1, 10, 6], ship: [14, 7, 10, 5], you: [0, 9, 14, 3] },
         tall: { line: [0, 0, 24, 1], jump: [0, 1, 24, 4], check: [0, 5, 24, 4], ship: [0, 9, 24, 3] },
         column: { line: [0, 0, 24, 1], jump: [0, 1, 24, 5], check: [0, 6, 24, 3], ship: [0, 9, 24, 2], you: [0, 11, 24, 1] },
       },
