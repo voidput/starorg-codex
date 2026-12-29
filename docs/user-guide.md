@@ -284,6 +284,9 @@ data** button. A dataset that could not be read is named there and in Activity.
     it needs an owned set, so until one is known titles keep [BP] / [BP?]). A **[BP?]**
     contract also says why under its BLUEPRINTS list: "Not every offer with this title awards
     one" (only some variants award a blueprint) or "Awarded by chance: 25–50%".
+  - In titles, **[Ace]** when an ace pilot can join the contract's fight: its own switch
+    under In contract titles, off by default. The tag carries no number (the game does not
+    take a percent sign inside a title); the chance is the `Ace pilot chance` line under SPAWNS.
   - Which character counts is set on the Blueprints screen (below).
 - **Quest items:** two switches. *Add "Used in" to items missions use* adds
   `Used in: <contract> · <system>` to items the game data ties to a mission (ores, food, armour
@@ -1507,7 +1510,9 @@ or the line is missing.
 `server.game.telemetry.trigger.actions.enabled = 1`, and lets the Actions panel press inputs
 in the game for you: only the ones the game itself lists as triggerable (lights, landing
 gear, shield power, ping...), with **Hold** for the holdable ones. A press is sent at
-once; self destruct, eject, emergency exit and power off ask every time. The app
+once; self destruct, eject, emergency exit and power off ask every time. The game reads
+that line only when it starts: if it was running when you chose Metrics + actions, restart it,
+or the buttons do nothing and the lists stay empty. The app
 also refuses a second press of the same action within a second. With **Metrics** only, the list is
 shown but every button is disabled, and that line is taken out of every channel's
 `USER.cfg`.
