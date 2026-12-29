@@ -675,7 +675,7 @@ window), the sheet also names the file each layer comes from.
     post-exit hook does it after every session; the CLI with `starorg-codex blueprints scan`.
     On Windows, a scheduled task can scan and re-apply for you
     ([windows](windows.md#after-playing-blueprints-and-re-apply)).
-  - **Smart Citizen import.** **Import from Smart Citizen** reads its blueprint tracker export
+  - **Import from files.** **Import from files** reads Smart Citizen's blueprint tracker export
     (`owned-blueprints.json`) into the character you choose.
   - **StarOrg Tools** (optional, off by default, needs sign-in): pull your owned list into one
     character, push the characters you tick ([privacy](privacy.md#starorg-tools)). It covers
@@ -711,7 +711,7 @@ window), the sheet also names the file each layer comes from.
   and the apply says so. The CLI equivalent is
   `starorg-codex blueprints use`, or `apply --character` for one apply.
 - **Fix owned blueprints:** after a character reset or wipe, **Re-scan game logs** reads every log
-  again from the start and **Re-import from Smart Citizen** imports the last export again. Both
+  again from the start and **Re-import from files** imports the last export again. Both
   show what changes before writing. Re-apply afterwards so the markers update.
 - **Reset blueprints** (same card): for after a wipe, when the game took your blueprints but
   the app still lists them. Pick the character; the app removes every blueprint it has for that

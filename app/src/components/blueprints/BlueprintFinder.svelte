@@ -443,7 +443,7 @@
     <div class="bg-card text-muted-foreground grid {STAGE} content-center justify-items-center gap-2 rounded-lg border px-4 text-center text-[12.5px]">
       {#if v.total === 0}
         <p class="text-foreground font-medium">No blueprints known for {scopeAll ? 'any channel' : target.channel} yet.</p>
-        <p class="text-[12px]">Play, then the post-exit hook or a re-scan picks them up from Game.log, or import them from Smart Citizen.</p>
+        <p class="text-[12px]">Play, then the post-exit hook or a re-scan picks them up from Game.log, or import them from a file.</p>
       {:else if prefs.search.trim()}
         <p>No blueprint, mission, faction or system matches “{prefs.search.trim()}”{prefs.owned === 'owned' ? ' among the ones you own' : prefs.owned === 'missing' ? ' among the ones you do not own' : ''}{nFilters ? ' with these filters' : ''}.</p>
         <div class="flex flex-wrap justify-center gap-2">
@@ -453,9 +453,9 @@
         </div>
       {:else if prefs.owned === 'owned' && !nFilters}
         <p class="text-foreground font-medium">No owned blueprints known{prefs.character.length ? ` for ${whose}` : ''} on {scopeAll ? 'any channel' : target.channel} yet.</p>
-        <p class="max-w-sm text-[12px]">Ownership comes from the game's <span class="font-mono">Received Blueprint</span> lines in Game.log (read when you open this page, by the post-exit hook, or a re-scan), from a Smart Citizen export, or from a StarOrg Tools pull. You can also open a blueprint and press “I own this”.</p>
+        <p class="max-w-sm text-[12px]">Ownership comes from the game's <span class="font-mono">Received Blueprint</span> lines in Game.log (read when you open this page, by the post-exit hook, or a re-scan), from an imported file, or from a StarOrg Tools pull. You can also open a blueprint and press “I own this”.</p>
         <div class="flex flex-wrap justify-center gap-2">
-          {#if onimport}<Button variant="outline" size="sm" onclick={onimport}><FileInput aria-hidden="true" /> Import from Smart Citizen</Button>{/if}
+          {#if onimport}<Button variant="outline" size="sm" onclick={onimport}><FileInput aria-hidden="true" /> Import from files</Button>{/if}
           {#if onsources}<Button variant="outline" size="sm" onclick={onsources}>Ownership sources</Button>{/if}
           <Button variant="ghost" size="sm" onclick={() => set({ owned: 'all' })}>Show all blueprints</Button>
         </div>
