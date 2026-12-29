@@ -211,7 +211,7 @@ do not count toward the block: any web page on a paired phone can cause them.
   sent, exactly `http://<bind ip>:<port>`, and every POST must send it; `Sec-Fetch-Site`, when
   sent, `same-origin` or `none`. A refusal is `403 not_allowed_origin`. No CORS header.
 - **Every answer** carries `Content-Security-Policy: default-src 'none'; script-src 'self';
-  style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self'; connect-src 'self';
+  style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self'; media-src data:; connect-src 'self';
   base-uri 'none'; form-action 'none'; frame-ancestors 'none'`, `X-Content-Type-Options:
   nosniff`, `Referrer-Policy: no-referrer`, `Cross-Origin-Resource-Policy: same-origin`.
 - **Protects against:** the internet; unpaired devices (pairing page only); web pages in a

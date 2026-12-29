@@ -11,6 +11,7 @@
    */
   import Smartphone from '@lucide/svelte/icons/smartphone';
   import RemoteFullscreen from '@/components/remote/RemoteFullscreen.svelte';
+  import RemoteKeepAwake from '@/components/remote/RemoteKeepAwake.svelte';
   import type { ShellBar } from '@/components/telemetry/display/DisplayShell.svelte';
   import { DISPLAY_PAGES, DISPLAY_PAGE_LABELS } from '@/lib/display';
   import { cn } from '@/lib/utils';
@@ -93,6 +94,7 @@
     {/each}
   </div>
   <RemoteFullscreen class="focus-visible:ring-ring/60 order-2 rounded-lg @[40rem]/rbar:order-none" on="text-foreground bg-primary/15" off="text-muted-foreground" word="hidden @[56rem]/rbar:inline" />
+  <RemoteKeepAwake class="focus-visible:ring-ring/60 order-2 rounded-lg @[40rem]/rbar:order-none" on="text-foreground bg-primary/15" off="text-muted-foreground" word="hidden @[64rem]/rbar:inline" />
   <button
     type="button"
     class={cn('press focus-visible:ring-ring/60 order-2 inline-flex h-11 min-w-11 shrink-0 items-center justify-center gap-2 rounded-lg px-2 text-[13px] outline-none focus-visible:ring-2 @[40rem]/rbar:order-none', page === 'device' ? 'text-foreground bg-primary/15' : 'text-muted-foreground')}
