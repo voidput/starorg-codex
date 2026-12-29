@@ -107,6 +107,7 @@ updated: 2026-12-27
 - [Squads from the relay in the team parts (2.2)](plans/specs/relay-squads.md)
 - [Mining auto-read: scanner and refinery screens (2.3 spec)](plans/specs/mining-auto-read.md)
 - [Ship deck map opened from a key (2.2 spike, 2.3)](plans/specs/ship-deck-map.md)
+- [Designer studio: pictures, 3D models, scripts and shared designs](plans/specs/designer-studio.md)
 - Decisions: [Tauri + Svelte UI](decisions/tauri-svelte-ui.md) · [StarBreaker as a library](decisions/starbreaker-as-library.md) · [Own patch format](decisions/own-patch-format.md) · [Rename to starorg-codex (0.3.0)](decisions/rename-to-starorg-codex.md) · [HID library for device lights](decisions/hid-library.md)
 - [Now](plans/now/todo.md) · [Next](plans/next/backlog.md) · [Later](plans/later/ideas.md)
 

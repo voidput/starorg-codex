@@ -104,6 +104,7 @@ updated: 2026-12-27
 - [[plans/specs/relay-squads|Squads from the relay in the team parts (2.2)]] ([plain](plans/specs/relay-squads.md))
 - [[plans/specs/mining-auto-read|Mining auto-read: scanner and refinery screens (2.3 spec)]] ([plain](plans/specs/mining-auto-read.md))
 - [[plans/specs/ship-deck-map|Ship deck map opened from a key (2.2 spike, 2.3)]] ([plain](plans/specs/ship-deck-map.md))
+- [[plans/specs/designer-studio|Designer studio: pictures, 3D models, scripts and shared designs]] ([plain](plans/specs/designer-studio.md))
 
 ## Repo (outside the vault, plain links only)
 - [README](../README.md) · [Contributing](../CONTRIBUTING.md) · [Agent and repo guide](../AGENTS.md) · [Patches and pull requests](../PATCH.md) · [Code of Conduct](../CODE_OF_CONDUCT.md) · [Security policy](../SECURITY.md)
