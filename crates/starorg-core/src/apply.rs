@@ -1604,11 +1604,18 @@ pub fn apply(ctx: &Ctx, t: &Target<'_>, opts: &ApplyOpts, source: &dyn GameSourc
     r.obtain = obtain_stats;
     // Curated names from the same patch set merge applies (spec missing-names, tier 1).
     let curated = patch::curated_names(&inputs.patches, &loaded.game_data, t.build());
+    // Owned names another text mod wrote into the log, for a store no scan has matched yet.
+    let mut owned = inputs.owned.clone();
+    owned.resolve_names(&blueprints::catalog::Resolver::new(
+        blueprints::catalog::BlueprintCatalog::blueprints(
+            &blueprints::catalog::GameDataCatalog::new(&loaded.game_data, &stock),
+        ),
+    ));
     let generated = crate::enhance::generate_named(
         gd,
         &stock,
         &enhance_profile,
-        &inputs.owned,
+        &owned,
         inputs.ship_names.active(),
         hints.as_ref(),
         &curated,

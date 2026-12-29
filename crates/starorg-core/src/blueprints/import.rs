@@ -5,7 +5,7 @@
 //! only tracked and is not imported. Names carry Tag Builder prefixes (`[CIV-S3-A] ...`),
 //! stripped before matching against the catalog.
 
-use super::catalog::{BlueprintCatalog, index};
+use super::catalog::{BlueprintCatalog, Resolver, index};
 use super::{OwnedSet, SOURCE_SMART_CITIZEN, Source, normalize, strip_tags};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
@@ -153,6 +153,7 @@ pub fn merge_with(
             ..ImportReport::default()
         };
     }
+    let names = Resolver::new(catalog.blueprints());
     let before: BTreeSet<String> = set.entries.keys().cloned().collect();
     let mut stripped: Vec<(String, String, Vec<String>)> = Vec::new();
     if replace && !idx.is_empty() {
@@ -176,7 +177,13 @@ pub fn merge_with(
             rep.not_completed += 1;
             continue;
         }
-        let key = normalize(&e.name);
+        // A name another text mod wrote (`S1A ...`) is that one blueprint, under its own name.
+        let by_mod = names.resolve(&e.name);
+        let name = match &by_mod {
+            Some(r) if r.unique => r.name.as_str(),
+            _ => e.name.as_str(),
+        };
+        let key = normalize(name);
         if key.is_empty() {
             rep.unmatched.push(e.name.clone());
             continue;
@@ -185,14 +192,15 @@ pub fn merge_with(
             rep.duplicates += 1;
             continue;
         }
-        let Some(ids) = idx.get(&key) else {
+        let by_mod = by_mod.as_ref().map(|r| vec![r.id.clone()]);
+        let Some(ids) = by_mod.as_ref().or_else(|| idx.get(&key)) else {
             rep.unmatched.push(e.name.clone());
             continue;
         };
         // Marked by hand counts as known when it is the very blueprint.
         let known = before.contains(&key) || (ids.len() == 1 && set.is_marked(&ids[0]));
         set.add(
-            &e.name,
+            name,
             Source {
                 kind: SOURCE_SMART_CITIZEN.into(),
                 time: export.exported_at.clone(),
@@ -220,6 +228,8 @@ pub fn merge_with(
             rep.imported.push(e.name.clone());
         }
     }
+    // Entries from the logs that name an imported blueprint the way a text mod did join it.
+    set.resolve_names(&names);
     // What the last import had and this one does not, unless it is marked by hand as well.
     rep.removed = stripped
         .into_iter()
@@ -341,6 +351,29 @@ mod tests {
         assert!(r2.imported.is_empty() && r2.ambiguous.is_empty());
         assert_eq!(r2.known.len(), 4);
         assert_eq!(set.entries.len(), 4);
+    }
+
+    /// Rows with another text mod's names go in under the blueprint's own, and stay known.
+    #[test]
+    fn mod_names_import_as_the_blueprint() {
+        let cat = ListCatalog::parse("bp_craft_a_s01_x\tMock Drive\n");
+        let ex = parse_export(
+            br#"{"version": 1, "exportedAt": "2026-12-01T00:00:00Z",
+                "blueprints": [{"name": "S1A Mock Drive", "completed": true}]}"#,
+        )
+        .unwrap();
+        let mut set = OwnedSet::new(Some("1001"));
+        let r = merge(&ex, &cat, &mut set);
+        assert_eq!((r.imported.len(), r.unmatched.len()), (1, 0));
+        assert_eq!(set.entries["mock drive"].ids, vec!["bp_craft_a_s01_x"]);
+        for replace in [false, true] {
+            let r = merge_with(&ex, &cat, &mut set, replace);
+            assert_eq!(
+                (r.known.len(), r.imported.len(), r.removed.len()),
+                (1, 0, 0)
+            );
+        }
+        assert_eq!(set.entries.len(), 1);
     }
 
     #[test]

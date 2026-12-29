@@ -539,6 +539,9 @@ window), the sheet also names the file each layer comes from.
   the game keeps in `logbackups`. If a log was deleted, for example by reinstalling the game, the
   blueprints received in it cannot be found there. Add them by hand (next point), or with an
   import from Smart Citizen or a pull from StarOrg Tools.
+- **Logs written while another text mod was installed** hold that mod's names. The app still finds
+  the blueprint for a size and grade before or after the name (`S1A Slipstream`,
+  `Slipstream [STH-S1-A]`), for a raw name key (`@item_Name_...`) and for `WhiteHot Racing Helmet` style names. No re-scan is needed.
 - **I own this:** open a blueprint (in any view) and press **I own this** at the top of its
   detail to mark it as owned by a character, on the channel picked at the top (HOTFIX shares LIVE's
   list). With several characters and none picked under Ownership, a menu asks which. Once one of

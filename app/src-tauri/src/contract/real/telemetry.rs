@@ -159,7 +159,11 @@ impl RealBackend {
     /// The owned blueprints as Apply picks them for `data` (the channel's character setting
     /// over the stored sets; read only, no log scan), read again at most every
     /// [`MISSION_OWNED_TTL`]. `None`: no set stored or it cannot be read.
-    fn mission_owned(&self, data: &std::path::Path) -> Option<starorg_core::blueprints::Selection> {
+    fn mission_owned(
+        &self,
+        data: &std::path::Path,
+        d: &super::LoadedData,
+    ) -> Option<starorg_core::blueprints::Selection> {
         use starorg_core::blueprints;
         if let Some((dir, at, sel)) = &self.mem().mission_owned
             && dir == data
@@ -169,7 +173,12 @@ impl RealBackend {
         }
         let sel = if blueprints::dir(data).is_dir() {
             let choice = blueprints::active_setting(data).ok().flatten();
-            blueprints::select_setting(data, choice.as_deref()).ok()
+            blueprints::select_setting(data, choice.as_deref())
+                .ok()
+                .map(|mut s| {
+                    s.resolve_names(&super::resolver_for(d));
+                    s
+                })
         } else {
             None
         };
@@ -474,7 +483,7 @@ impl TelemetryBackend for RealBackend {
         let (f, ch) = self.telemetry_target(&target).ok()?;
         let d = self.loaded(&f, &ch, false).ok()?;
         let data = self.data_dir(&f, &ch);
-        let owned: Box<dyn OwnedBlueprints> = match self.mission_owned(&data) {
+        let owned: Box<dyn OwnedBlueprints> = match self.mission_owned(&data, &d) {
             Some(s) => Box::new(s),
             None => Box::new(NoneOwned),
         };
