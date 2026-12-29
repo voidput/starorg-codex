@@ -31,7 +31,7 @@
   import ActionButton from '@/components/telemetry/controls/ActionButton.svelte';
   import FootPad from '@/components/telemetry/controls/FootPad.svelte';
   import { emoteWord, humanName } from '@/lib/telemetry';
-  import { padGroups, padReadyText } from '@/lib/actionsPad';
+  import { NO_ACTIONS_YET, padGroups, padReadyText } from '@/lib/actionsPad';
   import { cellsOf } from '@/lib/cockpit/controlSets';
   import { controls } from '@/lib/stores/controls.svelte';
   import { telemetry } from '@/lib/stores/telemetry.svelte';
@@ -99,7 +99,7 @@
     {:else if !list}
       <p class="text-muted-foreground text-[14px]" role="status">Reading the game's actions…</p>
     {:else if groups.length === 0}
-      <p class="text-muted-foreground text-[14px]">The game lists its actions once you have spawned.</p>
+      <p class="text-muted-foreground text-[14px]">{NO_ACTIONS_YET}</p>
     {:else}
       <!-- Groups flow side by side, each its label over its buttons; every button one cell of the
            same size (a set row two). -->
