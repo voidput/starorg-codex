@@ -695,9 +695,10 @@
                 <div class={cn("grid gap-1", NEST)}>
                   <SwitchRow id="m-rep-factions" size="sm" disabled={off || !d.mission.title_reputation} label="Each faction's amount, such as [250 / 425 Rep]" hint="When a contract pays a guild and a company different amounts: guild first. Off: the largest. A title that would get long keeps the largest." checked={d.mission.title_rep_factions} onchange={(v) => edit((p) => (p.mission.title_rep_factions = v))} />
                 </div>
+                <SwitchRow id="m-ace" size="sm" disabled={off} label="[Ace] when an ace pilot can join the fight" hint="Off by default. The chance itself is in the contract's SPAWNS section (Ace pilot chance)." checked={d.mission.title_ace} onchange={(v) => edit((p) => (p.mission.title_ace = v))} />
                 <SwitchRow id="m-em" size="sm" disabled={off} label="Highlight title tags" hint="Shows the reputation and blueprint tags in the colour picked below. Blue by default." checked={d.mission.title_em} onchange={(v) => edit((p) => (p.mission.title_em = v))} />
                 <div class={cn("grid gap-2 pt-1", NEST)}>
-                  {@render emRow('title_rep_em', 'Reputation tag', off || !d.mission.title_em || !d.mission.title_reputation)}
+                  {@render emRow('title_rep_em', 'Reputation and ace tags', off || !d.mission.title_em || !(d.mission.title_reputation || d.mission.title_ace))}
                 </div>
               </Card.Content>
             </Card.Root>
