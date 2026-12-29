@@ -564,6 +564,20 @@ impl LoadedData {
 /// One build's finder catalogue.
 type BpCatalog = Arc<Vec<bp_finder::CatalogItem>>;
 
+/// [`resolver_of`] from game data instead of the finder's catalogue.
+fn resolver_for(d: &LoadedData) -> blueprints::catalog::Resolver {
+    blueprints::catalog::Resolver::new(GameDataCatalog::new(&d.game_data, &d.stock).blueprints())
+}
+
+/// Finds the blueprints behind names another text mod wrote into the logs.
+fn resolver_of(c: &[bp_finder::CatalogItem]) -> blueprints::catalog::Resolver {
+    blueprints::catalog::Resolver::new(c.iter().map(|i| blueprints::catalog::CatalogEntry {
+        id: i.id.clone(),
+        record: i.record.clone(),
+        name: i.name.clone(),
+    }))
+}
+
 /// Draft-profile tables kept for the preview (each holds a channel's generated text).
 const PREVIEW_TABLES: usize = 3;
 
@@ -1596,6 +1610,9 @@ impl RealBackend {
                 return Ok(t);
             }
         }
+        // As apply does: a store no scan has matched yet reads the same here.
+        let mut owned = inp.owned.clone();
+        owned.resolve_names(&resolver_for(&d));
         let tbl = Arc::new(table::build(&table::Inputs {
             stock: &d.stock,
             game_data: &d.game_data,
@@ -1603,7 +1620,7 @@ impl RealBackend {
             profile: &eprof,
             patches: &patches,
             overrides: &inp.overrides,
-            owned: &inp.owned,
+            owned: &owned,
             groups: &d.groups,
             owners: d.owners(),
             ship_names: inp.ship_names.active(),
@@ -1934,6 +1951,25 @@ impl RealBackend {
         self.scan_held(f, ch);
     }
 
+    /// Finds the blueprints behind other text mods' names in `ch`'s store, from names already
+    /// in memory (never read just for this). Only for the channel the store belongs to, as
+    /// for marks.
+    fn store_resolver(&self, id: &str, ch: &Channel) -> Option<blueprints::catalog::Resolver> {
+        if blueprints::store_channel(&ch.name) != ch.name {
+            return None;
+        }
+        let slot = (id.to_string(), ch.name.clone());
+        let (catalog, data) = {
+            let m = self.mem();
+            let c = m.bp_catalogs.get(&slot).map(|(_, c)| c.clone());
+            (c, m.data.get(&slot).cloned())
+        };
+        match catalog {
+            Some(c) => Some(resolver_of(&c)),
+            None => data.map(|d| resolver_for(&d)),
+        }
+    }
+
     fn scans_lock(&self) -> MutexGuard<'_, ()> {
         self.scans.lock().unwrap_or_else(|e| e.into_inner())
     }
@@ -1979,6 +2015,10 @@ impl RealBackend {
             };
             store.rename_marks(&data, &name_of).unwrap_or(0) > 0
         });
+        // Names another text mod wrote into the log get their blueprint.
+        let resolved = self
+            .store_resolver(id, ch)
+            .is_some_and(|n| store.resolve_names(&data, &n).unwrap_or(0) > 0);
         for w in r
             .warnings
             .iter()
@@ -1986,7 +2026,7 @@ impl RealBackend {
         {
             self.log(LogLevel::Warn, Some(JobKind::Import), Some(&ch.name), w);
         }
-        if r.disabled && repaired.is_none() && r.hotfix_merge.is_none() && !renamed {
+        if r.disabled && repaired.is_none() && r.hotfix_merge.is_none() && !renamed && !resolved {
             return;
         }
         if let Err(e) = store.save(&data) {
@@ -2180,6 +2220,13 @@ impl RealBackend {
         }
         inp.unattributed = blueprints::load_unattributed(&data).ok();
         inp.catalog = self.bp_catalog(f, ch, current);
+        // The scan above may have run before this build's names were read.
+        if let Some(c) = &inp.catalog {
+            let names = resolver_of(c);
+            for set in inp.sets.iter_mut().chain(inp.unattributed.as_mut()) {
+                set.resolve_names(&names);
+            }
+        }
         inp
     }
 
@@ -4235,6 +4282,8 @@ impl Backend for RealBackend {
         } else {
             Store::default()
         };
+        // Settled before the report, so a name another text mod wrote is not told as a change.
+        store.mod_names = f.id.as_deref().and_then(|id| self.store_resolver(id, ch));
         let rep = bp_repair::rebuild_from_logs(&ch.dir, &data, &mut store, req.replace, None)
             .map_err(io)?;
         let refused = rep.replace_refusal();

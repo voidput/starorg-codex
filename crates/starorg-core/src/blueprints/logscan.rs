@@ -401,6 +401,9 @@ pub struct Store {
     /// scan removes the cut names in [`ScanState::cut`] that are no blueprint; without them,
     /// they wait.
     pub known_names: Option<BTreeSet<String>>,
+    /// Finds the blueprints behind names another text mod wrote, set by a caller that has the
+    /// build's names: a scan then ends with [`Self::resolve_names`].
+    pub mod_names: Option<super::catalog::Resolver>,
 }
 
 impl Store {
@@ -446,6 +449,30 @@ impl Store {
             };
             let Ok(mut set) = set else { continue };
             let n = set.rename_marks(name_of);
+            if n > 0 {
+                *self.set_mut(channel_data, &g)? = set;
+                changed += n;
+            }
+        }
+        Ok(changed)
+    }
+
+    /// [`OwnedSet::resolve_names`] over every character; only sets that change are written.
+    /// A set that does not read is left alone.
+    pub fn resolve_names(
+        &mut self,
+        channel_data: &Path,
+        names: &super::catalog::Resolver,
+    ) -> Result<usize, String> {
+        let geids: Vec<String> = self.characters.characters.keys().cloned().collect();
+        let mut changed = 0;
+        for g in geids {
+            let set = match self.sets.get(&g) {
+                Some(s) => Ok(s.clone()),
+                None => super::load_set(channel_data, &g),
+            };
+            let Ok(mut set) = set else { continue };
+            let n = set.resolve_names(names);
             if n > 0 {
                 *self.set_mut(channel_data, &g)? = set;
                 changed += n;
@@ -892,6 +919,12 @@ pub fn scan(
             }
         }
         store.known_names = Some(known);
+    }
+    if let Some(names) = store.mod_names.take() {
+        if let Err(e) = store.resolve_names(channel_data, &names) {
+            rep.warnings.push(format!("matching blueprint names: {e}"));
+        }
+        store.mod_names = Some(names);
     }
     for (g, _) in &mut rep.new_blueprints {
         if let Some(x) = g {

@@ -346,6 +346,48 @@ impl OwnedSet {
         changed
     }
 
+    /// Give the entries whose name another text mod wrote the id of their blueprint
+    /// ([`catalog::Resolver`]); the name stays as logged. One whose blueprint the set also has
+    /// under its own name joins that entry. Returns how many entries changed.
+    pub fn resolve_names(&mut self, names: &catalog::Resolver) -> usize {
+        let found: Vec<(String, catalog::Resolved)> = self
+            .entries
+            .iter()
+            .filter(|(k, e)| !k.starts_with(MANUAL_KEY) && !e.ambiguous)
+            .filter_map(|(k, _)| Some((k.clone(), names.resolve(k)?)))
+            .collect();
+        let mut changed = 0;
+        for (k, r) in found {
+            let e = &self.entries[&k];
+            if !e.ids.is_empty() && !e.ids.iter().any(|i| i.eq_ignore_ascii_case(&r.id)) {
+                continue;
+            }
+            // Under its own name already, or marked by hand (keyed by id; counts and lists
+            // join a mark to the entry of its name): one blueprint, one entry.
+            let join = r.unique
+                && (self.is_marked(&r.id)
+                    || self.entries.get(&r.key).is_some_and(|e| !e.ambiguous));
+            if join && let Some(e) = self.entries.remove(&k) {
+                let own = self.entries.entry(r.key).or_insert_with(|| OwnedEntry {
+                    name: clean_name(strip_tags(&r.name)),
+                    ids: vec![r.id],
+                    ambiguous: false,
+                    favorite: false,
+                    sources: Vec::new(),
+                });
+                own.favorite |= e.favorite;
+                for s in e.sources {
+                    own.add_source(s);
+                }
+                changed += 1;
+            } else if let Some(e) = self.entries.get_mut(&k).filter(|e| e.ids.is_empty()) {
+                e.ids.push(r.id);
+                changed += 1;
+            }
+        }
+        changed
+    }
+
     /// The blueprints the set holds, by key -> display name: one marked by hand that a log, an
     /// import or StarOrg Tools also names is there once, under the name.
     pub fn held(&self) -> BTreeMap<String, String> {
@@ -1020,6 +1062,20 @@ pub fn select(channel_data: &Path, choice_value: Option<&str>) -> Result<Selecti
     })
 }
 
+impl Selection {
+    /// Also own the blueprints whose names another text mod wrote ([`catalog::Resolver`]), for
+    /// a store no scan has matched yet. `hash` stays the stored set's.
+    pub fn resolve_names(&mut self, names: &catalog::Resolver) {
+        let found: Vec<String> = self
+            .names
+            .iter()
+            .filter_map(|n| names.resolve(n))
+            .map(|r| r.id.to_ascii_lowercase())
+            .collect();
+        self.ids.extend(found);
+    }
+}
+
 /// The selected owned set feeds the mission generator's `[Owned]` markers (spec 6.5): a
 /// blueprint is owned when its id or record name was matched on import, or when its
 /// display name normalises to an owned name (log entries carry names only).
@@ -1063,6 +1119,59 @@ mod tests {
         assert_eq!(strip_tags("Plain Name"), "Plain Name");
         assert_eq!(strip_tags("Name [tail]"), "Name [tail]");
         assert_eq!(strip_tags("[unclosed Name"), "[unclosed Name");
+    }
+
+    #[test]
+    fn mod_names_get_their_blueprint_id_or_join_its_name() {
+        let names = catalog::Resolver::new(catalog::BlueprintCatalog::blueprints(
+            &catalog::ListCatalog::parse(
+                "bp_craft_a_s01_x\tMock Drive\nbp_craft_b_s02_x\tTwin\nbp_craft_b_s03_x\tTwin\n",
+            ),
+        ));
+        let src = |kind: &str, time: &str| Source {
+            kind: kind.into(),
+            time: Some(time.into()),
+            marked: None,
+            file: None,
+        };
+        let mut set = OwnedSet::new(Some("1001"));
+        for n in ["S1A Mock Drive", "I3B Twin", "Nowhere"] {
+            set.add(n, src(SOURCE_LOG, "2026-05-17T00:00:00Z"));
+        }
+        assert_eq!(set.resolve_names(&names), 2);
+        assert_eq!(set.resolve_names(&names), 0, "settled");
+        let e = &set.entries["s1a mock drive"];
+        assert_eq!(
+            (e.name.as_str(), &e.ids[..]),
+            ("S1A Mock Drive", &["bp_craft_a_s01_x".to_string()][..])
+        );
+        assert_eq!(set.entries["i3b twin"].ids, vec!["bp_craft_b_s03_x"]);
+        assert!(set.entries["nowhere"].ids.is_empty());
+        // An import names it as the game does: one blueprint, both sources.
+        set.add(
+            "Mock Drive",
+            src(SOURCE_SMART_CITIZEN, "2026-12-29T00:00:00Z"),
+        );
+        assert_eq!(set.resolve_names(&names), 1);
+        assert!(!set.entries.contains_key("s1a mock drive"));
+        let e = &set.entries["mock drive"];
+        assert_eq!(e.sources.len(), 2);
+        assert_eq!(e.received(), Some("2026-05-17T00:00:00Z"));
+        assert_eq!(set.count(), 3);
+        // Marked by hand while it showed as missing: still one blueprint.
+        let mut set = OwnedSet::new(Some("1001"));
+        set.mark("bp_craft_a_s01_x", "Mock Drive", "2026-12-01T00:00:00Z");
+        set.add("S1A Mock Drive", src(SOURCE_LOG, "2026-05-17T00:00:00Z"));
+        assert_eq!(set.count(), 2);
+        assert_eq!(set.resolve_names(&names), 1);
+        assert_eq!(set.count(), 1);
+        assert!(set.is_marked("bp_craft_a_s01_x"));
+        let listed = set.listed();
+        assert_eq!(listed.len(), 1);
+        assert_eq!(
+            (listed[0].name.as_str(), listed[0].sources.len()),
+            ("Mock Drive", 2)
+        );
     }
 
     #[test]
