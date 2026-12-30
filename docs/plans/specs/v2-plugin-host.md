@@ -2,7 +2,7 @@
 title: "2.x plugin host: manifests, dependencies, lifecycle and grants (P2)"
 tags: [docs, plans, specs]
 status: draft
-updated: 2026-12-27
+updated: 2026-12-29
 ---
 
 # 2.x plugin host: manifests, dependencies, lifecycle and grants (P2)
@@ -524,7 +524,9 @@ A new half, `PluginBackend`, in `app/src-tauri/src/contract/plugins.rs`, added t
 `plugin_set_data_limit`, `plugin_delete_data`, `plugin_start_empty`, `plugin_uninstall`,
 `plugins_remove_all`, `plugins_kept_data`, `plugin_delete_kept`. No shipped build has such a
 plugin: there each answers "not available in this version of the app", and
-`PluginInfo.package` and `PluginList.packages` are absent.
+`PluginInfo.package` and `PluginList.packages` are absent. A thirteenth of the same kind,
+`plugins_repair_stop_list` (12-29, no request, answers `PluginList`), repairs a damaged stop list
+(plugin sandbox spec, section 14).
 
 Event `plugins` (`PLUGINS_EVENT`): the whole `PluginList` after every pass that changed a
 state, an activity line or a hold. The list is small; no partial updates.

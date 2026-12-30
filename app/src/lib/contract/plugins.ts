@@ -147,7 +147,8 @@ export type PluginPackageOrigin = 'index' | 'file';
 /** What a plugin may read of Game.log. */
 export type PluginLogPick = 'off' | 'events' | 'redacted' | 'raw';
 
-export type PluginDataState = 'ok' | 'new' | 'newer' | 'damaged';
+/** `unreadable`: it cannot be opened; offer "Start with an empty database", as for a damaged one. */
+export type PluginDataState = 'ok' | 'new' | 'newer' | 'damaged' | 'unreadable';
 
 /** The answer an uninstall needs; there is no default. */
 export type PluginSavedAnswer = 'keep' | 'delete';
@@ -204,7 +205,7 @@ export interface PluginInstalled {
 }
 
 export interface PluginPackage {
-  /** `ready`, `not_installed`, `blocked_by_starorg`, `list_too_old`, `held_not_listed`, `not_the_published`, `withdrawn`, `older_than_published`, `needs_newer_app`, `below_minimum`, `key_not_known`, `changing`, `installed_list_unreadable`. */
+  /** `ready`, `not_installed`, `blocked_by_starorg`, `list_too_old`, `stop_list_unreadable`, `stop_list_newer`, `held_not_listed`, `not_the_published`, `withdrawn`, `older_than_published`, `needs_newer_app`, `below_minimum`, `key_not_known`, `changing`, `installed_list_unreadable`, `installed_list_not_opened`. */
   state: string;
   /** Shown as is; empty when ready. */
   text: string;
@@ -217,8 +218,10 @@ export interface PluginPackage {
 export interface PluginPackagesInfo {
   /** This build installs a plugin from a file. */
   from_file: boolean;
-  /** The list of installed plugins does not read: none runs, and `plugins_remove_all` is offered. */
+  /** The list of installed plugins does not read: none runs, and `plugins_remove_all` is offered. Not for one that cannot be opened. */
   list_unreadable: boolean;
+  /** The stop list on this PC is damaged: none runs, and `plugins_repair_stop_list` is offered. */
+  stop_list_damaged: boolean;
 }
 
 export interface PluginReviewLine {
@@ -328,6 +331,7 @@ export interface PluginCommandMap {
   plugin_start_empty: [{ req: { id: string } }, PluginList];
   plugin_uninstall: [{ req: { id: string; saved: PluginSavedAnswer } }, PluginList];
   plugins_remove_all: [Record<string, never>, PluginList];
+  plugins_repair_stop_list: [Record<string, never>, PluginList];
   plugins_kept_data: [Record<string, never>, PluginKeptData];
   plugin_delete_kept: [{ req: { id: string } }, PluginKeptData];
   plugin_values: [Record<string, never>, PluginValueSource[]];
@@ -350,6 +354,7 @@ export const PLUGIN_COMMANDS = [
   'plugin_start_empty',
   'plugin_uninstall',
   'plugins_remove_all',
+  'plugins_repair_stop_list',
   'plugins_kept_data',
   'plugin_delete_kept',
   'plugin_values',
@@ -378,6 +383,8 @@ export const pluginsApi = {
   startEmpty: (id: string) => call('plugin_start_empty', { req: { id } }),
   uninstall: (id: string, saved: PluginSavedAnswer) => call('plugin_uninstall', { req: { id, saved } }),
   removeAll: () => call('plugins_remove_all', none),
+  /** Only while `stop_list_damaged`: asks in a system dialog, then reads a fresh official list. */
+  repairStopList: () => call('plugins_repair_stop_list', none),
   keptData: () => call('plugins_kept_data', none),
   deleteKept: (id: string) => call('plugin_delete_kept', { req: { id } }),
   /** Whose live values there can be; empty in a build without sandboxed plugins. */

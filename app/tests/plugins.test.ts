@@ -197,10 +197,13 @@ test('sandboxed plugins in the mock: absent by default; a review is answered onc
   const plain = createPluginsMock(list, undefined);
   assert.equal(plain.handlers.plugins_list().packages, undefined);
   assert.throws(() => plain.handlers.plugin_review_file(), { code: 'invalid' });
+  assert.throws(() => plain.handlers.plugins_repair_stop_list(), { message: 'not available in this version of the app' });
 
   const packages = { list: samples.plugins_list_packages, review: samples.plugin_review, update: samples.plugin_review_update, kept: samples.plugins_kept_data };
   const m = createPluginsMock(list, undefined, { relay: () => ({ available: false }) as never, setRelayPlugin: () => {}, telemetryRuns: false, packages });
   const installed = (id: string) => row(m.handlers.plugins_list(), id).package!.installed;
+  assert.equal(m.handlers.plugins_list().packages!.stop_list_damaged, false);
+  assert.throws(() => m.handlers.plugins_repair_stop_list(), { code: 'invalid' }, 'only a damaged list');
   const review = m.handlers.plugin_review_file()!;
   assert.equal(installed(review.id), null);
   assert.throws(() => m.handlers.plugin_install({ req: { ticket: review.ticket } }), { code: 'needs-decision' });

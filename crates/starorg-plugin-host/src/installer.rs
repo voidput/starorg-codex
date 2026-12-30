@@ -22,7 +22,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError, TryLockError};
 
 use starorg_core::source::plugin_index::{
-    AtBuild, IndexId, IndexRead, IndexState, IndexVersion, PluginSource,
+    AtBuild, IndexId, IndexRead, IndexState, IndexVersion, PluginSource, StateError,
 };
 use starorg_plugin_api::manifest::MAX_DATA;
 use starorg_plugin_api::{ContentGrant, LogGrant, PluginId, Version};
@@ -30,7 +30,7 @@ use starorg_plugin_api::{ContentGrant, LogGrant, PluginId, Version};
 use crate::bundle;
 use crate::installed::{self, Given, Installed, InstalledEntry, InstalledError, Origin};
 use crate::package::{
-    MAX_PACKED, MAX_SIGNATURE, Package, Slot, read_file_package, read_package_within,
+    MAX_PACKED, MAX_SIGNATURE, Package, PluginKeys, Slot, read_file_package, read_package_within,
 };
 use crate::review::{Ask, Facts, Pick, Refusal, Review, asks, given, log_grant, review};
 use crate::sandbox::{Granted, InList, PackageFacts, PackageState, copy_of, package_state, unfit};
@@ -176,6 +176,17 @@ fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
     m.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
+/// Why a stop list cannot be used or repaired, for the window.
+fn stop_list(e: StateError) -> Refusal {
+    match e {
+        StateError::Newer => Refusal::StopListNewer,
+        StateError::NotDamaged => Refusal::StopListReads,
+        StateError::Damaged | StateError::TooManyBlocks | StateError::Io(_) => {
+            Refusal::StopListUnreadable
+        }
+    }
+}
+
 impl Installer {
     /// `data`: the app's data folder. `rows`: every slot of this app release.
     pub fn new(
@@ -227,7 +238,7 @@ impl Installer {
     fn state(&self) -> Result<(Installed, IndexState), Refusal> {
         let _files = lock(&self.files);
         let installed = Installed::read(&self.data)?;
-        let index = IndexState::load(&self.data).map_err(|_| Refusal::StopListUnreadable)?;
+        let index = IndexState::load(&self.data).map_err(stop_list)?;
         Ok((installed, index))
     }
 
@@ -235,15 +246,22 @@ impl Installer {
     // The official list
     // -----------------------------------------------------------------------------------
 
+    /// Every slot's id.
+    fn index_ids(&self) -> Vec<IndexId> {
+        let ids = self.rows.iter().map(|r| r.slot.id().as_str());
+        ids.filter_map(|id| IndexId::parse(id).ok()).collect()
+    }
+
+    /// The keys that may sign the statement of `id`.
+    fn statement_keys(&self, id: &IndexId) -> Option<&PluginKeys> {
+        let row = (self.rows.iter()).find(|r| r.slot.id().as_str() == id.as_str());
+        row.map(|r| &r.slot.keys)
+    }
+
     /// Reads the official index and the statements of every slot, stores what is new and
     /// applies it to what is installed. Returns the ids whose statement was valid.
     pub fn refresh(&self) -> Vec<IndexId> {
-        let ids: Vec<IndexId> = self
-            .rows
-            .iter()
-            .filter_map(|r| IndexId::parse(r.slot.id().as_str()).ok())
-            .collect();
-        let read = self.side.read_index(&ids);
+        let read = self.side.read_index(&self.index_ids());
         let valid = {
             let _files = lock(&self.files);
             self.store_read(read)
@@ -254,18 +272,13 @@ impl Installer {
     }
 
     fn store_read(&self, read: Option<IndexRead>) -> Vec<IndexId> {
-        // A stop list that does not read is not written over: its blocks would be gone.
+        // A stop list that does not read is not written over: its blocks would be gone. Only the
+        // user can have it repaired.
         let Ok(mut state) = IndexState::load(&self.data) else {
             return Vec::new();
         };
         let now = self.side.now();
-        let keys = |id: &IndexId| {
-            let row = self
-                .rows
-                .iter()
-                .find(|r| r.slot.id().as_str() == id.as_str());
-            row.map(|r| &r.slot.keys)
-        };
+        let keys = |id: &IndexId| self.statement_keys(id);
         let valid = read.and_then(|r| take_read(&mut state, &r, keys, now).ok());
         if valid.is_none() {
             state.record_failure(now);
@@ -273,8 +286,13 @@ impl Installer {
         if state.save(&self.data).is_err() {
             return Vec::new();
         }
-        // A copy that waited for the list is a published one from now on, if a review would
-        // still take it.
+        self.release_listed(&state);
+        valid.unwrap_or_default()
+    }
+
+    /// A copy that waited for the list is a published one from now on, if a review would still
+    /// take it. Called with the files held.
+    fn release_listed(&self, state: &IndexState) {
         if let Ok(mut installed) = Installed::read(&self.data) {
             let waiting: Vec<PluginId> = (installed.plugins())
                 .filter(|(id, e)| {
@@ -297,7 +315,6 @@ impl Installer {
                 let _ = installed.write(&self.data);
             }
         }
-        valid.unwrap_or_default()
     }
 
     /// The consent to a plugin that may not run any more is over.
@@ -333,8 +350,8 @@ impl Installer {
     pub fn package_state(&self, id: &PluginId) -> PackageState {
         let keys = (self.row(id)).map_or_else(|_| Vec::new(), |r| r.slot.keys.ids());
         let _files = lock(&self.files);
-        let installed = Installed::read(&self.data).ok();
-        let index = IndexState::load(&self.data).ok();
+        let installed = Installed::read(&self.data);
+        let index = IndexState::load(&self.data);
         package_state(
             id,
             &PackageFacts {
@@ -645,34 +662,49 @@ impl Installer {
         let mut work = self.begin()?;
         *work = None;
         self.held(id, || {
-            {
+            let files = {
                 let _files = lock(&self.files);
                 let mut installed = Installed::read(&self.data)?;
                 if installed.get(id).is_none() {
                     return Err(InstalledError::NotInstalled.into());
                 }
                 self.side.consent_ended(id);
-                installed::uninstall(&self.data, &mut installed, id)?;
-            }
+                let files = installed::uninstall(&self.data, &mut installed, id);
+                if installed.get(id).is_some() {
+                    return Ok(files?);
+                }
+                // It is off the list: a file that another program holds stops nothing below, and
+                // is told at the end.
+                files
+            };
             let erased = match what {
                 Saved::Keep => Ok(()),
                 Saved::Delete => saved::delete_saved(&self.data, id),
             };
             self.side.removed(id).map_err(Refusal::Other)?;
-            Ok(erased?)
+            erased?;
+            Ok(files?)
         })
+    }
+
+    /// Only a list that does not read is started anew: not one that reads, and not one that
+    /// cannot be opened, which may be a good one.
+    fn list_is_damaged(&self) -> Result<(), Refusal> {
+        match Installed::read(&self.data) {
+            Ok(_) => Err(Refusal::ListReads),
+            Err(InstalledError::Io(_)) => Err(Refusal::ListNotOpened),
+            Err(_) => Ok(()),
+        }
     }
 
     /// For a list of installed plugins that does not read: takes every sandboxed plugin away
     /// and starts a new list. What the old one alone knew is lost, and the dialog says so. What
-    /// the plugins saved stays. Refused while the list reads.
+    /// the plugins saved stays. Refused while the list reads, or cannot be opened.
     pub fn remove_all(&self) -> Result<(), Refusal> {
         let mut work = self.begin()?;
         *work = None;
-        if Installed::read(&self.data).is_ok() {
-            return Err(Refusal::ListReads);
-        }
-        let index = IndexState::load(&self.data).map_err(|_| Refusal::StopListUnreadable)?;
+        self.list_is_damaged()?;
+        let index = IndexState::load(&self.data).map_err(stop_list)?;
         let ask = Ask {
             title: "Remove all sandboxed plugins".into(),
             text: "The list of installed plugins does not read. This removes every sandboxed \
@@ -687,18 +719,23 @@ impl Installer {
             return Err(Refusal::Cancelled);
         }
         let ids: Vec<&PluginId> = self.rows.iter().map(|r| r.slot.id()).collect();
+        // What takes the old list's place, once that was tried.
+        let mut new = None;
         let result = if ids.iter().all(|id| self.side.hold(id)) {
-            for id in &ids {
-                self.side.consent_ended(id);
-            }
             let floors = ids.iter().filter_map(|id| {
                 let index_id = IndexId::parse(id.as_str()).ok()?;
                 let floor = index.minimum(&index_id, &self.at_build);
                 Some(((*id).clone(), version(floor)))
             });
+            let list = Installed::with_floors(floors);
             let _files = lock(&self.files);
-            installed::start_anew(&self.data, &Installed::with_floors(floors))
-                .map_err(Refusal::from)
+            // The dialog can stand open for a long time: the file is judged again.
+            self.list_is_damaged().and_then(|()| {
+                for id in &ids {
+                    self.side.consent_ended(id);
+                }
+                Ok(installed::start_anew(&self.data, new.insert(list))?)
+            })
         } else {
             Err(Refusal::StillStopping)
         };
@@ -706,6 +743,10 @@ impl Installer {
         let erased = match &result {
             // Every one, also after one that could not.
             Ok(()) => ids.iter().map(removed).fold(Ok(()), Result::and),
+            // The new list is there, only a package's file could not be removed.
+            Err(_) if new.is_some() && Installed::read(&self.data).ok() == new => {
+                ids.iter().map(removed).fold(Ok(()), Result::and)
+            }
             Err(_) => Ok(()),
         };
         for id in &ids {
@@ -713,6 +754,79 @@ impl Installer {
         }
         self.side.changed();
         result.and(erased)
+    }
+
+    /// For a stop list that is damaged, and only then: a fresh official list, checked as every
+    /// read is, takes its place. Every block that still reads is kept ([`IndexState::rescue`]);
+    /// what only the damaged file knew is forgotten, and the dialog says so. The damaged file is
+    /// kept beside the new one. On every refusal the damaged file is still in its place, so no
+    /// plugin starts before the new list is written.
+    pub fn repair_stop_list(&self) -> Result<(), Refusal> {
+        /// Also when the repair panics: no plugin is held for good.
+        struct Resume<'a>(&'a dyn Side, Vec<&'a PluginId>);
+        impl Drop for Resume<'_> {
+            fn drop(&mut self) {
+                for id in &self.1 {
+                    self.0.resume(id);
+                }
+                self.0.changed();
+            }
+        }
+        let mut work = self.begin()?;
+        *work = None;
+        {
+            let _files = lock(&self.files);
+            IndexState::rescue(&self.data).map_err(stop_list)?;
+        }
+        let ask = Ask {
+            title: "Repair the plugin block list".into(),
+            text: "The list of plugin versions that StarOrg has stopped is damaged on this PC, so \
+                   no sandboxed plugin runs. This downloads a fresh official list and puts it in \
+                   the place of the damaged one. What only the damaged list knew is forgotten: \
+                   blocks that are no longer on the official list, except those that can still be \
+                   read, and which signed statements were seen before. What you installed and \
+                   allowed, and what the plugins saved, stays. A copy of the damaged file is kept, \
+                   of a very large one only its beginning. If the fresh list cannot be read and \
+                   checked, nothing is changed."
+                .into(),
+            yes: "Repair",
+        };
+        if !self.side.confirm(&ask) {
+            return Err(Refusal::Cancelled);
+        }
+        let ids = self.index_ids();
+        let read = self.side.read_index(&ids).ok_or(Refusal::NoList)?;
+        let held: Vec<&PluginId> = self.rows.iter().map(|r| r.slot.id()).collect();
+        let resume = Resume(self.side.as_ref(), held);
+        if !resume.1.iter().all(|id| self.side.hold(id)) {
+            return Err(Refusal::StillStopping);
+        }
+        {
+            let _files = lock(&self.files);
+            // The dialog can stand open for a long time: the file is judged again.
+            let mut state = IndexState::rescue(&self.data).map_err(stop_list)?;
+            let keys = |id: &IndexId| self.statement_keys(id);
+            let no_room = || Refusal::Other("The fresh list has too many entries.".into());
+            let valid =
+                take_read(&mut state, &read, keys, self.side.now()).map_err(|_| no_room())?;
+            // The statements seen before are gone, so this read has to bring them: one for each
+            // plugin it lists, and none that is refused.
+            let found = read.statements.iter().map(|s| &s.id);
+            let listed = ids.iter().filter(|id| read.index.plugins.contains_key(*id));
+            if !found.chain(listed).all(|id| valid.contains(id)) {
+                return Err(Refusal::NoList);
+            }
+            state.replace_damaged(&self.data).map_err(|e| match e {
+                StateError::TooManyBlocks => no_room(),
+                StateError::Io(_) => {
+                    Refusal::Other("The new plugin block list could not be written.".into())
+                }
+                e => stop_list(e),
+            })?;
+            self.release_listed(&state);
+        }
+        self.apply_blocks();
+        Ok(())
     }
 
     // -----------------------------------------------------------------------------------

@@ -566,6 +566,11 @@ pub trait PluginBackend {
         changed(self, |p| p.remove_all())
     }
 
+    /// Only while the stop list on this PC is damaged: a fresh official list takes its place.
+    fn plugins_repair_stop_list(&self) -> CmdResult<PluginList> {
+        changed(self, |p| p.repair_stop_list())
+    }
+
     /// Whose live values there can be, and what each is; empty in a build without sandboxed
     /// plugins. The values themselves are in `telemetry_signals`.
     fn plugin_values(&self) -> CmdResult<Vec<PluginValueSource>> {
@@ -652,6 +657,7 @@ package_commands! {
     plugin_start_empty(req: PluginIdRequest);
     plugin_uninstall(req: PluginUninstallRequest);
     plugins_remove_all();
+    plugins_repair_stop_list();
 }
 
 /// The Plugins list's switch. Live telemetry's own sections read their status again after it
@@ -686,6 +692,7 @@ pub const PLUGIN_COMMAND_NAMES: &[&str] = &[
     "plugin_start_empty",
     "plugin_uninstall",
     "plugins_remove_all",
+    "plugins_repair_stop_list",
     "plugins_kept_data",
     "plugin_delete_kept",
     "plugin_values",

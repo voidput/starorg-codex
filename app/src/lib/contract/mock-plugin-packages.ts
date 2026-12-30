@@ -129,6 +129,9 @@ export function createPackagesMock(rows: () => T.PluginInfo[], now: () => T.Plug
     plugins_remove_all: (): T.PluginList => {
       throw samples ? { code: 'invalid', message: 'The list of installed plugins reads. Nothing was removed.' } : REFUSED;
     },
+    plugins_repair_stop_list: (): T.PluginList => {
+      throw samples ? { code: 'invalid', message: 'The plugin block list on this PC is not damaged. Nothing was changed.' } : REFUSED;
+    },
     plugins_kept_data: (): T.PluginKeptData => {
       if (!samples) throw REFUSED;
       return keptData();

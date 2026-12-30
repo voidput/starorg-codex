@@ -48,12 +48,14 @@ fn this_pc() -> &'static Known {
             .iter()
             .filter_map(|v| std::env::var(v).ok())
             .collect();
-        // The home folder's name can differ from the user's.
-        let home = std::env::var_os("HOME").or_else(|| std::env::var_os("USERPROFILE"));
-        names.extend(home.and_then(|h| {
-            let name = std::path::Path::new(&h).file_name()?;
-            Some(name.to_str()?.to_string())
-        }));
+        // The home folder's name can differ from the user's. Both: on Windows some programs set
+        // `HOME` to another folder than the user's own.
+        for home in ["HOME", "USERPROFILE"] {
+            names.extend(std::env::var_os(home).and_then(|h| {
+                let name = std::path::Path::new(&h).file_name()?;
+                Some(name.to_str()?.to_string())
+            }));
+        }
         // `HOSTNAME` is a shell's own variable on Linux, not one a program is given.
         #[cfg(target_os = "linux")]
         names.extend(std::fs::read_to_string("/proc/sys/kernel/hostname").ok());

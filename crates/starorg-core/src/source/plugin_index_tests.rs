@@ -777,6 +777,124 @@ fn the_state_file_is_strict() {
     ));
 }
 
+/// A state with two blocks and a statement, saved below `data`, and its JSON.
+fn saved_state(data: &Path) -> serde_json::Value {
+    let mut st = IndexState::default();
+    let blocks = [
+        block(2, "all".into(), "terms"),
+        block(3, span("1.0.0", "1.1.0"), "security"),
+    ];
+    st.take_index(&parse_index(&index_json(&blocks)).unwrap(), NOW)
+        .unwrap();
+    st.take_statement(&statement(9, "1.0.0", &[2])).unwrap();
+    st.save(data).unwrap();
+    serde_json::from_slice(&std::fs::read(state_path(data)).unwrap()).unwrap()
+}
+
+#[test]
+fn a_rescue_keeps_the_blocks_that_read_and_nothing_else() {
+    let tmp = tempfile::tempdir().unwrap();
+    let good = saved_state(tmp.path());
+    let path = state_path(tmp.path());
+    let kept = |text: &[u8]| {
+        std::fs::write(&path, text).unwrap();
+        let st = IndexState::rescue(tmp.path()).unwrap();
+        assert!(st.statement(&relay()).is_none());
+        assert_eq!((st.last_good_read, st.last_failed_read), (None, None));
+        assert!(st.well_formed());
+        assert_eq!(std::fs::read(&path).unwrap(), text, "nothing is written");
+        st.blocks().iter().map(|b| b.block).collect::<Vec<_>>()
+    };
+    let cases: Vec<(Change, &[u64])> = vec![
+        (Box::new(|j| j["extra"] = 1.into()), &[2, 3]),
+        (Box::new(|j| j["schema"] = 1.into()), &[2, 3]),
+        (Box::new(|j| j["statements"] = "x".into()), &[2, 3]),
+        (
+            Box::new(|j| j["blocks"].as_array_mut().unwrap().reverse()),
+            &[2, 3],
+        ),
+        (Box::new(|j| j["blocks"][0]["block"] = 0.into()), &[3]),
+        (Box::new(|j| j["blocks"][0]["date"] = "x".into()), &[3]),
+        (Box::new(|j| j["blocks"][1]["text"] = "x".into()), &[2]),
+        (Box::new(|j| j["blocks"] = 1.into()), &[]),
+    ];
+    for (i, (change, want)) in cases.into_iter().enumerate() {
+        let mut j = good.clone();
+        change(&mut j);
+        assert_eq!(kept(j.to_string().as_bytes()), want, "case {i}");
+    }
+    // Not whole JSON: nothing is picked out of it.
+    let text = good.to_string();
+    assert!(kept(&text.as_bytes()[..text.len() - 1]).is_empty());
+    assert!(kept(b"").is_empty());
+    assert!(kept(&vec![b' '; MAX_STATE_BYTES as usize + 1]).is_empty());
+}
+
+/// A repair is no way to drop the blocks of a file that reads, or that a newer app wrote.
+#[test]
+fn only_a_damaged_state_is_replaced() {
+    let tmp = tempfile::tempdir().unwrap();
+    let data = tmp.path();
+    let new = IndexState {
+        last_good_read: Some(NOW),
+        ..IndexState::default()
+    };
+    let refused = || (IndexState::rescue(data), new.replace_damaged(data));
+    let not_damaged = |r| {
+        matches!(
+            r,
+            (Err(StateError::NotDamaged), Err(StateError::NotDamaged))
+        )
+    };
+    assert!(not_damaged(refused()), "no file");
+    assert!(!state_path(data).exists());
+
+    let mut j = saved_state(data);
+    let healthy = std::fs::read(state_path(data)).unwrap();
+    assert!(not_damaged(refused()), "a file that reads");
+    assert_eq!(std::fs::read(state_path(data)).unwrap(), healthy);
+
+    j["schema"] = (STATE_SCHEMA + 1).into();
+    j["later"] = "x".into();
+    std::fs::write(state_path(data), j.to_string()).unwrap();
+    assert!(matches!(IndexState::load(data), Err(StateError::Newer)));
+    assert!(matches!(
+        refused(),
+        (Err(StateError::Newer), Err(StateError::Newer))
+    ));
+    assert_eq!(
+        std::fs::read(state_path(data)).unwrap(),
+        j.to_string().as_bytes()
+    );
+    assert!(!damaged_state_path(data).exists());
+
+    // The damaged file is kept under one name; the last one stays.
+    for junk in ["one", "two"] {
+        std::fs::write(state_path(data), junk).unwrap();
+        new.replace_damaged(data).unwrap();
+        assert_eq!(IndexState::load(data).unwrap(), new);
+        assert_eq!(
+            std::fs::read(damaged_state_path(data)).unwrap(),
+            junk.as_bytes()
+        );
+    }
+    assert_eq!(std::fs::read_dir(data.join("plugins")).unwrap().count(), 2);
+}
+
+/// The damaged file cannot be kept: it stays where it is, and stops the plugins as before.
+#[test]
+fn a_damaged_state_that_cannot_be_kept_stays_in_its_place() {
+    let tmp = tempfile::tempdir().unwrap();
+    let data = tmp.path();
+    let in_the_way = damaged_state_path(data);
+    std::fs::create_dir_all(in_the_way.join("folder")).unwrap();
+    std::fs::write(state_path(data), "junk").unwrap();
+    let r = IndexState::default().replace_damaged(data);
+    assert!(matches!(r, Err(StateError::Io(_))));
+    assert_eq!(std::fs::read(state_path(data)).unwrap(), b"junk");
+    assert_eq!(std::fs::read_dir(data.join("plugins")).unwrap().count(), 2);
+}
+
 #[test]
 fn a_read_that_would_store_too_many_blocks_changes_nothing() {
     let mut st = IndexState {
@@ -823,6 +941,59 @@ fn big_index(first: u64, count: u64) -> Index {
         })
         .collect();
     parse_index(&index_json(&blocked)).unwrap()
+}
+
+/// A damaged file with more entries than may be stored, or with nearly as many bytes: a repair
+/// keeps those with the highest ids, and any fresh index still fits beside them.
+#[test]
+fn an_overfull_damaged_state_can_be_repaired() {
+    let small = (1..=MAX_STORED_BLOCKS as u64 + 10).map(|n| block(n, "all".into(), "terms"));
+    let large = |n: u64| {
+        serde_json::json!({ "block": n, "plugin": long_id(n % 1000),
+            "versions": { "span": { "from": BIG_VERSION, "to": BIG_VERSION } },
+            "reason": "security", "date": "2026-12-28" })
+    };
+    let room = MAX_STATE_BYTES as usize - 1024;
+    let count = room / (large(99_999).to_string().len() + 1);
+    let files: [Vec<serde_json::Value>; 2] =
+        [small.collect(), (1..=count as u64).map(large).collect()];
+    for blocks in files {
+        let tmp = tempfile::tempdir().unwrap();
+        let data = tmp.path();
+        let mut j = saved_state(data);
+        let last = blocks.len() as u64;
+        j["blocks"] = blocks.into();
+        j["extra"] = 1.into();
+        std::fs::write(state_path(data), j.to_string()).unwrap();
+        assert!(matches!(IndexState::load(data), Err(StateError::Damaged)));
+
+        let mut st = IndexState::rescue(data).unwrap();
+        let kept: Vec<u64> = st.blocks().iter().map(|b| b.block).collect();
+        assert!(kept.len() > 1000 && kept.len() <= MAX_RESCUED_BLOCKS);
+        let first = last + 1 - kept.len() as u64;
+        assert_eq!(kept, (first..=last).collect::<Vec<_>>());
+        st.take_index(&big_index(0, 800), NOW).unwrap();
+        st.take_statement(&Statement {
+            lifted: (u64::MAX - MAX_LIFTED as u64 + 1..=u64::MAX).collect(),
+            ..statement(9, "1.0.0", &[])
+        })
+        .unwrap();
+        st.replace_damaged(data).unwrap();
+        assert_eq!(IndexState::load(data).unwrap(), st);
+    }
+}
+
+/// Of a file of any size only so much is kept beside the new one.
+#[test]
+fn the_copy_of_a_huge_damaged_state_is_cut() {
+    let tmp = tempfile::tempdir().unwrap();
+    let data = tmp.path();
+    std::fs::create_dir_all(data.join("plugins")).unwrap();
+    std::fs::write(state_path(data), vec![b'x'; MAX_STATE_BYTES as usize + 9]).unwrap();
+    IndexState::default().replace_damaged(data).unwrap();
+    let copy = std::fs::metadata(damaged_state_path(data)).unwrap();
+    assert_eq!(copy.len(), MAX_STATE_BYTES);
+    IndexState::load(data).unwrap();
 }
 
 #[test]

@@ -7,7 +7,7 @@ use std::time::{Duration, Instant};
 
 use starorg_core::source::plugin_index::{
     AtBuild, BuildBlock, Index, IndexEntry, IndexId, IndexState, IndexVersion, ReasonCode,
-    VersionRange,
+    StateError, VersionRange,
 };
 use starorg_plugin_api::wasm::{
     Action, Event, EventKind, HttpFailClass, LogItem, LogLevel, Opaque, StatusState, StopReason,
@@ -18,7 +18,7 @@ use starorg_plugin_api::{Manifest, PluginId, Readiness};
 use super::gate::{self, Need};
 use super::*;
 use crate::host::lock;
-use crate::installed::Installed;
+use crate::installed::{Installed, InstalledError};
 use crate::package::KeyId;
 
 const RANDOM: &str = "00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff";
@@ -1577,7 +1577,7 @@ fn package_states() {
         (Some(&quiet), Some(&old), &blocked, false, stop),
         (Some(&odd), Some(&old), &open, false, S::ListTooOld),
         // A damaged stop list stops all.
-        (Some(&quiet), None, &open, false, S::ListTooOld),
+        (Some(&quiet), None, &open, false, S::StopListUnreadable),
         // From a file, and no read has named it.
         (Some(&file), Some(&fresh), &open, false, held),
         (Some(&file), Some(&before), &open, false, held),
@@ -1610,8 +1610,8 @@ fn package_states() {
     .enumerate()
     {
         let facts = PackageFacts {
-            installed,
-            index,
+            installed: installed.ok_or(&InstalledError::Corrupt),
+            index: index.ok_or(&StateError::Damaged),
             at_build,
             app: IndexVersion::new(2, 3, 0),
             keys: &keys,
@@ -1627,6 +1627,22 @@ fn package_states() {
             }
         }
     }
+    // Lists that are not damaged and cannot be used either: no repair is promised.
+    let with = |installed, index| PackageFacts {
+        installed,
+        index,
+        at_build: &open,
+        app: IndexVersion::new(2, 3, 0),
+        keys: &keys,
+        now,
+        developer: false,
+    };
+    let state = package_state(&id, &with(Ok(&quiet), Err(&StateError::Newer)));
+    assert_eq!(state, S::StopListNewer);
+    assert!(state.text().contains("update the app"));
+    let shut = InstalledError::Io(std::io::ErrorKind::PermissionDenied);
+    let state = package_state(&id, &with(Err(&shut), Ok(&fresh)));
+    assert_eq!(state, S::InstalledListNotOpened);
 }
 
 /// With planted values in events, grants and actions, nothing the runner can print has one.

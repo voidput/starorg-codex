@@ -3,7 +3,7 @@
 //! [`super::plugins`]'; the types are mirrored in `app/src/lib/contract/plugins.ts`.
 //!
 //! - **Nothing the window sends is a yes.** What needs one (player data together with a way
-//!   out, the raw log, "remove all") is asked by a system dialog the backend opens.
+//!   out, the raw log, "remove all", the repair of the stop list) is asked by a system dialog the backend opens.
 //! - **The window sends no path.** The file comes from the backend's own file dialog.
 //! - No shipped build has a sandboxed plugin: [`PluginPackages`] is absent there, the served
 //!   lists are as before, and every command here answers "not available".
@@ -91,6 +91,8 @@ pub enum PluginDataState {
     /// Written by a newer version of the plugin.
     Newer,
     Damaged,
+    /// It cannot be opened: offer "Start with an empty database", as for a damaged one.
+    Unreadable,
 }
 
 impl From<DataState> for PluginDataState {
@@ -100,6 +102,7 @@ impl From<DataState> for PluginDataState {
             DataState::New => Self::New,
             DataState::Newer => Self::Newer,
             DataState::Damaged => Self::Damaged,
+            DataState::Unreadable => Self::Unreadable,
         }
     }
 }
@@ -210,9 +213,9 @@ impl From<&InstalledView> for PluginInstalled {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PluginPackage {
     /// Stable: `ready`, `not_installed`, `blocked_by_starorg`, `list_too_old`,
-    /// `held_not_listed`, `not_the_published`, `withdrawn`, `older_than_published`,
-    /// `needs_newer_app`, `below_minimum`, `key_not_known`, `changing`,
-    /// `installed_list_unreadable`.
+    /// `stop_list_unreadable`, `stop_list_newer`, `held_not_listed`, `not_the_published`,
+    /// `withdrawn`, `older_than_published`, `needs_newer_app`, `below_minimum`, `key_not_known`,
+    /// `changing`, `installed_list_unreadable`, `installed_list_not_opened`.
     pub state: String,
     /// Shown as is; empty when ready.
     pub text: String,
@@ -228,8 +231,11 @@ pub struct PluginPackagesInfo {
     /// This build installs a plugin from a file.
     pub from_file: bool,
     /// The list of installed plugins does not read: none runs, and "Remove all sandboxed
-    /// plugins" is offered.
+    /// plugins" is offered. Not for one that cannot be opened.
     pub list_unreadable: bool,
+    /// The stop list on this PC is damaged: none runs, and "Repair the plugin block list" is
+    /// offered.
+    pub stop_list_damaged: bool,
 }
 
 /// One line of a review: what the plugin gets.
@@ -498,6 +504,8 @@ pub trait PluginPackages: Send + Sync {
     fn start_empty(&self, id: &str) -> CmdResult<()>;
     fn uninstall(&self, req: PluginUninstallRequest) -> CmdResult<()>;
     fn remove_all(&self) -> CmdResult<()>;
+    /// Asks first, then reads the official list.
+    fn repair_stop_list(&self) -> CmdResult<()>;
     fn kept(&self) -> PluginKeptData;
     fn delete_kept(&self, id: &str) -> CmdResult<()>;
 }

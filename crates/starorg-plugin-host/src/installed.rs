@@ -35,6 +35,7 @@ use std::fmt;
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 
+use starorg_core::fsutil;
 use starorg_plugin_api::{PluginId, Version};
 
 use crate::package::{self, KeyId, Package, PackageError, Signer, hex, parse_sha256};
@@ -59,6 +60,8 @@ const TIME_LEN: usize = 20;
 
 const FORMAT: i64 = 2;
 const STAGING: &str = ".staging";
+/// The folder a reinstall takes the place of, until the new one is in the list.
+const REPLACED: &str = ".replaced";
 
 /// Why reading, writing, installing, removing or loading failed. A closed list whose text
 /// never holds file contents.
@@ -319,7 +322,8 @@ impl Installed {
             Ok(m) if !m.file_type().is_file() => return Err(InstalledError::NotUnderData),
             Ok(_) => {}
         }
-        let bytes = read_capped(&path, MAX_INSTALLED_FILE).map_err(|e| match e {
+        let file = std::fs::File::open(&path).map_err(io)?;
+        let bytes = read_capped(file, MAX_INSTALLED_FILE).map_err(|e| match e {
             Capped::TooBig => InstalledError::TooBig,
             Capped::Io(e) => io(e),
         })?;
@@ -446,7 +450,7 @@ impl Installed {
         {
             return Err(InstalledError::NotUnderData);
         }
-        write_via(
+        fsutil::write_via(
             &dir.join("installed.toml.tmp"),
             &target,
             self.to_toml().as_bytes(),
@@ -623,6 +627,9 @@ pub fn package_dir(data: &Path, id: &PluginId, version: Version) -> PathBuf {
 /// Installs a package the reader passed, with what the user gave it: writes its folder, records
 /// it in `installed` and writes `installed.toml`, then removes the id's other version folders.
 /// Refuses a version below the floor, and other bytes at the floor ([`Installed::check_floor`]).
+/// On an error what was installed before is still there. A folder that cannot be removed at the
+/// end (Windows removes no file another program holds) is no error: nothing reads it, and the
+/// next install tries again.
 pub fn install(
     data: &Path,
     installed: &mut Installed,
@@ -652,41 +659,59 @@ pub fn install(
             }
             write_new(&target, body)?;
         }
-        sync_dir(&staging)
+        fsutil::fsync_dir(&staging)
     })();
     if let Err(e) = written {
         let _ = remove_entry(&staging);
         return Err(io(e));
     }
-    let final_dir = id_dir.join(version.to_string());
-    remove_entry(&final_dir)?;
-    std::fs::rename(&staging, &final_dir).map_err(io)?;
-    sync_dir(&id_dir).map_err(io)?;
+    let keep = version.to_string();
+    let final_dir = id_dir.join(&keep);
+    let replaced = id_dir.join(REPLACED);
+    let mut set_aside = false;
+    let placed = (|| {
+        remove_entry(&replaced)?;
+        if std::fs::symlink_metadata(&final_dir).is_ok() {
+            fsutil::rename_retry(&final_dir, &replaced).map_err(io)?;
+            set_aside = true;
+        }
+        fsutil::rename_retry(&staging, &final_dir).map_err(io)?;
+        fsutil::fsync_dir(&id_dir).map_err(io)?;
 
-    let mut next = installed.clone();
-    next.record(
-        id,
-        InstalledEntry {
-            version,
-            sha256: package.sha256,
-            signer: package.signer,
-            given,
-        },
-    )?;
-    next.write(data)?;
-    *installed = next;
+        let mut next = installed.clone();
+        next.record(
+            id,
+            InstalledEntry {
+                version,
+                sha256: package.sha256,
+                signer: package.signer,
+                given,
+            },
+        )?;
+        next.write(data)?;
+        *installed = next;
+        Ok(())
+    })();
+    if let Err(e) = placed {
+        let _ = remove_entry(&staging);
+        if set_aside {
+            let _ = remove_entry(&final_dir);
+            let _ = fsutil::rename_retry(&replaced, &final_dir);
+        }
+        return Err(e);
+    }
 
     // The pointer moved: the other version folders go.
-    let keep = version.to_string();
-    for e in std::fs::read_dir(&id_dir).map_err(io)?.flatten() {
+    for e in std::fs::read_dir(&id_dir).into_iter().flatten().flatten() {
         if e.file_name().to_str() != Some(keep.as_str()) {
-            remove_entry(&e.path())?;
+            let _ = remove_entry(&e.path());
         }
     }
     Ok(())
 }
 
-/// Removes a plugin's package folder and its entry; the floor stays in `installed.toml`.
+/// Removes a plugin's package folder and its entry; the floor stays in `installed.toml`. After
+/// an error with the entry gone from `installed`, only files that nothing reads are left.
 pub fn uninstall(
     data: &Path,
     installed: &mut Installed,
@@ -801,7 +826,9 @@ fn read_file(path: &Path, cap: u64) -> Result<Vec<u8>, InstalledError> {
         }
         Err(e) => return Err(io(e)),
     }
-    read_capped(path, cap).map_err(|e| match e {
+    // The plugin fails for good at its start when a file of it does not open.
+    let file = fsutil::open_retry(path).map_err(io)?;
+    read_capped(file, cap).map_err(|e| match e {
         Capped::TooBig => InstalledError::ChangedFile,
         Capped::Io(e) => io(e),
     })
@@ -812,8 +839,7 @@ enum Capped {
     Io(std::io::Error),
 }
 
-fn read_capped(path: &Path, cap: u64) -> Result<Vec<u8>, Capped> {
-    let f = std::fs::File::open(path).map_err(Capped::Io)?;
+fn read_capped(f: std::fs::File, cap: u64) -> Result<Vec<u8>, Capped> {
     let mut out = Vec::new();
     f.take(cap + 1).read_to_end(&mut out).map_err(Capped::Io)?;
     if out.len() as u64 > cap {
@@ -870,8 +896,8 @@ pub(crate) fn remove_entry(path: &Path) -> Result<(), InstalledError> {
     match std::fs::symlink_metadata(path) {
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
         Err(e) => Err(io(e)),
-        Ok(m) if m.file_type().is_dir() => std::fs::remove_dir_all(path).map_err(io),
-        Ok(_) => std::fs::remove_file(path).map_err(io),
+        Ok(m) if m.file_type().is_dir() => fsutil::remove_dir_retry(path).map_err(io),
+        Ok(_) => fsutil::remove_retry(path).map_err(io),
     }
 }
 
@@ -883,35 +909,4 @@ fn write_new(path: &Path, bytes: &[u8]) -> std::io::Result<()> {
         .open(path)?;
     f.write_all(bytes)?;
     f.sync_all()
-}
-
-fn sync_dir(dir: &Path) -> std::io::Result<()> {
-    #[cfg(unix)]
-    std::fs::File::open(dir)?.sync_all()?;
-    #[cfg(not(unix))]
-    let _ = dir;
-    Ok(())
-}
-
-/// Write `bytes` to `tmp`, sync it, rename it over `target`, sync the folder (as
-/// `storage::write_via`). A leftover at `tmp`, a link included, is removed first and `tmp`
-/// is created new. On error `tmp` is removed.
-fn write_via(tmp: &Path, target: &Path, bytes: &[u8]) -> std::io::Result<()> {
-    match std::fs::remove_file(tmp) {
-        Ok(()) => {}
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
-        Err(e) => return Err(e),
-    }
-    let result = (|| {
-        write_new(tmp, bytes)?;
-        std::fs::rename(tmp, target)?;
-        if let Some(dir) = target.parent().filter(|d| !d.as_os_str().is_empty()) {
-            sync_dir(dir)?;
-        }
-        Ok(())
-    })();
-    if result.is_err() {
-        let _ = std::fs::remove_file(tmp);
-    }
-    result
 }

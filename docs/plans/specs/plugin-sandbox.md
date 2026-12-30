@@ -2,7 +2,7 @@
 title: "Plugin sandbox (2.3): WebAssembly plugins, first for the relay"
 tags: [docs, plans, specs]
 status: active
-updated: 2026-12-28
+updated: 2026-12-29
 ---
 
 # Plugin sandbox (2.3): WebAssembly plugins, first for the relay
@@ -449,7 +449,9 @@ built-in, whose code is the sandbox runner. This is the stand-in pattern of
 
 - "Not installed" and "blocked" change while the app runs, and availability is fixed for the
   process. So the slot is `Available` wherever it is compiled in, and `readiness()` answers
-  `Blocked(Reason)` with the code `not_installed`, `blocked_by_starorg` or `list_too_old`.
+  `Blocked(Reason)` with the code `not_installed`, `blocked_by_starorg` or `list_too_old`
+  (**12-29:** and those of 22.5 and 22.6; `stop_list_unreadable` when `index-state.json` does
+  not read).
   Install, uninstall and a stop-list change call `Host::refresh`. No change to the reconciler or
   to `state.rs`. `Unavailable(StoreBuild)` stays for the constant of section 15.
 - The Plugins row reads the package state (none, installed, blocked) from the slot, not from the
@@ -933,6 +935,7 @@ all, a reason code, a date. No text and no link. `yanked` in the same file means
   That is the patch repos' trust (TLS, pinned repository id, protected branch).
 - **A block is sticky.** Every entry seen is stored on the PC as it was seen. An entry that
   disappears or changes in the index lifts nothing; a changed one is added to the stored one.
+  The one exception is the user's repair of a damaged file, below **(12-29)**.
 - **Lifting needs a signature**: the block id in `lifted` of the signed statement (section 13), or
   an app release that lists it. Lifting never restarts sharing.
 - **When it is read** (p): before the plugin starts if the last good answer is older than 1 h,
@@ -983,8 +986,8 @@ all, a reason code, a date. No text and no link. `yanked` in the same file means
   file is written, not only when it is loaded: 16384 entries of the largest size are about 5 MiB,
   so the byte cap binds first, and a state that would not load again is never made or written (a
   statement that does not fit is refused, the old one stays). A damaged file is
-  an error the slot treats as "every sandboxed plugin stopped" until a read stores a new state
-  (S9); a missing one is a fresh PC.
+  an error the slot treats as "every sandboxed plugin stopped" until the user repairs it
+  (**12-29**, below; no read writes over it); a missing one is a fresh PC.
 - **Evaluation**: a block beats "list too old"; when several cover a version the lowest block id
   gives the reason. A last good read more than 5 minutes in the future counts as none (the clock
   was set back), so the list is too old until the next read. **(S5 review)** It counts as none for when to read too,
@@ -1003,6 +1006,59 @@ all, a reason code, a date. No text and no link. `yanked` in the same file means
   the index size.
 - `starorg-plugin-host` depends on `starorg-core` for these types (the app links both already;
   the CLI and MCP trees do not change).
+
+**Repair of a damaged file (12-29).** Owner's decision: it downloads a fresh official list,
+checked in full as always, and changes nothing if that fails; blocks that are no longer on the
+list are forgotten. Command `plugins_repair_stop_list`, no argument, answers the plugin list.
+Code: `IndexState::rescue` and `replace_damaged` in the core, `Installer::repair_stop_list`.
+
+- **Only a damaged file.** Asked for a file that reads, or for none, it refuses before any
+  question: "not damaged. Nothing was changed." A file that cannot be opened (rights, a folder
+  in its place) is not called damaged and is refused too. Neither is whole JSON with a **higher
+  schema number**: a newer app wrote it (`StateError::Newer`), and its blocks are not this app's
+  to drop; the answer is to update the app. The file is judged again after the dialog and the
+  download, right before it is replaced.
+- **The question** is a system dialog the backend opens, "Repair the plugin block list" with the
+  button "Repair". It says what is forgotten, what stays, and that a failure changes nothing.
+  The download starts after the yes.
+- **The fresh list is the whole answer or nothing.** The same read as always (pinned repository
+  id, caps, strict parse, 5 s). More than a normal read asks: every statement found must be
+  accepted, and every id of a slot that the list names must have one, because the statements
+  seen before are gone. Otherwise: "The official list could not be read."
+- **Blocks that still read are kept.** When the damaged file is whole JSON (an unknown key, one
+  bad field, a wrong order), each entry of `blocks` that passes every check by itself is kept
+  beside the fresh ones. That is sound: an entry can only stop something, and a signed lift still
+  lifts it. From text that is not whole JSON (cut off, zeros, over 4 MiB) nothing is
+  picked, since nothing would say where an entry ends. At most 15,360 entries and 3 MiB of them
+  are kept, those with the highest block ids: a file with more than the cap of 16,384 is damaged
+  for that very reason, and without this rule no fresh list would ever fit beside its entries.
+  What is dropped is only what the official list no longer has.
+- **No statement is kept.** The file holds a statement's content without its signature, so a
+  changed one cannot be told from a good one, and unlike a block it can do harm: `lifted` lets a
+  blocked version run, and a counter that is too high would refuse every later statement for good.
+- **The damaged file is kept** as `<data>/plugins/index-state.damaged.json`; the next repair
+  replaces it, and nothing reads it. It is copied, not renamed: with no `index-state.json` the PC
+  would count as a fresh one with no block, also after a crash in between. Of a file over 4 MiB
+  only the first 4 MiB are copied, so that a huge one cannot fill the disk. The new file then takes
+  the damaged one's place in one step.
+- **Plugins stay stopped until then.** The damaged file stops them, and they are held as well
+  while it is replaced. Then the consent of each that is blocked or unfit ends, held copies the
+  list names are released, and only then may each start again by its state.
+- **For the page** (S11, not written): `PluginList.packages.stop_list_damaged` says when to offer
+  it. The package state is `stop_list_unreadable`, "the plugin block list on this PC does not
+  read", where it was `list_too_old` with "connect to the internet once", which did not help.
+  A list that a newer app wrote has its own state, `stop_list_newer`, "a newer version of StarOrg
+  Codex wrote the plugin block list on this PC: update the app"; there is no button for it.
+- **Residual.** Whoever controls the index repository, but no key, can hand a PC an older signed
+  statement right after a repair, as to a fresh PC (section 13). The version floors in
+  `installed.toml` stay and still refuse older packages. An entry that was changed and still
+  reads stops too much; only a lift in a signed statement or in an app release ends that.
+- Tests: `a_rescue_keeps_the_blocks_that_read_and_nothing_else`,
+  `an_overfull_damaged_state_can_be_repaired`, `the_copy_of_a_huge_damaged_state_is_cut`,
+  `only_a_damaged_state_is_replaced`, `a_damaged_state_that_cannot_be_kept_stays_in_its_place`
+  (core); `a_damaged_stop_list_is_repaired_from_a_fresh_list`,
+  `a_repair_that_cannot_finish_changes_nothing` (host);
+  `a_damaged_stop_list_is_said_and_can_be_repaired` (app).
 
 What a block cannot do is listed in [the relay plugin](relay-plugin.md), "Off switch".
 
@@ -1434,7 +1490,8 @@ itself. New, in total (all p):
   of a package may name only built-ins that its stub names (the existing ceiling rule), never
   another sandboxed plugin, in 2.3.
 - One thing stops all: a damaged `index-state.json` (section 14, S5) or a damaged
-  `installed.toml` (22.5), because then no block or floor can be ruled out.
+  `installed.toml` (22.5), because then no block or floor can be ruled out. The user can repair
+  the first (section 14, "Repair of a damaged file") and start the second anew.
 - **Residual: two plugins can signal each other by timing.** They share the total run time
   window and the totals of requests and log lines, so one that reads the log and has no way out
   could, slowly, pass bits to one that has a way out and no log, and neither shows the louder
@@ -1844,6 +1901,12 @@ asks `log = "raw"` and got `events` has `log:events`.
   page offers "Remove all sandboxed plugins"; that writes a new file whose floor comes from the
   signed minimum the PC has seen and `MIN_AT_BUILD`. What only the old file knew is lost then,
   and the dialog says so.
+- **A file that cannot be opened** (another user's, or held by another program) may be a good one
+  (12-29, after review). The plugins are stopped all the same, with the state
+  `installed_list_not_opened`, but "Remove all" is not offered (`list_unreadable` is false) and is
+  refused: "The list of installed plugins cannot be opened. Nothing was removed." The file is
+  judged again under the lock, after the question and after the plugins have stopped, right before
+  a new list takes its place.
 - `MAX_CAPABILITY_CHARS` is 64 today and a host name may have 253 characters: a grant string
   that long would write a file the next start cannot read. It becomes 400 (`net_ws:`, 253 and a
   prefix of 128), and a drift test builds the longest grant string and the largest grant list a
@@ -2035,14 +2098,15 @@ Recommended: not in 2.3, and decided together with third-party publishing.
 - **The ticket** is used up by every answer, a Cancel in a dialog included. After the dialogs
   everything is reviewed again (a block or a listing may have come meanwhile), and only then the
   plugin is stopped and its files change. While that lasts its state is `changing`.
-- **A damaged `index-state.json`** is never written over, so no read repairs it: every plugin
-  waits and no review works. There is no command for it yet (open).
+- **A damaged `index-state.json`** is never written over by a read: every plugin waits and no
+  review works until the user has it repaired with `plugins_repair_stop_list` (12-29, section 14,
+  "Repair of a damaged file").
 - **Package limits.** `MAX_UNPACKED` (8 MiB) is above the sum of the caps of the single files, so
   it is a backstop that no package reaches.
 - **The buttons of a panel** (22.10) are not read by the host. The review carries the JSON text of
   every new or changed panel and MFD, and the window lists each button with its real action through
   the designer's own importer; a second parser in Rust could disagree with it.
-- **What the window can call.** The 12 commands exist in every build, like the relay's, and answer
+- **What the window can call.** The 12 commands (13 with `plugins_repair_stop_list`) exist in every build, like the relay's, and answer
   "not available in this version of the app" without the feature or without a slot. They are not
   "under `sandbox`" as first written: the command list, its TypeScript copy and the drift test
   are one for all builds. `PluginInfo.package` and `PluginList.packages` are left out there. No
@@ -2329,8 +2393,8 @@ release settings, with and without the crate: **2.2 MB** more on Linux and **2.0
 Windows (`x86_64-pc-windows-gnu`, cross-built); compressed with xz, about what an installer does,
 **1.0 MB** and **0.9 MB**. A first build takes about 40 s more with 4 jobs at idle priority, nearly
 all of it the one C file, once per target. **Not measured:** the app's own installer, and the build
-time with MSVC on a Windows PC; the first CI run with the feature shows both. The Windows app with
-`sandbox` was checked by cross-compiling (clippy, no test run). **Windows:** the `bundled` build
+time with MSVC on a Windows PC; the first CI run with the feature shows the build time. The Windows
+app with `sandbox` is checked as in 22.14. **Windows:** the `bundled` build
 needs only the C compiler the app's build already uses. **The musl CLI:** `starorg-cli` and `starorg-mcp` must never link
 it; the two names go on `no_http.rs`' `FORBIDDEN` list and the CI `cli-deps` rule, as for every
 sandbox crate.
@@ -2539,7 +2603,12 @@ longest, 163 ms.
   app, the other plugins and the plugin's other grants go on. A first page that does not read
   beside a journal is **not** yet damaged (12-29, after review): a crash in the very first write
   leaves that, and SQLite empties the file when it opens it. It counts as `new`, and as `damaged`
-  only when SQLite cannot open it.
+  only when SQLite cannot open it. A file that cannot be read because another program holds it
+  is **not** damaged either (12-29, Windows review): SQL actions answer `io` or `busy` until it is
+  free, and nothing is renamed. Any other file that cannot be opened (wrong owner or rights, a
+  disk error) has the state `unreadable` on the page (12-29, after review): SQL actions answer
+  `io`, nothing is renamed by itself, and the page offers the same two ways out as for a damaged
+  one. "Start with an empty database" then renames the old file to `damaged.db`.
 - **Uninstall asks: keep or delete.** This replaces "removed on uninstall" in the
   [host spec](v2-plugin-host.md) (R5), the [threat model](v2-threat-model.md) and the
   [repository structure](v2-plugin-repo-structure.md), and "unless the user unticks it" in
@@ -2864,3 +2933,37 @@ count them: now time); let plugin values into rules (a page could be switched un
 sent values to LAN devices and the overlay like signals (player names could leave: now this
 PC's windows only); let a cursor stay open between events (a forgotten one would hold a lock);
 and deleted data at uninstall by default.
+
+### 22.14 Windows (review of 2026-12-29)
+
+What Windows does otherwise, and what the code does about it:
+
+- **A file that another program holds** (a virus scanner reads every new file, a backup or a sync
+  client shares with nobody) cannot be renamed, replaced, removed or, at times, opened. Installing,
+  uninstalling, the key-value file, the damaged-database rename and the reading of a package at its
+  start wait for it, for 5 s at most (`starorg_core::fsutil::retry_locked`; it tries once on Linux).
+- **A reinstall of the same version** moves the old copy aside and puts it back when the new one
+  cannot be placed or listed. An old version's folder that will not go is no error of an update;
+  the next install removes it.
+- **An uninstall whose files cannot be removed** still deletes the saved data as answered and ends
+  what the app keeps for the plugin, then reports the file. The entry is gone, so nothing runs.
+- **A list that could not be opened** (`installed.toml`, `index-state.json`) stops the plugins as
+  before, but is read again at every look, not only when its time or size changes. "Remove all"
+  is refused for such a list, and looks once more right before it would replace a damaged one.
+- **The day's counts** (`usage`, data time) are waited for too; one short lock no longer uses up
+  the day.
+- **A database path of 260 characters or more** goes to SQLite in the `\\?\` form.
+- **Free space** is read for the disk where the folder really is, also behind a junction. **Not
+  covered:** a data folder on a network drive or a `subst` drive is on no disk that `sysinfo`
+  lists, so it counts as no space and every database write answers `disk_low`. The usual folder
+  under `%APPDATA%` can be on such a drive only when a company moves it there.
+- **The log redaction** knows the folder names of both `HOME` and `USERPROFILE`.
+
+**Proven from Linux:** compiled and linted for `x86_64-pc-windows-gnu` (default, `sandbox`,
+`sandbox,store`), and the tests of the sandbox crates and the app's plugin tests run as Windows
+programs under Wine. Two tests fail there and only there, `free_space_of_a_folder` and
+`free_space_is_read_and_kept_for_a_while`: Wine gives no drive type for a volume path, so
+`sysinfo` lists no disk. A third, older one of the telemetry replay fails under Wine too: Wine
+keeps a deleted file in its folder until the last reader closes it. **Only a Windows PC or the CI job can show:** the free-space reading, the
+MSVC build, real scanner locks, the file and question dialogs, the app window, and downloads with
+Windows' own certificates.

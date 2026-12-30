@@ -11,6 +11,7 @@
 use std::io::Read;
 use std::path::{Path, PathBuf};
 
+use starorg_core::fsutil;
 use starorg_plugin_api::PluginId;
 
 use crate::installed::{InstalledError, PLUGINS_DIR, check_no_link, ensure_dirs, remove_entry};
@@ -31,6 +32,9 @@ pub enum DataState {
     /// Written by a newer version of the plugin than the installed one.
     Newer,
     Damaged,
+    /// It is there and this user may not read it, or the disk does not. It may be a good one:
+    /// nothing sets it aside but the user's "Start with an empty database".
+    Unreadable,
 }
 
 impl DataState {
@@ -40,6 +44,7 @@ impl DataState {
             DataState::New => "new",
             DataState::Newer => "newer",
             DataState::Damaged => "damaged",
+            DataState::Unreadable => "unreadable",
         }
     }
 }
@@ -85,7 +90,29 @@ pub fn database_path(data: &Path, id: &PluginId) -> Result<PathBuf, InstalledErr
             _ => {}
         }
     }
-    Ok(file)
+    Ok(for_sqlite(file))
+}
+
+/// Windows opens no path of 260 characters or more in its plain form (without a system setting),
+/// and SQLite, unlike Rust's own calls, does not turn one into the long form by itself.
+#[cfg(windows)]
+fn for_sqlite(file: PathBuf) -> PathBuf {
+    use std::os::windows::ffi::OsStrExt;
+    use std::path::{Component, Prefix};
+    let len = file.as_os_str().encode_wide().count() + "-journal".len();
+    let disk = matches!(file.components().next(), Some(Component::Prefix(p))
+        if matches!(p.kind(), Prefix::Disk(_)));
+    if len < 260 || !disk {
+        return file;
+    }
+    let mut long = std::ffi::OsString::from(r"\\?\");
+    long.push(file);
+    long.into()
+}
+
+#[cfg(not(windows))]
+fn for_sqlite(file: PathBuf) -> PathBuf {
+    file
 }
 
 /// The count of the id's writing today, beside its database.
@@ -100,7 +127,7 @@ pub fn set_aside(data: &Path, id: &PluginId) -> Result<(), InstalledError> {
     let file = dir.join(DATA_FILE);
     if std::fs::symlink_metadata(&file).is_ok() {
         remove_entry(&dir.join(DAMAGED_FILE))?;
-        std::fs::rename(&file, dir.join(DAMAGED_FILE)).map_err(io)?;
+        fsutil::rename_retry(&file, &dir.join(DAMAGED_FILE)).map_err(io)?;
     }
     // A journal belongs to the file it was written for.
     remove_entry(&dir.join(format!("{DATA_FILE}-journal")))
@@ -118,7 +145,18 @@ pub fn saved_size(data: &Path, id: &PluginId) -> u64 {
     len(&kv_file(data, id)).saturating_add(sizes.fold(0, u64::saturating_add))
 }
 
-/// The state of the database for a package that knows schemas up to `schema`.
+/// What a failed read of a database says. One that another program holds for now, as a backup does
+/// on Windows (sharing and lock violation), is `Ok`: SQLite says so when it opens the file.
+fn unread(e: &std::io::Error) -> DataState {
+    if cfg!(windows) && matches!(e.raw_os_error(), Some(32 | 33)) {
+        DataState::Ok
+    } else {
+        DataState::Unreadable
+    }
+}
+
+/// The state of the database for a package that knows schemas up to `schema`. One that cannot be
+/// read is never `Damaged`, so nothing is set aside by itself.
 pub fn data_state(data: &Path, id: &PluginId, schema: u32) -> DataState {
     // The start of a SQLite file: its name, and at 60 the number the host keeps the schema in.
     const NAME: &[u8; 16] = b"SQLite format 3\0";
@@ -135,10 +173,15 @@ pub fn data_state(data: &Path, id: &PluginId, schema: u32) -> DataState {
         }
         Ok(m) if m.is_file() && m.len() == 0 => return DataState::New,
         Ok(m) if m.is_file() => {}
-        _ => return DataState::Damaged,
+        Ok(_) => return DataState::Damaged,
+        Err(e) => return unread(&e),
     }
     let mut head = [0u8; HEAD];
     let read = std::fs::File::open(&path).and_then(|mut f| f.read_exact(&mut head));
+    match &read {
+        Err(e) if e.kind() != std::io::ErrorKind::UnexpectedEof => return unread(e),
+        _ => {}
+    }
     let number = head.get(60..64).and_then(|b| b.try_into().ok());
     match (read, number.map(u32::from_be_bytes)) {
         // 2 at 18 or 19: it needs a write-ahead log, which the host never makes.
@@ -177,10 +220,11 @@ pub fn delete_saved(data: &Path, id: &PluginId) -> Result<(), InstalledError> {
     remove_entry(&kv)
 }
 
-/// "Start with an empty database": an empty file, which every database starts as. The damaged
+/// "Start with an empty database": an empty file, which every database starts as. The old
 /// one stays beside it. Only when there is no database that reads.
 pub fn start_empty(data: &Path, id: &PluginId) -> Result<(), InstalledError> {
-    if data_state(data, id, u32::MAX) != DataState::Damaged {
+    let state = data_state(data, id, u32::MAX);
+    if !matches!(state, DataState::Damaged | DataState::Unreadable) {
         return Ok(());
     }
     set_aside(data, id)?;
@@ -289,6 +333,29 @@ mod tests {
         assert_eq!(saved_size(data, &id()), 1);
         delete_saved(data, &id()).unwrap();
         assert!(saved_ids(data).is_empty());
+    }
+
+    /// A file this user may not read: said, left where it is, and the user has a way out.
+    #[cfg(unix)]
+    #[test]
+    fn a_database_that_cannot_be_opened_is_said() {
+        use std::os::unix::fs::PermissionsExt;
+        let data = tempfile::tempdir().unwrap();
+        let data = data.path();
+        let dir = data_dir(data, &id());
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join(DATA_FILE);
+        std::fs::write(&file, database(1)).unwrap();
+        std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o0)).unwrap();
+        if std::fs::File::open(&file).is_ok() {
+            return; // root reads everything
+        }
+        let state = || data_state(data, &id(), 1);
+        assert_eq!(state(), DataState::Unreadable);
+        assert!(file.exists() && !dir.join(DAMAGED_FILE).exists());
+        start_empty(data, &id()).unwrap();
+        assert_eq!(state(), DataState::New);
+        assert_eq!(len(&dir.join(DAMAGED_FILE)), 4096, "the old one stays");
     }
 
     #[cfg(unix)]

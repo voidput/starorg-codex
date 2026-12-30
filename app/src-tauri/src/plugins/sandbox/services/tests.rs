@@ -572,6 +572,20 @@ fn a_new_day_starts_a_new_count_and_an_older_one_does_not() {
         assert!(!u.write_file(512, 10));
         assert!(u.send(1, 100, 11));
     }
+    // Held by another program for a moment: waited for, not a day used up.
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::OpenOptionsExt;
+        std::fs::write(&path, r#"{"day":10,"sent":70,"writes":1}"#).unwrap();
+        let mut how = std::fs::OpenOptions::new();
+        let held = how.read(true).share_mode(0).open(&path).unwrap();
+        let free = std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(150));
+            drop(held);
+        });
+        assert_eq!(Usage::new(Some(path.clone())).sent(10), 70);
+        free.join().unwrap();
+    }
     // At most one write in 10 s.
     let u = Usage::new(Some(dir.path().join("u/y.json")));
     assert_eq!(u.due(), None);

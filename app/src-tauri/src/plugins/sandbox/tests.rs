@@ -962,7 +962,7 @@ fn damaged_lists_block_every_sandboxed_plugin() {
     let index = data.path().join("plugins/index-state.json");
     std::fs::write(&index, "damaged").unwrap();
     rt.host().refresh();
-    assert_eq!(blocked(&rt), "list_too_old");
+    assert_eq!(blocked(&rt), "stop_list_unreadable");
     std::fs::remove_file(&index).unwrap();
     rt.host().refresh();
     assert_eq!(row(&rt).state, PluginState::Running);
@@ -980,6 +980,35 @@ fn damaged_lists_block_every_sandboxed_plugin() {
     );
     rt.host().refresh();
     assert_eq!(blocked(&rt), "list_too_old");
+}
+
+/// On Windows another program can hold a list for a moment. The plugin stops, for the list may
+/// name it, and runs again at a look after that: the file itself has not changed.
+#[cfg(windows)]
+#[test]
+fn a_list_in_use_stops_a_plugin_only_for_that_long() {
+    use std::os::windows::fs::OpenOptionsExt;
+    let data = tempfile::tempdir().unwrap();
+    let wasm = guest("", "", "", "(i64.const 0)");
+    install(data.path(), &package_manifest(), &wasm, "");
+    fresh_list(data.path());
+    let rt = runtime(data.path());
+    rt.host().set_enabled(ID, true, true);
+    assert_eq!(row(&rt).state, PluginState::Running);
+    let index = data.path().join("plugins/index-state.json");
+    // Another time and size, so that it is read again.
+    std::fs::write(&index, "damaged").unwrap();
+    rt.host().refresh();
+    assert_eq!(blocked(&rt), "stop_list_unreadable");
+    fresh_list(data.path());
+    let mut how = std::fs::OpenOptions::new();
+    let held = how.read(true).share_mode(0).open(&index).unwrap();
+    rt.host().refresh();
+    assert_eq!(blocked(&rt), "stop_list_unreadable");
+    drop(held);
+    rt.host().refresh();
+    assert_eq!(row(&rt).state, PluginState::Running);
+    rt.shutdown();
 }
 
 /// The age of the list matters for a plugin with a grant that is on and can send, and then it

@@ -20,6 +20,7 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
+use starorg_core::fsutil;
 use starorg_plugin_api::{StorageBackend, StorageError};
 
 use crate::host::{Shared, lock};
@@ -123,46 +124,14 @@ fn read(path: &Path) -> Result<(BTreeMap<String, String>, u64), StorageError> {
 
 fn write(dir: &Path, path: &Path, map: &BTreeMap<String, String>) -> Result<(), StorageError> {
     if map.is_empty() {
-        return match std::fs::remove_file(path) {
+        return match fsutil::remove_retry(path) {
             Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(io(e)),
             _ => Ok(()),
         };
     }
     std::fs::create_dir_all(dir).map_err(io)?;
     let tmp = path.with_extension("kv.tmp");
-    write_via(&tmp, path, encode(map).as_bytes()).map_err(io)
-}
-
-/// Write `bytes` to `tmp`, sync it, rename it over `target`, sync the folder (as
-/// `starorg_core::fsutil::write_via`, which this crate does not depend on). A leftover at
-/// `tmp`, a link included (never what it points to), is removed first and `tmp` is created
-/// new, so a planted link is never written through. On error `tmp` is removed.
-fn write_via(tmp: &Path, target: &Path, bytes: &[u8]) -> std::io::Result<()> {
-    use std::io::Write;
-    match std::fs::remove_file(tmp) {
-        Ok(()) => {}
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
-        Err(e) => return Err(e),
-    }
-    let result = (|| {
-        let mut f = std::fs::OpenOptions::new()
-            .write(true)
-            .create_new(true)
-            .open(tmp)?;
-        f.write_all(bytes)?;
-        f.sync_all()?;
-        drop(f);
-        std::fs::rename(tmp, target)?;
-        #[cfg(unix)]
-        if let Some(dir) = target.parent().filter(|d| !d.as_os_str().is_empty()) {
-            std::fs::File::open(dir)?.sync_all()?;
-        }
-        Ok(())
-    })();
-    if result.is_err() {
-        let _ = std::fs::remove_file(tmp);
-    }
-    result
+    fsutil::write_via(&tmp, path, encode(map).as_bytes()).map_err(io)
 }
 
 /// The file of a plugin id's space, for a service that keeps the entries itself
