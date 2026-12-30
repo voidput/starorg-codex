@@ -17,6 +17,8 @@
 //! **Privacy.** Handles live in memory only, for the current Game.log, and only while the
 //! People switch is on. They are never put into events, the Activity log, the diagnostics text
 //! (the host redacts every name held here) or any file. Tests use synthetic handles only.
+//! (`redact::Learned` keeps a hash of your own handle, with the switch off as well: it compares,
+//! and cannot name you.)
 
 use super::{parse_ts, split_ts};
 use serde::Serialize;
@@ -305,6 +307,29 @@ fn after_notice<'a>(body: &'a str, tag: &str) -> Option<&'a str> {
         .strip_prefix(tag)
 }
 
+/// The login line of the current character, after `Character:`.
+fn character(body: &str) -> Option<&str> {
+    after_notice(body, "<AccountLoginCharacterStatus_Character>")
+        .and_then(|r| r.trim_start().strip_prefix("Character:"))
+        .filter(|r| r.contains(" - state "))
+}
+
+/// Your own handle, from a line that is about you. The markers count only at their fixed place:
+/// the same text quoted in another line is not you.
+pub(super) fn self_handle(body: &str) -> Option<&str> {
+    if let Some(rest) = character(body) {
+        return super::between(rest, " - name ", " - state").map(str::trim);
+    }
+    after_notice(body, "<Legacy login response>")
+        .map(|r| r.trim_start())
+        .map(|r| r.strip_prefix("[CIG-net]").unwrap_or(r).trim_start())
+        .and_then(|r| r.strip_prefix("User Login Success - Handle["))
+        .and_then(|r| r.split_once(']'))
+        .map(|(h, _)| h)
+        .or_else(|| unquoted(body, "Fully authenticated : handle["))
+        .or_else(|| unquoted(body, "destinations received for player ["))
+}
+
 /// The text inside `marker...]` when the marker comes before any quote in the body (quoted
 /// text is someone else's words). For self lines whose exact tag is not known.
 fn unquoted<'a>(body: &'a str, marker: &str) -> Option<&'a str> {
@@ -503,24 +528,10 @@ impl PeopleState {
             self.see("party", &p, "party_launch", t, None, None, true);
             return self.changed(before);
         }
-        // Self markers count only at their fixed place: the same text quoted in another line
-        // is not you.
-        let mut handle = after_notice(body, "<Legacy login response>")
-            .map(|r| r.trim_start())
-            .map(|r| r.strip_prefix("[CIG-net]").unwrap_or(r).trim_start())
-            .and_then(|r| r.strip_prefix("User Login Success - Handle["))
-            .and_then(|r| r.split_once(']'))
-            .map(|(h, _)| h)
-            .or_else(|| unquoted(body, "Fully authenticated : handle["))
-            .or_else(|| unquoted(body, "destinations received for player ["))
-            .map(str::to_owned);
+        let handle = self_handle(body).map(str::to_owned);
         let mut geid = None;
-        if let Some(rest) = after_notice(body, "<AccountLoginCharacterStatus_Character>")
-            .and_then(|r| r.trim_start().strip_prefix("Character:"))
-            && rest.contains(" - state ")
-        {
+        if let Some(rest) = character(body) {
             geid = super::between(rest, " geid ", " ").map(str::to_owned);
-            handle = super::between(rest, " - name ", " - state").map(|s| s.trim().to_owned());
         } else if let Some(g) = after_notice(body, "<Vehicle Control Flow>")
             .map(str::trim_start)
             .and_then(|r| r.strip_prefix("CVehicleMovementBase::ClearDriver: Local client node ["))

@@ -12,6 +12,13 @@ use std::fmt;
 use starorg_signals::{Family, Selector, SelectorError, Source, Sources};
 use toml::{Table, Value};
 
+mod values;
+
+pub use values::{
+    MAX_VALUE_CHARS, MAX_VALUE_KEY, MAX_VALUE_KEYS, MAX_VALUE_NAME, ValueDecl, ValueKind,
+    valid_value_name,
+};
+
 use crate::API_MAJOR;
 use crate::id::{PluginId, Version};
 
@@ -20,6 +27,19 @@ pub const MAX_NAME_CHARS: usize = 40;
 /// The largest `storage` a manifest may ask for: the host reads a storage file only up to
 /// this size, so a larger cap would let the file grow until it could not be read.
 pub const MAX_STORAGE: u64 = 16 * 1024 * 1024;
+/// The largest database a plugin may ask for (`data`, plugin-sandbox spec 22.9.2), in bytes.
+pub const MAX_DATA: u64 = 10 << 30;
+/// Highest schema number of that database: the file keeps it in 31 bits.
+pub const MAX_DATA_SCHEMA: u32 = i32::MAX as u32;
+/// Most live values of its own a plugin may declare (`values`, spec 22.11).
+pub const MAX_VALUES: u32 = 32;
+/// The most memory a plugin may ask for (`memory`, spec 22.12), in bytes.
+pub const MAX_PLUGIN_MEMORY: u64 = 64 << 20;
+/// Most `net` entries. A grant list holds [`crate::wasm::MAX_GRANTS`] strings, one for each of
+/// these and at most 16 for everything else a sandboxed plugin can ask for.
+pub const MAX_NET: usize = 48;
+/// Longest path prefix of a `net` entry, in bytes, both slashes included.
+pub const MAX_NET_PREFIX: usize = 128;
 /// Longest `description`, in characters.
 pub const MAX_DESCRIPTION_CHARS: usize = 120;
 /// Longest settings field key, in characters.
@@ -62,10 +82,27 @@ pub enum Rule {
     Provides,
     /// `party` is neither `"first"` nor `"third"`.
     Party,
+    /// `shared` names a value outside `frame`, `signals`, `session`, `help`, twice, or none.
+    Shared,
+    /// `user_origin` names a value outside `ws`, `auth`, twice, or none.
+    UserOrigin,
+    /// `secrets` names a value outside `token`, `door`, twice, or none.
+    Secrets,
+    /// `log` is none of `events`, `redacted`, `raw`.
+    Log,
+    /// `data` is no size of at most [`MAX_DATA`], or `data_schema` is out of range or alone.
+    Data,
+    /// `values` is not a count of 1 to [`MAX_VALUES`], or a `[values.<name>]` table breaks a rule
+    /// or is not counted by it.
+    Values,
+    /// `content` names a value outside `looks`, `panels`, `mfds`, twice, or none.
+    Content,
+    /// `memory` is no size of at most [`MAX_PLUGIN_MEMORY`].
+    Memory,
 }
 
 impl Rule {
-    pub const ALL: [Rule; 26] = [
+    pub const ALL: [Rule; 34] = [
         Rule::Syntax,
         Rule::UnknownKey,
         Rule::Missing,
@@ -92,6 +129,14 @@ impl Rule {
         Rule::Settings,
         Rule::Provides,
         Rule::Party,
+        Rule::Shared,
+        Rule::UserOrigin,
+        Rule::Secrets,
+        Rule::Log,
+        Rule::Data,
+        Rule::Values,
+        Rule::Content,
+        Rule::Memory,
     ];
 }
 
@@ -292,6 +337,152 @@ impl Trusted {
     }
 }
 
+/// What a sandboxed plugin is handed of the player's data (`shared`, plugin-sandbox spec
+/// section 5), each filtered by the user's groups. A different capability from
+/// `frames = ["raw"]` on purpose: no grant reaches the raw frame.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub enum SharedGrant {
+    Frame,
+    Signals,
+    Session,
+    Help,
+}
+
+impl SharedGrant {
+    pub const ALL: [SharedGrant; 4] = [
+        SharedGrant::Frame,
+        SharedGrant::Signals,
+        SharedGrant::Session,
+        SharedGrant::Help,
+    ];
+
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            SharedGrant::Frame => "frame",
+            SharedGrant::Signals => "signals",
+            SharedGrant::Session => "session",
+            SharedGrant::Help => "help",
+        }
+    }
+
+    fn parse(text: &str) -> Option<SharedGrant> {
+        SharedGrant::ALL.into_iter().find(|g| g.as_str() == text)
+    }
+}
+
+/// What a sandboxed plugin may ask of the one address the user typed into the host's own field
+/// (`user_origin`, plugin-sandbox spec sections 5, 6 and 9). The plugin never names a host,
+/// a port or a path.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub enum UserOriginGrant {
+    /// The WebSocket on `/ws`.
+    Ws,
+    /// The sign-in POSTs on the fixed `/auth/` paths.
+    Auth,
+}
+
+impl UserOriginGrant {
+    pub const ALL: [UserOriginGrant; 2] = [UserOriginGrant::Ws, UserOriginGrant::Auth];
+
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            UserOriginGrant::Ws => "ws",
+            UserOriginGrant::Auth => "auth",
+        }
+    }
+
+    fn parse(text: &str) -> Option<UserOriginGrant> {
+        UserOriginGrant::ALL
+            .into_iter()
+            .find(|g| g.as_str() == text)
+    }
+}
+
+/// A secret the host keeps for a sandboxed plugin, per plugin and address (`secrets`,
+/// plugin-sandbox spec section 5). The plugin may write only the token; the door is the host's.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub enum SecretGrant {
+    Token,
+    Door,
+}
+
+impl SecretGrant {
+    pub const ALL: [SecretGrant; 2] = [SecretGrant::Token, SecretGrant::Door];
+
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            SecretGrant::Token => "token",
+            SecretGrant::Door => "door",
+        }
+    }
+
+    fn parse(text: &str) -> Option<SecretGrant> {
+        SecretGrant::ALL.into_iter().find(|g| g.as_str() == text)
+    }
+}
+
+/// How much of `Game.log` a sandboxed plugin gets (`log`, plugin-sandbox spec section 22.4.1).
+/// Ordered: a higher level holds the lower ones.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub enum LogGrant {
+    /// What the reader makes of the lines: kinds and typed fields, no text.
+    Events,
+    /// And the lines without what the host recognises as sign-in data, addresses, account ids
+    /// and paths. Names of players stay in.
+    Redacted,
+    /// And the lines as they are written.
+    Raw,
+}
+
+impl LogGrant {
+    pub const ALL: [LogGrant; 3] = [LogGrant::Events, LogGrant::Redacted, LogGrant::Raw];
+
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            LogGrant::Events => "events",
+            LogGrant::Redacted => "redacted",
+            LogGrant::Raw => "raw",
+        }
+    }
+
+    pub fn parse(text: &str) -> Option<LogGrant> {
+        LogGrant::ALL.into_iter().find(|g| g.as_str() == text)
+    }
+}
+
+/// A kind of cockpit content a plugin package brings (`content`, plugin-sandbox spec 22.10):
+/// documents the designer reads as it reads a content pack's. Ordered as the host writes them.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub enum ContentGrant {
+    /// Themes.
+    Looks,
+    /// Widgets.
+    Panels,
+    /// Layouts.
+    Mfds,
+}
+
+impl ContentGrant {
+    pub const ALL: [ContentGrant; 3] = [
+        ContentGrant::Looks,
+        ContentGrant::Panels,
+        ContentGrant::Mfds,
+    ];
+
+    /// The name in the manifest, which is also the folder below `content/`.
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            ContentGrant::Looks => "looks",
+            ContentGrant::Panels => "panels",
+            ContentGrant::Mfds => "mfds",
+        }
+    }
+
+    pub fn parse(text: &str) -> Option<ContentGrant> {
+        ContentGrant::ALL.into_iter().find(|g| g.as_str() == text)
+    }
+}
+
 /// One `hid` entry (shape owned by v2-devices-and-bindings.md).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct HidEntry {
@@ -316,7 +507,7 @@ pub struct Capabilities {
     pub signals: Vec<String>,
     /// Sources this plugin accepts values from. Default: the game only.
     pub signal_sources: Sources,
-    /// Host names. Empty: no network.
+    /// Host names, each with or without a path prefix (`host/prefix/`). Empty: no network.
     pub net: Vec<String>,
     /// Bytes of its own key-value space. `None`: none.
     pub storage: Option<u64>,
@@ -333,6 +524,30 @@ pub struct Capabilities {
     /// screens (threat model T19). Parsed so a manifest that asks is refused by name: the host
     /// never grants it to a third-party plugin, and grants it to no plugin in this version.
     pub screen: bool,
+    /// Filtered player data handed to a sandboxed plugin. First-party only (plugin-sandbox spec
+    /// section 5, rule 1); empty: none.
+    pub shared: Vec<SharedGrant>,
+    /// Uses of the address the user typed in the host's field. First-party only; empty: none.
+    pub user_origin: Vec<UserOriginGrant>,
+    /// May open the browser sign-in with its loopback callback, on a click. First-party only.
+    pub sign_in: bool,
+    /// Secrets the host keeps for it. First-party only; empty: none.
+    pub secrets: Vec<SecretGrant>,
+    /// May hand the host a team to draw. First-party only.
+    pub team: bool,
+    /// How much of `Game.log` it gets. First-party only; `None`: nothing.
+    pub log: Option<LogGrant>,
+    /// The size its own database would like, in bytes; the limit in force is the user's.
+    /// First-party only; `None`: no database.
+    pub data: Option<u64>,
+    /// The highest schema number of that database this package knows.
+    pub data_schema: u32,
+    /// How many live values of its own it declares. First-party only; `None`: none.
+    pub values: Option<u32>,
+    /// The kinds of cockpit content the package brings, sorted. First-party only.
+    pub content: Vec<ContentGrant>,
+    /// The memory it would like, in bytes; `None`: the default. First-party only.
+    pub memory: Option<u64>,
     selector: Selector,
 }
 
@@ -349,6 +564,17 @@ impl Default for Capabilities {
             frames: Vec::new(),
             trusted: Vec::new(),
             screen: false,
+            shared: Vec::new(),
+            user_origin: Vec::new(),
+            sign_in: false,
+            secrets: Vec::new(),
+            team: false,
+            log: None,
+            data: None,
+            data_schema: 1,
+            values: None,
+            content: Vec::new(),
+            memory: None,
             selector: Selector::of(Vec::new()),
         }
     }
@@ -359,6 +585,17 @@ impl Capabilities {
     /// named one by one.
     pub fn selector(&self) -> &Selector {
         &self.selector
+    }
+
+    /// Cockpit content and nothing else: the one kind of package that has no code
+    /// (plugin-sandbox spec 22.10).
+    pub fn is_content_only(&self) -> bool {
+        !self.content.is_empty()
+            && *self
+                == Capabilities {
+                    content: self.content.clone(),
+                    ..Capabilities::default()
+                }
     }
 }
 
@@ -436,6 +673,9 @@ pub struct Manifest {
     pub capabilities: Capabilities,
     /// In key order.
     pub settings: Vec<SettingField>,
+    /// The live values it declares, in name order. Empty in the app's own manifest, whose
+    /// `capabilities.values` is a ceiling.
+    pub values: Vec<ValueDecl>,
 }
 
 impl Manifest {
@@ -448,7 +688,14 @@ impl Manifest {
         allow_keys(
             &doc,
             "",
-            &["plugin", "depends", "capabilities", "settings", "provides"],
+            &[
+                "plugin",
+                "depends",
+                "capabilities",
+                "settings",
+                "provides",
+                "values",
+            ],
         )?;
 
         let plugin = table(&doc, "", "plugin")?
@@ -526,6 +773,7 @@ impl Manifest {
             ));
         }
         let settings = parse_settings(table(&doc, "", "settings")?)?;
+        let values = values::parse(table(&doc, "", "values")?, capabilities.values)?;
 
         if let Some(provides) = table(&doc, "", "provides")?
             && let Some(key) = provides.keys().next()
@@ -551,6 +799,7 @@ impl Manifest {
             depends,
             capabilities,
             settings,
+            values,
         })
     }
 
@@ -795,6 +1044,17 @@ fn parse_capabilities(t: Option<&Table>) -> Result<Capabilities, ManifestError> 
             "frames",
             "trusted",
             "screen",
+            "shared",
+            "user_origin",
+            "sign_in",
+            "secrets",
+            "team",
+            "log",
+            "data",
+            "data_schema",
+            "values",
+            "content",
+            "memory",
         ],
     )?;
 
@@ -840,23 +1100,18 @@ fn parse_capabilities(t: Option<&Table>) -> Result<Capabilities, ManifestError> 
     };
 
     let net = str_list(t, AT, "net", Rule::Net)?.unwrap_or_default();
-    for host in &net {
-        check_host(host).map_err(|why| err("capabilities.net", Rule::Net, why))?;
+    if net.len() > MAX_NET {
+        return Err(err(
+            "capabilities.net",
+            Rule::Net,
+            format!("has {} entries; at most {MAX_NET}", net.len()),
+        ));
+    }
+    for entry in &net {
+        check_net(entry).map_err(|why| err("capabilities.net", Rule::Net, why))?;
     }
 
-    let storage = match t.get("storage") {
-        None => None,
-        Some(Value::String(s)) => {
-            Some(parse_size(s).map_err(|why| err("capabilities.storage", Rule::Storage, why))?)
-        }
-        Some(other) => {
-            return Err(wrong_type(
-                "capabilities.storage".into(),
-                "a size string such as \"64KiB\"",
-                other,
-            ));
-        }
-    };
+    let storage = opt_size(t, "storage", Rule::Storage, MAX_STORAGE)?;
 
     let actions = opt_bool(t, AT, "actions")?.unwrap_or(false);
     let hid = parse_hid(t)?;
@@ -902,6 +1157,66 @@ fn parse_capabilities(t: Option<&Table>) -> Result<Capabilities, ManifestError> 
     }
 
     let screen = opt_bool(t, AT, "screen")?.unwrap_or(false);
+    let shared = closed_list(
+        t,
+        "shared",
+        Rule::Shared,
+        SharedGrant::parse,
+        "frame, signals, session or help",
+    )?;
+    let user_origin = closed_list(
+        t,
+        "user_origin",
+        Rule::UserOrigin,
+        UserOriginGrant::parse,
+        "ws or auth",
+    )?;
+    let sign_in = opt_bool(t, AT, "sign_in")?.unwrap_or(false);
+    let secrets = closed_list(
+        t,
+        "secrets",
+        Rule::Secrets,
+        SecretGrant::parse,
+        "token or door",
+    )?;
+    let team = opt_bool(t, AT, "team")?.unwrap_or(false);
+    let log = match t.get("log") {
+        None => None,
+        Some(Value::String(s)) => Some(LogGrant::parse(s).ok_or_else(|| {
+            err(
+                "capabilities.log",
+                Rule::Log,
+                format!("{s:?} is not one of events, redacted or raw"),
+            )
+        })?),
+        Some(other) => {
+            return Err(wrong_type(
+                "capabilities.log".into(),
+                "\"events\", \"redacted\" or \"raw\"",
+                other,
+            ));
+        }
+    };
+
+    let data = opt_size(t, "data", Rule::Data, MAX_DATA)?;
+    let data_schema = opt_count(t, "data_schema", Rule::Data, MAX_DATA_SCHEMA)?;
+    if data.is_none() && data_schema.is_some() {
+        return Err(err(
+            "capabilities.data_schema",
+            Rule::Data,
+            "needs `data`: it is the schema number of that database",
+        ));
+    }
+    let values = opt_count(t, "values", Rule::Values, MAX_VALUES)?;
+    let mut content = closed_list(
+        t,
+        "content",
+        Rule::Content,
+        ContentGrant::parse,
+        "looks, panels or mfds",
+    )?;
+    content.sort();
+    let memory = opt_size(t, "memory", Rule::Memory, MAX_PLUGIN_MEMORY)?;
 
     Ok(Capabilities {
         signals: signals.into_iter().map(str::to_string).collect(),
@@ -914,8 +1229,71 @@ fn parse_capabilities(t: Option<&Table>) -> Result<Capabilities, ManifestError> 
         frames,
         trusted,
         screen,
+        shared,
+        user_origin,
+        sign_in,
+        secrets,
+        team,
+        log,
+        data,
+        data_schema: data_schema.unwrap_or(1),
+        values,
+        content,
+        memory,
         selector,
     })
+}
+
+/// A `[capabilities]` size (`"64KiB"`) of at most `max` bytes.
+fn opt_size(t: &Table, key: &str, rule: Rule, max: u64) -> Result<Option<u64>, ManifestError> {
+    let at = path("capabilities", key);
+    match t.get(key) {
+        None => Ok(None),
+        Some(Value::String(s)) => parse_size(s, max)
+            .map(Some)
+            .map_err(|why| err(at, rule, why)),
+        Some(other) => Err(wrong_type(at, "a size string such as \"64KiB\"", other)),
+    }
+}
+
+/// A `[capabilities]` whole number of 1 to `max`.
+fn opt_count(t: &Table, key: &str, rule: Rule, max: u32) -> Result<Option<u32>, ManifestError> {
+    let at = path("capabilities", key);
+    match t.get(key) {
+        None => Ok(None),
+        Some(Value::Integer(n)) => u32::try_from(*n)
+            .ok()
+            .filter(|n| (1..=max).contains(n))
+            .map(Some)
+            .ok_or_else(|| err(at, rule, format!("must be 1 to {max}"))),
+        Some(other) => Err(wrong_type(at, "a whole number", other)),
+    }
+}
+
+/// A `[capabilities]` list of names from a closed set. Absent: empty. An unknown name, a
+/// name twice and an empty list are refused with `rule` (leave the key out for none).
+fn closed_list<T>(
+    t: &Table,
+    key: &str,
+    rule: Rule,
+    parse: fn(&str) -> Option<T>,
+    names: &str,
+) -> Result<Vec<T>, ManifestError> {
+    let at = path("capabilities", key);
+    let Some(items) = str_list(t, "capabilities", key, rule)? else {
+        return Ok(Vec::new());
+    };
+    if items.is_empty() {
+        return Err(err(at, rule, "cannot be empty; leave the key out for none"));
+    }
+    let mut out = Vec::with_capacity(items.len());
+    for name in items {
+        out.push(
+            parse(name)
+                .ok_or_else(|| err(at.clone(), rule, format!("{name:?} is not one of {names}")))?,
+        );
+    }
+    Ok(out)
 }
 
 fn check_signal_pattern(pattern: &str) -> Result<(), ManifestError> {
@@ -954,6 +1332,63 @@ fn check_signal_pattern(pattern: &str) -> Result<(), ManifestError> {
             ),
         )),
     }
+}
+
+/// The host and the path prefix of a `net` entry, or `None` for one [`Manifest::parse`] would
+/// refuse. For the host's check of a stored grant.
+pub fn net_entry(entry: &str) -> Option<(&str, Option<&str>)> {
+    check_net(entry).ok().map(|()| split_net(entry))
+}
+
+fn split_net(entry: &str) -> (&str, Option<&str>) {
+    match entry.find('/') {
+        Some(at) => (&entry[..at], Some(&entry[at..])),
+        None => (entry, None),
+    }
+}
+
+/// A `net` entry: a host name, or a host name and a path prefix. The prefix (`/in/abc/`) has at
+/// least one part and no form a server could fold into another path.
+fn check_net(entry: &str) -> Result<(), String> {
+    let (host, prefix) = split_net(entry);
+    let Some(p) = prefix else {
+        return check_host(entry);
+    };
+    if entry.contains("://") {
+        // Said as a host name problem: the text before the first '/' is no host.
+        return check_host(entry);
+    }
+    check_host(host)?;
+    let ok = p.len() <= MAX_NET_PREFIX
+        && p.len() > 2
+        && p.ends_with('/')
+        && p.bytes()
+            .all(|b| b.is_ascii_graphic() && !matches!(b, b'%' | b'?' | b'#' | b'\\' | b'"'))
+        && p[1..p.len() - 1]
+            .split('/')
+            .all(|part| !matches!(part, "" | "."))
+        && !p.contains("..");
+    if !ok {
+        return Err(format!(
+            "{entry:?} has a path that is not a prefix: it ends with '/', is at most \
+             {MAX_NET_PREFIX} characters of visible ASCII, and has no '%', '?', '#', '\\', '\"', \
+             '//' or '..'"
+        ));
+    }
+    Ok(())
+}
+
+/// Is `asked` the same `net` entry as `allowed`, or a longer prefix on the same host? Never the
+/// bare host or a shorter prefix.
+pub fn net_within(asked: &str, allowed: &str) -> bool {
+    let ((host, prefix), (allowed_host, allowed_prefix)) = (split_net(asked), split_net(allowed));
+    host == allowed_host
+        && match (prefix, allowed_prefix) {
+            (_, None) => true,
+            (None, Some(_)) => false,
+            // Both end with '/', so this is a prefix by whole parts.
+            (Some(p), Some(a)) => p.starts_with(a),
+        }
 }
 
 /// A host name for `net`: DNS labels of `a-z`, `0-9` and `-`, no IP literal, no wildcard, no
@@ -1004,8 +1439,8 @@ fn check_host(host: &str) -> Result<(), String> {
     Ok(())
 }
 
-/// `"64KiB"`: a positive whole number and a unit, `B`, `KiB` or `MiB`.
-fn parse_size(text: &str) -> Result<u64, String> {
+/// `"64KiB"`: a positive whole number and a unit, `B`, `KiB` or `MiB`; at most `max` bytes.
+fn parse_size(text: &str, max: u64) -> Result<u64, String> {
     let bad = || format!("{text:?} is not a size such as \"64KiB\" (units B, KiB, MiB)");
     let split = text.find(|c: char| !c.is_ascii_digit()).ok_or_else(bad)?;
     let (num, unit) = text.split_at(split);
@@ -1020,13 +1455,12 @@ fn parse_size(text: &str) -> Result<u64, String> {
         _ => return Err(bad()),
     };
     if n == 0 {
-        return Err(format!(
-            "{text:?} is zero; leave the key out for no storage"
-        ));
+        return Err(format!("{text:?} is zero; leave the key out for none"));
     }
     let bytes = n.checked_mul(mul).ok_or_else(bad)?;
-    if bytes > MAX_STORAGE {
-        return Err(format!("{text:?} is more than the 16MiB a plugin may keep"));
+    if bytes > max {
+        let most = max >> 20;
+        return Err(format!("{text:?} is more than the {most}MiB allowed here"));
     }
     Ok(bytes)
 }
@@ -1298,6 +1732,7 @@ mod tests {
 
     #[test]
     fn sizes() {
+        let parse_size = |text| parse_size(text, MAX_STORAGE);
         assert_eq!(parse_size("64KiB"), Ok(65536));
         assert_eq!(parse_size("1MiB"), Ok(1 << 20));
         assert_eq!(parse_size("100B"), Ok(100));

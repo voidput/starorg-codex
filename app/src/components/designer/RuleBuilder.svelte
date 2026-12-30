@@ -152,4 +152,4 @@
   <p class="text-warning text-[12px]" aria-live="polite">{note}</p>
 </div>
 
-<SignalPicker bind:open={() => picking !== null, (v) => !v && (picking = null)} title="Condition on which signal?" {values} current={picking && !picking.add ? nodeLeaf(picking.path)?.signal ?? null : null} onpick={picked} />
+<SignalPicker bind:open={() => picking !== null, (v) => !v && (picking = null)} title="Condition on which signal?" plugins={false} {values} current={picking && !picking.add ? nodeLeaf(picking.path)?.signal ?? null : null} onpick={picked} />

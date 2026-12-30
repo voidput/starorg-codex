@@ -1,0 +1,16 @@
+{
+  "expect": "invalid value: items",
+  "head": {
+    "v": 1,
+    "now_ms": 1767225600000,
+    "mono_ms": 42000,
+    "t": "log_events",
+    "seq": 1,
+    "dropped": 0,
+    "items": [
+      {
+        "kind": "Zone notice"
+      }
+    ]
+  }
+}

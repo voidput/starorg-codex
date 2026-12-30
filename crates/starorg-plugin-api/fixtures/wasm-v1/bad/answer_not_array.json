@@ -1,0 +1,6 @@
+{
+  "expect": "not JSON of the expected shape",
+  "answer": {
+    "t": "ws_close"
+  }
+}

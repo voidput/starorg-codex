@@ -57,7 +57,7 @@
   } from '@/lib/designer/designs';
   import { SHAPES, INPUT_KINDS, type InputKind, type Shape } from '@/lib/designer/shapes';
   import { MAX_NAME, type Panel } from '@/lib/designer/panel';
-  import { lookThere, missingLabel, shareDesign, withPackNames, type DesignShare } from '@/lib/designer/packItems';
+  import { itemFrom, lookThere, missingLabel, shareDesign, withPackNames, type DesignShare } from '@/lib/designer/packItems';
   import { PANEL_GROUPS } from '@/lib/designer/builtins/index';
   import { copyName, freshId, sameJson } from '@/lib/designer/editor';
   import { designsOf, putDesign } from '@/lib/designer/layouts';
@@ -109,7 +109,7 @@
   const catalogue = $derived([
     ...Object.entries(designer.data.panels).map(([k, p]) => ({ ref: k, panel: p.panel, from: 'yours' })),
     ...PANEL_GROUPS.flatMap((g) => Object.entries(g.panels).map(([k, p]) => ({ ref: k, panel: p, from: `built-in, ${g.label}` }))),
-    ...designer.packItems.flatMap((it) => (it.panel && !Object.hasOwn(designer.data.panels, it.ref) ? [{ ref: it.ref, panel: it.panel.panel, from: `pack: ${it.packName}` }] : [])),
+    ...designer.packItems.flatMap((it) => (it.panel && !Object.hasOwn(designer.data.panels, it.ref) ? [{ ref: it.ref, panel: it.panel.panel, from: itemFrom(it) }] : [])),
   ]);
 
   function commit(next: Design | null, words = '', key: string | null = null): boolean {

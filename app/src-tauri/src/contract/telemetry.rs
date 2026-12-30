@@ -1512,7 +1512,20 @@ pub trait TelemetryBackend {
     /// [`Self::telemetry_signals_served`]. Identity-class signals are never in it, except
     /// `nav.*` while Navigation is shown on the cockpit. Reading only.
     fn telemetry_signals(&self) -> CmdResult<TelemetrySignals> {
-        self.telemetry_signals_own(crate::navlive::Show::Screens)
+        let mut s = self.telemetry_signals_own(crate::navlive::Show::Screens)?;
+        // The only answer with plugins' own values. Both numbers only grow.
+        let (revision, values) = self.telemetry_plugin_values();
+        s.seq += revision;
+        s.plugin_values = Some(values);
+        Ok(s)
+    }
+    /// The live values of the sandboxed plugins that run, and a number that grows with every
+    /// change. For [`Self::telemetry_signals`] alone: never a device, an overlay, the bridge, the
+    /// MCP server or the relay. Not a command.
+    fn telemetry_plugin_values(
+        &self,
+    ) -> (u64, std::collections::BTreeMap<String, serde_json::Value>) {
+        Default::default()
     }
     /// [`Self::telemetry_signals`] for one of the user's paired devices: `nav.*` has its own
     /// switch there. Not a command.

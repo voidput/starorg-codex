@@ -1,0 +1,12 @@
+{
+  "expect": "invalid value: status",
+  "head": {
+    "v": 1,
+    "t": "http",
+    "now_ms": 1767225600000,
+    "mono_ms": 42000,
+    "id": 1,
+    "status": 600
+  },
+  "body": ""
+}

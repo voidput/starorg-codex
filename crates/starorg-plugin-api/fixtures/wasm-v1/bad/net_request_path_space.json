@@ -1,0 +1,12 @@
+{
+  "expect": "invalid value: path",
+  "answer": [
+    {
+      "t": "net_request",
+      "id": 1,
+      "host": "api.example.org",
+      "method": "GET",
+      "path": "/in abc"
+    }
+  ]
+}

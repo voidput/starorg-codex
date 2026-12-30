@@ -12,7 +12,7 @@
   import CustomPanel from './CustomPanel.svelte';
   import LookPreview from './LookPreview.svelte';
   import { BUILTIN_LOOKS } from '@/lib/designer/look';
-  import { packGroups, type PackItem } from '@/lib/designer/packItems';
+  import { groupKey, groupLabel, packGroups, type PackItem } from '@/lib/designer/packItems';
   import { designer } from '@/lib/designer/store.svelte';
   import type { TelemetrySignals } from '@/lib/contract/telemetry';
 
@@ -29,10 +29,10 @@
   }
 </script>
 
-{#if designer.packError}<p class="text-warning text-[12.5px]" role="status">The packs' {kind}s could not be read: {designer.packError}</p>{/if}
-{#each groups as g (g.pack + g.local)}
-  <section aria-label="{kind === 'panel' ? 'Panels' : 'Looks'} from the pack {g.name}" class="grid gap-2">
-    <h2 class="text-[15px] font-semibold">Pack: {g.name} <span class="text-muted-foreground text-[12.5px] font-normal">{g.local ? 'local, ' : ''}read-only: Duplicate to change one</span></h2>
+{#if designer.packError}<p class="text-warning text-[12.5px]" role="status">The packs' and plugins' {kind}s could not be read: {designer.packError}</p>{/if}
+{#each groups as g (groupKey(g))}
+  <section aria-label="{kind === 'panel' ? 'Panels' : 'Looks'} from the {g.plugin ? 'plugin' : 'pack'} {g.name}" class="grid gap-2">
+    <h2 class="text-[15px] font-semibold">{groupLabel(g)} <span class="text-muted-foreground text-[12.5px] font-normal">{g.local ? 'local, ' : ''}read-only: Duplicate to change one</span></h2>
     <ul class="grid gap-3 {kind === 'panel' ? 'grid-cols-[repeat(auto-fill,minmax(250px,1fr))]' : 'grid-cols-[repeat(auto-fill,minmax(280px,1fr))]'}">
       {#each g.items as it, i (`${it.ref} ${i}`)}
         <li class="dz-box grid min-w-0 grid-cols-[minmax(0,1fr)] content-start gap-2 p-2.5">

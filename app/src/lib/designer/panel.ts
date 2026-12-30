@@ -35,7 +35,8 @@ import { humanName } from '../telemetry.ts';
 import { evalRule, ruleSignals, validSignalId, validateRule, type Rule, type RuleScalar, type RuleValues } from './rules.ts';
 import { SHAPES, isShape, type Shape } from './shapes.ts';
 import { isEstimated, isPositionSignal } from './values.ts';
-import { isIdentitySignal, signalDef, type SignalDef } from './signals.ts';
+import { defOf, isPluginId } from './pluginValues.ts';
+import { isIdentitySignal, type SignalDef } from './signals.ts';
 import { GUN_SIGNALS } from './guns.ts';
 import { BODY_SIGNALS } from './body.ts';
 import { JUMP_SIGNALS, JUMP_STYLES, type JumpStyle } from './jumpView.ts';
@@ -811,8 +812,9 @@ function icon(o: Raw, path: string, ctx: Ctx): IconName | undefined {
 
 /** Note a signal id this build lacks or one of identity class: once per place, MAX_REPORT at most. */
 function noteSignal(id: string, path: string, ctx: Ctx): SignalDef | undefined {
-  const def = signalDef(id);
-  if (!def) note(ctx, 'newer', `signal:${id}@${path}`, () => ctx.newer.push({ path, what: 'signal', name: id }));
+  const def = defOf(id);
+  // A plugin's live value of no installed plugin says so itself; no newer version of the app has it.
+  if (!def && !isPluginId(id)) note(ctx, 'newer', `signal:${id}@${path}`, () => ctx.newer.push({ path, what: 'signal', name: id }));
   // `nav.*` is not refused, only hidden until the player shows it (values.ts `neverShown`).
   if (isIdentitySignal(id) && !isPositionSignal(id)) note(ctx, 'identity', `identity:${id}@${path}`, () => ctx.identity.push({ path, signal: id }));
   return def;
@@ -1317,7 +1319,7 @@ function element(v: unknown, path: string, within: Rect, depth: number, ctx: Ctx
         const s = signal(io, 'signal', 'chart_item', p, ctx);
         if (!s) return null;
         // One scale: a line in another unit would have to lie about its height.
-        const k = signalDef(s)?.kind;
+        const k = defOf(s)?.kind;
         const u = k?.t === 'number' ? k.unit : null;
         if (u !== null && unit !== null && u !== unit) issue(ctx, { path: `${p}.signal`, code: 'wrong_kind', detail: s });
         unit ??= u;

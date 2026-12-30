@@ -42,6 +42,7 @@ impl RealBackend {
             &self.devices,
             self.dirs(),
             &self.plugin_options,
+            &self.cfg.dialogs,
         );
         self
     }

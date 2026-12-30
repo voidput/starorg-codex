@@ -27,6 +27,12 @@ pub trait Dialogs: Send + Sync {
         self.pick_file(title, filter)
     }
     fn save_file(&self, title: &str, file_name: &str, filter: FileFilter) -> Option<PathBuf>;
+    /// A question of the system's own dialog. `true` only when the button `yes` was pressed;
+    /// closing it is a no. Test fakes keep the default.
+    fn confirm(&self, title: &str, text: &str, yes: &str) -> bool {
+        let _ = (title, text, yes);
+        false
+    }
 }
 
 /// Set once in the Tauri `setup` hook; shared with the backend.
@@ -97,5 +103,19 @@ impl<R: tauri::Runtime> Dialogs for TauriDialogs<R> {
             .add_filter(filter.name, filter.extensions)
             .blocking_save_file()
             .and_then(|p| p.into_path().ok())
+    }
+
+    fn confirm(&self, title: &str, text: &str, yes: &str) -> bool {
+        use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
+        self.0
+            .dialog()
+            .message(text)
+            .title(title)
+            .kind(MessageDialogKind::Warning)
+            .buttons(MessageDialogButtons::OkCancelCustom(
+                yes.into(),
+                "Cancel".into(),
+            ))
+            .blocking_show()
     }
 }

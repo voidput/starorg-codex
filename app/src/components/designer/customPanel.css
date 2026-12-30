@@ -315,6 +315,34 @@
   padding: 0 6px;
 }
 /*
+ * "from Feed": the app says whose live values a panel shows. Its ink and plate are set on it
+ * (look.ts `sureColours`) with its plain face, its size and place here, and nothing of a look is read: no look hides it.
+ */
+.cp-head > .cp-from {
+  position: relative;
+  z-index: 3;
+  flex: 0 0 auto;
+  max-width: 100%;
+  box-sizing: border-box;
+  padding: 0 6px;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.4;
+  letter-spacing: 0;
+  text-transform: none;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.cp-head[data-wrap] {
+  flex-wrap: wrap;
+  row-gap: 2px;
+}
+.cp-head[data-wrap] > .cp-title {
+  flex-shrink: 0;
+  max-width: 100%;
+}
+/*
  * A title with no room beside the tag keeps its words whole: the tag goes on a line under it. The
  * title takes its own width (never more than the line), so the tag wraps only where it would cut it.
  */
@@ -1593,6 +1621,17 @@
   border-color: transparent;
   background: none;
   box-shadow: none;
+}
+/* A bare panel with a plugin's value keeps the one line that says so. */
+.cp.cp[data-bare][data-from] {
+  grid-template-rows: auto minmax(0, 1fr);
+}
+.cp.cp.cp[data-bare][data-from] > .cp-head {
+  justify-content: flex-start;
+  margin: 0;
+  /* Clear of the corner a frame cuts or rounds off. */
+  padding: 0 24px;
+  background: none;
 }
 .cp[data-bare]::before,
 .cp[data-bare]::after,

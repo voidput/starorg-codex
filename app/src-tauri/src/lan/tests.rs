@@ -3624,6 +3624,7 @@ fn the_alert_summaries_do_not_tell_of_a_crimestat_alert() {
         seq: 1,
         at_ms: 1,
         values,
+        plugin_values: None,
     };
     let v = screens::signals(
         &all,

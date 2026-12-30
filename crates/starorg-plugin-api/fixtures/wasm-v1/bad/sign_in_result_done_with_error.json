@@ -1,0 +1,11 @@
+{
+  "expect": "invalid value: error",
+  "head": {
+    "v": 1,
+    "t": "sign_in_result",
+    "now_ms": 1767225600000,
+    "mono_ms": 42000,
+    "result": "done",
+    "error": "denied"
+  }
+}

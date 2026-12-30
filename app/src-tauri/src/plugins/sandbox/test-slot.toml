@@ -1,0 +1,12 @@
+[plugin]
+id = "tools.starorg.sandboxtest"
+name = "Sandbox test"
+description = "The test slot: never in the app."
+version = "0.0.0"
+api = "1"
+kind = ["sink"]
+party = "first"
+
+[capabilities]
+storage = "64KiB"
+net = ["api.example.org"]

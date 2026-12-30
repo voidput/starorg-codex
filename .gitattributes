@@ -1,5 +1,7 @@
 # Test fixtures are byte-exact (CRLF/BOM matter); never convert line endings.
 crates/*/tests/fixtures/** -text
+# The sandbox interface's golden fixtures are checked against SHA256SUMS.
+crates/starorg-plugin-api/fixtures/** -text
 # Generated contract samples are compared byte for byte.
 app/src/lib/contract/samples.gen.json -text
 # Shared ship-name test vectors (Rust writes, Rust and TS read).

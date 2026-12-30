@@ -1,0 +1,15 @@
+{
+  "t": "sql_batch",
+  "id": 3,
+  "statements": [
+    {
+      "sql": "DELETE FROM run WHERE id = ?1",
+      "params": [
+        7
+      ]
+    },
+    {
+      "sql": "UPDATE total SET runs = runs - 1"
+    }
+  ]
+}

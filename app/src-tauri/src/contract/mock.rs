@@ -190,6 +190,8 @@ pub struct MockBackend {
     refinery: Mutex<Option<Vec<u8>>>,
     /// The timers, in memory (contract/timers.rs).
     timers: Mutex<Option<Vec<u8>>>,
+    /// The live values of sandboxed plugins; the mock has none until a test sets some.
+    pub(crate) plugin_values: Mutex<(u64, std::collections::BTreeMap<String, serde_json::Value>)>,
     /// How often the stream overlay's panel sources read that document (a test counts it).
     pub(crate) cockpit_doc_reads: std::sync::atomic::AtomicUsize,
 }
@@ -580,6 +582,7 @@ impl MockBackend {
             cockpit: Mutex::new(None),
             refinery: Mutex::new(None),
             timers: Mutex::new(None),
+            plugin_values: Default::default(),
             cockpit_doc_reads: Default::default(),
         };
         me.log(

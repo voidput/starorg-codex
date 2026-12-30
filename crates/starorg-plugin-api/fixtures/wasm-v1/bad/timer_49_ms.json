@@ -1,0 +1,10 @@
+{
+  "expect": "invalid value: after_ms",
+  "answer": [
+    {
+      "t": "timer_set",
+      "slot": 0,
+      "after_ms": 49
+    }
+  ]
+}

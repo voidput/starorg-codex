@@ -1,0 +1,13 @@
+{
+  "t": "sql",
+  "id": 1,
+  "sql": "INSERT INTO run (kind, pay, note, icon) VALUES (?1, ?2, ?3, ?4)",
+  "params": [
+    "cargo",
+    12500.5,
+    null,
+    {
+      "b64": "AAEC"
+    }
+  ]
+}

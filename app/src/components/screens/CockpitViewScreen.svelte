@@ -18,7 +18,7 @@
   import DesignerFileNotice from '@/components/designer/DesignerFileNotice.svelte';
   import { designer } from '@/lib/designer/store.svelte';
   import { missingScreen, showInView } from '@/lib/designer/show';
-  import { packGroups } from '@/lib/designer/packItems';
+  import { groupKey, groupLabel, packGroups } from '@/lib/designer/packItems';
   import { MAX_DESIGNS, SHAPE_LABEL, duplicateDesign, type Design } from '@/lib/designer/designs';
   import { BUILTIN_DESIGNS, builtinDesignOf } from '@/lib/designer/builtins/designs';
   import { copyName, freshId } from '@/lib/designer/editor';
@@ -175,7 +175,7 @@
             <optgroup label="Yours">{#each designer.designs as d (d.id)}<option value={d.id}>{d.name}</option>{/each}</optgroup>
           {/if}
           <optgroup label="Ready-made">{#each BUILTIN_DESIGNS as b (b.design.id)}<option value={b.design.id}>{b.design.name}</option>{/each}</optgroup>
-          {#each packs as g (g.pack + g.local)}<optgroup label="Pack: {g.name}">{#each g.items.filter((it) => it.screen) as it (it.ref)}<option value={it.ref}>{it.name}</option>{/each}</optgroup>{/each}
+          {#each packs as g (groupKey(g))}<optgroup label={groupLabel(g)}>{#each g.items.filter((it) => it.screen) as it (it.ref)}<option value={it.ref}>{it.name}</option>{/each}</optgroup>{/each}
         </select>
       </div>
       <div class="grid gap-1">

@@ -121,7 +121,7 @@ export function createPacksMock(s: PacksSamples, fail: (code: T.ErrorCode, messa
       packs_documents: (a?: { req?: T.PackDocumentsRequest }) => {
         const kind = a?.req?.kind ?? 'look';
         const of = (p: T.PackView, local: boolean, id: (d: T.PackDoc) => string) =>
-          p.docs.filter((d) => d.kind === kind).map((d) => ({ pack: p.info.id, pack_name: p.info.name, id: id(d), kind, name: d.name, text: text(kind), local, license: p.info.license }));
+          p.docs.filter((d) => d.kind === kind).map((d) => ({ pack: p.info.id, pack_name: p.info.name, id: id(d), kind, name: d.name, text: text(kind), local, plugin: false, license: p.info.license }));
         const token = a?.req?.preview;
         if (token) return of((tokens.get(token) ?? fail('stale', 'That preview is gone; add the pack again.')).pack, false, (d) => d.file);
         return [...st.packs.filter((p) => p.kinds_on.includes(kind)).flatMap((p) => of(p, false, (d) => d.id ?? '')), ...st.dev.flatMap((p) => of(p, true, (d) => d.id ?? ''))];

@@ -9,12 +9,12 @@ import { demoCockpitDoc } from '../src/lib/contract/mock-cockpit.ts';
 import { addPanel, newDesign, parseDesign, removePanel } from '../src/lib/designer/designs.ts';
 import { designsOf, docForSave, loadLayouts, putDesign } from '../src/lib/designer/layouts.ts';
 import { BUILTIN_LOOKS } from '../src/lib/designer/look.ts';
-import { lookOptions, lookThere, missingLabel, packDesigns, packGroups, readPackDocs, withPackLooks, withPackNames, withPackPanels, screenNotes, shareDesign } from '../src/lib/designer/packItems.ts';
+import { groupLabel, lookOptions, lookThere, missingLabel, packDesigns, packGroups, readPackDocs, reviewButtons, withPackLooks, withPackNames, withPackPanels, screenNotes, shareDesign } from '../src/lib/designer/packItems.ts';
 import { applyImport, buildPreview, cleanPanel, exportDesign, packDocText } from '../src/lib/designer/share.ts';
 import { lookFor, panelFor } from '../src/lib/designer/viewer.ts';
 
 const fixture = (p: string) => readFileSync(new URL(`../../fixtures/${p}`, import.meta.url), 'utf8');
-const doc = (kind: 'look' | 'panel' | 'mfd', id: string, text: string, over: Partial<PackDocument> = {}): PackDocument => ({ pack: 'example.night-flight', pack_name: 'Night flight', id, kind, name: 'Listed', text, local: false, license: 'CC-BY-4.0', ...over });
+const doc = (kind: 'look' | 'panel' | 'mfd', id: string, text: string, over: Partial<PackDocument> = {}): PackDocument => ({ pack: 'example.night-flight', pack_name: 'Night flight', id, kind, name: 'Listed', text, local: false, plugin: false, license: 'CC-BY-4.0', ...over });
 const PANEL = '00000000000000a1';
 const LOOK = '00000000000000b1';
 const items = readPackDocs([doc('panel', PANEL, fixture('pack-sample/panels/speed.json')), doc('look', LOOK, fixture('pack-sample/looks/dim-red.json'))]);
@@ -138,7 +138,7 @@ test('sharing a design names the packs it copies from, with their licence, and c
   d = addPanel(d, 0, 'wide', 'builtin-speed', [4, 4], {}, 'p3')!;
   d = { ...d, pages: d.pages.map((p) => ({ ...p, look: LOOK })) };
   const s = shareDesign(d, '2.0.0', own, {}, items);
-  assert.deepEqual(s.packs, [{ pack: 'example.night-flight', name: 'Night flight', license: 'CC-BY-4.0', local: false, items: ['panel "Speed and lights"', 'look "Dim red"'] }]);
+  assert.deepEqual(s.packs, [{ pack: 'example.night-flight', name: 'Night flight', license: 'CC-BY-4.0', local: false, plugin: false, items: ['panel "Speed and lights"', 'look "Dim red"'] }]);
   const read = (text: string) => {
     const p = buildPreview(JSON.parse(text));
     assert.ok(p.ok);
@@ -296,4 +296,87 @@ test('Cockpits and the Designer list the packs’ screens with the same componen
   // Classic pages are no longer offered (2.2).
   assert.doesNotMatch(page, /Classic pages|screens-classic/);
   assert.match(page, /let settings = \$state\(false\);/);
+});
+
+// ---- A plugin's cockpit content (docs/plans/specs/plugin-sandbox.md 22.10), made up ------------------
+
+const FEED = { pack: 'com.example.feed', pack_name: 'Feed', plugin: true, license: null };
+const at = [0, 0, 24, 6];
+const WIDGET = {
+  format: 'starorg-codex-panel',
+  version: 1,
+  name: 'Feed widget',
+  title: 'See www.example.com <b>now</b>',
+  elements: [
+    { kind: 'button', at, action: 'v_lights', label: '<img src=x onerror=1>' },
+    { kind: 'button', at: [0, 6, 24, 6], action: 'v_self_destruct', label: 'Refuel' },
+    { kind: 'hologram', at: [0, 12, 24, 6] },
+    { kind: 'readout', at: [0, 18, 24, 6], signal: 'identity.balance' },
+  ],
+};
+const LAYOUT = { format: 'starorg-codex-layout', version: 1, kind: 'mfd', name: 'Feed screen', app: 'x', panels: [WIDGET], looks: [], layouts: [{ ...newDesign('own', 'Feed screen', 'wide', 'hud'), pages: addPanel(newDesign('own', 'Feed screen', 'wide', 'hud'), 0, 'wide', 'u0', [8, 6], {}, 'p1')!.pages }] };
+
+test('content_goes_through_the_import_readers: listed as an import lists it, with no choice to keep anything', () => {
+  // Even where the caller asks to keep dangerous buttons.
+  const [w, s] = readPackDocs([doc('panel', PANEL, JSON.stringify(WIDGET), FEED), doc('mfd', LOOK, JSON.stringify(LAYOUT), FEED)], { keepDangerous: true });
+  const same = buildPreview({ format: 'starorg-codex-layout', version: 1, kind: 'panel', panels: [WIDGET] });
+  assert.ok(same.ok);
+  for (const p of [w!.panel!, s!.screen!.preview.panels[0]!]) {
+    assert.deepEqual(p.removed.map((b) => b.action), ['v_self_destruct']);
+    assert.ok(!JSON.stringify(p.panel).includes('v_self_destruct'));
+    assert.ok(p.newer.some((n) => n.name === 'hologram'));
+    assert.deepEqual(p.identity.map((i) => i.signal), ['identity.balance']);
+    assert.deepEqual([p.panel, p.buttons, p.removed, p.newer, p.identity, p.issues], [same.preview.panels[0]!.panel, same.preview.panels[0]!.buttons, same.preview.panels[0]!.removed, same.preview.panels[0]!.newer, same.preview.panels[0]!.identity, same.preview.panels[0]!.issues]);
+  }
+  // The words of a document are text: nothing draws them as anything else, and no address is followed.
+  for (const f of ['PanelBody.svelte', 'CustomPanel.svelte', 'elements/TextElement.svelte', 'elements/ButtonElement.svelte', 'elements/ControlKey.svelte', 'elements/KeyStill.svelte']) {
+    const src = readFileSync(new URL(`../src/components/designer/${f}`, import.meta.url), 'utf8');
+    assert.doesNotMatch(src, /\{@html|<a |href=|innerHTML/, f);
+  }
+  assert.equal(w!.plugin, true);
+  assert.deepEqual(packGroups([w!, ...items], 'panel').map(groupLabel), ['Pack: Night flight', 'Plugin: Feed']);
+});
+
+test('a plugin’s item never takes a built-in’s id, a pack’s or another item’s', () => {
+  const t = JSON.stringify(WIDGET);
+  const r = readPackDocs([doc('panel', PANEL, t), doc('panel', PANEL, t, FEED), doc('panel', 'builtin-speed', t, FEED), doc('look', 'hud', fixture('pack-sample/looks/dim-red.json'), FEED), doc('panel', 'e1', t, FEED)]);
+  assert.deepEqual(r.map((x) => x.error === null), [true, false, false, false, true]);
+  assert.equal(withPackPanels({}, r)[PANEL]!.panel, r[0]!.panel!.panel);
+});
+
+test('content of a plugin that is off or removed: "missing: <plugin>: <item>", nothing rewritten, your copy stays', () => {
+  const there = readPackDocs([doc('panel', PANEL, JSON.stringify(WIDGET), FEED)]);
+  const copy = { 'panel-own': { panel: cleanPanel(there[0]!.panel!.panel) } };
+  let d = addPanel(newDesign('design-1', 'Mine', 'wide', 'hud'), 0, 'wide', PANEL, [8, 6], {}, 'p1')!;
+  d = withPackNames(addPanel(d, 0, 'wide', 'panel-own', [8, 6], {}, 'p2')!, there);
+  const before = JSON.stringify(d);
+  assert.equal(panelFor(PANEL, withPackPanels(copy, []))?.name, undefined);
+  assert.equal(missingLabel(d, PANEL), 'missing: Feed: Feed widget');
+  assert.equal(JSON.stringify(withPackNames(d, [])), before);
+  assert.equal(panelFor('panel-own', withPackPanels(copy, []))!.name, 'Feed widget');
+  // On again: the same id, so it is back where it stood.
+  assert.equal(panelFor(PANEL, withPackPanels(copy, there))!.name, 'Feed widget');
+});
+
+test('review_lists_every_button: each with its real action, the dangerous ones as taken out', () => {
+  const states = { ...WIDGET, elements: [{ kind: 'toggle', at, label: 'Doors', when: { signal: 'control.lights', is: 'ON' }, on: 'v_lights_on', off: 'v_lights_off' }] };
+  const r = reviewButtons([
+    { kind: 'looks', name: 'dim', change: 'new', document: null },
+    { kind: 'panels', name: 'widget', change: 'new', document: JSON.stringify(WIDGET) },
+    { kind: 'panels', name: 'doors', change: 'changed', document: JSON.stringify(states) },
+    { kind: 'mfds', name: 'screen', change: 'new', document: JSON.stringify(LAYOUT) },
+    { kind: 'panels', name: 'same', change: 'same', document: null },
+    { kind: 'panels', name: 'broken', change: 'new', document: '{' },
+  ]);
+  // Two documents call themselves the same: the file says which row each list is for.
+  assert.deepEqual(r.map((x) => [x.kind, x.file]), [['panels', 'widget'], ['panels', 'doors'], ['mfds', 'screen'], ['panels', 'broken']]);
+  assert.deepEqual(r.map((x) => [x.name, x.change, x.error === null]), [['Feed widget', 'new', true], ['Feed widget', 'changed', true], ['Feed screen', 'new', true], ['broken', 'new', false]]);
+  const danger = { label: 'Refuel', action: 'v_self_destruct', relabelled: true, removed: true };
+  for (const i of [0, 2]) {
+    assert.deepEqual(r[i]!.buttons.map((b) => b.action), ['v_lights', 'v_self_destruct']);
+    const { actionName, ...rest } = r[i]!.buttons[1]!;
+    assert.deepEqual(rest, danger);
+    assert.match(actionName, /self destruct/i);
+  }
+  assert.deepEqual(r[1]!.buttons.map((b) => b.action).sort(), ['v_lights_off', 'v_lights_on']);
 });

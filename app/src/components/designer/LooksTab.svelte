@@ -25,6 +25,7 @@
   import { designsOf, dropLook, putLook } from '@/lib/designer/layouts';
   import { exportLook, type ShareFile } from '@/lib/designer/share';
   import { sampleValues } from '@/lib/designer/viewer';
+  import { itemSource } from '@/lib/designer/packItems';
   import { designer } from '@/lib/designer/store.svelte';
   import { app } from '@/lib/stores/app.svelte';
   import { toast } from '@/lib/stores/toast.svelte';
@@ -106,7 +107,7 @@
       {/if}
     </section>
 
-    <PackItems kind="look" {sample} onopen={(it) => it.look && open(null, it.look.look, true, `from the pack ${it.packName}`)} onduplicate={(it) => it.look && duplicate(it.look.look)} />
+    <PackItems kind="look" {sample} onopen={(it) => it.look && open(null, it.look.look, true, `from ${itemSource(it)}`)} onduplicate={(it) => it.look && duplicate(it.look.look)} />
 
     {#each [{ id: 'built', title: 'Built-in looks', keys: BUILTIN_LOOK_IDS.filter((k) => !k.startsWith('maker-')) }, { id: 'maker', title: 'Ship makers', keys: BUILTIN_LOOK_IDS.filter((k) => k.startsWith('maker-')) }] as g (g.id)}
       {#if g.keys.length}

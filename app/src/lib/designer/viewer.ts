@@ -14,6 +14,7 @@
  */
 import type { TelemetrySignals } from '../contract/telemetry.ts';
 import { mockSignals, type MockSignalStep } from '../contract/mock-signals.ts';
+import { samplePluginValues } from './pluginValues.ts';
 import { builtinDesignOf } from './builtins/designs.ts';
 import { BUILTIN_PANELS } from './builtins/index.ts';
 import type { Design } from './designs.ts';
@@ -100,7 +101,9 @@ export const CONTEXT_LABEL: Readonly<Record<MockSignalStep, string>> = { ship: '
 
 /** Sample values at `t` seconds for a context (synthetic, moving on slow waves). */
 export function sampleValues(step: MockSignalStep, t: number, now = 1_767_000_000_000): TelemetrySignals {
-  return mockSignals({ streaming: true, replay: false, t, step, lights: true, gear: step === 'ground', shields: true, now, seq: Math.floor(t * 5), position: true });
+  const s = mockSignals({ streaming: true, replay: false, t, step, lights: true, gear: step === 'ground', shields: true, now, seq: Math.floor(t * 5), position: true });
+  // Read when drawn: what the plugins declare may come in after the sample was made.
+  return Object.defineProperty(s, 'plugin_values', { enumerable: true, get: samplePluginValues });
 }
 
 /** The moment the ready-made previews and the contact sheets draw: mid-flight and mid-jump, nothing low. */

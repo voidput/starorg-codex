@@ -263,13 +263,16 @@ pub(crate) fn group_fields(g: Group) -> Vec<String> {
         .collect()
 }
 
-#[cfg(test)]
-pub(crate) mod tests {
+/// Test helpers, also for starorg-relay's tests (feature `test-support`).
+#[cfg(any(test, feature = "test-support"))]
+#[cfg_attr(not(test), allow(dead_code))]
+#[doc(hidden)]
+pub mod tests {
     use super::*;
     use serde_json::json;
 
     /// A synthetic frame stuffed with everything that must not leave the PC.
-    pub(crate) fn stuffed_frame() -> Value {
+    pub fn stuffed_frame() -> Value {
         json!({
             "player": {"handle": "Secret_Handle_X", "name": "Secret_Handle_X", "geid": 987654321012u64},
             "account_id": "acct-SECRET-1",

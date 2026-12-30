@@ -61,6 +61,7 @@ pub mod nav;
 pub mod open;
 pub mod overlay;
 pub mod packs;
+pub mod plugin_packages;
 pub mod plugins;
 pub mod real;
 pub mod refinery;
@@ -905,6 +906,19 @@ macro_rules! contract_handler {
             $crate::contract::plugins::plugin_retry,
             $crate::contract::plugins::plugins_audit,
             $crate::contract::plugins::plugin_set_option,
+            $crate::contract::plugins::plugin_review_index,
+            $crate::contract::plugins::plugin_review_file,
+            $crate::contract::plugins::plugin_review_cancel,
+            $crate::contract::plugins::plugin_install,
+            $crate::contract::plugins::plugin_set_log,
+            $crate::contract::plugins::plugin_set_data_limit,
+            $crate::contract::plugins::plugin_delete_data,
+            $crate::contract::plugins::plugin_start_empty,
+            $crate::contract::plugins::plugin_uninstall,
+            $crate::contract::plugins::plugins_remove_all,
+            $crate::contract::plugins::plugins_kept_data,
+            $crate::contract::plugins::plugin_delete_kept,
+            $crate::contract::plugins::plugin_values,
             $crate::contract::devices::devices_list,
             $crate::contract::devices::device_outputs,
             $crate::contract::devices::device_bindings,
@@ -1252,6 +1266,19 @@ pub const COMMAND_NAMES: &[&str] = &[
     "plugin_retry",
     "plugins_audit",
     "plugin_set_option",
+    "plugin_review_index",
+    "plugin_review_file",
+    "plugin_review_cancel",
+    "plugin_install",
+    "plugin_set_log",
+    "plugin_set_data_limit",
+    "plugin_delete_data",
+    "plugin_start_empty",
+    "plugin_uninstall",
+    "plugins_remove_all",
+    "plugins_kept_data",
+    "plugin_delete_kept",
+    "plugin_values",
     "devices_list",
     "device_outputs",
     "device_bindings",

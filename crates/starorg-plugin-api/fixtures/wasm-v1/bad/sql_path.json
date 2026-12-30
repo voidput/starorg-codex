@@ -1,0 +1,11 @@
+{
+  "expect": "unknown field",
+  "answer": [
+    {
+      "t": "sql",
+      "id": 1,
+      "sql": "DELETE FROM run",
+      "path": "other.db"
+    }
+  ]
+}

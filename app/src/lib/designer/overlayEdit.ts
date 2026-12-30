@@ -6,7 +6,7 @@
  */
 import { PANEL_GROUPS } from './builtins/index.ts';
 import { MAX_PARTS, addPart, duplicatePart, orderPart, patchPart, removePart, stepScale, type OverlayDesign, type OverlayPart, type PartRect } from './overlayDesigns.ts';
-import type { PackItem } from './packItems.ts';
+import { itemFrom, type PackItem } from './packItems.ts';
 import type { Panel } from './panel.ts';
 
 export interface PanelOffer {
@@ -21,7 +21,7 @@ export function panelOffers(own: Readonly<Record<string, { panel: Panel }>>, pac
   return [
     ...Object.entries(own).map(([ref, p]) => ({ ref, panel: p.panel, from: 'yours' })),
     ...PANEL_GROUPS.flatMap((g) => Object.entries(g.panels).map(([ref, panel]) => ({ ref, panel, from: `built-in, ${g.label}` }))),
-    ...packs.flatMap((it) => (it.panel && !Object.hasOwn(own, it.ref) ? [{ ref: it.ref, panel: it.panel.panel, from: `pack: ${it.packName}` }] : [])),
+    ...packs.flatMap((it) => (it.panel && !Object.hasOwn(own, it.ref) ? [{ ref: it.ref, panel: it.panel.panel, from: itemFrom(it) }] : [])),
   ];
 }
 

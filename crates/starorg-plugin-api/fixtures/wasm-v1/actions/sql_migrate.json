@@ -1,0 +1,11 @@
+{
+  "t": "sql_migrate",
+  "id": 4,
+  "from": 0,
+  "to": 1,
+  "statements": [
+    {
+      "sql": "CREATE TABLE run (id INTEGER PRIMARY KEY, kind TEXT NOT NULL, pay REAL, note TEXT, icon BLOB)"
+    }
+  ]
+}

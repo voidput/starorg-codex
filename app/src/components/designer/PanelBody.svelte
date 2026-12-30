@@ -21,6 +21,9 @@
    *   `empty` words, else "Pilot seat only" and the like, else "Not now". No context (the editor,
    *   previews, overlays, a replay) or a seat not known yet: drawn.
    * - Stale dims the panel and says STALE.
+   * - A panel with any part on a plugin's live value says "from <plugin>" beside its title, bare
+   *   panels too (docs/plans/specs/plugin-sandbox.md 22.11): the app's name for the plugin, in
+   *   colours of its own (look.ts `sureColours`). No look, title or rule takes it away.
    * - Motion (customPanel.css `--panel-*`, docs/plans/specs/ui-ux-redesign.md 3.4): values ease to
    *   their new level, states and messages cross over, keys give under a press; nothing moves when
    *   the panel is first drawn, nor when a stack turns over (its new case is drawn as it is). Under
@@ -33,12 +36,13 @@
   import { accepts, elementsFor, type ControlEl, type DrawElement, type Panel, type SparkEl, type TextSize, SESSION_SIGNAL, signalsOf, isBare } from '@/lib/designer/panel';
   import { BODY_SIGNALS } from '@/lib/designer/body';
   import { JUMP_SIGNALS } from '@/lib/designer/jumpView';
-  import { FACE_STACK, lookToCssVars, type Look } from '@/lib/designer/look';
+  import { FACE_STACK, lookToCssVars, sureColours, type Look } from '@/lib/designer/look';
   import { elementTurn, elementVars, rowVars, turnLook } from '@/lib/designer/palette';
   import { pressable as canPress, shapeOf, type InputKind } from '@/lib/designer/shapes';
-  import { signalDef, type SignalDef } from '@/lib/designer/signals';
+  import { defOf, originWords } from '@/lib/designer/pluginValues';
+  import type { SignalDef } from '@/lib/designer/signals';
   import { bannerSilent, type ChartHistory } from '@/lib/designer/instruments';
-  import { FACE_WIDTH, MIN_WORD_PX, SIZE_FACTOR, labelSize, namesTight, wordPx, textWidth, titleNotch, titleRoom } from '@/lib/designer/fit';
+  import { FACE_WIDTH, MIN_WORD_PX, SIZE_FACTOR, labelSize, namesTight, wordPx, textWidth, titleNotch, titleRoom, titleShare } from '@/lib/designer/fit';
   import type { RuleValues } from '@/lib/designer/rules';
   import { NO_TEAM, type HelpHost, type TeamFeed } from '@/lib/designer/team';
   import { navGone, ownNavTitle } from '@/lib/designer/nav';
@@ -180,7 +184,11 @@
   const cellWide = $derived(plain ? 1 : wide);
   const bodyFace = $derived(plain ? `--look-face: ${FACE_STACK.inter}; --look-value-face: ${FACE_STACK.inter}; --cp-face: 1; font-family: ${FACE_STACK.inter}` : undefined);
   const title = $derived(panel.title ?? panel.name);
-  const titleW = $derived(titleRoom(w, look.frame, stale ? 70 * k : 0));
+  /** Whose live values it shows, of every arrangement and whatever its rules show now; null: no plugin's. */
+  const from = $derived(originWords(signalsOf(panel)));
+  const sure = $derived(sureColours(look));
+  const share = $derived(titleShare(titleRoom(w, look.frame, stale ? 70 * k : 0), title.length, from));
+  const titleW = $derived(share.room);
   /** The title too, where even 11 px of the wide face would cut it. */
   const titlePlain = $derived(wide > 1 && w > 0 && textWidth(title.length, MIN_WORD_PX, true) * wide > titleW);
   const pressable = $derived(canPress(input));
@@ -202,7 +210,7 @@
   type Bound = { r: Reading; def: SignalDef | undefined; wrong: boolean };
   function boundOf(e: DrawElement): Bound {
     if (!('signal' in e) || !e.signal) return { r: { t: 'na' }, def: undefined, wrong: false };
-    const def = signalDef(e.signal);
+    const def = defOf(e.signal);
     const kind = e.kind === 'lamp' ? 'lamp_item' : e.kind;
     return { r: readSignal(values, e.signal), def, wrong: !!def && !neverShown(def) && !accepts(kind, def) };
   }
@@ -219,7 +227,7 @@
     // A message says it itself, and so do the navigation parts.
     if (!silent || shown.every((e) => e.kind === 'banner' || e.kind === 'nav_strip' || e.kind === 'nav_radar' || e.kind === 'timers' || e.kind === 'daylight')) return null;
     const used = textWidth(title.length, labelPx, true) * wide;
-    const room = w - used - titleNotch(look.frame) - 16 - (stale ? 70 * k : 0);
+    const room = w - used - titleNotch(look.frame) - 16 - (stale ? 70 * k : 0) - share.took;
     return [silent, SILENT_SHORT[silent] ?? silent].find((t) => textWidth(t.length, 11) * wide <= room) ?? '';
   });
   /** Why some of its keys cannot be pressed now, once for the panel (the keys only dim): "Not available now". */
@@ -287,15 +295,17 @@
   data-stale={stale || undefined}
   data-bare={bare || undefined}
   data-woke={woke || undefined}
+  data-from={from ? '' : undefined}
 >
   {#if vars['--look-rail'] !== 'off' && railCount > 0}
     <span class="cp-rail" aria-hidden="true">
       {#each Array.from({ length: railCount }, (_, i) => i + 1) as i (i)}<span class="cp-rail-block" style:background="var(--look-rail-{i})"></span>{/each}
     </span>
   {/if}
-  <header class={bare ? 'cp-sr' : 'cp-head'}>
-    <h3 id="{uid}-title" class="cp-title" style:font-size="{wordPx(title.length, titleW / (titlePlain ? 1 : wide), labelPx)}px" style:font-family={titlePlain ? FACE_STACK.inter : undefined}>{title}</h3>
-    {#if note !== null}<span class={note ? 'cp-nodata' : 'cp-sr'}>{note || silent}</span>{/if}
+  <header class={bare && !from ? 'cp-sr' : 'cp-head'} data-wrap={share.wrap || undefined}>
+    <h3 id="{uid}-title" class={['cp-title', bare && 'cp-sr']} style:font-size="{wordPx(title.length, titleW / (titlePlain ? 1 : wide), labelPx)}px" style:font-family={titlePlain ? FACE_STACK.inter : undefined}>{title}</h3>
+    {#if from}<span class="cp-from" style:color={sure.ink} style:background={sure.plate} style:font-family={FACE_STACK.inter}>{from}</span>{/if}
+    {#if note !== null}<span class={note && !bare ? 'cp-nodata' : 'cp-sr'}>{note || silent}</span>{/if}
     {#if offNote && !bare}<span class="cp-nodata" data-keys-off>{offNote}</span>{/if}
     {#if stale}<span class="cp-stale">STALE</span>{/if}
   </header>
@@ -350,7 +360,7 @@
           {:else if e.kind === 'help'}
             <HelpElement el={e} feed={team} now={teamNow ?? now} host={help} pressable={pressable && !preview} {preview} labelPx={typeOf(e).label} />
           {:else if e.kind === 'button'}
-            {#if button}{@render button(e, { values, rule, now, pressable: pressable && !preview, preview, px: labelPx * 1.05, wide: cellWide })}{:else}<LampFace label={e.label ?? 'Button'} icon={e.icon} r={e.state ? readSignal(values, e.state) : { t: 'na' }} def={e.state ? signalDef(e.state) : undefined} tone={null} />{/if}
+            {#if button}{@render button(e, { values, rule, now, pressable: pressable && !preview, preview, px: labelPx * 1.05, wide: cellWide })}{:else}<LampFace label={e.label ?? 'Button'} icon={e.icon} r={e.state ? readSignal(values, e.state) : { t: 'na' }} def={e.state ? defOf(e.state) : undefined} tone={null} />{/if}
           {:else if e.kind === 'toggle' || e.kind === 'selector' || e.kind === 'stepper' || e.kind === 'page' || e.kind === 'sounds' || e.kind === 'map' || e.kind === 'wheel'}
             {#if button}{@render button(e, { values, rule, now, pressable: pressable && !preview, preview, px: labelPx * 1.05, wide: cellWide })}{:else}<TextElement el={{ kind: 'text', at: e.at, text: e.label ?? 'Control' }} />{/if}
           {:else if e.kind === 'levels'}

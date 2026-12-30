@@ -700,6 +700,10 @@ pub fn diagnostics(b: &RealBackend) -> Diagnostics {
     text.push_str(&crate::plugins::diagnostics_section(
         b.plugins_runtime().host(),
     ));
+    text.push_str(&crate::plugins::packages_section(
+        b.plugins_runtime().host(),
+        b.plugins_runtime().packages(),
+    ));
     text.push_str(&crate::devices::diagnostics_section(b));
     // Content packs: ids, versions and kinds only (a pack's name or text could be anything).
     let packs = crate::contract::packs::PacksBackend::packs_store(b).diagnostics();

@@ -1,0 +1,254 @@
+//! May the package of a slot run now? From the installed list, the stop list and what the
+//! official list said, all already read: no file here.
+
+use starorg_core::source::plugin_index::{
+    AtBuild, IndexEntry, IndexId, IndexState, IndexVersion, Listing, PluginState as Listed,
+    ReasonCode,
+};
+use starorg_plugin_api::{PluginId, Readiness, Reason, SetupTarget};
+
+use super::grants::Granted;
+use crate::installed::{Installed, InstalledEntry};
+use crate::package::KeyId;
+
+/// The state of a slot's package. Each but `Ready` has a fixed code and text.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum PackageState {
+    Ready,
+    NotInstalled,
+    /// By the stop list or this app release. No override.
+    BlockedByStarorg(ReasonCode),
+    /// It can send data off this PC and the stop list was not read for 7 days, or cannot be
+    /// read back at all.
+    ListTooOld,
+    /// Installed from a file that no read of the official list has shown yet.
+    HeldNotListed,
+    /// The official list has this version with other bytes, or has the plugin without it.
+    NotThePublished,
+    /// No review has held it to the official list, and one would refuse it now.
+    Unfit(Unfit),
+    /// This app release no longer has the key that signed it.
+    KeyNotKnown,
+    /// It is being installed, updated, removed or given other grants right now.
+    Changing,
+    /// `installed.toml` does not read: no sandboxed plugin runs, since no floor is known.
+    InstalledListUnreadable,
+}
+
+impl PackageState {
+    /// The readiness code; stable.
+    pub const fn code(self) -> &'static str {
+        match self {
+            PackageState::Ready => "ready",
+            PackageState::NotInstalled => "not_installed",
+            PackageState::BlockedByStarorg(_) => "blocked_by_starorg",
+            PackageState::ListTooOld => "list_too_old",
+            PackageState::HeldNotListed => "held_not_listed",
+            PackageState::NotThePublished => "not_the_published",
+            PackageState::Unfit(why) => why.code(),
+            PackageState::KeyNotKnown => "key_not_known",
+            PackageState::Changing => "changing",
+            PackageState::InstalledListUnreadable => "installed_list_unreadable",
+        }
+    }
+
+    pub fn text(self) -> String {
+        match self {
+            PackageState::Ready => String::new(),
+            PackageState::NotInstalled => "not installed".into(),
+            PackageState::BlockedByStarorg(reason) => reason.line(),
+            PackageState::ListTooOld => {
+                "waiting for the stop list: connect to the internet once".into()
+            }
+            PackageState::HeldNotListed => {
+                "waiting for the official list: connect to the internet once".into()
+            }
+            PackageState::NotThePublished => "this copy is not the published one".into(),
+            PackageState::Unfit(why) => why.text(),
+            PackageState::KeyNotKnown => {
+                "signed by a key this version of StarOrg Codex no longer accepts".into()
+            }
+            PackageState::Changing => "it is being changed".into(),
+            PackageState::InstalledListUnreadable => {
+                "the list of installed plugins does not read".into()
+            }
+        }
+    }
+
+    pub fn readiness(self, fix: Option<SetupTarget>) -> Readiness {
+        if self == PackageState::Ready {
+            return Readiness::Ready;
+        }
+        let reason = Reason::new(self.code(), self.text());
+        Readiness::Blocked(match fix {
+            Some(fix) => reason.with_fix(fix),
+            None => reason,
+        })
+    }
+}
+
+/// Why the official list does not let a version be installed (spec 22.6, the first row, and the
+/// signed minimum). A review refuses with it. A copy that was installed without the list is
+/// stopped by it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Unfit {
+    /// `yanked`.
+    Withdrawn,
+    /// This newer one is listed and can be installed.
+    Older(IndexVersion),
+    /// The lowest app version the list names for it.
+    NeedsApp(IndexVersion),
+    /// Below the signed minimum or this app release's.
+    BelowMinimum,
+}
+
+impl Unfit {
+    const fn code(self) -> &'static str {
+        match self {
+            Unfit::Withdrawn => "withdrawn",
+            Unfit::Older(_) => "older_than_published",
+            Unfit::NeedsApp(_) => "needs_newer_app",
+            Unfit::BelowMinimum => "below_minimum",
+        }
+    }
+
+    fn text(self) -> String {
+        match self {
+            Unfit::Withdrawn => "this version was withdrawn".into(),
+            Unfit::Older(v) => format!("older than the published version {v}"),
+            Unfit::NeedsApp(v) => format!("it needs StarOrg Codex {v} or later"),
+            Unfit::BelowMinimum => {
+                "this version is older than the lowest one StarOrg still allows".into()
+            }
+        }
+    }
+
+    /// What stands against the listed version `entry`; its hash is the caller's to compare.
+    pub(crate) fn of(entry: &IndexEntry, listing: &Listing, app: IndexVersion) -> Option<Unfit> {
+        if entry.yanked {
+            return Some(Unfit::Withdrawn);
+        }
+        if entry.min_app > app {
+            return Some(Unfit::NeedsApp(entry.min_app));
+        }
+        let newest = listing.newest_installable(IndexVersion::ZERO, app)?;
+        (newest.version > entry.version).then_some(Unfit::Older(newest.version))
+    }
+}
+
+/// What stands against an installed copy that no review found in the official list. One that was
+/// installed as listed goes on: stopping it is what a block is for.
+pub(crate) fn unfit(
+    entry: &InstalledEntry,
+    listing: Option<&Listing>,
+    minimum: IndexVersion,
+    app: IndexVersion,
+) -> Option<Unfit> {
+    if entry.given.listed {
+        return None;
+    }
+    let at = index_version(entry);
+    if at < minimum {
+        return Some(Unfit::BelowMinimum);
+    }
+    let listing = listing?;
+    Unfit::of(listing.entry(at)?, listing, app)
+}
+
+fn index_version(entry: &InstalledEntry) -> IndexVersion {
+    let v = entry.version;
+    IndexVersion::new(v.major, v.minor, v.patch)
+}
+
+/// What [`package_state`] decides from.
+pub struct PackageFacts<'a> {
+    /// `None`: the file does not read.
+    pub installed: Option<&'a Installed>,
+    /// `None`: `index-state.json` does not read. No block can be ruled out then, so every
+    /// plugin waits, one without a way out too.
+    pub index: Option<&'a IndexState>,
+    pub at_build: &'a AtBuild<'a>,
+    /// This app's version.
+    pub app: IndexVersion,
+    /// The keys of the id's row in this app release.
+    pub keys: &'a [KeyId],
+    /// Unix seconds.
+    pub now: u64,
+    /// The plugin Developer tools is on: a copy the official list never had runs.
+    pub developer: bool,
+}
+
+/// Is the installed copy the one the official list has (spec 22.6)?
+pub(crate) enum InList {
+    Listed,
+    /// No read since it was installed names its version.
+    Unknown,
+    Another,
+}
+
+pub(crate) fn copy_of(entry: &InstalledEntry, listing: Option<&Listing>) -> InList {
+    let at = index_version(entry);
+    let Some(listing) = listing else {
+        return if entry.given.listed {
+            InList::Listed
+        } else {
+            InList::Unknown
+        };
+    };
+    match listing.entry(at) {
+        Some(e) if e.sha256_bytes() == entry.sha256 => InList::Listed,
+        Some(_) => InList::Another,
+        // A listed version can leave the list; stopping it is what a block is for.
+        None if entry.given.listed => InList::Listed,
+        None if listing.read_at > entry.given.installed_at => InList::Another,
+        None => InList::Unknown,
+    }
+}
+
+pub fn package_state(id: &PluginId, facts: &PackageFacts<'_>) -> PackageState {
+    let Some(installed) = facts.installed else {
+        return PackageState::InstalledListUnreadable;
+    };
+    let Some(entry) = installed.get(id) else {
+        return PackageState::NotInstalled;
+    };
+    // The two id rules are the same; an id only one of them takes is never let through.
+    let (Some(index), Ok(index_id)) = (facts.index, IndexId::parse(id.as_str())) else {
+        return PackageState::ListTooOld;
+    };
+    let at = index_version(entry);
+    let listed = index.state_with(
+        facts.at_build,
+        &index_id,
+        at,
+        facts.now,
+        index.last_good_read,
+    );
+    if let Listed::Blocked { reason } = listed {
+        return PackageState::BlockedByStarorg(reason);
+    }
+    if !facts.keys.contains(&entry.signer.key_id()) {
+        return PackageState::KeyNotKnown;
+    }
+    let listing = index.listing(&index_id);
+    let in_list = listing.and_then(|l| l.entry(at));
+    let copy = copy_of(entry, listing);
+    // Another file under this version is published: not even with Developer tools.
+    if matches!(copy, InList::Another) && (in_list.is_some() || !facts.developer) {
+        return PackageState::NotThePublished;
+    }
+    // As a review would, also with Developer tools.
+    let minimum = index.minimum(&index_id, facts.at_build);
+    if let Some(why) = unfit(entry, listing, minimum, facts.app) {
+        return PackageState::Unfit(why);
+    }
+    if matches!(copy, InList::Unknown) && !facts.developer {
+        return PackageState::HeldNotListed;
+    }
+    // Grants that do not parse start nothing anyway; until then the stricter reading.
+    let way_out = Granted::parse(&entry.on()).map_or(true, |g| g.has_way_out());
+    if listed == Listed::ListTooOld && way_out {
+        return PackageState::ListTooOld;
+    }
+    PackageState::Ready
+}

@@ -370,3 +370,11 @@ fn text_signals_are_identity_unless_listed() {
         }
     }
 }
+
+/// `plugin.<slug>.<name>` are a sandboxed plugin's own live values, which are not signals
+/// (docs/plans/specs/plugin-sandbox.md 22.11): no family may ever take that name.
+#[test]
+fn no_family_is_called_plugin() {
+    assert!(Family::ALL.iter().all(|f| f.prefix() != "plugin"));
+    assert!(signals().iter().all(|s| !s.id.starts_with("plugin.")));
+}

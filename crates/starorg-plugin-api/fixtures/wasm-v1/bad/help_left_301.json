@@ -1,0 +1,11 @@
+{
+  "expect": "invalid value: left_s",
+  "head": {
+    "v": 1,
+    "t": "help",
+    "now_ms": 1767225600000,
+    "mono_ms": 42000,
+    "on": true,
+    "left_s": 301
+  }
+}

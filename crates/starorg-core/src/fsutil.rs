@@ -500,6 +500,35 @@ fn windows_groups() -> Option<&'static str> {
         .as_deref()
 }
 
+/// Bytes this user may still write on the disk that holds `path`, which exists. `None`: it
+/// cannot be told.
+pub fn free_space(path: &Path) -> Option<u64> {
+    #[cfg(target_os = "linux")]
+    {
+        let s = rustix::fs::statvfs(path).ok()?;
+        Some(s.f_bavail.saturating_mul(s.f_frsize))
+    }
+    #[cfg(windows)]
+    {
+        use sysinfo::{DiskRefreshKind, Disks};
+        // The list alone, and then the one disk: asking for the space of every disk would wake
+        // sleeping ones.
+        let path = std::path::absolute(path).ok()?;
+        let mut disks =
+            Disks::new_with_refreshed_list_specifics(DiskRefreshKind::nothing()).ok()?;
+        let mine = (disks.iter_mut())
+            .filter(|d| path.starts_with(d.mount_point()))
+            .max_by_key(|d| d.mount_point().components().count())?;
+        mine.refresh_specifics(DiskRefreshKind::nothing().with_storage());
+        Some(mine.available_space())
+    }
+    #[cfg(not(any(target_os = "linux", windows)))]
+    {
+        let _ = path;
+        None
+    }
+}
+
 /// `%SystemRoot%\System32`: system tools are started by full path, never through `PATH`.
 ///
 /// `SystemRoot` comes from the environment: the real Windows folder needs a Win32 call,
@@ -997,5 +1026,14 @@ mod tests {
         assert_eq!(find_in_dirs([dir.clone()], "tool"), Some(tool));
         assert_eq!(find_in_dirs([PathBuf::from("bin")], "tool"), None);
         assert_eq!(find_in_dirs([PathBuf::new(), dir.clone()], "nope"), None);
+    }
+
+    #[test]
+    #[cfg(any(target_os = "linux", windows))]
+    fn free_space_of_a_folder() {
+        let dir = tempfile::tempdir().unwrap();
+        assert!(free_space(dir.path()).is_some_and(|n| n > 0));
+        #[cfg(target_os = "linux")]
+        assert_eq!(free_space(&dir.path().join("missing")), None);
     }
 }

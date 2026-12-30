@@ -494,6 +494,12 @@ impl TelemetryBackend for MockBackend {
             .unwrap_or(false)
             && self.nav_switch()
     }
+    fn telemetry_plugin_values(
+        &self,
+    ) -> (u64, std::collections::BTreeMap<String, serde_json::Value>) {
+        let values = self.plugin_values.lock();
+        values.unwrap_or_else(|e| e.into_inner()).clone()
+    }
     fn telemetry_host(&self) -> &crate::telemetry::TelemetryHost {
         &self.telemetry
     }

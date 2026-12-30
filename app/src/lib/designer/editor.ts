@@ -38,7 +38,8 @@ import {
   type Step,
 } from './panel.ts';
 import { SHAPE_RATIO, touchIssues, type Shape } from './shapes.ts';
-import { signalDef, type SignalDef } from './signals.ts';
+import { defOf } from './pluginValues.ts';
+import type { SignalDef } from './signals.ts';
 
 export type Arrangement = 'default' | Shape;
 
@@ -696,7 +697,7 @@ export const canSave = (rows: readonly IssueRow[]): boolean => !rows.some((r) =>
 /** The signal a bound element reads, with its catalogue entry (undefined for an id this build lacks). */
 export function boundSignal(el: Element): { id: string; def: SignalDef | undefined } | null {
   if (!('signal' in el) || !el.signal) return null;
-  return { id: el.signal, def: signalDef(el.signal) };
+  return { id: el.signal, def: defOf(el.signal) };
 }
 
 // ---- What the canvas draws ------------------------------------------------------------------------

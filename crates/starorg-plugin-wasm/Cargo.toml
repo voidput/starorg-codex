@@ -1,0 +1,30 @@
+[package]
+name = "starorg-plugin-wasm"
+description = "The WebAssembly engine for sandboxed plugins (plugin sandbox spec sections 3, 4 and 7): loads a module with no import and four exports, hands it one event at a time and reads its answer, inside fixed limits on memory, time and answer size. wasmi behind one trait. Knows no particular plugin, no network, no file and no thread (only the app may depend on this crate)"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+publish.workspace = true
+
+# Only app/src-tauri may depend on this crate: the CLI and the MCP server never carry the app's
+# plugin code (crates/starorg-cli/tests/no_http.rs and ci.yml's cli-deps job).
+
+[dependencies]
+# The event and action types, their strict parser and the answer's caps.
+starorg-plugin-api.workspace = true
+thiserror.workspace = true
+# The interpreter (spec section 3), pinned exactly: a new version is read and tested first. The
+# default features are off for `wat` (text modules must not load) and `memory64`; `simd` is not
+# a default. 2.0.0 to 2.0.2 are yanked.
+wasmi = { version = "=2.0.6", default-features = false, features = ["std", "stable", "validate", "auto-dispatch"] }
+
+[dev-dependencies]
+# The test guests are WebAssembly text in the tests, assembled at run time: no binary is kept
+# in the repository. This is not wasmi's own `wat` feature, which stays off.
+wat = "1"
+
+[lints]
+workspace = true

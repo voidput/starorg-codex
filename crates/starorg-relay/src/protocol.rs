@@ -150,7 +150,7 @@ pub struct Welcome {
     /// What the relay can do; anything but a list of names reads as nothing.
     #[serde(default, deserialize_with = "names")]
     pub caps: Vec<String>,
-    /// The room's id, as the relay sent it (read with [`crate::rooms::WelcomeRoom::of`]).
+    /// The room's id, as the relay sent it (read with `WelcomeRoom::from`, [`crate::rooms`]).
     #[serde(default, deserialize_with = "text")]
     pub room_id: String,
 }

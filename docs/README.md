@@ -104,6 +104,7 @@ updated: 2026-12-27
 - [Party and fleet view on the relay (2.2)](plans/specs/relay-party-fleet.md)
 - [Plugin sandbox (2.3): WebAssembly plugins, first for the relay](plans/specs/plugin-sandbox.md)
 - [Relay plugin (2.3): the telemetry relay leaves the app](plans/specs/relay-plugin.md)
+
 - [Squads from the relay in the team parts (2.2)](plans/specs/relay-squads.md)
 - [Mining auto-read: scanner and refinery screens (2.3 spec)](plans/specs/mining-auto-read.md)
 - [Ship deck map opened from a key (2.2 spike, 2.3)](plans/specs/ship-deck-map.md)

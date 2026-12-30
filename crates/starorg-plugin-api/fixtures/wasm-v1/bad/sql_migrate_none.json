@@ -1,0 +1,12 @@
+{
+  "expect": "invalid value: statements",
+  "answer": [
+    {
+      "t": "sql_migrate",
+      "id": 1,
+      "from": 0,
+      "to": 1,
+      "statements": []
+    }
+  ]
+}

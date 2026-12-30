@@ -15,17 +15,36 @@ publish.workspace = true
 [dependencies]
 starorg-plugin-api.workspace = true
 starorg-signals.workspace = true
+# The team the window reads and its text rules: a sandboxed plugin's `team` action is rebuilt
+# into `starorg_share::team::Team` (team_input.rs, docs/plans/specs/plugin-sandbox.md S6).
+starorg-share.workspace = true
+# `IgnoredAny`: a content document of a package is checked to be one JSON object.
+serde.workspace = true
+# The size of a team input in canonical JSON (team_input.rs); also frame bodies in the
+# frame-tap tests. Already in the tree through starorg-plugin-api.
+serde_json.workspace = true
 # The binding engine drives the device registry (P3, docs/plans/specs/v2-devices-and-bindings.md).
 starorg-devices.workspace = true
 # The `[devices]` table of profile.toml (profile schema 4) is parsed here, never in starorg-core.
 toml.workspace = true
 thiserror.workspace = true
+# Sandboxed plugin packages (docs/plans/specs/plugin-sandbox.md section 12): the minisign check
+# of a package's detached signature (prehashed only), the zip reader and the package hash.
+minisign-verify = "=0.3.0"
+zip = { version = "9", default-features = false, features = ["deflate-flate2-zlib-rs"] }
+sha2.workspace = true
+# The plugin index's types, the signed statement's parse and the sticky stop list (task S5):
+# data and evaluation only, with no request (`starorg_core::source::plugin_index`). The app
+# links this crate already.
+starorg-core.workspace = true
 
 [dev-dependencies]
-# Frame bodies in the frame-tap tests.
-serde_json.workspace = true
 # Plugin storage tests.
 tempfile.workspace = true
+
+[features]
+# `Package::unsigned`, for tests: asked for by dev-dependencies only, never by a build.
+test-packages = []
 
 [lints]
 workspace = true

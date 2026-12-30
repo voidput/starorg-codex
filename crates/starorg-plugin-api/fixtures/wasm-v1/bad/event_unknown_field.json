@@ -1,0 +1,11 @@
+{
+  "expect": "unknown field",
+  "head": {
+    "v": 1,
+    "t": "stop",
+    "now_ms": 1767225600000,
+    "mono_ms": 42000,
+    "reason": "mode_change",
+    "extra": 1
+  }
+}

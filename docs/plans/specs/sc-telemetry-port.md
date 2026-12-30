@@ -27,7 +27,7 @@ ALREADY IN CODEX, DO NOT PORT:
 
 NEVER PORT (drop or leave in sc-telemetry):
 - codex.py (subprocess to codex's own binary)
-- statsdb.py SQLite engine (recompute from capped JSON instead)
+- statsdb.py SQLite engine (recompute from capped JSON instead). **Amended 2026-12-29**: this stands for what is built. SQLite is no longer ruled out as a dependency of the app: sandboxed plugins get a database each ([plugin sandbox](plugin-sandbox.md) 22.9), and moving the app's own run history to a SQLite file of its own is a separate later task with an import and a way back (22.9.7). Still never: porting statsdb.py as it is, and SQLite in the CLI.
 - shipcaps file candidates, env var, mtime poll, cache file; gamedata_hub network fetch
 - /api/session/private and the 4 private session fields; Reveal control
 - gRPC address read from Game.log; paths.find_sc_dir auto-detect
@@ -190,6 +190,8 @@ Recommendation: Keep codex: a replay never fires alerts. Change reset on a new s
 Why: Replay alerts would confuse; cooldown loss on reconnect is minor.
 
 ### 15. Missions and stats: port at all, and with what stored data?
+
+Amended 2026-12-29: "no SQLite" below was right for this step and is what is built. It is no longer a rule for later work: the owner named a SQL database for the app's data and for plugins ("for our data storage maybe we have a sql db and plugins can use it too"). Plugins get theirs first ([plugin sandbox](plugin-sandbox.md) 22.9); the run history stays capped JSON until its own task moves it (22.9.7).
 
 Recommendation: Port after the bridge, as its own off-by-default switch. Run history in capped JSON with Clear; no SQLite. Wallet deltas memory-only by default, persisted sums/payouts only behind a second switch; balance never. No shard-instance fingerprint, no per-row disconnect code/reason text. Cooldowns: show the firm latest bound; earliest shown as estimate until the lower-bound conflict (source says sooner than base sum, codex docs say never sooner) is settled by observation.
 

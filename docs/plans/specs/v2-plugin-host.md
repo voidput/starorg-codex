@@ -93,7 +93,7 @@ holds = true                           # default false; see section 6
 
 [capabilities]
 signals = ["control.*", "alert.*", "game.*"]   # families to read; identity.* by exact id
-signal_sources = ["game"]                      # default ["game"]; also "replay", "mock"
+signal_sources = ["game"]                      # default ["game"]; also "replay", "mock" (first-party built-ins only since S8)
 net = []                                       # host names; empty = no network
 storage = "64KiB"                              # own key-value space; absent = none
 actions = false                                # may raise input events (P4)
@@ -128,7 +128,7 @@ screen = false                                 # pictures of the game window; ne
 | | `holds` | `true` needs a non-empty `requires` |
 | `[capabilities]` | `frames` | the frame classes a built-in **reads** (`raw`, `bridge-v1`; v2-signals.md section 6). The plugin that fills them needs no key beyond owning the families in `publish` |
 | | `signals` | each pattern matches at least one catalogue family; `*` alone is refused; a wildcard never covers `identity.*` |
-| | `signal_sources` | subset of `game`, `replay`, `mock` |
+| | `signal_sources` | subset of `game`, `replay`, `mock`. Since S8, `replay` and `mock` are for a first-party built-in only: the registry refuses them for any other plugin with `SealError::FirstPartyOnly` ([plugin sandbox](plugin-sandbox.md) sections 5 and 6) |
 | | `net` | host names, no IP literals, no wildcards |
 | | `kind = ["device"]` | `signals` must be empty (umbrella section 7) |
 | | `screen` | a yes/no. The parser reads it; the registry refuses `true` for a third-party plugin (loaded, or a built-in with `party = "third"`) with "never given to a third-party plugin", and for a first-party built-in with "not available in this version" (threat model T19, R37; [mining auto-read](mining-auto-read.md)) |
@@ -176,7 +176,10 @@ them add checks to this crate and not a second model:
 - R1, R4, R5 (P5): a tier 3 plugin reaches things only through host functions, one per
   capability; each call has a time and a memory budget and a trap marks the plugin failed;
   storage is per plugin, capped by `storage`, never readable by another plugin, removed on
-  uninstall.
+  uninstall. **Amended 2026-12-29** ([plugin sandbox](plugin-sandbox.md) 22.9.5): not removed
+  by itself any more. Uninstall asks whether to keep or delete the plugin's saved data, with
+  no preset, and kept data is listed with its size and a Delete button. Reason: a sandboxed
+  plugin may now keep a database of up to 10 GiB that is the player's own record.
 - R22, R24 (P4, P5): a manifest that declares inputs together with `signals`, `net` or
   `[depends]` is refused; a tier 3 plugin is an output driver or an input driver for a
   device, never both.
@@ -514,6 +517,14 @@ A new half, `PluginBackend`, in `app/src-tauri/src/contract/plugins.rs`, added t
 | `plugin_set_enabled` | `{ id, enabled, confirm }` | `PluginSetResult` |
 | `plugin_retry` | `{ id }` | `PluginList` |
 | `plugins_audit` | none | `PluginAudit { entries }` |
+
+**(12-29)** Twelve more for sandboxed plugins (`contract/plugin_packages.rs`,
+[plugin sandbox spec](plugin-sandbox.md) 22.5 and 22.6): `plugin_review_index`,
+`plugin_review_file`, `plugin_review_cancel`, `plugin_install`, `plugin_set_log`,
+`plugin_set_data_limit`, `plugin_delete_data`, `plugin_start_empty`, `plugin_uninstall`,
+`plugins_remove_all`, `plugins_kept_data`, `plugin_delete_kept`. No shipped build has such a
+plugin: there each answers "not available in this version of the app", and
+`PluginInfo.package` and `PluginList.packages` are absent.
 
 Event `plugins` (`PLUGINS_EVENT`): the whole `PluginList` after every pass that changed a
 state, an activity line or a hold. The list is small; no partial updates.
@@ -907,7 +918,7 @@ Contract, real backend and registration (H9, H10, H11), app crate
 - The mock (`contract/mock_plugins.rs`) runs the real host over `MockPlugin`s with a fixed
   clock (audit times stable in the samples); the built-ins use their real manifests.
   `MockBackend::with_builtin_plugins()` swaps in the real built-ins for tests. TS mirror
-  `plugins.ts`, `mock-plugins.ts` (`&plugins=none|error`), `Transport.onPlugins`.
+  `plugins.ts`, `mock-plugins.ts` (`&plugins=none|error|packages`), `Transport.onPlugins`.
 - **The built-ins are wrappers, not owners (H11).** LT5 to LT9 and B3 to B10 are not built, so:
   - `tools.starorg.telemetry`: `enabled()` is `[experimental] telemetry`; `set_enabled(true)`
     answers `NeedsSetup("telemetry")`; `set_enabled(false)` calls `telemetry_configure` with the

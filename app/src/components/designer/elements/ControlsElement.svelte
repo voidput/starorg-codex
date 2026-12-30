@@ -11,7 +11,7 @@
   import { FACE_STACK } from '@/lib/designer/look';
   import { aboutAction, blockedBy, gridFor, keyName, pageTarget, unreadable, type KeyFaceView, type PageNav } from '@/lib/designer/keys';
   import { evalRule, type RuleValues } from '@/lib/designer/rules';
-  import { signalDef } from '@/lib/designer/signals';
+  import { defOf } from '@/lib/designer/pluginValues';
   import { isMissing, keyWord, readSignal, readingText, unitOf, whyMissing } from '@/lib/designer/values';
   import { readoutFit } from '@/lib/designer/fit';
   import { humanName } from '@/lib/telemetry';
@@ -141,7 +141,7 @@
   }
 
   // stepper
-  const def = $derived(el.kind === 'stepper' && el.signal ? signalDef(el.signal) : undefined);
+  const def = $derived(el.kind === 'stepper' && el.signal ? defOf(el.signal) : undefined);
   const r = $derived(el.kind === 'stepper' && el.signal ? readSignal(values, el.signal) : null);
   const value = $derived(el.kind === 'stepper' && r && !isMissing(r) ? readingText(r, def, { format: el.format, now, utc }) : '');
   const unit = $derived(el.kind === 'stepper' ? (el.unit ?? unitOf(def, el.format)) : '');

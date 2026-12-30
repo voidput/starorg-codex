@@ -7,7 +7,7 @@
   import { arcPath, dash, dashMid, faceArcs, levelTone, polar } from '@/lib/overlay/graphic';
   import type { ShipEl } from '@/lib/designer/panel';
   import type { TelemetrySignals } from '@/lib/contract/telemetry';
-  import { signalDef } from '@/lib/designer/signals';
+  import { defOf } from '@/lib/designer/pluginValues';
   import { TONE_WORD, isMissing, levelOf, readSignal, toneFor, type Reading } from '@/lib/designer/values';
   import { signalWords } from '@/lib/designer/catalog';
   import { textWidth, wordPx } from '@/lib/designer/fit';
@@ -21,7 +21,7 @@
   const uid = $props.id();
   const faces = $derived(r.t === 'ratios' && !wrong ? r.v : []);
   const hullR = $derived(el.hull ? readSignal(values, el.hull) : null);
-  const hull = $derived(hullR ? levelOf(hullR, signalDef(el.hull!)) : null);
+  const hull = $derived(hullR ? levelOf(hullR, defOf(el.hull!)) : null);
   const word = (t: string) => (t === 'danger' ? 'danger' : t === 'warn' ? 'warn' : 'ok');
   const gone = $derived(wrong || isMissing(r) || !faces.length);
   const slides = new Glide();
@@ -34,7 +34,7 @@
   /** Marks that are on now: the others leave no trace, so a quiet ship is quiet. */
   const marks = $derived(
     (el.marks ?? []).map((m, i) => {
-      const def = signalDef(m.signal);
+      const def = defOf(m.signal);
       const x = readSignal(values, m.signal);
       const tone = toneFor(x, undefined, def);
       const on = tone === 'warn' || tone === 'danger' || (x.t === 'alert' && x.active) || (x.t === 'bool' && x.v);

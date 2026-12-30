@@ -1,0 +1,10 @@
+{
+  "t": "net_request",
+  "id": 3,
+  "host": "hooks.example.com",
+  "method": "POST",
+  "path": "/in/abc/events?wait=1",
+  "content_type": "application/json",
+  "authorization": "Bearer made-up",
+  "body": "{\"text\":\"Test\"}"
+}

@@ -1,0 +1,5 @@
+{
+  "t": "timer_set",
+  "slot": 3,
+  "after_ms": 5000
+}

@@ -1,0 +1,9 @@
+{
+  "expect": "unknown type",
+  "answer": [
+    {
+      "t": "log",
+      "text": "made-up"
+    }
+  ]
+}

@@ -1,0 +1,104 @@
+{
+  "expect": "more than 32 actions",
+  "answer": [
+    {
+      "t": "ws_close"
+    },
+    {
+      "t": "ws_close"
+    },
+    {
+      "t": "ws_close"
+    },
+    {
+      "t": "ws_close"
+    },
+    {
+      "t": "ws_close"
+    },
+    {
+      "t": "ws_close"
+    },
+    {
+      "t": "ws_close"
+    },
+    {
+      "t": "ws_close"
+    },
+    {
+      "t": "ws_close"
+    },
+    {
+      "t": "ws_close"
+    },
+    {
+      "t": "ws_close"
+    },
+    {
+      "t": "ws_close"
+    },
+    {
+      "t": "ws_close"
+    },
+    {
+      "t": "ws_close"
+    },
+    {
+      "t": "ws_close"
+    },
+    {
+      "t": "ws_close"
+    },
+    {
+      "t": "ws_close"
+    },
+    {
+      "t": "ws_close"
+    },
+    {
+      "t": "ws_close"
+    },
+    {
+      "t": "ws_close"
+    },
+    {
+      "t": "ws_close"
+    },
+    {
+      "t": "ws_close"
+    },
+    {
+      "t": "ws_close"
+    },
+    {
+      "t": "ws_close"
+    },
+    {
+      "t": "ws_close"
+    },
+    {
+      "t": "ws_close"
+    },
+    {
+      "t": "ws_close"
+    },
+    {
+      "t": "ws_close"
+    },
+    {
+      "t": "ws_close"
+    },
+    {
+      "t": "ws_close"
+    },
+    {
+      "t": "ws_close"
+    },
+    {
+      "t": "ws_close"
+    },
+    {
+      "t": "ws_close"
+    }
+  ]
+}

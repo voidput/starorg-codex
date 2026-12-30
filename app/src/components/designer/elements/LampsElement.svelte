@@ -2,7 +2,7 @@
   /** `lamps`: a grid of lamps, `columns` wide (default as many as fit, up to 4; fewer where the names need the room). */
   import type { LampsEl } from '@/lib/designer/panel';
   import { accepts } from '@/lib/designer/panel';
-  import { signalDef } from '@/lib/designer/signals';
+  import { defOf } from '@/lib/designer/pluginValues';
   import { readSignal, toneFor } from '@/lib/designer/values';
   import type { TelemetrySignals } from '@/lib/contract/telemetry';
   import { lampColumns } from '@/lib/designer/fit';
@@ -16,7 +16,7 @@
   const columns = $derived(lampColumns({ w, h, n: el.items.length, name: longest, want: el.columns ?? Math.min(4, el.items.length), wide }));
   const items = $derived(
     el.items.map((it, i) => {
-      const def = signalDef(it.signal);
+      const def = defOf(it.signal);
       const r = readSignal(values, it.signal);
       return { i, it, def, r, tone: toneFor(r, undefined, def), wrong: !!def && !accepts('lamp_item', def) };
     }),
