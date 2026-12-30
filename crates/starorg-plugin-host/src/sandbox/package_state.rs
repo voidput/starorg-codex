@@ -3,12 +3,12 @@
 
 use starorg_core::source::plugin_index::{
     AtBuild, IndexEntry, IndexId, IndexState, IndexVersion, Listing, PluginState as Listed,
-    ReasonCode,
+    ReasonCode, StateError,
 };
 use starorg_plugin_api::{PluginId, Readiness, Reason, SetupTarget};
 
 use super::grants::Granted;
-use crate::installed::{Installed, InstalledEntry};
+use crate::installed::{Installed, InstalledEntry, InstalledError};
 use crate::package::KeyId;
 
 /// The state of a slot's package. Each but `Ready` has a fixed code and text.
@@ -18,9 +18,13 @@ pub enum PackageState {
     NotInstalled,
     /// By the stop list or this app release. No override.
     BlockedByStarorg(ReasonCode),
-    /// It can send data off this PC and the stop list was not read for 7 days, or cannot be
-    /// read back at all.
+    /// It can send data off this PC and the stop list was not read for 7 days.
     ListTooOld,
+    /// `index-state.json` does not read: no sandboxed plugin runs, since no block is known.
+    /// A connection does not help; a damaged file is repaired by the user.
+    StopListUnreadable,
+    /// A newer app wrote `index-state.json`: no sandboxed plugin runs. No repair takes it.
+    StopListNewer,
     /// Installed from a file that no read of the official list has shown yet.
     HeldNotListed,
     /// The official list has this version with other bytes, or has the plugin without it.
@@ -33,6 +37,8 @@ pub enum PackageState {
     Changing,
     /// `installed.toml` does not read: no sandboxed plugin runs, since no floor is known.
     InstalledListUnreadable,
+    /// `installed.toml` cannot be opened. It may be a good one, so nothing replaces it.
+    InstalledListNotOpened,
 }
 
 impl PackageState {
@@ -43,12 +49,15 @@ impl PackageState {
             PackageState::NotInstalled => "not_installed",
             PackageState::BlockedByStarorg(_) => "blocked_by_starorg",
             PackageState::ListTooOld => "list_too_old",
+            PackageState::StopListUnreadable => "stop_list_unreadable",
+            PackageState::StopListNewer => "stop_list_newer",
             PackageState::HeldNotListed => "held_not_listed",
             PackageState::NotThePublished => "not_the_published",
             PackageState::Unfit(why) => why.code(),
             PackageState::KeyNotKnown => "key_not_known",
             PackageState::Changing => "changing",
             PackageState::InstalledListUnreadable => "installed_list_unreadable",
+            PackageState::InstalledListNotOpened => "installed_list_not_opened",
         }
     }
 
@@ -60,6 +69,12 @@ impl PackageState {
             PackageState::ListTooOld => {
                 "waiting for the stop list: connect to the internet once".into()
             }
+            PackageState::StopListUnreadable => {
+                "the plugin block list on this PC does not read".into()
+            }
+            PackageState::StopListNewer => "a newer version of StarOrg Codex wrote the plugin \
+                                            block list on this PC: update the app"
+                .into(),
             PackageState::HeldNotListed => {
                 "waiting for the official list: connect to the internet once".into()
             }
@@ -71,6 +86,9 @@ impl PackageState {
             PackageState::Changing => "it is being changed".into(),
             PackageState::InstalledListUnreadable => {
                 "the list of installed plugins does not read".into()
+            }
+            PackageState::InstalledListNotOpened => {
+                "the list of installed plugins cannot be opened".into()
             }
         }
     }
@@ -162,11 +180,11 @@ fn index_version(entry: &InstalledEntry) -> IndexVersion {
 
 /// What [`package_state`] decides from.
 pub struct PackageFacts<'a> {
-    /// `None`: the file does not read.
-    pub installed: Option<&'a Installed>,
-    /// `None`: `index-state.json` does not read. No block can be ruled out then, so every
+    /// `installed.toml` as read.
+    pub installed: Result<&'a Installed, &'a InstalledError>,
+    /// `index-state.json` as read. When it does not read, no block can be ruled out, so every
     /// plugin waits, one without a way out too.
-    pub index: Option<&'a IndexState>,
+    pub index: Result<&'a IndexState, &'a StateError>,
     pub at_build: &'a AtBuild<'a>,
     /// This app's version.
     pub app: IndexVersion,
@@ -206,15 +224,22 @@ pub(crate) fn copy_of(entry: &InstalledEntry, listing: Option<&Listing>) -> InLi
 }
 
 pub fn package_state(id: &PluginId, facts: &PackageFacts<'_>) -> PackageState {
-    let Some(installed) = facts.installed else {
-        return PackageState::InstalledListUnreadable;
+    let installed = match facts.installed {
+        Ok(installed) => installed,
+        Err(InstalledError::Io(_)) => return PackageState::InstalledListNotOpened,
+        Err(_) => return PackageState::InstalledListUnreadable,
     };
     let Some(entry) = installed.get(id) else {
         return PackageState::NotInstalled;
     };
+    let index = match facts.index {
+        Ok(index) => index,
+        Err(StateError::Newer) => return PackageState::StopListNewer,
+        Err(_) => return PackageState::StopListUnreadable,
+    };
     // The two id rules are the same; an id only one of them takes is never let through.
-    let (Some(index), Ok(index_id)) = (facts.index, IndexId::parse(id.as_str())) else {
-        return PackageState::ListTooOld;
+    let Ok(index_id) = IndexId::parse(id.as_str()) else {
+        return PackageState::StopListUnreadable;
     };
     let at = index_version(entry);
     let listed = index.state_with(

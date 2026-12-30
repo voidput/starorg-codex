@@ -1,7 +1,7 @@
 ---
 title: CI and security checks
 tags: [ci, security]
-updated: 2026-12-23
+updated: 2026-12-29
 ---
 
 # CI and security checks
@@ -12,7 +12,7 @@ comment; Dependabot (`github-actions`) moves the SHA and comment together. Each 
 
 | Workflow | Triggers | Jobs |
 |---|---|---|
-| CI (`ci.yml`) | PR, push `main`/`dev` | `rust` (fmt, clippy, tests on Linux + Windows, release worker test, Tauri crate checks, the `virpil` feature), `deny` (cargo-deny, all checks, `--all-features`), `cli-deps` (CLI tree has no GTK/HTTP, and the release CLI checks for the static musl target with no OpenSSL), `ui` (lint, check, unit tests in `app/`), `notices` (`THIRD_PARTY_NOTICES.md` up to date; warning only, so Dependabot lock bumps stay green), `notify` |
+| CI (`ci.yml`) | PR, push `main`/`dev` | `rust` (fmt, clippy, tests on Linux + Windows, release worker test, Tauri crate checks, the `virpil` and `sandbox` features), `deny` (cargo-deny, all checks, `--all-features`), `cli-deps` (CLI tree has no GTK/HTTP, and the release CLI checks for the static musl target with no OpenSSL), `ui` (lint, check, unit tests in `app/`), `notices` (`THIRD_PARTY_NOTICES.md` up to date; warning only, so Dependabot lock bumps stay green), `notify` |
 | Security (`security.yml`) | push `main`, PR, weekly Mon 06:17 UTC, manual | `codeql` (rust, javascript-typescript, actions; `security-and-quality`; `build-mode: none` so no GTK build), `cargo-audit` (RustSec advisories via cargo-deny, `--all-features`), `npm-audit` (`app/`: prod moderate+, all high+), `dependency-review` (PRs, fails on high+), `secrets` (gitleaks, full history of the checked-out ref; see [Secret scan scope](#secret-scan-scope)), `notify` |
 | Scorecard (`scorecard.yml`) | push `main`, weekly Mon 06:41 UTC, manual | OpenSSF Scorecard; publishes the score and uploads SARIF to Code scanning. Never fails the build |
 | Notify Discord (`notify-discord.yml`) | `workflow_call` only | Posts a failure, recovery or release embed to the branch's Discord webhook; see [Discord notifications](#discord-notifications). GitHub-hosted runner only (public repo: never self-hosted) |
@@ -33,6 +33,13 @@ too for PRs into `main` and pushes to `main`, which is where the Windows HID bac
 The `#[ignore]` hardware tests never run. `deny` and `cargo-audit` pass `--all-features`, since a
 plain run does not see `hidapi`. `cli-deps` also fails if the default or `store` app tree holds
 `hidapi`. Local: the `virpil` lines in [AGENTS.md](../AGENTS.md#gates-what-ci-runs).
+
+The `sandbox` app feature (plugins from packages, off by default and in no shipped build yet) has
+its own `rust` step too, `Sandbox feature (plugins from packages)`: clippy with warnings denied
+over the app with `sandbox` (all targets) and with `sandbox,store`, then the app lib tests whose
+name holds `plugins`. The sandbox crates need no feature and are tested with the workspace. On
+Windows it is the only place that builds SQLite with MSVC and tests the free-space reading on a
+real disk (2026-12-29).
 
 ## Discord notifications
 `notify` jobs in CI and Security, and `notify-release` in Release, call `notify-discord.yml`. They never run on

@@ -160,6 +160,17 @@ pub fn remove_retry(path: &Path) -> std::io::Result<()> {
     retry_locked(|| std::fs::remove_file(path))
 }
 
+/// `remove_dir_all` with [`retry_locked`].
+pub fn remove_dir_retry(path: &Path) -> std::io::Result<()> {
+    retry_locked(|| std::fs::remove_dir_all(path))
+}
+
+/// `File::open` with [`retry_locked`]: for a file whose read must not fail because another
+/// program holds it for a moment.
+pub fn open_retry(path: &Path) -> std::io::Result<std::fs::File> {
+    retry_locked(|| std::fs::File::open(path))
+}
+
 /// Write `bytes` to `tmp`, fsync it, rename it over `target`, fsync the folder. `tmp` must be
 /// in the same folder as `target`. On error the temp file is removed.
 ///
@@ -513,7 +524,7 @@ pub fn free_space(path: &Path) -> Option<u64> {
         use sysinfo::{DiskRefreshKind, Disks};
         // The list alone, and then the one disk: asking for the space of every disk would wake
         // sleeping ones.
-        let path = std::path::absolute(path).ok()?;
+        let path = real_path(path)?;
         let mut disks =
             Disks::new_with_refreshed_list_specifics(DiskRefreshKind::nothing()).ok()?;
         let mine = (disks.iter_mut())
@@ -527,6 +538,16 @@ pub fn free_space(path: &Path) -> Option<u64> {
         let _ = path;
         None
     }
+}
+
+/// Where `path` really is, for [`free_space`]: a folder moved to another disk and linked back
+/// (a junction) counts for that disk, and a `\\?\C:\` path begins like a mount point. The plain
+/// absolute path when Windows cannot resolve it (some network and RAM disks).
+#[cfg(windows)]
+fn real_path(path: &Path) -> Option<PathBuf> {
+    canonicalize(path)
+        .or_else(|_| std::path::absolute(path))
+        .ok()
 }
 
 /// `%SystemRoot%\System32`: system tools are started by full path, never through `PATH`.
@@ -1035,5 +1056,42 @@ mod tests {
         assert!(free_space(dir.path()).is_some_and(|n| n > 0));
         #[cfg(target_os = "linux")]
         assert_eq!(free_space(&dir.path().join("missing")), None);
+    }
+
+    /// The disk is found by the beginning of the path.
+    #[test]
+    #[cfg(windows)]
+    fn a_verbatim_path_begins_with_its_disk() {
+        let dir = tempfile::tempdir().unwrap();
+        let verbatim = std::fs::canonicalize(dir.path()).unwrap();
+        assert!(verbatim.to_str().unwrap().starts_with(r"\\?\"));
+        let plain = real_path(&verbatim).unwrap();
+        let disk: PathBuf = plain.components().take(2).collect();
+        assert_eq!(disk.to_str().unwrap().len(), 3, "{disk:?}");
+        assert!(!verbatim.starts_with(&disk) && plain.starts_with(&disk));
+        // Another program holds a file for a moment: every helper waits for it.
+        let file = dir.path().join("a");
+        let held = || {
+            use std::os::windows::fs::OpenOptionsExt;
+            let f = std::fs::OpenOptions::new()
+                .write(true)
+                .create(true)
+                .truncate(false)
+                .share_mode(0)
+                .open(&file)
+                .unwrap();
+            assert!(std::fs::File::open(&file).is_err());
+            std::thread::spawn(move || {
+                std::thread::sleep(std::time::Duration::from_millis(150));
+                drop(f);
+            })
+        };
+        let h = held();
+        open_retry(&file).unwrap();
+        h.join().unwrap();
+        let h = held();
+        remove_dir_retry(dir.path()).unwrap();
+        h.join().unwrap();
+        assert!(!dir.path().exists());
     }
 }

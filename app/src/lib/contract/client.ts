@@ -458,6 +458,7 @@ export const COMMANDS = [
   'plugin_start_empty',
   'plugin_uninstall',
   'plugins_remove_all',
+  'plugins_repair_stop_list',
   'plugins_kept_data',
   'plugin_delete_kept',
   'plugin_values',

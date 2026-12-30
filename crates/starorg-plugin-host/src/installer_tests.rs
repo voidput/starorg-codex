@@ -5,13 +5,14 @@
 use std::collections::BTreeMap;
 
 use starorg_core::source::plugin_index::{
-    BlockEntry, BuildBlock, Index, IndexEntry, RawStatement, ReasonCode, VersionRange, state_path,
+    BlockEntry, BuildBlock, Index, IndexEntry, RawStatement, ReasonCode, VersionRange,
+    damaged_state_path, state_path,
 };
 use starorg_plugin_api::Manifest;
 
 use super::*;
 use crate::installed::installed_path;
-use crate::package::{KeyId, PackageError, PluginKeys, hex, sha256};
+use crate::package::{KeyId, PackageError, hex, sha256};
 use crate::package_tests::{PACKAGE, SIG, zip_of};
 use crate::review::{Change, Standing};
 
@@ -46,11 +47,15 @@ struct DeskState {
     index: Option<Index>,
     /// Without the signed statement.
     no_statement: bool,
+    /// With a statement whose signature is not its own.
+    bad_statement: bool,
     files: BTreeMap<String, Vec<u8>>,
     requests: Vec<String>,
     /// `hold`, `resume`, `consent`, `removed` as they came.
     calls: Vec<String>,
     does_not_stop: bool,
+    /// Changes the world while a plugin is told to stop.
+    during_hold: Option<During>,
     /// Changes the world while a dialog is open.
     during: Option<During>,
     data: PathBuf,
@@ -89,7 +94,11 @@ impl Side for Desk {
         let raw = lights.filter(|_| !s.no_statement).map(|id| RawStatement {
             id: id.clone(),
             json: STATEMENT.to_vec(),
-            signature: STATEMENT_SIG.to_vec(),
+            signature: if s.bad_statement {
+                b"x".to_vec()
+            } else {
+                STATEMENT_SIG.to_vec()
+            },
         });
         Some(IndexRead {
             repo_id: 1,
@@ -107,7 +116,11 @@ impl Side for Desk {
     }
     fn hold(&self, id: &PluginId) -> bool {
         self.call("hold", id);
-        !lock(&self.0).does_not_stop
+        let mut s = lock(&self.0);
+        if let Some(during) = s.during_hold.take() {
+            during(&s.data);
+        }
+        !s.does_not_stop
     }
     fn resume(&self, id: &PluginId) {
         self.call("resume", id);
@@ -1401,6 +1414,130 @@ fn uninstall_removes_one_id() {
     assert_eq!(again, Err(Refusal::Installed(InstalledError::NotInstalled)));
 }
 
+/// Windows removes no file that another program holds. The plugin is off the list by then, so the
+/// rest of the removal is done all the same, and the user is told of the file.
+#[cfg(windows)]
+#[test]
+fn uninstall_goes_on_past_a_file_in_use() {
+    let s = setup();
+    s.install(&quiet("1.0.0"), None);
+    let kv = s.data.join("plugins/com.example.lights.kv");
+    std::fs::write(&kv, "x").unwrap();
+    let packages = s.data.join("plugins/packages");
+    let wasm = packages.join(LIGHTS).join("1.0.0/plugin.wasm");
+    s.calls();
+    let held = crate::windows_tests::hold(&wasm);
+    let done = s.app.uninstall(&id(LIGHTS), Saved::Delete);
+    assert!(matches!(
+        done,
+        Err(Refusal::Installed(InstalledError::Io(_)))
+    ));
+    assert!(s.installed().get(&id(LIGHTS)).is_none() && !kv.exists());
+    let want = ["hold", "consent", "removed", "resume"].map(|c| format!("{c} {LIGHTS}"));
+    assert_eq!(s.calls(), want);
+
+    // The same for a new list in the place of a damaged one.
+    std::fs::write(installed_path(&s.data), "damaged = [").unwrap();
+    s.answers(&[true]);
+    assert!(s.app.remove_all().is_err());
+    assert_eq!(s.installed().plugins().count(), 0);
+    assert!(s.calls().contains(&format!("removed {LIGHTS}")));
+    drop(held);
+    s.install(&quiet("1.0.0"), None);
+    s.app.uninstall(&id(LIGHTS), Saved::Delete).unwrap();
+    assert!(!packages.join(LIGHTS).exists());
+}
+
+/// A listed file takes the place of a copy with the same version. When the list cannot be
+/// written, the copy is back.
+#[test]
+fn a_reinstall_that_fails_leaves_the_old_copy() {
+    let s = setup();
+    let old = pack_of(LIGHTS, "1.0.0", "", "old", &[]);
+    let new = pack_of(LIGHTS, "1.0.0", "", "new", &[]);
+    s.install(&old, None);
+    let mut list = s.installed();
+    let given = Given {
+        listed: true,
+        ..s.given()
+    };
+    // A folder where the new list is written first.
+    let tmp = s.data.join("plugins/installed.toml.tmp");
+    std::fs::create_dir(&tmp).unwrap();
+    installed::install(&s.data, &mut list, &new, given.clone()).unwrap_err();
+    assert_eq!(list, s.installed());
+    let there = installed::load(&s.data, &list, &id(LIGHTS)).unwrap();
+    assert_eq!(there.sha256, old.sha256);
+    std::fs::remove_dir(&tmp).unwrap();
+    installed::install(&s.data, &mut list, &new, given).unwrap();
+    let there = installed::load(&s.data, &list, &id(LIGHTS)).unwrap();
+    assert_eq!(there.sha256, new.sha256);
+    let folder = s.data.join("plugins/packages").join(LIGHTS);
+    assert_eq!(std::fs::read_dir(folder).unwrap().count(), 1);
+}
+
+/// A list that reads again when the user answers was only held for a moment.
+#[test]
+fn a_list_that_reads_again_is_not_started_anew() {
+    let s = setup();
+    s.install(&quiet("1.0.0"), None);
+    let path = installed_path(&s.data);
+    let good = std::fs::read(&path).unwrap();
+    std::fs::write(&path, "damaged = [").unwrap();
+    s.answers(&[true]);
+    let back = good.clone();
+    s.set(|d| {
+        d.during = Some(Box::new(move |data| {
+            std::fs::write(installed_path(data), back).unwrap();
+        }));
+    });
+    assert_eq!(s.app.remove_all(), Err(Refusal::ListReads));
+    assert_eq!(std::fs::read(&path).unwrap(), good);
+
+    // Or while the plugins stop, whether they do or not: nothing is taken from any of them.
+    for (stops, want) in [(true, Refusal::ListReads), (false, Refusal::StillStopping)] {
+        std::fs::write(&path, "damaged = [").unwrap();
+        s.answers(&[true]);
+        s.calls();
+        let back = good.clone();
+        s.set(|d| {
+            d.does_not_stop = !stops;
+            d.during_hold = Some(Box::new(move |data| {
+                std::fs::write(installed_path(data), back).unwrap();
+            }));
+        });
+        assert_eq!(s.app.remove_all(), Err(want));
+        assert_eq!(std::fs::read(&path).unwrap(), good);
+        let calls = s.calls();
+        let ended = |c: &&String| c.starts_with("removed") || c.starts_with("consent");
+        assert_eq!(calls.iter().find(ended), None);
+        assert_eq!(calls.iter().filter(|c| c.starts_with("resume")).count(), 2);
+    }
+}
+
+/// A list that cannot be opened may be a good one: no question, and nothing is removed.
+#[cfg(unix)]
+#[test]
+fn a_list_that_cannot_be_opened_is_not_started_anew() {
+    use std::os::unix::fs::PermissionsExt;
+    let s = setup();
+    s.install(&quiet("1.0.0"), None);
+    let path = installed_path(&s.data);
+    let good = std::fs::read(&path).unwrap();
+    let mode = |m| std::fs::set_permissions(&path, std::fs::Permissions::from_mode(m)).unwrap();
+    mode(0);
+    if std::fs::File::open(&path).is_ok() {
+        return; // root reads everything
+    }
+    s.answers(&[true]);
+    assert_eq!(s.app.remove_all(), Err(Refusal::ListNotOpened));
+    assert!(s.asked().is_empty());
+    assert_eq!(s.state(), PackageState::InstalledListNotOpened);
+    mode(0o600);
+    assert_eq!(std::fs::read(&path).unwrap(), good);
+    assert!(s.data.join("plugins/packages").join(LIGHTS).exists());
+}
+
 #[test]
 fn uninstall_keeps_or_deletes_data_as_answered() {
     for what in [Saved::Keep, Saved::Delete] {
@@ -1514,7 +1651,7 @@ fn a_damaged_stop_list_is_kept() {
     assert!(s.app.refresh().is_empty());
     assert_eq!(std::fs::read(state_path(&s.data)).unwrap(), b"damaged");
     assert_eq!(s.review(&quiet("1.1.0")), Err(Refusal::StopListUnreadable));
-    assert_eq!(s.state(), PackageState::ListTooOld);
+    assert_eq!(s.state(), PackageState::StopListUnreadable);
 }
 
 /// What no block has a say in works without the stop list.
@@ -1540,9 +1677,131 @@ fn a_damaged_stop_list_does_not_lock_the_rest() {
     // Its page is there, and says nothing of the list.
     let view = s.app.view(&lights).unwrap();
     assert!(!view.published && !view.not_offered && view.update.is_none());
-    assert_eq!(s.state(), PackageState::ListTooOld);
+    assert_eq!(s.state(), PackageState::StopListUnreadable);
     s.app.uninstall(&lights, Saved::Delete).unwrap();
     assert_eq!(std::fs::read(state_path(&s.data)).unwrap(), b"damaged");
+}
+
+/// The user's repair: a fresh list in the place of the damaged one, the blocks that still read
+/// kept, and what is installed judged by both.
+#[test]
+fn a_damaged_stop_list_is_repaired_from_a_fresh_list() {
+    let s = setup();
+    let one = quiet("1.0.0");
+    s.list(&[&one]);
+    s.install(&one, None);
+    s.install(&pack_of(OTHER, "1.0.0", "", "", &[]), None);
+    let path = state_path(&s.data);
+    // Block 1 is on the list; 2 (of the other plugin) only in the file.
+    let mut gone = block(2, VersionRange::All);
+    gone.plugin = IndexId::parse(OTHER).unwrap();
+    let old = Index {
+        blocked: vec![block(1, VersionRange::All), gone],
+        ..Index::default()
+    };
+    let mut state = IndexState::load(&s.data).unwrap();
+    state.take_index(&old, NOW).unwrap();
+    state.save(&s.data).unwrap();
+    let mut j: serde_json::Value = serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+    j["extra"] = 1.into();
+    let damaged = j.to_string();
+    std::fs::write(&path, &damaged).unwrap();
+    assert_eq!(s.state(), PackageState::StopListUnreadable);
+
+    s.set(|d| d.now += 60);
+    s.answers(&[true]);
+    s.calls();
+    s.app.repair_stop_list().unwrap();
+    let asked = s.asked();
+    assert_eq!((asked.len(), asked[0].yes), (1, "Repair"));
+    assert!(asked[0].text.contains("is forgotten"));
+    let state = IndexState::load(&s.data).unwrap();
+    assert_eq!(state.last_good_read, Some(NOW + 60));
+    let blocks: Vec<u64> = state.blocks().iter().map(|b| b.block).collect();
+    assert_eq!(blocks, [1, 2]);
+    let lights = IndexId::parse(LIGHTS).unwrap();
+    assert_eq!(state.statement(&lights).unwrap().counter, 1);
+    assert!(state.listing(&lights).is_some());
+    let kept = damaged_state_path(&s.data);
+    assert_eq!(std::fs::read(&kept).unwrap(), damaged.as_bytes());
+    // Judged before anything may start again.
+    for id in [LIGHTS, OTHER].map(id) {
+        assert!(matches!(
+            s.app.package_state(&id),
+            PackageState::BlockedByStarorg(_)
+        ));
+    }
+    let calls: Vec<String> = ["hold", "consent", "resume"]
+        .iter()
+        .flat_map(|c| [LIGHTS, OTHER].map(|id| format!("{c} {id}")))
+        .collect();
+    assert_eq!(s.calls(), calls);
+
+    // Nothing of it can be read: what is not on the fresh list is forgotten.
+    std::fs::write(&path, "damaged").unwrap();
+    s.answers(&[true]);
+    s.app.repair_stop_list().unwrap();
+    assert!(IndexState::load(&s.data).unwrap().blocks().is_empty());
+    assert_eq!(std::fs::read(&kept).unwrap(), b"damaged");
+    assert_eq!(s.state(), PackageState::Ready);
+}
+
+#[test]
+fn a_repair_that_cannot_finish_changes_nothing() {
+    let s = setup();
+    let one = quiet("1.0.0");
+    s.list(&[&one]);
+    s.install(&one, None);
+    let path = state_path(&s.data);
+    let healthy = std::fs::read(&path).unwrap();
+    // A list that reads: not even a question.
+    s.answers(&[true]);
+    assert_eq!(s.app.repair_stop_list(), Err(Refusal::StopListReads));
+    assert!(s.asked().is_empty());
+    std::fs::write(&path, r#"{"schema":3}"#).unwrap();
+    assert_eq!(s.app.repair_stop_list(), Err(Refusal::StopListNewer));
+    assert_eq!(s.review(&quiet("1.1.0")), Err(Refusal::StopListNewer));
+    assert_eq!(s.state(), PackageState::StopListNewer);
+    assert!(s.asked().is_empty());
+
+    std::fs::write(&path, "damaged").unwrap();
+    s.calls();
+    type Change = fn(&mut DeskState);
+    let cases: [(Change, bool, Refusal); 5] = [
+        (|_| {}, false, Refusal::Cancelled),
+        (|d| d.index = None, true, Refusal::NoList),
+        (|d| d.bad_statement = true, true, Refusal::NoList),
+        (|d| d.no_statement = true, true, Refusal::NoList),
+        (|d| d.does_not_stop = true, true, Refusal::StillStopping),
+    ];
+    for (change, yes, want) in cases {
+        s.set(|d| {
+            d.index = Some(index_of(vec![entry(&one)]));
+            (d.bad_statement, d.no_statement, d.does_not_stop) = (false, false, false);
+            change(d);
+        });
+        s.answers(&[yes]);
+        assert_eq!(s.app.repair_stop_list(), Err(want.clone()));
+        assert_eq!(std::fs::read(&path).unwrap(), b"damaged", "{want:?}");
+        assert!(!damaged_state_path(&s.data).exists());
+        assert_eq!(s.state(), PackageState::StopListUnreadable);
+        // Whatever was held may go on.
+        let calls = s.calls();
+        let count = |c: &str| calls.iter().filter(|x| x.starts_with(c)).count();
+        assert!(count("hold") == 0 || count("resume") == 2);
+    }
+
+    // Healthy again while the question stands open: its blocks are not dropped.
+    s.set(|d| {
+        d.does_not_stop = false;
+        let back = healthy.clone();
+        d.during = Some(Box::new(move |data| {
+            std::fs::write(state_path(data), back).unwrap();
+        }));
+    });
+    s.answers(&[true]);
+    assert_eq!(s.app.repair_stop_list(), Err(Refusal::StopListReads));
+    assert_eq!(std::fs::read(&path).unwrap(), healthy);
 }
 
 #[test]

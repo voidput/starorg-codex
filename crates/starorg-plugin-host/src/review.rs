@@ -57,8 +57,15 @@ pub enum Refusal {
     CannotGive,
     #[error("The official list could not be read. Try again later.")]
     NoList,
-    #[error("The stop list on this PC does not read.")]
+    #[error("The plugin block list on this PC does not read.")]
     StopListUnreadable,
+    #[error(
+        "The plugin block list on this PC was written by a newer version of StarOrg Codex. Update the app."
+    )]
+    StopListNewer,
+    /// A repair was asked for.
+    #[error("The plugin block list on this PC is not damaged. Nothing was changed.")]
+    StopListReads,
     #[error("There is no newer version.")]
     NothingNewer,
     #[error("This review is over. Start again.")]
@@ -69,6 +76,9 @@ pub enum Refusal {
     NotAsked,
     #[error("The list of installed plugins reads. Nothing was removed.")]
     ListReads,
+    /// It may be a good list: another user's file, or one that another program holds.
+    #[error("The list of installed plugins cannot be opened. Nothing was removed.")]
+    ListNotOpened,
     #[error("This is not the data of a removed plugin.")]
     NotRemoved,
     /// The user's answer in a dialog.

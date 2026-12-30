@@ -41135,7 +41135,8 @@
     "error": null,
     "packages": {
       "from_file": true,
-      "list_unreadable": false
+      "list_unreadable": false,
+      "stop_list_damaged": false
     },
     "plugins": [
       {

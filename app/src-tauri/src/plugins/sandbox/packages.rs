@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use starorg_core::source::plugin_index::{AtBuild, IndexState, state_path};
+use starorg_core::source::plugin_index::{AtBuild, IndexState, StateError, state_path};
 use starorg_plugin_api::manifest::ValueDecl;
 use starorg_plugin_api::{Manifest, PluginId, Version, within_ceiling};
 use starorg_plugin_host::content::ContentItem;
@@ -29,8 +29,7 @@ fn stamp(path: &Path) -> Stamp {
 struct Seen {
     stamps: [Stamp; 2],
     installed: Result<Installed, InstalledError>,
-    /// `None`: it does not read.
-    index: Option<IndexState>,
+    index: Result<IndexState, StateError>,
 }
 
 /// Is the plugin Developer tools on? Asked at every look.
@@ -56,6 +55,13 @@ pub struct Checked {
 
 fn lock<T>(m: &Mutex<T>) -> MutexGuard<'_, T> {
     m.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+impl Seen {
+    fn could_not_open(&self) -> bool {
+        matches!(self.installed, Err(InstalledError::Io(_)))
+            || matches!(self.index, Err(StateError::Io(_)))
+    }
 }
 
 impl Packages {
@@ -104,11 +110,13 @@ impl Packages {
         let mut seen = lock(&self.seen);
         // Before the read: a change during it is read again next time.
         let stamps = [stamp(&installed_path(data)), stamp(&state_path(data))];
-        if seen.as_ref().is_none_or(|s| s.stamps != stamps) {
+        // A file that could not be opened (on Windows another program can hold it for a moment) is
+        // tried again at every look: its time and size do not change when it is free again.
+        if (seen.as_ref()).is_none_or(|s| s.stamps != stamps || s.could_not_open()) {
             *seen = Some(Seen {
                 stamps,
                 installed: Installed::read(data),
-                index: IndexState::load(data).ok(),
+                index: IndexState::load(data),
             });
         }
         seen
@@ -132,7 +140,7 @@ impl Packages {
         package_state(
             id,
             &PackageFacts {
-                installed: s.installed.as_ref().ok(),
+                installed: s.installed.as_ref(),
                 index: s.index.as_ref(),
                 at_build: &AtBuild::COMPILED,
                 app: super::app_version(),
@@ -141,6 +149,17 @@ impl Packages {
                 developer,
             },
         )
+    }
+
+    /// The stop list is damaged, so that a repair would take it. Not one that a newer app wrote,
+    /// or that cannot be opened.
+    pub fn stop_list_damaged(&self) -> bool {
+        let Some(data) = &self.data else {
+            return false;
+        };
+        let seen = self.seen(data);
+        seen.as_ref()
+            .is_some_and(|s| matches!(s.index, Err(StateError::Damaged)))
     }
 
     /// The strings of the grants that are given and on.

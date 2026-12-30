@@ -415,6 +415,7 @@ impl PluginPackages for Store {
                     self.side.packages.state(&id) == PackageState::InstalledListUnreadable
                 })
             }),
+            stop_list_damaged: self.side.packages.stop_list_damaged(),
         }
     }
 
@@ -573,6 +574,10 @@ impl PluginPackages for Store {
 
     fn remove_all(&self) -> CmdResult<()> {
         self.installer.remove_all().map_err(refused)
+    }
+
+    fn repair_stop_list(&self) -> CmdResult<()> {
+        self.installer.repair_stop_list().map_err(refused)
     }
 
     fn kept(&self) -> PluginKeptData {

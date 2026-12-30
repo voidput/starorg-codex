@@ -48,7 +48,8 @@ impl Day {
 
 fn read(path: &Path, today: u64) -> Day {
     use std::io::Read;
-    let file = match std::fs::File::open(path) {
+    // A day is lost when it fails, so not for a program that holds the file for a moment.
+    let file = match starorg_core::fsutil::open_retry(path) {
         Ok(f) => f,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Day::default(),
         Err(_) => return Day::used_up(today),

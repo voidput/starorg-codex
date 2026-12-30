@@ -1181,6 +1181,73 @@ fn damaged_file_is_set_aside() {
     assert!(!file(dir.path()).exists());
 }
 
+/// Another program that shares the file with nobody (a backup): the plugin waits, and a good
+/// database is not taken for a damaged one.
+#[cfg(windows)]
+#[test]
+fn a_file_in_use_is_opened_later() {
+    use std::os::windows::fs::OpenOptionsExt;
+    let dir = tempfile::tempdir().unwrap();
+    let mut b = Bench::new(dir.path());
+    b.ok("CREATE TABLE t(a)");
+    b.ok("INSERT INTO t VALUES (7)");
+    drop(b);
+    let mut how = std::fs::OpenOptions::new();
+    let held = how.read(true).share_mode(0).open(file(dir.path())).unwrap();
+    let mut b = Bench::new(dir.path());
+    assert_eq!(b.said, None);
+    assert_eq!(b.class("SELECT a FROM t"), SqlFailClass::Io);
+    drop(held);
+    assert_eq!(b.ok("SELECT a FROM t"), json!([[7]]));
+    assert!(!folder(dir.path(), ID).join("damaged.db").exists());
+}
+
+/// A file this user may not read: every action says so, and it is not set aside.
+#[cfg(unix)]
+#[test]
+fn a_file_without_rights_stays_in_its_place() {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = tempfile::tempdir().unwrap();
+    let mut b = Bench::new(dir.path());
+    b.ok("CREATE TABLE t(a)");
+    b.ok("INSERT INTO t VALUES (7)");
+    drop(b);
+    let path = file(dir.path());
+    let mode = |m| std::fs::set_permissions(&path, std::fs::Permissions::from_mode(m)).unwrap();
+    mode(0);
+    if std::fs::File::open(&path).is_ok() {
+        return; // root reads everything
+    }
+    let mut b = Bench::new(dir.path());
+    assert_eq!(b.said, None);
+    assert_eq!(b.class("SELECT a FROM t"), SqlFailClass::Io);
+    assert!(!folder(dir.path(), ID).join("damaged.db").exists());
+    mode(0o600);
+    assert_eq!(b.ok("SELECT a FROM t"), json!([[7]]));
+}
+
+/// Spaces, letters of other alphabets, and more than the 260 characters Windows takes in a plain
+/// path.
+#[test]
+fn a_long_path_with_any_letters_opens() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut data = dir.path().join("Zoë Müller 宇宙");
+    while data.as_os_str().len() < 300 {
+        data.push("a folder with a long name");
+    }
+    std::fs::create_dir_all(&data).unwrap();
+    let mut b = Bench::new(&data);
+    assert_eq!(b.state(), DatabaseState::New);
+    b.ok("CREATE TABLE t(a)");
+    b.ok("INSERT INTO t VALUES (7)");
+    #[cfg(windows)]
+    assert!(b.conn().path().unwrap().starts_with(r"\\?\"));
+    drop(b);
+    assert!(file(&data).is_file());
+    let mut b = Bench::new(&data);
+    assert_eq!(b.ok("SELECT a FROM t"), json!([[7]]));
+}
+
 /// The first page of the first write never reached the disk; the journal did.
 #[test]
 fn a_crash_in_the_first_write_is_no_damage() {

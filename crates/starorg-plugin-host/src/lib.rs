@@ -81,6 +81,8 @@ mod statement_tests;
 mod storage_tests;
 #[cfg(test)]
 mod team_input_tests;
+#[cfg(all(test, windows))]
+mod windows_tests;
 // Scripted plugins: a toolbox, not every helper is used by every test.
 #[cfg(test)]
 #[allow(dead_code)]

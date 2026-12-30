@@ -1138,7 +1138,8 @@ fn set_limits(c: &Connection) -> rusqlite::Result<()> {
 fn read_day(path: &std::path::Path) -> WriteDay {
     use std::io::Read;
     let used_up = WriteDay::used_up(today());
-    let file = match std::fs::File::open(path) {
+    // A day is lost when it fails, so not for a program that holds the file for a moment.
+    let file = match starorg_core::fsutil::open_retry(path) {
         Ok(f) => f,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return WriteDay::default(),
         Err(_) => return used_up,

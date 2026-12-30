@@ -311,6 +311,7 @@ pub fn packages_section(host: &Host, packages: Option<&dyn PluginPackages>) -> S
                 PluginDataState::New => "new",
                 PluginDataState::Newer => "newer",
                 PluginDataState::Damaged => "damaged",
+                PluginDataState::Unreadable => "unreadable",
             };
             let _ = write!(out, "; data {} bytes, {state}", d.used);
         }

@@ -204,6 +204,7 @@ fn packages_list(from: &PluginList) -> PluginList {
         packages: Some(PluginPackagesInfo {
             from_file: true,
             list_unreadable: false,
+            stop_list_damaged: false,
         }),
         plugins: vec![
             plugin(
@@ -341,6 +342,7 @@ fn without_sandboxed_plugins_nothing_is_said_of_them() {
             json!({ "id": "com.example.feed", "saved": "keep" }),
         ),
         ("plugins_remove_all", Value::Null),
+        ("plugins_repair_stop_list", Value::Null),
         ("plugins_kept_data", Value::Null),
         ("plugin_delete_kept", id),
     ] {
@@ -676,6 +678,7 @@ fn ts_mirror_lists_every_variant_and_command() {
             PluginDataState::New,
             PluginDataState::Newer,
             PluginDataState::Damaged,
+            PluginDataState::Unreadable,
         ])
     );
     assert_eq!(

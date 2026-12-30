@@ -54,14 +54,14 @@ impl Dialogs for Desk {
     }
 }
 
-/// Always offline; counts the tries.
+/// Offline unless a test puts an answer in; counts the tries.
 #[derive(Default)]
-struct Offline(AtomicUsize);
+struct Offline(AtomicUsize, Mutex<Option<IndexRead>>);
 
 impl Online for Offline {
     fn read_index(&self, _: &[IndexId], _: &dyn Fn() -> Result<(), String>) -> Option<IndexRead> {
         self.0.fetch_add(1, Ordering::SeqCst);
-        None
+        self.1.lock().unwrap().clone()
     }
     fn download(&self, _: &str, _: u64) -> Result<Vec<u8>, String> {
         Err("offline".into())
@@ -525,6 +525,70 @@ fn a_damaged_list_is_said_and_can_be_started_anew() {
     a.answer(&[true]);
     assert!(!unreadable(a.plugins_remove_all().unwrap()));
     assert_eq!(a.package().state, "not_installed");
+    a.rt.shutdown();
+}
+
+/// "Repair the plugin block list", for a stop list that is damaged and only then. The plugin
+/// that ran before runs again by itself, or stays stopped by a block of the fresh list.
+#[test]
+fn a_damaged_stop_list_is_said_and_can_be_repaired() {
+    let dir = tempfile::tempdir().unwrap();
+    let a = app(TEST_SLOTS, dir.path());
+    let wasm = guest("", "", "", "(i64.const 0)");
+    install(dir.path(), &package_manifest(), &wasm, "");
+    a.rt.host().set_enabled(ID, true, true);
+    let damaged = |l: PluginList| l.packages.unwrap().stop_list_damaged;
+    a.answer(&[true]);
+    assert_eq!(code(a.plugins_repair_stop_list()), ErrorCode::Invalid);
+    assert_eq!(a.asked(), 0);
+
+    let file = dir.path().join("plugins/index-state.json");
+    std::fs::write(&file, r#"{"schema":3}"#).unwrap();
+    a.rt.host().refresh();
+    assert_eq!(a.package().state, "stop_list_newer");
+    assert!(a.package().text.contains("update the app"));
+    assert!(!damaged(a.plugins_list().unwrap()), "a newer app wrote it");
+
+    std::fs::write(&file, "damaged").unwrap();
+    a.rt.host().refresh();
+    assert!(damaged(a.plugins_list().unwrap()));
+    assert_eq!(a.package().state, "stop_list_unreadable");
+    a.answer(&[]);
+    assert_eq!(code(a.plugins_repair_stop_list()), ErrorCode::Cancelled);
+    a.answer(&[true]);
+    assert_eq!(code(a.plugins_repair_stop_list()), ErrorCode::Invalid);
+    assert_eq!(std::fs::read(&file).unwrap(), b"damaged", "offline");
+    assert_ne!(a.info().state, PluginStateInfo::Running);
+
+    let fresh = |blocked| IndexRead {
+        repo_id: 1,
+        commit: "0".repeat(40),
+        index: Index {
+            blocked,
+            ..Index::default()
+        },
+        statements: Vec::new(),
+    };
+    *a.online.1.lock().unwrap() = Some(fresh(Vec::new()));
+    a.answer(&[true]);
+    let l = a.plugins_repair_stop_list().unwrap();
+    assert!(!damaged(l));
+    assert_eq!(a.package().state, "ready");
+    assert_eq!(a.info().state, PluginStateInfo::Running);
+
+    std::fs::write(&file, "damaged").unwrap();
+    a.rt.host().refresh();
+    *a.online.1.lock().unwrap() = Some(fresh(vec![BlockEntry {
+        block: 7,
+        plugin: IndexId::parse(ID).unwrap(),
+        versions: VersionRange::All,
+        reason: ReasonCode::Security,
+        date: "2026-12-29".into(),
+    }]));
+    a.answer(&[true]);
+    a.plugins_repair_stop_list().unwrap();
+    assert_eq!(a.package().state, "blocked_by_starorg");
+    assert_ne!(a.info().state, PluginStateInfo::Running);
     a.rt.shutdown();
 }
 

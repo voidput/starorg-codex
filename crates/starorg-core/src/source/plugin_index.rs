@@ -24,7 +24,9 @@
 //! - **The stop list is sticky** ([`IndexState`], `<data>/plugins/index-state.json`): every
 //!   block entry seen is stored as it was seen; one that disappears or changes in the index
 //!   lifts nothing, a changed one is added. A block goes only by its id in the `lifted` list of
-//!   the newest accepted statement for that plugin, or in [`LIFTED_AT_BUILD`].
+//!   the newest accepted statement for that plugin, or in [`LIFTED_AT_BUILD`]. The one other
+//!   way is the user's repair of a damaged file ([`IndexState::rescue`],
+//!   [`IndexState::replace_damaged`]), which a file that reads refuses.
 //! - **The stored listing** ([`IndexState::listing`], spec 22.6): what the last good read with a
 //!   valid statement listed for an id, so that a plugin file can be held to the official list
 //!   without a network.
@@ -104,6 +106,11 @@ pub const MAX_STORED_BLOCKS: usize = 16 * 1024;
 /// stored can always be read back (16384 entries of the largest size do not fit; the byte cap
 /// is the one that binds first).
 pub const MAX_STATE_BYTES: u64 = 4 * 1024 * 1024;
+/// Most block entries a repair keeps of a damaged file: beside them every index has room.
+pub const MAX_RESCUED_BLOCKS: usize = MAX_STORED_BLOCKS - MAX_BLOCKS;
+/// Most bytes of them. The rest of [`MAX_STATE_BYTES`] is for the fresh index, its listing and
+/// the statements of the app's few plugins.
+pub const MAX_RESCUED_BYTES: u64 = 3 * 1024 * 1024;
 
 /// Read the list before a plugin starts when the last good read is older than this (1 h).
 pub const READ_BEFORE_START_AFTER: u64 = 3600;
@@ -128,6 +135,8 @@ pub const INDEX_PATH: &str = "index.json";
 const STATEMENT_DIR: &str = "statement";
 /// The state file, below `<data>/plugins/`.
 pub const STATE_FILE: &str = "index-state.json";
+/// The damaged state file that the last repair replaced, beside [`STATE_FILE`]. Never read.
+pub const DAMAGED_STATE_FILE: &str = "index-state.damaged.json";
 const PLUGINS_DIR: &str = "plugins";
 /// 2 since the stored listing. No shipped build wrote 1, so nothing reads it.
 const STATE_SCHEMA: u32 = 2;
@@ -367,9 +376,16 @@ impl std::error::Error for StatementError {}
 #[derive(Debug, thiserror::Error)]
 pub enum StateError {
     /// The file exists but is too big or not of its format. The caller treats every sandboxed
-    /// plugin as stopped until a read stores a new state (task S9).
+    /// plugin as stopped until the user repairs it.
     #[error("the plugin stop list on disk is damaged")]
     Damaged,
+    /// Whole JSON with a higher schema number: a newer app wrote it. Not damage, so it is never
+    /// repaired; the plugins are stopped all the same.
+    #[error("the plugin stop list on disk was written by a newer version of the app")]
+    Newer,
+    /// A repair of a file that reads, or of none.
+    #[error("the plugin stop list on disk is not damaged")]
+    NotDamaged,
     /// A read would store more than [`MAX_STORED_BLOCKS`] block entries, or make the file
     /// larger than [`MAX_STATE_BYTES`].
     #[error("the plugin stop list would hold more entries than allowed")]
@@ -500,6 +516,15 @@ pub struct BlockEntry {
     pub reason: ReasonCode,
     /// `YYYY-MM-DD`.
     pub date: String,
+}
+
+impl BlockEntry {
+    /// What the types alone do not check.
+    fn well_formed(&self) -> bool {
+        self.block != 0
+            && self.versions.valid()
+            && plain_date(&self.date).as_ref() == Some(&self.date)
+    }
 }
 
 /// A block compiled into an app release ([`BLOCKED_AT_BUILD`]).
@@ -1051,7 +1076,7 @@ pub struct IndexState {
     schema: u32,
     pub last_good_read: Option<u64>,
     pub last_failed_read: Option<u64>,
-    /// Sorted, each entry once; never shortened.
+    /// Sorted, each entry once; never shortened while the file reads.
     blocks: Vec<BlockEntry>,
     statements: BTreeMap<IndexId, StatementRecord>,
     listing: BTreeMap<IndexId, Listing>,
@@ -1075,28 +1100,134 @@ pub fn state_path(data: &Path) -> PathBuf {
     data.join(PLUGINS_DIR).join(STATE_FILE)
 }
 
+/// `<data>/plugins/index-state.damaged.json`.
+pub fn damaged_state_path(data: &Path) -> PathBuf {
+    data.join(PLUGINS_DIR).join(DAMAGED_STATE_FILE)
+}
+
+/// At most one byte more than [`MAX_STATE_BYTES`] of the state file; `None`: there is none.
+fn state_bytes(data: &Path) -> Result<Option<Vec<u8>>, StateError> {
+    use std::io::Read;
+    let file = match std::fs::File::open(state_path(data)) {
+        Ok(f) => f,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Err(e) => return Err(StateError::Io(e)),
+    };
+    let mut bytes = Vec::new();
+    file.take(MAX_STATE_BYTES.saturating_add(1))
+        .read_to_end(&mut bytes)?;
+    Ok(Some(bytes))
+}
+
+/// Copies the state file to [`damaged_state_path`], of one over [`MAX_STATE_BYTES`] only that
+/// much from its start: a huge one must not fill the disk. A copy, not a rename: without a state file the PC would count as a fresh one with no block.
+fn keep_aside(data: &Path) -> std::io::Result<()> {
+    use std::io::Read;
+    let tmp = data
+        .join(PLUGINS_DIR)
+        .join(format!(".{DAMAGED_STATE_FILE}.tmp-{}", std::process::id()));
+    match std::fs::remove_file(&tmp) {
+        Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Err(e),
+        _ => {}
+    }
+    let copied = (|| {
+        let mut from = std::fs::File::open(state_path(data))?.take(MAX_STATE_BYTES);
+        let mut to = std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&tmp)?;
+        std::io::copy(&mut from, &mut to)?;
+        to.sync_all()?;
+        drop(to);
+        fsutil::rename_retry(&tmp, &damaged_state_path(data))?;
+        fsutil::fsync_dir(&data.join(PLUGINS_DIR))
+    })();
+    if copied.is_err() {
+        let _ = std::fs::remove_file(&tmp);
+    }
+    copied
+}
+
 impl IndexState {
     /// Reads the state below `data`; a missing file is a fresh state (no list read yet).
     pub fn load(data: &Path) -> Result<IndexState, StateError> {
-        use std::io::Read;
-        let file = match std::fs::File::open(state_path(data)) {
-            Ok(f) => f,
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
-                return Ok(IndexState::default());
-            }
-            Err(e) => return Err(StateError::Io(e)),
-        };
-        let mut bytes = Vec::new();
-        file.take(MAX_STATE_BYTES.saturating_add(1))
-            .read_to_end(&mut bytes)?;
+        match state_bytes(data)? {
+            Some(bytes) => IndexState::parse(&bytes),
+            None => Ok(IndexState::default()),
+        }
+    }
+
+    fn parse(bytes: &[u8]) -> Result<IndexState, StateError> {
+        #[derive(Deserialize)]
+        struct Schema {
+            schema: u64,
+        }
         if bytes.len() as u64 > MAX_STATE_BYTES {
             return Err(StateError::Damaged);
         }
-        let state: IndexState = serde_json::from_slice(&bytes).map_err(|_| StateError::Damaged)?;
-        if !state.well_formed() {
-            return Err(StateError::Damaged);
+        match serde_json::from_slice::<IndexState>(bytes) {
+            Ok(state) if state.well_formed() => Ok(state),
+            _ => Err(match serde_json::from_slice::<Schema>(bytes) {
+                Ok(s) if s.schema > u64::from(STATE_SCHEMA) => StateError::Newer,
+                _ => StateError::Damaged,
+            }),
         }
-        Ok(state)
+    }
+
+    /// What a repair starts from: a fresh state with every block entry of the damaged file that
+    /// still reads. Only a damaged file has one ([`StateError::NotDamaged`], and the errors of
+    /// [`IndexState::load`]). Writes nothing.
+    ///
+    /// - An entry is kept when the file is whole JSON and the entry passes every check of
+    ///   [`IndexState::load`] by itself. It can only stop something. No entry is picked out of
+    ///   text that is not JSON: nothing would say where one ends.
+    /// - At most [`MAX_RESCUED_BLOCKS`] entries and [`MAX_RESCUED_BYTES`] are kept, those with
+    ///   the highest block ids, so that an overfull file never leaves the fresh list no room.
+    /// - No statement is kept. Its signature is not in the file, so a changed one cannot be told
+    ///   from a good one, and it would do harm: lift a block, or, with a counter that is too
+    ///   high, refuse every later statement for good. The listing and the times come from the
+    ///   next read.
+    pub fn rescue(data: &Path) -> Result<IndexState, StateError> {
+        let bytes = state_bytes(data)?.ok_or(StateError::NotDamaged)?;
+        match IndexState::parse(&bytes) {
+            Ok(_) => return Err(StateError::NotDamaged),
+            Err(StateError::Damaged) => {}
+            Err(e) => return Err(e),
+        }
+        let mut fresh = IndexState::default();
+        if bytes.len() as u64 > MAX_STATE_BYTES {
+            return Ok(fresh);
+        }
+        let json: serde_json::Value = serde_json::from_slice(&bytes).unwrap_or_default();
+        let entries = json.get("blocks").and_then(serde_json::Value::as_array);
+        let kept: BTreeSet<BlockEntry> = entries
+            .into_iter()
+            .flatten()
+            .filter_map(|e| BlockEntry::deserialize(e).ok())
+            .filter(BlockEntry::well_formed)
+            .collect();
+        let mut bytes = 0;
+        for entry in kept.into_iter().rev().take(MAX_RESCUED_BLOCKS) {
+            // And the comma after it.
+            bytes += serde_json::to_vec(&entry).map_or(MAX_RESCUED_BYTES, |v| v.len() as u64) + 1;
+            if bytes > MAX_RESCUED_BYTES {
+                break;
+            }
+            fresh.blocks.push(entry);
+        }
+        fresh.blocks.reverse();
+        Ok(fresh)
+    }
+
+    /// Writes this state in place of a damaged file, which is first copied to
+    /// [`damaged_state_path`] (an older one there is replaced). Refused, with nothing written,
+    /// when the file is not damaged. On any error the damaged file is still in its place, so
+    /// there is no moment without a stop list.
+    pub fn replace_damaged(&self, data: &Path) -> Result<(), StateError> {
+        IndexState::rescue(data)?;
+        self.encode()?;
+        keep_aside(data)?;
+        self.save(data)
     }
 
     /// Writes the state below `data`, atomically. A state larger than [`MAX_STATE_BYTES`] is
@@ -1121,9 +1252,7 @@ impl IndexState {
         self.schema == STATE_SCHEMA
             && self.blocks.len() <= MAX_STORED_BLOCKS
             && sorted
-            && self.blocks.iter().all(|b| {
-                b.block != 0 && b.versions.valid() && plain_date(&b.date).as_ref() == Some(&b.date)
-            })
+            && self.blocks.iter().all(BlockEntry::well_formed)
             && self
                 .statements
                 .values()
