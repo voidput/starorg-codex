@@ -164,10 +164,9 @@ export function createPluginsMock(start: T.PluginList, audit: T.PluginAudit | un
     const p = byId(RELAY);
     if (!p || !ctx) return;
     const s = ctx.relay();
+    // A build without the relay registers no such plugin (app/src-tauri/src/plugins/mod.rs).
     if (!s.available) {
-      p.state = { state: 'unavailable', why: 'not_in_this_build', provider: null };
-      p.enabled = false;
-      p.setup = null;
+      list.plugins = list.plugins.filter((x) => x.id !== RELAY);
       return;
     }
     const t = byId('tools.starorg.telemetry');

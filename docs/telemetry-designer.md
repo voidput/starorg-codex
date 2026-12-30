@@ -1,7 +1,7 @@
 ---
 title: "Designer: your own panels, looks and screens for Live telemetry"
 tags: [docs]
-updated: 2026-12-29
+updated: 2026-12-30
 ---
 
 # Designer: your own panels, looks and screens for Live telemetry
@@ -155,8 +155,9 @@ is not what it presses says the real action under it.
 
 ### Team
 
-Five parts show the room of your relay while **See my team** is on
-([user guide](user-guide.md#see-my-team)). They read no signal of the game, so they need none.
+Five parts show the room of your relay. They need the relay plugin, which is **not part of this
+version** ([user guide](user-guide.md#share-with-a-relay)): you can place them, a design keeps them, and
+they say so instead of showing anything. In 2.0 to 2.2 they show the room while **See my team** is on. They read no signal of the game, so they need none.
 
 - **Party**: the members. **Size**: *Full* (two lines a member, bars and numbers), *Compact* (one line)
   or *Strip* (a small tile a member, for a corner). Under **Squads**: **Group by squad** (on) puts the

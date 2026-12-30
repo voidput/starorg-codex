@@ -13,7 +13,8 @@
 //!   neither sharing nor See my team is started, every other state a reason with a fixed text. The relay's words,
 //!   the room, the names and every secret stay out; the address's host and the kinds of data
 //!   are named.
-//! - Without the `relay` feature the plugin is unavailable and reads nothing.
+//! - Without the `relay` feature (every shipped build since 2.3) it is not registered, so the
+//!   Plugins list has no row for it. One built unavailable all the same reads nothing.
 
 use std::sync::mpsc;
 use std::time::Duration;
