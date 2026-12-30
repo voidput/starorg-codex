@@ -32,6 +32,10 @@
                 ? 'Turn on "Read Game.log events" and "Missions" in Settings > Add-ons > Live telemetry'
               : r.t === 'identity'
                 ? 'Names and the wallet are never shown in a panel'
+              : r.t === 'no_plugin'
+                ? 'No installed plugin of this app has this value. Settings > Add-ons > Plugins'
+              : r.t === 'not_here'
+                ? "A plugin's values stay in the app's own windows on this PC"
               : r.t === 'hidden'
                 ? 'Turn on Navigation, then show your position on this screen, in Settings > Add-ons > Plugins > Navigation'
                 : 'Not a value this version can read',

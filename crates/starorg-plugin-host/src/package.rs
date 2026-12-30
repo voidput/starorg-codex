@@ -2,7 +2,8 @@
 //! 12 and 13, limits of `docs/plans/specs/v2-plugin-repo-structure.md` section 4).
 //!
 //! A package is one `<id>-<version>.scplugin` zip with `plugin.toml`, `plugin.wasm`, `LICENSE`,
-//! `THIRD_PARTY_NOTICES.md` and an optional `assets/icon.svg`, and a detached minisign
+//! `THIRD_PARTY_NOTICES.md`, an optional `assets/icon.svg` and optional cockpit content
+//! (`crate::content`), and a detached minisign
 //! signature as `tauri signer sign --app-version <version>` makes it (the minisign text wrapped
 //! once in base64, prehashed `ED`, a tab-separated `version:` field in the trusted comment).
 //!
@@ -11,11 +12,12 @@
 //! (legacy signatures refused), the signed `version:`; signed version equals the index
 //! version; only then is the zip opened (count, names, links, nested archives, sizes while
 //! unpacking); the manifest parses, its version equals the signed one, its id the expected
-//! one; the version is not below the given minimum. [`read_package_within`] adds the slot's
-//! ceiling (task S8) after all of that.
+//! one; the version is not below the given minimum. [`read_package_within`] adds what the id's
+//! [`Slot`] allows after all of that. [`read_file_package`] is the same for a package without an
+//! index row (spec 22.6): the slot is the one whose key signed it, and the rest of what an index
+//! row would say is the review's to check (`crate::review`).
 //!
-//! Keys are parameters (task S15 compiles the real ones in). Nothing here is called by the
-//! running app yet. No input panics this module; errors are a closed list whose text never
+//! Keys are parameters (task S15 compiles the real ones in). No input panics this module; errors are a closed list whose text never
 //! holds a byte of the package or the signature.
 
 use std::fmt;
@@ -24,10 +26,12 @@ use std::io::{Cursor, Read};
 use sha2::{Digest, Sha256};
 use starorg_plugin_api::{CeilingError, Manifest, PluginId, Rule, Version, within_ceiling};
 
+use crate::content::{self, ContentItem};
+
 /// Largest package file, packed (repo structure section 4).
 pub const MAX_PACKED: u64 = 8 * 1024 * 1024;
 /// Most entries in the zip, folders included (repo structure section 4).
-pub const MAX_FILES: usize = 16;
+pub const MAX_FILES: usize = 32;
 /// Largest `plugin.wasm`, unpacked (section 7).
 pub const MAX_WASM: u64 = 4 * 1024 * 1024;
 /// Largest `plugin.toml`, unpacked.
@@ -38,13 +42,14 @@ pub const MAX_ICON: u64 = 32 * 1024;
 pub const MAX_LICENSE: u64 = 256 * 1024;
 /// Largest `THIRD_PARTY_NOTICES.md`, unpacked.
 pub const MAX_NOTICES: u64 = 1024 * 1024;
-/// All members together, unpacked: the zip bomb cap, below the sum of the members' caps.
-/// Counted while inflating, never taken from the sizes the zip states.
-pub const MAX_UNPACKED: u64 = 5 * 1024 * 1024;
+/// Everything together, unpacked, counted while inflating. Since the cockpit content the caps of
+/// the single files stay below it, so it is a backstop for a cap that is raised later.
+pub const MAX_UNPACKED: u64 = 8 * 1024 * 1024;
 /// Largest `.sig` file. A tauri signature is about 450 bytes.
 pub const MAX_SIGNATURE: usize = 4096;
 
-/// One file a package may hold. Every other name is refused.
+/// One file with a fixed name a package may hold. Every other name is refused, but for the
+/// documents of `crate::content`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum Member {
     Manifest,
@@ -74,8 +79,10 @@ impl Member {
         }
     }
 
+    /// `plugin.wasm` is required by the manifest's say, once that is read
+    /// ([`PackageError::MissingFile`]).
     pub const fn required(self) -> bool {
-        !matches!(self, Member::Icon)
+        !matches!(self, Member::Icon | Member::Wasm)
     }
 
     pub const fn max_size(self) -> u64 {
@@ -133,7 +140,7 @@ pub enum PackageError {
     Symlink,
     /// A member that is itself an archive (zip, gzip and the like).
     NestedArchive,
-    /// A name that is not one of [`Member`] (or the `assets/` folder).
+    /// A name that is not one of [`Member`], a content document or a folder of these.
     UnknownFile,
     /// One name twice.
     DuplicateFile,
@@ -155,6 +162,16 @@ pub enum PackageError {
     LowerVersion,
     /// Above the slot's ceiling, or a key no package has ([`read_package_within`]).
     Ceiling(CeilingError),
+    /// A document below `content/` that breaks a rule: too many, too large, not one JSON object.
+    BadContent,
+    /// A kind of content in the manifest without a document, or the other way round.
+    ContentKinds,
+    /// `plugin.wasm` is larger than the id's slot allows.
+    CodeTooBig,
+    /// Signed by a slot's key, for an id this app has no slot for.
+    NoSlot,
+    /// Not a bundle: a zip with one `.scplugin` and its `.scplugin.sig` (`crate::bundle`).
+    NotABundle,
 }
 
 impl fmt::Display for PackageError {
@@ -166,7 +183,9 @@ impl fmt::Display for PackageError {
             PackageError::Unsigned => "the package is not signed",
             PackageError::BadSignature => "the package's signature is not valid",
             PackageError::LegacySignature => "the package's signature is a legacy signature",
-            PackageError::UnknownKey => "the package is not signed by a plugin key",
+            PackageError::UnknownKey => {
+                "the package is not signed by a key this version of StarOrg Codex knows for it"
+            }
             PackageError::SignedVersionMissing => "the signature names no single version",
             PackageError::SignedVersionDiffersFromIndex => {
                 "the signed version differs from the index version"
@@ -175,7 +194,7 @@ impl fmt::Display for PackageError {
                 "the signed version differs from the manifest version"
             }
             PackageError::NotAZip => "the package is not a zip file",
-            PackageError::TooManyFiles => "the package holds more than 16 files",
+            PackageError::TooManyFiles => "the package holds more than 32 files",
             PackageError::ZipSlip => "the package holds a path that leaves its folder",
             PackageError::AbsolutePath => "the package holds an absolute path",
             PackageError::Symlink => "the package holds a link",
@@ -185,7 +204,7 @@ impl fmt::Display for PackageError {
             PackageError::MissingFile => "the package lacks a required file",
             PackageError::UnsupportedEntry => "the package holds an encrypted or unsupported entry",
             PackageError::MemberTooBig => "a file in the package is larger than its limit",
-            PackageError::TooBigUnpacked => "the package is larger than 5 MiB unpacked",
+            PackageError::TooBigUnpacked => "the package is larger than 8 MiB unpacked",
             PackageError::BrokenEntry => "a file in the package does not unpack",
             PackageError::Manifest(rule) => {
                 // A unit variant of a closed enum: its Debug form is its name.
@@ -194,6 +213,18 @@ impl fmt::Display for PackageError {
             PackageError::WrongId => "the package's id is not the one expected",
             PackageError::LowerVersion => "the package's version is below the lowest allowed",
             PackageError::Ceiling(e) => return write!(f, "{e}"),
+            PackageError::BadContent => "a cockpit content file in the package breaks a rule",
+            PackageError::ContentKinds => {
+                "the package's cockpit content is not the kinds its manifest names"
+            }
+            PackageError::CodeTooBig => "the package's code is larger than this plugin may have",
+            PackageError::NoSlot => {
+                "This version of StarOrg Codex does not know this plugin. Update the app."
+            }
+            PackageError::NotABundle => {
+                "This is not a StarOrg plugin file. Pick the .zip that holds one .scplugin file \
+                 and its .scplugin.sig."
+            }
         };
         f.write_str(text)
     }
@@ -228,18 +259,84 @@ impl std::error::Error for KeyError {}
 /// updater's key never signs a plugin: [`PluginKeys::new`] refuses a list that holds it.
 #[derive(Clone, Debug)]
 pub struct PluginKeys {
-    keys: Vec<minisign_verify::PublicKey>,
+    keys: Vec<(minisign_verify::PublicKey, KeyId)>,
+}
+
+/// A minisign key id as minisign and the plugin index write it: 16 upper-case hex digits.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct KeyId(u64);
+
+impl KeyId {
+    pub fn parse(text: &str) -> Option<KeyId> {
+        let ok = text.len() == 16
+            && (text.bytes()).all(|b| b.is_ascii_digit() || (b'A'..=b'F').contains(&b));
+        ok.then(|| u64::from_str_radix(text, 16).ok().map(KeyId))?
+    }
+
+    /// The id of a minisign public key line or `.pub` text.
+    pub fn of_public_key(text: &str) -> Option<KeyId> {
+        public_key(text).ok().map(|(_, id)| id)
+    }
+}
+
+impl fmt::Display for KeyId {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "{:016X}", self.0)
+    }
+}
+
+/// Who signed a package. Another kind of signer would be another value.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum Signer {
+    /// A key of the id's slot row.
+    StarOrg { key_id: KeyId },
+}
+
+impl Signer {
+    pub fn key_id(&self) -> KeyId {
+        match self {
+            Signer::StarOrg { key_id } => *key_id,
+        }
+    }
+}
+
+/// What the app says about one sandboxed id: the ceiling of its packages and who signs them.
+#[derive(Clone, Debug)]
+pub struct Slot {
+    /// The stub manifest. Its id is the slot's.
+    pub stub: Manifest,
+    /// This row's keys and no other row's.
+    pub keys: PluginKeys,
+    /// The largest `plugin.wasm`, in bytes.
+    pub max_wasm: u64,
+}
+
+impl Slot {
+    pub fn id(&self) -> &PluginId {
+        &self.stub.id
+    }
+
+    /// The ceiling, and the row's own cap of the code.
+    fn check(&self, package: &Package) -> Result<(), PackageError> {
+        within_ceiling(&package.manifest, &self.stub).map_err(PackageError::Ceiling)?;
+        let code = package.member(Member::Wasm).map_or(0, <[u8]>::len);
+        if code as u64 > self.max_wasm {
+            return Err(PackageError::CodeTooBig);
+        }
+        Ok(())
+    }
 }
 
 impl PluginKeys {
     /// `plugin_keys` and `updater_key` are minisign public key lines (the base64 line of a
     /// `.pub` file, or the whole `.pub` text).
     pub fn new(plugin_keys: &[&str], updater_key: &str) -> Result<PluginKeys, KeyError> {
-        let updater = public_key(updater_key)?;
+        let (updater, _) = public_key(updater_key)?;
         let mut keys = Vec::with_capacity(plugin_keys.len());
         for text in plugin_keys {
             let key = public_key(text)?;
-            if key == updater {
+            if key.0 == updater {
                 return Err(KeyError::UpdaterKeyIsAPluginKey);
             }
             keys.push(key);
@@ -249,16 +346,26 @@ impl PluginKeys {
         }
         Ok(PluginKeys { keys })
     }
+
+    pub fn ids(&self) -> Vec<KeyId> {
+        self.keys.iter().map(|(_, id)| *id).collect()
+    }
 }
 
-fn public_key(text: &str) -> Result<minisign_verify::PublicKey, KeyError> {
+fn public_key(text: &str) -> Result<(minisign_verify::PublicKey, KeyId), KeyError> {
     // The key line alone, or a `.pub` text whose second line it is. Parsed without its
     // comment so two copies of one key compare equal.
     let line = match text.trim().lines().nth(1) {
         Some(second) => second,
         None => text.trim(),
     };
-    minisign_verify::PublicKey::from_base64(line.trim()).map_err(|_| KeyError::BadKey)
+    let line = line.trim();
+    let key = minisign_verify::PublicKey::from_base64(line).map_err(|_| KeyError::BadKey)?;
+    // Two bytes of algorithm, eight of key id (little-endian), the key.
+    let raw = unbase64(line).ok_or(KeyError::BadKey)?;
+    let id = raw.get(2..10).and_then(|b| b.try_into().ok());
+    let id = id.map(u64::from_le_bytes).ok_or(KeyError::BadKey)?;
+    Ok((key, KeyId(id)))
 }
 
 /// What the index (and the caller) says the package must be.
@@ -285,7 +392,18 @@ pub struct Package {
     pub sha256: [u8; 32],
     /// The package file itself, as checked.
     pub bytes: Vec<u8>,
-    members: Vec<(Member, Vec<u8>)>,
+    /// Whose key verified it.
+    pub signer: Signer,
+    files: Files,
+}
+
+/// What a package holds, unpacked.
+#[derive(Clone, Debug, Default)]
+pub(crate) struct Files {
+    /// In [`Member::ALL`] order.
+    pub(crate) members: Vec<(Member, Vec<u8>)>,
+    /// Sorted by kind and name.
+    pub(crate) content: Vec<ContentItem>,
 }
 
 impl fmt::Debug for Package {
@@ -307,16 +425,63 @@ impl Package {
         self.manifest.version
     }
 
-    /// The unpacked bytes of one member, `None` for the optional icon when it is absent.
+    /// The unpacked bytes of one member, `None` when it is absent: the icon, or the code of a
+    /// package with cockpit content only.
     pub fn member(&self, member: Member) -> Option<&[u8]> {
-        self.members
+        self.files
+            .members
             .iter()
             .find(|(m, _)| *m == member)
             .map(|(_, b)| b.as_slice())
     }
 
     pub fn members(&self) -> impl Iterator<Item = (Member, &[u8])> {
-        self.members.iter().map(|(m, b)| (*m, b.as_slice()))
+        self.files.members.iter().map(|(m, b)| (*m, b.as_slice()))
+    }
+
+    /// The cockpit content, sorted by kind and name.
+    pub fn content(&self) -> &[ContentItem] {
+        &self.files.content
+    }
+
+    /// Every file by its path below the package's folder.
+    pub fn files(&self) -> impl Iterator<Item = (String, &[u8])> {
+        let members = self.members().map(|(m, b)| (m.path().to_string(), b));
+        members.chain(self.content().iter().map(|c| (c.path(), c.json.as_slice())))
+    }
+
+    /// The zip and manifest checks, which no package is spared.
+    fn open(bytes: &[u8], sha256: [u8; 32], signer: Signer) -> Result<Package, PackageError> {
+        let files = read_archive(bytes)?;
+        let manifest = manifest_of(&files.members)?;
+        let caps = &manifest.capabilities;
+        // The count is what the user agrees to: a package names each one.
+        if caps.values.unwrap_or_default() as usize != manifest.values.len() {
+            return Err(PackageError::Manifest(Rule::Values));
+        }
+        if !content::check_kinds(&caps.content, &files.content) {
+            return Err(PackageError::ContentKinds);
+        }
+        let package = Package {
+            sha256,
+            bytes: bytes.to_vec(),
+            signer,
+            files,
+            manifest,
+        };
+        if package.member(Member::Wasm).is_none()
+            && !package.manifest.capabilities.is_content_only()
+        {
+            return Err(PackageError::MissingFile);
+        }
+        Ok(package)
+    }
+
+    /// A package nobody signed, for tests that need more packages than there are signed
+    /// fixtures; `key_id` is whose it is said to be. In no build of the app: the feature is asked for by dev-dependencies only.
+    #[cfg(any(test, feature = "test-packages"))]
+    pub fn unsigned(bytes: &[u8], key_id: KeyId) -> Result<Package, PackageError> {
+        Package::open(bytes, sha256(bytes), Signer::StarOrg { key_id })
     }
 }
 
@@ -338,58 +503,80 @@ pub fn read_package(
     if sha256 != expected.sha256 {
         return Err(PackageError::WrongHash);
     }
-    let signed = verify_signature(bytes, signature, keys)?;
+    let (signed, signer) = verify_signature(bytes, signature, keys)?;
     if signed != expected.version {
         return Err(PackageError::SignedVersionDiffersFromIndex);
     }
-    let members = read_archive(bytes)?;
-    let manifest = manifest_of(&members)?;
-    if manifest.version != signed {
+    let package = Package::open(bytes, sha256, signer)?;
+    if package.version() != signed {
         return Err(PackageError::SignedVersionDiffersFromManifest);
     }
-    if manifest.id != expected.id {
+    if *package.id() != expected.id {
         return Err(PackageError::WrongId);
     }
-    if manifest.version < expected.minimum {
+    if package.version() < expected.minimum {
         return Err(PackageError::LowerVersion);
     }
-    Ok(Package {
-        manifest,
-        sha256,
-        bytes: bytes.to_vec(),
-        members,
-    })
+    Ok(package)
 }
 
-/// [`read_package`], then the capabilities against the slot stub's manifest, the ceiling
-/// (section 13, "capabilities within the ceiling"; [`within_ceiling`]). The check the slot
-/// makes before every install or update.
+/// [`read_package`] with the slot's keys, then what the slot allows: its stub is the ceiling
+/// (section 13, "capabilities within the ceiling"; [`within_ceiling`]), and its cap of the code.
+/// The check before every install or update from the index.
 pub fn read_package_within(
     bytes: &[u8],
     signature: &[u8],
     expected: &Expected,
-    keys: &PluginKeys,
-    ceiling: &Manifest,
+    slot: &Slot,
 ) -> Result<Package, PackageError> {
-    let package = read_package(bytes, signature, expected, keys)?;
-    within_ceiling(&package.manifest, ceiling).map_err(PackageError::Ceiling)?;
+    let package = read_package(bytes, signature, expected, &slot.keys)?;
+    slot.check(&package)?;
+    Ok(package)
+}
+
+/// A package from a file, without an index row. The slot is the one whose key signed it (no key
+/// is in two rows), and the package must be for that slot's id. The version floor, the signed
+/// minimum and the official list are the review's to check.
+pub fn read_file_package(
+    bytes: &[u8],
+    signature: &[u8],
+    slots: &[Slot],
+) -> Result<Package, PackageError> {
+    if bytes.len() as u64 > MAX_PACKED {
+        return Err(PackageError::TooBigPacked);
+    }
+    let mut verified = Err(PackageError::UnknownKey);
+    for slot in slots {
+        match verify_signature(bytes, signature, &slot.keys) {
+            Ok((version, signer)) => {
+                verified = Ok((slot, version, signer));
+                break;
+            }
+            Err(PackageError::UnknownKey) => {}
+            Err(e) => verified = Err(e),
+        }
+    }
+    let (slot, signed, signer) = verified?;
+    let package = Package::open(bytes, sha256(bytes), signer)?;
+    if package.version() != signed {
+        return Err(PackageError::SignedVersionDiffersFromManifest);
+    }
+    if package.id() != slot.id() {
+        return Err(if slots.iter().any(|s| s.id() == package.id()) {
+            PackageError::UnknownKey
+        } else {
+            PackageError::NoSlot
+        });
+    }
+    slot.check(&package)?;
     Ok(package)
 }
 
 /// Opens a package already installed (its hash was checked against `installed.toml` by the
-/// caller): the zip and manifest checks again, no signature (it was checked at install).
-pub(crate) fn reread_installed(bytes: &[u8]) -> Result<Package, PackageError> {
-    if bytes.len() as u64 > MAX_PACKED {
-        return Err(PackageError::TooBigPacked);
-    }
-    let members = read_archive(bytes)?;
-    let manifest = manifest_of(&members)?;
-    Ok(Package {
-        manifest,
-        sha256: sha256(bytes),
-        bytes: bytes.to_vec(),
-        members,
-    })
+/// caller): the zip and manifest checks again, no signature (it was checked at install, by
+/// `signer`).
+pub(crate) fn reread_installed(bytes: &[u8], signer: Signer) -> Result<Package, PackageError> {
+    Package::open(bytes, sha256(bytes), signer)
 }
 
 fn manifest_of(members: &[(Member, Vec<u8>)]) -> Result<Manifest, PackageError> {
@@ -404,24 +591,25 @@ fn manifest_of(members: &[(Member, Vec<u8>)]) -> Result<Manifest, PackageError> 
 
 /// The signature check of section 12: base64-decode, `Signature::decode`, `verify(data, &sig,
 /// false)` by one of the plugin keys, and only then read `version:` from the trusted comment.
-/// Returns the signed version.
+/// Returns the signed version and whose key it was.
 pub fn verify_signature(
     bytes: &[u8],
     signature: &[u8],
     keys: &PluginKeys,
-) -> Result<Version, PackageError> {
-    let sig = verify_minisign(bytes, signature, keys)?;
-    signed_version(sig.trusted_comment())
+) -> Result<(Version, Signer), PackageError> {
+    let (sig, key_id) = verify_minisign(bytes, signature, keys)?;
+    let version = signed_version(sig.trusted_comment())?;
+    Ok((version, Signer::StarOrg { key_id }))
 }
 
 /// The minisign part of [`verify_signature`]: base64-decode, `Signature::decode`,
 /// `verify(data, &sig, false)` by one of the plugin keys. Returns the verified signature, whose
-/// trusted comment is then trusted. Also checks a signed statement (`statement.rs`).
+/// trusted comment is then trusted, and that key's id. Also checks a signed statement (`statement.rs`).
 pub(crate) fn verify_minisign(
     bytes: &[u8],
     signature: &[u8],
     keys: &PluginKeys,
-) -> Result<minisign_verify::Signature, PackageError> {
+) -> Result<(minisign_verify::Signature, KeyId), PackageError> {
     if signature.iter().all(u8::is_ascii_whitespace) {
         return Err(PackageError::Unsigned);
     }
@@ -433,11 +621,11 @@ pub(crate) fn verify_minisign(
     let inner = String::from_utf8(inner).map_err(|_| PackageError::BadSignature)?;
     let sig = minisign_verify::Signature::decode(&inner).map_err(|_| PackageError::BadSignature)?;
     let mut outcome = PackageError::UnknownKey;
-    let mut verified = false;
-    for key in &keys.keys {
+    let mut verified = None;
+    for (key, id) in &keys.keys {
         match key.verify(bytes, &sig, false) {
             Ok(()) => {
-                verified = true;
+                verified = Some(*id);
                 break;
             }
             Err(minisign_verify::Error::UnexpectedKeyId) => {}
@@ -451,10 +639,7 @@ pub(crate) fn verify_minisign(
             }
         }
     }
-    if !verified {
-        return Err(outcome);
-    }
-    Ok(sig)
+    Ok((sig, verified.ok_or(outcome)?))
 }
 
 /// The one `version:` field of a tab-separated trusted comment.
@@ -472,20 +657,18 @@ fn signed_version(trusted_comment: &str) -> Result<Version, PackageError> {
     Version::parse(text).map_err(|_| PackageError::SignedVersionMissing)
 }
 
-/// The zip checks: entry count, names, links, nested archives, encryption and compression,
-/// each member's cap and the total unpacked cap (counted while inflating). Returns the
-/// members in [`Member::ALL`] order.
-pub(crate) fn read_archive(bytes: &[u8]) -> Result<Vec<(Member, Vec<u8>)>, PackageError> {
-    if bytes.len() as u64 > MAX_PACKED {
-        return Err(PackageError::TooBigPacked);
-    }
+/// Opens a zip of at most `max_entries` entries whose directory is the one the checks here saw.
+pub(crate) fn open_zip(
+    bytes: &[u8],
+    max_entries: usize,
+) -> Result<zip::ZipArchive<Cursor<&[u8]>>, PackageError> {
     // The end of central directory record, read here: one that ends the file exactly, single
     // disk, no zip64, its central directory right before it.
     let eocd = find_eocd(bytes).ok_or(PackageError::NotAZip)?;
-    if usize::from(eocd.records) > MAX_FILES {
+    if usize::from(eocd.records) > max_entries {
         return Err(PackageError::TooManyFiles);
     }
-    let mut zip = zip::ZipArchive::new(Cursor::new(bytes)).map_err(|_| PackageError::NotAZip)?;
+    let zip = zip::ZipArchive::new(Cursor::new(bytes)).map_err(|_| PackageError::NotAZip)?;
     // Every rule binds the archive the zip reader really reads, not only the record found
     // above: the reader can choose another record (one appended inside the comment, or an
     // earlier one when the last is broken). It keeps one entry per name, and counts the raw
@@ -493,7 +676,7 @@ pub(crate) fn read_archive(bytes: &[u8]) -> Result<Vec<(Member, Vec<u8>)>, Packa
     if zip.has_duplicate_names() {
         return Err(PackageError::DuplicateFile);
     }
-    if zip.len() > MAX_FILES {
+    if zip.len() > max_entries {
         return Err(PackageError::TooManyFiles);
     }
     if zip.len() != usize::from(eocd.records) {
@@ -507,52 +690,82 @@ pub(crate) fn read_archive(bytes: &[u8]) -> Result<Vec<(Member, Vec<u8>)>, Packa
     {
         return Err(PackageError::NotAZip);
     }
-    let mut members: Vec<(Member, Vec<u8>)> = Vec::new();
-    let mut seen_assets_dir = false;
+    Ok(zip)
+}
+
+/// The rules for one entry, whatever it is: its name, no link, not encrypted, stored or
+/// deflated. Returns the name.
+pub(crate) fn check_entry(
+    entry: &zip::read::ZipFile<'_, Cursor<&[u8]>>,
+) -> Result<String, PackageError> {
+    let name = std::str::from_utf8(entry.name_raw()).map_err(|_| PackageError::ZipSlip)?;
+    check_path(name)?;
+    if entry.is_symlink() {
+        return Err(PackageError::Symlink);
+    }
+    let plain = matches!(
+        entry.compression(),
+        zip::CompressionMethod::Stored | zip::CompressionMethod::Deflated
+    );
+    if entry.encrypted() || !plain {
+        return Err(PackageError::UnsupportedEntry);
+    }
+    Ok(name.to_string())
+}
+
+/// Reads an entry up to one byte past `cap`, whatever size the zip states.
+pub(crate) fn read_entry(
+    entry: &mut zip::read::ZipFile<'_, Cursor<&[u8]>>,
+    cap: u64,
+) -> Result<Vec<u8>, PackageError> {
+    let mut body = Vec::new();
+    entry
+        .take(cap + 1)
+        .read_to_end(&mut body)
+        .map_err(|_| PackageError::BrokenEntry)?;
+    Ok(body)
+}
+
+/// The zip checks: entry count, names, links, nested archives, encryption and compression,
+/// each file's cap and the total unpacked cap (counted while inflating).
+pub(crate) fn read_archive(bytes: &[u8]) -> Result<Files, PackageError> {
+    if bytes.len() as u64 > MAX_PACKED {
+        return Err(PackageError::TooBigPacked);
+    }
+    let mut zip = open_zip(bytes, MAX_FILES)?;
+    let mut files = Files::default();
+    let mut folders: Vec<String> = Vec::new();
     let mut total: u64 = 0;
+    let mut documents: u64 = 0;
     for index in 0..zip.len() {
         let mut entry = zip.by_index(index).map_err(|_| PackageError::NotAZip)?;
-        let name = std::str::from_utf8(entry.name_raw()).map_err(|_| PackageError::ZipSlip)?;
-        check_path(name)?;
-        if entry.is_symlink() {
-            return Err(PackageError::Symlink);
-        }
-        if entry.encrypted() {
-            return Err(PackageError::UnsupportedEntry);
-        }
-        if !matches!(
-            entry.compression(),
-            zip::CompressionMethod::Stored | zip::CompressionMethod::Deflated
-        ) {
-            return Err(PackageError::UnsupportedEntry);
-        }
-        if name == ASSETS_DIR && entry.is_dir() {
-            if seen_assets_dir {
+        let name = check_entry(&entry)?;
+        if entry.is_dir() && (name == ASSETS_DIR || content::is_folder(&name)) {
+            if folders.contains(&name) {
                 return Err(PackageError::DuplicateFile);
             }
-            seen_assets_dir = true;
+            folders.push(name);
             continue;
         }
-        let Some(member) = Member::from_path(name) else {
-            return Err(if looks_like_archive_name(name) {
+        let member = Member::from_path(&name);
+        let document = content::from_path(&name);
+        if member.is_none() && document.is_none() {
+            return Err(if looks_like_archive_name(&name) {
                 PackageError::NestedArchive
             } else {
                 PackageError::UnknownFile
             });
-        };
+        }
         if entry.is_dir() {
             return Err(PackageError::UnknownFile);
         }
-        if members.iter().any(|(m, _)| *m == member) {
+        let twice = files.members.iter().any(|(m, _)| Some(*m) == member)
+            || (files.content.iter()).any(|c| document == Some((c.kind, c.name.as_str())));
+        if twice {
             return Err(PackageError::DuplicateFile);
         }
-        // Read at most one byte past the cap, whatever the zip states.
-        let cap = member.max_size();
-        let mut body = Vec::new();
-        (&mut entry)
-            .take(cap + 1)
-            .read_to_end(&mut body)
-            .map_err(|_| PackageError::BrokenEntry)?;
+        let cap = member.map_or(content::MAX_DOCUMENT, Member::max_size);
+        let body = read_entry(&mut entry, cap)?;
         let len = body.len() as u64;
         total = total.saturating_add(len);
         if total > MAX_UNPACKED {
@@ -564,17 +777,30 @@ pub(crate) fn read_archive(bytes: &[u8]) -> Result<Vec<(Member, Vec<u8>)>, Packa
         if is_archive(&body) {
             return Err(PackageError::NestedArchive);
         }
-        members.push((member, body));
+        if let Some(member) = member {
+            files.members.push((member, body));
+        } else if let Some((kind, name)) = document {
+            documents = documents.saturating_add(len);
+            if files.content.len() == content::MAX_DOCUMENTS
+                || documents > content::MAX_DOCUMENTS_SIZE
+            {
+                return Err(PackageError::BadContent);
+            }
+            files.content.push(ContentItem::new(kind, name, body)?);
+        }
     }
     if Member::ALL
         .into_iter()
         .filter(|m| m.required())
-        .any(|m| !members.iter().any(|(have, _)| *have == m))
+        .any(|m| !files.members.iter().any(|(have, _)| *have == m))
     {
         return Err(PackageError::MissingFile);
     }
-    members.sort_by_key(|(m, _)| *m);
-    Ok(members)
+    files.members.sort_by_key(|(m, _)| *m);
+    files
+        .content
+        .sort_by(|a, b| (a.kind, &a.name).cmp(&(b.kind, &b.name)));
+    Ok(files)
 }
 
 /// The parts of an end of central directory record the reader compares with the zip crate.

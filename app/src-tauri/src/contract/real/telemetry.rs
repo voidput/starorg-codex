@@ -418,6 +418,14 @@ impl TelemetryBackend for RealBackend {
             .unwrap_or(false)
             && self.nav_switch()
     }
+    fn telemetry_plugin_values(
+        &self,
+    ) -> (u64, std::collections::BTreeMap<String, serde_json::Value>) {
+        use crate::contract::plugins::PluginBackend;
+        self.plugins_packages()
+            .map(|p| p.values())
+            .unwrap_or_default()
+    }
     fn telemetry_host(&self) -> &crate::telemetry::TelemetryHost {
         &self.telemetry
     }

@@ -3,7 +3,7 @@
  * Parts column and the Add panel list of Arrange on screen (docs/plans/specs/overlay-designer.md,
  * "Parts list"). Both get their rows as `{ ref, name, from }` (overlayEdit.ts `panelOffers`,
  * overlayArrange.ts `arrangeKit`); `from` says where a panel comes from ("yours", "built-in, On
- * foot", "pack: Name") and is what the groups are made of, in the list's own order. Pure; node tests
+ * foot", "pack: Name", "plugin: Name") and is what the groups are made of, in the list's own order. Pure; node tests
  * (tests/partlist.test.ts).
  */
 
@@ -26,7 +26,7 @@ export interface PartGroup<T> {
 type Listed = { ref: string | null; name: string; from: string };
 
 const BUILT_IN = /^built-in, (.+)$/;
-const PACK = /^pack: (.+)$/;
+const PACK = /^(pack|plugin): (.+)$/;
 
 /**
  * What every row of a built-in group says under its name, where that group shows differently.
@@ -48,7 +48,7 @@ function groupOf(it: Listed): { id: string; name: string; note: string } {
   const b = BUILT_IN.exec(it.from);
   if (b) return { id: `built-in:${b[1]}`, name: b[1]!, note: GROUP_NOTES[b[1]!] ?? '' };
   const p = PACK.exec(it.from);
-  if (p) return { id: `pack:${p[1]}`, name: `Pack: ${p[1]}`, note: '' };
+  if (p) return { id: `${p[1]}:${p[2]}`, name: `${p[1] === 'pack' ? 'Pack' : 'Plugin'}: ${p[2]}`, note: '' };
   return { id: `from:${it.from}`, name: it.from || 'Other', note: '' };
 }
 

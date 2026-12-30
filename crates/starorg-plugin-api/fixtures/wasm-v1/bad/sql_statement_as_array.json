@@ -1,0 +1,17 @@
+{
+  "expect": "wrong type or value",
+  "answer": [
+    {
+      "t": "sql_batch",
+      "id": 1,
+      "statements": [
+        [
+          "DELETE FROM run"
+        ],
+        {
+          "sql": "DELETE FROM run"
+        }
+      ]
+    }
+  ]
+}

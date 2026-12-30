@@ -230,9 +230,26 @@ pub enum GameLogSource {
     Mock,
 }
 
+/// Makes the reader's tap ([`TelemetryHost::set_log_tap`]).
+#[cfg(feature = "sandbox")]
+pub type MakeLogTap = Arc<dyn Fn() -> Box<dyn gamelog::LineTap> + Send + Sync>;
+
+/// The tap that is wanted now, for this reader and the next.
+#[cfg(feature = "sandbox")]
+#[derive(Default)]
+struct LogTapCell {
+    make: Mutex<Option<MakeLogTap>>,
+    changes: std::sync::atomic::AtomicU64,
+}
+
 /// What the reader thread and the commands share.
 struct GameLogShared {
     log: GameLog,
+    #[cfg(feature = "sandbox")]
+    tap: Arc<LogTapCell>,
+    /// [`LogTapCell::changes`] when the log's tap was last set.
+    #[cfg(feature = "sandbox")]
+    tap_seen: u64,
     source: &'static str,
     found: bool,
     rotations: u32,
@@ -243,6 +260,20 @@ struct GameLogShared {
 }
 
 impl GameLogShared {
+    /// Sets or removes the tap when another one is wanted since the last read.
+    #[cfg(feature = "sandbox")]
+    fn sync_tap(&mut self) {
+        let (changes, make) = {
+            let make = lock(&self.tap.make);
+            (self.tap.changes.load(Ordering::Acquire), make.clone())
+        };
+        if self.tap_seen != changes {
+            self.tap_seen = changes;
+            // Not under the cell's lock: the maker takes locks of its own.
+            self.log.set_tap(make.map(|make| make()));
+        }
+    }
+
     fn view(&self, sessions_rev: u64, usage_rev: u64) -> GameLogView {
         let mut v = self.log.view(self.source, self.found, self.rotations);
         v.sessions_rev = sessions_rev;
@@ -865,6 +896,9 @@ pub struct TelemetryHost {
     usage: Arc<Mutex<UsageStore>>,
     /// The user's Game.log watches, for this reader and the next ([`Self::set_log_watches`]).
     log_watches: Arc<Mutex<Vec<LogWatch>>>,
+    /// The sandboxed plugins' tap on Game.log's lines ([`Self::set_log_tap`]).
+    #[cfg(feature = "sandbox")]
+    log_tap: Arc<LogTapCell>,
     /// The mission run history ("Missions"; a file in the data folder, memory on the mock).
     mission_runs: Arc<Mutex<RunStore>>,
     /// The latest frame (live or replay), when it came and the replay session it came from
@@ -1276,6 +1310,8 @@ impl TelemetryHost {
             usage: Arc::new(Mutex::new(UsageStore::new(sessions.clone()))),
             sessions: Arc::new(Mutex::new(Store::new(sessions))),
             log_watches: Arc::default(),
+            #[cfg(feature = "sandbox")]
+            log_tap: Arc::default(),
             mission_runs: Arc::new(Mutex::new(RunStore::new(missions))),
             latest: Arc::default(),
             relay: Arc::default(),
@@ -2998,6 +3034,16 @@ impl TelemetryHost {
         *lock(&self.log_watches) = watches;
     }
 
+    /// Every line of the channel's own Game.log also goes to a tap `make` makes (`None`: to no
+    /// one), from the next read on, and so with every later reader. The synthetic lines never
+    /// do. Does not wait for a running read, and does not turn the reader on.
+    #[cfg(feature = "sandbox")]
+    pub fn set_log_tap(&self, make: Option<MakeLogTap>) {
+        let mut wanted = lock(&self.log_tap.make);
+        *wanted = make;
+        self.log_tap.changes.fetch_add(1, Ordering::Release);
+    }
+
     /// Follow `source` for the current stream (`None` stops the reader). `people`: keep the
     /// handles Game.log names; `sessions`: "Shard history", ended stints go to the history file
     /// and `logbackups/` is read in; `missions`: follow the contracts in memory
@@ -3064,6 +3110,10 @@ impl TelemetryHost {
         };
         let shared = Arc::new(Mutex::new(GameLogShared {
             log,
+            #[cfg(feature = "sandbox")]
+            tap: self.log_tap.clone(),
+            #[cfg(feature = "sandbox")]
+            tap_seen: 0,
             source: match source {
                 GameLogSource::Channel(_) => "game_log",
                 GameLogSource::Mock => "mock",
@@ -3200,6 +3250,8 @@ impl TelemetryHost {
                     // File IO first, without the lock; then fold under it.
                     let r = t.read();
                     let mut g = lock(shared);
+                    #[cfg(feature = "sandbox")]
+                    g.sync_tap();
                     gamelog::tail::apply(&r, &mut g.log, now());
                     g.found = t.found;
                     g.rotations = t.rotations;
@@ -4031,6 +4083,59 @@ mod tests {
         assert!(host.replay_control(Some(true), None, None).is_err());
         host.delete_recording(&rec.name).unwrap();
         assert!(host.recordings().is_empty());
+    }
+
+    /// The synthetic lines go to no tap; the channel's own log does, from the next read on, and
+    /// setting one starts no reader.
+    #[cfg(feature = "sandbox")]
+    #[test]
+    fn only_the_games_own_log_feeds_a_tap() {
+        #[derive(Debug)]
+        struct Tap(Arc<Mutex<Vec<usize>>>);
+        impl gamelog::LineTap for Tap {
+            fn line(&mut self, l: &gamelog::RawLine, _: Option<i64>, _: &[gamelog::LogEvent]) {
+                lock(&self.0).push(l.as_str().len());
+            }
+            fn end(&mut self, _: &[gamelog::LogEvent]) {}
+            fn reset(&mut self) {}
+        }
+        let host = TelemetryHost::default();
+        let channel = ChannelRef {
+            install: "a".into(),
+            channel: "PTU".into(),
+        };
+        let (made, lines) = (Arc::new(AtomicBool::new(false)), Arc::<Mutex<_>>::default());
+        let (m, l) = (made.clone(), lines.clone());
+        host.set_log_tap(Some(Arc::new(move || {
+            m.store(true, Ordering::SeqCst);
+            Box::new(Tap(l.clone()))
+        })));
+        assert!(host.gamelog_view().is_none(), "no reader was started");
+        host.start_mock(channel, Arc::new(|_| {}));
+        host.set_gamelog(Some(GameLogSource::Mock), false, false, false);
+        std::thread::sleep(Duration::from_millis(1200));
+        assert!(!made.load(Ordering::SeqCst));
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("Game.log");
+        std::fs::write(&file, "a made-up line\n").unwrap();
+        host.set_gamelog(
+            Some(GameLogSource::Channel(dir.path().into())),
+            false,
+            false,
+            false,
+        );
+        let t = Instant::now();
+        while lock(&lines).is_empty() {
+            assert!(t.elapsed() < Duration::from_secs(20));
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        assert_eq!(*lock(&lines), [14]);
+        // Taken away again: the reader goes on without it.
+        host.set_log_tap(None);
+        std::fs::write(&file, "a made-up line\nand one more\n").unwrap();
+        std::thread::sleep(Duration::from_millis(1200));
+        assert_eq!(lock(&lines).len(), 1);
+        host.stop();
     }
 
     /// The reader thread fills `game.log.*`; a watch set while it runs counts from the next line;

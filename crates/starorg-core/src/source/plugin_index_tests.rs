@@ -737,7 +737,7 @@ fn the_state_file_is_strict() {
     assert!(path.starts_with(tmp.path().join("plugins")));
     let good: serde_json::Value = serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
     let bad: Vec<Change> = vec![
-        Box::new(|j| j["schema"] = 2.into()),
+        Box::new(|j| j["schema"] = 1.into()),
         Box::new(|j| j["extra"] = 1.into()),
         Box::new(|j| j["blocks"][0]["block"] = 0.into()),
         Box::new(|j| j["blocks"][0]["plugin"] = "x".into()),
@@ -1062,4 +1062,49 @@ fn ids_and_versions_follow_the_plugin_api_rules() {
     }
     assert_eq!(serde_json::to_string(&v("1.2.3")).unwrap(), "\"1.2.3\"");
     assert!(serde_json::from_str::<IndexVersion>("\"1.2\"").is_err());
+}
+
+/// Spec 22.6: what a good read with a valid statement listed is kept for a file's review.
+#[test]
+fn the_listing_is_stored_for_the_ids_with_a_statement() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut state = IndexState::default();
+    let index = parse_index(&index_json(&[])).unwrap();
+    state.take_index(&index, NOW).unwrap();
+    assert!(state.listing(&relay()).is_none(), "no valid statement");
+    state.take_listing(&index, &[relay()], NOW).unwrap();
+    // A later read without a valid statement changes nothing of it.
+    state.take_index(&index, NOW + 9).unwrap();
+    state.save(dir.path()).unwrap();
+    let state = IndexState::load(dir.path()).unwrap();
+    let l = state.listing(&relay()).unwrap();
+    assert_eq!((l.read_at, l.versions.len()), (NOW, 2));
+    assert!(l.entry(v("1.1.0")).unwrap().yanked);
+    let newest = |app| l.newest_installable(IndexVersion::ZERO, v(app));
+    assert_eq!(newest("2.3.0").unwrap().version, v("1.0.0"));
+    assert!(newest("2.2.9").is_none());
+
+    let mut state = state;
+    state
+        .take_listing(&Index::default(), &[relay()], NOW + 10)
+        .unwrap();
+    assert!(state.listing(&relay()).is_none(), "the id is gone");
+
+    // A changed file does not read.
+    let path = state_path(dir.path());
+    let good = std::fs::read_to_string(&path).unwrap();
+    for (from, to) in [
+        (SHA.to_string(), SHA.to_ascii_uppercase()),
+        ("\"0123456789ABCDEF\"".into(), "\"0123456789abcdef\"".into()),
+        ("\"1.1.0\"".into(), "\"1.0.0\"".into()),
+        ("\"read_at\"".into(), "\"at\"".into()),
+    ] {
+        let bad = good.replace(&from, &to);
+        assert_ne!(bad, good);
+        std::fs::write(&path, bad).unwrap();
+        assert!(matches!(
+            IndexState::load(dir.path()),
+            Err(StateError::Damaged)
+        ));
+    }
 }

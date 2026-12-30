@@ -321,6 +321,9 @@ game install.
     data/
       <id>/                      the plugin's own storage (`storage` capability), capped,
                                  removed on uninstall (threat model R5)
+                                 (amended 2026-12-29: kept or deleted as the user answers at
+                                 uninstall; plugin sandbox 22.9.5. A sandboxed plugin's
+                                 database is plugins/data/<id>/data.db, 22.9.2)
     clients/
       <id>.toml                  tier 2: manifest copy and hashed token record
     dev/

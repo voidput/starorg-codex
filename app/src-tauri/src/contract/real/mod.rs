@@ -854,7 +854,13 @@ impl RealBackend {
             .flatten()
             .is_some_and(|a| a.dev.developer_mode);
         let plugin_options = plugins::options(&cfg.ctx.dirs, &config_writes, developer_mode);
-        let plugins = plugins::runtime(&telemetry, &devices, &cfg.ctx.dirs, &plugin_options);
+        let plugins = plugins::runtime(
+            &telemetry,
+            &devices,
+            &cfg.ctx.dirs,
+            &plugin_options,
+            &cfg.dialogs,
+        );
         let b = Self {
             cfg,
             mem: Mutex::new(Mem::default()),

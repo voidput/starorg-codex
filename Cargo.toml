@@ -2,7 +2,7 @@
 exclude = ["fuzz"]
 resolver = "3"
 # app/src-tauri inherits [workspace.package], so the GUI carries the single workspace version.
-members = ["crates/starorg-core", "crates/starorg-data", "crates/starorg-gamedata", "crates/starorg-mcp", "crates/starorg-net", "crates/starorg-cli", "crates/starorg-telemetry", "crates/starorg-relay", "crates/starorg-share", "crates/starorg-plugin-net", "crates/starorg-bridge", "crates/starorg-lan", "crates/starorg-signals", "crates/starorg-plugin-api", "crates/starorg-plugin-host", "crates/starorg-devices", "crates/starorg-plugin-virpil", "crates/starorg-nav", "app/src-tauri"]
+members = ["crates/starorg-core", "crates/starorg-data", "crates/starorg-gamedata", "crates/starorg-mcp", "crates/starorg-net", "crates/starorg-cli", "crates/starorg-telemetry", "crates/starorg-relay", "crates/starorg-share", "crates/starorg-plugin-net", "crates/starorg-plugin-wasm", "crates/starorg-bridge", "crates/starorg-lan", "crates/starorg-signals", "crates/starorg-plugin-api", "crates/starorg-plugin-host", "crates/starorg-devices", "crates/starorg-plugin-virpil", "crates/starorg-nav", "app/src-tauri"]
 
 [workspace.package]
 version = "2.1.0"
@@ -30,6 +30,14 @@ starorg-share = { path = "crates/starorg-share" }
 # room check, the sign-in callback; docs/plans/specs/plugin-sandbox.md section 9): the desktop
 # app only, never the CLI or the MCP server.
 starorg-plugin-net = { path = "crates/starorg-plugin-net" }
+# The WebAssembly engine for sandboxed plugins (wasmi, fixed limits, no import;
+# docs/plans/specs/plugin-sandbox.md sections 3, 4 and 7): the desktop app only, never the CLI
+# or the MCP server.
+starorg-plugin-wasm = { path = "crates/starorg-plugin-wasm" }
+# SQLite, compiled in, for a sandboxed plugin's own database (docs/plans/specs/plugin-sandbox.md
+# section 22.9): the desktop app's feature `sandbox` only, never the CLI or the MCP server. Pinned:
+# the function and table lists in starorg-plugin-host's sandbox/data.rs are for this version.
+rusqlite = { version = "=0.44.0", default-features = false, features = ["bundled", "hooks", "limits"] }
 # Telemetry bridge (loopback HTTP + SSE): the desktop app only, never the CLI or the MCP server.
 starorg-bridge = { path = "crates/starorg-bridge" }
 # LAN view (HTTP + SSE for paired devices on a private network): the desktop app only, never

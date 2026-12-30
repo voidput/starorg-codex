@@ -10,7 +10,8 @@
  * the new file, once. Otherwise it throws `DesignerConflict`: the editor asks whether to write
  * over the other window's version. A save by another window (`cockpit-layouts` event) reloads.
  *
- * Beside them, read-only, the looks and panels of the content packs that are switched on
+ * Beside them, read-only, the looks and panels of the content packs that are switched on and of
+ * the plugins that bring some
  * (`packItems`, lib/designer/packItems.ts), read again when a pack is added, removed or switched
  * (`packs` event). `panels` and `looks` are the user's and the packs' together: what a design may
  * name. `data` stays the user's own; a pack item is never saved.
@@ -25,6 +26,7 @@ import type { Look } from '@/lib/designer/look';
 import type { Panel } from '@/lib/designer/panel';
 import { packDesigns, readPackDocs, withPackLooks, withPackPanels, type PackItem } from '@/lib/designer/packItems';
 import { packsApi, type PackDocument } from '@/lib/contract/packs';
+import { pluginValues } from '@/lib/stores/pluginValues.svelte';
 
 export { DesignerConflict } from '@/lib/designer/saveFlow';
 
@@ -95,6 +97,7 @@ class DesignerStore {
 
   /** Load once, and reload whenever another window saves (idempotent; lives as long as the window). */
   ensure(): void {
+    pluginValues.ensure();
     // The packs' items first (it never throws), so a design is not drawn with them missing for a moment.
     if (!this.#packWatching) {
       this.#packWatching = api.onPacks(() => void this.loadPacks());

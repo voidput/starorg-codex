@@ -1,13 +1,19 @@
 //! Plugin host for the 2.x plugin framework (spec: `docs/plans/specs/v2-plugin-host.md`).
 //!
 //! Runs the plugins `starorg-plugin-api` describes. No Tauri, no async runtime and no game
-//! knowledge. The only files it touches are plugin storage (one capped file per plugin id in
-//! the folder the app gives it); the host's own state stays in memory. [`package`] and
-//! [`installed`] (sandboxed plugin packages and `installed.toml`, task S4 of
-//! `docs/plans/specs/plugin-sandbox.md`) also write below the data folder they are given, but
-//! nothing calls them yet. Neither does [`statement`] (the signed statement of the plugin index,
-//! verified then parsed, task S5) nor [`team_input`] (a sandboxed plugin's `team` action
-//! rebuilt into the team the window reads, task S6).
+//! knowledge. The host itself touches plugin storage only (one capped file per plugin id in
+//! the folder the app gives it); its own state stays in memory.
+//!
+//! For sandboxed plugins (`docs/plans/specs/plugin-sandbox.md`), used by the app's cargo feature
+//! `sandbox` only: [`sandbox`] is their generic runner, and [`installer`] installs, updates and
+//! removes them, from the official list and from a file. Under it are [`bundle`] and [`package`]
+//! (reading a file nobody has checked), [`content`], [`review`] (what the user is shown and
+//! asked), [`statement`] (the signed statement of the plugin index), [`installed`]
+//! (`installed.toml` and the package folders) and [`saved`] (what plugins saved): these write
+//! below the data folder they are given. Nothing calls [`team_input`] yet (a plugin's `team`
+//! action rebuilt into the team the window reads).
+//!
+//! [`text`] is the one rule for shown text that came in a package or a pack.
 //!
 //! - [`Registry`] takes the built-ins and [`Registry::seal`] checks the graph.
 //! - [`Host`] runs one reconciler thread that owns every state change; commands wait for
@@ -16,18 +22,25 @@
 mod actions;
 mod audit;
 pub mod bindings;
+pub mod bundle;
+pub mod content;
 mod grants;
 mod host;
 pub mod installed;
+pub mod installer;
 mod link;
 mod options;
 pub mod package;
 mod reconcile;
 mod registry;
+pub mod review;
+pub mod sandbox;
+pub mod saved;
 pub mod statement;
 mod status;
 mod storage;
 pub mod team_input;
+pub mod text;
 
 pub use actions::{
     AUDIT_ACTION_CHARS, ActionPort, ActionProvider, ActionService, Origin, OriginKind, Press,
@@ -44,6 +57,7 @@ pub use link::FrameReader;
 pub use options::{OptionStatus, OptionStore};
 pub use registry::{BUILT_IN_PREFIX, Node, PluginOrigin, Registry, SealError, SealErrors, Sealed};
 pub use status::{Capability, Grant, GrantOrigin, PluginList, PluginStatus, SetOutcome, SetResult};
+pub use storage::{SpaceFile, size as space_size};
 
 #[cfg(test)]
 mod actions_tests;

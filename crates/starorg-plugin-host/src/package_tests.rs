@@ -7,8 +7,9 @@ use std::io::{Cursor, Write};
 use starorg_plugin_api::{PluginId, Rule, Version};
 
 use crate::package::{
-    Expected, KeyError, MAX_FILES, MAX_PACKED, MAX_WASM, Member, PackageError, PluginKeys,
-    read_archive, read_package, read_package_within, reread_installed, sha256, verify_signature,
+    Expected, KeyError, KeyId, MAX_FILES, MAX_PACKED, MAX_WASM, Member, Package, PackageError,
+    PluginKeys, Signer, Slot, read_archive, read_file_package, read_package, read_package_within,
+    reread_installed, sha256, verify_signature,
 };
 
 pub(crate) const PACKAGE: &[u8] =
@@ -29,6 +30,12 @@ pub(crate) fn keys() -> PluginKeys {
 
 fn v(text: &str) -> Version {
     Version::parse(text).unwrap()
+}
+
+fn signer() -> Signer {
+    Signer::StarOrg {
+        key_id: KeyId::parse("00112233445566FF").unwrap(),
+    }
 }
 
 pub(crate) fn expected() -> Expected {
@@ -53,7 +60,7 @@ fn opts() -> zip::write::SimpleFileOptions {
 }
 
 /// A zip of the given entries, in order.
-fn zip_of(entries: &[(&str, &[u8])]) -> Vec<u8> {
+pub(crate) fn zip_of(entries: &[(&str, &[u8])]) -> Vec<u8> {
     let mut w = zip::ZipWriter::new(Cursor::new(Vec::new()));
     for (name, body) in entries {
         w.start_file(*name, opts()).unwrap();
@@ -230,7 +237,7 @@ fn unknown_duplicate_and_missing_files() {
         w.write_all(body).unwrap();
     }
     let z = w.finish().unwrap().into_inner();
-    assert_eq!(read_archive(&z).unwrap().len(), 5);
+    assert_eq!(read_archive(&z).unwrap().members.len(), 5);
 }
 
 /// `z` (written with no comment) with its end of central directory record given a 22-byte
@@ -256,7 +263,7 @@ fn the_archive_the_zip_reader_reads_is_the_one_checked() {
     // Without a repeated name: the fake record names the right count, but not the central
     // directory the zip reader reads.
     let z = with_extra(&[]);
-    assert_eq!(read_archive(&z).unwrap().len(), 4);
+    assert_eq!(read_archive(&z).unwrap().members.len(), 4);
     assert_eq!(
         read_archive(&with_fake_eocd(&z, 4)).unwrap_err(),
         PackageError::NotAZip
@@ -306,7 +313,7 @@ fn too_big_packed() {
     );
     assert_eq!(read_archive(&big).unwrap_err(), PackageError::TooBigPacked);
     assert_eq!(
-        reread_installed(&big).unwrap_err(),
+        reread_installed(&big, signer()).unwrap_err(),
         PackageError::TooBigPacked
     );
 }
@@ -336,18 +343,23 @@ fn zip_bomb() {
     assert!((z.len() as u64) < MAX_PACKED);
     assert_eq!(read_archive(&z).unwrap_err(), PackageError::MemberTooBig);
 
-    // Every member within its own cap, together over the unpacked cap.
-    let mut w = zip::ZipWriter::new(Cursor::new(Vec::new()));
-    w.start_file("plugin.toml", opts()).unwrap();
-    w.write_all(m.as_bytes()).unwrap();
-    w.start_file("plugin.wasm", opts()).unwrap();
-    zeros(&mut w, MAX_WASM);
-    w.start_file("THIRD_PARTY_NOTICES.md", opts()).unwrap();
-    zeros(&mut w, crate::package::MAX_NOTICES);
-    w.start_file("LICENSE", opts()).unwrap();
-    zeros(&mut w, crate::package::MAX_LICENSE);
-    let z = w.finish().unwrap().into_inner();
-    assert_eq!(read_archive(&z).unwrap_err(), PackageError::TooBigUnpacked);
+    // Every file within its own cap: together they stay below the cap for all of them, and the
+    // documents of the content have one of their own.
+    const { assert!(MAX_WASM + crate::package::MAX_NOTICES < crate::package::MAX_UNPACKED) };
+    let document = format!("{{\"a\":\"{}\"}}", "x".repeat(250 * 1024));
+    let names: Vec<String> = (0..9).map(|n| format!("content/looks/a{n}.json")).collect();
+    let many: Vec<(&str, &[u8])> = names
+        .iter()
+        .map(|n| (n.as_str(), document.as_bytes()))
+        .collect();
+    assert_eq!(
+        read_archive(&with_extra(&many)).unwrap_err(),
+        PackageError::BadContent
+    );
+    assert_eq!(
+        read_archive(&with_extra(&many[..8])).unwrap().content.len(),
+        8
+    );
 }
 
 #[test]
@@ -487,7 +499,7 @@ fn signed_version_differs_from_manifest_or_index() {
         PackageError::SignedVersionMissing
     );
     assert_eq!(
-        verify_signature(PACKAGE, SIGNED_1_3_0, &keys()).unwrap(),
+        verify_signature(PACKAGE, SIGNED_1_3_0, &keys()).unwrap().0,
         v("1.3.0")
     );
 }
@@ -531,7 +543,7 @@ fn a_bad_manifest_names_its_rule_only() {
         ("LICENSE", b"x"),
         ("THIRD_PARTY_NOTICES.md", b"x"),
     ]);
-    let e = reread_installed(&z).unwrap_err();
+    let e = reread_installed(&z, signer()).unwrap_err();
     assert_eq!(e, PackageError::Manifest(Rule::Syntax));
     assert!(!e.to_string().contains("planted"));
     let m = manifest("com.example.lights", "1.2.0").replace("api = \"1\"", "api = \"planted\"");
@@ -541,7 +553,7 @@ fn a_bad_manifest_names_its_rule_only() {
         ("LICENSE", b"x"),
         ("THIRD_PARTY_NOTICES.md", b"x"),
     ]);
-    let e = reread_installed(&z).unwrap_err();
+    let e = reread_installed(&z, signer()).unwrap_err();
     assert_eq!(e, PackageError::Manifest(Rule::Api));
     assert!(!e.to_string().contains("planted"));
 }
@@ -578,7 +590,7 @@ fn no_input_panics() {
             }
         }
         let _ = read_archive(&pkg);
-        let _ = reread_installed(&pkg);
+        let _ = reread_installed(&pkg, signer());
         let _ = verify_signature(&pkg, &sig, &keys);
         let mut e = expected();
         e.size = pkg.len() as u64;
@@ -616,6 +628,11 @@ fn error_texts_hold_no_input() {
         PackageError::Manifest(Rule::Syntax),
         PackageError::WrongId,
         PackageError::LowerVersion,
+        PackageError::BadContent,
+        PackageError::ContentKinds,
+        PackageError::CodeTooBig,
+        PackageError::NoSlot,
+        PackageError::NotABundle,
     ];
     for e in all {
         let text = e.to_string();
@@ -634,28 +651,20 @@ fn the_ceiling_is_checked_after_the_reader() {
     let stub = |id: &str, kind: &str| {
         Manifest::parse(&manifest(id, "1.0.0").replace("[\"sink\"]", kind)).unwrap()
     };
-    let within = stub("com.example.lights", "[\"sink\"]");
-    let p = read_package_within(PACKAGE, SIG, &expected(), &keys(), &within).unwrap();
+    let slot = |stub| Slot {
+        stub,
+        keys: keys(),
+        max_wasm: 8,
+    };
+    let within = slot(stub("com.example.lights", "[\"sink\"]"));
+    let read = |slot: &Slot| read_package_within(PACKAGE, SIG, &expected(), slot);
+    let p = read(&within).unwrap();
     assert_eq!(p.id().as_str(), "com.example.lights");
     assert_eq!(
-        read_package_within(
-            PACKAGE,
-            SIG,
-            &expected(),
-            &keys(),
-            &stub("com.example.other", "[\"sink\"]")
-        )
-        .err(),
+        read(&slot(stub("com.example.other", "[\"sink\"]"))).err(),
         Some(PackageError::Ceiling(CeilingError::OtherId))
     );
-    let e = read_package_within(
-        PACKAGE,
-        SIG,
-        &expected(),
-        &keys(),
-        &stub("com.example.lights", "[\"provider\"]"),
-    )
-    .err();
+    let e = read(&slot(stub("com.example.lights", "[\"provider\"]"))).err();
     assert_eq!(
         e,
         Some(PackageError::Ceiling(CeilingError::AboveCeiling(
@@ -666,11 +675,188 @@ fn the_ceiling_is_checked_after_the_reader() {
         e.map(|e| e.to_string()).as_deref(),
         Some("plugin.kind asks for more than this slot allows")
     );
+    // The row's cap of the code, below the reader's.
+    let small = Slot {
+        max_wasm: 7,
+        ..within.clone()
+    };
+    assert_eq!(read(&small).err(), Some(PackageError::CodeTooBig));
     // The reader's own checks come first: a wrong hash is still a wrong hash.
     let mut bad = expected();
     bad.sha256[0] ^= 1;
     assert_eq!(
-        read_package_within(PACKAGE, SIG, &bad, &keys(), &within).err(),
+        read_package_within(PACKAGE, SIG, &bad, &within).err(),
         Some(PackageError::WrongHash)
+    );
+}
+
+fn slot_of(id: &str, keys: &[&str]) -> Slot {
+    Slot {
+        stub: starorg_plugin_api::Manifest::parse(&manifest(id, "0.0.0")).unwrap(),
+        keys: PluginKeys::new(keys, UPDATER_KEY).unwrap(),
+        max_wasm: MAX_WASM,
+    }
+}
+
+/// Spec 22.6: a package without an index row is held to the slot whose key signed it.
+#[test]
+fn key_of_one_slot_does_not_sign_another() {
+    let read = |slots: &[Slot]| read_file_package(PACKAGE, SIG, slots);
+    let good = slot_of("com.example.lights", &[PLUGIN_KEY]);
+    let p = read(std::slice::from_ref(&good)).unwrap();
+    let Signer::StarOrg { key_id } = p.signer;
+    // The id minisign writes into the comment line of the key file.
+    assert!(PLUGIN_KEY.contains(&key_id.to_string()), "{key_id}");
+    assert!(read(&[slot_of("com.example.other", &[SPARE_KEY]), good]).is_ok());
+
+    // The signer's key belongs to another id's row.
+    let rows = [
+        slot_of("com.example.lights", &[SPARE_KEY]),
+        slot_of("com.example.other", &[PLUGIN_KEY]),
+    ];
+    assert_eq!(read(&rows).unwrap_err(), PackageError::UnknownKey);
+    // The index path uses the row's keys as well.
+    assert_eq!(
+        read_package_within(PACKAGE, SIG, &expected(), &rows[0]).unwrap_err(),
+        PackageError::UnknownKey
+    );
+}
+
+#[test]
+fn unknown_id() {
+    let e = read_file_package(PACKAGE, SIG, &[slot_of("com.example.other", &[PLUGIN_KEY])]);
+    assert_eq!(e.unwrap_err(), PackageError::NoSlot);
+    assert_eq!(
+        PackageError::NoSlot.to_string(),
+        "This version of StarOrg Codex does not know this plugin. Update the app."
+    );
+}
+
+#[test]
+fn unsigned_or_other_key_is_refused() {
+    let slots = [slot_of("com.example.lights", &[PLUGIN_KEY])];
+    let read = |sig| read_file_package(PACKAGE, sig, &slots);
+    for (sig, want) in [
+        (&b""[..], PackageError::Unsigned),
+        (UPDATER_SIG, PackageError::UnknownKey),
+        (LEGACY, PackageError::LegacySignature),
+        (NO_VERSION, PackageError::SignedVersionMissing),
+        (SIGNED_1_3_0, PackageError::SignedVersionDiffersFromManifest),
+    ] {
+        assert_eq!(read(sig).unwrap_err(), want);
+    }
+    // No slot, no key.
+    assert_eq!(
+        read_file_package(PACKAGE, SIG, &[]).unwrap_err(),
+        PackageError::UnknownKey
+    );
+    let mut changed = PACKAGE.to_vec();
+    changed[60] ^= 1;
+    assert_eq!(
+        read_file_package(&changed, SIG, &slots).unwrap_err(),
+        PackageError::BadSignature
+    );
+}
+
+/// The members below `content/`, and a package with nothing else.
+#[test]
+fn content_only_package() {
+    let toml = |caps: &str| {
+        format!(
+            "{}[capabilities]\n{caps}\n",
+            manifest("com.example.lights", "1.2.0")
+        )
+    };
+    let read = |caps: &str, code: bool, files: &[(&str, &[u8])]| {
+        let toml = toml(caps);
+        let mut all: Vec<(&str, &[u8])> = vec![
+            ("plugin.toml", toml.as_bytes()),
+            ("LICENSE", b"x"),
+            ("THIRD_PARTY_NOTICES.md", b"x"),
+        ];
+        if code {
+            all.push(("plugin.wasm", b"\0asm\x01\0\0\0"));
+        }
+        all.extend_from_slice(files);
+        Package::unsigned(&zip_of(&all), signer().key_id())
+    };
+    let looks = "content = [\"looks\"]";
+    let one: &[(&str, &[u8])] = &[("content/looks/night-1.json", b" {\"a\": [1, {}]} ")];
+    let p = read(looks, false, one).unwrap();
+    assert!(p.member(Member::Wasm).is_none());
+    assert_eq!(p.content()[0].path(), "content/looks/night-1.json");
+    assert_eq!(p.files().count(), 4);
+    assert!(read(looks, true, one).is_ok());
+    // Code is missing only where the content is all there is.
+    assert_eq!(
+        read("content = [\"looks\"]\nstorage = \"1KiB\"", false, one).unwrap_err(),
+        PackageError::MissingFile
+    );
+    assert_eq!(read("", false, &[]).unwrap_err(), PackageError::MissingFile);
+    // A package names each live value it counts; only the app's own manifest has a bare count.
+    let named = "values = 1\n[values.a]\nkind = \"bool\"";
+    assert_eq!(read(named, true, &[]).unwrap().manifest.values.len(), 1);
+    assert_eq!(
+        read("values = 1", true, &[]).unwrap_err(),
+        PackageError::Manifest(Rule::Values)
+    );
+
+    for (caps, files) in [
+        (looks, &[][..]),
+        ("", one),
+        ("content = [\"looks\", \"mfds\"]", one),
+    ] {
+        assert_eq!(
+            read(caps, true, files).unwrap_err(),
+            PackageError::ContentKinds
+        );
+    }
+    let long = format!("content/looks/{}.json", "a".repeat(41));
+    for name in [
+        "content/looks/a.txt",
+        "content/looks/A.json",
+        "content/looks/-a.json",
+        "content/looks/.json",
+        "content/looks/a_b.json",
+        "content/looks/con.json",
+        "content/looks/com1.json",
+        "content/sounds/a.json",
+        "content/a.json",
+        "content/looks/b/a.json",
+        long.as_str(),
+    ] {
+        assert_eq!(
+            read(looks, true, &[one[0], (name, b"{}")]).unwrap_err(),
+            PackageError::UnknownFile,
+            "{name}"
+        );
+    }
+    for bad in [
+        &b""[..],
+        b"[]",
+        b"1",
+        b"{} {}",
+        b"{\"a\": }",
+        b"\xff{}",
+        b"{\"a\": \"\xff\"}",
+    ] {
+        assert_eq!(
+            read(looks, true, &[("content/looks/a.json", bad)]).unwrap_err(),
+            PackageError::BadContent
+        );
+    }
+    let names: Vec<String> = (0..25)
+        .map(|n| format!("content/looks/a{n}.json"))
+        .collect();
+    let files: Vec<(&str, &[u8])> = names.iter().map(|n| (n.as_str(), &b"{}"[..])).collect();
+    assert_eq!(
+        read(looks, true, &files).unwrap_err(),
+        PackageError::BadContent
+    );
+    assert!(read(looks, true, &files[..24]).is_ok());
+    let large = vec![b' '; crate::content::MAX_DOCUMENT as usize + 1];
+    assert_eq!(
+        read(looks, true, &[("content/looks/a.json", &large)]).unwrap_err(),
+        PackageError::MemberTooBig
     );
 }

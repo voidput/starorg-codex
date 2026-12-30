@@ -153,6 +153,17 @@ export function contrastRatio(fg: string, bg: string, backdrop?: string): number
   return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05);
 }
 
+/**
+ * Plate and ink for the one line of a panel that the app writes and no look may hide ("from Feed",
+ * PanelBody.svelte): the look's own background made opaque, and black or white on it, whichever
+ * reads better. That is at least 4.5 to 1 on any colour.
+ */
+export function sureColours(look: Look | undefined): { plate: string; ink: string } {
+  const c = parseColour(look?.colour?.bg ?? '') ?? [0, 0, 0, 1];
+  const plate = `#${c.slice(0, 3).map((n) => Math.round(n).toString(16).padStart(2, '0')).join('')}`;
+  return { plate, ink: contrastRatio('#ffffff', plate) >= contrastRatio('#000000', plate) ? '#ffffff' : '#000000' };
+}
+
 function lab(c: Rgba): [number, number, number] {
   const lin = (v: number) => {
     const s = v / 255;

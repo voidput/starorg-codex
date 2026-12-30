@@ -13,6 +13,7 @@ use starorg_plugin_host::{Host, HostOptions, Registry};
 use starorg_signals::Bus;
 
 use crate::contract::Backend;
+use crate::contract::plugin_packages::{PluginDataState, PluginPackages};
 
 pub mod bridge;
 pub mod devtools;
@@ -22,9 +23,14 @@ pub mod mcp;
 pub mod nav;
 pub mod options;
 pub mod relay;
+#[cfg(feature = "sandbox")]
+pub mod sandbox;
 pub mod settingsbackup;
 pub mod telemetry;
 pub mod virpil;
+
+#[cfg(all(feature = "relay", feature = "relay-plugin"))]
+compile_error!("the features `relay` and `relay-plugin` exclude each other: one relay per build");
 
 /// Live telemetry's plugin id (fixed: grants and bindings refer to it).
 pub const TELEMETRY_ID: &str = "tools.starorg.telemetry";
@@ -112,8 +118,11 @@ pub fn builtin_registry(link: &BackendLink, devices: &crate::devices::DevicesRun
 
 /// The host and the link its built-ins read the backend through.
 pub struct PluginRuntime {
-    host: Host,
+    host: Arc<Host>,
     link: BackendLink,
+    /// Installing and changing sandboxed plugins, in a build that has some.
+    #[cfg(feature = "sandbox")]
+    store: Option<Arc<sandbox::install::Store>>,
 }
 
 impl PluginRuntime {
@@ -134,7 +143,12 @@ impl PluginRuntime {
             Ok(sealed) => Host::with_options(sealed, bus, options),
             Err(errors) => Host::refused(errors, bus),
         };
-        Self { host, link }
+        Self {
+            host: Arc::new(host),
+            link,
+            #[cfg(feature = "sandbox")]
+            store: None,
+        }
     }
 
     /// The compiled-in plugins over `bus`. They read as off until [`Self::attach`]. Plugin
@@ -148,8 +162,23 @@ impl PluginRuntime {
         options: Option<Arc<dyn starorg_plugin_host::OptionStore>>,
     ) -> Self {
         let link = BackendLink::default();
-        let rt = Self::with_options(
-            builtin_registry(&link, devices),
+        #[cfg_attr(not(feature = "sandbox"), allow(unused_mut))]
+        let mut registry = builtin_registry(&link, devices);
+        // After the built-ins. Packages are read from the folder plugin storage is in.
+        #[cfg(feature = "sandbox")]
+        let slots = sandbox::register(
+            &mut registry,
+            sandbox::slots::SANDBOX_SLOTS,
+            storage_dir
+                .as_deref()
+                .and_then(std::path::Path::parent)
+                .map(std::path::Path::to_path_buf),
+            options.clone(),
+            &link,
+        );
+        #[cfg_attr(not(feature = "sandbox"), allow(unused_mut))]
+        let mut rt = Self::with_options(
+            registry,
             bus,
             link,
             HostOptions {
@@ -159,6 +188,10 @@ impl PluginRuntime {
             },
         );
         rt.host.set_devices(devices.registry().clone());
+        #[cfg(feature = "sandbox")]
+        {
+            rt.store = sandbox::install::Store::new(slots, Arc::downgrade(&rt.host));
+        }
         rt
     }
 
@@ -176,6 +209,25 @@ impl PluginRuntime {
         &self.host
     }
 
+    /// Installing and changing sandboxed plugins; `None` in a build without any.
+    pub fn packages(&self) -> Option<&dyn PluginPackages> {
+        #[cfg(feature = "sandbox")]
+        if let Some(store) = &self.store {
+            return Some(store.as_ref());
+        }
+        None
+    }
+
+    /// Where the system dialogs of an install come from.
+    pub fn set_dialogs(&self, dialogs: crate::contract::real::DialogSlot) {
+        #[cfg(feature = "sandbox")]
+        if let Some(store) = &self.store {
+            store.set_dialogs(dialogs);
+        }
+        #[cfg(not(feature = "sandbox"))]
+        drop(dialogs);
+    }
+
     /// The backend is shared now: the built-ins can reach it. Runs a pass, so the list shows
     /// the switches as saved. A second call changes nothing.
     pub fn attach(&self, b: Weak<dyn Backend>) {
@@ -183,8 +235,13 @@ impl PluginRuntime {
         if let Some(b) = b.upgrade() {
             b.relay_host().set_on_change(self.host.nudger());
         }
-        let _ = self.link.set(b);
+        #[cfg_attr(not(feature = "sandbox"), allow(unused_variables))]
+        let first = self.link.set(b).is_ok();
         self.host.refresh();
+        #[cfg(feature = "sandbox")]
+        if let Some(store) = self.store.as_ref().filter(|_| first) {
+            store.start_looking();
+        }
     }
 
     /// The app quits: every plugin stops in reverse start order, each once; nothing starts
@@ -228,6 +285,34 @@ pub fn diagnostics_section(host: &Host) -> String {
             .collect();
         if !audit.is_empty() {
             let _ = write!(out, "; audit: {}", audit.join(", "));
+        }
+        out.push('\n');
+    }
+    out.push('\n');
+    out
+}
+
+/// The report's lines on sandboxed plugins: per plugin its id, the state of its package and the
+/// size and state of its database. Nothing without one.
+pub fn packages_section(host: &Host, packages: Option<&dyn PluginPackages>) -> String {
+    use std::fmt::Write as _;
+    let Some(packages) = packages else {
+        return String::new();
+    };
+    let mut out = String::from("## Plugin packages\n");
+    for row in host.list().plugins {
+        let Some(p) = packages.package(&row.id) else {
+            continue;
+        };
+        let _ = write!(out, "{}: {}", row.id, code(&p.state));
+        if let Some(d) = p.installed.and_then(|i| i.data) {
+            let state = match d.state {
+                PluginDataState::Ok => "ok",
+                PluginDataState::New => "new",
+                PluginDataState::Newer => "newer",
+                PluginDataState::Damaged => "damaged",
+            };
+            let _ = write!(out, "; data {} bytes, {state}", d.used);
         }
         out.push('\n');
     }

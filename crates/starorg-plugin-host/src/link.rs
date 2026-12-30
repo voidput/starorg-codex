@@ -230,6 +230,19 @@ pub(crate) fn ctx_of(
     Arc::ptr_eq(&link.shared, shared).then_some((link.idx, link.run))
 }
 
+/// A refusal made by the runner of a sandboxed plugin (`crate::sandbox`), under the plugin the
+/// context belongs to. Kept when its start is over: a late refusal is still one.
+pub(crate) fn audit_denied(ctx: &starorg_plugin_api::PluginCtx, what: &str) {
+    audit(ctx, AuditKind::Denied, what);
+}
+
+/// An entry under the plugin the context belongs to.
+pub(crate) fn audit(ctx: &starorg_plugin_api::PluginCtx, kind: AuditKind, what: &str) {
+    if let Some(link) = ctx.backend_any().and_then(|b| b.downcast_ref::<CtxLink>()) {
+        link.shared.audit(link.idx, kind, what);
+    }
+}
+
 /// One frame class for one built-in. Reads nothing while that plugin is not started; one
 /// minted from a context reads only during that start.
 pub struct FrameReader {

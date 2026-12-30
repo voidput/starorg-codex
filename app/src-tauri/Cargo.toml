@@ -55,6 +55,15 @@ starorg-plugin-host.workspace = true
 starorg-devices.workspace = true
 # Virpil LEDs (docs/plans/specs/v2-virpil-leds.md): only with the `virpil` feature below.
 starorg-plugin-virpil = { workspace = true, optional = true }
+# The WebAssembly engine of sandboxed plugins (docs/plans/specs/plugin-sandbox.md,
+# src/plugins/sandbox/): only with the `sandbox` feature below. Only this crate may depend on it.
+starorg-plugin-wasm = { workspace = true, optional = true }
+# Their requests to named hosts; same feature.
+starorg-plugin-net = { workspace = true, optional = true }
+# Their databases (src/plugins/sandbox/services/data.rs alone uses it); same feature.
+rusqlite = { workspace = true, optional = true }
+# The random bytes a sandboxed plugin gets at its start; same feature.
+getrandom = { workspace = true, optional = true }
 # The telemetry relay (Settings -> Live telemetry -> "Share with a relay";
 # docs/plans/specs/telemetry-relay.md): off by default, publishes only the data groups the
 # user switched on to the address the user typed. Only this crate may depend on it: the CLI
@@ -197,8 +206,16 @@ overlay = []
 # `[experimental] devices` on. Unavailable in the Store flavour whatever this says. Until the
 # owner measures the byte layout in (`Layout::MEASURED`), Virpil lights do nothing.
 virpil = ["dep:starorg-plugin-virpil", "starorg-devices/hid"]
+# Sandboxed plugins (src/plugins/sandbox/, docs/plans/specs/plugin-sandbox.md section 22): the
+# engine, the runner's threads and the slot table. In no shipped build; the table has no row yet.
+sandbox = ["dep:starorg-plugin-wasm", "dep:starorg-plugin-net", "dep:rusqlite", "dep:getrandom"]
+# The telemetry relay as a sandboxed plugin instead of the built-in one. Never together with
+# `relay` (src/plugins/mod.rs refuses the build). No shipped build has it.
+relay-plugin = ["sandbox"]
 
 [dev-dependencies]
+# Packages made in a test, which nobody signed (`Package::unsigned`); never in a build.
+starorg-plugin-host = { workspace = true, features = ["test-packages"] }
 tauri = { version = "2.13.1", features = ["test"] }
 # A loopback-only LAN server for the LAN view tests; never in a shipped build.
 starorg-lan = { workspace = true, features = ["test-loopback"] }
@@ -211,6 +228,9 @@ starorg-net = { workspace = true, features = ["mock-server"] }
 starorg-core = { workspace = true, features = ["test-hooks"] }
 # A synthetic DCB for the Developer mode worker tests (tests/real_dev.rs).
 starorg-data = { workspace = true, features = ["synthetic-dcb"] }
+# The sandbox tests' guests are WebAssembly text, assembled at run time (already in the lock
+# file for starorg-plugin-wasm's tests).
+wat = "1"
 tempfile.workspace = true
 
 # examples/game-overlay-host-proof.rs asks a page for its picture. The same crate wry links.

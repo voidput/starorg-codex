@@ -365,6 +365,11 @@ interface Samples {
   plugin_retry: T.PluginList;
   plugin_set_option: T.PluginList;
   plugins_audit: T.PluginAudit;
+  plugins_list_packages: T.PluginList;
+  plugin_review: T.PluginReview;
+  plugin_review_update: T.PluginReview;
+  plugins_kept_data: T.PluginKeptData;
+  plugin_values: T.PluginValueSource[];
   devices_list: T.DevicesStatus;
   devices_list_off: T.DevicesStatus;
   devices_list_unavailable: T.DevicesStatus;

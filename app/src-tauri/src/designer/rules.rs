@@ -10,6 +10,9 @@
 //! - A missing value (absent, `null`, or anything not a scalar) never holds, `not` included; `is`
 //!   and `not` compare type and value exactly; `between` is inclusive; `-0` reads as `0`.
 //!
+//! A plugin's live value (`plugin.*`) is in no rule: a plugin must not decide what another panel or
+//! page shows (docs/plans/specs/plugin-sandbox.md 22.11).
+//!
 //! Text is checked a little more strictly than in TypeScript (no Unicode normalisation here: a
 //! text that is not already in its plain form is refused), so a rule is never accepted here that
 //! TypeScript would refuse.
@@ -158,6 +161,9 @@ fn build(v: &Json, depth: usize, leaves: &mut usize) -> Result<Rule, String> {
         Some(Json::String(s)) if valid_signal_id(s) => s.clone(),
         _ => return Err("a leaf names a signal id".into()),
     };
+    if signal.starts_with("plugin.") {
+        return Err("a live value of a plugin cannot be used in a rule".into());
+    }
     let ops: Vec<&str> = OPS.iter().copied().filter(|k| o.contains_key(*k)).collect();
     if ops.len() != 1 {
         return Err("a leaf has exactly one operator".into());

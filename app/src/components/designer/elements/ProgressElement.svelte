@@ -4,7 +4,8 @@
    * goal (12 at most) is drawn in that many parts. Done is a word and the ok tone.
    */
   import type { ProgressEl, Tone } from '@/lib/designer/panel';
-  import { signalDef, type SignalDef } from '@/lib/designer/signals';
+  import { defOf } from '@/lib/designer/pluginValues';
+  import type { SignalDef } from '@/lib/designer/signals';
   import type { TelemetrySignals } from '@/lib/contract/telemetry';
   import { arcPath } from '@/lib/overlay/graphic';
   import { progressOf } from '@/lib/designer/instruments';
@@ -23,7 +24,7 @@
   let h = $state(0);
   const goalR = $derived(el.goal_signal ? readSignal(values, el.goal_signal) : null);
   const timeR = $derived(el.time ? readSignal(values, el.time) : null);
-  const p = $derived(progressOf({ r: wrong ? { t: 'bad' } : r, def, goal: el.goal, goalReading: goalR, time: timeR, timeDef: el.time ? signalDef(el.time) : undefined, now }));
+  const p = $derived(progressOf({ r: wrong ? { t: 'bad' } : r, def, goal: el.goal, goalReading: goalR, time: timeR, timeDef: el.time ? defOf(el.time) : undefined, now }));
   const slides = new Glide();
   const glide = $derived(slides.of(0, p.share));
   const name = $derived(el.label ?? signalWords(el.signal));

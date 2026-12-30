@@ -115,6 +115,7 @@ fn loopback() -> Policy {
             loopback: true,
         },
         own_ports: Vec::new(),
+        ..Policy::default()
     }
 }
 
@@ -596,6 +597,7 @@ async fn address_checked_on_every_connection() {
                     loopback: true,
                 },
                 own_ports: Vec::new(),
+                ..Policy::default()
             },
             ..req.clone()
         })

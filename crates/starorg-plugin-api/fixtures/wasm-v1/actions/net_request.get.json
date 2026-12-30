@@ -1,0 +1,7 @@
+{
+  "t": "net_request",
+  "id": 4,
+  "host": "api.example.org",
+  "method": "GET",
+  "path": "/"
+}

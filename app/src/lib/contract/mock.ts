@@ -40,7 +40,8 @@
  * Stream overlay (switched off by default): `&overlay=on` (switched on and listening: the
  * Overlays & screens > Stream overlay card), `&overlay=unavailable` (a build without it).
  * Plugins (Settings > Add-ons): `&plugins=none` (no plugin: the card is hidden), `&plugins=error`
- * (the host refused the compiled-in plugins: the card shows why and no rows).
+ * (the host refused the compiled-in plugins: the card shows why and no rows), `&plugins=packages`
+ * (sandboxed plugins, which no shipped build has: installed, blocked, not published, not installed).
  * Dumper's Repo (its plugin off, no key, by default): `&dumpers=on` (on with a key saved, as
  * after a Sync now), `&dumpers=nokey` (on, no key yet).
  * Device lights (the Devices screen; on, with the Rust samples' made-up devices, by default):
@@ -84,6 +85,7 @@ import { DEMO_JOIN_LINK, createRelayMock } from './mock-relay';
 import { createLanMock, lanMockFor } from './mock-lan';
 import { createOverlayMock, overlayMockFor } from './mock-overlay';
 import { OWN_SETS, createPluginsMock, pluginsMockFor } from './mock-plugins';
+import { sampleValuesOf } from '../designer/pluginValues';
 import type * as R from './relay';
 import { createDevicesMock, devicesMockFor } from './mock-devices';
 import { createGameOverlayMock } from './mock-game-overlay';
@@ -213,6 +215,11 @@ const SAMPLES = samples as unknown as {
   /** Absent from samples written before the Plugins list. */
   plugins_list?: T.PluginList;
   plugins_audit?: T.PluginAudit;
+  plugins_list_packages?: T.PluginList;
+  plugin_review?: T.PluginReview;
+  plugin_review_update?: T.PluginReview;
+  plugins_kept_data?: T.PluginKeptData;
+  plugin_values?: T.PluginValueSource[];
   /** Absent from samples written before device lights. */
   devices_list?: T.DevicesStatus;
   devices_list_off?: T.DevicesStatus;
@@ -1248,6 +1255,10 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
   const navMock = createNavMock(SAMPLES, params.get('nav'), (c, m) => fail(c, m));
   const settingsBackupMock = createSettingsBackupMock(SAMPLES, params.get('settingsbackup'), (c, m) => fail(c, m));
   const pluginsMock = createPluginsMock(pluginsMockFor(params.get('plugins'), SAMPLES.plugins_list), SAMPLES.plugins_audit, {
+    packages:
+      ownPlugins === 'packages' && SAMPLES.plugins_list_packages && SAMPLES.plugin_review && SAMPLES.plugin_review_update && SAMPLES.plugins_kept_data
+        ? { list: SAMPLES.plugins_list_packages, review: SAMPLES.plugin_review, update: SAMPLES.plugin_review_update, kept: SAMPLES.plugins_kept_data, values: SAMPLES.plugin_values }
+        : undefined,
     relay: () => relay.handlers.relay_status({}) as R.RelayStatus,
     setRelayPlugin: (on) => relay.setPlugin(on),
     // Developer tools is Developer mode, as in the app: off stops the explorer mock's workers.
@@ -1351,6 +1362,11 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
     ...overlayMock.handlers,
     ...gameOverlayMock.handlers,
     ...pluginsMock.handlers,
+    // As the app: the block is always there for this PC's windows, with values of the plugins that are on.
+    telemetry_signals: () => {
+      const on = new Set(pluginsMock.handlers.plugins_list().plugins.flatMap((p) => (p.enabled ? [p.id] : [])));
+      return { ...telemetry.handlers.telemetry_signals({}), plugin_values: sampleValuesOf(pluginsMock.handlers.plugin_values().filter((x) => on.has(x.id))) };
+    },
     ...devicesMock.handlers,
     ...joysticksMock.handlers,
     ...navMock.handlers,

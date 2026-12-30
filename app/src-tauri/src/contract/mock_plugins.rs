@@ -271,4 +271,8 @@ impl PluginBackend for MockBackend {
     fn plugins_attach(&self, b: std::sync::Weak<dyn super::Backend>) {
         self.plugins.attach(b);
     }
+
+    fn plugins_packages(&self) -> Option<&dyn super::plugins::PluginPackages> {
+        self.plugins.packages()
+    }
 }

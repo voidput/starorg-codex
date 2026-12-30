@@ -53,7 +53,321 @@ pub(super) fn plugin_samples() -> Vec<(&'static str, Value)> {
         ("plugin_set_enabled_refused", json!(refused)),
         ("plugin_retry", json!(retry)),
         ("plugins_audit", json!(audit)),
+        ("plugins_list_packages", json!(packages_list(&list))),
+        ("plugin_review", json!(review(None))),
+        ("plugin_review_update", json!(review(Some("1.1.0")))),
+        ("plugin_values", json!(value_sources())),
+        (
+            "plugins_kept_data",
+            json!(PluginKeptData {
+                items: vec![PluginKeptItem {
+                    id: "com.example.oldfeed".into(),
+                    bytes: 3 << 20,
+                }],
+            }),
+        ),
     ]
+}
+
+/// One of each kind, and a plugin that is not installed.
+fn value_sources() -> Vec<PluginValueSource> {
+    let def = |name: &str, kind| PluginValueDef {
+        name: name.into(),
+        kind,
+    };
+    let number = PluginValueKind::Number {
+        unit: "s".into(),
+        min: 0.0,
+        max: 3600.0,
+    };
+    let keys = vec!["IDLE".into(), "BUSY".into()];
+    vec![
+        PluginValueSource {
+            id: "com.example.feed".into(),
+            slug: "feed".into(),
+            name: "Feed".into(),
+            installed: true,
+            values: vec![
+                def("done", PluginValueKind::Count),
+                def("mode", PluginValueKind::State { keys }),
+                def("note", PluginValueKind::Text { max_chars: 32 }),
+                def("queue", number),
+                def("ready", PluginValueKind::Bool),
+            ],
+        },
+        PluginValueSource {
+            id: "com.example.other".into(),
+            slug: "other".into(),
+            name: "Other".into(),
+            installed: false,
+            values: Vec::new(),
+        },
+    ]
+}
+
+/// Sandboxed plugins as a build with some slots serves them: one that runs with an update
+/// waiting, one that is blocked, a file the official list does not have, and an empty slot.
+/// Made up: no shipped build has one, and the real rows are tested in `plugins/sandbox/`.
+fn packages_list(from: &PluginList) -> PluginList {
+    let waiting = |code: &str, text: &str| PluginStateInfo::Waiting {
+        cause: PluginWaitCause::Own {
+            reason: PluginReason {
+                code: code.into(),
+                text: text.into(),
+                fix: None,
+            },
+        },
+    };
+    let plugin = |id: &str, name: &str, package: PluginPackage| PluginInfo {
+        id: id.into(),
+        name: name.into(),
+        description: "A made-up sandboxed plugin.".into(),
+        version: "0.0.0".into(),
+        enabled: package.installed.is_some(),
+        state: match package.state.as_str() {
+            "ready" => PluginStateInfo::Running,
+            "not_installed" => PluginStateInfo::Off,
+            code => waiting(code, &package.text),
+        },
+        activity: (package.state == "ready").then(|| "Connected".into()),
+        kinds: vec!["sink".into()],
+        experimental: false,
+        requires: Vec::new(),
+        optional: Vec::new(),
+        used_by: Vec::new(),
+        held_by: Vec::new(),
+        grants: Vec::new(),
+        setup: None,
+        note: None,
+        options: Vec::new(),
+        package: Some(package),
+        ..from.plugins[0].clone()
+    };
+    let installed = |listed: bool| PluginInstalled {
+        version: "1.1.0".into(),
+        sha256: "3f".repeat(32),
+        key_id: "0123456789ABCDEF".into(),
+        origin: if listed {
+            PluginPackageOrigin::Index
+        } else {
+            PluginPackageOrigin::File
+        },
+        listed,
+        installed_at: "2026-12-29T12:00:00Z".into(),
+        update: None,
+        not_offered: false,
+        yanked: false,
+        grants: vec!["net:api.example.org".into()],
+        log: None,
+        memory: None,
+        content: PluginContentCounts::default(),
+        data: None,
+        saved_bytes: 0,
+    };
+    let package = |state: &str, text: &str, installed| PluginPackage {
+        state: state.into(),
+        text: text.into(),
+        sent_today: 0,
+        sent_per_day: 4 << 20,
+        installed,
+    };
+    let feed = PluginInstalled {
+        update: Some("1.2.0".into()),
+        grants: [
+            "content:looks+panels",
+            "data:209715200",
+            "log:events",
+            "net:api.example.org",
+        ]
+        .map(Into::into)
+        .to_vec(),
+        log: Some(PluginLogLevel {
+            now: PluginLogPick::Events,
+            asked: PluginLogPick::Redacted,
+        }),
+        memory: Some(32 << 20),
+        content: PluginContentCounts {
+            looks: 1,
+            panels: 2,
+            mfds: 0,
+        },
+        data: Some(PluginData {
+            used: 12 << 20,
+            limit: 50 << 20,
+            asked: 200 << 20,
+            state: PluginDataState::Ok,
+        }),
+        saved_bytes: (12 << 20) + 300,
+        ..installed(true)
+    };
+    PluginList {
+        packages: Some(PluginPackagesInfo {
+            from_file: true,
+            list_unreadable: false,
+        }),
+        plugins: vec![
+            plugin(
+                "com.example.feed",
+                "Example feed",
+                PluginPackage {
+                    sent_today: 48_200,
+                    ..package("ready", "", Some(feed))
+                },
+            ),
+            plugin(
+                "com.example.stopped",
+                "Example stopped",
+                package(
+                    "blocked_by_starorg",
+                    "Stopped by StarOrg: security problem",
+                    Some(installed(true)),
+                ),
+            ),
+            plugin(
+                "com.example.fromfile",
+                "Example from a file",
+                package(
+                    "ready",
+                    "",
+                    Some(PluginInstalled {
+                        yanked: true,
+                        ..installed(false)
+                    }),
+                ),
+            ),
+            plugin(
+                "com.example.empty",
+                "Example not installed",
+                package("not_installed", "not installed", None),
+            ),
+        ],
+        ..from.clone()
+    }
+}
+
+/// A review of the empty slot, or the update of `previous`.
+fn review(previous: Option<&str>) -> PluginReview {
+    let line = |kind: &str, text: &str, more| PluginReviewLine {
+        kind: kind.into(),
+        text: text.into(),
+        more,
+    };
+    let level = |pick, text: Option<&str>, louder: Option<&str>| PluginReviewLevel {
+        pick,
+        text: text.map(Into::into),
+        louder: louder.map(Into::into),
+    };
+    let louder = "This plugin can send what happens in your game to api.example.org.";
+    let first = previous.is_none();
+    PluginReview {
+        ticket: 1,
+        id: if first {
+            "com.example.empty"
+        } else {
+            "com.example.feed"
+        }
+        .into(),
+        name: if first {
+            "Example not installed"
+        } else {
+            "Example feed"
+        }
+        .into(),
+        version: if first { "1.0.0" } else { "1.2.0" }.into(),
+        sha256: "a7".repeat(32),
+        key_id: "0123456789ABCDEF".into(),
+        origin: PluginPackageOrigin::File,
+        standing: "published".into(),
+        standing_text: "Published version".into(),
+        previous: previous.map(Into::into),
+        replaces_unpublished: false,
+        lines: vec![
+            line("net", "Internet: sends to api.example.org", false),
+            line("storage", "Saved values: up to 64 KiB on this PC", !first),
+        ],
+        dropped: if first {
+            Vec::new()
+        } else {
+            vec!["memory".into()]
+        },
+        content: vec![PluginReviewContent {
+            kind: "panels".into(),
+            name: "status".into(),
+            change: if first { "new" } else { "changed" }.into(),
+            document: Some("{\"format\":1,\"name\":\"Status\"}".into()),
+        }],
+        levels: if first {
+            vec![
+                level(PluginLogPick::Off, None, None),
+                level(
+                    PluginLogPick::Events,
+                    Some("Reads what happens in your game, without the text of the log"),
+                    Some(louder),
+                ),
+            ]
+        } else {
+            Vec::new()
+        },
+        louder: (!first).then(|| louder.into()),
+    }
+}
+
+/// No shipped build has a sandboxed plugin: the list says nothing of any, and every command
+/// for them answers so. No display and no overlay window may call one.
+#[test]
+fn without_sandboxed_plugins_nothing_is_said_of_them() {
+    let b = MockBackend::default();
+    let l = json!(b.plugins_list().unwrap());
+    assert!(l.get("packages").is_none());
+    assert!((l["plugins"].as_array().unwrap().iter()).all(|p| p.get("package").is_none()));
+    let id = json!({ "id": "com.example.feed" });
+    for (command, req) in [
+        ("plugin_review_index", id.clone()),
+        ("plugin_review_file", Value::Null),
+        ("plugin_review_cancel", json!({ "ticket": 1 })),
+        ("plugin_install", json!({ "ticket": 1 })),
+        (
+            "plugin_set_log",
+            json!({ "id": "com.example.feed", "log": "raw" }),
+        ),
+        (
+            "plugin_set_data_limit",
+            json!({ "id": "com.example.feed", "bytes": 1 }),
+        ),
+        ("plugin_delete_data", id.clone()),
+        ("plugin_start_empty", id.clone()),
+        (
+            "plugin_uninstall",
+            json!({ "id": "com.example.feed", "saved": "keep" }),
+        ),
+        ("plugins_remove_all", Value::Null),
+        ("plugins_kept_data", Value::Null),
+        ("plugin_delete_kept", id),
+    ] {
+        let e = super::tests::ipc(command, json!({ "req": req })).unwrap_err();
+        assert_eq!(e["code"], "invalid", "{command}");
+        assert_eq!(
+            e["message"], "not available in this version of the app",
+            "{command}"
+        );
+        for window in ["telemetry-display", crate::game_overlay::LABEL] {
+            assert!(!crate::display::display_may_call(window, command));
+        }
+    }
+    // Whose live values there are: nobody's, for the windows that draw panels.
+    let none = super::tests::ipc("plugin_values", json!({})).unwrap();
+    assert_eq!(none, json!([]));
+    assert!(crate::display::display_may_call(
+        "telemetry-display",
+        "plugin_values"
+    ));
+    assert!(!crate::display::display_may_call(
+        crate::game_overlay::LABEL,
+        "plugin_values"
+    ));
+    // An uninstall without an answer about the saved data is no request.
+    let none = json!({"req": {"id": "com.example.feed"}});
+    assert!(super::tests::ipc("plugin_uninstall", none).is_err());
 }
 
 #[test]
@@ -342,6 +656,32 @@ fn ts_mirror_lists_every_variant_and_command() {
             PluginUnavailable::Provider,
         ])
     );
+    assert_eq!(
+        ts_union(&ts, "PluginPackageOrigin"),
+        names(&[PluginPackageOrigin::Index, PluginPackageOrigin::File])
+    );
+    assert_eq!(
+        ts_union(&ts, "PluginLogPick"),
+        names(&[
+            PluginLogPick::Off,
+            PluginLogPick::Events,
+            PluginLogPick::Redacted,
+            PluginLogPick::Raw,
+        ])
+    );
+    assert_eq!(
+        ts_union(&ts, "PluginDataState"),
+        names(&[
+            PluginDataState::Ok,
+            PluginDataState::New,
+            PluginDataState::Newer,
+            PluginDataState::Damaged,
+        ])
+    );
+    assert_eq!(
+        ts_union(&ts, "PluginSavedAnswer"),
+        names(&[PluginSavedAnswer::Keep, PluginSavedAnswer::Delete])
+    );
     let start = ts
         .find("export const PLUGIN_COMMANDS = [")
         .expect("plugins.ts has PLUGIN_COMMANDS");
@@ -513,4 +853,97 @@ fn try_again_keeps_a_running_server_and_a_new_host_begins_with_mcp_off() {
     // A second host (a new app start) begins with MCP off.
     let again = builtins();
     assert!(!row(&again.plugins_list().unwrap(), "tools.starorg.mcp").enabled);
+}
+
+/// A plugin's own live values are in the answer for this PC's own windows alone: not on the bus,
+/// and in no answer for anybody else (plugin-sandbox spec 22.11).
+#[test]
+fn plugin_values_are_on_no_bus_and_in_no_other_answer() {
+    use super::telemetry::TelemetryBackend;
+    const MARKER: &str = "made-up-plugin-text";
+    let b = MockBackend::default();
+    let id = "plugin.feed.note";
+    let before = b.telemetry_signals().unwrap();
+    assert_eq!(before.plugin_values, Some(Default::default()));
+    let bus = b.telemetry_host().signal_bus().seq();
+    *b.plugin_values.lock().unwrap() = (3, [(id.to_string(), json!(MARKER))].into());
+
+    let own = b.telemetry_signals().unwrap();
+    assert_eq!(own.plugin_values.as_ref().unwrap()[id], json!(MARKER));
+    assert!(own.seq >= before.seq + 3, "the window sees that it changed");
+    assert!(own.values.keys().all(|k| !k.starts_with("plugin.")));
+
+    assert_eq!(b.telemetry_host().signal_bus().seq(), bus);
+    assert!(starorg_signals::SignalId::of(id).is_none());
+    let device = b.telemetry_signals_device().unwrap();
+    let lan = crate::lan::screens::signals(&device, &json!({ "ids": [id, "ship.speed"] })).unwrap();
+    let served = b.telemetry_signals_served().unwrap();
+    let status = b.telemetry_status().unwrap();
+    let host = b.plugins_host();
+    for (who, text) in [
+        ("a device", json!(device).to_string()),
+        ("a device's own ask", lan.to_string()),
+        ("the overlays", json!(served).to_string()),
+        ("the status", json!(status).to_string()),
+        ("the plugin list and log", {
+            format!("{:?}{:?}{:?}", host.list(), host.audit(), host.log_lines())
+        }),
+    ] {
+        assert!(!text.contains(MARKER), "{who}: a value");
+        assert!(!text.contains("plugin."), "{who}: an id");
+        assert!(!text.contains("plugin_values"), "{who}: the block");
+    }
+}
+
+/// What serves, streams or sends has no name for them: nothing there can read the map, nor ask for
+/// the one answer that has them.
+#[test]
+fn nothing_that_sends_names_the_plugin_values() {
+    let src = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
+    let mut files = Vec::new();
+    let mut at: Vec<_> = [
+        "lan",
+        "lan.rs",
+        "overlay",
+        "overlay.rs",
+        "game_overlay",
+        "relay",
+        "relay.rs",
+        "bridge",
+        "bridge.rs",
+        "telemetry",
+        "telemetry.rs",
+        "devices",
+        "mcp.rs",
+        "../../../crates/starorg-mcp/src",
+        "../../../crates/starorg-share/src",
+        "../../../crates/starorg-telemetry/src",
+    ]
+    .iter()
+    .map(|d| src.join(d))
+    .collect();
+    while let Some(p) = at.pop() {
+        assert!(p.exists(), "{} moved: put its new place here", p.display());
+        if p.is_dir() {
+            at.extend(std::fs::read_dir(p).unwrap().map(|e| e.unwrap().path()));
+        } else if p.extension().is_some_and(|x| x == "rs") {
+            files.push(p);
+        }
+    }
+    assert!(files.len() > 40);
+    for f in files {
+        // `plugin_values: None` in a test's made-up answer is no read.
+        let text = std::fs::read_to_string(&f).unwrap();
+        let text = text.replace("plugin_values: None", "");
+        for word in ["plugin_values", "PluginValues", "sandbox::values"] {
+            assert!(!text.contains(word), "{} names {word}", f.display());
+        }
+        // Tests may read the own windows' answer, to compare with what is sent.
+        let name = f.file_name().unwrap().to_str().unwrap();
+        if name.ends_with("tests.rs") || name == "signal_parity.rs" {
+            continue;
+        }
+        let word = "telemetry_signals(";
+        assert!(!text.contains(word), "{} calls {word}", f.display());
+    }
 }

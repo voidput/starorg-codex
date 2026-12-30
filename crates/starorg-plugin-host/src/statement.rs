@@ -9,14 +9,14 @@
 //! and its signature from passing for a statement. [`take_statement`] then applies the
 //! counter rule; on any refusal the state is left as it was.
 //!
-//! Also the bridge from the index's types to the package reader's ([`expected`]). Nothing in
-//! the running app calls this module yet.
+//! [`take_read`] does that for one whole read of the index. Also the bridge from the index's
+//! types to the package reader's ([`expected`]). Used by `crate::installer`.
 
 use std::fmt;
 
 use starorg_core::source::plugin_index::{
-    IndexEntry, IndexId, IndexState, IndexVersion, MAX_STATEMENT_BYTES, RawStatement, Statement,
-    StatementError, parse_statement,
+    IndexEntry, IndexId, IndexRead, IndexState, IndexVersion, MAX_STATEMENT_BYTES, RawStatement,
+    StateError, Statement, StatementError, parse_statement,
 };
 use starorg_plugin_api::{PluginId, Version};
 
@@ -78,6 +78,28 @@ pub fn take_statement(
         .take_statement(&s)
         .map_err(StatementRefused::Statement)?;
     Ok(s)
+}
+
+/// Stores one good read of the index: its blocks, each statement that verifies by its own
+/// slot's keys, and for those ids what the index lists. Returns the ids with a valid statement.
+/// `keys`: the keys of an id, `None` for one without a slot.
+pub fn take_read<'k>(
+    state: &mut IndexState,
+    read: &IndexRead,
+    keys: impl Fn(&IndexId) -> Option<&'k PluginKeys>,
+    now: u64,
+) -> Result<Vec<IndexId>, StateError> {
+    let mut next = state.clone();
+    next.take_index(&read.index, now)?;
+    let mut valid = Vec::new();
+    for raw in &read.statements {
+        if keys(&raw.id).is_some_and(|k| take_statement(&mut next, raw, k).is_ok()) {
+            valid.push(raw.id.clone());
+        }
+    }
+    next.take_listing(&read.index, &valid, now)?;
+    *state = next;
+    Ok(valid)
 }
 
 /// The package reader's version of an index version.

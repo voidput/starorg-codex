@@ -192,3 +192,35 @@ test('a plugins event that moves Dumper\'s Repo away from the settings copy relo
   const store = readFileSync(new URL('../src/lib/stores/plugins.svelte.ts', import.meta.url), 'utf8');
   assert.match(store, /take\(l: PluginList\): void \{[\s\S]*?if \(settingsBehind\(l, app\.settings\)\) void app\.loadSettings\(\);/);
 });
+
+test('sandboxed plugins in the mock: absent by default; a review is answered once, and an uninstall asks what happens to the data', () => {
+  const plain = createPluginsMock(list, undefined);
+  assert.equal(plain.handlers.plugins_list().packages, undefined);
+  assert.throws(() => plain.handlers.plugin_review_file(), { code: 'invalid' });
+
+  const packages = { list: samples.plugins_list_packages, review: samples.plugin_review, update: samples.plugin_review_update, kept: samples.plugins_kept_data };
+  const m = createPluginsMock(list, undefined, { relay: () => ({ available: false }) as never, setRelayPlugin: () => {}, telemetryRuns: false, packages });
+  const installed = (id: string) => row(m.handlers.plugins_list(), id).package!.installed;
+  const review = m.handlers.plugin_review_file()!;
+  assert.equal(installed(review.id), null);
+  assert.throws(() => m.handlers.plugin_install({ req: { ticket: review.ticket } }), { code: 'needs-decision' });
+  assert.throws(() => m.handlers.plugin_install({ req: { ticket: review.ticket, log: 'off' } }), { code: 'stale' }, 'used up');
+  m.handlers.plugin_install({ req: { ticket: m.handlers.plugin_review_file()!.ticket, log: 'events' } });
+  assert.equal(installed(review.id)!.log!.now, 'events');
+
+  const feed = 'com.example.feed';
+  const update = m.handlers.plugin_review_index({ req: { id: feed } });
+  m.handlers.plugin_install({ req: { ticket: update.ticket } });
+  assert.equal(installed(feed)!.version, update.version);
+  assert.equal(installed(feed)!.update, null);
+  m.handlers.plugin_set_data_limit({ req: { id: feed, bytes: 1 } });
+  assert.equal(installed(feed)!.data!.limit, installed(feed)!.data!.used, 'never below what is used');
+  const before = m.handlers.plugins_kept_data().items.length;
+  const saved = installed(feed)!.saved_bytes;
+  assert.ok(saved > installed(feed)!.data!.used, 'the database and the rest');
+  m.handlers.plugin_uninstall({ req: { id: feed, saved: 'keep' } });
+  assert.equal(installed(feed), null);
+  assert.equal(m.handlers.plugins_kept_data().items.length, before + 1);
+  assert.equal(m.handlers.plugins_kept_data().items.find((x) => x.id === feed)!.bytes, saved);
+  assert.equal(m.handlers.plugin_delete_kept({ req: { id: feed } }).items.length, before);
+});

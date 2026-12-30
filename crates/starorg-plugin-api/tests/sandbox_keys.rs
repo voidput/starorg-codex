@@ -3,10 +3,12 @@
 //! `capability_above_the_ceiling` and `trusted_or_frames_key` rows of section 16's
 //! hostile-package table, at the manifest level). All ids are made up.
 
+use starorg_plugin_api::manifest::ValueKind;
 use starorg_plugin_api::{
-    CeilingError, Manifest, Party, Rule, SecretGrant, SharedGrant, Trusted, UserOriginGrant,
-    within_ceiling,
+    CeilingError, ContentGrant, LogGrant, Manifest, Party, Rule, SecretGrant, SharedGrant, Trusted,
+    UserOriginGrant, within_ceiling,
 };
+use starorg_signals::Unit;
 
 const ID: &str = "tools.starorg.relay";
 
@@ -38,9 +40,10 @@ const STUB: &str = "signals = [\"ship.*\", \"identity.shard\"]\n\
 
 #[test]
 fn the_counts_move_with_the_new_keys() {
-    // 26 before S8; `shared`, `user_origin` and `secrets` each have a rule of their own.
+    // 26 before S8; `shared`, `user_origin` and `secrets` each have a rule of their own, and
+    // `log` since S9b, `data`, `values`, `content` and `memory` since S10.
     // `sign_in` and `team` are true or false and break only `Type`.
-    assert_eq!(Rule::ALL.len(), 29);
+    assert_eq!(Rule::ALL.len(), 34);
     // No new trusted name: the sandbox keys are their own keys, not `trusted` entries.
     assert_eq!(Trusted::ALL.len(), 13);
     assert_eq!(SharedGrant::ALL.len(), 4);
@@ -152,6 +155,123 @@ fn twice_empty_and_wrong_types_are_refused() {
     ] {
         assert_eq!(refused(caps), (key.to_string(), rule), "{caps}");
     }
+}
+
+/// Task S9b: one level of the log, named by its exact word.
+#[test]
+fn log_is_one_of_three_levels() {
+    assert_eq!(parse("").capabilities.log, None);
+    for (level, name) in LogGrant::ALL.into_iter().zip(["events", "redacted", "raw"]) {
+        let m = parse(&format!("log = \"{name}\""));
+        assert_eq!(m.capabilities.log, Some(level));
+        assert_eq!(level.as_str(), name);
+    }
+    for bad in ["\"all\"", "\"Raw\"", "\"\"", "\"events,raw\""] {
+        assert_eq!(
+            refused(&format!("log = {bad}")),
+            ("capabilities.log".into(), Rule::Log),
+            "{bad}"
+        );
+    }
+    for bad in ["true", "[\"events\"]", "1"] {
+        assert_eq!(
+            refused(&format!("log = {bad}")),
+            ("capabilities.log".into(), Rule::Type),
+            "{bad}"
+        );
+    }
+    // Old logs have no key.
+    assert_eq!(refused("log_history = true").1, Rule::UnknownKey);
+    assert_eq!(
+        refused("net_ws = [\"live.example.org\"]").1,
+        Rule::UnknownKey
+    );
+}
+
+/// Task S9b: a host, or a host and a path prefix.
+#[test]
+fn net_takes_a_host_and_a_path_prefix() {
+    let long = format!("hooks.example.com/{}/", "p".repeat(126));
+    for ok in [
+        "api.example.org",
+        "hooks.example.com/in/abc/",
+        "hooks.example.com/A-b_c.~1/",
+        long.as_str(),
+    ] {
+        let m = parse(&format!("net = [\"{ok}\"]"));
+        assert_eq!(m.capabilities.net, [ok]);
+    }
+    let too_long = format!("hooks.example.com/{}/", "p".repeat(127));
+    for bad in [
+        "hooks.example.com/",
+        "hooks.example.com/in",
+        "hooks.example.com//",
+        "hooks.example.com/a//b/",
+        "hooks.example.com/a/../b/",
+        "hooks.example.com/a..b/",
+        "hooks.example.com/./",
+        "hooks.example.com/%2e/",
+        "hooks.example.com/a?b/",
+        "hooks.example.com/a#b/",
+        "hooks.example.com/a b/",
+        "hooks.example.com/\u{e9}/",
+        "hooks.example.com/a\\\\b/",
+        "/in/abc/",
+        "localhost/in/",
+        "127.0.0.1/in/",
+        "*.example.com/in/",
+        "hooks.example.com:443/in/",
+        "https://hooks.example.com/in/",
+        too_long.as_str(),
+    ] {
+        assert_eq!(
+            refused(&format!("net = [\"{bad}\"]")),
+            ("capabilities.net".into(), Rule::Net),
+            "{bad}"
+        );
+    }
+    let many = |n: usize| {
+        let hosts: Vec<_> = (0..n).map(|i| format!("\"h{i}.example.org\"")).collect();
+        format!("net = [{}]", hosts.join(", "))
+    };
+    assert_eq!(parse(&many(48)).capabilities.net.len(), 48);
+    assert_eq!(refused(&many(49)).1, Rule::Net);
+}
+
+/// A package may ask the ceiling's entry or a longer prefix, and a level up to the ceiling's.
+#[test]
+fn net_and_log_ceilings() {
+    let stub =
+        parse("net = [\"api.example.org\", \"hooks.example.com/in/abc/\"]\nlog = \"redacted\"");
+    for ok in [
+        "net = [\"api.example.org\"]",
+        "net = [\"api.example.org/v1/\"]",
+        "net = [\"hooks.example.com/in/abc/\", \"hooks.example.com/in/abc/d/\"]",
+        "log = \"events\"",
+        "log = \"redacted\"",
+        "",
+    ] {
+        assert_eq!(within_ceiling(&parse(ok), &stub), Ok(()), "{ok}");
+    }
+    for (above, key) in [
+        ("net = [\"hooks.example.com\"]", "capabilities.net"),
+        ("net = [\"hooks.example.com/in/\"]", "capabilities.net"),
+        ("net = [\"hooks.example.com/in/abcd/\"]", "capabilities.net"),
+        ("net = [\"hooks.example.com/IN/abc/\"]", "capabilities.net"),
+        ("net = [\"api.example.com\"]", "capabilities.net"),
+        ("net = [\"a.api.example.org\"]", "capabilities.net"),
+        ("log = \"raw\"", "capabilities.log"),
+    ] {
+        assert_eq!(
+            within_ceiling(&parse(above), &stub),
+            Err(CeilingError::AboveCeiling(key)),
+            "{above}"
+        );
+    }
+    assert_eq!(
+        within_ceiling(&parse("log = \"events\""), &parse("")),
+        Err(CeilingError::AboveCeiling("capabilities.log"))
+    );
 }
 
 #[test]
@@ -345,4 +465,171 @@ fn party_in_a_package_is_ignored() {
         );
     }
     assert_eq!(stub.party, Some(Party::First));
+}
+
+/// The keys of plugin-sandbox spec 22.9.2, 22.10, 22.11 and 22.12, and their ceiling.
+#[test]
+fn data_values_content_and_memory() {
+    let m = parse(
+        "data = \"200MiB\"\ndata_schema = 3\nvalues = 4\ncontent = [\"mfds\", \"looks\"]\n\
+         memory = \"64MiB\"\n",
+    );
+    let c = &m.capabilities;
+    assert_eq!((c.data, c.data_schema), (Some(200 << 20), 3));
+    assert_eq!((c.values, c.memory), (Some(4), Some(64 << 20)));
+    assert_eq!(c.content, [ContentGrant::Looks, ContentGrant::Mfds]);
+    assert!(!c.is_content_only());
+    assert_eq!(parse("data = \"10240MiB\"").capabilities.data_schema, 1);
+    assert_eq!(parse("").capabilities.data, None);
+    for (caps, only) in [
+        ("content = [\"looks\"]", true),
+        ("", false),
+        ("content = [\"looks\"]\nmemory = \"1MiB\"", false),
+        ("content = [\"looks\"]\nstorage = \"1KiB\"", false),
+    ] {
+        assert_eq!(parse(caps).capabilities.is_content_only(), only, "{caps}");
+    }
+    for (caps, key, rule) in [
+        ("data = \"10241MiB\"", "data", Rule::Data),
+        ("data = \"0MiB\"", "data", Rule::Data),
+        ("data = 5", "data", Rule::Type),
+        ("data_schema = 1", "data_schema", Rule::Data),
+        (
+            "data = \"1MiB\"\ndata_schema = 0",
+            "data_schema",
+            Rule::Data,
+        ),
+        (
+            "data = \"1MiB\"\ndata_schema = 2147483648",
+            "data_schema",
+            Rule::Data,
+        ),
+        ("values = 0", "values", Rule::Values),
+        ("values = 33", "values", Rule::Values),
+        ("values = \"4\"", "values", Rule::Type),
+        ("content = []", "content", Rule::Content),
+        ("content = [\"sounds\"]", "content", Rule::Content),
+        ("memory = \"65MiB\"", "memory", Rule::Memory),
+    ] {
+        assert_eq!(
+            refused(caps),
+            (format!("capabilities.{key}"), rule),
+            "{caps}"
+        );
+    }
+    let stub = parse(
+        "data = \"100MiB\"\nvalues = 2\ncontent = [\"looks\", \"mfds\"]\nmemory = \"32MiB\"\n",
+    );
+    assert_eq!(within_ceiling(&stub, &stub), Ok(()));
+    assert_eq!(within_ceiling(&parse(""), &stub), Ok(()));
+    for (caps, key) in [
+        ("data = \"101MiB\"", "capabilities.data"),
+        ("values = 3", "capabilities.values"),
+        ("content = [\"panels\"]", "capabilities.content"),
+        ("memory = \"33MiB\"", "capabilities.memory"),
+    ] {
+        for ceiling in [&stub, &parse("")] {
+            assert_eq!(
+                within_ceiling(&parse(caps), ceiling),
+                Err(CeilingError::AboveCeiling(key)),
+                "{caps}"
+            );
+        }
+    }
+}
+
+/// `[values.<name>]` (plugin-sandbox spec 22.11): the closed list of kinds, their limits, and
+/// the count that goes with them.
+#[test]
+fn values_are_declared_by_kind() {
+    let four = "values = 5\n[values.queue]\nkind = \"number\"\nunit = \"s\"\nmin = 0\nmax = 3600.5\n\
+                [values.mode]\nkind = \"state\"\nkeys = [\"IDLE\", \"BUSY_2\"]\n\
+                [values.note]\nkind = \"text\"\nmax_chars = 32\n\
+                [values.ready]\nkind = \"bool\"\n[values.2nd]\nkind = \"count\"\n";
+    let m = parse(four);
+    let names: Vec<&str> = m.values.iter().map(|v| v.name.as_str()).collect();
+    assert_eq!(names, ["2nd", "mode", "note", "queue", "ready"]);
+    let kind = |name: &str| &m.values.iter().find(|v| v.name == name).unwrap().kind;
+    assert_eq!(
+        kind("queue"),
+        &ValueKind::Number {
+            unit: Unit::Seconds,
+            min: 0.0,
+            max: 3600.5
+        }
+    );
+    assert_eq!(kind("note"), &ValueKind::Text { max_chars: 32 });
+    assert_eq!(kind("2nd"), &ValueKind::Count);
+    // The app's own manifest says a ceiling: a count and no table.
+    assert!(parse("values = 8").values.is_empty());
+
+    let one = |table: &str| format!("values = 1\n[values.a]\n{table}");
+    for (table, key, rule) in [
+        ("kind = \"pulse\"", "values.a.kind", Rule::Values),
+        ("kind = \"alert\"", "values.a.kind", Rule::Values),
+        ("kind = \"time\"", "values.a.kind", Rule::Values),
+        ("kind = \"ratios\"", "values.a.kind", Rule::Values),
+        ("unit = \"s\"", "values.a.kind", Rule::Missing),
+        ("kind = \"bool\"\nmin = 1", "values.a.min", Rule::UnknownKey),
+        (
+            "kind = \"number\"\nunit = \"parsec\"\nmin = 0\nmax = 1",
+            "values.a.unit",
+            Rule::Values,
+        ),
+        ("kind = \"number\"\nmin = 0", "values.a.max", Rule::Missing),
+        (
+            "kind = \"number\"\nmin = 1\nmax = 1",
+            "values.a.max",
+            Rule::Values,
+        ),
+        (
+            "kind = \"number\"\nmin = 0\nmax = inf",
+            "values.a.max",
+            Rule::Values,
+        ),
+        ("kind = \"state\"", "values.a.keys", Rule::Missing),
+        ("kind = \"state\"\nkeys = []", "values.a.keys", Rule::Values),
+        (
+            "kind = \"state\"\nkeys = [\"on\"]",
+            "values.a.keys",
+            Rule::Values,
+        ),
+        (
+            "kind = \"state\"\nkeys = [\"A\", \"A\"]",
+            "values.a.keys",
+            Rule::Values,
+        ),
+        (
+            "kind = \"state\"\nkeys = [\"A\",\"B\",\"C\",\"D\",\"E\",\"F\",\"G\",\"H\",\"I\"]",
+            "values.a.keys",
+            Rule::Values,
+        ),
+        (
+            "kind = \"state\"\nkeys = [\"ABCDEFGHIJKLMNOPQ\"]",
+            "values.a.keys",
+            Rule::Values,
+        ),
+        (
+            "kind = \"text\"\nmax_chars = 49",
+            "values.a.max_chars",
+            Rule::Values,
+        ),
+    ] {
+        assert_eq!(refused(&one(table)), (key.to_string(), rule), "{table}");
+    }
+    for name in ["Up", "a-b", "a.b", "", "abcdefghijklmnopqrstuvwxy"] {
+        let caps = format!("values = 1\n[values.\"{name}\"]\nkind = \"bool\"");
+        assert_eq!(refused(&caps).1, Rule::Values, "{name:?}");
+    }
+    // The count and the tables say the same.
+    for caps in [
+        "values = 2\n[values.a]\nkind = \"bool\"",
+        "actions = false\n[values.a]\nkind = \"bool\"",
+    ] {
+        assert_eq!(
+            refused(caps),
+            ("values".to_string(), Rule::Values),
+            "{caps}"
+        );
+    }
 }

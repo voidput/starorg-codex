@@ -2,7 +2,7 @@
 //! sections 4, 7, 10 and 11).
 //!
 //! A sandboxed plugin calls nothing: the host hands it an [`Event`] (a small JSON head and, for
-//! three events, a raw UTF-8 body) and the plugin answers with a JSON array of [`Action`]s.
+//! five events, a raw UTF-8 body) and the plugin answers with a JSON array of [`Action`]s.
 //! This module holds both shapes, the caps that concern a message's shape, the grammars of
 //! section 4 and the closed value lists. Parsing is strict: an unknown event or action type,
 //! an unknown field, a wrong type or a value outside its grammar or cap is an error for that
@@ -25,11 +25,12 @@ use serde::de::{self, Deserializer, MapAccess, SeqAccess, Visitor};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
-pub use action::{Action, StatusAction, parse_answer};
-pub use event::{Event, EventKind, Secrets, StartSettings};
+pub use action::{Action, SqlStatement, StatusAction, ValueEntry, parse_answer};
+pub use event::{Event, EventKind, LogItem, Secrets, StartData, StartSettings};
 pub use lists::{
-    HttpFailClass, HttpRoute, Mode, SecretName, SignInError, SignInOutcome, StatusReason,
-    StatusState, StopReason,
+    ContentType, DatabaseState, HttpFailClass, HttpMethod, HttpRoute, LogLevel, Mode, SecretName,
+    SignInError, SignInOutcome, SqlFailClass, StatusReason, StatusState, StopReason,
+    StoreFailClass,
 };
 pub use team::{
     Help, Life, Member, Pulses, Row, Shared, Squad, SquadType, Target, TargetStatus, TeamInput,
@@ -82,8 +83,42 @@ pub const MAX_CLOSE_REASON: usize = 120;
 pub const MAX_PLACE: usize = 64;
 /// Seconds a call for help has left at most.
 pub const HELP_LEFT_MAX_S: u32 = 300;
-/// An `http` event's body: the answer to a post, at most this many bytes.
+/// An `http` event's body: the answer to a post, at most this many bytes. Held by the host.
 pub const MAX_HTTP_ANSWER: usize = 64 * 1024;
+/// An `http` event's body: the answer to a `net_request`, at most this many bytes. The larger
+/// of the two is the shape cap here; the host applies the one of the request.
+pub const MAX_NET_ANSWER: usize = 1 << 20;
+/// Longest `path` of a `net_request`, in bytes.
+pub const MAX_NET_PATH: usize = 2048;
+/// Longest `authorization` of a `net_request`, in bytes.
+pub const MAX_NET_AUTHORIZATION: usize = 4096;
+/// Largest `body` of a `net_request`, in bytes.
+pub const MAX_NET_BODY: usize = 64 * 1024;
+/// Most items in a `log_events`.
+pub const MAX_LOG_ITEMS: usize = 64;
+/// Most lines in a `log_lines`.
+pub const MAX_LOG_LINES: usize = 256;
+/// Largest body of a `log_lines`, in bytes.
+pub const MAX_LOG_BODY: usize = 256 * 1024;
+/// Fewest and most statements of an `sql_batch`.
+pub const SQL_BATCH: std::ops::RangeInclusive<usize> = 2..=16;
+/// Fewest and most statements of an `sql_migrate`.
+pub const SQL_MIGRATE: std::ops::RangeInclusive<usize> = 1..=24;
+/// Longest statement of an SQL action, in bytes. The host answers `too_big`.
+pub const MAX_SQL: usize = 8 * 1024;
+/// Most parameters of one statement. The host answers `too_big`.
+pub const MAX_SQL_PARAMS: usize = 64;
+/// Most columns of a table or a result.
+pub const MAX_SQL_COLUMNS: usize = 64;
+/// Most rows in an `sql_rows`.
+pub const MAX_SQL_ROWS: usize = 500;
+/// Largest body of an `sql_rows`, in bytes; the column names count with it.
+pub const MAX_SQL_BODY: usize = 256 * 1024;
+/// A whole number in a parameter, a row or `last_id` is at most this far from zero: what every
+/// JSON reader keeps exactly (2^53).
+pub const MAX_SQL_INTEGER: i64 = 1 << 53;
+/// Most values the host reads from one `value_set`; the rest are dropped and counted.
+pub const MAX_VALUE_SET: usize = 16;
 /// A `ws_text` body while sending only (`publisher.rs` `MAX_INBOUND`).
 pub const MAX_INBOUND: usize = 1 << 20;
 /// A `ws_text` body while receiving (`publisher.rs` `MAX_INBOUND_ROOM`); the larger of the two
@@ -93,6 +128,11 @@ pub const MAX_INBOUND_ROOM: usize = 4 << 20;
 pub const RETRY_MAX_S: u32 = 30;
 /// Longest app version string in `start`.
 pub const MAX_APP_VERSION: usize = 32;
+
+/// Most grants of one plugin (`installed.toml`'s cap).
+pub const MAX_GRANTS: usize = 64;
+/// Longest grant string: `net_ws:`, a host name of 253 characters and a path prefix of 128.
+pub const MAX_GRANT: usize = 400;
 
 /// Why a message was refused. Names a field or rule, never a value.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
@@ -351,6 +391,17 @@ fn is_hidden_format(c: char) -> bool {
 /// judges: the member name the relay accepted.
 pub fn valid_display_label(s: &str) -> bool {
     valid_label(s) && !s.chars().any(is_hidden_format)
+}
+
+/// The shape of `start`'s `grants`: at most 64, each 1 to 400 visible ASCII characters, none
+/// twice. What a grant means is the host's.
+fn valid_grant_list(grants: &[Opaque<String>]) -> bool {
+    grants.len() <= MAX_GRANTS
+        && grants.iter().enumerate().all(|(i, g)| {
+            (1..=MAX_GRANT).contains(&g.0.len())
+                && g.0.bytes().all(|b| b.is_ascii_graphic())
+                && !grants[..i].contains(g)
+        })
 }
 
 /// Host random bytes: 64 lowercase hex characters.

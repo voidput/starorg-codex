@@ -80,7 +80,7 @@
   import { surfaceScale } from '@/lib/designer/fit';
   import { BUILTIN_LOOKS, BUILTIN_LOOK_IDS, type Look } from '@/lib/designer/look';
   import { kindWords, pickableSignals, signalWords } from '@/lib/designer/catalog';
-  import { signalDef } from '@/lib/designer/signals';
+  import { defOf } from '@/lib/designer/pluginValues';
   import { readSignal, readingText } from '@/lib/designer/values';
   import { CONTEXT_LABEL, SAMPLE_CONTEXTS, sampleValues } from '@/lib/designer/viewer';
   import { panelIdsInUse, putPanel } from '@/lib/designer/layouts';
@@ -267,7 +267,7 @@
     return { ...blankPanel(KIND_LABEL[k]), elements: [el as Element] };
   }
   function addSignal(sid: string) {
-    const d = signalDef(sid);
+    const d = defOf(sid);
     if (d) add(defaultKindFor(d), sid);
   }
   function move(i: number, x: number, y: number): boolean {
@@ -383,7 +383,7 @@
   }
   onDestroy(carryEnd);
 
-  const groups = $derived(pickableSignals(() => true, query));
+  const groups = $derived(pickableSignals(() => true, query, true));
 
   // ---- Save -------------------------------------------------------------------------------------
   async function save(force = false) {

@@ -15,7 +15,7 @@
   import SignalPicker from './SignalPicker.svelte';
   import TonesEditor from './TonesEditor.svelte';
   import { DANGEROUS_ACTIONS, FORMATS, ICONS, KEY_LOOKS, LEVEL_STYLES, MAX_BANNERS, MAX_BANNER_TEXT, MAX_CHART_LINES, MAX_CHOICES, MAX_LABEL, MAX_SLICES, MIN_SLICES, MAX_LEVELS, MAX_MARKS, MAX_NAME, MAX_SHIP_MARKS, MAX_STATES, MAX_STEPS, MAX_UNIT, PROGRESS_STYLES, TONES, accepts, type ControlEl, type Element, type Enabled, type Mark, type SignalUse } from '@/lib/designer/panel';
-  import { signalDef } from '@/lib/designer/signals';
+  import { defOf } from '@/lib/designer/pluginValues';
   import { signalWords } from '@/lib/designer/catalog';
   import type { Rule } from '@/lib/designer/rules';
   import { humanName } from '@/lib/telemetry';
@@ -128,7 +128,7 @@
       {@render head('items', el.items, i, it.label ?? signalWords(it.signal))}
       {@render signal('Signal', it.signal, use, (id) => id && put('items', el.items, i, { signal: id }))}
       {@render words(`${uid}-l-${i}`, 'Name', it.label, MAX_LABEL, (v) => put('items', el.items, i, { label: v }))}
-      {#if el.kind === 'levels' && 'tones' in it}<TonesEditor tones={it.tones} def={signalDef(it.signal)} onchange={(t) => put('items', el.items, i, { tones: t })} />{:else if el.kind === 'levels'}<Button size="sm" variant="ghost" disabled={readonly} onclick={() => put('items', el.items, i, { tones: [{ below: 0.3, tone: 'warn' }] })}>Add a tone</Button>{/if}
+      {#if el.kind === 'levels' && 'tones' in it}<TonesEditor tones={it.tones} def={defOf(it.signal)} onchange={(t) => put('items', el.items, i, { tones: t })} />{:else if el.kind === 'levels'}<Button size="sm" variant="ghost" disabled={readonly} onclick={() => put('items', el.items, i, { tones: [{ below: 0.3, tone: 'warn' }] })}>Add a tone</Button>{/if}
     </div>
   {/each}
   {@render more('items', el.items, max, el.kind === 'levels' ? 'Level' : 'Line', { signal: el.kind === 'levels' ? 'ship.boost' : 'ship.g' })}
@@ -148,7 +148,7 @@
   </div>
   {@render signal('Peak (a second pointer)', el.peak, 'dial_peak', (id) => onpatch({ peak: id }), true)}
   {@render limits('marks', el.marks ?? [])}
-  <fieldset class="grid gap-1"><legend class="mb-1 text-[12px] font-medium">Tones (they colour the scale too)</legend><TonesEditor tones={el.tones} def={signalDef(el.signal)} onchange={(t) => onpatch({ tones: t })} /></fieldset>
+  <fieldset class="grid gap-1"><legend class="mb-1 text-[12px] font-medium">Tones (they colour the scale too)</legend><TonesEditor tones={el.tones} def={defOf(el.signal)} onchange={(t) => onpatch({ tones: t })} /></fieldset>
 {:else if el.kind === 'progress'}
   {@render words(`${uid}-label`, 'Name', el.label, MAX_LABEL, (v) => onpatch({ label: v }, 'label'))}
   {@render choose(`${uid}-style`, 'Drawn as', el.style, PROGRESS_STYLES, (v) => onpatch({ style: v }))}

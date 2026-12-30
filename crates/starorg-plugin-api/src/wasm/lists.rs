@@ -71,13 +71,144 @@ impl StopReason {
     ];
 }
 
-/// Why an `http_post` brought no answer (`http_failed` event). An answer with any status is an
+/// The method of a `net_request`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum HttpMethod {
+    #[serde(rename = "GET")]
+    Get,
+    #[serde(rename = "POST")]
+    Post,
+}
+
+impl HttpMethod {
+    pub const ALL: [HttpMethod; 2] = [HttpMethod::Get, HttpMethod::Post];
+}
+
+/// The `Content-Type` of a `net_request` with a body.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum ContentType {
+    #[serde(rename = "application/json")]
+    Json,
+    #[serde(rename = "text/plain")]
+    Text,
+}
+
+impl ContentType {
+    pub const ALL: [ContentType; 2] = [ContentType::Json, ContentType::Text];
+}
+
+/// The level of the lines in a `log_lines` event. The level `events` has none.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum LogLevel {
+    /// What the host recognised as sign-in data, addresses, account ids and paths is gone.
+    Redacted,
+    /// As the game wrote them.
+    Raw,
+}
+
+impl LogLevel {
+    pub const ALL: [LogLevel; 2] = [LogLevel::Redacted, LogLevel::Raw];
+}
+
+/// Why a storage action was not done, or its answer cannot be given (`store_failed`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum StoreFailClass {
+    /// It would not fit in the plugin's storage.
+    Full,
+    /// The key or the value is not one storage takes.
+    BadKey,
+    /// The file cannot be read or written.
+    Io,
+    /// Too many changes a minute, or too many file writes today.
+    RateLimited,
+}
+
+impl StoreFailClass {
+    pub const ALL: [StoreFailClass; 4] = [
+        StoreFailClass::Full,
+        StoreFailClass::BadKey,
+        StoreFailClass::Io,
+        StoreFailClass::RateLimited,
+    ];
+}
+
+/// Why an SQL action was not done (`sql_failed`). SQLite's own error text goes nowhere: it can
+/// quote data.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SqlFailClass {
+    /// A statement no plugin may run, or a reading one in a batch or a migration.
+    Denied,
+    /// It does not compile, or it failed on the values it met.
+    Syntax,
+    /// A rule of the table does not allow it (`UNIQUE`, `NOT NULL`, `CHECK`, a foreign key).
+    Constraint,
+    /// It would not fit in the limit the user gave the database.
+    Full,
+    /// Too little space is free on the PC's disk.
+    DiskLow,
+    /// The statement, a value, a row or the schema is larger than this interface takes.
+    TooBig,
+    /// A parameter or a result that has no form here, or another number of parameters.
+    BadValue,
+    /// Stopped at its time limit; nothing of it stays.
+    Timeout,
+    /// Too much run time lately, or too many writes in a minute or today.
+    RateLimited,
+    /// Too many actions wait, or something else holds the file.
+    Busy,
+    /// The file was written by a newer version of the plugin.
+    NewerSchema,
+    /// A migration that does not fit the file's schema number, or comes too late.
+    WrongSchema,
+    /// The file does not read as a database.
+    Damaged,
+    /// The file cannot be read or written.
+    Io,
+}
+
+impl SqlFailClass {
+    pub const ALL: [SqlFailClass; 14] = [
+        SqlFailClass::Denied,
+        SqlFailClass::Syntax,
+        SqlFailClass::Constraint,
+        SqlFailClass::Full,
+        SqlFailClass::DiskLow,
+        SqlFailClass::TooBig,
+        SqlFailClass::BadValue,
+        SqlFailClass::Timeout,
+        SqlFailClass::RateLimited,
+        SqlFailClass::Busy,
+        SqlFailClass::NewerSchema,
+        SqlFailClass::WrongSchema,
+        SqlFailClass::Damaged,
+        SqlFailClass::Io,
+    ];
+}
+
+/// The state of a plugin's database at its start (`start`'s `data`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum DatabaseState {
+    Ok,
+    /// Nothing was ever written.
+    New,
+    /// Written by a newer version of the plugin; every action fails.
+    Newer,
+    /// Set aside; every action fails until the user decides.
+    Damaged,
+}
+
+/// Why an `http_post` or `net_request` brought no answer (`http_failed` event). An answer with any status is an
 /// `http` event instead.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum HttpFailClass {
     /// The host did not send it: no sign-in waits for its exchange, the exchange was already
-    /// asked for, the verifier does not match the challenge, or no token is stored.
+    /// asked for, the verifier does not match the challenge, or no token is stored. For a
+    /// `net_request`: the host, the path or the method is not one the plugin may use.
     Refused,
     /// Name lookup, connect or read failed.
     Network,
@@ -85,15 +216,16 @@ pub enum HttpFailClass {
     Timeout,
     /// The secure connection failed (certificate not accepted).
     Tls,
-    /// The answer is larger than 64 KiB.
+    /// The answer is larger than 64 KiB (`http_post`) or 1 MiB (`net_request`).
     TooBig,
-    /// The relay answered with a redirect, which is never followed.
+    /// The answer is a redirect, which is never followed.
     Redirect,
     /// The address resolved into a class the user has not confirmed for it (section 9).
     AddressNotConfirmed,
-    /// Unspecified or multicast answer, or one of the app's own ports.
+    /// Unspecified or multicast answer, or one of the app's own ports. For a `net_request`: any
+    /// answer that is not a public address.
     AddressRefused,
-    /// More than the host's posts a minute.
+    /// More than the host's requests a minute, at once or, for a `net_request`, bytes a day.
     RateLimited,
 }
 

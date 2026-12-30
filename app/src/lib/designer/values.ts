@@ -9,10 +9,13 @@
  * (never served to a panel), `no_watch` (a Game.log watch that is not set up on this PC),
  * `alert_off` (an alert the user switched off), `hidden` (`nav.*`: where the player is, in an answer
  * only where the player shows it), `needs_log` and `needs_missions` (values of a switch
- * that is off: "Read Game.log events", "Missions"), `bad` (a value of a shape the encoding does not have).
+ * that is off: "Read Game.log events", "Missions"), `bad` (a value of a shape the encoding does not have),
+ * and for a plugin's live value (pluginValues.ts) `no_plugin` (no installed plugin declares it) and
+ * `not_here` (an answer that is not for this PC's own windows).
  */
 import type { SignalWire, TelemetrySignals } from '../contract/telemetry';
 import type { RuleValues } from './rules.ts';
+import { defOf, isPluginId, pluginSourcesKnown } from './pluginValues.ts';
 import { signalDef, type SignalDef } from './signals.ts';
 import type { Format, Tone, ToneRule } from './panel.ts';
 
@@ -28,6 +31,8 @@ export type Reading =
   | { t: 'identity' }
   | { t: 'hidden' }
   | { t: 'bad' }
+  | { t: 'no_plugin' }
+  | { t: 'not_here' }
   | { t: 'bool'; v: boolean }
   /** `approx`: worked out since the last reading of the position, drawn with "≈". */
   | { t: 'number'; v: number; approx?: true }
@@ -38,7 +43,7 @@ export type Reading =
   | { t: 'pulse'; count: number };
 
 /** The readings with no value to draw. */
-export type MissingReading = Extract<Reading, { t: 'no_data' | 'no_ship' | 'na' | 'unknown_signal' | 'no_watch' | 'alert_off' | 'needs_log' | 'needs_missions' | 'identity' | 'hidden' | 'bad' }>;
+export type MissingReading = Extract<Reading, { t: 'no_data' | 'no_ship' | 'na' | 'unknown_signal' | 'no_watch' | 'alert_off' | 'needs_log' | 'needs_missions' | 'identity' | 'hidden' | 'bad' | 'no_plugin' | 'not_here' }>;
 
 export function isMissing(r: Reading): r is MissingReading {
   return Object.prototype.hasOwnProperty.call(MISSING_WORD, r.t);
@@ -57,9 +62,12 @@ export const MISSING_WORD: Readonly<Record<MissingReading['t'], string>> = {
   identity: 'Not shown here',
   hidden: 'Position is hidden',
   bad: 'N/A',
+  no_plugin: 'Plugin not installed',
+  not_here: 'Not shown here',
 };
 
 const SHIPS_OWN = /^(ship|control)\./;
+const NO_PLUGIN_DATA = 'No data from the plugin';
 /**
  * Why there is nothing to read, in a line for a panel, a banner or a key. "Not on this ship" is for
  * the ship's own values alone (`id`: the signal read, when there is one).
@@ -67,7 +75,7 @@ const SHIPS_OWN = /^(ship|control)\./;
 export function whyMissing(r: MissingReading, id?: string): string {
   switch (r.t) {
     case 'no_data':
-      return 'No data from the game';
+      return id !== undefined && isPluginId(id) ? NO_PLUGIN_DATA : 'No data from the game';
     case 'no_ship':
       return 'Not in a ship';
     case 'na':
@@ -78,7 +86,7 @@ export function whyMissing(r: MissingReading, id?: string): string {
 }
 
 /** A key's state word has room for one short word; the reason beside it says the rest. */
-export const keyWord = (r: MissingReading): string => (r.t === 'alert_off' ? MISSING_WORD.na : r.t === 'needs_log' || r.t === 'needs_missions' ? MISSING_WORD.no_data : MISSING_WORD[r.t]);
+export const keyWord = (r: MissingReading): string => (r.t === 'alert_off' || r.t === 'no_plugin' || r.t === 'not_here' ? MISSING_WORD.na : r.t === 'needs_log' || r.t === 'needs_missions' ? MISSING_WORD.no_data : MISSING_WORD[r.t]);
 
 /** Where the player is (`nav.*`, crates/starorg-signals): identity class, yet a panel may show it. */
 export const isPositionSignal = (id: string): boolean => id.startsWith('nav.');
@@ -110,8 +118,28 @@ export function decodeWire(w: SignalWire | undefined): Reading {
   return { t: 'bad' };
 }
 
+/**
+ * A plugin's live value: only an answer for this PC's own windows has the block at all. In it
+ * `null` is not set yet; an id that is not in it belongs to a plugin that is off, stopped, blocked
+ * or failed. A value that is not what the plugin declared is never drawn.
+ */
+function readPluginValue(sig: TelemetrySignals | null, id: string): Reading {
+  if (!sig) return { t: 'no_data' };
+  const block = sig.plugin_values;
+  if (!block || typeof block !== 'object') return { t: 'not_here' };
+  const kind = defOf(id)?.kind;
+  if (!kind) return { t: pluginSourcesKnown() ? 'no_plugin' : 'no_data' };
+  if (!own(block, id)) return { t: 'na' };
+  const r = decodeWire(block[id]);
+  if (isMissing(r)) return r.t === 'no_data' ? r : { t: 'na' };
+  const fits =
+    kind.t === 'number' ? r.t === 'number' && r.v >= kind.min! && r.v <= kind.max! : kind.t === 'count' ? r.t === 'number' : kind.t === 'state' ? r.t === 'state' && kind.keys.includes(r.key) : r.t === kind.t;
+  return fits ? r : { t: 'na' };
+}
+
 /** The reading of `id` in an answer (null answer: nothing read yet, NO DATA). */
 export function readSignal(sig: TelemetrySignals | null, id: string): Reading {
+  if (isPluginId(id)) return readPluginValue(sig, id);
   const def = signalDef(id);
   if (!def) return { t: 'unknown_signal' };
   if (neverShown(def)) return { t: 'identity' };
@@ -152,12 +180,16 @@ export function whySilent(ids: readonly string[], drawn: readonly string[], sig:
     return whyMissing(other.r, other.id);
   }
   if (gone.some((g) => g.r.t === 'no_ship')) return whyMissing({ t: 'no_ship' });
-  return gone.some((g) => g.r.t === 'no_data') ? whyMissing({ t: 'no_data' }) : null;
+  // The game's own silence first: a plugin's is said only where nothing else is waited for.
+  const quiet = gone.filter((g) => g.r.t === 'no_data');
+  const first = quiet.find((g) => !isPluginId(g.id)) ?? quiet[0];
+  return first ? whyMissing(first.r, first.id) : null;
 }
 
 /** {@link whySilent}'s lines where the title leaves little room. */
 export const SILENT_SHORT: Readonly<Record<string, string>> = {
   'No data from the game': 'No data',
+  [NO_PLUGIN_DATA]: 'No data',
   'Not on this ship': 'Not on here',
   'Not available now': 'Not now',
   [MISSING_WORD.alert_off]: 'Alert off',
@@ -184,7 +216,7 @@ function switchOf(id: string, sig: TelemetrySignals): MissingReading | null {
  * The rule view of an answer: a number, a word (a state's key, a text) or true/false (a bool, an
  * alert level's `active`), a pulse its count. Missing values and ratio lists are left out, so a
  * rule on them never holds (rules.ts). Identity signals are never in an answer, so never here;
- * `nav.*` is where the player shows it.
+ * `nav.*` is where the player shows it. Nor is a plugin's live value ever here: it is in no rule.
  */
 export function toRuleValues(sig: TelemetrySignals | null): RuleValues {
   const out: Record<string, string | number | boolean> = Object.create(null);

@@ -20,7 +20,8 @@ import { lookFor, makerLook, sampleValues, type MakerSeen } from './viewer.ts';
 
 /** Made-up values for a moment of play, with these alerts on. */
 export function overlaySample(step: MockSignalStep, t: number, alerts: readonly string[] = []): TelemetrySignals {
-  const s = sampleValues(step, t);
+  // No plugin's values: an overlay is not sent any.
+  const { plugin_values: _own, ...s } = sampleValues(step, t);
   const values = { ...s.values };
   for (const id of alerts) if (Object.hasOwn(values, id)) values[id] = { active: true, value: null } as (typeof values)[string];
   return { ...s, values };

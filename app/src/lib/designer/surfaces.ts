@@ -20,6 +20,7 @@ function count(p: Panel, kinds: readonly string[]): number {
   for (const els of [p.elements, ...Object.values(p.shapes ?? {}).map((x) => x!.elements)]) walk(els, '', (e) => kinds.includes(e.kind) && n++);
   return n;
 }
+import { isPluginId } from './pluginValues.ts';
 import { isIdentitySignal, signalDef } from './signals.ts';
 import { signalWords } from './catalog.ts';
 import { isPositionSignal } from './values.ts';
@@ -52,7 +53,8 @@ export function surfaceReport(panel: Panel, serves: SurfaceServes = DEFAULT_SERV
   const ids = signalsOf(panel);
   const place = ids.some(isPositionSignal);
   const identity = ids.filter((id) => isIdentitySignal(id) && !isPositionSignal(id));
-  const unknown = ids.filter((id) => !signalDef(id));
+  const unknown = ids.filter((id) => !signalDef(id) && !isPluginId(id));
+  const theirs = ids.filter(isPluginId).map((id) => `${signalWords(id)} is a plugin's value and stays on this PC: it reads "Not shown here"`);
   const buttons = count(panel, KEYS);
   const common = [
     ...identity.map((id) => `${signalWords(id)} is about who you are: it reads "Not shown here"`),
@@ -69,6 +71,7 @@ export function surfaceReport(panel: Panel, serves: SurfaceServes = DEFAULT_SERV
       const charts = count(panel, ['chart']);
       const pages = count(panel, ['page']);
       const extra = [
+        ...theirs,
         ...crime.map((id) => `${signalWords(id)} only with the source's CrimeStat switch on${id === 'alert.fired' ? ': it counts CrimeStat alerts too' : ''}`),
         ...ids.filter((id) => ALERT_SUMMARIES.includes(id)).map((id) => `${signalWords(id)} leaves CrimeStat alerts out unless the source's CrimeStat switch is on`),
         ...(buttons ? [`${buttons} ${buttons === 1 ? 'control shows its state' : 'controls show their state'} only: no action is served, nothing presses`] : []),
@@ -89,6 +92,7 @@ export function surfaceReport(panel: Panel, serves: SurfaceServes = DEFAULT_SERV
         shown: true,
         reasons: [
           ...common,
+          ...theirs,
           'As part of a screen, on a device with "Screens on this device" on',
           ...shows('paired devices'),
           ...held.map((id) => `${signalWords(id)} is not sent to devices: it reads "NO DATA"`),

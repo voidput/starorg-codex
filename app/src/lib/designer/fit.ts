@@ -42,6 +42,20 @@ export const TITLE_NOTCH = 9;
 export function titleRoom(w: number, frame: { frame?: string; title_at?: string } | undefined, staleW = 0): number {
   return w - staleW - (frame?.frame === 'tab' ? 16 : 0) - titleNotch(frame);
 }
+/** The type and the sides of the line that says whose values a panel shows (customPanel.css `.cp-from`). */
+export const FROM_PX = 11;
+const FROM_SIDES = 12 + 8;
+/**
+ * How a panel's title shares its line with "from Feed" (`from`, null: none): the title's room, the
+ * px the line took of it, and whether the two are drawn on two lines, because on one the title
+ * would be cut at the smallest type. The line itself is never left out.
+ */
+export function titleShare(room: number, titleChars: number, from: string | null): { room: number; took: number; wrap: boolean } {
+  if (from === null) return { room, took: 0, wrap: false };
+  const took = textWidth(from.length, FROM_PX) + FROM_SIDES;
+  return room - took >= textWidth(titleChars, MIN_WORD_PX, true) ? { room: room - took, took, wrap: false } : { room, took: 0, wrap: true };
+}
+
 /** The px the title's notch takes in this frame: TITLE_NOTCH, or 0 where none is drawn. */
 export function titleNotch(frame: { frame?: string; title_at?: string } | undefined): number {
   const f = frame?.frame;

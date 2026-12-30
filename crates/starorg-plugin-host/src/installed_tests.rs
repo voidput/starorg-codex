@@ -6,10 +6,10 @@ use std::path::{Path, PathBuf};
 use starorg_plugin_api::{PluginId, Version};
 
 use crate::installed::{
-    Installed, InstalledEntry, InstalledError, PACKAGE_FILE, install, installed_path, load,
-    package_dir, uninstall,
+    Given, Installed, InstalledEntry, InstalledError, MAX_CAPABILITIES, MAX_CAPABILITY_CHARS,
+    Origin, PACKAGE_FILE, install, installed_path, load, package_dir, time_text, uninstall,
 };
-use crate::package::{Package, PackageError, read_package};
+use crate::package::{KeyId, Package, PackageError, Signer, read_package};
 use crate::package_tests::{PACKAGE, SIG, expected, keys};
 
 fn v(text: &str) -> Version {
@@ -32,7 +32,24 @@ fn entry(version: &str) -> InstalledEntry {
     InstalledEntry {
         version: v(version),
         sha256: [9; 32],
-        capabilities: vec![],
+        signer: Signer::StarOrg {
+            key_id: KeyId::parse("00112233445566FF").unwrap(),
+        },
+        given: given(&[]),
+    }
+}
+
+/// 2026-12-29T18:04:05Z.
+const THEN: u64 = 1_798_567_445;
+
+fn given(caps: &[String]) -> Given {
+    Given {
+        capabilities: caps.to_vec(),
+        off: Vec::new(),
+        origin: Origin::Index,
+        listed: true,
+        installed_at: THEN,
+        data_limit: (caps.iter().any(|c| c.starts_with("data:"))).then_some(1),
     }
 }
 
@@ -59,12 +76,12 @@ fn install_load_and_uninstall() {
     let (_root, data) = data_dir();
     let mut installed = Installed::read(&data).unwrap();
     assert_eq!(installed, Installed::default());
-    install(&data, &mut installed, &package(), &caps()).unwrap();
+    install(&data, &mut installed, &package(), given(&caps())).unwrap();
 
     let got = installed.get(&id()).unwrap().clone();
     assert_eq!(got.version, v("1.2.0"));
     assert_eq!(got.sha256, crate::package::sha256(PACKAGE));
-    assert_eq!(got.capabilities, ["net", "storage"]);
+    assert_eq!(got.given.capabilities, ["net", "storage"]);
     assert_eq!(installed.floor(&id()), Some(v("1.2.0")));
     // What was written reads back the same.
     assert_eq!(Installed::read(&data).unwrap(), installed);
@@ -96,7 +113,7 @@ fn an_update_removes_the_old_version_folder() {
     std::fs::write(old.join(PACKAGE_FILE), b"old").unwrap();
     let mut installed = Installed::default();
     installed.record(id(), entry("1.0.0")).unwrap();
-    install(&data, &mut installed, &package(), &[]).unwrap();
+    install(&data, &mut installed, &package(), given(&[])).unwrap();
     assert!(!old.exists());
     assert_eq!(installed.get(&id()).unwrap().version, v("1.2.0"));
     assert!(load(&data, &installed, &id()).is_ok());
@@ -106,9 +123,9 @@ fn an_update_removes_the_old_version_folder() {
 fn every_written_path_is_under_data() {
     let (root, data) = data_dir();
     let mut installed = Installed::default();
-    install(&data, &mut installed, &package(), &caps()).unwrap();
+    install(&data, &mut installed, &package(), given(&caps())).unwrap();
     // A second install of the same version writes nothing else either.
-    install(&data, &mut installed, &package(), &caps()).unwrap();
+    install(&data, &mut installed, &package(), given(&caps())).unwrap();
     let mut all = Vec::new();
     walk(root.path(), &mut all);
     for p in &all {
@@ -171,7 +188,7 @@ fn every_written_path_is_under_data_with_a_planted_link() {
         std::os::unix::fs::symlink(&outside, &at).unwrap();
         let mut installed = Installed::default();
         assert_eq!(
-            install(&data, &mut installed, &package(), &[]).unwrap_err(),
+            install(&data, &mut installed, &package(), given(&[])).unwrap_err(),
             InstalledError::NotUnderData,
             "{planted}"
         );
@@ -186,7 +203,7 @@ fn every_written_path_is_under_data_with_a_planted_link() {
     std::os::unix::fs::symlink(&outside, installed_path(&data)).unwrap();
     let mut installed = Installed::default();
     assert_eq!(
-        install(&data, &mut installed, &package(), &[]).unwrap_err(),
+        install(&data, &mut installed, &package(), given(&[])).unwrap_err(),
         InstalledError::NotUnderData
     );
     assert_eq!(std::fs::read(&outside).unwrap(), b"made up");
@@ -235,7 +252,7 @@ fn changed_file_after_install() {
     for (what, change) in changes {
         let (_root, data) = data_dir();
         let mut installed = Installed::default();
-        install(&data, &mut installed, &package(), &[]).unwrap();
+        install(&data, &mut installed, &package(), given(&[])).unwrap();
         assert!(load(&data, &installed, &id()).is_ok(), "{what}");
         change(&package_dir(&data, &id(), v("1.2.0")), &data);
         let installed = Installed::read(&data).unwrap();
@@ -252,7 +269,7 @@ fn changed_file_after_install() {
 fn changed_file_after_install_by_a_link() {
     let (root, data) = data_dir();
     let mut installed = Installed::default();
-    install(&data, &mut installed, &package(), &[]).unwrap();
+    install(&data, &mut installed, &package(), given(&[])).unwrap();
     let dir = package_dir(&data, &id(), v("1.2.0"));
     let outside = root.path().join("plugin.wasm");
     std::fs::copy(dir.join("plugin.wasm"), &outside).unwrap();
@@ -271,7 +288,7 @@ fn lower_version() {
     installed.record(id(), entry("1.3.0")).unwrap();
     // The installer refuses it and writes nothing.
     assert_eq!(
-        install(&data, &mut installed, &package(), &[]).unwrap_err(),
+        install(&data, &mut installed, &package(), given(&[])).unwrap_err(),
         InstalledError::LowerVersion
     );
     assert!(!data.join("plugins").exists());
@@ -302,7 +319,7 @@ fn lower_after_removal() {
     assert!(installed.get(&id()).is_none());
     assert_eq!(installed.floor(&id()), Some(v("1.3.0")));
     assert_eq!(
-        install(&data, &mut installed, &package(), &[]).unwrap_err(),
+        install(&data, &mut installed, &package(), given(&[])).unwrap_err(),
         InstalledError::LowerVersion
     );
     let mut e = expected();
@@ -315,44 +332,79 @@ fn lower_after_removal() {
     // A reinstall of the version removed is allowed.
     let (_root, data) = data_dir();
     let mut installed = Installed::default();
-    install(&data, &mut installed, &package(), &[]).unwrap();
+    install(&data, &mut installed, &package(), given(&[])).unwrap();
     uninstall(&data, &mut installed, &id()).unwrap();
     let mut installed = Installed::read(&data).unwrap();
     assert_eq!(installed.floor(&id()), Some(v("1.2.0")));
-    install(&data, &mut installed, &package(), &[]).unwrap();
+    install(&data, &mut installed, &package(), given(&[])).unwrap();
 }
 
+/// Spec 22.5.
 #[test]
-fn installed_toml_reads_strictly() {
+fn installed_toml_format_2() {
     let hash = "ab".repeat(32);
     let good = format!(
-        "format = 1\n\n[plugin.\"com.example.lights\"]\nversion = \"1.2.0\"\n\
-         sha256 = \"{hash}\"\ncapabilities = [\"net\"]\n\n[seen]\n\
-         \"com.example.gone\" = \"2.0.0\"\n\"com.example.lights\" = \"1.2.0\"\n"
+        "format = 2\n\n[plugin.\"com.example.lights\"]\nversion = \"1.2.0\"\n\
+         sha256 = \"{hash}\"\nsigner = \"00112233445566FF\"\norigin = \"file\"\n\
+         listed = false\ninstalled_at = \"2026-12-29T18:04:05Z\"\n\
+         capabilities = [\"data:1024\", \"log:events\"]\noff = [\"log:events\"]\n\
+         data_limit = 512\n\n[seen.\"com.example.floor\"]\nversion = \"3.0.0\"\n\
+         listed = false\n\n[seen.\"com.example.gone\"]\nversion = \"2.0.0\"\n\
+         sha256 = \"{hash}\"\nlisted = true\n\n[seen.\"com.example.lights\"]\n\
+         version = \"1.2.0\"\nsha256 = \"{hash}\"\nlisted = false\n"
     );
     let parsed = Installed::parse(&good).unwrap();
     assert_eq!(parsed.to_toml(), good);
-    assert_eq!(
-        parsed.floor(&PluginId::parse("com.example.gone").unwrap()),
-        Some(v("2.0.0"))
-    );
+    let e = parsed.get(&id()).unwrap();
+    assert_eq!(e.given.installed_at, THEN);
+    assert_eq!(e.given.origin, Origin::File);
+    assert_eq!(e.given.data_limit, Some(512));
+    assert_eq!(e.on(), ["data:1024"]);
+    let gone = PluginId::parse("com.example.gone").unwrap();
+    assert_eq!(parsed.floor(&gone), Some(v("2.0.0")));
 
+    let swap = |from: &str, to: &str| {
+        let bad = good.replacen(from, to, 1);
+        assert_ne!(bad, good, "{from}");
+        bad
+    };
     let bad = [
         String::new(),
-        "format = 2\n".to_string(),
-        good.replace("format = 1", "format = 1\nextra = 1"),
-        good.replace("capabilities", "caps"),
-        good.replace(&hash, "AB"),
-        good.replace(&hash, &"AB".repeat(32)),
-        good.replace("[\"net\"]", "[\"Net\"]"),
-        good.replace("[\"net\"]", "[\"a b\"]"),
-        good.replace("version = \"1.2.0\"", "version = \"1.2\""),
-        good.replace(
-            "\"com.example.lights\" = \"1.2.0\"",
-            "\"com.example.lights\" = \"1.1.0\"",
+        "format = 3\n".to_string(),
+        // Format 1 has no reader: no shipped build wrote it.
+        "format = 1\n".to_string(),
+        format!(
+            "format = 1\n[plugin.\"com.example.lights\"]\nversion = \"1.2.0\"\n\
+             sha256 = \"{hash}\"\ncapabilities = []\n[seen]\n\"com.example.lights\" = \"1.2.0\"\n"
         ),
-        good.replace("\"com.example.lights\" = \"1.2.0\"\n", ""),
-        good.replace("[plugin.\"com.example.lights\"]", "[plugin.\"lights\"]"),
+        swap("format = 2", "format = 2\nextra = 1"),
+        swap("origin", "from"),
+        swap("listed = false\ninstalled_at", "installed_at"),
+        swap("listed = false", "listed = \"no\""),
+        swap("listed = false", "listed = false\nnote = 1"),
+        swap("\"file\"", "\"chat\""),
+        swap("00112233445566FF", "00112233445566ff"),
+        swap("00112233445566FF", "0011"),
+        swap(&hash, "AB"),
+        swap(&hash, &"AB".repeat(32)),
+        // Other bytes than the floor's under the floor's version.
+        swap(&hash, &"cd".repeat(32)),
+        swap("2026-12-29T18", "2026-12-29 18"),
+        swap("2026-12-29", "2026-02-30"),
+        swap("18:04:05", "24:04:05"),
+        swap("off = [\"log:events\"]", "off = [\"log:raw\"]"),
+        swap("data_limit = 512\n", ""),
+        swap("data_limit = 512", "data_limit = -1"),
+        swap("\"data:1024\", ", ""),
+        swap("\"log:events\"", "\"Log:events\""),
+        swap("version = \"1.2.0\"", "version = \"1.2\""),
+        // Above its floor.
+        swap("version = \"1.2.0\"", "version = \"1.3.0\""),
+        swap(
+            "[seen.\"com.example.lights\"]",
+            "[seen.\"com.example.other\"]",
+        ),
+        swap("[plugin.\"com.example.lights\"]", "[plugin.\"lights\"]"),
         "not toml [".to_string(),
     ];
     for text in bad {
@@ -362,6 +414,65 @@ fn installed_toml_reads_strictly() {
             "{text}"
         );
     }
+}
+
+#[test]
+fn times_are_written_as_dates() {
+    for (unix, text) in [
+        (0, "1970-01-01T00:00:00Z"),
+        (951_782_399, "2000-02-28T23:59:59Z"),
+        (951_782_400, "2000-02-29T00:00:00Z"),
+        (THEN, "2026-12-29T18:04:05Z"),
+        (4_102_444_800, "2100-01-01T00:00:00Z"),
+        (u64::MAX, "9999-12-31T23:59:59Z"),
+    ] {
+        assert_eq!(time_text(unix), text);
+    }
+}
+
+/// One version is one file, also after a removal; only a copy the list never had gives way.
+#[test]
+fn same_version_other_bytes() {
+    let other = |listed: bool, byte: u8| {
+        let mut e = entry("1.2.0");
+        e.sha256 = [byte; 32];
+        e.given.listed = listed;
+        e
+    };
+    let mut i = Installed::default();
+    i.record(id(), other(true, 1)).unwrap();
+    i.record(id(), other(true, 1)).unwrap();
+    for listed in [true, false] {
+        assert_eq!(
+            i.record(id(), other(listed, 2)).unwrap_err(),
+            InstalledError::OtherBytes
+        );
+    }
+    i.forget(&id());
+    assert_eq!(
+        i.record(id(), other(true, 2)).unwrap_err(),
+        InstalledError::OtherBytes
+    );
+
+    let mut i = Installed::default();
+    i.record(id(), other(false, 1)).unwrap();
+    assert_eq!(
+        i.record(id(), other(false, 2)).unwrap_err(),
+        InstalledError::OtherBytes
+    );
+    i.forget(&id());
+    i.record(id(), other(true, 2)).unwrap();
+    // From here on the listed bytes are the version's.
+    assert_eq!(
+        i.record(id(), other(true, 1)).unwrap_err(),
+        InstalledError::OtherBytes
+    );
+    // A copy that was listed once stays one.
+    i.record(id(), other(false, 2)).unwrap();
+    assert_eq!(
+        i.record(id(), other(true, 3)).unwrap_err(),
+        InstalledError::OtherBytes
+    );
 }
 
 #[test]
@@ -380,6 +491,64 @@ fn a_corrupt_or_huge_installed_toml_is_refused() {
     assert_eq!(Installed::read(&data).unwrap_err(), InstalledError::TooBig);
 }
 
+/// The longest grant string and the largest list a manifest can ask for: written, read back,
+/// and what the runner and the `start` event take. A new key without a line in
+/// `Granted::asked` shows here as a count that does not fit.
+#[test]
+fn longest_grant_string_reads_back() {
+    use crate::sandbox::{Granted, grants};
+    use starorg_plugin_api::manifest::{MAX_NET, MAX_NET_PREFIX};
+    use starorg_plugin_api::{Manifest, wasm};
+
+    let label = "h".repeat(63);
+    let nets: Vec<String> = (0..MAX_NET)
+        .map(|n| {
+            let host = format!(
+                "{label}.{label}.{label}.{n:0>57}.org",
+                n = format!("a{n:02}")
+            );
+            assert_eq!(host.len(), 253);
+            // Every kind of character a prefix may have.
+            format!("\"{host}/{:~<126}/\"", "In/a!$&'()*+,;=:@_-.x")
+        })
+        .collect();
+    let m = Manifest::parse(&format!(
+        "[plugin]\nid = \"com.example.lights\"\nname = \"L\"\ndescription = \"L.\"\n\
+         version = \"1.0.0\"\napi = \"1\"\nkind = [\"sink\"]\n[capabilities]\n\
+         net = [{}]\nlog = \"redacted\"\nstorage = \"16MiB\"\nteam = true\nsign_in = true\n\
+         data = \"10240MiB\"\nvalues = 32\nmemory = \"64MiB\"\n\
+         content = [\"looks\", \"panels\", \"mfds\"]\nshared = [\"frame\", \"signals\", \"session\", \"help\"]\n\
+         user_origin = [\"ws\", \"auth\"]\nsecrets = [\"token\", \"door\"]\n",
+        nets.join(", ")
+    ))
+    .unwrap();
+    let asked = Granted::asked(&m);
+    // 48 hosts, 16 others: every place there is.
+    assert_eq!(asked.len(), MAX_NET + 16);
+    assert!(asked.len() <= MAX_CAPABILITIES);
+    let longest = asked.iter().map(String::len).max().unwrap();
+    assert_eq!(longest, "net:".len() + 253 + MAX_NET_PREFIX);
+    // The same with the name `net_ws` still fits.
+    assert!(longest + 3 <= MAX_CAPABILITY_CHARS);
+    assert_eq!(
+        (MAX_CAPABILITIES, MAX_CAPABILITY_CHARS),
+        (wasm::MAX_GRANTS, wasm::MAX_GRANT)
+    );
+
+    let (_root, data) = data_dir();
+    let mut installed = Installed::read(&data).unwrap();
+    install(&data, &mut installed, &package(), given(&asked)).unwrap();
+    let back = Installed::read(&data).unwrap();
+    let got = &back.get(&id()).unwrap().given.capabilities;
+    let mut want = asked.clone();
+    want.sort();
+    assert_eq!(got, &want);
+    let granted = Granted::parse(got).unwrap();
+    assert_eq!(granted.asked_by(&m), Ok(()));
+    assert_eq!(granted.log(), Some(grants::LogGrant::Redacted));
+    assert_eq!(granted.net().count(), MAX_NET);
+}
+
 #[test]
 fn bad_capabilities_are_refused() {
     let (_root, data) = data_dir();
@@ -388,11 +557,15 @@ fn bad_capabilities_are_refused() {
         vec![String::new()],
         vec!["Net".to_string()],
         vec!["a\"b".to_string()],
-        vec!["x".repeat(65)],
+        vec!["Net:api.example.org".to_string()],
+        vec!["net:a\\b".to_string()],
+        vec!["net:a b".to_string()],
+        vec!["net:\u{e9}".to_string()],
+        vec!["x".repeat(MAX_CAPABILITY_CHARS + 1)],
         (0..65).map(|i| format!("c{i}")).collect(),
     ] {
         assert_eq!(
-            install(&data, &mut installed, &package(), &caps).unwrap_err(),
+            install(&data, &mut installed, &package(), given(&caps)).unwrap_err(),
             InstalledError::BadCapability
         );
     }

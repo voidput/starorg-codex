@@ -39,8 +39,8 @@ ureq = { version = "3", default-features = false, features = ["native-tls-no-def
 # fake_token for the tests.
 starorg-share = { workspace = true, features = ["test-support"] }
 # Only for the drift tests that hold this crate's caps, grammars and failure codes to the
-# plugin interface's. Never a normal dependency (AGENTS.md: only the app and the plugin host
-# depend on starorg-plugin-api).
+# plugin interface's. Never a normal dependency (AGENTS.md: only the app, the plugin host
+# and starorg-plugin-wasm depend on starorg-plugin-api).
 starorg-plugin-api.workspace = true
 tokio = { version = "1", default-features = false, features = ["rt", "rt-multi-thread", "sync", "time", "macros", "net", "test-util"] }
 

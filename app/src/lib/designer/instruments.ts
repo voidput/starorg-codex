@@ -5,7 +5,8 @@
  */
 import type { BannerItem, Mark, ToneRule, Tone } from './panel.ts';
 import { evalRule, ruleSignals, type Rule, type RuleValues } from './rules.ts';
-import { signalDef, type SignalDef } from './signals.ts';
+import { defOf } from './pluginValues.ts';
+import type { SignalDef } from './signals.ts';
 import { unreadable } from './keys.ts';
 import { textWidth } from './fit.ts';
 import { readSignal, type MissingReading, type Reading } from './values.ts';
@@ -231,7 +232,7 @@ export function sampleHistory(ids: readonly string[], now: number, valueOf: (id:
   const series: Record<string, (number | null)[]> = {};
   for (const [k, id] of ids.entries()) {
     const v = valueOf(id);
-    const def = signalDef(id);
+    const def = defOf(id);
     const [lo, hi] = def?.kind.t === 'number' && def.kind.min !== null && def.kind.max !== null ? [def.kind.min, def.kind.max] : [-Infinity, Infinity];
     const wave = (i: number) => Math.sin(i / 23 + k * 1.7) * 0.5 + Math.sin(i / 7.3 + k) * 0.16 + Math.sin(i / 61 + k * 0.6) * 0.34;
     const size = hi === Infinity ? Math.max(1, Math.abs(v ?? 0) * 0.45) : (hi - lo) * 0.16;

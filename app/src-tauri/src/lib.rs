@@ -314,14 +314,20 @@ pub fn run() {
         // host pass that changed it.
         {
             use tauri::Emitter;
-            let b = app.state::<BackendState>().0.clone();
+            let shared = app.state::<BackendState>().0.clone();
+            // Weak: the host is the backend's own.
+            let b = std::sync::Arc::downgrade(&shared);
             let handle = app.handle().clone();
-            b.plugins_host().set_sink(std::sync::Arc::new(
+            shared.plugins_host().set_sink(std::sync::Arc::new(
                 move |l: &starorg_plugin_host::PluginList| {
-                    let _ = handle.emit(
-                        contract::plugins::PLUGINS_EVENT,
-                        contract::plugins::PluginList::from(l),
-                    );
+                    let Some(b) = b.upgrade() else {
+                        return;
+                    };
+                    let _ = handle.emit(contract::plugins::PLUGINS_EVENT, b.plugin_list(l));
+                    // A plugin's looks, panels and screens came or went: as for a pack.
+                    if b.plugins_packages().is_some_and(|p| p.documents_changed()) {
+                        let _ = handle.emit(contract::packs::PACKS_EVENT, ());
+                    }
                 },
             ));
         }

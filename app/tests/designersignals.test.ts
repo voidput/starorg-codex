@@ -78,3 +78,10 @@ test('the generator refuses a golden row without verified / needs_ship, or with 
 test('the scraping of table.rs is gone: the mirror depends on the golden file only', () => {
   assert.doesNotMatch(read('gen-signals.ts'), /table\.rs'|tableFacts/);
 });
+
+test('no family is called plugin: that is where plugins\' own values live', () => {
+  assert.ok(!SIGNALS.some((s) => s.id.startsWith('plugin.') || (s.family as string) === 'plugin'));
+  const golden = JSON.parse(read(GOLDEN));
+  const text = JSON.stringify(golden).replaceAll('"timers.', '"plugin.').replaceAll('"timers"', '"plugin"');
+  assert.throws(() => generate(text), /plugin/);
+});

@@ -1507,6 +1507,11 @@ export interface TelemetrySignals {
   /** When the answer was made (Unix ms). */
   at_ms: number;
   values: Record<string, SignalWire>;
+  /**
+   * The live values of the plugins that run, by id (`plugin.<slug>.<name>`), encoded as a signal's:
+   * `null` not set yet, `{special: 'na'}` not available. Only this PC's own windows get the block; no signals.
+   */
+  plugin_values?: Record<string, SignalWire>;
 }
 
 /** `telemetry_bridge_configure`: the telemetry bridge's switch and port (saved). */

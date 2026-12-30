@@ -9,7 +9,7 @@
   import type { LevelsEl } from '@/lib/designer/panel';
   import type { TelemetrySignals } from '@/lib/contract/telemetry';
   import { levelsLayout } from '@/lib/designer/instruments';
-  import { signalDef } from '@/lib/designer/signals';
+  import { defOf } from '@/lib/designer/pluginValues';
   import { accepts } from '@/lib/designer/panel';
   import { TONE_WORD, isMissing, levelOf, neverShown, readSignal, readingText, toneFor } from '@/lib/designer/values';
   import { signalWords } from '@/lib/designer/catalog';
@@ -26,7 +26,7 @@
   const slides = new Glide();
   const items = $derived(
     el.items.map((it, i) => {
-      const def = signalDef(it.signal);
+      const def = defOf(it.signal);
       const r = readSignal(values, it.signal);
       const wrong = !!def && !neverShown(def) && !accepts('level_item', def);
       const level = wrong ? null : levelOf(r, def);

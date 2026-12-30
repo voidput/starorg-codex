@@ -2,7 +2,7 @@
 //! S3), in `fixtures/wasm-v1/`:
 //!
 //! - `events/<t>[.<case>].json`: an event head; `events/<t>.body` the body of `ws_text`,
-//!   `http` and `frame`;
+//!   `http`, `frame`, `log_lines` and `sql_rows`;
 //! - `actions/<t>[.<case>].json`: one action; `answer.json`: one answer;
 //! - `bad/<rule>.json`: `{"expect": <error text>, "head": .., "body": ..}` or
 //!   `{"expect": .., "answer": ..}`, one per rule; `head_raw` or `answer_raw` instead holds the
@@ -21,7 +21,7 @@ use serde_json::Value;
 use sha2::{Digest, Sha256};
 use starorg_plugin_api::wasm::{Action, Event, StatusAction, parse_answer};
 
-const EVENTS: [&str; 14] = [
+const EVENTS: [&str; 22] = [
     "start",
     "stop",
     "timer",
@@ -36,8 +36,16 @@ const EVENTS: [&str; 14] = [
     "http_failed",
     "sign_in",
     "sign_in_result",
+    "log_events",
+    "log_lines",
+    "store_value",
+    "store_keys",
+    "store_failed",
+    "sql_rows",
+    "sql_done",
+    "sql_failed",
 ];
-const ACTIONS: [&str; 12] = [
+const ACTIONS: [&str; 21] = [
     "ws_open",
     "ws_send",
     "ws_close",
@@ -50,8 +58,17 @@ const ACTIONS: [&str; 12] = [
     "status",
     "team",
     "help_ready",
+    "net_request",
+    "store_set",
+    "store_delete",
+    "store_get",
+    "store_list",
+    "sql",
+    "sql_batch",
+    "sql_migrate",
+    "value_set",
 ];
-const BULK: [&str; 3] = ["ws_text", "http", "frame"];
+const BULK: [&str; 5] = ["ws_text", "http", "frame", "log_lines", "sql_rows"];
 
 fn root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("fixtures/wasm-v1")

@@ -26,6 +26,11 @@ pub enum Capability {
     SignIn,
     Secrets,
     Team,
+    Log,
+    Data,
+    Values,
+    Content,
+    Memory,
 }
 
 impl Capability {
@@ -46,6 +51,11 @@ impl Capability {
             Capability::SignIn => "sign_in",
             Capability::Secrets => "secrets",
             Capability::Team => "team",
+            Capability::Log => "log",
+            Capability::Data => "data",
+            Capability::Values => "values",
+            Capability::Content => "content",
+            Capability::Memory => "memory",
         }
     }
 }

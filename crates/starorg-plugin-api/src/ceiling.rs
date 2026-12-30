@@ -15,7 +15,7 @@ use std::fmt;
 
 use starorg_signals::Source;
 
-use crate::manifest::Manifest;
+use crate::manifest::{Manifest, net_within};
 
 /// Why a package's manifest is above its slot's ceiling. A closed list; `&'static str` is the
 /// dotted key it is about.
@@ -103,7 +103,10 @@ pub fn within_ceiling(package: &Manifest, stub: &Manifest) -> Result<(), Ceiling
             "capabilities.signal_sources",
             !p.signal_sources.has(Source::Game) || s.signal_sources.has(Source::Game),
         ),
-        ("capabilities.net", subset(&p.net, &s.net)),
+        (
+            "capabilities.net",
+            p.net.iter().all(|e| s.net.iter().any(|c| net_within(e, c))),
+        ),
         ("capabilities.storage", storage_ok),
         ("capabilities.actions", !p.actions || s.actions),
         ("capabilities.hid", hid_ok),
@@ -115,6 +118,13 @@ pub fn within_ceiling(package: &Manifest, stub: &Manifest) -> Result<(), Ceiling
         ("capabilities.sign_in", !p.sign_in || s.sign_in),
         ("capabilities.secrets", subset(&p.secrets, &s.secrets)),
         ("capabilities.team", !p.team || s.team),
+        ("capabilities.log", p.log <= s.log),
+        ("capabilities.data", p.data <= s.data),
+        ("capabilities.values", p.values <= s.values),
+        ("capabilities.content", subset(&p.content, &s.content)),
+        // Without the key a plugin gets the default, or the row's cap when that is lower: a stub
+        // that names no memory allows no package to name one.
+        ("capabilities.memory", p.memory <= s.memory),
     ] {
         if !ok {
             return Err(CeilingError::AboveCeiling(key));

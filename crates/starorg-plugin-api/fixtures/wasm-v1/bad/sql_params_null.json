@@ -1,0 +1,11 @@
+{
+  "expect": "wrong type or value",
+  "answer": [
+    {
+      "t": "sql",
+      "id": 1,
+      "sql": "DELETE FROM run",
+      "params": null
+    }
+  ]
+}

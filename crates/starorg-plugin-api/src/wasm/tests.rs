@@ -360,6 +360,14 @@ fn debug_prints_no_player_data_or_relay_text() {
         "made-up-pass",
         "the relay says this",
         "Pilot Planted",
+        "net:hooks.example.com/in/planted/",
+        "planted.example.org",
+        "/in/planted/secret",
+        "Bearer planted-value",
+        "planted body",
+        "planted.key",
+        "planted log line",
+        "planted_class",
     ];
     let debug = [
         format!(
@@ -376,6 +384,7 @@ fn debug_prints_no_player_data_or_relay_text() {
                 h["settings"] = json!({"room": planted[2], "name": planted[3],
                     "room_id": planted[4]});
                 h["secrets"] = json!({"token": TOKEN, "pass": planted[5]});
+                h["grants"] = json!([planted[8]]);
             }))
             .unwrap()
         ),
@@ -387,6 +396,44 @@ fn debug_prints_no_player_data_or_relay_text() {
             "{:?}",
             one(&json!({"t": "status", "state": "connected", "member": planted[7]}).to_string())
                 .unwrap()
+        ),
+        format!(
+            "{:?}",
+            one(
+                &json!({"t": "net_request", "id": 1, "host": planted[9], "method": "POST",
+                "path": planted[10], "authorization": planted[11], "body": planted[12]})
+                .to_string()
+            )
+            .unwrap()
+        ),
+        format!(
+            "{:?}",
+            one(&json!({"t": "store_set", "key": planted[13], "value": planted[12]}).to_string())
+                .unwrap()
+        ),
+        format!(
+            "{:?}",
+            ev(json!({"t": "store_value", "id": 1, "key": planted[13], "value": planted[12]}))
+                .unwrap()
+        ),
+        format!(
+            "{:?}",
+            ev(json!({"t": "store_keys", "id": 1, "keys": [planted[13]]})).unwrap()
+        ),
+        format!(
+            "{:?}",
+            ev(json!({"t": "log_events", "seq": 1, "dropped": 0,
+                "items": [{"kind": "zone", "data": {"class": planted[15]}}]}))
+            .unwrap()
+        ),
+        format!(
+            "{:?}",
+            ev_body(
+                json!({"t": "log_lines", "level": "raw", "seq": 1, "lines": 1, "dropped": 0,
+                    "cut": 0, "held_back": 0}),
+                planted[14].as_bytes()
+            )
+            .unwrap()
         ),
     ];
     for d in &debug {
@@ -416,6 +463,17 @@ fn every_closed_list_round_trips() {
     names(&SignInError::ALL);
     names(&StatusState::ALL);
     names(&StatusReason::ALL);
+    names(&LogLevel::ALL);
+    names(&StoreFailClass::ALL);
+    let wire = |v: serde_json::Value| v.as_str().map(str::to_string).unwrap();
+    assert_eq!(
+        HttpMethod::ALL.map(|m| wire(serde_json::to_value(m).unwrap())),
+        ["GET", "POST"]
+    );
+    assert_eq!(
+        ContentType::ALL.map(|c| wire(serde_json::to_value(c).unwrap())),
+        ["application/json", "text/plain"]
+    );
     // Reason and state agree on which states carry one.
     for r in StatusReason::ALL {
         assert!(r.state().takes_reason());
@@ -470,9 +528,16 @@ fn start(edit: impl FnOnce(&mut serde_json::Value)) -> serde_json::Value {
 #[test]
 fn event_body_caps_and_utf8() {
     let http = json!({"t": "http", "id": 1, "status": 200});
-    assert!(ev_body(http.clone(), &vec![b'x'; MAX_HTTP_ANSWER]).is_ok());
+    assert!(ev_body(http.clone(), &vec![b'x'; MAX_NET_ANSWER]).is_ok());
     assert_eq!(
-        ev_body(http.clone(), &vec![b'x'; MAX_HTTP_ANSWER + 1]),
+        ev_body(http.clone(), &vec![b'x'; MAX_NET_ANSWER + 1]),
+        Err(WasmError::TooLarge("body"))
+    );
+    let lines = json!({"t": "log_lines", "level": "raw", "seq": 1, "lines": 256, "dropped": 0,
+        "cut": 0, "held_back": 0});
+    assert!(ev_body(lines.clone(), &vec![b'x'; MAX_LOG_BODY]).is_ok());
+    assert_eq!(
+        ev_body(lines, &vec![b'x'; MAX_LOG_BODY + 1]),
         Err(WasmError::TooLarge("body"))
     );
     let text = json!({"t": "ws_text"});
@@ -602,6 +667,59 @@ fn start_event_rules() {
     );
 }
 
+/// A plugin without the relay's capabilities gets no `mode`, `settings` or `secrets`.
+#[test]
+fn start_without_the_relay_profile() {
+    let bare = |grants: serde_json::Value| {
+        ev(start(|h| {
+            let h = h.as_object_mut().unwrap();
+            for k in ["mode", "settings", "secrets"] {
+                h.remove(k);
+            }
+            h.insert("grants".into(), grants);
+        }))
+    };
+    let e = bare(json!(["log:events", "net:hooks.example.com/in/abc/"])).unwrap();
+    let EventKind::Start {
+        mode,
+        settings,
+        secrets,
+        grants,
+        ..
+    } = &e.kind
+    else {
+        panic!("a start");
+    };
+    assert!(mode.is_none() && settings.is_none() && secrets.is_none());
+    assert_eq!(grants.len(), 2);
+    let longest = "g".repeat(MAX_GRANT);
+    let most: Vec<String> = (0..MAX_GRANTS).map(|i| format!("g{i}")).collect();
+    assert!(bare(json!([longest])).is_ok());
+    assert!(bare(json!(most)).is_ok());
+    let mut more = most.clone();
+    more.push("one".into());
+    for bad in [
+        json!([""]),
+        json!(["g".repeat(MAX_GRANT + 1)]),
+        json!(more),
+        json!(["team", "team"]),
+        json!(["log: events"]),
+        json!(["log:\u{e9}"]),
+    ] {
+        assert_eq!(bare(bad), Err(WasmError::Invalid("grants")));
+    }
+    for bad in [
+        json!("team"),
+        json!(["team", null]),
+        json!([["team"]]),
+        json!([1]),
+    ] {
+        assert_eq!(bare(bad.clone()), Err(WasmError::WrongType), "{bad}");
+    }
+    // The list is `start`'s only.
+    assert!(ev(json!({"t": "timer", "slot": 1, "grants": []})).is_err());
+}
+
 #[test]
 fn sign_in_event_rules() {
     assert!(ev(json!({"t": "sign_in", "random": RANDOM})).is_ok());
@@ -677,6 +795,64 @@ fn actions_are_objects_with_named_fields() {
     ];
     for (i, edit) in bad.into_iter().enumerate() {
         assert_eq!(team(edit), Err(WasmError::WrongType), "case {i}");
+    }
+}
+
+#[test]
+fn net_request_caps() {
+    let post = |edit: &dyn Fn(&mut serde_json::Value)| {
+        let mut a = json!({"t": "net_request", "id": 1, "host": "api.example.org",
+            "method": "POST", "path": "/", "body": ""});
+        edit(&mut a);
+        one(&a.to_string()).map(|_| ())
+    };
+    assert_eq!(post(&|_| ()), Ok(()));
+    let path = |n: usize| format!("/{}", "p".repeat(n - 1));
+    assert_eq!(post(&|a| a["path"] = json!(path(MAX_NET_PATH))), Ok(()));
+    assert_eq!(
+        post(&|a| a["path"] = json!(path(MAX_NET_PATH + 1))),
+        Err(WasmError::Invalid("path"))
+    );
+    assert_eq!(
+        post(&|a| a["body"] = json!("x".repeat(MAX_NET_BODY))),
+        Ok(())
+    );
+    assert_eq!(
+        post(&|a| a["body"] = json!("x".repeat(MAX_NET_BODY + 1))),
+        Err(WasmError::TooLarge("body"))
+    );
+    assert_eq!(
+        post(&|a| a["authorization"] = json!("a".repeat(MAX_NET_AUTHORIZATION))),
+        Ok(())
+    );
+    for bad in [
+        String::new(),
+        "a".repeat(MAX_NET_AUTHORIZATION + 1),
+        "é".into(),
+    ] {
+        assert_eq!(
+            post(&|a| a["authorization"] = json!(bad)),
+            Err(WasmError::Invalid("authorization"))
+        );
+    }
+}
+
+#[test]
+fn log_events_hold_at_most_64_items_of_kind_time_and_data() {
+    let items = |n: usize| {
+        let item = json!({"kind": "zone", "t_ms": 1, "data": {"classes": ["A", "B"]}});
+        ev(json!({"t": "log_events", "seq": 1, "dropped": 0, "items": vec![item; n]})).map(|_| ())
+    };
+    assert_eq!(items(MAX_LOG_ITEMS), Ok(()));
+    assert_eq!(items(MAX_LOG_ITEMS + 1), Err(WasmError::Invalid("items")));
+    for (item, e) in [
+        (json!(["zone"]), WasmError::WrongType),
+        (json!({"kind": "zone", "t_ms": null}), WasmError::WrongType),
+        (json!({"kind": ["zone"]}), WasmError::WrongType),
+        (json!({}), WasmError::MissingField),
+    ] {
+        let got = ev(json!({"t": "log_events", "seq": 1, "dropped": 0, "items": [item]}));
+        assert_eq!(got.unwrap_err(), e);
     }
 }
 
@@ -866,7 +1042,7 @@ fn head_json_refuses_what_parse_would() {
         at(EventKind::Http {
             id: 1,
             status: 200,
-            body: Opaque("x".repeat(MAX_HTTP_ANSWER + 1)),
+            body: Opaque("x".repeat(MAX_NET_ANSWER + 1)),
         }),
     ];
     for e in bad {

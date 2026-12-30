@@ -7,6 +7,7 @@
  */
 import { humanName } from '../telemetry.ts';
 import { validActionName } from './panel.ts';
+import { isPluginId, pluginValueGroups } from './pluginValues.ts';
 import { SIGNALS, type Family, type SignalDef } from './signals.ts';
 import { neverShown } from './values.ts';
 
@@ -25,9 +26,9 @@ const FAMILY_ORDER: readonly Family[] = ['ship', 'actor', 'control', 'alert', 'm
 
 const WORD_FIX: Readonly<Record<string, string>> = { ifcs: 'IFCS', g: 'G', qt: 'QT', esp: 'ESP', vtol: 'VTOL', fps: 'FPS', id: 'id' };
 
-/** "ship.fuel.hydrogen" -> "Fuel hydrogen"; "control.ifcs.g_safe" -> "IFCS g safe". */
+/** "ship.fuel.hydrogen" -> "Fuel hydrogen"; "control.ifcs.g_safe" -> "IFCS g safe"; "plugin.feed.queue" -> "Queue" (its group or its panel says whose). */
 export function signalWords(id: string): string {
-  const parts = id.split('.').slice(1).join(' ').split(/[_ ]+/).filter(Boolean);
+  const parts = id.split('.').slice(isPluginId(id) ? 2 : 1).join(' ').split(/[_ ]+/).filter(Boolean);
   const words = parts.map((w) => WORD_FIX[w] ?? w);
   const s = words.join(' ');
   return s ? s[0]!.toUpperCase() + s.slice(1) : id;
@@ -63,24 +64,30 @@ export function kindWords(def: SignalDef): string {
 }
 
 export interface SignalGroup {
-  family: Family;
+  /** A family of the catalogue, or `plugin-<slug>`. */
+  family: string;
   label: string;
   signals: SignalDef[];
 }
 
-/** Signals an element may bind, grouped by family, matching `query` (words or id, any order). */
-export function pickableSignals(filter: (d: SignalDef) => boolean = () => true, query = ''): SignalGroup[] {
+/**
+ * Signals an element may bind, grouped by family, matching `query` (words or id, any order).
+ * `plugins`: the installed plugins' live values after them, a group each. Never for a rule.
+ */
+export function pickableSignals(filter: (d: SignalDef) => boolean = () => true, query = '', plugins = false): SignalGroup[] {
   const terms = query.toLowerCase().split(/\s+/).filter(Boolean);
   const hit = (d: SignalDef) => {
     if (!terms.length) return true;
     const hay = `${d.id} ${signalWords(d.id)} ${kindWords(d)}`.toLowerCase();
     return terms.every((t) => hay.includes(t));
   };
-  return FAMILY_ORDER.map((family) => ({
+  const own: SignalGroup[] = FAMILY_ORDER.map((family) => ({
     family,
     label: FAMILY_LABEL[family],
     signals: SIGNALS.filter((d) => d.family === family && !neverShown(d) && d.retired === null && filter(d) && hit(d)),
-  })).filter((g) => g.signals.length > 0);
+  }));
+  const theirs = plugins ? pluginValueGroups().map((g) => ({ family: `plugin-${g.slug}`, label: `Plugin: ${g.name}`, signals: g.defs.filter((d) => filter(d) && hit(d)) })) : [];
+  return [...own, ...theirs].filter((g) => g.signals.length > 0);
 }
 
 // ---- Actions (a button's action picker) -----------------------------------------------------------

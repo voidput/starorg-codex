@@ -427,6 +427,32 @@
   ],
   "invalid": [
     {
+      "name": "a plugin's live value",
+      "rule": {
+        "signal": "plugin.feed.queue",
+        "above": 1
+      }
+    },
+    {
+      "name": "a plugin's live value inside a group",
+      "rule": {
+        "any": [
+          {
+            "signal": "ship.speed",
+            "above": 1
+          },
+          {
+            "all": [
+              {
+                "signal": "plugin.feed.mode",
+                "is": "BUSY"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
       "name": "not an object",
       "rule": "ship.speed > 3"
     },

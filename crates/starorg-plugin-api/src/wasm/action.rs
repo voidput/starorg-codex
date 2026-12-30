@@ -5,12 +5,15 @@ use serde::de::{self, Deserializer};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use super::lists::{HttpRoute, SecretName, SignInError, StatusReason, StatusState};
+use super::lists::{
+    ContentType, HttpMethod, HttpRoute, SecretName, SignInError, StatusReason, StatusState,
+};
 use super::team::TeamInput;
 use super::{
-    MAX_ACTIONS, MAX_ANSWER, MAX_TEAM, MAX_WS_SEND, Opaque, RETRY_MAX_S, TIMER_MAX_MS,
-    TIMER_MIN_MS, TIMER_SLOTS, WasmError, check, check_shape, strict_json, strict_value,
-    valid_challenge, valid_display_label, valid_token_shape, valid_verifier,
+    MAX_ACTIONS, MAX_ANSWER, MAX_NET_AUTHORIZATION, MAX_NET_BODY, MAX_NET_PATH, MAX_TEAM,
+    MAX_WS_SEND, Opaque, RETRY_MAX_S, SQL_BATCH, SQL_MIGRATE, TIMER_MAX_MS, TIMER_MIN_MS,
+    TIMER_SLOTS, WasmError, check, check_shape, strict_json, strict_value, valid_challenge,
+    valid_display_label, valid_token_shape, valid_verifier,
 };
 
 /// A `status` action: closed codes, the accepted member name and retry seconds. No free text.
@@ -34,6 +37,28 @@ pub struct StatusAction {
     /// Seconds to the next try, 1 to 30, required with `unreachable`; absent otherwise.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub retry_in_s: Option<u32>,
+}
+
+/// One statement of an `sql_batch` or `sql_migrate`.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SqlStatement {
+    pub sql: Opaque<String>,
+    #[serde(default, skip_serializing_if = "no_params")]
+    pub params: Opaque<Vec<Value>>,
+}
+
+fn no_params(p: &Opaque<Vec<Value>>) -> bool {
+    p.0.is_empty()
+}
+
+/// One entry of a `value_set`. A name that is not declared, or a value that does not fit its
+/// declaration, is the host's to drop or to show as N/A: neither refuses the answer.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ValueEntry {
+    pub name: Opaque<String>,
+    pub v: Opaque<Value>,
 }
 
 /// One action. An action without its capability is dropped by the host and counted.
@@ -82,6 +107,65 @@ pub enum Action {
     Team(TeamInput),
     HelpReady {
         ready: bool,
+    },
+    /// A request to a host the manifest names, always `https` on port 443. The host checks the
+    /// name and the path against the grants; no other header can be said.
+    NetRequest {
+        id: u32,
+        host: Opaque<String>,
+        method: HttpMethod,
+        path: Opaque<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        content_type: Option<ContentType>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        authorization: Option<Opaque<String>>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        body: Option<Opaque<String>>,
+    },
+    /// Keep `value` under `key` in the plugin's own storage. Answered only when it fails.
+    StoreSet {
+        key: Opaque<String>,
+        value: Opaque<String>,
+    },
+    /// Answered only when it fails.
+    StoreDelete {
+        key: Opaque<String>,
+    },
+    /// Answered with `store_value` or `store_failed`.
+    StoreGet {
+        id: u32,
+        key: Opaque<String>,
+    },
+    /// Answered with `store_keys` or `store_failed`.
+    StoreList {
+        id: u32,
+    },
+    /// One SQL statement on the plugin's own database. Answered with `sql_rows` when it gives
+    /// rows, else with `sql_done`, or with `sql_failed`.
+    Sql {
+        id: u32,
+        sql: Opaque<String>,
+        /// Null, whole numbers, reals, text, and bytes as `{"b64": ".."}`.
+        #[serde(default, skip_serializing_if = "no_params")]
+        params: Opaque<Vec<Value>>,
+    },
+    /// 2 to 16 writing statements, all or none. Answered with `sql_done` or `sql_failed`.
+    SqlBatch {
+        id: u32,
+        statements: Vec<SqlStatement>,
+    },
+    /// 1 to 24 writing statements that bring the database from one schema number to the next,
+    /// all or none; before any other SQL of the instance. Answered as `sql_batch`.
+    SqlMigrate {
+        id: u32,
+        from: u32,
+        to: u32,
+        statements: Vec<SqlStatement>,
+    },
+    /// The latest of the plugin's own live values. The host reads the first 16 and counts the
+    /// rest. Never answered.
+    ValueSet {
+        values: Vec<ValueEntry>,
     },
 }
 
@@ -144,6 +228,51 @@ enum RawAction {
     HelpReady {
         ready: bool,
     },
+    NetRequest {
+        id: u32,
+        host: Opaque<String>,
+        method: HttpMethod,
+        path: Opaque<String>,
+        #[serde(default)]
+        content_type: Option<ContentType>,
+        #[serde(default)]
+        authorization: Option<Opaque<String>>,
+        #[serde(default)]
+        body: Option<Opaque<String>>,
+    },
+    StoreSet {
+        key: Opaque<String>,
+        value: Opaque<String>,
+    },
+    StoreDelete {
+        key: Opaque<String>,
+    },
+    StoreGet {
+        id: u32,
+        key: Opaque<String>,
+    },
+    StoreList {
+        id: u32,
+    },
+    Sql {
+        id: u32,
+        sql: Opaque<String>,
+        #[serde(default)]
+        params: Opaque<Vec<Value>>,
+    },
+    SqlBatch {
+        id: u32,
+        statements: Vec<SqlStatement>,
+    },
+    SqlMigrate {
+        id: u32,
+        from: u32,
+        to: u32,
+        statements: Vec<SqlStatement>,
+    },
+    ValueSet {
+        values: Vec<ValueEntry>,
+    },
 }
 
 impl Action {
@@ -156,12 +285,33 @@ impl Action {
         let Value::Object(obj) = &v else {
             return Err(WasmError::WrongType);
         };
-        let lists: &[&str] = if obj.get("t").and_then(Value::as_str) == Some("team") {
-            &["members", "fleet", "squads"]
-        } else {
-            &[]
+        let (lists, opaque): (&[&str], &[&str]) = match obj.get("t").and_then(Value::as_str) {
+            Some("team") => (&["members", "fleet", "squads"], &[]),
+            // Parameters may be null; a wrong one is answered with `sql_failed`.
+            Some("sql") => (&[], &["params"]),
+            Some("sql_batch" | "sql_migrate") => {
+                let statements = obj.get("statements").and_then(Value::as_array);
+                for s in statements.into_iter().flatten() {
+                    let Value::Object(s) = s else {
+                        return Err(WasmError::WrongType);
+                    };
+                    check_shape(s, &[], &["params"])?;
+                }
+                (&[], &["statements"])
+            }
+            Some("value_set") => {
+                let values = obj.get("values").and_then(Value::as_array);
+                for v in values.into_iter().flatten() {
+                    // Any `v`, null too: one of the wrong kind reads N/A.
+                    if !v.is_object() {
+                        return Err(WasmError::WrongType);
+                    }
+                }
+                (&[], &["values"])
+            }
+            _ => (&[], &[]),
         };
-        check_shape(obj, lists, &[])?;
+        check_shape(obj, lists, opaque)?;
         // The derived deserializer, then the rules.
         let a = RawAction::deserialize(v).map_err(|e| WasmError::from_serde(&e))?;
         a.validate()?;
@@ -183,6 +333,15 @@ impl Action {
             Action::Status(_) => "status",
             Action::Team(_) => "team",
             Action::HelpReady { .. } => "help_ready",
+            Action::NetRequest { .. } => "net_request",
+            Action::StoreSet { .. } => "store_set",
+            Action::StoreDelete { .. } => "store_delete",
+            Action::StoreGet { .. } => "store_get",
+            Action::StoreList { .. } => "store_list",
+            Action::Sql { .. } => "sql",
+            Action::SqlBatch { .. } => "sql_batch",
+            Action::SqlMigrate { .. } => "sql_migrate",
+            Action::ValueSet { .. } => "value_set",
         }
     }
 
@@ -219,10 +378,54 @@ impl Action {
                 }
                 Ok(())
             }
+            Action::NetRequest {
+                method,
+                path,
+                content_type,
+                authorization,
+                body,
+                ..
+            } => {
+                // Where it may go is the host's; here only what cannot be a request at all.
+                check(
+                    path.0.len() <= MAX_NET_PATH
+                        && path.0.starts_with('/')
+                        && path.0.bytes().all(|b| b.is_ascii_graphic()),
+                    "path",
+                )?;
+                if let Some(a) = authorization {
+                    check(
+                        (1..=MAX_NET_AUTHORIZATION).contains(&a.0.len())
+                            && a.0.bytes().all(|b| b.is_ascii_graphic() || b == b' '),
+                        "authorization",
+                    )?;
+                }
+                if body.as_ref().is_some_and(|b| b.0.len() > MAX_NET_BODY) {
+                    return Err(WasmError::TooLarge("body"));
+                }
+                check(body.is_none() || *method == HttpMethod::Post, "body")?;
+                check(content_type.is_none() || body.is_some(), "content_type")
+            }
+            Action::SqlBatch { statements, .. } => {
+                check(SQL_BATCH.contains(&statements.len()), "statements")
+            }
+            Action::SqlMigrate { statements, .. } => {
+                check(SQL_MIGRATE.contains(&statements.len()), "statements")
+            }
             Action::WsOpen {}
             | Action::WsClose {}
             | Action::SecretDelete { .. }
-            | Action::HelpReady { .. } => Ok(()),
+            | Action::HelpReady { .. }
+            // The key, the value and the size are the host's: a wrong one is answered with
+            // `store_failed`.
+            | Action::StoreSet { .. }
+            | Action::StoreDelete { .. }
+            | Action::StoreGet { .. }
+            | Action::StoreList { .. }
+            // The same: `sql_failed`.
+            | Action::Sql { .. }
+            // Too many, an unknown name and a wrong value are counted by the host.
+            | Action::ValueSet { .. } => Ok(()),
         }
     }
 }

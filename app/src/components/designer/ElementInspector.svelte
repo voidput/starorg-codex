@@ -23,7 +23,7 @@
   import { KIND_LABEL, elementName, kindsFor, type LayerRef } from '@/lib/designer/editor';
   import { kindWords, mapKeysFor, signalWords } from '@/lib/designer/catalog';
   import { MAX_MAP } from '@/lib/designer/panel';
-  import { signalDef } from '@/lib/designer/signals';
+  import { defOf, isPluginId } from '@/lib/designer/pluginValues';
   import { DANGEROUS_ACTIONS, SEATS } from '@/lib/designer/panel';
   import { SEAT_WORDS, outsideWords, withContext, withEmpty, withSeat } from '@/lib/designer/seat';
   import type { Rule } from '@/lib/designer/rules';
@@ -68,7 +68,7 @@
   let signalFor = $state<null | { key: 'signal' | 'state' | 'item'; item?: number }>(null);
   let actionOpen = $state(false);
 
-  const def = $derived(el && 'signal' in el && el.signal ? signalDef(el.signal) : undefined);
+  const def = $derived(el && 'signal' in el && el.signal ? defOf(el.signal) : undefined);
   const drawAs = $derived(def ? kindsFor(def) : []);
   const FORMAT_WORDS: Record<string, string> = { int: 'Whole number', '1dp': 'One decimal', percent: 'Percent', distance: 'Distance', speed: 'Speed', heading: 'Heading', duration: 'Duration', clock: 'Clock', credits_delta: 'Credits change', text: 'Text as sent' };
   const ROLE_WORDS: Record<string, string> = { title: 'Title', label: 'Label', note: 'Note' };
@@ -166,7 +166,7 @@
       </Button>
       {#if clearable && id}<Button size="icon-sm" variant="ghost" aria-label="Clear {label.toLowerCase()}" disabled={readonly} onclick={() => onpatch({ [key]: undefined })}><X aria-hidden="true" /></Button>{/if}
     </div>
-    {#if id}<span class="mono text-muted-foreground text-[11px]">{id}{signalDef(id) ? ` · ${kindWords(signalDef(id)!)}` : ' · needs a newer version'}</span>{/if}
+    {#if id}<span class="mono text-muted-foreground text-[11px]">{id}{defOf(id) ? ` · ${kindWords(defOf(id)!)}` : isPluginId(id) ? ' · plugin not installed' : ' · needs a newer version'}</span>{/if}
   </div>
 {/snippet}
 

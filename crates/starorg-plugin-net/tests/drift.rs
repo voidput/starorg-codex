@@ -3,7 +3,7 @@
 
 use starorg_plugin_api::wasm;
 use starorg_plugin_net::signin::{self, CODE_MAX, SignInError};
-use starorg_plugin_net::{CheckError, Confirmed, PostFailure, Refusal, http, ws};
+use starorg_plugin_net::{CheckError, Confirmed, PostFailure, Refusal, http, named, ws};
 
 #[test]
 fn caps_match_the_interface() {
@@ -17,6 +17,10 @@ fn caps_match_the_interface() {
     assert_eq!(signin::CHALLENGE_LEN, wasm::CHALLENGE_LEN);
     assert_eq!(signin::VERIFIER_MIN, wasm::VERIFIER_MIN);
     assert_eq!(signin::VERIFIER_MAX, wasm::VERIFIER_MAX);
+    assert_eq!(named::MAX_ANSWER, wasm::MAX_NET_ANSWER);
+    assert_eq!(named::MAX_PATH, wasm::MAX_NET_PATH);
+    assert_eq!(named::MAX_AUTHORIZATION, wasm::MAX_NET_AUTHORIZATION);
+    assert_eq!(named::MAX_BODY, wasm::MAX_NET_BODY);
     // The cleaned close text fits `ws_closed.reason`.
     assert!(ws::close_text(Some(1008), &"é".repeat(400)).chars().count() <= wasm::MAX_CLOSE_REASON);
 }

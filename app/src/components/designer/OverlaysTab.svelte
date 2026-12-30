@@ -29,7 +29,7 @@
   import { addImport } from '@/lib/designer/addImport';
   import { copyName } from '@/lib/designer/editor';
   import { dropOverlayDesign, restoreOverlayDesign } from '@/lib/designer/layouts';
-  import { packGroups, shareOverlay, type DesignShare, type PackItem } from '@/lib/designer/packItems';
+  import { groupKey, groupLabel, packGroups, shareOverlay, type DesignShare, type PackItem } from '@/lib/designer/packItems';
   import { THEME_MAKER } from '@/lib/designer/viewer';
   import { designer } from '@/lib/designer/store.svelte';
   import { overlayApi, type OverlayStatus } from '@/lib/contract/overlay';
@@ -203,9 +203,9 @@
       {#each ready.foot as line (line)}<p class="text-muted-foreground text-[12.5px]" data-ready-foot>{line}</p>{/each}
     </section>
 
-    {#each packs as g (g.pack + g.local)}
-      <section aria-label="Overlays from the pack {g.name}" class="grid gap-2">
-        <h2 class="text-[15px] font-semibold">Pack: {g.name} <span class="text-muted-foreground text-[12.5px] font-normal">{g.local ? 'local, ' : ''}read-only: use one as your own to change it</span></h2>
+    {#each packs as g (groupKey(g))}
+      <section aria-label="Overlays from the {g.plugin ? 'plugin' : 'pack'} {g.name}" class="grid gap-2">
+        <h2 class="text-[15px] font-semibold">{groupLabel(g)} <span class="text-muted-foreground text-[12.5px] font-normal">{g.local ? 'local, ' : ''}read-only: use one as your own to change it</span></h2>
         <ul class="grid grid-cols-[repeat(auto-fill,minmax(min(100%,320px),1fr))] gap-3">
           {#each g.items as it, i (`${it.ref} ${i}`)}
             {#if it.overlay}

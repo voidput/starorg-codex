@@ -30,7 +30,10 @@ exists, after the app's own checks. That is why packs can ship long before the s
 "add-on" in the UI can mean a pack for most users.
 
 A plugin may **carry** pack content (a device plugin with a matching panel). The content is
-checked as a pack; the plugin gains nothing by it.
+checked as a pack; the plugin gains nothing by it. **Designed on 2026-12-29** for sandboxed
+plugins ([plugin sandbox](plugin-sandbox.md) 22.10): looks, panels and layouts under
+`content/` in the signed package, handed to the designer through `packs_documents` under the
+plugin's compiled-in name. Not sounds, overlays or bars yet.
 
 ## 2. What a pack can hold (version 1)
 

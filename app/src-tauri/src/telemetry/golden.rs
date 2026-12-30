@@ -203,6 +203,10 @@ pub(super) fn begin_mock(host: &TelemetryHost, sink: &Sink) -> u64 {
         stop: Arc::new(AtomicBool::new(false)),
         shared: Arc::new(Mutex::new(GameLogShared {
             log: GameLog::new(false),
+            #[cfg(feature = "sandbox")]
+            tap: Arc::default(),
+            #[cfg(feature = "sandbox")]
+            tap_seen: 0,
             source: "mock",
             found: false,
             rotations: 0,

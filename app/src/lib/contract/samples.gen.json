@@ -32821,6 +32821,7 @@
       "name": "Dim red",
       "pack": "example.night-flight",
       "pack_name": "Night flight",
+      "plugin": false,
       "text": "{\n  \"format\": \"starorg-codex-look\",\n  \"version\": 1,\n  \"name\": \"Dim red\",\n  \"colour\": {\n    \"bg\": \"#100000\",\n    \"surface\": \"#1a0504\",\n    \"edge\": \"#7a2a22\",\n    \"heading\": \"#ff8a7c\",\n    \"muted\": \"#8a3a32\",\n    \"text\": \"#ffb0a6\",\n    \"accent\": \"#ff6a5c\",\n    \"on_accent\": \"#1a0302\",\n    \"track\": \"#ff6a5c29\",\n    \"ok\": \"#56d6a8\",\n    \"warn\": \"#ff9b3d\",\n    \"danger\": \"#ff5470\"\n  },\n  \"shape\": {\n    \"corner\": \"square\",\n    \"radius\": 0,\n    \"edge_width\": 1,\n    \"pad\": 10,\n    \"gap\": 10\n  },\n  \"type\": {\n    \"face\": \"inter\",\n    \"label_size\": 11,\n    \"value_size\": 20,\n    \"caps\": true\n  },\n  \"effects\": {\n    \"glow\": 0,\n    \"glow_on\": \"edges\",\n    \"scan\": 0,\n    \"backdrop\": \"dots\",\n    \"motion\": \"fade\"\n  },\n  \"frame\": {\n    \"frame\": \"box\",\n    \"title_at\": \"inside\",\n    \"rail\": \"off\",\n    \"rail_colors\": [],\n    \"rail_marks\": \"off\",\n    \"frame_marks\": \"off\",\n    \"edge_double\": \"off\"\n  },\n  \"variants\": {\n    \"bar\": \"segments\",\n    \"gauge\": \"arc\",\n    \"readout\": \"boxed\",\n    \"lamp\": \"tile\",\n    \"button\": \"flat\",\n    \"tape\": \"ticks\"\n  },\n  \"floor\": \"on\"\n}\n"
     },
     {
@@ -32831,6 +32832,7 @@
       "name": "Dim red",
       "pack": "example.dev-look",
       "pack_name": "Dev look",
+      "plugin": false,
       "text": "{\n  \"format\": \"starorg-codex-look\",\n  \"version\": 1,\n  \"name\": \"Dim red\",\n  \"colour\": {\n    \"bg\": \"#100000\",\n    \"surface\": \"#1a0504\",\n    \"edge\": \"#7a2a22\",\n    \"heading\": \"#ff8a7c\",\n    \"muted\": \"#8a3a32\",\n    \"text\": \"#ffb0a6\",\n    \"accent\": \"#ff6a5c\",\n    \"on_accent\": \"#1a0302\",\n    \"track\": \"#ff6a5c29\",\n    \"ok\": \"#56d6a8\",\n    \"warn\": \"#ff9b3d\",\n    \"danger\": \"#ff5470\"\n  },\n  \"shape\": {\n    \"corner\": \"square\",\n    \"radius\": 0,\n    \"edge_width\": 1,\n    \"pad\": 10,\n    \"gap\": 10\n  },\n  \"type\": {\n    \"face\": \"inter\",\n    \"label_size\": 11,\n    \"value_size\": 20,\n    \"caps\": true\n  },\n  \"effects\": {\n    \"glow\": 0,\n    \"glow_on\": \"edges\",\n    \"scan\": 0,\n    \"backdrop\": \"dots\",\n    \"motion\": \"fade\"\n  },\n  \"frame\": {\n    \"frame\": \"box\",\n    \"title_at\": \"inside\",\n    \"rail\": \"off\",\n    \"rail_colors\": [],\n    \"rail_marks\": \"off\",\n    \"frame_marks\": \"off\",\n    \"edge_double\": \"off\"\n  },\n  \"variants\": {\n    \"bar\": \"segments\",\n    \"gauge\": \"arc\",\n    \"readout\": \"boxed\",\n    \"lamp\": \"tile\",\n    \"button\": \"flat\",\n    \"tape\": \"ticks\"\n  },\n  \"floor\": \"on\"\n}\n"
     }
   ],
@@ -32843,6 +32845,7 @@
       "name": "Speed and lights",
       "pack": "example.night-flight",
       "pack_name": "Night flight",
+      "plugin": false,
       "text": "{\n  \"format\": \"starorg-codex-panel\",\n  \"version\": 1,\n  \"name\": \"Speed and lights\",\n  \"title\": \"Speed\",\n  \"size\": {\n    \"default\": [\n      8,\n      6\n    ],\n    \"min\": [\n      4,\n      4\n    ],\n    \"max\": [\n      16,\n      12\n    ]\n  },\n  \"elements\": [\n    {\n      \"kind\": \"readout\",\n      \"at\": [\n        0,\n        0,\n        12,\n        9\n      ],\n      \"signal\": \"ship.speed\",\n      \"label\": \"Speed\",\n      \"format\": \"int\",\n      \"unit\": \"m/s\",\n      \"tones\": [\n        {\n          \"above\": 200,\n          \"tone\": \"warn\"\n        }\n      ]\n    },\n    {\n      \"kind\": \"readout\",\n      \"at\": [\n        12,\n        0,\n        12,\n        9\n      ],\n      \"signal\": \"ship.altitude\",\n      \"label\": \"Altitude\",\n      \"format\": \"distance\"\n    },\n    {\n      \"kind\": \"button\",\n      \"at\": [\n        0,\n        9,\n        12,\n        7\n      ],\n      \"action\": \"v_lights\",\n      \"label\": \"Gear\",\n      \"state\": \"control.lights\"\n    },\n    {\n      \"kind\": \"button\",\n      \"at\": [\n        12,\n        9,\n        12,\n        7\n      ],\n      \"action\": \"v_self_destruct\",\n      \"label\": \"Lights\"\n    },\n    {\n      \"kind\": \"bar\",\n      \"at\": [\n        0,\n        16,\n        18,\n        8\n      ],\n      \"signal\": \"ship.fuel.hydrogen\",\n      \"label\": \"Fuel\"\n    },\n    {\n      \"kind\": \"radar\",\n      \"at\": [\n        18,\n        16,\n        6,\n        8\n      ]\n    }\n  ]\n}\n"
     },
     {
@@ -32853,6 +32856,7 @@
       "name": "Speed and lights",
       "pack": "example.dev-look",
       "pack_name": "Dev look",
+      "plugin": false,
       "text": "{\n  \"format\": \"starorg-codex-panel\",\n  \"version\": 1,\n  \"name\": \"Speed and lights\",\n  \"title\": \"Speed\",\n  \"size\": {\n    \"default\": [\n      8,\n      6\n    ],\n    \"min\": [\n      4,\n      4\n    ],\n    \"max\": [\n      16,\n      12\n    ]\n  },\n  \"elements\": [\n    {\n      \"kind\": \"readout\",\n      \"at\": [\n        0,\n        0,\n        12,\n        9\n      ],\n      \"signal\": \"ship.speed\",\n      \"label\": \"Speed\",\n      \"format\": \"int\",\n      \"unit\": \"m/s\",\n      \"tones\": [\n        {\n          \"above\": 200,\n          \"tone\": \"warn\"\n        }\n      ]\n    },\n    {\n      \"kind\": \"readout\",\n      \"at\": [\n        12,\n        0,\n        12,\n        9\n      ],\n      \"signal\": \"ship.altitude\",\n      \"label\": \"Altitude\",\n      \"format\": \"distance\"\n    },\n    {\n      \"kind\": \"button\",\n      \"at\": [\n        0,\n        9,\n        12,\n        7\n      ],\n      \"action\": \"v_lights\",\n      \"label\": \"Gear\",\n      \"state\": \"control.lights\"\n    },\n    {\n      \"kind\": \"button\",\n      \"at\": [\n        12,\n        9,\n        12,\n        7\n      ],\n      \"action\": \"v_self_destruct\",\n      \"label\": \"Lights\"\n    },\n    {\n      \"kind\": \"bar\",\n      \"at\": [\n        0,\n        16,\n        18,\n        8\n      ],\n      \"signal\": \"ship.fuel.hydrogen\",\n      \"label\": \"Fuel\"\n    },\n    {\n      \"kind\": \"radar\",\n      \"at\": [\n        18,\n        16,\n        6,\n        8\n      ]\n    }\n  ]\n}\n"
     }
   ],
@@ -32865,6 +32869,7 @@
       "name": "Night desk",
       "pack": "example.night-flight",
       "pack_name": "Night flight",
+      "plugin": false,
       "text": "{\n  \"format\": \"starorg-codex-layout\",\n  \"version\": 1,\n  \"kind\": \"mfd\",\n  \"name\": \"Night desk\",\n  \"app\": \"2.0.0\",\n  \"panels\": [\n    {\n      \"format\": \"starorg-codex-panel\",\n      \"version\": 1,\n      \"name\": \"Speed and lights\",\n      \"title\": \"Speed\",\n      \"size\": {\n        \"default\": [\n          8,\n          6\n        ],\n        \"min\": [\n          4,\n          4\n        ],\n        \"max\": [\n          16,\n          12\n        ]\n      },\n      \"elements\": [\n        {\n          \"kind\": \"readout\",\n          \"at\": [\n            0,\n            0,\n            12,\n            9\n          ],\n          \"signal\": \"ship.speed\",\n          \"label\": \"Speed\",\n          \"format\": \"int\",\n          \"unit\": \"m/s\",\n          \"tones\": [\n            {\n              \"above\": 200,\n              \"tone\": \"warn\"\n            }\n          ]\n        },\n        {\n          \"kind\": \"readout\",\n          \"at\": [\n            12,\n            0,\n            12,\n            9\n          ],\n          \"signal\": \"ship.altitude\",\n          \"label\": \"Altitude\",\n          \"format\": \"distance\"\n        },\n        {\n          \"kind\": \"button\",\n          \"at\": [\n            0,\n            9,\n            12,\n            7\n          ],\n          \"action\": \"v_lights\",\n          \"label\": \"Gear\",\n          \"state\": \"control.lights\"\n        },\n        {\n          \"kind\": \"button\",\n          \"at\": [\n            12,\n            9,\n            12,\n            7\n          ],\n          \"action\": \"v_self_destruct\",\n          \"label\": \"Lights\"\n        },\n        {\n          \"kind\": \"bar\",\n          \"at\": [\n            0,\n            16,\n            18,\n            8\n          ],\n          \"signal\": \"ship.fuel.hydrogen\",\n          \"label\": \"Fuel\"\n        },\n        {\n          \"kind\": \"radar\",\n          \"at\": [\n            18,\n            16,\n            6,\n            8\n          ]\n        }\n      ]\n    }\n  ],\n  \"looks\": [\n    {\n      \"format\": \"starorg-codex-look\",\n      \"version\": 1,\n      \"name\": \"Dim red\",\n      \"colour\": {\n        \"bg\": \"#100000\",\n        \"surface\": \"#1a0504\",\n        \"edge\": \"#7a2a22\",\n        \"heading\": \"#ff8a7c\",\n        \"muted\": \"#8a3a32\",\n        \"text\": \"#ffb0a6\",\n        \"accent\": \"#ff6a5c\",\n        \"on_accent\": \"#1a0302\",\n        \"track\": \"#ff6a5c29\",\n        \"ok\": \"#56d6a8\",\n        \"warn\": \"#ff9b3d\",\n        \"danger\": \"#ff5470\"\n      },\n      \"shape\": {\n        \"corner\": \"square\",\n        \"radius\": 0,\n        \"edge_width\": 1,\n        \"pad\": 10,\n        \"gap\": 10\n      },\n      \"type\": {\n        \"face\": \"inter\",\n        \"label_size\": 11,\n        \"value_size\": 20,\n        \"caps\": true\n      },\n      \"effects\": {\n        \"glow\": 0,\n        \"glow_on\": \"edges\",\n        \"scan\": 0,\n        \"backdrop\": \"dots\",\n        \"motion\": \"fade\"\n      },\n      \"frame\": {\n        \"frame\": \"box\",\n        \"title_at\": \"inside\",\n        \"rail\": \"off\",\n        \"rail_colors\": [],\n        \"rail_marks\": \"off\",\n        \"frame_marks\": \"off\",\n        \"edge_double\": \"off\"\n      },\n      \"variants\": {\n        \"bar\": \"segments\",\n        \"gauge\": \"arc\",\n        \"readout\": \"boxed\",\n        \"lamp\": \"tile\",\n        \"button\": \"flat\",\n        \"tape\": \"ticks\"\n      },\n      \"floor\": \"on\"\n    }\n  ],\n  \"layouts\": [\n    {\n      \"kind\": \"design\",\n      \"id\": \"d0\",\n      \"name\": \"Night desk\",\n      \"made_for\": \"touch\",\n      \"hints\": {\n        \"shape\": \"wide\",\n        \"look\": \"l0\"\n      },\n      \"pages\": [\n        {\n          \"id\": \"page-1\",\n          \"name\": \"Flight\",\n          \"panels\": [\n            {\n              \"id\": \"p1\",\n              \"panel\": \"u0\"\n            },\n            {\n              \"id\": \"p2\",\n              \"panel\": \"builtin-speed\"\n            }\n          ],\n          \"forms\": {\n            \"wide\": [\n              {\n                \"p\": \"p1\",\n                \"x\": 0,\n                \"y\": 0,\n                \"w\": 12,\n                \"h\": 8\n              },\n              {\n                \"p\": \"p2\",\n                \"x\": 12,\n                \"y\": 0,\n                \"w\": 12,\n                \"h\": 8\n              }\n            ]\n          }\n        },\n        {\n          \"id\": \"page-2\",\n          \"name\": \"Speed\",\n          \"look\": \"hud\",\n          \"panels\": [\n            {\n              \"id\": \"p1\",\n              \"panel\": \"builtin-speed\"\n            },\n            {\n              \"id\": \"p2\",\n              \"panel\": \"builtin-not-made-yet\"\n            }\n          ],\n          \"forms\": {\n            \"wide\": [\n              {\n                \"p\": \"p1\",\n                \"x\": 0,\n                \"y\": 0,\n                \"w\": 12,\n                \"h\": 12\n              },\n              {\n                \"p\": \"p2\",\n                \"x\": 12,\n                \"y\": 0,\n                \"w\": 12,\n                \"h\": 12\n              }\n            ]\n          }\n        }\n      ]\n    }\n  ]\n}\n"
     },
     {
@@ -32875,6 +32880,7 @@
       "name": "Night desk",
       "pack": "example.dev-look",
       "pack_name": "Dev look",
+      "plugin": false,
       "text": "{\n  \"format\": \"starorg-codex-layout\",\n  \"version\": 1,\n  \"kind\": \"mfd\",\n  \"name\": \"Night desk\",\n  \"app\": \"2.0.0\",\n  \"panels\": [\n    {\n      \"format\": \"starorg-codex-panel\",\n      \"version\": 1,\n      \"name\": \"Speed and lights\",\n      \"title\": \"Speed\",\n      \"size\": {\n        \"default\": [\n          8,\n          6\n        ],\n        \"min\": [\n          4,\n          4\n        ],\n        \"max\": [\n          16,\n          12\n        ]\n      },\n      \"elements\": [\n        {\n          \"kind\": \"readout\",\n          \"at\": [\n            0,\n            0,\n            12,\n            9\n          ],\n          \"signal\": \"ship.speed\",\n          \"label\": \"Speed\",\n          \"format\": \"int\",\n          \"unit\": \"m/s\",\n          \"tones\": [\n            {\n              \"above\": 200,\n              \"tone\": \"warn\"\n            }\n          ]\n        },\n        {\n          \"kind\": \"readout\",\n          \"at\": [\n            12,\n            0,\n            12,\n            9\n          ],\n          \"signal\": \"ship.altitude\",\n          \"label\": \"Altitude\",\n          \"format\": \"distance\"\n        },\n        {\n          \"kind\": \"button\",\n          \"at\": [\n            0,\n            9,\n            12,\n            7\n          ],\n          \"action\": \"v_lights\",\n          \"label\": \"Gear\",\n          \"state\": \"control.lights\"\n        },\n        {\n          \"kind\": \"button\",\n          \"at\": [\n            12,\n            9,\n            12,\n            7\n          ],\n          \"action\": \"v_self_destruct\",\n          \"label\": \"Lights\"\n        },\n        {\n          \"kind\": \"bar\",\n          \"at\": [\n            0,\n            16,\n            18,\n            8\n          ],\n          \"signal\": \"ship.fuel.hydrogen\",\n          \"label\": \"Fuel\"\n        },\n        {\n          \"kind\": \"radar\",\n          \"at\": [\n            18,\n            16,\n            6,\n            8\n          ]\n        }\n      ]\n    }\n  ],\n  \"looks\": [\n    {\n      \"format\": \"starorg-codex-look\",\n      \"version\": 1,\n      \"name\": \"Dim red\",\n      \"colour\": {\n        \"bg\": \"#100000\",\n        \"surface\": \"#1a0504\",\n        \"edge\": \"#7a2a22\",\n        \"heading\": \"#ff8a7c\",\n        \"muted\": \"#8a3a32\",\n        \"text\": \"#ffb0a6\",\n        \"accent\": \"#ff6a5c\",\n        \"on_accent\": \"#1a0302\",\n        \"track\": \"#ff6a5c29\",\n        \"ok\": \"#56d6a8\",\n        \"warn\": \"#ff9b3d\",\n        \"danger\": \"#ff5470\"\n      },\n      \"shape\": {\n        \"corner\": \"square\",\n        \"radius\": 0,\n        \"edge_width\": 1,\n        \"pad\": 10,\n        \"gap\": 10\n      },\n      \"type\": {\n        \"face\": \"inter\",\n        \"label_size\": 11,\n        \"value_size\": 20,\n        \"caps\": true\n      },\n      \"effects\": {\n        \"glow\": 0,\n        \"glow_on\": \"edges\",\n        \"scan\": 0,\n        \"backdrop\": \"dots\",\n        \"motion\": \"fade\"\n      },\n      \"frame\": {\n        \"frame\": \"box\",\n        \"title_at\": \"inside\",\n        \"rail\": \"off\",\n        \"rail_colors\": [],\n        \"rail_marks\": \"off\",\n        \"frame_marks\": \"off\",\n        \"edge_double\": \"off\"\n      },\n      \"variants\": {\n        \"bar\": \"segments\",\n        \"gauge\": \"arc\",\n        \"readout\": \"boxed\",\n        \"lamp\": \"tile\",\n        \"button\": \"flat\",\n        \"tape\": \"ticks\"\n      },\n      \"floor\": \"on\"\n    }\n  ],\n  \"layouts\": [\n    {\n      \"kind\": \"design\",\n      \"id\": \"d0\",\n      \"name\": \"Night desk\",\n      \"made_for\": \"touch\",\n      \"hints\": {\n        \"shape\": \"wide\",\n        \"look\": \"l0\"\n      },\n      \"pages\": [\n        {\n          \"id\": \"page-1\",\n          \"name\": \"Flight\",\n          \"panels\": [\n            {\n              \"id\": \"p1\",\n              \"panel\": \"u0\"\n            },\n            {\n              \"id\": \"p2\",\n              \"panel\": \"builtin-speed\"\n            }\n          ],\n          \"forms\": {\n            \"wide\": [\n              {\n                \"p\": \"p1\",\n                \"x\": 0,\n                \"y\": 0,\n                \"w\": 12,\n                \"h\": 8\n              },\n              {\n                \"p\": \"p2\",\n                \"x\": 12,\n                \"y\": 0,\n                \"w\": 12,\n                \"h\": 8\n              }\n            ]\n          }\n        },\n        {\n          \"id\": \"page-2\",\n          \"name\": \"Speed\",\n          \"look\": \"hud\",\n          \"panels\": [\n            {\n              \"id\": \"p1\",\n              \"panel\": \"builtin-speed\"\n            },\n            {\n              \"id\": \"p2\",\n              \"panel\": \"builtin-not-made-yet\"\n            }\n          ],\n          \"forms\": {\n            \"wide\": [\n              {\n                \"p\": \"p1\",\n                \"x\": 0,\n                \"y\": 0,\n                \"w\": 12,\n                \"h\": 12\n              },\n              {\n                \"p\": \"p2\",\n                \"x\": 12,\n                \"y\": 0,\n                \"w\": 12,\n                \"h\": 12\n              }\n            ]\n          }\n        }\n      ]\n    }\n  ]\n}\n"
     }
   ],
@@ -34704,6 +34710,91 @@
         "version": "1.0.0"
       }
     ]
+  },
+  "plugin_review": {
+    "content": [
+      {
+        "change": "new",
+        "document": "{\"format\":1,\"name\":\"Status\"}",
+        "kind": "panels",
+        "name": "status"
+      }
+    ],
+    "dropped": [],
+    "id": "com.example.empty",
+    "key_id": "0123456789ABCDEF",
+    "levels": [
+      {
+        "louder": null,
+        "pick": "off",
+        "text": null
+      },
+      {
+        "louder": "This plugin can send what happens in your game to api.example.org.",
+        "pick": "events",
+        "text": "Reads what happens in your game, without the text of the log"
+      }
+    ],
+    "lines": [
+      {
+        "kind": "net",
+        "more": false,
+        "text": "Internet: sends to api.example.org"
+      },
+      {
+        "kind": "storage",
+        "more": false,
+        "text": "Saved values: up to 64 KiB on this PC"
+      }
+    ],
+    "louder": null,
+    "name": "Example not installed",
+    "origin": "file",
+    "previous": null,
+    "replaces_unpublished": false,
+    "sha256": "a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7",
+    "standing": "published",
+    "standing_text": "Published version",
+    "ticket": 1,
+    "version": "1.0.0"
+  },
+  "plugin_review_update": {
+    "content": [
+      {
+        "change": "changed",
+        "document": "{\"format\":1,\"name\":\"Status\"}",
+        "kind": "panels",
+        "name": "status"
+      }
+    ],
+    "dropped": [
+      "memory"
+    ],
+    "id": "com.example.feed",
+    "key_id": "0123456789ABCDEF",
+    "levels": [],
+    "lines": [
+      {
+        "kind": "net",
+        "more": false,
+        "text": "Internet: sends to api.example.org"
+      },
+      {
+        "kind": "storage",
+        "more": true,
+        "text": "Saved values: up to 64 KiB on this PC"
+      }
+    ],
+    "louder": "This plugin can send what happens in your game to api.example.org.",
+    "name": "Example feed",
+    "origin": "file",
+    "previous": "1.1.0",
+    "replaces_unpublished": false,
+    "sha256": "a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7a7",
+    "standing": "published",
+    "standing_text": "Published version",
+    "ticket": 1,
+    "version": "1.2.0"
   },
   "plugin_set_enabled": {
     "list": {
@@ -37852,6 +37943,61 @@
       }
     ]
   },
+  "plugin_values": [
+    {
+      "id": "com.example.feed",
+      "installed": true,
+      "name": "Feed",
+      "slug": "feed",
+      "values": [
+        {
+          "kind": {
+            "t": "count"
+          },
+          "name": "done"
+        },
+        {
+          "kind": {
+            "keys": [
+              "IDLE",
+              "BUSY"
+            ],
+            "t": "state"
+          },
+          "name": "mode"
+        },
+        {
+          "kind": {
+            "max_chars": 32,
+            "t": "text"
+          },
+          "name": "note"
+        },
+        {
+          "kind": {
+            "max": 3600.0,
+            "min": 0.0,
+            "t": "number",
+            "unit": "s"
+          },
+          "name": "queue"
+        },
+        {
+          "kind": {
+            "t": "bool"
+          },
+          "name": "ready"
+        }
+      ]
+    },
+    {
+      "id": "com.example.other",
+      "installed": false,
+      "name": "Other",
+      "slug": "other",
+      "values": []
+    }
+  ],
   "plugins_audit": {
     "entries": [
       {
@@ -38668,6 +38814,14 @@
       }
     ]
   },
+  "plugins_kept_data": {
+    "items": [
+      {
+        "bytes": 3145728,
+        "id": "com.example.oldfeed"
+      }
+    ]
+  },
   "plugins_list": {
     "api": "1",
     "error": null,
@@ -39281,6 +39435,233 @@
         "tier": "Built-in",
         "used_by": [],
         "version": "1.0.0"
+      }
+    ]
+  },
+  "plugins_list_packages": {
+    "api": "1",
+    "error": null,
+    "packages": {
+      "from_file": true,
+      "list_unreadable": false
+    },
+    "plugins": [
+      {
+        "activity": "Connected",
+        "description": "A made-up sandboxed plugin.",
+        "enabled": true,
+        "experimental": false,
+        "grants": [],
+        "held_by": [],
+        "id": "com.example.feed",
+        "kinds": [
+          "sink"
+        ],
+        "name": "Example feed",
+        "note": null,
+        "optional": [],
+        "options": [],
+        "package": {
+          "installed": {
+            "content": {
+              "looks": 1,
+              "mfds": 0,
+              "panels": 2
+            },
+            "data": {
+              "asked": 209715200,
+              "limit": 52428800,
+              "state": "ok",
+              "used": 12582912
+            },
+            "grants": [
+              "content:looks+panels",
+              "data:209715200",
+              "log:events",
+              "net:api.example.org"
+            ],
+            "installed_at": "2026-12-29T12:00:00Z",
+            "key_id": "0123456789ABCDEF",
+            "listed": true,
+            "log": {
+              "asked": "redacted",
+              "now": "events"
+            },
+            "memory": 33554432,
+            "not_offered": false,
+            "origin": "index",
+            "saved_bytes": 12583212,
+            "sha256": "3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f",
+            "update": "1.2.0",
+            "version": "1.1.0",
+            "yanked": false
+          },
+          "sent_per_day": 4194304,
+          "sent_today": 48200,
+          "state": "ready",
+          "text": ""
+        },
+        "party": "first",
+        "requires": [],
+        "session_only": false,
+        "setup": null,
+        "state": {
+          "state": "running"
+        },
+        "tier": "Built-in",
+        "used_by": [],
+        "version": "0.0.0"
+      },
+      {
+        "activity": null,
+        "description": "A made-up sandboxed plugin.",
+        "enabled": true,
+        "experimental": false,
+        "grants": [],
+        "held_by": [],
+        "id": "com.example.stopped",
+        "kinds": [
+          "sink"
+        ],
+        "name": "Example stopped",
+        "note": null,
+        "optional": [],
+        "options": [],
+        "package": {
+          "installed": {
+            "content": {
+              "looks": 0,
+              "mfds": 0,
+              "panels": 0
+            },
+            "data": null,
+            "grants": [
+              "net:api.example.org"
+            ],
+            "installed_at": "2026-12-29T12:00:00Z",
+            "key_id": "0123456789ABCDEF",
+            "listed": true,
+            "log": null,
+            "memory": null,
+            "not_offered": false,
+            "origin": "index",
+            "saved_bytes": 0,
+            "sha256": "3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f",
+            "update": null,
+            "version": "1.1.0",
+            "yanked": false
+          },
+          "sent_per_day": 4194304,
+          "sent_today": 0,
+          "state": "blocked_by_starorg",
+          "text": "Stopped by StarOrg: security problem"
+        },
+        "party": "first",
+        "requires": [],
+        "session_only": false,
+        "setup": null,
+        "state": {
+          "cause": {
+            "kind": "own",
+            "reason": {
+              "code": "blocked_by_starorg",
+              "fix": null,
+              "text": "Stopped by StarOrg: security problem"
+            }
+          },
+          "state": "waiting"
+        },
+        "tier": "Built-in",
+        "used_by": [],
+        "version": "0.0.0"
+      },
+      {
+        "activity": "Connected",
+        "description": "A made-up sandboxed plugin.",
+        "enabled": true,
+        "experimental": false,
+        "grants": [],
+        "held_by": [],
+        "id": "com.example.fromfile",
+        "kinds": [
+          "sink"
+        ],
+        "name": "Example from a file",
+        "note": null,
+        "optional": [],
+        "options": [],
+        "package": {
+          "installed": {
+            "content": {
+              "looks": 0,
+              "mfds": 0,
+              "panels": 0
+            },
+            "data": null,
+            "grants": [
+              "net:api.example.org"
+            ],
+            "installed_at": "2026-12-29T12:00:00Z",
+            "key_id": "0123456789ABCDEF",
+            "listed": false,
+            "log": null,
+            "memory": null,
+            "not_offered": false,
+            "origin": "file",
+            "saved_bytes": 0,
+            "sha256": "3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f3f",
+            "update": null,
+            "version": "1.1.0",
+            "yanked": true
+          },
+          "sent_per_day": 4194304,
+          "sent_today": 0,
+          "state": "ready",
+          "text": ""
+        },
+        "party": "first",
+        "requires": [],
+        "session_only": false,
+        "setup": null,
+        "state": {
+          "state": "running"
+        },
+        "tier": "Built-in",
+        "used_by": [],
+        "version": "0.0.0"
+      },
+      {
+        "activity": null,
+        "description": "A made-up sandboxed plugin.",
+        "enabled": false,
+        "experimental": false,
+        "grants": [],
+        "held_by": [],
+        "id": "com.example.empty",
+        "kinds": [
+          "sink"
+        ],
+        "name": "Example not installed",
+        "note": null,
+        "optional": [],
+        "options": [],
+        "package": {
+          "installed": null,
+          "sent_per_day": 4194304,
+          "sent_today": 0,
+          "state": "not_installed",
+          "text": "not installed"
+        },
+        "party": "first",
+        "requires": [],
+        "session_only": false,
+        "setup": null,
+        "state": {
+          "state": "off"
+        },
+        "tier": "Built-in",
+        "used_by": [],
+        "version": "0.0.0"
       }
     ]
   },

@@ -10,6 +10,7 @@
  */
 import { evalRule, ruleSignals, type Rule, type RuleValues } from './rules.ts';
 import type { ButtonEl, ButtonState, Enabled, IconName, Tone } from './panel.ts';
+import { isPluginId } from './pluginValues.ts';
 import type { SignalDef } from './signals.ts';
 import { MISSING_WORD, defaultTone, keyWord, isMissing, readSignal, type MissingReading, type Reading } from './values.ts';
 import type { TelemetrySignals } from '../contract/telemetry.ts';
@@ -161,6 +162,18 @@ export function saysIt(label: string, name: string): boolean {
   const own = new Set(words(name));
   const l = words(label);
   return l.length > 0 && l.every((w) => own.has(w));
+}
+
+/**
+ * The line under a button: what a press really sends where the key's own words say something else,
+ * or the note of its face. A plugin's value as the `state` never takes the first away, whatever it
+ * reads: the plugin sets it, and may have brought the label too. The note then gives way, not the
+ * action (a longer line is the first thing a small key drops).
+ */
+export function buttonHint(el: Pick<ButtonEl, 'label' | 'state' | 'states'>, name: string, real: string, face: KeyFaceView): string {
+  const press = (el.states?.length || el.label) && !saysIt(name, real) ? `Press: ${real}` : '';
+  if (press && el.state && isPluginId(el.state)) return press;
+  return face.look === 'unknown' ? '' : face.note || press;
 }
 
 const quiet = (r: Reading) => r.t === 'state' && ['OFF', 'off', 'none', 'NONE', 'UP', 'STOWED', 'COUPLED', 'CLOSED', 'FREE', 'ARMED', 'NONE'].includes(r.key);

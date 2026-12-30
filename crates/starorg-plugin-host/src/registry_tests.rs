@@ -319,7 +319,7 @@ fn screen_is_refused_for_a_third_party_and_not_available_to_a_first_party() {
 #[test]
 fn sandbox_keys_are_for_first_party_built_ins_only() {
     let log = Log::default();
-    let keys: [(&str, &str); 6] = [
+    let keys: [(&str, &str); 7] = [
         ("signal_sources", "signal_sources = [\"game\", \"replay\"]"),
         (
             "shared",
@@ -329,6 +329,7 @@ fn sandbox_keys_are_for_first_party_built_ins_only() {
         ("sign_in", "sign_in = true"),
         ("secrets", "secrets = [\"token\", \"door\"]"),
         ("team", "team = true"),
+        ("log", "log = \"events\""),
     ];
     let with = |short: &str, party: Option<&str>, line: &str| {
         let mut text = Scripted::plain(short, &[], false, &log)
@@ -370,7 +371,7 @@ fn sandbox_keys_are_for_first_party_built_ins_only() {
             );
         }
     }
-    // All six at once on a loaded plugin: one error each, in manifest order.
+    // All seven at once on a loaded plugin: one error each, in manifest order.
     let all: Vec<&str> = keys.iter().map(|(_, l)| *l).collect();
     let mut r = Registry::new();
     r.register(

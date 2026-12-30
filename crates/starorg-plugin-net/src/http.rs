@@ -53,6 +53,11 @@ impl Resolver for Fixed {
 /// `Host` header (they come from the URL). Never follows a redirect, uses no proxy; an HTTP
 /// error status is an answer, not an error.
 pub(crate) fn agent_for(relay: &RelayAddress, checked: &Checked, limit: Duration) -> ureq::Agent {
+    agent(!relay.is_loopback(), checked, limit)
+}
+
+/// [`agent_for`] without a relay. `https_only`: a plain URL is refused.
+pub(crate) fn agent(https_only: bool, checked: &Checked, limit: Duration) -> ureq::Agent {
     use ureq::tls::{RootCerts, TlsConfig, TlsProvider};
     let tls = TlsConfig::builder()
         .provider(TlsProvider::NativeTls)
@@ -60,7 +65,7 @@ pub(crate) fn agent_for(relay: &RelayAddress, checked: &Checked, limit: Duration
         .build();
     let config = ureq::Agent::config_builder()
         .tls_config(tls)
-        .https_only(!relay.is_loopback())
+        .https_only(https_only)
         .timeout_global(Some(limit))
         .max_redirects(0)
         .proxy(None)
@@ -298,7 +303,7 @@ pub(crate) mod tests {
                 private: false,
                 loopback: true,
             },
-            own_ports: Vec::new(),
+            ..Policy::default()
         }
     }
 

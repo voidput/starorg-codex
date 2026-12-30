@@ -115,6 +115,24 @@ pub enum Unit {
 }
 
 impl Unit {
+    /// The closed list, as `gen-signals.ts` has it.
+    pub const ALL: [Unit; 14] = [
+        Unit::None,
+        Unit::MetersPerSecond,
+        Unit::Meters,
+        Unit::Degrees,
+        Unit::G,
+        Unit::Ratio,
+        Unit::Percent,
+        Unit::Seconds,
+        Unit::Milliseconds,
+        Unit::FramesPerSecond,
+        Unit::Credits,
+        Unit::BeatsPerMinute,
+        Unit::Celsius,
+        Unit::KilogramsPerCubicMeter,
+    ];
+
     pub const fn as_str(self) -> &'static str {
         match self {
             Unit::None => "",

@@ -159,7 +159,9 @@ owning spec at the end. "2.0" or "P4"/"P5" says when the rule must hold.
 - Rule: R1 capability-only host functions, no ambient file or socket access;
   R2 built-in-only capabilities refused in the manifest; R3 `identity.*` by name with its own
   prompt, louder with `net`, default no; R4 per-call time and memory budgets, a trap marks the
-  plugin failed; R5 storage is per plugin, capped, removed on uninstall.
+  plugin failed; R5 storage is per plugin, capped, removed on uninstall (**amended
+  2026-12-29**, [plugin sandbox](plugin-sandbox.md) 22.9.5: kept or deleted as the user answers
+  at uninstall; kept data is listed and can be deleted there).
 - Check: manifest refusal table test (one case per refused combination); a test plugin that
   calls every host function without a grant and gets a refusal each time; budget overrun test.
 - Residual: a plugin granted `net` and a public signal can still report play habits (when the

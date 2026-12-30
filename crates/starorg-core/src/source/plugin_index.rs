@@ -5,7 +5,8 @@
 //! (the CLI and the MCP server link this crate). Requests go through
 //! [`PluginIndexTransport`], implemented in `starorg-net` (`plugin_index.rs`); the signature
 //! check of a statement is minisign in `starorg-plugin-host` (`statement.rs`), which then calls
-//! [`parse_statement`]. Nothing in the running app calls this module yet (phase A).
+//! [`parse_statement`]. The app calls it with its cargo feature `sandbox` only, for the ids of its
+//! slots, each with its own [`PluginSource`].
 //!
 //! - **The index** ([`parse_index`]): `index.json` of one repository, read like a patch repo
 //!   ([`read_index`]): the pinned numeric repository id ([`INDEX_REPO_ID`], unset until S15,
@@ -24,6 +25,9 @@
 //!   block entry seen is stored as it was seen; one that disappears or changes in the index
 //!   lifts nothing, a changed one is added. A block goes only by its id in the `lifted` list of
 //!   the newest accepted statement for that plugin, or in [`LIFTED_AT_BUILD`].
+//! - **The stored listing** ([`IndexState::listing`], spec 22.6): what the last good read with a
+//!   valid statement listed for an id, so that a plugin file can be held to the official list
+//!   without a network.
 //! - **Compiled in**: [`MIN_AT_BUILD`], [`BLOCKED_AT_BUILD`] and [`LIFTED_AT_BUILD`], empty.
 //! - **Evaluation** ([`IndexState::state`]) and the times of section 14 ([`read_before_start`],
 //!   [`read_due`], [`list_too_old`]) are pure functions over the times passed in.
@@ -125,7 +129,8 @@ const STATEMENT_DIR: &str = "statement";
 /// The state file, below `<data>/plugins/`.
 pub const STATE_FILE: &str = "index-state.json";
 const PLUGINS_DIR: &str = "plugins";
-const STATE_SCHEMA: u32 = 1;
+/// 2 since the stored listing. No shipped build wrote 1, so nothing reads it.
+const STATE_SCHEMA: u32 = 2;
 
 // ---------------------------------------------------------------------------------------
 // Ids and versions (the grammar of `starorg-plugin-api`, which this crate cannot link)
@@ -378,7 +383,8 @@ pub enum StateError {
 // ---------------------------------------------------------------------------------------
 
 /// One version of a plugin as the index lists it. Only checked fields.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub struct IndexEntry {
     pub version: IndexVersion,
     /// 64 lower-case hex digits.
@@ -392,6 +398,15 @@ pub struct IndexEntry {
 }
 
 impl IndexEntry {
+    fn well_formed(&self) -> bool {
+        hex_lower(&self.sha256, 64).as_ref() == Some(&self.sha256)
+            && hex_lower(&self.key_id, 16)
+                .map(|k| k.to_ascii_uppercase())
+                .as_ref()
+                == Some(&self.key_id)
+            && (1..=MAX_PACKAGE_BYTES).contains(&self.size)
+    }
+
     /// The SHA-256 as bytes.
     pub fn sha256_bytes(&self) -> [u8; 32] {
         let mut out = [0u8; 32];
@@ -517,11 +532,42 @@ impl Index {
         minimum: IndexVersion,
         app: IndexVersion,
     ) -> Option<&IndexEntry> {
-        self.plugins
-            .get(id)?
-            .iter()
-            .filter(|e| !e.yanked && e.version >= minimum && e.min_app <= app)
-            .max_by_key(|e| e.version)
+        newest_of(self.plugins.get(id)?, minimum, app)
+    }
+}
+
+fn newest_of(
+    versions: &[IndexEntry],
+    minimum: IndexVersion,
+    app: IndexVersion,
+) -> Option<&IndexEntry> {
+    versions
+        .iter()
+        .filter(|e| !e.yanked && e.version >= minimum && e.min_app <= app)
+        .max_by_key(|e| e.version)
+}
+
+/// What the last good read with a valid statement listed for one id.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Listing {
+    /// When that read was, in Unix seconds.
+    pub read_at: u64,
+    pub versions: Vec<IndexEntry>,
+}
+
+impl Listing {
+    pub fn entry(&self, v: IndexVersion) -> Option<&IndexEntry> {
+        self.versions.iter().find(|e| e.version == v)
+    }
+
+    /// As [`Index::newest_installable`].
+    pub fn newest_installable(
+        &self,
+        minimum: IndexVersion,
+        app: IndexVersion,
+    ) -> Option<&IndexEntry> {
+        newest_of(&self.versions, minimum, app)
     }
 }
 
@@ -1008,6 +1054,7 @@ pub struct IndexState {
     /// Sorted, each entry once; never shortened.
     blocks: Vec<BlockEntry>,
     statements: BTreeMap<IndexId, StatementRecord>,
+    listing: BTreeMap<IndexId, Listing>,
 }
 
 impl Default for IndexState {
@@ -1018,6 +1065,7 @@ impl Default for IndexState {
             last_failed_read: None,
             blocks: Vec::new(),
             statements: BTreeMap::new(),
+            listing: BTreeMap::new(),
         }
     }
 }
@@ -1080,6 +1128,10 @@ impl IndexState {
                 .statements
                 .values()
                 .all(|r| r.counter != 0 && lifted_set(&r.lifted).as_ref() == Some(&r.lifted))
+            && self.listing.values().all(|l| {
+                let each: BTreeSet<_> = l.versions.iter().map(|e| e.version).collect();
+                each.len() == l.versions.len() && l.versions.iter().all(IndexEntry::well_formed)
+            })
     }
 
     /// Every block entry seen.
@@ -1090,6 +1142,43 @@ impl IndexState {
     /// The newest statement accepted for `id`.
     pub fn statement(&self, id: &IndexId) -> Option<&StatementRecord> {
         self.statements.get(id)
+    }
+
+    /// What the last good read with a valid statement listed for `id`; `None`: no such read, or
+    /// the index did not name the id.
+    pub fn listing(&self, id: &IndexId) -> Option<&Listing> {
+        self.listing.get(id)
+    }
+
+    /// Stores what `index` lists for `ids`. The caller passes the ids whose statement in the
+    /// same read was valid: the index itself is not signed. An id the index does not name is
+    /// forgotten. Refused, with nothing changed, when the file would be larger than
+    /// [`MAX_STATE_BYTES`].
+    pub fn take_listing(
+        &mut self,
+        index: &Index,
+        ids: &[IndexId],
+        now: u64,
+    ) -> Result<(), StateError> {
+        let mut next = self.clone();
+        for id in ids {
+            match index.plugins.get(id) {
+                Some(versions) => {
+                    let versions = versions.clone();
+                    let listing = Listing {
+                        read_at: now,
+                        versions,
+                    };
+                    next.listing.insert(id.clone(), listing);
+                }
+                None => {
+                    next.listing.remove(id);
+                }
+            }
+        }
+        next.encode()?;
+        *self = next;
+        Ok(())
     }
 
     /// Stores a good read of the index: each block entry not stored exactly so is added (an
@@ -1108,6 +1197,7 @@ impl IndexState {
             last_failed_read: None,
             blocks: all.into_iter().collect(),
             statements: self.statements.clone(),
+            listing: self.listing.clone(),
         };
         next.encode()?;
         *self = next;

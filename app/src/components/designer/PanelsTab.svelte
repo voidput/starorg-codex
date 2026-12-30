@@ -29,6 +29,7 @@
   import { designsOf, dropPanel, putPanel } from '@/lib/designer/layouts';
   import { exportPanel, type ShareFile } from '@/lib/designer/share';
   import { sampleValues } from '@/lib/designer/viewer';
+  import { itemSource } from '@/lib/designer/packItems';
   import { designer } from '@/lib/designer/store.svelte';
   import { app } from '@/lib/stores/app.svelte';
   import { toast } from '@/lib/stores/toast.svelte';
@@ -138,9 +139,9 @@
     <PackItems
       kind="panel"
       {sample}
-      onopen={(it) => it.panel && open(null, it.panel.panel, true, `from the pack ${it.packName}`)}
+      onopen={(it) => it.panel && open(null, it.panel.panel, true, `from ${itemSource(it)}`)}
       onduplicate={(it) => it.panel && duplicate(it.panel.panel)}
-      onoverlay={(it) => it.panel && (overlayFor = { id: null, panel: it.panel.panel, from: `from the pack ${it.packName}` })}
+      onoverlay={(it) => it.panel && (overlayFor = { id: null, panel: it.panel.panel, from: `from ${itemSource(it)}` })}
     />
 
     <section aria-labelledby="dz-built-h" class="grid gap-3">

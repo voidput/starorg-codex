@@ -7,6 +7,7 @@
  * plugin (the card is hidden); `&plugins=error`: the host refused the compiled-in set.
  * `&plugins=off|mix|on|nodevices`: the app's own plugins over the other mocks' switches: all
  * off, some on, all on, and a build without device support. `&plugins=slow`: the list comes late.
+ * `&plugins=packages`: sandboxed plugins too (mock-plugin-packages.ts).
  *
  * Switches change the demo's state with the host's rules in small: a provider with switched-on
  * dependents asks first, Live telemetry needs its setup, a plugin not in this build is
@@ -14,6 +15,7 @@
  */
 import type * as T from './types';
 import type { RelayBlock, RelayStatus } from './relay';
+import { type PackagesSamples, createPackagesMock } from './mock-plugin-packages.ts';
 
 export function pluginsMockFor(param: string | null, sample: T.PluginList | undefined): T.PluginList {
   const base: T.PluginList = sample ? structuredClone(sample) : { api: '1', error: null, plugins: [] };
@@ -115,10 +117,17 @@ export interface PluginsMockCtx {
   devtools?: { get(): boolean; set(on: boolean): void };
   /** Dumper's Repo's switch: the settings mock's `network.dumpers`, the same way. */
   dumpers?: { get(): boolean; set(on: boolean): void };
+  /** `?plugins=packages`: sandboxed plugins, from the Rust samples. */
+  packages?: PackagesSamples;
 }
 
 export function createPluginsMock(start: T.PluginList, audit: T.PluginAudit | undefined, ctx?: PluginsMockCtx) {
   const list: T.PluginList = structuredClone(start);
+  if (ctx?.packages) {
+    const more = structuredClone(ctx.packages.list);
+    list.plugins.push(...more.plugins);
+    list.packages = more.packages;
+  }
   const listeners = new Set<(l: T.PluginList) => void>();
   const failed = new Set(list.plugins.filter((p) => p.state.state === 'failed').map((p) => p.id));
   const byId = (id: string) => list.plugins.find((p) => p.id === id);
@@ -187,6 +196,11 @@ export function createPluginsMock(start: T.PluginList, audit: T.PluginAudit | un
   function settle() {
     for (const p of list.plugins) {
       if (p.state.state === 'unavailable') continue;
+      if (p.enabled && p.package && p.package.state !== 'ready') {
+        p.state = { state: 'waiting', cause: { kind: 'own', reason: { code: p.package.state, text: p.package.text, fix: null } } };
+        p.activity = null;
+        continue;
+      }
       if (!p.enabled) {
         p.state = { state: 'off' };
         p.activity = null;
@@ -264,8 +278,9 @@ export function createPluginsMock(start: T.PluginList, audit: T.PluginAudit | un
       return now();
     },
   };
+  const packages = createPackagesMock(() => list.plugins, now, ctx?.packages);
   return {
-    handlers,
+    handlers: { ...handlers, ...packages },
     onChange(cb: (l: T.PluginList) => void): () => void {
       listeners.add(cb);
       return () => listeners.delete(cb);

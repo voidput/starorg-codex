@@ -46,6 +46,9 @@ pub enum Refusal {
     Insecure,
     #[error("the address uses one of this app's own ports")]
     OwnPort,
+    /// Only in strict mode ([`Policy::NAMED`]).
+    #[error("the address is not a public one")]
+    NotPublic,
 }
 
 /// The classes beyond public the user has confirmed for this address (one more confirm in host
@@ -86,6 +89,39 @@ impl Confirmed {
 pub struct Policy {
     pub confirmed: Confirmed,
     pub own_ports: Vec<u16>,
+    /// For a host a plugin names in its manifest: every answer must be a plain public address.
+    /// Nothing can be confirmed, and an IPv6 address that stands for an IPv4 one is refused
+    /// whatever it stands for.
+    pub strict: bool,
+}
+
+impl Policy {
+    /// The one policy for named hosts.
+    pub const NAMED: Self = Self {
+        confirmed: Confirmed::PUBLIC_ONLY,
+        own_ports: Vec::new(),
+        strict: true,
+    };
+}
+
+/// Where a connection should go.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Target<'a> {
+    /// A name or an address; an IPv6 address in brackets.
+    pub host: &'a str,
+    pub port: u16,
+    /// Over TLS.
+    pub secure: bool,
+}
+
+impl<'a> From<&'a RelayAddress> for Target<'a> {
+    fn from(relay: &'a RelayAddress) -> Self {
+        Self {
+            host: relay.host(),
+            port: port_of(relay),
+            secure: relay.is_secure(),
+        }
+    }
 }
 
 /// Why nothing was connected.
@@ -140,6 +176,11 @@ impl Checked {
     pub fn addrs(&self) -> &[SocketAddr] {
         &self.addrs
     }
+
+    #[cfg(test)]
+    pub(crate) fn only(addr: SocketAddr) -> Self {
+        Self { addrs: vec![addr] }
+    }
 }
 
 /// The port a relay address connects to (its own, or 443 / 80).
@@ -152,17 +193,16 @@ pub fn port_of(relay: &RelayAddress) -> u16 {
 
 /// The one check before every WebSocket connect, POST and GET. Looks the name up (an IP
 /// literal is not looked up), within `limit`.
-pub fn check_target(
+pub fn check_target<'a>(
     resolver: &Arc<dyn Resolve>,
-    relay: &RelayAddress,
+    target: impl Into<Target<'a>>,
     policy: &Policy,
     limit: Duration,
 ) -> Result<Checked, CheckError> {
-    let port = port_of(relay);
+    let Target { host, port, secure } = target.into();
     if policy.own_ports.contains(&port) {
         return Err(CheckError::Refused(Refusal::OwnPort));
     }
-    let host = relay.host();
     let literal = host
         .strip_prefix('[')
         .and_then(|h| h.strip_suffix(']'))
@@ -179,7 +219,10 @@ pub fn check_target(
     let mut needs = Confirmed::default();
     for ip in &ips {
         let class = classify(*ip).map_err(CheckError::Refused)?;
-        if !relay.is_secure() && class != AddrClass::Loopback {
+        if policy.strict && !(secure && class == AddrClass::Public && is_plain_public(*ip)) {
+            return Err(CheckError::Refused(Refusal::NotPublic));
+        }
+        if !secure && class != AddrClass::Loopback {
             return Err(CheckError::Refused(Refusal::Insecure));
         }
         if !policy.confirmed.allows(class) {
@@ -227,6 +270,19 @@ pub fn classify(ip: IpAddr) -> Result<AddrClass, Refusal> {
     match ip {
         IpAddr::V4(v4) => classify_v4(v4),
         IpAddr::V6(v6) => classify_v6(v6),
+    }
+}
+
+/// For an address [`classify`] calls public: does it stand for itself? Not when it is an IPv6
+/// address that wraps an IPv4 one (mapped, translated, 6to4 `2002::/16`, Teredo `2001::/32`)
+/// or lies outside `2000::/3`, the only part of IPv6 given out.
+fn is_plain_public(ip: IpAddr) -> bool {
+    match ip {
+        IpAddr::V4(_) => true,
+        IpAddr::V6(v6) => {
+            let s = v6.segments();
+            (s[0] & 0xe000) == 0x2000 && s[0] != 0x2002 && !(s[0] == 0x2001 && s[1] == 0)
+        }
     }
 }
 
@@ -529,6 +585,7 @@ mod tests {
                 loopback: true,
             },
             own_ports: vec![9000],
+            ..Policy::default()
         };
         assert_eq!(
             check_target(&r, &addr("wss://[::1]:9000"), &lo, LIMIT),

@@ -176,7 +176,10 @@ them add checks to this crate and not a second model:
 - R1, R4, R5 (P5): a tier 3 plugin reaches things only through host functions, one per
   capability; each call has a time and a memory budget and a trap marks the plugin failed;
   storage is per plugin, capped by `storage`, never readable by another plugin, removed on
-  uninstall.
+  uninstall. **Amended 2026-12-29** ([plugin sandbox](plugin-sandbox.md) 22.9.5): not removed
+  by itself any more. Uninstall asks whether to keep or delete the plugin's saved data, with
+  no preset, and kept data is listed with its size and a Delete button. Reason: a sandboxed
+  plugin may now keep a database of up to 10 GiB that is the player's own record.
 - R22, R24 (P4, P5): a manifest that declares inputs together with `signals`, `net` or
   `[depends]` is refused; a tier 3 plugin is an output driver or an input driver for a
   device, never both.
@@ -514,6 +517,14 @@ A new half, `PluginBackend`, in `app/src-tauri/src/contract/plugins.rs`, added t
 | `plugin_set_enabled` | `{ id, enabled, confirm }` | `PluginSetResult` |
 | `plugin_retry` | `{ id }` | `PluginList` |
 | `plugins_audit` | none | `PluginAudit { entries }` |
+
+**(12-29)** Twelve more for sandboxed plugins (`contract/plugin_packages.rs`,
+[plugin sandbox spec](plugin-sandbox.md) 22.5 and 22.6): `plugin_review_index`,
+`plugin_review_file`, `plugin_review_cancel`, `plugin_install`, `plugin_set_log`,
+`plugin_set_data_limit`, `plugin_delete_data`, `plugin_start_empty`, `plugin_uninstall`,
+`plugins_remove_all`, `plugins_kept_data`, `plugin_delete_kept`. No shipped build has such a
+plugin: there each answers "not available in this version of the app", and
+`PluginInfo.package` and `PluginList.packages` are absent.
 
 Event `plugins` (`PLUGINS_EVENT`): the whole `PluginList` after every pass that changed a
 state, an activity line or a hold. The list is small; no partial updates.
@@ -907,7 +918,7 @@ Contract, real backend and registration (H9, H10, H11), app crate
 - The mock (`contract/mock_plugins.rs`) runs the real host over `MockPlugin`s with a fixed
   clock (audit times stable in the samples); the built-ins use their real manifests.
   `MockBackend::with_builtin_plugins()` swaps in the real built-ins for tests. TS mirror
-  `plugins.ts`, `mock-plugins.ts` (`&plugins=none|error`), `Transport.onPlugins`.
+  `plugins.ts`, `mock-plugins.ts` (`&plugins=none|error|packages`), `Transport.onPlugins`.
 - **The built-ins are wrappers, not owners (H11).** LT5 to LT9 and B3 to B10 are not built, so:
   - `tools.starorg.telemetry`: `enabled()` is `[experimental] telemetry`; `set_enabled(true)`
     answers `NeedsSetup("telemetry")`; `set_enabled(false)` calls `telemetry_configure` with the

@@ -165,6 +165,43 @@ fn write_via(tmp: &Path, target: &Path, bytes: &[u8]) -> std::io::Result<()> {
     result
 }
 
+/// The file of a plugin id's space, for a service that keeps the entries itself
+/// (`crate::sandbox`). The same file, format and limits as [`Space`]; the caller takes care
+/// that only one of the two writes it, and holds the size to the grant with [`size`].
+#[derive(Clone)]
+pub struct SpaceFile {
+    dir: PathBuf,
+    path: PathBuf,
+}
+
+/// What the entries take in the file, in bytes.
+pub fn size(map: &BTreeMap<String, String>) -> u64 {
+    if map.is_empty() {
+        return 0;
+    }
+    let lines: usize = map.iter().map(|(k, v)| k.len() + v.len() + 2).sum();
+    (HEADER.len() + 1 + lines) as u64
+}
+
+impl SpaceFile {
+    pub fn new(dir: &Path, id: &starorg_plugin_api::PluginId) -> SpaceFile {
+        SpaceFile {
+            dir: dir.to_path_buf(),
+            path: file(dir, id.as_str()),
+        }
+    }
+
+    /// Every entry; none without a file. A file of another form is an error, and stays as it is.
+    pub fn read(&self) -> Result<BTreeMap<String, String>, StorageError> {
+        Ok(read(&self.path)?.0)
+    }
+
+    /// Writes the whole file and syncs it.
+    pub fn write(&self, map: &BTreeMap<String, String>) -> Result<(), StorageError> {
+        write(&self.dir, &self.path, map)
+    }
+}
+
 /// One plugin start's handle on its space. Refuses once that start is over.
 pub(crate) struct Space {
     pub(crate) shared: Arc<Shared>,
@@ -267,6 +304,23 @@ pub(crate) type Locks = Vec<Mutex<()>>;
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_space_file_is_the_same_file() {
+        let dir = tempfile::tempdir().unwrap();
+        let id = starorg_plugin_api::PluginId::parse("com.example.a").unwrap();
+        let f = SpaceFile::new(dir.path(), &id);
+        let mut map = f.read().unwrap();
+        assert_eq!((map.len(), size(&map)), (0, 0));
+        map.insert("a".into(), "é=1".into());
+        map.insert("b.c".into(), String::new());
+        assert_eq!(size(&map), encode(&map).len() as u64);
+        f.write(&map).unwrap();
+        assert_eq!(f.read().unwrap(), map);
+        assert_eq!(read(&file(dir.path(), "com.example.a")).unwrap().0, map);
+        std::fs::write(file(dir.path(), "com.example.a"), "other\n").unwrap();
+        assert!(matches!(f.read(), Err(StorageError::Io(_))));
+    }
 
     #[test]
     fn encode_and_decode_round_trip_and_odd_files_are_unreadable() {

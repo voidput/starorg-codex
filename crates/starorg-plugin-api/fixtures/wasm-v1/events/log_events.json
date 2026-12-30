@@ -1,0 +1,25 @@
+{
+  "v": 1,
+  "t": "log_events",
+  "now_ms": 1767225600000,
+  "mono_ms": 42000,
+  "seq": 1,
+  "dropped": 0,
+  "items": [
+    {
+      "kind": "nearby_ship",
+      "t_ms": 1767225599000,
+      "data": {
+        "type": "nearby_ship",
+        "count": 2,
+        "classes": [
+          "TEST_Ship_A",
+          "TEST_Ship_B"
+        ]
+      }
+    },
+    {
+      "kind": "log_started"
+    }
+  ]
+}
