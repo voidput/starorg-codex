@@ -248,6 +248,7 @@ const FIELDS: &[&str] = &[
     "span",
     "items",
     "columns",
+    "recharge",
     "total",
     "window_s",
     "done_text",

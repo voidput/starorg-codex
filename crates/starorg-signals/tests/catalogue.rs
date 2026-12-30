@@ -292,6 +292,17 @@ fn version_8_adds_the_kind_of_destination_as_a_plain_word() {
 }
 
 #[test]
+fn version_9_adds_the_recharge_of_six_shield_faces() {
+    let added: Vec<_> = signals().iter().filter(|d| d.since == 9).collect();
+    assert_eq!(added.len(), 12);
+    for d in added {
+        assert!(d.id.starts_with("ship.face") && d.needs_ship, "{}", d.id);
+        assert_eq!(d.class, Class::Plain, "{}", d.id);
+        assert!(!matches!(d.kind, Kind::Text { .. }), "{}", d.id);
+    }
+}
+
+#[test]
 fn version_4_adds_two_plain_alerts() {
     let added: Vec<_> = signals()
         .iter()

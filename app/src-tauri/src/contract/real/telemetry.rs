@@ -24,16 +24,19 @@ use super::convert::{err, path_text};
 use super::{Found, RealBackend, io};
 use crate::contract::telemetry::*;
 use crate::contract::types::*;
-use crate::telemetry::GameLogSource;
+use crate::telemetry::{GameLogSource, Shields};
 use starorg_core::apply::Target;
+use starorg_core::cache::{self, KeyInputs};
 use starorg_core::config::Config;
 use starorg_core::discovery::Channel;
+use starorg_core::model::GameData;
 use starorg_core::telemetry::sound_library::{self, Library, LibraryError};
 use starorg_core::telemetry::watches::{log_watches, set_log_watches};
 use starorg_core::telemetry::{self as gate, Settings};
 use starorg_core::usercfg::{self, TELEMETRY, TELEMETRY_DISPLAYINFO, TELEMETRY_TRIGGERS};
 use starorg_telemetry::client::LoopbackAddr;
 use starorg_telemetry::schema::{self, CacheKey};
+use starorg_telemetry::shields::ShieldTable;
 use std::sync::Arc;
 
 /// The sound file dialog's filter (the content decides, not the extension).
@@ -96,6 +99,31 @@ impl RealBackend {
         starorg_telemetry::guns::GunNames::from_game_weapons(&doc).map(Arc::new)
     }
 
+    /// The shields of `target`'s build and which each ship has when bought: from the game data in
+    /// memory, else from its cache entry (never an extraction) once a frame has shield faces. That
+    /// read keeps nothing but the shields, so a stream does not hold the build's game data.
+    fn shields_of(&self, target: &ChannelRef) -> Option<Shields> {
+        let (f, ch) = self.telemetry_target(target).ok()?;
+        let id = f.id.clone()?;
+        let inputs = KeyInputs::local(&ch.fingerprint().ok()?, &self.ctx().starbreaker_commit);
+        let build = inputs.key();
+        let table = |d: &GameData| ShieldTable::build(&d.components, &d.ships);
+        let slot = (id.clone(), ch.name.clone());
+        let held = self.mem().data.get(&slot).cloned();
+        if let Some(d) = held.filter(|d| d.key == build) {
+            return table(&d.game_data).map(|t| Shields::Ready(Arc::new(t)));
+        }
+        if !self.ctx().use_cache {
+            return None;
+        }
+        let folder = self.dirs().channel_cache(&id, &ch.name);
+        let min_keys = self.ctx().min_stock_keys;
+        Some(Shields::Later {
+            build,
+            read: Box::new(move || table(&cache::load(&folder, &inputs, min_keys).ok()?.game_data)),
+        })
+    }
+
     /// The places of `target`'s star map, for its open contracts: its cached `game-starmap`, on
     /// the same terms, with the strings and contracts loaded or cached for it.
     fn mission_places_of(
@@ -124,6 +152,8 @@ impl RealBackend {
         self.telemetry.set_gun_names(self.gun_names_of(target));
         self.telemetry
             .set_mission_places(self.mission_places_of(target));
+        // After the places, which may have loaded the game data.
+        self.telemetry.set_shields(self.shields_of(target));
     }
 
     /// Game data (`read`) for a replay of `name`: of the channel the screen streamed last (the
@@ -149,7 +179,8 @@ impl RealBackend {
         })
     }
 
-    /// The streamed channel's quantum floors, gun names and places again (after "Read game data").
+    /// The streamed channel's quantum floors, gun names, places and shields again (after
+    /// "Read game data").
     pub(super) fn telemetry_game_data_refresh(&self) {
         if let Some(t) = self.telemetry.target() {
             self.set_frame_data(&t);
@@ -1097,6 +1128,8 @@ impl TelemetryBackend for RealBackend {
         self.telemetry.set_mission_places(
             self.for_replay(target.as_ref(), &req.name, |t| self.mission_places_of(t)),
         );
+        self.telemetry
+            .set_shields(self.for_replay(target.as_ref(), &req.name, |t| self.shields_of(t)));
         self.telemetry
             .start_replay(&req.name, sink)
             .map_err(|m| err(ErrorCode::Invalid, m))?;

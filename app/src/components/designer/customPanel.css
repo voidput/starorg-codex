@@ -961,6 +961,17 @@
 .cp-shield:has(.cp-shield-total) {
   grid-template-rows: minmax(0, 1fr) auto;
 }
+/* The seconds until a face recharges: over its own side of the ring, the ship smaller between them.
+   A plain face whatever the look's: a wide one would run onto the ring. */
+.cp-face-wait {
+  fill: var(--look-text);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.cp-ship-shape[data-small] {
+  transform-origin: 50px 45px;
+  transform: scale(0.34);
+}
 /* The total sits under the ring, never on its stroke or on the ship. */
 .cp-shield-total {
   grid-area: 2 / 1;

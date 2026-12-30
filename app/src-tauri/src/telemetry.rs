@@ -101,6 +101,7 @@ use starorg_telemetry::qtfloor::{QtFloors, QtHold};
 use starorg_telemetry::record::{self, Caps, Recorder, Stopped};
 use starorg_telemetry::replay::{self, FileReplay, ReplaySource, SyntheticReplay};
 use starorg_telemetry::schema::{Schema, SchemaOrigin};
+use starorg_telemetry::shields::{Recharge, ShieldTable};
 use starorg_telemetry::trigger::{DANGEROUS, TriggerGate, TriggerableAction};
 use std::collections::{HashMap, VecDeque};
 use std::path::PathBuf;
@@ -915,6 +916,28 @@ impl Whereabouts {
     }
 }
 
+/// A build's shields for [`TelemetryHost::set_shields`].
+pub enum Shields {
+    /// At hand.
+    Ready(Arc<ShieldTable>),
+    /// `read` gets them from the disk: called once, off the caller's thread, when a frame first
+    /// has shield faces. `build` names the build, whose shields are kept for the next stream.
+    Later {
+        build: String,
+        read: Box<dyn FnOnce() -> Option<ShieldTable> + Send>,
+    },
+}
+
+/// What [`TelemetryHost::set_shields`] handed over, and what was read of it.
+#[derive(Default)]
+struct ShieldSlot {
+    /// Counts the calls: a read that ends after the next one is not used.
+    turn: u64,
+    build: Option<String>,
+    table: Option<Arc<ShieldTable>>,
+    read: Option<Box<dyn FnOnce() -> Option<ShieldTable> + Send>>,
+}
+
 /// The running stream, if any, the trigger gate, the graphs' history and the recorder.
 /// Cheap to clone (shared state).
 #[derive(Clone)]
@@ -962,6 +985,8 @@ pub struct TelemetryHost {
     qt_floors: Arc<Mutex<Option<Arc<QtFloors>>>>,
     /// The streamed build's names for ship guns ([`Self::set_gun_names`]).
     gun_names: Arc<Mutex<Option<Arc<GunNames>>>>,
+    /// The streamed build's shields ([`Self::set_shields`]).
+    shields: Arc<Mutex<ShieldSlot>>,
     /// The streamed build's place names, for the open contracts ([`Self::set_mission_places`]).
     mission_places: Arc<Mutex<Option<Arc<PlaceIndex>>>>,
     /// The last body's floor, held over frames that name none, for one session.
@@ -1360,6 +1385,7 @@ impl TelemetryHost {
             farm_inputs: Arc::default(),
             qt_floors: Arc::default(),
             gun_names: Arc::default(),
+            shields: Arc::default(),
             mission_places: Arc::default(),
             qt_hold: Arc::default(),
             dial: DialState::default(),
@@ -1389,6 +1415,63 @@ impl TelemetryHost {
     /// frames then carry the tidied class name). See [`starorg_telemetry::guns`].
     pub fn set_gun_names(&self, names: Option<Arc<GunNames>>) {
         *lock(&self.gun_names) = names;
+    }
+
+    /// The build's shields and which of them each ship has when bought (loaded or cached game data
+    /// only; `None`: not read yet, a shield face then has no countdown until its ship's first
+    /// recharge was measured). See [`starorg_telemetry::shields`].
+    pub fn set_shields(&self, shields: Option<Shields>) {
+        let mut slot = lock(&self.shields);
+        let (build, table, read) = match shields {
+            // Read before: the same build has the same shields.
+            Some(Shields::Later { build, .. })
+                if slot.table.is_some() && slot.build.as_ref() == Some(&build) =>
+            {
+                return;
+            }
+            Some(Shields::Later { build, read }) => (Some(build), None, Some(read)),
+            Some(Shields::Ready(t)) => (None, Some(t), None),
+            None => (None, None, None),
+        };
+        *slot = ShieldSlot {
+            turn: slot.turn + 1,
+            build,
+            table,
+            read,
+        };
+    }
+
+    /// The build's shields. The first frame with shield faces has them read, on a thread of its
+    /// own ([`Shields::Later`]); `None` until that is done.
+    fn shields_for(&self, f: &Frame) -> Option<Arc<ShieldTable>> {
+        let mut slot = lock(&self.shields);
+        if slot.table.is_none()
+            && f.snapshot
+                .ship
+                .as_ref()
+                .is_some_and(|s| !s.shield_faces.is_empty())
+            && let Some(read) = slot.read.take()
+        {
+            let (turn, shared) = (slot.turn, self.shields.clone());
+            // Not started: as without game data.
+            let _ = std::thread::Builder::new()
+                .name("starorg-telemetry-shields".into())
+                .spawn(move || {
+                    let table = read().map(Arc::new);
+                    let mut slot = lock(&shared);
+                    // Another channel's or build's were asked for meanwhile.
+                    if slot.turn == turn {
+                        slot.table = table;
+                    }
+                });
+        }
+        slot.table.clone()
+    }
+
+    /// When the shield faces recharge, after this frame of `session`.
+    fn recharge(&self, session: u64, f: &Frame) -> Vec<Recharge> {
+        let table = self.shields_for(f);
+        self.signals.recharge(session, f, table.as_deref())
     }
 
     /// The build's star map places (cached game data only; `None`: not read yet, contracts then
@@ -2009,6 +2092,7 @@ impl TelemetryHost {
             fired,
         };
         let alerts = (r.alerts.notifications != Notifications::Off).then(|| input(&fired.told));
+        let recharge = self.recharge(session, f);
         let bus = frame_batch(
             starorg_telemetry::controls::embedded(),
             FrameInput {
@@ -2017,6 +2101,7 @@ impl TelemetryHost {
                 alerts,
                 log_armistice: self.signals.log_armistice(session),
                 jump: self.signals.jump(session, f.snapshot.ship.as_ref()),
+                recharge: &recharge,
             },
         );
         (bus, alert_batch(input(&fired.seen)))
@@ -2966,6 +3051,7 @@ impl TelemetryHost {
                 master: ctx.master,
                 since: None,
             };
+            let recharge = self.recharge(session, f);
             let batch = frame_batch(
                 starorg_telemetry::controls::embedded(),
                 FrameInput {
@@ -2974,6 +3060,7 @@ impl TelemetryHost {
                     alerts: None,
                     log_armistice: None,
                     jump: self.signals.jump(session, f.snapshot.ship.as_ref()),
+                    recharge: &recharge,
                 },
             );
             self.signals.frame(
@@ -3092,6 +3179,9 @@ impl TelemetryHost {
                     return;
                 }
                 last_emit = Some(now);
+            } else if let Some(f) = &f {
+                // A hit between two frames that are shown counts too.
+                self.recharge(session, f);
             }
             i += 1;
             next_at = now + Self::gap(src.as_ref(), i, speed);
@@ -5052,6 +5142,116 @@ mod tests {
         drop(got);
         host.no_schema(target("PTU"), "test".into(), &quiet());
         assert!(lock(&host.state).alerts.engine.rules().len() > 10);
+    }
+
+    /// A made-up ship of the mock's class at `ms`; `hit`: one of its four faces was hit.
+    fn shielded(ms: u64, hit: bool) -> Frame {
+        let raw = serde_json::json!({"vehicle": {"state": {
+            "name": "Test", "class_name": "MOCK_Gladius",
+            "shields": {"level": if hit { 0.875 } else { 1.0 }, "faces": [if hit { 0.5 } else { 1.0 }, 1.0, 1.0, 1.0]},
+            "power": {"shield_generators": true, "shield_emitters": true},
+            "annunciators": {
+                "hit": if hit { "ANNUNCIATOR_STATE_MAJOR_FLASHING" } else { "ANNUNCIATOR_STATE_NOMINAL" }}}}});
+        Frame {
+            seq: 1,
+            received_ms: ms,
+            snapshot: Snapshot::from_json(&raw),
+            raw,
+            qt_floor: None,
+            qt_no_data: false,
+            guns: Vec::new(),
+        }
+    }
+
+    #[test]
+    fn a_stream_says_when_a_shield_face_recharges() {
+        use starorg_signals::{SignalId, Source as From, Sources, Value};
+        let host = TelemetryHost::default();
+        let session = host.session();
+        host.set_shields(Some(Shields::Ready(Arc::new(
+            crate::contract::mock_telemetry::mock_shields(),
+        ))));
+        host.signals.begin(session, From::Game, Some("LIVE"), 0);
+        let left = || {
+            host.signal_bus()
+                .latest(
+                    SignalId::of("ship.face1.recharge_in").unwrap(),
+                    Sources::ALL,
+                )
+                .value
+        };
+        let run = |from: u64, hit: bool| {
+            for i in 0..20 {
+                let f = shielded(from + i * 100, hit);
+                assert!(host.forward(session, LiveEvent::Frame(Box::new(f))));
+            }
+        };
+        run(10_000, false);
+        assert_eq!(left(), Value::NotAvailable);
+        run(12_000, true);
+        // 8 s for the mock's shield, 1.9 s of them gone.
+        assert_eq!(left(), Value::Number(7.0));
+        // Another stream starts without the old one's countdowns.
+        host.signals.begin(session, From::Game, Some("LIVE"), 0);
+        host.forward(session, LiveEvent::Frame(Box::new(shielded(14_000, true))));
+        assert_eq!(left(), Value::NotAvailable);
+    }
+
+    #[test]
+    fn a_builds_shields_are_read_once_and_only_for_a_ship_with_faces() {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        use std::sync::mpsc;
+        let host = TelemetryHost::default();
+        let reads = Arc::new(AtomicUsize::new(0));
+        let later = |build: &str, gate: Option<mpsc::Receiver<()>>| {
+            let reads = reads.clone();
+            Some(Shields::Later {
+                build: build.into(),
+                read: Box::new(move || {
+                    if let Some(g) = gate {
+                        let _ = g.recv_timeout(Duration::from_secs(10));
+                    }
+                    reads.fetch_add(1, Ordering::SeqCst);
+                    Some(crate::contract::mock_telemetry::mock_shields())
+                }),
+            })
+        };
+        let wait = |ok: &dyn Fn() -> bool| {
+            for _ in 0..1_000 {
+                if ok() {
+                    return;
+                }
+                std::thread::sleep(Duration::from_millis(10));
+            }
+            panic!("not within 10 s");
+        };
+        let ship = shielded(10_000, false);
+        let mut on_foot = shielded(10_000, false);
+        on_foot.snapshot.ship = None;
+
+        host.set_shields(later("a", None));
+        assert!(host.shields_for(&on_foot).is_none());
+        assert!(lock(&host.shields).read.is_some(), "not asked for yet");
+        // The frame does not wait for it.
+        let (go, gate) = mpsc::channel();
+        host.set_shields(later("a", Some(gate)));
+        assert!(host.shields_for(&ship).is_none());
+        assert!(host.shields_for(&ship).is_none());
+        assert_eq!(reads.load(Ordering::SeqCst), 0);
+        go.send(()).unwrap();
+        wait(&|| host.shields_for(&ship).is_some());
+        // The next stream of the build uses it.
+        host.set_shields(later("a", None));
+        assert!(host.shields_for(&ship).is_some());
+        assert_eq!(reads.load(Ordering::SeqCst), 1);
+        // One that is done after another channel was chosen is not used.
+        let (go, gate) = mpsc::channel();
+        host.set_shields(later("b", Some(gate)));
+        assert!(host.shields_for(&ship).is_none());
+        host.set_shields(None);
+        go.send(()).unwrap();
+        wait(&|| reads.load(Ordering::SeqCst) == 2 && Arc::strong_count(&host.shields) == 1);
+        assert!(host.shields_for(&ship).is_none());
     }
 
     #[test]

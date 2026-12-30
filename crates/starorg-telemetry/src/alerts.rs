@@ -34,6 +34,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 use std::collections::{BTreeMap, HashSet};
 
+use crate::shields::FaceShares;
 pub use starorg_core::telemetry::sounds::{SoundChoice, SoundPlan, SoundSettings};
 pub use starorg_core::telemetry::{AlertSettings, Notifications, RuleOverride};
 
@@ -817,7 +818,7 @@ pub struct AlertEngine {
     /// `$qt_floor_margin` over from a baseline.
     qt_body: Option<String>,
     /// Each face's share at full charge (its tuning), for "face down".
-    face_shares: Option<Vec<f64>>,
+    face_shares: FaceShares,
     /// Frame rules whose condition holds in the latest frame, in the rules' order.
     holding: Vec<String>,
 }
@@ -1034,7 +1035,7 @@ impl AlertEngine {
             quantum_seen: false,
             qt_floor: None,
             qt_body: None,
-            face_shares: None,
+            face_shares: FaceShares::default(),
             holding: Vec::new(),
         }
     }
@@ -1179,19 +1180,8 @@ impl AlertEngine {
                         .collect()
                 });
             if let (Some(lvl), Some(fv)) = (num(vs, "shields.level"), faces) {
-                if lvl >= 0.99 {
-                    // Full charge: each face shows its tuning share.
-                    self.face_shares = Some(fv.clone());
-                }
-                let shares = self.face_shares.as_ref().filter(|s| s.len() == fv.len());
-                let down = fv
-                    .iter()
-                    .enumerate()
-                    .filter(|(i, x)| {
-                        **x <= 0.01 && lvl > 0.05 && !shares.is_some_and(|s| s[*i] <= 0.05)
-                    })
-                    .count();
-                d.faces_down = Some(down as f64);
+                self.face_shares.note(lvl, &fv);
+                d.faces_down = Some(self.face_shares.down(lvl, &fv) as f64);
             }
         }
         d.quantum_seen = self.quantum_seen;
@@ -1230,7 +1220,7 @@ impl AlertEngine {
             // Per-vehicle derived state starts over.
             self.vehicle_key = vkey;
             self.quantum_seen = false;
-            self.face_shares = None;
+            self.face_shares = FaceShares::default();
         }
         self.last_t = Some(now);
         let d = self.derive(frame);

@@ -112,7 +112,7 @@ export const ELEMENTS: Record<ElementKind, { about: string; fields: Fields }> = 
   compass: { about: 'A compass rose.', fields: { signal: req(signal('compass')) } },
   lamp: { about: 'One state as a lamp.', fields: { ...lamp, signal: req(signal('lamp')) } },
   lamps: { about: 'Several lamps in columns.', fields: { items: req(list(MAX_LAMPS, lamp, undefined, 1)), columns: int(1, 8) } },
-  shield: { about: 'The shield faces around the ship.', fields: { signal: req(signal('shield')), total: bool('Also the total.') } },
+  shield: { about: 'The shield faces around the ship.', fields: { signal: req(signal('shield')), total: bool('Also the total.'), recharge: bool('false hides the seconds until each face starts to recharge after a hit. Shown without it, where the part is large enough.') } },
   spark: { about: 'One value over time, small.', fields: { signal: req(signal('spark')), window_s: int(10, 3600) } },
   timer: { about: 'Time left or a moment.', fields: { signal: req(signal('timer')), label, done_text: text(MAX_LABEL) } },
   list: { about: 'The latest entries of an event signal.', fields: { signal: req(signal('list')), rows: int(1, 12) } },

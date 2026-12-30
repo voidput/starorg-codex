@@ -19,10 +19,12 @@ use serde_json::Value as Json;
 use starorg_signals::frames::FramePair;
 use starorg_signals::{Batch, Bus, Epoch, Family, Publisher, Source};
 use starorg_telemetry::alerts::Alert;
+use starorg_telemetry::frames::Frame;
 use starorg_telemetry::gamelog::missions::MissionsView;
 use starorg_telemetry::gamelog::missions::cooldowns::MissionCooldowns;
 use starorg_telemetry::live::LinkStatus;
 use starorg_telemetry::publish::{self, FRAME_FAMILIES, Link};
+use starorg_telemetry::shields::{Recharge, RechargeTracker, ShieldTable};
 
 /// Every family but `nav.*`, which is the Navigation plugin's ([`crate::navlive`]).
 const FAMILIES: [Family; 7] = [
@@ -61,6 +63,9 @@ struct Cut {
     cleared: bool,
     /// How far the jump under way is.
     jump: publish::JumpProgress,
+    /// When the shield faces recharge. What it measured of a ship outlives a stream of the same
+    /// source and channel, and is never written down.
+    recharge: RechargeTracker,
 }
 
 impl Default for SignalFeed {
@@ -87,6 +92,7 @@ impl Default for SignalFeed {
                 log_armistice: None,
                 cleared: true,
                 jump: publish::JumpProgress::default(),
+                recharge: RechargeTracker::default(),
             }),
         }
     }
@@ -126,6 +132,12 @@ impl SignalFeed {
     pub fn begin(&self, session: u64, source: Source, channel: Option<&str>, at_ms: u64) {
         let mut c = self.cut();
         let epoch = self.publisher.begin(source, at_ms);
+        // A recording or another channel may hold another build's shields.
+        let mut recharge = match c.source == source && c.channel.as_deref() == channel {
+            true => std::mem::take(&mut c.recharge),
+            false => RechargeTracker::default(),
+        };
+        recharge.stop();
         *c = Cut {
             session,
             epoch: Some(epoch),
@@ -135,6 +147,7 @@ impl SignalFeed {
             log_armistice: None,
             cleared: true,
             jump: publish::JumpProgress::default(),
+            recharge,
         };
         self.publisher.publish(
             epoch,
@@ -199,6 +212,21 @@ impl SignalFeed {
             return None;
         }
         c.jump.step(ship)
+    }
+
+    /// When each shield face of the ship starts to recharge, after this frame; call it with every
+    /// frame (the same one twice changes nothing). `table`: the build's shields.
+    pub fn recharge(
+        &self,
+        session: u64,
+        frame: &Frame,
+        table: Option<&ShieldTable>,
+    ) -> Vec<Recharge> {
+        let mut c = self.cut();
+        if c.session != session {
+            return Vec::new();
+        }
+        c.recharge.step(frame, table)
     }
 
     pub fn set_log_armistice(&self, session: u64, armistice: Option<bool>) {

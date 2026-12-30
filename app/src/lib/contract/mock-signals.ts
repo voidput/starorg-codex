@@ -169,6 +169,17 @@ export function mockSignals(i: MockSignalsInput): L.TelemetrySignals {
     'ship.hull': hull,
     'ship.shield': shield,
     'ship.shield.faces': i.shields ? [r2(shield + 0.1 * sin(3)), r2(shield - 0.1 * sin(3)), r2(shield + 0.05), r2(shield - 0.05)] : [0, 0, 0, 0],
+    // Two faces count down after a hit, and the last one's time is up.
+    ...Object.fromEntries(
+      Array.from({ length: 6 }, (_, k): [string, L.SignalWire][] => {
+        const left = !i.shields ? 0 : k === 0 ? 8 - (Math.floor(t) % 9) : k === 2 ? 14 - (Math.floor(t) % 15) : 0;
+        const key = left > 0 ? 'counting' : i.shields && (k === 0 || k === 2 || k === 3) ? 'waiting' : 'none';
+        return [
+          [`ship.face${k + 1}.recharge`, k < 4 ? state(key) : NA],
+          [`ship.face${k + 1}.recharge_in`, left > 0 ? left : NA],
+        ];
+      }).flat(),
+    ),
     'ship.fuel.hydrogen': r2(0.7 - ((t / 600) % 0.6)),
     'ship.fuel.quantum': 0.55,
     'ship.boost': r2(0.5 + 0.5 * sin(3)),
