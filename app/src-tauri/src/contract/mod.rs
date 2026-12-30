@@ -444,6 +444,10 @@ pub trait Backend:
     fn window_settings(&self) -> CmdResult<WindowSettings>;
     /// Save the switches; the tray icon is added or removed at once.
     fn set_window_settings(&self, req: WindowSettingsRequest) -> CmdResult<WindowSettings>;
+    /// "Start StarOrg Codex when the PC starts", as the system has it now (crate::autostart).
+    fn autostart_status(&self) -> CmdResult<AutostartStatus>;
+    /// Write this copy's entry, or take the app's own entry out.
+    fn set_autostart(&self, req: AutostartRequest) -> CmdResult<AutostartStatus>;
 }
 
 /// Managed state: the selected backend.
@@ -604,6 +608,8 @@ commands! {
     storage_clean_old_caches(req: CleanOldCachesRequest) -> OldCachesCleaned;
     window_settings() -> WindowSettings;
     set_window_settings(req: WindowSettingsRequest) -> WindowSettings;
+    autostart_status() -> AutostartStatus;
+    set_autostart(req: AutostartRequest) -> AutostartStatus;
 }
 
 /// Saves the settings, then zooms the window's webview to the saved interface size
@@ -817,6 +823,8 @@ macro_rules! contract_handler {
             $crate::contract::storage_clean_old_caches,
             $crate::contract::window_settings,
             $crate::contract::set_window_settings,
+            $crate::contract::autostart_status,
+            $crate::contract::set_autostart,
             $crate::contract::telemetry::telemetry_status,
             $crate::contract::telemetry::telemetry_configure,
             $crate::contract::telemetry::telemetry_start,
@@ -1179,6 +1187,8 @@ pub const COMMAND_NAMES: &[&str] = &[
     "storage_clean_old_caches",
     "window_settings",
     "set_window_settings",
+    "autostart_status",
+    "set_autostart",
     "telemetry_status",
     "telemetry_configure",
     "telemetry_start",

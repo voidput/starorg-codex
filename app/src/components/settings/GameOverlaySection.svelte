@@ -16,6 +16,7 @@
   import RotateCw from '@lucide/svelte/icons/rotate-cw';
   import * as Card from '@/components/ui/card';
   import { Button } from '@/components/ui/button';
+  import SetupLink from '@/components/common/SetupLink.svelte';
   import SelectField from '@/components/common/SelectField.svelte';
   import SwitchRow from '@/components/common/SwitchRow.svelte';
   import ToneBadge from '@/components/common/ToneBadge.svelte';
@@ -194,6 +195,7 @@
         {/if}
       </div>
       {#if gameOverlay.error && !s.arrange}<p class="text-destructive" role="alert">{gameOverlay.error}</p>{/if}
+      <SetupLink only="gameOverlay" />
       {#if s.monitor_missing}<p class="text-warning" role="status">The monitor you chose is not connected, so the main one is used until it is back.</p>{/if}
       <!-- UI redesign: the explanation is one click away, so the switch and its state come first. -->
       <details class="group">

@@ -8,7 +8,7 @@
    * interface size, skip link. The setup wizard
    * takes the full window on first run.
    */
-  import { onMount, tick } from 'svelte';
+  import { onMount, tick, untrack } from 'svelte';
   import * as Tooltip from '@/components/ui/tooltip';
   import Sidebar from '@/components/shell/Sidebar.svelte';
   import TopBar from '@/components/shell/TopBar.svelte';
@@ -59,6 +59,7 @@
   import { app } from '@/lib/stores/app.svelte';
   import { keepFocus } from '@/lib/focusKeeper';
   import { whatsNew } from '@/lib/stores/whatsNew.svelte';
+  import { setupOffer } from '@/lib/stores/setupOffer.svelte';
   import { patchReposAtStart } from '@/lib/patchReposNotice';
   import UpdateBanner from '@/components/shell/UpdateBanner.svelte';
   import { updates } from '@/lib/stores/update.svelte';
@@ -201,7 +202,8 @@
   onMount(() => {
     void app.init().then(() => {
       whatsNew.start(app.overview?.first_run ?? null);
-      if (params.has('wizard')) app.wizard = true;
+      setupOffer.start(app.overview?.first_run ?? null);
+      if (params.has('wizard')) app.openWizard();
       // The start-up update check: Rust asks only with the switch on, at most once per 24 h.
       void updates.init();
       // Whether Live telemetry is on (the sidebar shows its screen): config.toml and USER.cfg reads.
@@ -214,6 +216,24 @@
       patchReposAtStart();
     });
   });
+
+  // All of setup opened, from anywhere: the offer on Home has done its work.
+  $effect(() => {
+    if (app.wizard && !app.wizardOnly) untrack(() => setupOffer.close());
+  });
+  /** Setup closed: the control that opened it has the keyboard again, or the page when it is gone. */
+  function closeSetup() {
+    const from = app.wizardFrom;
+    app.wizard = false;
+    app.wizardOnly = null;
+    app.wizardFrom = null;
+    void app.refresh();
+    void tick().then(() => {
+      const back = from?.isConnected && from !== document.body ? from : null;
+      back?.focus();
+      if (!back || document.activeElement !== back) main?.focus();
+    });
+  }
 </script>
 
 <svelte:window onkeydown={onKey} />
@@ -233,7 +253,7 @@
             {#if app.screen === 'ships'}<FleetLinkWaiting />{/if}
             <FullEmpty icon={Wand} title={`${app.channel.channel} is not set up`}>
               Set up {app.channel.channel} to see its {page.label.toLowerCase()}. Setup asks before anything is written to the game.
-              {#snippet actions()}<Button onclick={() => (app.wizard = true)}><Wand aria-hidden="true" /> Set up {app.channel?.channel}</Button>{/snippet}
+              {#snippet actions()}<Button onclick={() => app.setUpText()}><Wand aria-hidden="true" /> Set up {app.channel?.channel}</Button>{/snippet}
             </FullEmpty>
           {:else if screen === 'home'}
             <HomeScreen />
@@ -313,7 +333,7 @@
     <FooterBar />
   </div>
   {#if app.wizard}
-    <SetupWizard onclose={() => { app.wizard = false; void app.refresh(); void tick().then(() => main?.focus()); }} />
+    <SetupWizard onclose={closeSetup} />
   {/if}
   {#if !app.wizard}<CommandPalette bind:open={palette} go={(s) => go(s)} />{/if}
   <UnsavedDialog />

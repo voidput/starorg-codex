@@ -946,6 +946,13 @@
       }
     ]
   },
+  "autostart_status": {
+    "available": true,
+    "command": null,
+    "reason": null,
+    "state": "off",
+    "this": "/home/pilot/Apps/StarOrg-Codex.AppImage"
+  },
   "backup_now": {
     "build": {
       "branch": "sc-alpha-4.10.0-hotfix",
@@ -46538,6 +46545,13 @@
     },
     "warnings": []
   },
+  "set_autostart": {
+    "available": true,
+    "command": "/home/pilot/Apps/StarOrg-Codex.AppImage",
+    "reason": null,
+    "state": "on",
+    "this": "/home/pilot/Apps/StarOrg-Codex.AppImage"
+  },
   "set_blueprint_owned": {
     "changed": true,
     "channel": "LIVE",
@@ -46971,6 +46985,7 @@
     "close_to_tray": true,
     "minimize_to_tray": false,
     "start_minimized": true,
+    "start_to_taskbar": false,
     "tray_available": true
   },
   "settings_backup_compare": {
@@ -71295,6 +71310,7 @@
     "close_to_tray": false,
     "minimize_to_tray": false,
     "start_minimized": false,
+    "start_to_taskbar": false,
     "tray_available": true
   }
 }

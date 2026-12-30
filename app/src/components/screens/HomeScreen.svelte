@@ -12,6 +12,7 @@
   import { Skeleton } from '@/components/ui/skeleton';
   import ActionBox from '@/components/home/ActionBox.svelte';
   import WhatsNewCard from '@/components/home/WhatsNewCard.svelte';
+  import SetupOfferCard from '@/components/home/SetupOfferCard.svelte';
   import PatchNewsCard from '@/components/home/PatchNewsCard.svelte';
   import StatusCard from '@/components/home/StatusCard.svelte';
   import OtherChannels from '@/components/home/OtherChannels.svelte';
@@ -29,7 +30,7 @@
 
   function onaction(a: BoxAction) {
     if (a === 'apply' || a === 'replace') app.requestApply();
-    else if (a === 'setup' || a === 'find-game') app.wizard = true;
+    else if (a === 'setup' || a === 'find-game') app.setUpText();
     else if (a === 'backups') app.go('backups');
     else if (a === 'refresh') void app.refresh();
     else if (a === 'queue' || a === 'unqueue') app.toggleQueue();
@@ -41,7 +42,7 @@
   }
   function setUp(name: string) {
     app.selectChannel(name);
-    if (app.channelName === name) app.wizard = true;
+    if (app.channelName === name) app.setUpText();
   }
   function onlineaction(a: NonNullable<ActivityLine['action']>, channel: string | null) {
     if (a.kind === 'setup' && channel) setUp(channel);
@@ -52,6 +53,7 @@
 
 <div class="@container">
   <WhatsNewCard />
+  <SetupOfferCard />
   {#if app.loading && !app.overview}
     <div class="mx-auto grid max-w-[1240px] items-start gap-4 @min-[1060px]:grid-cols-[minmax(0,1.55fr)_minmax(320px,1fr)] @min-[1060px]:gap-5">
       <article class="bg-card chamfer-md chamfer-edge relative border p-5" aria-labelledby="home-loading" aria-busy="true">

@@ -239,6 +239,8 @@ interface Samples {
   storage_clean_old_caches: T.OldCachesCleaned;
   window_settings: T.WindowSettings;
   set_window_settings: T.WindowSettings;
+  autostart_status: T.AutostartStatus;
+  set_autostart: T.AutostartStatus;
   open_link: null;
   open_lab: null;
   lab_item: T.LabTarget | null;

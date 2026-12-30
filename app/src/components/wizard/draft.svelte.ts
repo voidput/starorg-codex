@@ -1,23 +1,36 @@
 /**
- * Setup wizard state. Steps derive from the draft (spec 9.4: "steps derive from state, so an
- * interrupted setup resumes"); the draft is kept in localStorage per viewer until setup succeeds.
+ * Setup wizard state. Steps derive from the draft and what is there now (`stepsFor`, features.ts;
+ * spec 9.4: "steps derive from state, so an interrupted setup resumes"); the draft is kept in
+ * localStorage per viewer until setup succeeds. Setup opened for one thing keeps a draft of its own.
  */
 import { ACK_LABEL, ackKey, foreignOf, type ForeignChannel } from '../../lib/foreign.ts';
 export { ackKey };
 import type { Extras } from './extras.ts';
 import type { SetupPlan, ChannelSummary, InstallSummary, Preset, Settings, SetupRequest, TagPlacement, Theme } from '@/lib/contract/types';
 
-export type StepId = 'install' | 'channels' | 'enhancements' | 'prefs' | 'plugins' | 'review' | 'apply';
+import type { AutoTrigger } from '../../lib/displayAutoOpen.ts';
+import { featureBlock, type Facts, type FeatureId, type OnlyId, type StepId, type TelemetryMode } from './features.ts';
+import type { ScreenLine } from './screens.ts';
+import type { Activity } from './suggest.ts';
+export { stepsFor } from './features.ts';
+export type { StepId } from './features.ts';
 
-export const STEPS: { id: StepId; title: string; short: string }[] = [
+/** Every step there can be, in order; `stepsFor` says which ones this setup has. */
+export const STEP_META: { id: StepId; title: string; short: string }[] = [
+  { id: 'features', title: 'What do you want to use?', short: 'Features' },
   { id: 'install', title: 'Find your game', short: 'Game' },
   { id: 'channels', title: 'Choose channels', short: 'Channels' },
   { id: 'enhancements', title: 'Pick enhancements', short: 'Enhancements' },
+  { id: 'telemetry', title: 'Live telemetry', short: 'Telemetry' },
+  { id: 'cockpit', title: 'Your cockpit', short: 'Cockpit' },
+  { id: 'screens', title: 'Screens and MFDs', short: 'Screens' },
+  { id: 'overlays', title: 'Overlays and phone', short: 'Overlays' },
   { id: 'prefs', title: 'Preferences', short: 'Preferences' },
-  { id: 'plugins', title: 'Choose plugins', short: 'Plugins' },
+  { id: 'startup', title: 'Starting up', short: 'Starting up' },
   { id: 'review', title: 'Review', short: 'Review' },
-  { id: 'apply', title: 'Apply', short: 'Apply' },
+  { id: 'apply', title: 'Result', short: 'Result' },
 ];
+export const stepMeta = (id: StepId) => STEP_META.find((s) => s.id === id)!;
 
 export interface ChannelChoice {
   consent: boolean;
@@ -37,40 +50,103 @@ export interface Draft {
   component_tag_placement: TagPlacement;
   /** App settings asked in setup; null until seeded from the saved Settings (or the defaults). */
   prefs: Prefs | null;
-  /** Plugins step: ticks by row id (extras.ts); a row with none keeps its current state. */
+  /** Plugins under "More": ticks by row id (extras.ts); a row with none keeps its current state. */
   extras: Extras;
-  /** Furthest step reached, for the rail and resume. */
-  reached: number;
+  v: 2;
+  /** The features ticked or unticked here; one with no entry is as it is now. Every field below
+   *  works the same way: null, or absent, shows and keeps what is there. */
+  want: Partial<Record<FeatureId, boolean>>;
+  /** On already, and the player asked to go over its steps again. */
+  revisit: Partial<Record<FeatureId, boolean>>;
+  /** Setup was opened for this one thing. */
+  only: OnlyId | null;
+  activity: Activity | null;
+  /** `install/CHANNEL`, and what may be done with the game. */
+  telemetry: { channel: string | null; mode: TelemetryMode | null };
+  mainCockpit: string | null;
+  /** `new`, or the id of the display set to change. */
+  screens: { target: string | null; name: string | null; lines: ScreenLine[] | null };
+  /** An overlay's place, or `copy:` and a ready-made one's id; the monitor as in `monitorKey`. */
+  gameOverlay: { design: string | null; monitor: string | null };
+  /** `what`: `last`, `new` (the set made here) or `set:<id>`. */
+  startup: { autostart: boolean | null; minimized: boolean | null; where: 'tray' | 'taskbar' | null; openOn: boolean | null; what: 'last' | 'new' | `set:${string}` | null; trigger: AutoTrigger | null; close: boolean | null };
+  /** The open step, and every step seen, for resuming and the rail. */
+  at: StepId;
+  visited: StepId[];
   /** `ackKey` of the other tools' files the user agreed to back up and replace (Review). Never
    *  saved with the draft: a resumed setup asks again. */
   replace_ack: string | null;
 }
 
 const KEY = 'starorg:setup-draft';
+/** The steps of a draft from before 2.3 (no `v`), whose place was an index (`reached`). */
+const V1_STEPS = ['install', 'channels', 'enhancements', 'prefs', 'plugins', 'review', 'apply'] as const;
 /** Index the removed "Game data source" step had (after Channels). */
 const LEGACY_SOURCE_STEP = 2;
-/** Index of the Plugins step (added 2026-12-25, after Preferences). */
+/** Index of the Plugins step (2026-12-25 to 2.2, after Preferences). */
 const PLUGINS_STEP = 4;
 
 export function emptyDraft(): Draft {
-  return { install: null, channels: {}, preset: 'recommended', fix_known_bugs: true, component_tag_placement: 'suffix', prefs: null, extras: {}, reached: 0, replace_ack: null };
+  return {
+    install: null,
+    channels: {},
+    preset: 'recommended',
+    fix_known_bugs: true,
+    component_tag_placement: 'suffix',
+    prefs: null,
+    extras: {},
+    v: 2,
+    want: {},
+    revisit: {},
+    only: null,
+    activity: null,
+    telemetry: { channel: null, mode: null },
+    mainCockpit: null,
+    screens: { target: null, name: null, lines: null },
+    gameOverlay: { design: null, monitor: null },
+    startup: { autostart: null, minimized: null, where: null, openOn: null, what: null, trigger: null, close: null },
+    at: 'features',
+    visited: ['features'],
+    replace_ack: null,
+  };
 }
 
-export function loadDraft(): Draft | null {
+/** Its own key for setup opened for one thing, so it never replaces a half-done setup. */
+const keyOf = (only: OnlyId | null): string => (only ? `${KEY}:${only}` : KEY);
+
+type Saved = Partial<Draft> & { data_source?: unknown; reached?: unknown };
+
+/** A draft from before 2.3: setup was for the game text only. Its choices stay, and it goes on at
+ *  the first step, with the steps it had seen marked as such. */
+function fromV1({ reached: at, data_source, ...saved }: Saved): Draft {
+  let reached = typeof at === 'number' ? at : 0;
+  // Saved before the Plugins step was added: it has no `extras`, and Review and Apply moved down by one.
+  if (!('extras' in saved) && reached >= PLUGINS_STEP) reached += 1;
+  // Saved before the "Game data source" step was removed (2026-11-17; game data is always read
+  // on this computer): the steps after it moved up by one.
+  if (data_source !== undefined && reached > LEGACY_SOURCE_STEP) reached -= 1;
+  const seen = V1_STEPS.slice(0, reached + 1).filter((s) => s !== 'plugins' && s !== 'apply');
+  return { ...emptyDraft(), ...saved, v: 2, want: { strings: true }, at: 'features', visited: ['features', ...seen], replace_ack: null };
+}
+
+export function loadDraft(only: OnlyId | null = null): Draft | null {
   try {
-    const s = localStorage.getItem(KEY);
+    const s = localStorage.getItem(keyOf(only));
     if (!s) return null;
-    const saved = JSON.parse(s) as Partial<Draft> & { data_source?: unknown };
-    // A draft saved before the Plugins step was added has no `extras`: Review and Apply moved
-    // down by one.
-    if (!('extras' in saved) && typeof saved.reached === 'number' && saved.reached >= PLUGINS_STEP) saved.reached += 1;
-    // A draft saved before the "Game data source" step was removed (2026-11-17; game data is
-    // always read on this computer): the steps after it moved up by one.
-    if ('data_source' in saved) {
-      delete saved.data_source;
-      if (typeof saved.reached === 'number' && saved.reached > LEGACY_SOURCE_STEP) saved.reached -= 1;
-    }
-    return { ...emptyDraft(), ...saved, replace_ack: null };
+    const saved = JSON.parse(s) as Saved;
+    if (saved.v !== 2) return fromV1(saved);
+    const empty = emptyDraft();
+    return {
+      ...empty,
+      ...saved,
+      telemetry: { ...empty.telemetry, ...saved.telemetry },
+      screens: { ...empty.screens, ...saved.screens },
+      gameOverlay: { ...empty.gameOverlay, ...saved.gameOverlay },
+      startup: { ...empty.startup, ...saved.startup },
+      visited: Array.isArray(saved.visited) ? saved.visited : empty.visited,
+      only,
+      replace_ack: null,
+    };
   } catch {
     return null;
   }
@@ -78,15 +154,15 @@ export function loadDraft(): Draft | null {
 
 export function saveDraft(d: Draft): void {
   try {
-    localStorage.setItem(KEY, JSON.stringify({ ...d, replace_ack: null }));
+    localStorage.setItem(keyOf(d.only), JSON.stringify({ ...d, replace_ack: null }));
   } catch {
     /* fine */
   }
 }
 
-export function clearDraft(): void {
+export function clearDraft(only: OnlyId | null = null): void {
   try {
-    localStorage.removeItem(KEY);
+    localStorage.removeItem(keyOf(only));
   } catch {
     /* fine */
   }
@@ -103,8 +179,8 @@ export function ensureChoices(d: Draft, install: InstallSummary | null): void {
   for (const k of Object.keys(d.channels)) if (!install.channels.some((c) => c.channel === k)) delete d.channels[k];
 }
 
-/** Why the user cannot leave a step yet; null = ok. */
-export function blocker(step: StepId, d: Draft, install: InstallSummary | null): string | null {
+/** Why the user cannot leave a step yet; null = ok. `facts` for the steps of features.ts. */
+export function blocker(step: StepId, d: Draft, install: InstallSummary | null, facts: Facts | null = null): string | null {
   switch (step) {
     case 'install':
       return install ? null : 'Choose an install, or browse to the folder that contains LIVE.';
@@ -118,7 +194,7 @@ export function blocker(step: StepId, d: Draft, install: InstallSummary | null):
     case 'review':
       return install ? ackBlock(d, foreignPicked(d, install)) : 'Choose an install first.';
     default:
-      return null;
+      return facts && featureBlock(step, d, facts);
   }
 }
 

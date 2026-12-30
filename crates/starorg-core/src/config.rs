@@ -399,19 +399,26 @@ pub struct WindowPrefs {
     pub minimize_to_tray: bool,
     /// `start_minimized`: the app starts without showing its window.
     pub start_minimized: bool,
+    /// `start_to_taskbar`: with `start_minimized`, the window starts on the taskbar, not in the
+    /// tray. Off (the tray where there is one) is what it did before this key.
+    pub start_to_taskbar: bool,
 }
 
 impl WindowPrefs {
-    /// Any switch on: the app keeps a tray icon.
+    /// Any switch that uses the tray is on: the app keeps a tray icon. Starting on the taskbar
+    /// needs none.
     pub fn any(&self) -> bool {
-        self.close_to_tray || self.minimize_to_tray || self.start_minimized
+        self.close_to_tray
+            || self.minimize_to_tray
+            || (self.start_minimized && !self.start_to_taskbar)
     }
 
-    fn keys(&self) -> [(&'static str, bool); 3] {
+    fn keys(&self) -> [(&'static str, bool); 4] {
         [
             ("close_to_tray", self.close_to_tray),
             ("minimize_to_tray", self.minimize_to_tray),
             ("start_minimized", self.start_minimized),
+            ("start_to_taskbar", self.start_to_taskbar),
         ]
     }
 }
@@ -428,6 +435,7 @@ pub fn window_prefs(cfg: &Config) -> WindowPrefs {
         close_to_tray: on("close_to_tray"),
         minimize_to_tray: on("minimize_to_tray"),
         start_minimized: on("start_minimized"),
+        start_to_taskbar: on("start_to_taskbar"),
     }
 }
 
@@ -1990,6 +1998,7 @@ mod tests {
             close_to_tray: true,
             minimize_to_tray: false,
             start_minimized: true,
+            start_to_taskbar: false,
         };
         set_window_prefs(&mut c, on);
         assert_eq!(window_prefs(&c), on);
@@ -1998,7 +2007,8 @@ mod tests {
             text.contains("[window]")
                 && text.contains("close_to_tray = true")
                 && text.contains("start_minimized = true")
-                && !text.contains("minimize_to_tray"),
+                && !text.contains("minimize_to_tray")
+                && !text.contains("start_to_taskbar"),
             "{text}"
         );
         let back: Config = toml::from_str(&text).unwrap();
@@ -2011,6 +2021,32 @@ mod tests {
         assert!(!window_prefs(&hand).any());
         set_window_prefs(&mut hand, WindowPrefs::default());
         assert!(toml::to_string(&hand).unwrap().contains("future = 1"));
+    }
+
+    #[test]
+    fn starting_on_the_taskbar_is_its_own_key_and_needs_no_icon() {
+        // A config from before the key: the tray, as it was.
+        let old: Config = toml::from_str("[window]\nstart_minimized = true\n").unwrap();
+        assert!(!window_prefs(&old).start_to_taskbar);
+        assert!(window_prefs(&old).any());
+        let mut c = old;
+        let taskbar = WindowPrefs {
+            start_minimized: true,
+            start_to_taskbar: true,
+            ..Default::default()
+        };
+        assert!(!taskbar.any());
+        set_window_prefs(&mut c, taskbar);
+        let back: Config = toml::from_str(&toml::to_string(&c).unwrap()).unwrap();
+        assert_eq!(window_prefs(&back), taskbar);
+        // Another switch still wants the icon.
+        assert!(
+            WindowPrefs {
+                close_to_tray: true,
+                ..taskbar
+            }
+            .any()
+        );
     }
 
     #[test]

@@ -31,6 +31,7 @@
   import Copy from '@lucide/svelte/icons/copy';
   import TriangleAlert from '@lucide/svelte/icons/triangle-alert';
   import { Button } from '@/components/ui/button';
+  import SetupLink from '@/components/common/SetupLink.svelte';
   import { Input } from '@/components/ui/input';
   import { Skeleton } from '@/components/ui/skeleton';
   import Segmented from '@/components/common/Segmented.svelte';
@@ -222,6 +223,7 @@
         <span class="text-[13px] font-medium">Live telemetry</span>
         <Segmented ariaLabel="Live telemetry" size="sm" options={MODES} value={mode} disabled={telemetry.busy || (mode === 'off' && !target)} onchange={setMode} />
       </div>
+      <SetupLink only="telemetry" />
       <p class="text-muted-foreground text-xs">Health, ship, fuel and shields while you play, read from the game on this PC. {lan.sharing ? 'LAN view is on: paired devices on your network can view it.' : 'Nothing leaves this PC.'} <DetailsToggle controls="tele-intro-more" bind:open={introMore} /></p>
       <DetailsPanel id="tele-intro-more" open={introMore}>
         <p>{lan.sharing ? TELEMETRY_LAN : TELEMETRY_LOCAL} It reads Star Citizen's own local service on 127.0.0.1, and only while this is on. For game builds 5.0 and newer only.</p>

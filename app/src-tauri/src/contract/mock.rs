@@ -166,6 +166,8 @@ pub struct MockBackend {
     window: Mutex<starorg_core::config::WindowPrefs>,
     /// The tray icon when the mock runs the window (feature `mock-backend`).
     tray: crate::tray::TraySlot,
+    /// "Start with the PC", in memory only.
+    autostart: std::sync::atomic::AtomicBool,
     /// Live telemetry: the synthetic stream (mock_telemetry.rs).
     pub(crate) telemetry: crate::telemetry::TelemetryHost,
     pub(crate) telemetry_cfg: Mutex<super::mock_telemetry::TelemetryMock>,
@@ -569,6 +571,7 @@ impl MockBackend {
             memory_gb: Mutex::new(None),
             window: Mutex::new(Default::default()),
             tray: crate::tray::TraySlot::default(),
+            autostart: Default::default(),
             telemetry,
             telemetry_cfg: Mutex::new(Default::default()),
             relay,
@@ -4185,6 +4188,28 @@ impl Backend for MockBackend {
         let p = req.prefs();
         *self.window.lock().unwrap_or_else(|p| p.into_inner()) = p;
         Ok(WindowSettings::of(p, self.tray.apply(p)))
+    }
+
+    fn autostart_status(&self) -> CmdResult<AutostartStatus> {
+        let on = self.autostart.load(std::sync::atomic::Ordering::SeqCst);
+        let this = "/home/pilot/Apps/StarOrg-Codex.AppImage".to_string();
+        Ok(AutostartStatus {
+            available: true,
+            reason: None,
+            state: if on {
+                AutostartState::On
+            } else {
+                AutostartState::Off
+            },
+            command: on.then(|| this.clone()),
+            this: Some(this),
+        })
+    }
+
+    fn set_autostart(&self, req: AutostartRequest) -> CmdResult<AutostartStatus> {
+        self.autostart
+            .store(req.on, std::sync::atomic::Ordering::SeqCst);
+        self.autostart_status()
     }
 }
 

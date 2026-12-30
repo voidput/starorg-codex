@@ -3,6 +3,7 @@
  * (`palette_search`); settings are searched here (lib/settings.ts). Pure, unit-tested.
  */
 import type { HitKind, HitTarget, PaletteHit, PaletteSearch } from './contract/types.ts';
+import type { OnlyId } from '../components/wizard/features.ts';
 import type { ScreenId } from './nav.ts';
 
 /** Rows per group, and the shortest text that is searched (`starorg_core::palette::MIN_QUERY`). */
@@ -39,6 +40,18 @@ export function screenOf(t: HitTarget): ScreenId {
   }
 }
 
+/** The ways into setup: all of it (`only` null), or one part. A part this build does not have is left out. */
+export const SETUP_COMMANDS: readonly { id: string; label: string; only: OnlyId | null }[] = [
+  { id: 'setup', label: 'Open setup', only: null },
+  { id: 'setup-strings', label: 'Set up game text', only: 'strings' },
+  { id: 'setup-telemetry', label: 'Set up Live telemetry', only: 'telemetry' },
+  { id: 'setup-screens', label: 'Set up screens and MFDs', only: 'screens' },
+  { id: 'setup-game-overlay', label: 'Set up overlays: over the game', only: 'gameOverlay' },
+  { id: 'setup-stream-overlay', label: 'Set up overlays: streaming (OBS)', only: 'streamOverlay' },
+  { id: 'setup-phone', label: 'Set up a phone or tablet', only: 'phone' },
+  { id: 'setup-startup', label: 'Set up starting with the PC', only: 'startup' },
+];
+
 /** Something the search could not look in, and the way to fix it. */
 export interface Unread {
   id: 'setup' | 'read' | 'shops';
@@ -49,7 +62,7 @@ export interface Unread {
 
 /** What is not read yet for this channel, most useful first. Never reads anything itself. */
 export function unread(r: Pick<PaletteSearch, 'game_data' | 'shops' | 'loot'>, channel: string): Unread[] {
-  if (r.game_data === 'not-set-up') return [{ id: 'setup', text: `Ships, missions, blueprints and loot of ${channel} need setup first`, action: 'Run setup' }];
+  if (r.game_data === 'not-set-up') return [{ id: 'setup', text: `Ships, missions, blueprints and loot of ${channel} need setup first`, action: 'Open setup' }];
   const out: Unread[] = [];
   const parts = [r.game_data === 'missing' ? 'Ships, missions and blueprints' : null, r.loot !== 'ready' ? 'loot' : null].filter((x) => x !== null);
   if (parts.length) {

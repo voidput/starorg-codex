@@ -303,6 +303,7 @@ uncommitted and still changing. It reuses the existing nav groups; `nav.ts` is u
 - **Apply on Blueprints and Settings.** The mock shows the header Apply there, as their copy points
   at it; the other way is an Apply button in those cards with reworded copy.
 - **Default cockpit look.** Clean or StarOrg.
+- **First run and screens.** Its own spec: [Setup: one wizard for every feature](feature-setup.md).
 - **Not yet checked on the mock:** light theme, narrow windows, keyboard scripts in
   `app/scripts/`, type-check, and Rust tests (the mock touches the generated ready-made designs
   file in `starorg-mcp`).
