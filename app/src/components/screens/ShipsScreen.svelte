@@ -50,8 +50,10 @@
   import LazyTip from '@/components/common/LazyTip.svelte';
   import type { Component } from 'svelte';
   import FleetImportDialog from '@/components/ships/FleetImportDialog.svelte';
+  import FleetLinkWaiting from '@/components/ships/FleetLinkWaiting.svelte';
   import MatchDialog from '@/components/ships/MatchDialog.svelte';
   import { api, toContractError, type ContractError } from '@/lib/contract/client';
+  import { handOver } from '@/lib/fleetlink';
   import type { FleetHull, FleetView, NameStyle, ShipEntry, ShipGroup, ShipNamesScope, ShipNamesSettings } from '@/lib/contract/types';
   import * as names from '@/lib/shipnames';
   import { fold } from '@/lib/shipnames';
@@ -80,6 +82,8 @@
   let handPick = $state(false);
   let importOpen = $state(false);
   let importMode = $state<'file' | 'paste'>('file');
+  /** A list from a link on its way into the import dialog, which takes it. */
+  let linkedList = $state.raw<string[] | null>(null);
   let matchOpen = $state(false);
   let focusKey = $state<string | null>(null);
   let editing = $state<string | null>(null);
@@ -235,6 +239,31 @@
     });
   });
   const emptyList = $derived(!!view && view.owned.length === 0 && (settings?.ships.length ?? 0) === 0 && !handPick);
+
+  // --- A ship list from a link -------------------------------------------------------------
+  /** The page shows ships: before that the list waits (FleetLinkWaiting says so). */
+  const listReady = $derived(!!view?.catalog_ready && !error && !!app.target);
+  /** Hand the list to the import dialog, opened for it (`handOver`). Not over another dialog: it waits below, as a search from a link does. */
+  function takeList(ready: boolean, wizard: boolean): boolean {
+    const step = handOver({ ready, wizard, importOpen, otherDialog: !!document.querySelector('[data-slot=dialog-content][data-state=open]') });
+    if (step === 'wait') return false;
+    // On hold: the effect below runs again when the page is ready.
+    const ships = step === 'hold' ? null : app.takeFleetLink();
+    if (!ships) return true;
+    if (step === 'open') {
+      importMode = 'paste';
+      importOpen = true;
+    }
+    linkedList = ships;
+    return true;
+  }
+  $effect(() => {
+    if (!app.fleetLink) return;
+    const [ready, wizard] = [listReady, app.wizard];
+    if (untrack(() => takeList(ready, wizard))) return;
+    const again = setInterval(() => takeList(ready, wizard) && clearInterval(again), 300);
+    return () => clearInterval(again);
+  });
 
   // --- List keyboard model ---------------------------------------------------------------
   async function focusRow(key: string | null) {
@@ -430,6 +459,7 @@
   </LazyTip>
 {/snippet}
 
+{#if error || !app.targetKey || (view && !view.catalog_ready)}<FleetLinkWaiting />{/if}
 {#if error}
   <ErrorState title="Could not read your fleet" {error} onretry={() => loadSeq++} />
 {:else if !app.targetKey}
@@ -733,7 +763,7 @@
 {/if}
 
 {#if view && app.target}
-  <FleetImportDialog bind:open={importOpen} target={app.target} catalog={view.catalog} initialMode={importMode} ondone={() => { handPick = false; void reload(); }} />
+  <FleetImportDialog bind:open={importOpen} bind:incoming={linkedList} target={app.target} catalog={view.catalog} initialMode={importMode} ondone={() => { handPick = false; void reload(); }} />
   <ActionDialog bind:open={sharedAsk} title="Use the shared list again?" description={`${chName} goes back to the list shared by all channels. ${chName}'s own list is dropped when you save.`} confirmLabel="Use the shared list" onconfirm={async () => setScope('shared', true)} />
   <MatchDialog bind:open={matchOpen} target={app.target} {view} onchange={(v) => absorb(v)} />
 {/if}

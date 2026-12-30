@@ -21521,6 +21521,7 @@
       }
     ]
   },
+  "fleet_link_event": "fleet-link",
   "fleet_match": {
     "catalog": [
       {
@@ -31852,6 +31853,13 @@
   "open_lab": null,
   "open_link": null,
   "open_link_event": "open-link",
+  "open_pending_fleet_link": {
+    "ships": [
+      "Kestrel Kite",
+      "2x Orbit Works Lantern"
+    ]
+  },
+  "open_pending_fleet_link_none": null,
   "open_pending_link": {
     "q": "P8-AR Rifle",
     "screen": "blueprints"

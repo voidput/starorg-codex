@@ -80,7 +80,9 @@
   import { useDisplayAutoOpen } from '@/lib/stores/displayAutoOpen.svelte';
   import { api } from '@/lib/contract/client';
   import { openApi } from '@/lib/contract/open';
+  import { watchFleetLinks } from '@/lib/fleetlink';
   import { watchOpenLinks } from '@/lib/openlink';
+  import FleetLinkWaiting from '@/components/ships/FleetLinkWaiting.svelte';
 
   // Appearance > Ship maker on Auto: the accent and cockpit frames follow the ship's maker.
   useMakerTheme();
@@ -181,6 +183,9 @@
   // A starorg-codex://open/<screen>?q= link (at start or later): that screen with its search
   // filled in. Only navigates; nothing is applied or saved.
   onMount(() => watchOpenLinks({ pendingLink: () => openApi.pendingLink(), onOpenLink: (cb) => api.onOpenLink(cb) }, (l) => app.openLink(l)));
+  // A starorg-codex://fleet/import?ships= link: the Ships screen's import box with the list in it.
+  // Nothing is checked or imported before the user does it.
+  onMount(() => watchFleetLinks({ pendingFleetLink: () => openApi.pendingFleetLink(), onFleetLink: (cb) => api.onFleetLink(cb) }, (l) => app.openFleetLink(l)));
   onMount(() => app.watchStatus());
   // Cockpits > Display settings "Open the display when the game starts": on each status read above.
   useDisplayAutoOpen();
@@ -225,6 +230,7 @@
           <UpdateBanner />
           {#if groupOf(screen === 'tele-view' ? 'tele-screens' : screen) === 'screens' && screen !== 'tele-view'}<FlowStrip {screen} ongo={(s) => go(s)} />{/if}
           {#if needsSetup && app.channel}
+            {#if app.screen === 'ships'}<FleetLinkWaiting />{/if}
             <FullEmpty icon={Wand} title={`${app.channel.channel} is not set up`}>
               Set up {app.channel.channel} to see its {page.label.toLowerCase()}. Setup asks before anything is written to the game.
               {#snippet actions()}<Button onclick={() => (app.wizard = true)}><Wand aria-hidden="true" /> Set up {app.channel?.channel}</Button>{/snippet}

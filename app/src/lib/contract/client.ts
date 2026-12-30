@@ -44,6 +44,8 @@ const RELAY_TEAM_EVENT = 'relay-team';
 const RELAY_ASK_EVENT = 'relay-ask';
 /** Event name of "an open link arrived" (open.ts has it too). */
 const OPEN_LINK_EVENT = 'open-link';
+/** Event name of "a ship list arrived by link" (open.ts has it too). */
+const FLEET_LINK_EVENT = 'fleet-link';
 /** Event name of LAN view's pairing requests and device changes (lan.ts has it too). */
 const LAN_EVENT = 'lan';
 /** Event name of the Plugins list after a host pass that changed it (plugins.ts has it too). */
@@ -423,6 +425,7 @@ export const COMMANDS = [
   'relay_need_help',
   'relay_answer',
   'open_pending_link',
+  'open_pending_fleet_link',
   'lan_status',
   'lan_configure',
   'lan_pair_begin',
@@ -567,6 +570,8 @@ export interface Transport {
   onRelayAsk(cb: () => void): Promise<() => void>;
   /** Subscribe to "an open link arrived" (`starorg-codex://open/...`; also fetch `open_pending_link` on mount). */
   onOpenLink(cb: (l: OpenLink) => void): Promise<() => void>;
+  /** Subscribe to "a ship list arrived by link" (no payload; fetch it with `open_pending_fleet_link`). */
+  onFleetLink(cb: () => void): Promise<() => void>;
   /** Subscribe to LAN view's pairing requests and device changes (never in a build without it). */
   onLan(cb: (e: LanEvent) => void): Promise<() => void>;
   /** Subscribe to the Plugins list after a host pass that changed it (the mock: never). */
@@ -651,6 +656,9 @@ async function tauriTransport(): Promise<Transport> {
     },
     async onOpenLink(cb) {
       return listen<OpenLink>(OPEN_LINK_EVENT, (ev) => cb(ev.payload));
+    },
+    async onFleetLink(cb) {
+      return listen<null>(FLEET_LINK_EVENT, () => cb());
     },
     async onLan(cb) {
       return listen<LanEvent>(LAN_EVENT, (ev) => cb(ev.payload));
@@ -916,6 +924,8 @@ export const api = {
   onRelayAsk: async (cb: () => void) => (await getTransport()).onRelayAsk(cb),
   /** A `starorg-codex://open/<screen>?q=` link reached the app (also fetch `openApi.pendingLink()` on mount). */
   onOpenLink: async (cb: (l: OpenLink) => void) => (await getTransport()).onOpenLink(cb),
+  /** A `starorg-codex://fleet/import` link reached the app: fetch it with `openApi.pendingFleetLink()`. */
+  onFleetLink: async (cb: () => void) => (await getTransport()).onFleetLink(cb),
   /** LAN view: a device asks to pair, or the device list changed (read `lanApi.status()` again). */
   onLan: async (cb: (e: LanEvent) => void) => (await getTransport()).onLan(cb),
   onCockpitLayouts: async (cb: (e: CockpitLayoutsEvent) => void) => (await getTransport()).onCockpitLayouts(cb),

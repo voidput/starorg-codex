@@ -341,6 +341,9 @@ interface Samples {
   open_link_event: string;
   open_pending_link: T.OpenLink | null;
   open_pending_link_none: T.OpenLink | null;
+  fleet_link_event: string;
+  open_pending_fleet_link: T.FleetLink | null;
+  open_pending_fleet_link_none: T.FleetLink | null;
   lan_event: string;
   lan_status: T.LanStatus;
   lan_status_unavailable: T.LanStatus;

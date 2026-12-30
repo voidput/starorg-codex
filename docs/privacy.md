@@ -1,7 +1,7 @@
 ---
 title: Privacy policy
 tags: [docs]
-updated: 2026-12-26
+updated: 2026-12-30
 ---
 
 # Privacy policy
@@ -63,7 +63,11 @@ no crash upload and no account of its own.**
 - The app link (`starorg-codex://`): `starorg-codex://open/<screen>?q=<search>` opens a screen
   with its search filled in and does nothing else
   ([user guide](user-guide.md#links-that-open-a-screen)); Activity notes the screen, never the
-  search. The relay's join link (`starorg-codex://relay/join`) only fills in a dialog you confirm
+  search. A ship list link (`starorg-codex://fleet/import?ships=...`, from RSI+ or any website) only fills
+  the paste box of the Ships screen's import ([user guide](user-guide.md#a-ship-list-from-a-link)): the
+  list stays in this computer's memory only, until you close the dialog (or, if you edited it, the app)
+  or 10 minutes pass while it waits. It is not sent anywhere, and Activity notes the number of
+  entries, never a ship. The relay's join link (`starorg-codex://relay/join`) only fills in a dialog you confirm
   ([below](#telemetry-relay-off-by-default)). Three links from a program on
   this PC, such as the OBS plugin (`overlay/sample`, `overlay/sample-off`, `overlay/test-alert`),
   press the stream overlay's **Sample data** and **Test alert** and nothing else, only while the

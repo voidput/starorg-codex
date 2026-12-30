@@ -1,7 +1,7 @@
 ---
 title: Windows
 tags: [docs]
-updated: 2026-12-24
+updated: 2026-12-30
 ---
 
 # Windows
@@ -206,7 +206,8 @@ the Store app, use the in-app steps above.
   launcher's "Verify files" or a game patch behave as with the direct download.
 - The app link (`starorg-codex://`): `starorg-codex://open/<screen>?q=<search>` opens a screen
   with its search filled in ([user guide](user-guide.md#links-that-open-a-screen)), `starorg-codex://nav/go?...` shows a place
-  ([user guide](user-guide.md#a-place-from-a-website)), the three `starorg-codex://overlay/...` links press
+  ([user guide](user-guide.md#a-place-from-a-website)), `starorg-codex://fleet/import?ships=...` puts a
+  ship list into the import's paste box ([user guide](user-guide.md#a-ship-list-from-a-link)), the three `starorg-codex://overlay/...` links press
   the stream overlay's test buttons ([stream overlay](telemetry-overlay.md#links-from-another-program)), and the
   relay's join link (`starorg-codex://relay/join?...`,
   [user guide](user-guide.md#share-with-a-relay)) fills in a dialog you confirm. The package
