@@ -178,17 +178,22 @@ pub fn refused_line(len: usize, why: OpenRefusal) -> String {
 /// The open link waiting for the UI (a cold start: the page may not be loaded when the link
 /// arrives). Separate from the relay's join link. The latest wins; it is forgotten after
 /// [`crate::deeplink::PENDING_TTL`] or when the UI takes it. Holds a parsed link only and acts
-/// on nothing.
-#[derive(Default)]
-pub struct PendingOpen(Mutex<Option<(OpenLink, Instant)>>);
+/// on nothing. A ship list ([`crate::fleetlink`]) waits in one of its own.
+pub struct PendingOpen<T = OpenLink>(Mutex<Option<(T, Instant)>>);
 
-impl PendingOpen {
-    fn lock(&self) -> std::sync::MutexGuard<'_, Option<(OpenLink, Instant)>> {
+impl<T> Default for PendingOpen<T> {
+    fn default() -> Self {
+        Self(Mutex::new(None))
+    }
+}
+
+impl<T: PartialEq> PendingOpen<T> {
+    fn lock(&self) -> std::sync::MutexGuard<'_, Option<(T, Instant)>> {
         self.0.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
     /// Hold `link`; `false` when the same link is held already (one launch seen twice).
-    pub fn offer_at(&self, link: OpenLink, now: Instant) -> bool {
+    pub fn offer_at(&self, link: T, now: Instant) -> bool {
         let mut p = self.lock();
         if let Some((old, at)) = p.as_ref()
             && *old == link
@@ -201,7 +206,7 @@ impl PendingOpen {
     }
 
     /// The held link, cleared; `None` when there is none or it expired.
-    pub fn take_at(&self, now: Instant) -> Option<OpenLink> {
+    pub fn take_at(&self, now: Instant) -> Option<T> {
         self.lock()
             .take()
             .filter(|(_, at)| now.saturating_duration_since(*at) < crate::deeplink::PENDING_TTL)

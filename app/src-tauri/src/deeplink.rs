@@ -1,10 +1,12 @@
-//! The `starorg-codex://` links: how they reach the app and what the app does with them. Four
+//! The `starorg-codex://` links: how they reach the app and what the app does with them. Five
 //! kinds, routed by host in [`deliver`]:
 //!
 //! - `starorg-codex://open/<screen>?q=<text>` ([`crate::openlink`]): opens a screen with its
 //!   search filled in. Only navigates; works in every build, with or without the relay.
 //! - `starorg-codex://nav/go?...` ([`crate::navlink`]): the Navigation page on one spot. An open
 //!   link from there on.
+//! - `starorg-codex://fleet/import?ships=...` ([`crate::fleetlink`]): the Ships screen's import
+//!   dialog with a list in its paste box. Fills the box only; works in every build.
 //! - `starorg-codex://overlay/...` ([`receive_overlay`]): the overlay card's two test buttons.
 //! - `starorg-codex://relay/join?...` (docs/plans/specs/telemetry-relay.md, "Join link"): the
 //!   rest of this page.
@@ -14,7 +16,8 @@
 //! 1. **Cold start**: the OS starts `starorg-codex-app "<link>"`. The deep-link plugin reads
 //!    that argument while it starts; [`at_setup`] picks it up with `get_current()`. The page
 //!    may not be loaded yet, so the link is only held here until the UI asks for it
-//!    (`relay_pending_link`, `open_pending_link` for an open link).
+//!    (`relay_pending_link`, `open_pending_link` for an open link, `open_pending_fleet_link` for a
+//!    ship list).
 //! 2. **Second instance**: the app already runs. The single-instance plugin (registered
 //!    first) finds it, hands it the new process's arguments and ends the new process;
 //!    [`on_second_instance`] runs in the running app.
@@ -22,7 +25,10 @@
 //!    passes those arguments to the deep-link plugin, which fires `on_open_url`.
 //!
 //! Paths 2 and 3 see the same launch: a link the plugin takes ([`plugin_takes`]) is handled
-//! by its open-url event only, anything else with the scheme by the callback (and refused).
+//! by its open-url event only, anything else with the scheme by the callback (and refused). A
+//! ship list link is the exception ([`command_line_only`]): its strict check needs the text as
+//! it was sent, which only the command line has, so paths 1 and 2 read it there and path 3
+//! passes it over.
 //! [`PendingLinks`] also treats a link it holds already as one arrival.
 //!
 //! What the app does with a join link: it checks it with [`starorg_relay::parse_join_link`] and
@@ -52,8 +58,8 @@
 //! `.desktop` file, NSIS through the bundler, the Store package through `app/scripts/msix.ts`).
 //! Dev and portable runs register at start-up ([`register_scheme`]), but never over a handler
 //! an installed copy set, never inside a package (Store, Flatpak, Snap) and never from
-//! `/usr` or `/opt` (a packaged install). A build without the relay registers too (open and
-//! overlay links work there); its relay join links are ignored with an Activity line.
+//! `/usr` or `/opt` (a packaged install). A build without the relay registers too (open,
+//! ship list and overlay links work there); its relay join links are ignored with an Activity line.
 
 use crate::contract::relay::{RelayLinkRefusal, RelayPendingLink};
 use crate::contract::types::LogLevel;
@@ -601,8 +607,9 @@ fn host<R: tauri::Runtime>(app: &tauri::AppHandle<R>) -> Option<RelayHost> {
 }
 
 /// An overlay link is done at once ([`receive_overlay`]; the window stays where it is). An open
-/// or place link goes to [`deliver_open`]. Anything else is a relay link: hold `raw` if it is a
-/// valid join link, then bring the window forward and tell the UI.
+/// or place link goes to [`deliver_open`], a ship list to [`deliver_fleet`]. Anything else
+/// is a relay link: hold `raw` if it is a valid join link, then bring the window forward and tell
+/// the UI.
 fn deliver<R: tauri::Runtime>(app: &tauri::AppHandle<R>, raw: &str) {
     if is_overlay_link(raw) {
         use tauri::Manager;
@@ -613,6 +620,10 @@ fn deliver<R: tauri::Runtime>(app: &tauri::AppHandle<R>, raw: &str) {
     }
     if crate::openlink::is_open_link(raw) || crate::navlink::is_nav_link(raw) {
         deliver_open(app, raw);
+        return;
+    }
+    if crate::fleetlink::is_fleet_link(raw) {
+        deliver_fleet(app, raw);
         return;
     }
     let Some(host) = host(app) else {
@@ -644,11 +655,58 @@ fn deliver_open<R: tauri::Runtime>(app: &tauri::AppHandle<R>, raw: &str) {
     }
 }
 
+/// Hold `raw` if it is a valid ship list link ([`crate::fleetlink`]); then bring the window forward
+/// and tell the UI to fetch it. The event has no list in it: other windows hear events too.
+fn deliver_fleet<R: tauri::Runtime>(app: &tauri::AppHandle<R>, raw: &str) {
+    use crate::contract::open::{FLEET_LINK_EVENT, FleetLink};
+    use tauri::{Emitter, Manager};
+    let Some(pending) = app.try_state::<crate::openlink::PendingOpen<FleetLink>>() else {
+        return;
+    };
+    let host = host(app);
+    let new = crate::fleetlink::receive_at(&pending, raw, Instant::now(), |level, msg| {
+        if let Some(h) = &host {
+            h.log_line(level, msg);
+        }
+    });
+    if new {
+        crate::tray::show_main(app);
+        let _ = app.emit(FLEET_LINK_EVENT, ());
+    }
+}
+
 /// Whether the deep-link plugin takes `arg` from an `[exe, arg]` command line itself (its
 /// rule: a URL whose scheme is the configured one) and hands it over by `get_current()` or
 /// the open-url event. Anything else with the scheme's prefix is ours to refuse.
 pub fn plugin_takes(arg: &str) -> bool {
     tauri::Url::parse(arg).is_ok_and(|u| u.scheme() == SCHEME)
+}
+
+/// Whether a link is read from the command line, never in the URL parser's form that the deep-link
+/// plugin hands over. The same answer for both forms, so one arrival is handled once.
+fn command_line_only(link: &str) -> bool {
+    crate::fleetlink::is_fleet_link(link)
+}
+
+/// The links of a cold start with exactly `[exe, raw]`; `plugin` is its `get_current()`.
+fn first_links(raw: String, plugin: Option<Vec<tauri::Url>>) -> Vec<String> {
+    match plugin {
+        // The plugin read it while it started.
+        Some(urls) if !urls.is_empty() && !command_line_only(&raw) => {
+            urls.into_iter().map(String::from).collect()
+        }
+        // Read as it was sent, or not a URL the plugin takes: refused by `deliver`, with its
+        // Activity line.
+        _ => vec![raw],
+    }
+}
+
+/// One link of the plugin's open-url event. On Linux and Windows the single-instance plugin
+/// fires it just before [`on_second_instance`], which has the same link as it was sent.
+fn on_url<R: tauri::Runtime>(app: &tauri::AppHandle<R>, url: &str) {
+    if !command_line_only(url) {
+        deliver(app, url);
+    }
 }
 
 fn log_dropped<R: tauri::Runtime>(app: &tauri::AppHandle<R>, len: usize, why: Dropped) {
@@ -666,16 +724,11 @@ pub fn at_setup<R: tauri::Runtime>(app: &tauri::AppHandle<R>) {
         Launch::Window {
             link: LinkArg::Link(raw),
             ..
-        } => match dl.get_current() {
-            // Exactly `[exe, link]`: the plugin read it while it started.
-            Ok(Some(urls)) if !urls.is_empty() => {
-                for u in urls {
-                    deliver(app, u.as_str());
-                }
+        } => {
+            for link in first_links(raw, dl.get_current().ok().flatten()) {
+                deliver(app, &link);
             }
-            // Not a URL the plugin takes: refused here, with its Activity line.
-            _ => deliver(app, &raw),
-        },
+        }
         Launch::Window {
             link: LinkArg::WithOthers(len),
             ..
@@ -687,7 +740,7 @@ pub fn at_setup<R: tauri::Runtime>(app: &tauri::AppHandle<R>) {
     let handle = app.clone();
     dl.on_open_url(move |event| {
         for u in event.urls() {
-            deliver(&handle, u.as_str());
+            on_url(&handle, u.as_str());
         }
     });
     // Every build registers dev and portable runs: open links work without the relay (a
@@ -706,8 +759,8 @@ pub(crate) fn to_overlay<R: tauri::Runtime>(
 }
 
 /// The single-instance callback: another launch of the app, in this (the first) process.
-/// A link the plugin takes arrives by the open-url event (fired just before this); any other
-/// link is refused here. A link never brings the window forward unless it is held. A plain
+/// A link the plugin takes arrives by the open-url event (fired just before this), but for a ship
+/// list ([`command_line_only`]); any other link is refused here. A link never brings the window forward unless it is held. A plain
 /// launch shows the window; `--minimized` (an autostart) changes nothing; `--overlay` shows or
 /// hides the game overlay and leaves the window where it is, in or out of the tray.
 pub fn on_second_instance<R: tauri::Runtime>(app: &tauri::AppHandle<R>, args: Vec<String>) {
@@ -719,7 +772,7 @@ pub fn on_second_instance<R: tauri::Runtime>(app: &tauri::AppHandle<R>, args: Ve
             link: LinkArg::Link(l),
             ..
         } => {
-            if !plugin_takes(&l) {
+            if !plugin_takes(&l) || command_line_only(&l) {
                 deliver(app, &l);
             }
         }

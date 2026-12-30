@@ -7,6 +7,7 @@ pub mod deeplink;
 pub mod designer;
 pub mod devices;
 pub mod display;
+pub mod fleetlink;
 pub mod game_overlay;
 pub mod gpu;
 pub mod joysticks;
@@ -51,7 +52,9 @@ pub fn builder<R: tauri::Runtime>(
         // The windows holding the live telemetry stream (the Live screen, the display).
         .manage(contract::telemetry::ScreenHolds::default())
         // The `starorg-codex://open/...` link waiting for the UI (crate::openlink).
-        .manage(openlink::PendingOpen::default())
+        .manage(openlink::PendingOpen::<contract::open::OpenLink>::default())
+        // The ship list of a `starorg-codex://fleet/import` link, likewise (crate::fleetlink).
+        .manage(openlink::PendingOpen::<contract::open::FleetLink>::default())
         // The watch over an assistant's cockpit drafts, while its switch is on.
         .manage(contract::design_drafts::DraftsWatch::default())
         // A telemetry display and the game overlay's window may call only their own commands

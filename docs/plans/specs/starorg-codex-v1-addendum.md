@@ -2,7 +2,7 @@
 title: StarOrg Codex v1 — addendum (user requests 2026-11-14)
 tags: [docs, plans, specs]
 status: draft
-updated: 2026-12-25
+updated: 2026-12-30
 ---
 
 # StarOrg Codex v1 — addendum (user requests 2026-11-14)
@@ -762,7 +762,8 @@ Applies to: [All channels ▾]      Style: [None | 01 | A1 | Symbol]  Separator 
   run → report (hulls with counts, unmatched, ambiguous with a pick per row, rename
   suggestions listed) → Import. Replace is the default; "Add to my current fleet" and
   "Remove all ships first" (prune, §6.3; the report lists what goes) are checkboxes, at most
-  one ticked.
+  one ticked. A `starorg-codex://fleet/import` link opens it in paste mode with a list filled in and does
+  nothing else ([ship list links](telemetry-relay.md#ship-list-links-share-the-handler-2026-12-30)).
 - **Unmatched review:** one row per pending name with a Combobox over the catalogue and
   "Not in the game".
 - **Empty states.** No game data read: "Read game data first" with the action. No fleet and

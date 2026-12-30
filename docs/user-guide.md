@@ -771,6 +771,36 @@ replaces the kit you had open there; kits you saved in the Lab stay. The button 
 channel's game data and shows only for items the Lab lists, so ship weapons, rockets and grenades
 have none.
 
+### A ship list from a link
+
+RSI+, or any other site, can hand the app a list of ships with a link. It opens the Ships screen with
+the import dialog on **Paste a list** and the list in the box. **Nothing is checked, imported or saved
+until you press Check list and then Import**; the dialog says that the list came from a link.
+
+```text
+starorg-codex://fleet/import?ships=<ship>[,<ship>...]
+```
+
+- Example: `starorg-codex://fleet/import?ships=Arrow,2x%20Cutlass%20Black`
+- An entry is a ship name without its maker, or `2x Name` for two (1 to 999), percent-encoded: `%20` is a
+  space, `%2C` a comma in a name (the box shows a space for it, which matches the same), `+` a plus.
+- Strict: only `ships`, once; at most 200 entries of at most 100 characters each, and at most
+  2048 characters for the whole link. An entry starts with a letter or digit. Control, line break
+  and invisible characters, a bad encoding, an empty list, a `#` part, a port, a user name or any path
+  but `/import` refuse the whole link.
+- Your own work stays. If the dialog holds text you typed, a report or a running import, it keeps that and
+  offers **Use the link's list** or **Keep mine**. Unsaved changes on another screen ask first, as for
+  every link. With another dialog open the list waits until you close it.
+- While the page cannot show ships yet (the channel is not set up, or its game data is not read), a line
+  there says that a list waits, with **Discard list**. A newer link replaces a waiting list. After
+  10 minutes, or when you go to another page or choose to stay with your unsaved changes, a waiting
+  list is dropped and a message says so.
+- The list is kept in memory only. Closing the dialog drops it, unless you edited it: then the text stays
+  in the box, as text you typed does. Restarting the app drops a list that waits. Click the link again to
+  get it back.
+- Activity gets one line per link: the number of entries, or for a refused link its length and the
+  reason. No ship name is logged. It works in every build, with or without the relay.
+
 ## Shops
 
 **Shops** (Game data group, or Ctrl+K) shows where to buy or sell an item and what each shop sells.

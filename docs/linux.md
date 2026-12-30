@@ -1,7 +1,7 @@
 ---
 title: Linux
 tags: [docs]
-updated: 2026-12-24
+updated: 2026-12-30
 ---
 
 # Linux
@@ -323,13 +323,15 @@ it starts. It extracts what is missing, applies, and logs to
 
 ## The app link (starorg-codex)
 
-The app takes four kinds of `starorg-codex://` link:
+The app takes five kinds of `starorg-codex://` link:
 
 - `starorg-codex://open/<screen>?q=<search>` opens a screen with its search filled in, for
   example from an answer of the local MCP server ([user guide](user-guide.md#links-that-open-a-screen)).
   It only navigates.
 - `starorg-codex://nav/go?...` shows a place on the Navigation page, for example from StarOrg Lab
   ([user guide](user-guide.md#a-place-from-a-website)). It only navigates.
+- `starorg-codex://fleet/import?ships=...` puts a ship list, for example from RSI+, into the paste box of
+  the Ships screen's import ([user guide](user-guide.md#a-ship-list-from-a-link)). It imports nothing.
 - The relay's **Open in Star Org Codex** button opens a `starorg-codex://relay/join?...` link. It
   only fills in a dialog that you confirm ([user guide](user-guide.md#share-with-a-relay)).
 - `starorg-codex://overlay/sample`, `overlay/sample-off` and `overlay/test-alert` press the stream

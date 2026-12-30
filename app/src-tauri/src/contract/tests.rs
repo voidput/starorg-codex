@@ -329,6 +329,12 @@ fn samples() -> Value {
         q: "P8-AR Rifle".into(),
     }));
     v["open_pending_link_none"] = json!(None::<super::open::OpenLink>);
+    // Its event has no payload; the list is made up.
+    v["fleet_link_event"] = json!(super::open::FLEET_LINK_EVENT);
+    v["open_pending_fleet_link"] = json!(Some(super::open::FleetLink {
+        ships: vec!["Kestrel Kite".into(), "2x Orbit Works Lantern".into()],
+    }));
+    v["open_pending_fleet_link_none"] = json!(None::<super::open::FleetLink>);
     for (k, x) in super::tests_telemetry::telemetry_samples() {
         v[k] = x;
     }
@@ -1952,6 +1958,7 @@ fn fleet_import_prune_drops_ships_the_new_fleet_lacks() {
 #[test]
 fn open_pending_link_over_ipc_is_null_until_a_link_arrives() {
     assert_eq!(ipc("open_pending_link", json!({})), Ok(Value::Null));
+    assert_eq!(ipc("open_pending_fleet_link", json!({})), Ok(Value::Null));
 }
 
 #[test]

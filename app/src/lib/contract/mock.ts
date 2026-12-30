@@ -23,7 +23,8 @@
  * added; `&dev=open` also opens LIVE's explorer (mock-dev.ts).
  * Ships screen: `&fleet=imported` (fleet imported, ship names off), `&fleet=grouped` (on, a group
  * and a rename), `&fleet=review` (imported, two rows still to match), `&fleet=nodata` (game data
- * not read yet). MCP: `&mcp=on` (the local MCP server running, with sample requests).
+ * not read yet), `&fleetlink=<list>` (a ship list waiting from a link; `__fleetLink([...])` sends
+ * another). MCP: `&mcp=on` (the local MCP server running, with sample requests).
  * UEX market data: `&uex=fetched` (both files there; the default with `state=ready`), `&uex=missing`.
  * Blueprints: `&bphint=larger` (auto mode, another character owns far more: the warning),
  * `&bpnotice=1` (two characters share a name: the notice).
@@ -1356,6 +1357,18 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
   // For the picture check (scripts/check-design-picture.cjs).
   if (params.has('drafts')) Object.assign(globalThis, { __designDrafts: designDrafts });
 
+  // A ship list that came by link: `&fleetlink=Kite,2x Lantern` waits from the start, and the
+  // keyboard check sends later ones, as a second start of the app would.
+  let fleetLink: T.FleetLink | null = params.has('fleetlink') ? { ships: params.get('fleetlink')!.split(',') } : null;
+  const fleetLinkArrived = new Set<() => void>();
+  if (typeof window !== 'undefined')
+    Object.assign(window, {
+      __fleetLink: (ships: string[]) => {
+        fleetLink = { ships };
+        fleetLinkArrived.forEach((f) => f());
+      },
+    });
+
   const h: Handlers = {
     ...cockpit.handlers,
     ...designDrafts.handlers,
@@ -1378,6 +1391,11 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
     ...settingsBackupMock.handlers,
     ...packsMock.handlers,
     open_pending_link: () => null,
+    open_pending_fleet_link: () => {
+      const l = fleetLink;
+      fleetLink = null;
+      return l;
+    },
     overview: () => {
       sync();
       const active = installs.find((i) => i.saved)?.id ?? null;
@@ -2611,6 +2629,10 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
     // A link cannot reach the browser mock: no event ever (`?screen=` opens a screen instead).
     async onOpenLink() {
       return () => {};
+    },
+    async onFleetLink(cb) {
+      fleetLinkArrived.add(cb);
+      return () => void fleetLinkArrived.delete(cb);
     },
     // No LAN view in this version: no event ever.
     async onLan() {

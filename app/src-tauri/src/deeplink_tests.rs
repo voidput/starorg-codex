@@ -581,3 +581,157 @@ fn a_first_launch_by_the_overlay_flag_shows_no_window() {
         assert!(!starts_hidden(&args(a)), "{a:?}");
     }
 }
+
+// ---------------------------------------------------------------------------------------
+// A ship list through the app shell (crate::fleetlink)
+// ---------------------------------------------------------------------------------------
+
+const SHIPS: &str = "starorg-codex://fleet/import?ships=Arrow,2x%20Kite";
+
+/// The app without a window, and how often each link event was sent.
+struct Shell {
+    app: tauri::App<tauri::test::MockRuntime>,
+    fleet: std::sync::Arc<std::sync::atomic::AtomicUsize>,
+    open: std::sync::Arc<std::sync::atomic::AtomicUsize>,
+}
+
+impl Shell {
+    fn new() -> Self {
+        use crate::contract::open::{FLEET_LINK_EVENT, OPEN_LINK_EVENT};
+        use std::sync::atomic::Ordering;
+        use tauri::Listener;
+        use tauri::test::{mock_builder, mock_context, noop_assets};
+        let app = crate::builder(
+            mock_builder(),
+            crate::commands::DiscoveryConfig::default(),
+            crate::contract::BackendState::new(MockBackend::default()),
+        )
+        .build(mock_context(noop_assets()))
+        .unwrap();
+        let count = |event: &str| {
+            let n = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+            let seen = n.clone();
+            app.listen_any(event, move |_| {
+                seen.fetch_add(1, Ordering::SeqCst);
+            });
+            n
+        };
+        let (fleet, open) = (count(FLEET_LINK_EVENT), count(OPEN_LINK_EVENT));
+        Shell { app, fleet, open }
+    }
+
+    /// Another start with this link, as the plugins hand it over: the open-url event for a URL
+    /// they take, then the single-instance callback.
+    fn second_instance(&self, link: &str) {
+        if let Ok(u) = tauri::Url::parse(link)
+            && u.scheme() == SCHEME
+        {
+            on_url(self.app.handle(), u.as_str());
+        }
+        on_second_instance(self.app.handle(), vec!["app".into(), link.into()]);
+    }
+
+    /// What the page would fetch.
+    fn list(&self) -> Option<Vec<String>> {
+        use tauri::Manager;
+        self.app
+            .state::<crate::openlink::PendingOpen<crate::contract::open::FleetLink>>()
+            .take_at(Instant::now())
+            .map(|l| l.ships)
+    }
+
+    fn open_link(&self) -> Option<crate::contract::open::OpenLink> {
+        use tauri::Manager;
+        self.app
+            .state::<crate::openlink::PendingOpen>()
+            .take_at(Instant::now())
+    }
+
+    /// Events sent so far: ship lists, open links.
+    fn events(&self) -> (usize, usize) {
+        use std::sync::atomic::Ordering::SeqCst;
+        (self.fleet.load(SeqCst), self.open.load(SeqCst))
+    }
+
+    fn log(&self) -> Vec<String> {
+        let host = host(self.app.handle()).unwrap();
+        host.take_log().into_iter().map(|(_, l)| l).collect()
+    }
+}
+
+#[test]
+fn a_ship_list_from_a_second_start_is_one_arrival() {
+    let s = Shell::new();
+    s.second_instance(SHIPS);
+    assert_eq!(s.events(), (1, 0));
+    // The same link again before the page fetched it: the same arrival.
+    s.second_instance(SHIPS);
+    assert_eq!(s.events(), (1, 0));
+    let log = s.log();
+    assert_eq!(log.len(), 1, "{log:?}");
+    assert!(log[0].starts_with("Link: a ship list with 2 entries"));
+    assert_eq!(s.list().unwrap(), ["Arrow", "2x Kite"]);
+    assert_eq!(s.list(), None, "taken once");
+    s.second_instance(SHIPS);
+    assert_eq!(s.events(), (2, 0), "clicked again after it was taken");
+}
+
+#[test]
+fn a_ship_list_is_read_as_it_was_sent_on_every_path() {
+    // The plugin's form of these is a valid link; what was sent is none.
+    for raw in [
+        "starorg-codex://fleet/x/../import?ships=Arrow",
+        "starorg-codex://fleet:/import?ships=Arrow",
+        "starorg-codex://@fleet/import?ships=Arrow",
+        "starorg-codex://user@fleet/import?ships=Arrow",
+        "starorg-codex://fleet:80/import?ships=Arrow",
+    ] {
+        let s = Shell::new();
+        s.second_instance(raw);
+        let url = tauri::Url::parse(raw).unwrap();
+        for link in first_links(raw.into(), Some(vec![url])) {
+            deliver(s.app.handle(), &link);
+        }
+        assert_eq!((s.events(), s.list()), ((0, 0), None), "{raw}");
+        let log = s.log();
+        assert_eq!(log.len(), 2, "one line per start: {log:?}");
+        for l in log {
+            assert!(l.starts_with("Link: a ship list link was ignored"), "{l}");
+            assert!(!l.contains("Arrow"));
+        }
+    }
+}
+
+#[test]
+fn a_cold_start_with_a_ship_list_holds_it_for_the_page() {
+    let s = Shell::new();
+    let links = first_links(SHIPS.into(), Some(vec![tauri::Url::parse(SHIPS).unwrap()]));
+    assert_eq!(links, [SHIPS]);
+    deliver(s.app.handle(), &links[0]);
+    assert_eq!(s.events(), (1, 0));
+    assert_eq!(s.list().unwrap().len(), 2);
+    // Other links keep the plugin's form; one it does not take is read as it is.
+    let open = "STARORG-CODEX://open/loot?q=a b";
+    let url = tauri::Url::parse(open).unwrap();
+    assert_eq!(
+        first_links(open.into(), Some(vec![url.clone()])),
+        [url.as_str()]
+    );
+    assert_eq!(
+        first_links("starorg-codex:x".into(), None),
+        ["starorg-codex:x"]
+    );
+}
+
+#[test]
+fn open_and_place_links_still_go_their_own_way() {
+    let s = Shell::new();
+    s.second_instance("starorg-codex://open/loot?q=a");
+    assert_eq!(s.events(), (0, 1));
+    assert_eq!(s.open_link().unwrap().q, "a");
+    // A place link, valid or not, is never a ship list.
+    s.second_instance("starorg-codex://nav/go?nonsense=1");
+    assert_eq!(s.events(), (0, 1));
+    assert_eq!(s.list(), None);
+    assert!(s.log().iter().all(|l| !l.contains("ship list")));
+}
