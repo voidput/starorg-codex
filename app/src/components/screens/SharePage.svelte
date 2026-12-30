@@ -5,6 +5,8 @@
    * - Team relay: the relay's own component (RelayPanel), a plugin; it says itself when it is off.
    * - Phone or tablet: LAN view (LanSection), with "Pair a device" and its drawer.
    * - Stream overlay: OverlaySection.
+   *   A build without it (every shipped one since 2.3) has no such page: an old link to it lands on
+   *   the Sharing overview.
    * A plugin that is off is one line with the way to turn it on (PluginOff); LAN view and the
    * overlay show their switch and one line. The same components, over the same stores, as in
    * Settings: nothing is copied, a change here is the change there.
@@ -20,7 +22,7 @@
   import PairButton from '@/components/telemetry/PairButton.svelte';
   import PairDrawer from '@/components/telemetry/PairDrawer.svelte';
   import type { ShareScreenId } from '@/lib/nav';
-  import { BRIDGE_PLUGIN, RELAY_PLUGIN, pluginAnchor } from '@/lib/plugins';
+  import { BRIDGE_PLUGIN, RELAY_PLUGIN, pluginAbsent, pluginAnchor } from '@/lib/plugins';
   import { shareLine } from '@/lib/share';
   import { app } from '@/lib/stores/app.svelte';
   import { lan } from '@/lib/stores/lan.svelte';
@@ -33,6 +35,10 @@
   lan.ensure();
   $effect(() => {
     if (screen === 'share-relay' && !relay.status) void relay.load(true);
+  });
+
+  $effect(() => {
+    if (screen === 'share-relay' && pluginAbsent(plugins.list, RELAY_PLUGIN)) app.go('tele-sharing');
   });
 
   const uid = $props.id();

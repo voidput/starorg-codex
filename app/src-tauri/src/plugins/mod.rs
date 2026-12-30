@@ -93,8 +93,8 @@ pub fn app_registry() -> Registry {
 
 /// The compiled-in plugins, registered exactly as the app does: Live telemetry, the bridge,
 /// the MCP server, Virpil LEDs (a stand-in without the `virpil` feature), the telemetry
-/// relay (unavailable without the `relay` feature), Joystick slots, Navigation, Settings
-/// backup, Developer tools and Dumper's Repo, each over `link`;
+/// relay (only with the `relay` feature: no row at all without it), Joystick slots, Navigation,
+/// Settings backup, Developer tools and Dumper's Repo, each over `link`;
 /// Virpil's driver goes into `devices`' registry.
 pub fn builtin_registry(link: &BackendLink, devices: &crate::devices::DevicesRuntime) -> Registry {
     let mut r = app_registry();
@@ -102,10 +102,9 @@ pub fn builtin_registry(link: &BackendLink, devices: &crate::devices::DevicesRun
     r.register_builtin(Arc::new(bridge::BridgePlugin::new(link.clone())));
     r.register_builtin(Arc::new(mcp::McpPlugin::new(link.clone())));
     virpil::register(&mut r, link, devices);
-    r.register_builtin(Arc::new(relay::RelayPlugin::new(
-        link.clone(),
-        crate::relay::RELAY_AVAILABLE,
-    )));
+    if crate::relay::RELAY_AVAILABLE {
+        r.register_builtin(Arc::new(relay::RelayPlugin::new(link.clone(), true)));
+    }
     r.register_builtin(Arc::new(joysticks::JoysticksPlugin::new(link.clone())));
     r.register_builtin(Arc::new(nav::NavPlugin::new(link.clone())));
     r.register_builtin(Arc::new(settingsbackup::SettingsBackupPlugin::new(
@@ -349,24 +348,23 @@ mod tests {
             Bus::new(),
         );
         let r = builtin_registry(&link, &devices);
-        assert_eq!(r.len(), 10);
         let sealed = r.seal().unwrap_or_else(|e| panic!("{e}"));
         let order: Vec<&str> = sealed.order().iter().map(|i| i.as_str()).collect();
-        assert_eq!(
-            order,
-            [
-                TELEMETRY_ID,
-                BRIDGE_ID,
-                MCP_ID,
-                crate::devices::VIRPIL_ID,
-                RELAY_ID,
-                JOYSTICKS_ID,
-                NAV_ID,
-                SETTINGS_BACKUP_ID,
-                DEVTOOLS_ID,
-                DUMPERS_ID
-            ]
-        );
+        let mut want = vec![
+            TELEMETRY_ID,
+            BRIDGE_ID,
+            MCP_ID,
+            crate::devices::VIRPIL_ID,
+            RELAY_ID,
+            JOYSTICKS_ID,
+            NAV_ID,
+            SETTINGS_BACKUP_ID,
+            DEVTOOLS_ID,
+            DUMPERS_ID,
+        ];
+        // The relay is a plugin only of a build with its feature: elsewhere it has no row.
+        want.retain(|id| *id != RELAY_ID || cfg!(feature = "relay"));
+        assert_eq!(order, want);
     }
 
     /// Every built-in says which group of the Plugins list it is in; the app's own are first

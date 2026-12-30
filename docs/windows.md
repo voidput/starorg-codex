@@ -210,7 +210,7 @@ the Store app, use the in-app steps above.
   ship list into the import's paste box ([user guide](user-guide.md#a-ship-list-from-a-link)), the three `starorg-codex://overlay/...` links press
   the stream overlay's test buttons ([stream overlay](telemetry-overlay.md#links-from-another-program)), and the
   relay's join link (`starorg-codex://relay/join?...`,
-  [user guide](user-guide.md#share-with-a-relay)) fills in a dialog you confirm. The package
+  [user guide](user-guide.md#share-with-a-relay)) only adds a line to Activity. The package
   manifest (`app/scripts/msix.ts`) registers the link; the Store version never writes it to the
   registry itself. The installer (NSIS) registers it for your user. A portable or dev copy
   registers it when it starts, but never over a copy that is installed. To test it, run

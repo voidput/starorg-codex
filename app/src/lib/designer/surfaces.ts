@@ -49,8 +49,8 @@ export interface SurfaceReport {
   reasons: string[];
 }
 
-/** For each surface: whether the panel shows, and the reasons for what does not. */
-export function surfaceReport(panel: Panel, serves: SurfaceServes = DEFAULT_SERVES): SurfaceReport[] {
+/** For each surface: whether the panel shows, and the reasons for what does not. `relay`: this version has it. */
+export function surfaceReport(panel: Panel, serves: SurfaceServes = DEFAULT_SERVES, relay = true): SurfaceReport[] {
   const ids = signalsOf(panel);
   const place = ids.some(isPositionSignal);
   const identity = ids.filter((id) => isIdentitySignal(id) && !isPositionSignal(id));
@@ -60,7 +60,9 @@ export function surfaceReport(panel: Panel, serves: SurfaceServes = DEFAULT_SERV
     ...ids.filter((id) => isPcId(id) && !!defOf(id)).map((id) => `${signalWords(id)} is this PC's own and stays on this PC: it reads "Not shown here"`),
   ];
   const buttons = count(panel, KEYS);
+  const team = count(panel, TEAM_KINDS) > 0;
   const common = [
+    ...(team && !relay ? ['The team parts need the relay plugin, which is not part of this version'] : []),
     ...identity.map((id) => `${signalWords(id)} is about who you are: it reads "Not shown here"`),
     ...unknown.map((id) => `${id} is not in this version: it reads "Needs a newer version"`),
   ];
@@ -85,7 +87,7 @@ export function surfaceReport(panel: Panel, serves: SurfaceServes = DEFAULT_SERV
         ...(count(panel, ['emotes']) ? ['The emote keys are left out: nothing presses there'] : []),
         ...(count(panel, ['map']) ? ['The map key is left out: where your contract is stays off the stream'] : []),
         ...(place ? ['Where you are is left out: it never goes to a stream. Over the game it shows while Navigation is on and "Show my position over the game" is on'] : []),
-        ...(count(panel, TEAM_KINDS) ? ["The team parts only with this source's Teammates switch on"] : []),
+        ...(team && relay ? ["The team parts only with this source's Teammates switch on"] : []),
         ...(pages ? ['Page buttons are left out: a source shows one panel or page'] : []),
       ];
       return { surface, shown: true, reasons: [...common, ...extra] };
@@ -106,7 +108,7 @@ export function surfaceReport(panel: Panel, serves: SurfaceServes = DEFAULT_SERV
           ...(buttons ? [`${buttons} ${buttons === 1 ? 'control presses' : 'controls press'} only while the PC allows actions from that device; dangerous ones stay on the PC`] : []),
           ...(count(panel, ['emotes']) ? ['The emotes press only while the PC allows actions from that device'] : []),
           ...(count(panel, ['map']) ? ['The map key works on the PC only: the place is not sent to devices'] : []),
-          ...(count(panel, TEAM_KINDS) ? ["The team parts are not shown on a device: teammates' data stays on this PC"] : []),
+          ...(team && relay ? ["The team parts are not shown on a device: teammates' data stays on this PC"] : []),
         ],
       };
     }

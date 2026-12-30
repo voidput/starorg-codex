@@ -1,7 +1,7 @@
 ---
 title: Microsoft Store listing (draft)
 tags: [docs]
-updated: 2026-12-24
+updated: 2026-12-30
 ---
 
 # Microsoft Store listing (draft)
@@ -69,10 +69,7 @@ off, the app makes no request.
 
 Optional, each off until you turn it on. LAN view shows Live telemetry on your own phone or
 tablet on your home network (plain HTTP, paired devices only, and Windows may ask to allow it
-on private networks). The stream overlay serves OBS Browser Sources on this PC only. The
-telemetry relay sends the live data you choose to a relay server your team runs, after you enter
-its address, sign in there with Discord and start sharing; whoever runs that relay and everyone
-in the room can read it.
+on private networks). The stream overlay serves OBS Browser Sources on this PC only.
 
 StarOrg Codex is an unofficial Star Citizen fan project, not affiliated with the Cloud Imperium
 group of companies. All content in this app not authored by its host or users are property of
@@ -98,7 +95,7 @@ Requires a Star Citizen installation.
 - Skips changes while the game or a launcher update is running
 - Experimental live telemetry from your own game (5.0 and newer), with your own panels and screens for a second display (off by default)
 - No account and no usage reports; by default network only for prebuilt game data and text fixes, each with its own switch
-- Optional LAN view for your phone or tablet, an OBS stream overlay, and sharing with your team's own telemetry relay (all off by default)
+- Optional LAN view for your phone or tablet and an OBS stream overlay (both off by default)
 
 ## Search terms
 

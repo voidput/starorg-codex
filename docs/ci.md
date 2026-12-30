@@ -1,7 +1,7 @@
 ---
 title: CI and security checks
 tags: [ci, security]
-updated: 2026-12-29
+updated: 2026-12-30
 ---
 
 # CI and security checks
@@ -12,7 +12,7 @@ comment; Dependabot (`github-actions`) moves the SHA and comment together. Each 
 
 | Workflow | Triggers | Jobs |
 |---|---|---|
-| CI (`ci.yml`) | PR, push `main`/`dev` | `rust` (fmt, clippy, tests on Linux + Windows, release worker test, Tauri crate checks, the `virpil` and `sandbox` features), `deny` (cargo-deny, all checks, `--all-features`), `cli-deps` (CLI tree has no GTK/HTTP, and the release CLI checks for the static musl target with no OpenSSL), `ui` (lint, check, unit tests in `app/`), `notices` (`THIRD_PARTY_NOTICES.md` up to date; warning only, so Dependabot lock bumps stay green), `notify` |
+| CI (`ci.yml`) | PR, push `main`/`dev` | `rust` (fmt, clippy, tests on Linux + Windows, release worker test, Tauri crate checks, the `relay`, `virpil` and `sandbox` features), `deny` (cargo-deny, all checks, `--all-features`), `cli-deps` (CLI tree has no GTK/HTTP, and the release CLI checks for the static musl target with no OpenSSL), `ui` (lint, check, unit tests in `app/`), `notices` (`THIRD_PARTY_NOTICES.md` up to date; warning only, so Dependabot lock bumps stay green), `notify` |
 | Security (`security.yml`) | push `main`, PR, weekly Mon 06:17 UTC, manual | `codeql` (rust, javascript-typescript, actions; `security-and-quality`; `build-mode: none` so no GTK build), `cargo-audit` (RustSec advisories via cargo-deny, `--all-features`), `npm-audit` (`app/`: prod moderate+, all high+), `dependency-review` (PRs, fails on high+), `secrets` (gitleaks, full history of the checked-out ref; see [Secret scan scope](#secret-scan-scope)), `notify` |
 | Scorecard (`scorecard.yml`) | push `main`, weekly Mon 06:41 UTC, manual | OpenSSF Scorecard; publishes the score and uploads SARIF to Code scanning. Never fails the build |
 | Notify Discord (`notify-discord.yml`) | `workflow_call` only | Posts a failure, recovery or release embed to the branch's Discord webhook; see [Discord notifications](#discord-notifications). GitHub-hosted runner only (public repo: never self-hosted) |
@@ -24,6 +24,12 @@ or `starorg-mcp` tree reaches `starorg-signals`, `starorg-plugin-api`, `starorg-
 Store flavour's test line is `cargo test --locked --features store --lib -- update plugins`, so the
 graph test of the compiled-in plugins (`plugins::tests::compiled_in_manifests_are_valid`) runs in
 that flavour too.
+
+The `relay` app feature (the telemetry relay) is in no shipped build since 2.3. The Tauri crate
+checks cover the app without it; its own `rust` step, `With the relay`, runs clippy with warnings
+denied and the app lib tests with `--features relay`, until the code moves to
+[its own plugin](plans/specs/relay-plugin.md). `Without LAN view, the overlay and the relay` keeps
+`--no-default-features` clean.
 
 The `virpil` app feature (device lights, off by default and in no shipped build) has its own
 `rust` step, `Virpil feature (HID on)`: clippy with warnings denied over `starorg-codex-app`,

@@ -7,6 +7,9 @@
  * touched: only offering is gated. Previews, pictures and the assistant's guide offer every part
  * (`ALL_MET`).
  *
+ * A build without the relay (every shipped one since 2.3) never meets that need: the foot line then
+ * says what is missing instead of when the parts come back (`absent`).
+ *
  * A need is one row of `NEED_TABLE`: the element kinds that need it and its words. Whether it is met
  * comes from `NeedFacts`, read in the app window from the relay and plugin stores and in the game
  * overlay's window from the `plugins` and `relay` events (`factsFromPlugins`, `factsFromRelay`).
@@ -14,7 +17,7 @@
  * Pure; node tests (tests/partconditions.test.ts).
  */
 import type { PluginList } from '../contract/plugins.ts';
-import { NAV_PLUGIN, RELAY_PLUGIN, pluginPhase, type PluginPhase } from '../plugins.ts';
+import { NAV_PLUGIN, RELAY_PLUGIN, pluginAbsent, pluginPhase, type PluginPhase } from '../plugins.ts';
 import { TEAM_KINDS, walk, type ElementKind, type Panel } from './panel.ts';
 import type { OverlayDesign } from './overlayDesigns.ts';
 
@@ -30,6 +33,8 @@ export interface NeedDef {
   parts: string;
   /** The ready-made overlays' foot line while it is not met. */
   overlays: string;
+  /** The same three while what they need is not in this version at all. */
+  absent?: { why: string; parts: string; overlays: string };
 }
 
 /** Every need. Add a row here (and its fact in `metFrom`) to gate another kind of part. */
@@ -39,6 +44,11 @@ export const NEED_TABLE: Readonly<Record<Need, NeedDef>> = {
     why: 'Needs a relay room',
     parts: 'Party parts appear while you are in a relay room.',
     overlays: 'Overlays with party parts appear while you are in a relay room.',
+    absent: {
+      why: 'Needs the relay plugin',
+      parts: 'Party parts need the relay plugin, which is not part of this version.',
+      overlays: 'Overlays with party parts need the relay plugin, which is not part of this version.',
+    },
   },
   navigation: {
     kinds: ['nav_strip', 'nav_radar', 'daylight'],
@@ -48,7 +58,10 @@ export const NEED_TABLE: Readonly<Record<Need, NeedDef>> = {
   },
 };
 
-export type NeedsMet = Readonly<Record<Need, boolean>>;
+export type NeedsMet = Readonly<Record<Need, boolean>> & {
+  /** Unmet, and not in this version: nothing the player does here meets it. */
+  readonly absent?: readonly Need[];
+};
 
 /** Every need met: previews, pictures, sample pages and a kit without facts. */
 export const ALL_MET: NeedsMet = Object.fromEntries(NEEDS.map((n) => [n, true])) as Record<Need, boolean>;
@@ -70,6 +83,12 @@ export function overlayNeeds(d: Pick<OverlayDesign, 'pages'>, panelOf: (ref: str
   return NEEDS.filter((n) => all.has(n));
 }
 
+/** The needs of a cockpit: of every panel on every page. */
+export function designNeeds(d: { pages: readonly { panels: readonly { panel: string }[] }[] }, panelOf: (ref: string) => Pick<Panel, 'elements' | 'shapes'> | null | undefined): Need[] {
+  const all = new Set(d.pages.flatMap((pg) => pg.panels.flatMap((p) => panelNeeds(panelOf(p.panel)))));
+  return NEEDS.filter((n) => all.has(n));
+}
+
 // ---- What is offered ------------------------------------------------------------------------------
 
 export interface Gated<T> {
@@ -86,15 +105,16 @@ export function gate<T>(rows: readonly T[], needsOf: (it: T) => readonly Need[],
   const offered: T[] = [];
   const hidden: Gated<T>['hidden'] = [];
   const unmet = new Set<Need>();
+  const words = (n: Need) => (met.absent?.includes(n) && NEED_TABLE[n].absent) || NEED_TABLE[n];
   for (const it of rows) {
     const missing = needsOf(it).filter((n) => !met[n]);
     if (!missing.length) offered.push(it);
     else {
-      hidden.push({ it, why: missing.map((n) => NEED_TABLE[n].why) });
+      hidden.push({ it, why: missing.map((n) => words(n).why) });
       for (const n of missing) unmet.add(n);
     }
   }
-  return { offered, hidden, foot: NEEDS.filter((n) => unmet.has(n)).map((n) => NEED_TABLE[n][what]) };
+  return { offered, hidden, foot: NEEDS.filter((n) => unmet.has(n)).map((n) => words(n)[what]) };
 }
 
 // ---- Whether a need is met ------------------------------------------------------------------------
@@ -105,6 +125,8 @@ export interface NeedFacts {
   relay_plugin: boolean;
   /** Connected to a relay room now, sharing or only seeing the team. */
   relay_room: boolean;
+  /** This version has no relay at all; left out when it has one, or when it is not known yet. */
+  relay_absent?: true;
   /** Navigation's plugin is on (or the plugin list cannot be read: its parts then show as they are). */
   navigation: boolean;
 }
@@ -112,7 +134,7 @@ export interface NeedFacts {
 export const NO_FACTS: NeedFacts = { relay_plugin: false, relay_room: false, navigation: false };
 
 export function metFrom(f: NeedFacts): NeedsMet {
-  return { relay: f.relay_plugin && f.relay_room, navigation: f.navigation };
+  return { relay: f.relay_plugin && f.relay_room, navigation: f.navigation, ...(f.relay_absent ? { absent: ['relay'] as const } : {}) };
 }
 
 /** Navigation counts as on: its switch is on, or the list cannot be read. Not while it is loading. */
@@ -120,14 +142,15 @@ export const navigationOn = (phase: PluginPhase): boolean => phase === 'on' || p
 
 type RelayLike = { available?: boolean; plugin?: boolean; publisher?: { state?: string } | null };
 
-/** The relay's two facts from its status (`relay_status`); none before it is read. */
-export function relayFacts(s: RelayLike | null | undefined): Pick<NeedFacts, 'relay_plugin' | 'relay_room'> {
-  return { relay_plugin: s?.available === true && s.plugin === true, relay_room: s?.publisher?.state === 'connected' };
+/** The relay's facts from its status (`relay_status`); none before it is read. */
+export function relayFacts(s: RelayLike | null | undefined): Pick<NeedFacts, 'relay_plugin' | 'relay_room' | 'relay_absent'> {
+  return { relay_plugin: s?.available === true && s.plugin === true, relay_room: s?.publisher?.state === 'connected', ...(s?.available === false ? { relay_absent: true as const } : {}) };
 }
 
 /** A `plugins` event: the relay's and Navigation's switches. */
 export function factsFromPlugins(f: NeedFacts, list: PluginList | null): NeedFacts {
-  return { ...f, relay_plugin: pluginPhase(list, RELAY_PLUGIN) === 'on', navigation: navigationOn(pluginPhase(list, NAV_PLUGIN)) };
+  const { relay_absent: _, ...rest } = f;
+  return { ...rest, relay_plugin: pluginPhase(list, RELAY_PLUGIN) === 'on', navigation: navigationOn(pluginPhase(list, NAV_PLUGIN)), ...(pluginAbsent(list, RELAY_PLUGIN) ? { relay_absent: true as const } : {}) };
 }
 
 /** A `relay` event: the connection. */
@@ -140,7 +163,7 @@ export function readFacts(v: unknown): NeedFacts | null {
   if (!v || typeof v !== 'object' || Array.isArray(v)) return null;
   const o = v as Record<string, unknown>;
   if (typeof o.relay_plugin !== 'boolean' || typeof o.relay_room !== 'boolean' || typeof o.navigation !== 'boolean') return null;
-  return { relay_plugin: o.relay_plugin, relay_room: o.relay_room, navigation: o.navigation };
+  return { relay_plugin: o.relay_plugin, relay_room: o.relay_room, navigation: o.navigation, ...(o.relay_absent === true ? { relay_absent: true as const } : {}) };
 }
 
 /** A kit row's needs as sent: known ones only, each once, in table order. */

@@ -31,11 +31,11 @@ to `USER.cfg`, and [Settings backup](#settings-backup) writes your own files bac
    still shows the preset you picked, and picking a preset there keeps where the tags go.
 5. **Preferences:** appearance, the update check and StarOrg Tools (both off unless you switch
    them on).
-6. **Plugins:** tick the parts you want on: Live telemetry, the telemetry bridge and relay,
+6. **Plugins:** tick the parts you want on: Live telemetry, the telemetry bridge,
    the local MCP server, joystick slots, Navigation, Settings backup, and also the **Stream overlay (OBS)** and
    **LAN view**. Ticking one also ticks what it needs (most need Live telemetry). Nothing
    changes until Apply. A plugin that needs more than its switch (telemetry's connection, the
-   relay's address, the MCP server's memory limit, adding the overlay to OBS, pairing a phone) is
+   MCP server's memory limit, adding the overlay to OBS, pairing a phone) is
    listed under **Finish setting up** when setup is done, with a button to its settings.
 7. **Review**, then **Apply**. The first apply reads the game data from `Data.p4k`, which takes
    a while; later applies use the cache.
@@ -799,7 +799,7 @@ starorg-codex://fleet/import?ships=<ship>[,<ship>...]
   in the box, as text you typed does. Restarting the app drops a list that waits. Click the link again to
   get it back.
 - Activity gets one line per link: the number of entries, or for a refused link its length and the
-  reason. No ship name is logged. It works in every build, with or without the relay.
+  reason. No ship name is logged. It works in every build.
 
 ## Shops
 
@@ -1221,14 +1221,13 @@ lists every channel and why one is not offered (an older version, or no build ma
 Nothing leaves the computer unless you share it: the app talks to `127.0.0.1` only, refuses
 any other address, records nothing unless you turn on **Record sessions**, and sends nothing
 anywhere ([privacy](privacy.md)) until you turn on a way of sharing (LAN view, the stream
-overlay for OBS on this PC, or the relay in a build with it; the groups Live and Overlays & screens). The screen and its Settings section say it in one line:
+overlay for OBS on this PC; the groups Live and Overlays & screens). The screen and its Settings section say it in one line:
 "Live data comes from your own game on this PC, through the game's local telemetry API new in
 5.0. Nothing leaves this PC." The Game.log panels and settings add the same for Game.log: "Read
 from the game's own log file on this PC. Nothing leaves this PC." While LAN view is on, these
 lines say instead that paired devices on your network can view the data (Events, Missions and
 the shard history included), and nothing else leaves this PC; People are never sent to a
-device, so their line stays "Nothing leaves this PC". While relay sharing is on, the screen's
-line names the relay.
+device, so their line stays "Nothing leaves this PC".
 
 Live telemetry is also a row in **Settings > Add-ons > [Plugins](#plugins)**, with the same
 switch; turning it off there pauses the bridge and removes the `USER.cfg` line, as here.
@@ -1337,7 +1336,7 @@ Then the top bar shows two more tabs ([below](#the-sidebar)): **Live**, with **L
 stats starts reading; leaving both stops (moving between the two keeps it running). A strip on
 top of both shows the connection (Connecting, Connected, Game not running: it retries by
 itself every few seconds), the channel, the frame number and **Start** / **Stop**, with the
-privacy note under it (nothing leaves this PC, or where the data goes while the relay or LAN
+privacy note under it (nothing leaves this PC, or where the data goes while LAN
 view shares it). Under it the page's tabs, pinned while the page
 scrolls (arrow keys move between them; each page remembers its last one). Live telemetry:
 
@@ -1965,7 +1964,7 @@ The bar across the top holds one tab per section, by what you are there to do, a
 - **My stuff**: Ships, Blueprints
 - **Game data**: Shops, Commodities, Mining, Loot, Wikelo, Timers, and Navigation while its plugin
   is on
-- **Live**: Live telemetry, Missions & stats, and **Sharing** with Programs on this PC, Team relay
+- **Live**: Live telemetry, Missions & stats, and **Sharing** with Programs on this PC
   and Phone or tablet under it
 - **Overlays & screens**: Designer, Game overlay, Stream overlay, Cockpits
 - **Devices**: **Lights**, only while the **Virpil LEDs** plugin is on ([Devices](#devices-experimental)),
@@ -1992,8 +1991,8 @@ With the keyboard: Up and Down move over the pages in the sidebar (from the last
 first), Home and End go to the first and last, Right opens Sharing or steps into it, Left closes it
 or steps back up. Collapsed to icons, every page of the section shows; Sharing opens the pages
 under it as a menu when you click it, and an overlay that is off has a line through its icon.
-Ctrl+K finds each page with its place in the name where that helps, as **Go to Sharing: Team
-relay** or **Go to Devices: Lights**.
+Ctrl+K finds each page with its place in the name where that helps, as **Go to Sharing: Phone
+or tablet** or **Go to Devices: Lights**.
 
 Drag the sidebar's right edge to make it wider or narrower (or focus the edge with Tab and use Left
 and Right, Home and End); double-click the edge for the default width, and the width is kept for the
@@ -2013,11 +2012,10 @@ What the pages of Live and Overlays & screens hold:
   on top. The same panels as before, now on their own page.
 - **Sharing**: the ways the live data leaves this window, one short row each: whether it is on,
   off or needs attention, what it does, and **Open** for its own page. **Programs on this PC** is
-  the telemetry bridge ([below](#telemetry-bridge)), **Team relay** the relay for your team (a
-  build with the relay only, [below](#share-with-a-relay)), and **Phone or tablet** LAN view, with
+  the telemetry bridge ([below](#telemetry-bridge)), and **Phone or tablet** LAN view, with
   pairing and its QR code ([below](#lan-view-phone-or-tablet)). **Stream overlay**, for OBS on this
   PC ([below](#stream-overlay-obs)), has a page of its own, under Overlays & screens. Each is off until you turn it on. While it is
-  off its page is short: the bridge and the relay are plugins, so one line links to the switch in
+  off its page is short: the bridge is a plugin, so one line links to the switch in
   Settings; LAN view and the overlay have their switch there.
   **Pair a device** (on Phone or tablet and in the Live telemetry strip) opens a
   side drawer with the QR code, the code to type, the time left and the device's 4-digit check
@@ -2127,10 +2125,9 @@ system, a look without motion, or the overlay's performance mode, nothing moves:
 still shown, at once.
 
 **One setting, one place to save it.** The pages under Sharing show the same sections as Settings
-(the bridge and the relay on their plugins' pages, LAN view under **LAN view**), and the same relay settings as the drawer on the Live telemetry page: a change on one shows on the other. The window mode is the same row in Settings and on
+(the bridge on its plugin's page, LAN view under **LAN view**): a change on one shows on the other. The window mode is the same row in Settings and on
 Cockpits > Display settings; the monitor and the first page are set there only (Settings links
-there). Settings search and links into Settings land where they did; a relay join link still
-opens Relay settings on the Live telemetry page.
+there). Settings search and links into Settings land where they did.
 
 ### Game log watches
 
@@ -2499,6 +2496,22 @@ Credit: the colours, border shapes and weights of each maker's HUD were pulled f
 
 ### Share with a relay
 
+**Not in this version.** The relay left the app in 2.3 and returns as a separate plugin, which is not out yet.
+Nothing in the app sends to a relay, signs in to one or reads its keyring entries, whatever was on
+before.
+
+- **After an update from 2.2 or older** sharing and See my team have stopped. The Telemetry relay is no longer in
+  the Plugins list, and Team relay and Relay settings are gone. The app does not say this by itself.
+- **Your settings are kept, unused**: the address, room, name, data groups and choices (`[relay]` in `config.toml`), and
+  the sign-in and room password in your system's keyring. If you go back to 2.2 it finds them, and
+  sharing follows its start setting there (it asks first unless you chose **Reconnect by myself**). To remove the sign-in, click **Sign out** in 2.2 before you
+  update, or delete the entries in your keyring's own app.
+- **A join link** does nothing here but add a line to Activity.
+- **Team parts** (Party, My squad, Fleet list, Called target, Need help) stay in your designs and can
+  still be placed. They say that they need the relay plugin.
+
+**The rest of this section is how the relay works in 2.0 to 2.2.**
+
 **Off by default.** If your team hosts its own telemetry relay, the app can send it the parts
 of your live data you choose, so the team sees each other on the relay's page. It sends
 nothing until all of these are true:
@@ -2556,7 +2569,7 @@ something is open.
 
 #### Set up the relay
 
-You need a relay your team runs, a room on it and its password (or a join link), and a Discord
+In 2.0 to 2.2 only ([not in this version](#share-with-a-relay)). You need a relay your team runs, a room on it and its password (or a join link), and a Discord
 account that relay lets in. Then:
 
 1. **Settings > Add-ons > Plugins**: turn **Telemetry relay** on. This shows the relay's parts in
@@ -2640,7 +2653,7 @@ How a join link reaches the app:
 
 #### See my team
 
-**Off by default.** See my team shows the other members of your room inside the app, in a panel of your
+In 2.0 to 2.2 only ([not in this version](#share-with-a-relay)). **Off by default.** See my team shows the other members of your room inside the app, in a panel of your
 cockpit. Turn it on in **Relay settings**, under Your team. You need what sharing needs (the address,
 the room, a sign-in, the game streaming), but no data group: you can see your team and share nothing.
 Everyone in the room then sees that you are there, with your Discord user id and name. The line under the switch says
@@ -2697,7 +2710,7 @@ The team's data stays in this PC's memory and is gone when you stop. It never go
 tablet. A [stream overlay](telemetry-overlay.md#panel-overlay-sources-your-own-panels) shows it only
 with that source's own switch on. Three alerts (teammate down, dead, needs help) follow your
 [Notifications](telemetry-alerts.md#alerts-about-your-team) choice. In a version of the app without
-the relay the parts read "Not in this version".
+the relay (2.3) the parts read "Needs the relay plugin, which is not part of this version".
 ([privacy](privacy.md#see-my-team-its-own-switch-off-by-default))
 
 ### Telemetry bridge
@@ -2977,9 +2990,10 @@ like, placed anywhere.
    packs. Click a group's name to fold it; the app remembers that. **Search parts** finds a part by
    its name or its group, without accents and in any case; every word you type must match. Esc or
    the cross clears it. Parts that cannot work right now are not in the list at all: the party parts
-   (Party, My squad, Fleet list, Called target, Need help) appear only while you are in a relay room,
-   and the Navigation parts only while Navigation is on. A line at the foot of the list says so, and
-   the list changes by itself when you join or leave a room or switch Navigation. Parts already on
+   (Party, My squad, Fleet list, Called target, Need help) need the
+   [relay plugin](#share-with-a-relay), which is not part of this version, and the Navigation parts
+   appear only while Navigation is on. A line at the foot of the list says so, and
+   the list changes by itself when you switch Navigation. Parts already on
    your overlay stay where they are, and you can still move, duplicate or remove them. The ready-made
    overlays follow the same rule: **Navigation** is listed only while Navigation is on. Drag a part to move it. A **corner** scales
    it: the panel, its text, bars and gaps grow or shrink together and keep their shape. A **side**
@@ -3059,8 +3073,8 @@ On the page you also choose:
   the focus). Where the desktop cannot tell (a native Wayland game off KDE, gamescope), the page
   says so and the overlay stays visible while the game runs.
 
-Party, called target, fleet and need help parts show your teammates here, which they never do in OBS.
-Need help shows the calls of others; it has no button. Buttons on a panel are lamps, and an
+Party, called target, fleet and need help parts draw nothing here: they need the
+[relay plugin](#share-with-a-relay), which is not part of this version. Buttons on a panel are lamps, and an
 overlay makes no sound here.
 
 The ready-made **Vitals** panel shows food and water too, small, beside health, oxygen, pulse and
@@ -3126,7 +3140,7 @@ overlay on screen** start it.
   editor**, **Cancel**, **Undo**, **Redo**, **Parts**, and the pages when the overlay has several.
 - **Parts** opens the parts drawer: the editor's parts list, in the same groups (a group you fold
   stays folded, here and in the editor), with **Search parts** on top when the keys reach the
-  overlay. As in the editor, the party parts appear only while you are in a relay room and the
+  overlay. As in the editor, the party parts are not offered in this version and the
   Navigation parts only while Navigation is on; a line at the foot of the drawer says so. Click a part to add it: it lands in a free place away from the middle of the screen. Or
   drag it onto the screen and let go where you want it. The drawer can be moved by its grip and
   folded to its title row; it stays where you put it until you close the app.
@@ -3476,8 +3490,8 @@ starorg-codex://open/<screen>[?q=<search, URL-encoded>]
   be in any case. No `q` opens the screen and leaves its search as it was.
 - Activity gets one line per link: the screen it opened (never the search text), or for a
   refused link its length and the reason.
-- It works in every build, also the Microsoft Store version and builds without the relay.
-  Registration is the same as for the relay's join link ([Linux](linux.md#the-app-link-starorg-codex),
+- It works in every build, also the Microsoft Store version.
+  Registration is the same as for the app's other links ([Linux](linux.md#the-app-link-starorg-codex),
   [Windows](windows.md)): the installers and the Store package register it; an AppImage, a
   portable or a self-built copy registers itself when it starts, unless an installed copy
   handles the link already.
@@ -3768,7 +3782,7 @@ the place. **Close** puts it away for good. A new install never shows it.
 **Settings > Add-ons > Plugins** lists what runs inside the app as plugins: **Live
 telemetry**, the **Telemetry bridge**, the **Local MCP server**, **Virpil LEDs** (device
 lights, [Devices](#devices-experimental); "Not in this version" in a build without device
-support), the **Telemetry relay** ([set it up](#set-up-the-relay)), **Joystick slots**
+support), **Joystick slots**
 ([Joysticks](#joysticks-experimental)), **Navigation**, **Settings backup**
 ([Settings backup](#settings-backup)), **Developer tools**
 ([below](#developer-tools)) and **Dumper's Repo** ([upload](#upload-to-dumpers-repo)). All of them are part of the app ("Built-in"); nothing is downloaded.
@@ -3804,7 +3818,8 @@ A row is in one of five states:
   by itself.
 - **Not in this version**: the plugin is not part of this build; its switch cannot be used.
 
-**Telemetry relay.** Its switch puts the relay into the app and never starts sharing. Off (the
+**Telemetry relay.** Not in this list since 2.3, and nothing of it runs
+([what happens to your settings](#share-with-a-relay)). In 2.0 to 2.2 its switch puts the relay into the app and never starts sharing. Off (the
 default, also after an update from 1.x), nothing of the relay runs, shows or reads your keyring. On,
 its page shows the relay panel ([above](#share-with-a-relay)): the relay and room, the sign-in,
 what is sent, and **Start sharing** / **Stop sharing**. Starting asks first, naming the relay, the data and who can read it.

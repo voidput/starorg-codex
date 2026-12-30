@@ -190,6 +190,8 @@ pub fn scripted() -> Vec<Arc<MockPlugin>> {
         setup: Some(p::MCP_SETUP),
         ..MockPlugin::new(p::MCP_MANIFEST, false)
     };
+    // Here in every build, so the samples are one file; the app's own list has it only with the
+    // `relay` feature (`plugins::builtin_registry`).
     let relay = MockPlugin {
         needs_setup: Some(p::RELAY_SETUP),
         setup: Some(p::RELAY_SETUP),

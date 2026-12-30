@@ -1,7 +1,7 @@
 ---
 title: Live telemetry alerts
 tags: [docs]
-updated: 2026-12-22
+updated: 2026-12-30
 ---
 
 # Live telemetry alerts
@@ -207,6 +207,8 @@ Notes on the table:
   fires no rule ([spec](plans/specs/telemetry-injuries.md)).
 
 ## Alerts about your team
+
+Not in this version: they need the relay, which [left the app in 2.3](user-guide.md#share-with-a-relay). In 2.0 to 2.2:
 
 Three rules come from your [relay's room](user-guide.md#see-my-team), not from the game's stream. They run only
 while See my team is on, and follow the same Notifications choice. Their words are fixed: no name, ship or

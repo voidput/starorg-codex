@@ -494,6 +494,34 @@ const shots = [
     await p.locator('[data-relay-team] [role=status]').getByText(/./).first().waitFor();
   }, '&plugins=on&relay=on'],
   ['cockpit-share-relay-off', 'share-relay', async (p) => p.getByText('Telemetry relay is off.').waitFor(), '&plugins=mix&relay=off'],
+  // A build without the relay (every shipped one since 2.3): no row, no way of sharing, no page, and the team parts say why.
+  ['relay-absent-plugins', 'settings', async (p) => {
+    await p.locator('[data-cat="addons"]').click();
+    await p.locator('[data-tree-node="addons/plugins"]:visible').first().click();
+    await p.locator('#main [data-plugin]').first().waitFor();
+    if (await p.locator('[data-plugin="tools.starorg.relay"], [data-tree-node*="starorg.relay"]').count()) throw new Error('the Plugins list has a relay row');
+    if (/relay/i.test(await p.locator('#main').innerText())) throw new Error('the Plugins list names the relay');
+  }, '&telemetry=on&plugins=on&relay=unavailable'],
+  ['relay-absent-sharing', 'tele-sharing', async (p) => {
+    await p.locator('#main').getByText('Programs on this PC').first().waitFor();
+    if (/relay/i.test(await p.locator('body').innerText())) throw new Error('Sharing names the relay');
+  }, '&telemetry=on&plugins=on&lan=on&overlay=on&relay=unavailable'],
+  ['relay-absent-old-page', 'share-relay', async (p) => {
+    await p.locator('#main').getByText('Programs on this PC').first().waitFor();
+    if (/relay/i.test(await p.locator('body').innerText())) throw new Error('an old link to Team relay names the relay');
+  }, '&telemetry=on&plugins=on&relay=unavailable&relaylink=1'],
+  ['relay-absent-palette', 'home', async (p) => {
+    await p.keyboard.press('Control+k');
+    await p.getByRole('combobox').first().fill('relay');
+    await p.waitForTimeout(300);
+    if (/telemetry relay|team relay/i.test(await p.getByRole('dialog').innerText())) throw new Error('the palette offers the relay');
+  }, '&telemetry=on&plugins=on&relay=unavailable'],
+  ['relay-absent-team-cockpit', 'tele-screens', async (p) => {
+    const note = p.locator('[data-relay-absent]');
+    await note.first().waitFor();
+    if ((await note.count()) !== 1) throw new Error(`${await note.count()} cockpits say it`);
+    await note.scrollIntoViewIfNeeded();
+  }, '&telemetry=on&plugins=on&relay=unavailable'],
   ['cockpit-share-lan-off', 'share-lan', async (p) => p.locator('#lan-on').waitFor(), '&plugins=on'],
   ['cockpit-share-overlay-off', 'share-overlay', async (p) => p.locator('#overlay-on').waitFor(), '&plugins=on'],
   ['cockpit-screens', 'tele-screens', async (p) => p.getByRole('list', { name: 'Your cockpits' }).getByRole('button', { name: /^Open .* on…$/ }).first().waitFor(), '&plugins=on&designer=demo'],

@@ -37,7 +37,7 @@
 //! to the window as a [`RELAY_EVENT`], writes Activity lines for connects and refusals, and
 //! renews the token: ahead of its expiry, and once after the relay asks for a new sign-in.
 //!
-//! **Availability** ([`RELAY_AVAILABLE`], the `relay` cargo feature, on in every shipped build):
+//! **Availability** ([`RELAY_AVAILABLE`], the `relay` cargo feature; no shipped build since 2.3):
 //! a host built without it is closed for good. It never spawns a publisher or its watcher,
 //! never calls the sign-in or renewal (no network request), never reads, writes or deletes
 //! the relay keyring entries, never reads or writes `[relay]` in `config.toml` (saved settings
@@ -68,8 +68,8 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 const RECONCILE_TRIES: u32 = 64;
 
 /// Sharing with a relay is part of this build (the `relay` cargo feature). Off: every relay
-/// host of the app is built unavailable ([`RelayHost::new`]). The one switch that brings the
-/// relay back: add `relay` to `default` in this crate's Cargo.toml.
+/// host of the app is built unavailable ([`RelayHost::new`]) and the relay has no row in the
+/// Plugins list. Not in `default` since 2.3 (this crate's Cargo.toml says why).
 pub const RELAY_AVAILABLE: bool = cfg!(feature = "relay");
 
 /// What a relay command answers in a build without the relay.
