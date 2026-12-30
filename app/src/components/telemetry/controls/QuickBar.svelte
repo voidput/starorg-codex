@@ -2,8 +2,8 @@
   /**
    * The quick-actions bar (docs/plans/specs/telemetry-interactive-cockpit.md, 2.2): one row of
    * stateful action buttons (ActionButton.svelte) for what the player does now. Sticky under the
-   * tabs on the main window's Live telemetry page, pinned at the bottom of the display window's
-   * pages and of a paired device's page.
+   * tabs on the main window's Live telemetry page, pinned at the bottom of a paired
+   * device's page.
    *
    * - `role="toolbar"` with a roving tabindex: Tab enters once, Left / Right / Home / End move.
    * - The set shown is the one for the control context (lib/cockpit/controlSets.ts

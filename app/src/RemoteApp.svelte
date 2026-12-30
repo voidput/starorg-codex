@@ -564,7 +564,7 @@
     <div class="h-full">{@render screensPart()}</div>
     <AlertNow fire={frameFire} />
   {:else if ready}
-    <DisplayShell {page} onpage={selectPage} {bar} canStart={false} buttons={!!pad && showActions} {lost} lanNote={lanNoteOf(telemetry.status)} hero={(h) => remoteHero(h, lanNoteOf(telemetry.status))} where="on the PC" above={banners.length || fillOffer ? band : null} extra={extra === 'actions' ? actionsPage : extra === 'screens' ? screensPage : extra === 'device' ? devicePage : null} below={quickBar} belowOn={extra !== 'actions' && extra !== 'screens'} />
+    <DisplayShell {page} onpage={selectPage} {bar} buttons={!!pad && showActions} {lost} lanNote={lanNoteOf(telemetry.status)} hero={(h) => remoteHero(h, lanNoteOf(telemetry.status))} where="on the PC" above={banners.length || fillOffer ? band : null} extra={extra === 'actions' ? actionsPage : extra === 'screens' ? screensPage : extra === 'device' ? devicePage : null} below={quickBar} belowOn={extra !== 'actions' && extra !== 'screens'} />
   {:else}
     <div class="grid justify-items-start gap-2 p-4" in:rise>
       <p class="text-muted-foreground inline-flex items-center gap-2 text-[15px]" role="status"><LoaderCircle class="size-4 shrink-0 motion-safe:animate-spin" aria-hidden="true" />Connecting to your PC…</p>

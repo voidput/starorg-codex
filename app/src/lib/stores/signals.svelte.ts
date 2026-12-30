@@ -55,6 +55,8 @@ class Signals {
   #cells = new Map<string, Cell>();
   /** The plugins' live values, the same way; they are in no rule. */
   #plugin = new Map<string, Cell>();
+  /** This PC's own values, the same way; in no rule either. */
+  #pc = new Map<string, Cell>();
   readonly stale = $derived(this.failed || isStale(this.latest, this.okAt, this.now));
 
   #poller = new Poller<TelemetrySignals>(
@@ -92,15 +94,19 @@ class Signals {
     const ids = Object.keys(values);
     const theirs = v.plugin_values && typeof v.plugin_values === 'object' ? v.plugin_values : undefined;
     const sameSet = !!theirs === !!this.live?.plugin_values && holds(this.#plugin, theirs ?? {});
+    const here = v.pc_values && typeof v.pc_values === 'object' ? v.pc_values : undefined;
+    const samePc = !!here === !!this.live?.pc_values && holds(this.#pc, here ?? {});
     // Another set of values: a plugin came, went, stopped or was updated.
     if (!sameSet) pluginValues.changed();
-    if (this.live && this.live.version === v.version && sameSet && holds(this.#cells, values)) {
+    if (this.live && this.live.version === v.version && sameSet && samePc && holds(this.#cells, values)) {
       feed(this.#cells, values);
       if (theirs) feed(this.#plugin, theirs);
+      if (here) feed(this.#pc, here);
       return;
     }
     this.#cells = new Map(ids.map((id) => [id, new Cell(values[id])]));
     this.#plugin = new Map(Object.entries(theirs ?? {}).map(([id, w]) => [id, new Cell(w)]));
+    this.#pc = new Map(Object.entries(here ?? {}).map(([id, w]) => [id, new Cell(w)]));
     const read: Record<string, SignalWire> = Object.create(null);
     const rule: Record<string, unknown> = Object.create(null);
     for (const [id, cell] of this.#cells) {
@@ -110,7 +116,9 @@ class Signals {
     }
     const plugin: Record<string, SignalWire> = Object.create(null);
     for (const [id, cell] of this.#plugin) Object.defineProperty(plugin, id, { enumerable: true, get: () => cell.wire });
-    this.live = { ...v, values: read, plugin_values: theirs && plugin };
+    const pc: Record<string, SignalWire> = Object.create(null);
+    for (const [id, cell] of this.#pc) Object.defineProperty(pc, id, { enumerable: true, get: () => cell.wire });
+    this.live = { ...v, values: read, plugin_values: theirs && plugin, pc_values: here && pc };
     this.liveRule = rule;
   }
 

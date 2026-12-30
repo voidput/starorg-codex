@@ -11,7 +11,7 @@
  */
 import { inTauri } from '@/lib/contract/client';
 import { telemetryApi, type DisplayOpenRequest, type DisplayStatus } from '@/lib/contract/telemetry';
-import { displayKeys, displaySlot, frameFor, openFrame, parseFrame, parseGeometry, parsePage, placeOnMonitor, writePage, type DisplayFrame, type DisplayGeometry, type DisplayMode, type DisplayPage, type DisplaySlot, type MonitorInfo, type ResizeDir } from '@/lib/display';
+import { displayKeys, displaySlot, frameFor, openFrame, parseFrame, parseGeometry, placeOnMonitor, type DisplayFrame, type DisplayGeometry, type DisplayMode, type DisplaySlot, type MonitorInfo, type ResizeDir } from '@/lib/display';
 
 type TauriWindow = import('@tauri-apps/api/window').Window;
 
@@ -192,40 +192,13 @@ export function savePlaced(slot: DisplaySlot, g: DisplayGeometry | null, frame: 
   }
 }
 
-/** The page the display shows first (its last one; the open display follows a change through the `storage` event). */
-export function savedPage(slot: DisplaySlot = mySlot()): DisplayPage {
+/** The display says it was used (displaySets.ts `usedBefore`), under the key it said its page with before 2.3. */
+export function publishUsed(): void {
   try {
-    return parsePage(localStorage.getItem(displayKeys(slot).page));
+    const k = displayKeys(mySlot()).shown;
+    if (localStorage.getItem(k) === null) localStorage.setItem(k, 'cockpit');
   } catch {
-    return 'cockpit';
-  }
-}
-
-/** Save the page picked in the main window; the open display switches to it (`writePage`). */
-export function savePage(slot: DisplaySlot, p: DisplayPage): void {
-  try {
-    writePage(localStorage, p, slot);
-  } catch {
-    /* storage blocked: the display keeps its own */
-  }
-}
-
-/** The page the open display shows now (following included); null before it has said. */
-export function shownPage(slot: DisplaySlot = mySlot()): DisplayPage | null {
-  try {
-    const v = localStorage.getItem(displayKeys(slot).shown);
-    return v ? parsePage(v) : null;
-  } catch {
-    return null;
-  }
-}
-
-/** The display says what it shows now, for Cockpits > Display settings in the main window. */
-export function publishShown(p: DisplayPage): void {
-  try {
-    localStorage.setItem(displayKeys(mySlot()).shown, p);
-  } catch {
-    /* storage blocked: the main window shows the saved page */
+    /* storage blocked: it opens as a new one */
   }
 }
 

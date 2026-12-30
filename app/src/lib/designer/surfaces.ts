@@ -7,7 +7,7 @@
  * signals, never identity ones, CrimeStat only with its switch, buttons as state lamps). Identity-class bindings read "Not shown here" on every surface. Pure; node tests
  * (tests/designersurfaces.test.ts).
  */
-import { TEAM_KINDS, signalsOf, walk, type Panel } from './panel.ts';
+import { TEAM_KINDS, isPcOnly, signalsOf, walk, type Panel } from './panel.ts';
 
 /** Signals the CrimeStat privacy switch of an overlay source keeps back (panel_overlay.rs `CRIME_STAT_SIGNALS`); `alert.fired` counts CrimeStat alerts too. */
 export const CRIME_STAT_SIGNALS: readonly string[] = ['game.crime_stat', 'alert.crimestat_raised', 'alert.crimestat_high', 'alert.fired'];
@@ -20,8 +20,9 @@ function count(p: Panel, kinds: readonly string[]): number {
   for (const els of [p.elements, ...Object.values(p.shapes ?? {}).map((x) => x!.elements)]) walk(els, '', (e) => kinds.includes(e.kind) && n++);
   return n;
 }
-import { isPluginId } from './pluginValues.ts';
-import { isIdentitySignal, signalDef } from './signals.ts';
+import { isPcId } from './pcValues.ts';
+import { defOf, isPluginId } from './pluginValues.ts';
+import { isIdentitySignal } from './signals.ts';
 import { signalWords } from './catalog.ts';
 import { isPositionSignal } from './values.ts';
 
@@ -53,8 +54,11 @@ export function surfaceReport(panel: Panel, serves: SurfaceServes = DEFAULT_SERV
   const ids = signalsOf(panel);
   const place = ids.some(isPositionSignal);
   const identity = ids.filter((id) => isIdentitySignal(id) && !isPositionSignal(id));
-  const unknown = ids.filter((id) => !signalDef(id) && !isPluginId(id));
-  const theirs = ids.filter(isPluginId).map((id) => `${signalWords(id)} is a plugin's value and stays on this PC: it reads "Not shown here"`);
+  const unknown = ids.filter((id) => !defOf(id) && !isPluginId(id));
+  const theirs = [
+    ...ids.filter(isPluginId).map((id) => `${signalWords(id)} is a plugin's value and stays on this PC: it reads "Not shown here"`),
+    ...ids.filter((id) => isPcId(id) && !!defOf(id)).map((id) => `${signalWords(id)} is this PC's own and stays on this PC: it reads "Not shown here"`),
+  ];
   const buttons = count(panel, KEYS);
   const common = [
     ...identity.map((id) => `${signalWords(id)} is about who you are: it reads "Not shown here"`),
@@ -78,6 +82,7 @@ export function surfaceReport(panel: Panel, serves: SurfaceServes = DEFAULT_SERV
         ...(sparks ? [`${sparks} history ${sparks === 1 ? 'line reads' : 'lines read'} N/A: the history is not sent`] : []),
         ...(charts ? ['A chart starts empty and fills while the source is open: the history is not sent'] : []),
         ...(count(panel, ['sounds']) ? ['The Alert sounds control is left out: it is set in the app'] : []),
+        ...(count(panel, ['emotes']) ? ['The emote keys are left out: nothing presses there'] : []),
         ...(count(panel, ['map']) ? ['The map key is left out: where your contract is stays off the stream'] : []),
         ...(place ? ['Where you are is left out: it never goes to a stream. Over the game it shows while Navigation is on and "Show my position over the game" is on'] : []),
         ...(count(panel, TEAM_KINDS) ? ["The team parts only with this source's Teammates switch on"] : []),
@@ -94,10 +99,12 @@ export function surfaceReport(panel: Panel, serves: SurfaceServes = DEFAULT_SERV
           ...common,
           ...theirs,
           'As part of a screen, on a device with "Screens on this device" on',
+          ...(isPcOnly(panel) ? ["It shows only this PC's own values: a screen leaves it out there, and its neighbours take its room"] : []),
           ...shows('paired devices'),
           ...held.map((id) => `${signalWords(id)} is not sent to devices: it reads "NO DATA"`),
           ...ids.filter((id) => ALERT_SUMMARIES.includes(id)).map((id) => `${signalWords(id)} leaves CrimeStat alerts out`),
           ...(buttons ? [`${buttons} ${buttons === 1 ? 'control presses' : 'controls press'} only while the PC allows actions from that device; dangerous ones stay on the PC`] : []),
+          ...(count(panel, ['emotes']) ? ['The emotes press only while the PC allows actions from that device'] : []),
           ...(count(panel, ['map']) ? ['The map key works on the PC only: the place is not sent to devices'] : []),
           ...(count(panel, TEAM_KINDS) ? ["The team parts are not shown on a device: teammates' data stays on this PC"] : []),
         ],

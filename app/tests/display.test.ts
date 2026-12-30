@@ -4,7 +4,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { DISPLAY_ACTIONS_KEY, DISPLAY_COCKPIT_BUTTONS_KEY, DISPLAY_AUDIO_KEY, DISPLAY_FRAME_KEY, DISPLAY_GEOMETRY_KEY, DISPLAY_LABEL, DISPLAY_MODES, DISPLAY_PAGE_KEY, DISPLAY_SLOTS, displayKeys, displaySlot, labelOf, lowestSlot, slotOf, type DisplaySlot, DISPLAY_PAGES, DISPLAY_SHOWN_KEY, pageShownOf, writePage, RESIZE_CORNER_PX, RESIZE_EDGES, RESIZE_EDGE_PX, barFor, cockpitButtonsOn, edgeAt, openFrame, frameFor, frameOf, isDisplayWindow, joinStep, displayStartStep, modeOf, orientationOf, pageAt, parseCockpitButtons, parseFrame, parseGeometry, parsePage, resizeStarts, stepPage, windowLabel, zoomFor } from '../src/lib/display.ts';
+import { DISPLAY_COCKPIT_BUTTONS_KEY, DISPLAY_AUDIO_KEY, DISPLAY_FRAME_KEY, DISPLAY_GEOMETRY_KEY, DISPLAY_LABEL, DISPLAY_MODES, DISPLAY_PAGE_KEY, DISPLAY_SLOTS, displayKeys, displaySlot, labelOf, lowestSlot, slotOf, DISPLAY_PAGES, DISPLAY_SHOWN_KEY, RESIZE_CORNER_PX, RESIZE_EDGES, RESIZE_EDGE_PX, barFor, cockpitButtonsOn, edgeAt, openFrame, frameFor, frameOf, isDisplayWindow, joinStep, displayStartStep, displayWhy, modeOf, orientationOf, pageAt, parseCockpitButtons, parseFrame, parseGeometry, parsePage, resizeStarts, windowLabel, zoomFor } from '../src/lib/display.ts';
+import { PASSPHRASE_NONE, PASSPHRASE_REFUSED } from '../src/lib/telemetry.ts';
 
 test('the display window is picked by ?window=display only', () => {
   assert.equal(isDisplayWindow('?window=display'), true);
@@ -26,33 +27,25 @@ test('three displays: strict labels, the slot from the URL, their own keys, the 
   assert.equal(displaySlot('?window=display'), 1);
   assert.equal(displaySlot('?window=display&slot=2'), 2);
   for (const bad of ['0', '1x', '4', '02', '', '-1', '2.0']) assert.equal(displaySlot(`?slot=${bad}`), 1, bad);
-  assert.deepEqual(displayKeys(1), { window: DISPLAY_GEOMETRY_KEY, frame: DISPLAY_FRAME_KEY, page: DISPLAY_PAGE_KEY, shown: DISPLAY_SHOWN_KEY, audio: DISPLAY_AUDIO_KEY });
+  assert.deepEqual(displayKeys(1), { window: DISPLAY_GEOMETRY_KEY, frame: DISPLAY_FRAME_KEY, shown: DISPLAY_SHOWN_KEY, audio: DISPLAY_AUDIO_KEY });
   assert.equal(displayKeys(1).window, 'starorg.telemetry.display.window', 'the name from when there was one display');
   const all = DISPLAY_SLOTS.flatMap((s) => Object.values(displayKeys(s)));
-  assert.equal(new Set(all).size, 15, 'no key is shared');
-  for (const shared of [DISPLAY_ACTIONS_KEY, DISPLAY_COCKPIT_BUTTONS_KEY]) assert.ok(!all.includes(shared));
+  assert.equal(new Set(all).size, 12, 'no key is shared');
+  assert.ok(!all.includes(DISPLAY_COCKPIT_BUTTONS_KEY));
   assert.equal(lowestSlot([3, 2]), 2);
   assert.equal(lowestSlot([]), null);
-  // The frame and page of one never touch another's.
+  // The frame of one never touches another's.
   const m = new Map<string, string>([[DISPLAY_GEOMETRY_KEY, '{"width":2560,"height":720,"x":0,"y":1440,"fullscreen":false,"monitor":null}']]);
   const store = { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, v), removeItem: (k: string) => void m.delete(k) };
   assert.equal(openFrame(store, 2), 'windowed', 'the second one was never opened');
   assert.equal(openFrame(store), 'borderless', 'the first one was used before modes existed');
-  writePage(store, 'session', 3 satisfies DisplaySlot);
-  assert.equal(m.get('starorg.telemetry.display.3.page'), 'session');
-  assert.equal(m.has(DISPLAY_PAGE_KEY), false);
 });
 
-test('pages: a remembered one, else the cockpit; steps stop at the ends', () => {
+test('pages: a remembered one, else the cockpit; the page a scroll rests on', () => {
   assert.deepEqual([...DISPLAY_PAGES], ['cockpit', 'missions', 'session']);
   assert.equal(parsePage('session'), 'session');
   assert.equal(parsePage(null), 'cockpit');
   assert.equal(parsePage('__proto__'), 'cockpit');
-  assert.equal(stepPage('cockpit', 1), 'missions');
-  assert.equal(stepPage('session', 1), 'session');
-  assert.equal(stepPage('cockpit', -1), 'cockpit');
-  assert.equal(stepPage('missions', -9), 'cockpit');
-  assert.equal(stepPage('cockpit', 99), 'session');
   assert.equal(pageAt(0, 1707), 'cockpit');
   assert.equal(pageAt(1707, 1707), 'missions');
   assert.equal(pageAt(1707 * 2 - 10, 1707), 'session');
@@ -134,8 +127,8 @@ test('the display joins the main window\'s stream once per channel and never sta
 });
 
 test('the display root: touch rules, keys, no context menu, quiet alerts', () => {
-  // The root and the pages it shares with LAN view's paired page (DisplayShell.svelte).
-  const src = readFileSync(new URL('../src/DisplayApp.svelte', import.meta.url), 'utf8') + readFileSync(new URL('../src/components/telemetry/display/DisplayShell.svelte', import.meta.url), 'utf8');
+  // The root, its shell (DisplayDesignShell.svelte) and the paired page's (DisplayShell.svelte), which has the touch rules.
+  const src = ['DisplayApp', 'components/telemetry/display/DisplayDesignShell', 'components/telemetry/display/DisplayShell'].map((f) => readFileSync(new URL(`../src/${f}.svelte`, import.meta.url), 'utf8')).join('\n');
   assert.match(src, /oncontextmenu=\{noMenu\}/);
   assert.match(src, /document\.addEventListener\('contextmenu', noMenu\)/);
   assert.match(src, /min-height: 44px;\s*min-width: 44px;/);
@@ -153,7 +146,6 @@ test('the display root: touch rules, keys, no context menu, quiet alerts', () =>
   // both windows), Start is the cockpit's own (startFresh); only where the cockpit may start.
   assert.equal(src.match(/telemetry\.stop\(/g)?.length, 1);
   assert.match(src, /if \(toggle\.kind === 'stop'\) void telemetry\.stop\(\);\s*else void v\.startFresh\(\);/);
-  assert.match(src, /onstart=\{\(\) => void v\.startFresh\(\)\}/);
   // It takes the stream's events from the start (a replay the main window plays), and joins by joinStep.
   assert.match(src, /onMount\([\s\S]*telemetry\.follow\(\);/);
   assert.match(src, /joinStep\(joined, st\?\.streaming\)/);
@@ -172,11 +164,8 @@ test('main.ts picks the root by the query; the display has no relay, sidebar or 
   }
 });
 
-test('the bar and pages: labelled controls, tabs pattern, swipe strip', () => {
+test('the bar and the pages: labelled controls, swipe strip', () => {
   const bar = readFileSync(new URL('../src/components/telemetry/display/DisplayBar.svelte', import.meta.url), 'utf8');
-  assert.match(bar, /role="tablist"/);
-  assert.match(bar, /aria-selected=\{page === p\}/);
-  assert.match(bar, /'ArrowRight'[\s\S]*'ArrowLeft'[\s\S]*'Home'[\s\S]*'End'/);
   // The mode: one button naming it, opening a radio group of three labelled buttons, Left and Right pick.
   // A disclosure, not a menu (no aria-haspopup for a radio group); opening focuses the checked
   // choice; focus leaving it for another control closes it.
@@ -200,7 +189,7 @@ test('the bar and pages: labelled controls, tabs pattern, swipe strip', () => {
   assert.match(pages, /inert=\{p !== page\}/);
   assert.match(pages, /prefers-reduced-motion: reduce/);
   // A page keeps only its vertical overscroll: \`overscroll-behavior: contain\` on it stopped
-  // every sideways swipe (render-display.cjs swipes with touch events to check it).
+  // every sideways swipe (render-remote.cjs swipes with touch events to check it).
   assert.match(pages, /overscroll-behavior-x: auto;\s*overscroll-behavior-y: contain;/);
   assert.doesNotMatch(pages, /\.td-page \{[^}]*overscroll-behavior: contain/);
   // The shown page is in the Tab order (keys scroll it; WebKitGTK focuses no scroller itself).
@@ -265,9 +254,8 @@ test('resize edges: eight, a cursor each, never by touch', () => {
   assert.match(root, /\{#if shows\.edges\}<ResizeEdges onresize=\{\(d\) => void startResizing\(d\)\} \/>\{\/if\}/);
 });
 
-test('the display lays Missions and Session out wide; the main window keeps its layout', () => {
-  // The root and the pages it shares with LAN view's paired page (DisplayShell.svelte).
-  const src = readFileSync(new URL('../src/DisplayApp.svelte', import.meta.url), 'utf8') + readFileSync(new URL('../src/components/telemetry/display/DisplayShell.svelte', import.meta.url), 'utf8');
+test('the paired page lays Missions and Session out wide; the main window keeps its layout', () => {
+  const src = readFileSync(new URL('../src/components/telemetry/display/DisplayShell.svelte', import.meta.url), 'utf8');
   assert.match(src, /<MissionsPanel wide /);
   assert.match(src, /<SessionPanel wide /);
   const screen = readFileSync(new URL('../src/components/screens/TelemetryScreen.svelte', import.meta.url), 'utf8');
@@ -325,43 +313,7 @@ test('frame: a first-ever open stays windowed on the next open, an old display s
   assert.match(src, /frame = openFrame\(localStorage, slot\);/);
 });
 
-test('"Page it shows" on Cockpits > Display settings: what the open display shows, and a pick always reaches it', () => {
-  // Open: what it shows now (following included); closed or not said yet: the saved page.
-  assert.equal(pageShownOf(true, 'cockpit', 'missions'), 'cockpit');
-  assert.equal(pageShownOf(false, 'cockpit', 'missions'), 'missions');
-  assert.equal(pageShownOf(true, null, 'session'), 'session');
-  // A fake storage that records the `storage` events another window would get (none for an unchanged value).
-  const data = new Map<string, string>();
-  const events: (string | null)[] = [];
-  const store = {
-    getItem: (k: string) => data.get(k) ?? null,
-    setItem: (k: string, v: string) => {
-      if (k === DISPLAY_PAGE_KEY && data.get(k) !== v) events.push(v);
-      data.set(k, v);
-    },
-    removeItem: (k: string) => {
-      if (k === DISPLAY_PAGE_KEY && data.has(k)) events.push(null);
-      data.delete(k);
-    },
-  };
-  writePage(store, 'session');
-  assert.deepEqual(events, ['session']);
-  // Following moved the display to Cockpit without saving; picking the saved page still tells it.
-  writePage(store, 'session');
-  assert.deepEqual(events, ['session', null, 'session']);
-  assert.equal(data.get(DISPLAY_PAGE_KEY), 'session');
-  const app = readFileSync(new URL('../src/DisplayApp.svelte', import.meta.url), 'utf8');
-  assert.match(app, /\$effect\(\(\) => publishShown\(page\)\);/, 'the display says what it shows');
-  assert.match(app, /if \(e\.key === keys\.page\) \{\s*if \(e\.newValue\)/, 'the cleared value is skipped');
-  const screen = readFileSync(new URL('../src/components/telemetry/displays/DisplaySettings.svelte', import.meta.url), 'utf8');
-  assert.match(screen, /addEventListener\('storage', onStorage\)/, 'the page follows the display');
-  assert.match(screen, /displayKeys\(slot\)/, 'of the display picked there');
-  assert.match(screen, /k\.shown/);
-  assert.match(screen, /const page = \$derived\(parsePage\(pageShownOf\(isOpen, shown, savedP\), pagesFor\(actionsOn\)\)\);/);
-  assert.ok(DISPLAY_SHOWN_KEY !== DISPLAY_PAGE_KEY);
-});
-
-test('"Cockpit buttons": on unless turned off, one key for both PC windows, the switch beside "Actions page"', () => {
+test('"Cockpit buttons": on unless turned off, the Live telemetry page follows it, the switch on Display settings', () => {
   const store = (o: Record<string, string> = {}) => {
     const m = new Map(Object.entries(o));
     return { m, getItem: (k: string) => m.get(k) ?? null };
@@ -371,24 +323,20 @@ test('"Cockpit buttons": on unless turned off, one key for both PC windows, the 
   assert.equal(fresh.m.has(DISPLAY_COCKPIT_BUTTONS_KEY), false, 'reading never writes the choice');
   assert.equal(cockpitButtonsOn(store({ [DISPLAY_COCKPIT_BUTTONS_KEY]: '1' })), true);
   assert.equal(cockpitButtonsOn(store({ [DISPLAY_COCKPIT_BUTTONS_KEY]: '0' })), false);
-  // Its own key: "Actions page" off leaves the cockpit's buttons on.
   assert.equal(DISPLAY_COCKPIT_BUTTONS_KEY, 'starorg.telemetry.display.cockpitButtons');
-  assert.notEqual(DISPLAY_COCKPIT_BUTTONS_KEY, DISPLAY_ACTIONS_KEY);
-  assert.equal(cockpitButtonsOn(store({ [DISPLAY_ACTIONS_KEY]: '0' })), true);
   assert.equal(parseCockpitButtons('1'), true);
   assert.equal(parseCockpitButtons('0'), false);
   assert.equal(parseCockpitButtons(null), null);
   assert.equal(parseCockpitButtons('yes'), null);
-  // The switch: on Cockpits > Display settings, right after "Actions page", writes '1' or '0', reads
+  // The switch: on Cockpits > Display settings, writes '1' or '0', reads
   // a blocked storage as on, and follows the other window's change.
   const screen = readFileSync(new URL('../src/components/telemetry/displays/DisplaySettings.svelte', import.meta.url), 'utf8');
   assert.match(screen, /localStorage\.setItem\(DISPLAY_COCKPIT_BUTTONS_KEY, on \? '1' : '0'\)/);
   assert.match(screen, /cockpitButtonsOn\(localStorage\);\n\s*\} catch \{\n\s*\/\/[^\n]*\n\s*return true;/);
   assert.match(screen, /e\.key === DISPLAY_COCKPIT_BUTTONS_KEY\) buttonsOn = parseCockpitButtons\(e\.newValue\) \?\? buttonsOn;/);
-  const actions = screen.indexOf('id="display-actions"');
   const buttons = screen.indexOf('id="display-cockpit-buttons"');
   const follow = screen.indexOf('id="display-follow"');
-  assert.ok(actions > 0 && buttons > actions && follow > buttons, 'beside "Actions page", before "Follow what I\'m doing"');
+  assert.ok(buttons > 0 && follow > buttons, 'before "Follow what I\'m doing"');
   assert.match(screen.slice(buttons, follow), /label="Cockpit buttons"[\s\S]*checked=\{buttonsOn\}[\s\S]*onchange=\{pickButtons\}/);
 });
 
@@ -419,4 +367,22 @@ test('displayStartStep: the display opened alone starts its channel once; joins,
   assert.equal(displayStartStep({ ...base, started: s.started }).start, true);
   // Another channel chosen while stopped: that one starts once.
   assert.deepEqual(displayStartStep({ ...base, target: 'LIVE/PTU', started: 'LIVE/LIVE' }), { started: 'LIVE/PTU', start: true });
+});
+
+test('a display says why it shows nothing, and where to change it; nothing while its own Start would do', () => {
+  const base = { loaded: true, enabled: true, offered: true, replay: false, hero: null } as Parameters<typeof displayWhy>[0];
+  assert.equal(displayWhy(base), null);
+  assert.match(displayWhy({ ...base, enabled: false })!, /telemetry is off.*main window/);
+  assert.match(displayWhy({ ...base, offered: false })!, /5\.0 or newer/);
+  for (const title of [PASSPHRASE_NONE, PASSPHRASE_REFUSED]) assert.match(displayWhy({ ...base, hero: { title, action: 'none', tone: 'warning' } as never })!, /main window/);
+  assert.match(displayWhy({ ...base, hero: { title: 'A line is missing', action: 'settings', tone: 'warning' } as never })!, /^A line is missing\. Open/);
+  assert.equal(displayWhy({ ...base, hero: { title: 'Optional', action: 'settings', tone: 'muted' } as never }), null);
+  // Before the first answer, and during a replay: nothing.
+  assert.equal(displayWhy({ ...base, loaded: false, enabled: false }), null);
+  assert.equal(displayWhy({ ...base, enabled: false, replay: true }), null);
+});
+
+test('the bar of a display has no Follow switch: it moves only the Live telemetry page', () => {
+  const bar = readFileSync(new URL('../src/components/telemetry/display/DisplayBar.svelte', import.meta.url), 'utf8');
+  assert.doesNotMatch(bar, /follow/i);
 });

@@ -828,6 +828,23 @@ impl SignalsState {
         out
     }
 
+    /// [`super::GameLog::where_line`]'s words, after the star `system`.
+    pub(super) fn where_line(&self, system: Option<&str>) -> Option<String> {
+        let mut parts: Vec<String> = Vec::new();
+        let text = |s: Option<&str>| s.filter(|s| !s.is_empty()).map(str::to_owned);
+        parts.extend(text(system));
+        parts.extend(text(self.location.as_deref()).filter(|l| Some(l.as_str()) != system));
+        if let Some(a) = self.atc.as_ref().filter(|a| !a.name.is_empty()) {
+            parts.push(format!("near {} (ATC, from Game.log)", a.name));
+        }
+        match &self.zone {
+            Some(z) => parts.push(z.text.clone()),
+            None if self.armistice => parts.push("Armistice zone".into()),
+            None => {}
+        }
+        (!parts.is_empty()).then(|| parts.join(" \u{b7} "))
+    }
+
     /// `last_t`: the newest log time, for the route timeout.
     pub fn view(&self, last_t: Option<i64>) -> SignalsView {
         let mut groups: HashMap<&str, NearbyClass> = HashMap::new();

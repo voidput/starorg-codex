@@ -640,7 +640,7 @@ const shots = [
     await p.getByRole('menuitem', { name: /^Flight desk/ }).waitFor();
     const items = await p.getByRole('menuitem').allInnerTexts();
     const at = (n) => items.findIndex((t) => t.trim().startsWith(n));
-    if (!(at('Flight desk') < at('Full dashboard') && at('Full dashboard') < at('Classic pages') && at('Classic pages') < at('All cockpits'))) throw new Error(`the order is ${JSON.stringify(items)}`);
+    if (!(at('Flight desk') < at('Full dashboard') && at('Full dashboard') < at('All cockpits')) || at('Classic pages') >= 0) throw new Error(`the order is ${JSON.stringify(items)}`);
     await forgetDisplays(p);
   }, '&telemetry=on&designer=demo'],
   ['cockpit-displays-editor', 'tele-display', async (p) => {
@@ -663,18 +663,18 @@ const shots = [
   ['cockpit-displays-open', 'tele-display', async (p) => {
     await withSet(p);
     await openSet(p);
-    const rows = await p.getByRole('list', { name: 'Open displays' }).getByRole('listitem').evaluateAll((ls) => ls.map((l) => [l.querySelector('span').textContent, l.querySelector('select').selectedOptions[0].text, l.querySelectorAll('span')[1].textContent].join(' ')));
-    const want = [/Display 1[\s\S]*Flight[\s\S]*Fullscreen, MOCK-EDGE/, /Display 2[\s\S]*Classic pages[\s\S]*Borderless, MOCK-MAIN/, /Display 3[\s\S]*missing: Old desk[\s\S]*Windowed/];
+    const rows = await p.getByRole('list', { name: 'Open displays' }).getByRole('listitem').evaluateAll((ls) => ls.map((l) => [l.querySelector('span').textContent, l.querySelector('select').selectedOptions[0].text, l.querySelector(':scope > span:last-of-type').textContent].join(' ')));
+    const want = [/Display 1[\s\S]*Flight[\s\S]*Fullscreen, MOCK-EDGE/, /Display 2[\s\S]*Full dashboard[\s\S]*Borderless, MOCK-MAIN/, /Display 3[\s\S]*missing: Old desk[\s\S]*Windowed/];
     want.forEach((w, i) => { if (!w.test(rows[i] ?? '')) throw new Error(`display ${i + 1} reads ${JSON.stringify(rows[i])}`); });
     await p.getByText(/Display 3: MOCK-OTHER is not connected, so it opened windowed\./).waitFor();
     const wins = p.context().pages().filter((x) => x !== p);
     if (wins.length !== 3) throw new Error(`${wins.length} display windows`);
     const at = (n) => wins.find((x) => (new URL(x.url()).searchParams.get('slot') ?? '1') === n);
     await at('3').getByText('missing: Old desk').waitFor();
-    await at('2').getByRole('tab', { name: 'Cockpit' }).waitFor();
-    // Only the first shows a design; a screen given to one leaves the others.
-    await at('1').getByRole('button', { name: 'Classic pages' }).waitFor();
-    if (await at('2').getByRole('button', { name: 'Classic pages' }).count()) throw new Error('display 2 shows a design');
+    // Each shows its own cockpit; a line saved with none (before 2.3) shows Full dashboard.
+    for (const n of ['1', '2']) await at(n).locator('[data-display-root] .cp').first().waitFor();
+    const stored = await p.evaluate(() => ['display', 'display-2'].map((w) => localStorage.getItem(`starorg.cockpit.${w}.design`)));
+    if (stored[1] !== 'builtin-design-dashboard' || stored[0] === stored[1]) throw new Error(`the displays show ${JSON.stringify(stored)}`);
     await closeDisplays(p);
   }, '&telemetry=on'],
   ['cockpit-displays-save', 'tele-display', async (p) => {
@@ -709,8 +709,8 @@ const shots = [
     await p.getByRole('menuitem', { name: /^Display 2\s*replaces Combat/ }).click();
     await p.getByRole('button', { name: 'Bring Landing to the front' }).waitFor();
     if ((await shows(2)) !== 'Landing') throw new Error(`display 2 shows ${await shows(2)}`);
-    await p.getByRole('button', { name: 'Open Classic pages', exact: true }).click();
-    await p.getByRole('button', { name: 'Bring Classic pages to the front' }).waitFor();
+    await p.getByRole('button', { name: 'Open Mining controls', exact: true }).click();
+    await p.getByRole('button', { name: 'Bring Mining controls to the front' }).waitFor();
     await p.getByRole('button', { name: 'Open Combat', exact: true }).click();
     await p.getByText('All 3 displays are in use. Pick the one to replace.').waitFor();
     await p.getByRole('menuitem', { name: /^Display 1\s*replaces Flight/ }).click();
@@ -737,12 +737,11 @@ const shots = [
     if (await p.getByRole('menuitem', { name: /^Test phone/ }).count()) throw new Error('a phone with its screens off is offered');
     await p.getByRole('menuitem', { name: /^Test tablet/ }).click();
     await p.getByText('Flight on Test tablet').waitFor();
-    await p.getByRole('button', { name: 'Open Classic pages on…' }).click();
-    if (await p.getByRole('menuitem', { name: /^Test tablet|^This window/ }).count()) throw new Error('Classic pages are offered to a device or this window');
+    if (await p.getByRole('button', { name: /Classic pages/ }).count()) throw new Error('Classic pages are still offered');
   }, '&telemetry=on&lan=on'],
   ['cockpit-first-open', 'telemetry', async (p) => {
     // What the button's first click opens: never opened (Full dashboard, nothing said), a 1.x
-    // display (Full dashboard, said once), Classic pages picked (they stay).
+    // display (Full dashboard, said once), Classic pages picked (they are gone: the same).
     const go = async (seed) => {
       await p.evaluate((o) => {
         for (const k of Object.keys(localStorage)) if (/^starorg\.(cockpit\.display|telemetry\.display)/.test(k)) localStorage.removeItem(k);
@@ -773,10 +772,35 @@ const shots = [
     const old = await go({ 'starorg.telemetry.display.window': place, [SHOWN]: 'missions' });
     if (old.screen !== full || old.said[0] !== 1) throw new Error(`a 1.x display: ${JSON.stringify(old)}`);
     const classic = await go({ [SHOWN]: 'cockpit', 'starorg.cockpit.display.chosen': '1' });
-    if (classic.screen !== null || classic.said.some(Boolean)) throw new Error(`Classic pages picked: ${JSON.stringify(classic)}`);
+    if (classic.screen !== full || classic.said[0] !== 1 || classic.said[1]) throw new Error(`Classic pages picked: ${JSON.stringify(classic)}`);
     const mine = await go({ [SHOWN]: 'cockpit', 'starorg.cockpit.display.design': 'builtin-design-combat' });
     if (mine.screen !== 'builtin-design-combat' || mine.said.some(Boolean)) throw new Error(`a screen picked: ${JSON.stringify(mine)}`);
     await closeDisplays(p);
+  }, '&telemetry=on'],
+  // Display settings: "Place and destination", one switch per display, on by default.
+  ['cockpit-display-places', 'tele-display', async (p) => {
+    const row = p.locator('#display-places');
+    await row.waitFor();
+    const sw = row.getByRole('switch');
+    if ((await sw.getAttribute('aria-checked')) !== 'true') throw new Error('not on by default');
+    await sw.click();
+    if ((await p.evaluate(() => localStorage.getItem('starorg.cockpit.display.places'))) !== '0') throw new Error('off is not stored for display 1');
+    await p.getByLabel('Display these settings are for').getByRole('radio', { name: 'Display 2' }).click();
+    if ((await sw.getAttribute('aria-checked')) !== 'true') throw new Error("display 2 follows display 1's switch");
+    await p.getByLabel('Display these settings are for').getByRole('radio', { name: 'Display 1' }).click();
+    if (await p.locator('#display-page, #display-actions').count()) throw new Error('the settings of the pages are still there');
+    await row.scrollIntoViewIfNeeded();
+  }, '&telemetry=on'],
+  // A cockpit with the place, the destination and the climb for quantum travel (this PC's windows).
+  ['cockpit-place', 'tele-screens', async (p) => {
+    await p.getByRole('button', { name: 'Open Quantum travel on…' }).click();
+    await p.getByRole('menuitem', { name: /^This window/ }).click();
+    const full = p.getByRole('dialog', { name: 'Quantum travel, full window' });
+    await full.locator('.cp').first().waitFor();
+    await p.waitForTimeout(1500);
+    const text = await full.innerText();
+    console.log(`cockpit-place: ${JSON.stringify(text.replace(/\s+/g, ' ').slice(0, 400))}`);
+    if (/Not shown here/.test(text)) throw new Error('a value of this PC reads "Not shown here"');
   }, '&telemetry=on'],
   // A set with paired phones and tablets: the editor, a result with a line that stopped, a build without LAN view.
   ['cockpit-devices-editor', 'tele-display', async (p) => {

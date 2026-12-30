@@ -24,6 +24,7 @@
   import { kindWords, mapKeysFor, signalWords } from '@/lib/designer/catalog';
   import { MAX_MAP } from '@/lib/designer/panel';
   import { defOf, isPluginId } from '@/lib/designer/pluginValues';
+  import { PC_NOTE, isPcId } from '@/lib/designer/pcValues';
   import { DANGEROUS_ACTIONS, SEATS } from '@/lib/designer/panel';
   import { SEAT_WORDS, outsideWords, withContext, withEmpty, withSeat } from '@/lib/designer/seat';
   import type { Rule } from '@/lib/designer/rules';
@@ -167,6 +168,7 @@
       {#if clearable && id}<Button size="icon-sm" variant="ghost" aria-label="Clear {label.toLowerCase()}" disabled={readonly} onclick={() => onpatch({ [key]: undefined })}><X aria-hidden="true" /></Button>{/if}
     </div>
     {#if id}<span class="mono text-muted-foreground text-[11px]">{id}{defOf(id) ? ` · ${kindWords(defOf(id)!)}` : isPluginId(id) ? ' · plugin not installed' : ' · needs a newer version'}</span>{/if}
+    {#if id && isPcId(id)}<p class="text-muted-foreground text-[11.5px]">{PC_NOTE}. A stream, the game overlay, a phone and the relay read "Not shown here".</p>{/if}
   </div>
 {/snippet}
 
@@ -228,6 +230,10 @@
           <input type="checkbox" class="size-4" disabled={readonly} checked={!!el.bipolar} onchange={(e) => onpatch({ bipolar: e.currentTarget.checked || undefined })} />
           Center zero (bipolar)
         </label>
+        {#if !el.bipolar}
+          <label class="flex items-center gap-2 text-[12.5px]"><input type="checkbox" class="size-4" disabled={readonly} checked={!!el.hit} aria-describedby="{uid}-hit" onchange={(e) => onpatch({ hit: e.currentTarget.checked || undefined })} /> Flash on a hit</label>
+          <p id="{uid}-hit" class="text-muted-foreground pl-6 text-[11.5px]">For the hull and the shields: what a hit takes shows red and fades. The hull under 25 % blinks 3 times.</p>
+        {/if}
         <fieldset class="grid gap-1"><legend class="mb-1 text-[12px] font-medium">Tones</legend><TonesEditor tones={el.tones} {def} onchange={(t) => onpatch({ tones: t })} /></fieldset>
       {:else if el.kind === 'tape'}
         <div class="grid grid-cols-2 gap-2">
@@ -272,6 +278,8 @@
         <p class="text-muted-foreground text-[11.5px]">Light or night at the destination you picked on the Navigation page, how long it lasts and the next hours as a bar. It needs no /showlocation, but where you go is your own choice: it reads "Position is hidden" until you allow this screen in Settings > Add-ons > Plugins > Navigation, like the heading strip. A stream overlay never gets it. Worked out for a level horizon, so take the times as "about".</p>
       {:else if el.kind === 'body'}
         <p class="text-muted-foreground text-[11.5px]">Shows the injuries Game.log last reported, part by part, with their tier (T1 severe, T2 moderate, T3 minor). Last reported, not live: the game writes no line when you heal, so a part stays marked until 30 minutes after its notice. It needs "Read Game.log events" in Settings > Add-ons > Live telemetry.</p>
+      {:else if el.kind === 'qt_floor'}
+        <p class="text-muted-foreground text-[11.5px]">How high to climb before quantum travel can start at the place you are: the lowest altitude in SCM; in NAV the metres still to climb with a bar, or "QT clear". An estimate from this game build's data: press Read game data (Ships or Commodities) once for each build. {PC_NOTE}. A stream, the game overlay, a phone and the relay read "Not shown here".</p>
       {:else if el.kind === 'jump_view'}
         {@render pickSelect('style', 'Portal shape', el.style === 'auto' ? undefined : el.style, JUMP_STYLES.filter((s) => s !== 'auto'), { ring: 'Plain ring', ...Object.fromEntries(Object.entries(LOOK_MAKERS).map(([id, m]) => [id, m.name])) as Record<LookMakerId, string> }, 'The look\'s ship maker')}
         <p class="text-muted-foreground text-[11.5px]">A quantum jump as a picture, from the drive's own readings: the portal drawn as the drive calibrates, closed when ready, the tunnel with the time left, the arrival. A ship maker look draws its maker's portal, any other look a plain ring. It moves only while the drive calibrates or travels, and stands still over the game, on a stream, in a look without motion and with reduced motion: then it is a still picture with the same words.</p>

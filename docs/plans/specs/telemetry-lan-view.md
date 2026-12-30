@@ -2,7 +2,7 @@
 title: "LAN view: Live telemetry on your own phone or tablet"
 tags: [docs, plans, specs]
 status: active
-updated: 2026-12-24
+updated: 2026-12-29
 ---
 
 # LAN view: Live telemetry on your own phone or tablet
@@ -35,6 +35,10 @@ app crate's dev-dependency turns on.
   front; it has no window controls, no Start and no settings. Alerts show there as banners,
   silent unless the device's user turns on "Sound on this device" (its own volumes, Mute and
   Critical only: [alert-sounds.md](alert-sounds.md#paired-devices-built)).
+
+**The phone keeps its pages (2026-12-29).** The PC's display window shows cockpits only; the paired page keeps its
+own tabs (Cockpit, Missions, Session, Actions, Screens, This device), drawn by the same components as before. Its
+Cockpit tab still shows the place and the destination; a cockpit opened under Screens reads "Not shown here" for them.
 
 ## When it listens
 
@@ -358,7 +362,7 @@ A paired device can show screen designs (`lan/screens.rs`, `lib/remote/screens.t
   and without CrimeStat, a jurisdiction change, watch hits and another place, and the answers must
   be equal, so a summary or count made of held-back values cannot slip in. The bus's sequence
   number is not sent: it moves with those values too; the page numbers its answers itself. This is
-  stricter than the classic pages, whose event stream carries the raw frame and Game.log's places
+  stricter than the phone's own pages, whose event stream carries the raw frame and Game.log's places
   (above); the switch does not change what those get.
 - **A design is rebuilt** from a list of field names (a test compares it with `panel.ts`), only
   with the user's panels and looks it names; `pack_items`, unknown fields, overlay sources and

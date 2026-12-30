@@ -705,11 +705,16 @@ impl Check<'_> {
                 "a signal and exactly one of is, not, above, below, between",
             );
         }
-        self.signal(
-            &join(path, "signal"),
-            o.get("signal").unwrap_or(&Value::Null),
-            None,
-        );
+        let id = o.get("signal").unwrap_or(&Value::Null);
+        // The app refuses it too (rules.ts): what a rule shows would tell another screen of it.
+        if id.as_str().is_some_and(|i| i.starts_with("pc.")) {
+            return self.say(
+                &join(path, "signal"),
+                "bad_rule",
+                "a value of this PC alone cannot be used in a rule",
+            );
+        }
+        self.signal(&join(path, "signal"), id, None);
     }
 
     /// Each arrangement of a panel has its own count, stacks included.

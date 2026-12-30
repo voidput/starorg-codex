@@ -87,6 +87,7 @@ import { createLanMock, lanMockFor } from './mock-lan';
 import { createOverlayMock, overlayMockFor } from './mock-overlay';
 import { OWN_SETS, createPluginsMock, pluginsMockFor } from './mock-plugins';
 import { sampleValuesOf } from '../designer/pluginValues';
+import { samplePcValues } from '../designer/pcValues';
 import type * as R from './relay';
 import { createDevicesMock, devicesMockFor } from './mock-devices';
 import { createGameOverlayMock } from './mock-game-overlay';
@@ -1366,10 +1367,10 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
     ...overlayMock.handlers,
     ...gameOverlayMock.handlers,
     ...pluginsMock.handlers,
-    // As the app: the block is always there for this PC's windows, with values of the plugins that are on.
+    // As the app: both blocks are always there for this PC's windows, one with values of the plugins that are on.
     telemetry_signals: () => {
       const on = new Set(pluginsMock.handlers.plugins_list().plugins.flatMap((p) => (p.enabled ? [p.id] : [])));
-      return { ...telemetry.handlers.telemetry_signals({}), plugin_values: sampleValuesOf(pluginsMock.handlers.plugin_values().filter((x) => on.has(x.id))) };
+      return { ...telemetry.handlers.telemetry_signals({}), plugin_values: sampleValuesOf(pluginsMock.handlers.plugin_values().filter((x) => on.has(x.id))), pc_values: samplePcValues() };
     },
     ...devicesMock.handlers,
     ...joysticksMock.handlers,

@@ -10,7 +10,8 @@
 // the PC only"; none on a device not allowed to press); `quickbar` the device's own quick bar (one row, a press
 // pending, a rollback, the editor). A behaviour pass checks that a QR link opened again in the
 // open tab (a fragment change) is read: the address bar loses the fragment and the next Pair is
-// signed with the new code. Never opens a socket to a PC (pairing requests are answered by the
+// signed with the new code. `swipe`, `touch-press`, `actions-grid` and `quickbar-walk` (by name only)
+// came from render-display.cjs. Never opens a socket to a PC (pairing requests are answered by the
 // script).
 //
 //   npm run build && npx vite preview --host 127.0.0.1 --port 4317
@@ -541,6 +542,203 @@ const subContrast = (arg) => {
     if ((await danger.getAttribute('aria-busy')) === 'true' || /SENT/.test((await danger.textContent()) ?? '')) fail('behaviour', 'a tap on a PC-only action sent it');
     await p2.screenshot({ path: `${OUT}/behaviour-pc-only.png` });
     await c2.close();
+  }
+
+  // Moved from render-display.cjs (2026-12-29), whose window shows no pages of its own any more:
+  // the page strip under a real finger, touches that must not press, the Actions page's grid and
+  // unverified buttons, and the quick bar's set under a finger.
+  if (wanted('swipe')) {
+    const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 3, hasTouch: true, isMobile: true, colorScheme: 'dark' });
+    const page = await ctx.newPage();
+    await page.goto(`${BASE}remote.html?backend=mock&state=ready&telemetry=missions`);
+    await page.locator('.remote-root [role="tab"]').first().waitFor();
+    await page.waitForTimeout(800);
+    const selected = () => page.evaluate(() => document.querySelector('[role="tab"][aria-selected="true"]')?.id ?? '');
+    // Touch events through CDP, not a scrollTo (a page that keeps the drag to itself passes a
+    // scrollTo and fails a finger).
+    const cdp = await ctx.newCDPSession(page);
+    const swipe = async (from, to) => {
+      const y = 500;
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: from, y }] });
+      for (let i = 1; i <= 20; i++) {
+        await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: from + ((to - from) * i) / 20, y }] });
+        await page.waitForTimeout(16);
+      }
+      await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+      await page.waitForTimeout(1500);
+    };
+    for (const [a, b, want] of [[330, 50, 'missions'], [330, 50, 'session'], [50, 330, 'missions']]) {
+      await swipe(a, b);
+      if ((await selected()) !== `td-tab-${want}`) fail('swipe', `a swipe from ${a} to ${b} selected ${await selected()}, not ${want}`);
+    }
+    if (!/remote\.html/.test(page.url())) fail('swipe', `a swipe navigated away: ${page.url()}`);
+    // Only the shown page is in the Tab order, the others inert.
+    const panels = await page.evaluate(() => [...document.querySelectorAll('.td-pages [role="tabpanel"]')].map((p) => [p.tabIndex, p.hasAttribute('inert')]));
+    if (JSON.stringify(panels) !== JSON.stringify([[-1, true], [0, false], [-1, true]])) fail('swipe', `the pages' Tab order and inert: ${JSON.stringify(panels)}`);
+    await ctx.close();
+  }
+
+  // Touch events alone (as WebKit may send a touch: no pointer events, so no pointercancel): a
+  // swipe that starts on a cockpit button and travels inside it, and a still finger with a scroll
+  // under it, send nothing; a still tap sends once.
+  if (wanted('touch-press')) {
+    const tag = 'touch-press';
+    const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 3, hasTouch: true, isMobile: true, reducedMotion: 'reduce' });
+    const page = await ctx.newPage();
+    await page.goto(`${BASE}remote.html?backend=mock&state=ready&theme=dark&telemetry=triggers&actions=ready`);
+    await page.locator('#td-panel-cockpit button.cb-tap').first().waitFor({ timeout: 8000 }).catch(() => {});
+    await page.waitForTimeout(2500);
+    const r = await page.evaluate(async () => {
+      const sleep = (ms) => new Promise((s) => setTimeout(s, ms));
+      const el = [...document.querySelectorAll('#td-panel-cockpit button.cb-tap:not([aria-disabled])')].find((e) => e.getBoundingClientRect().width > 70);
+      const strip = document.querySelector('.td-pages');
+      if (!el || !strip) return { missing: true };
+      const fire = (type, x, y, end) => {
+        const t = new Touch({ identifier: 7, target: el, clientX: x, clientY: y });
+        el.dispatchEvent(new TouchEvent(type, { bubbles: true, cancelable: type !== 'touchend', touches: end ? [] : [t], targetTouches: end ? [] : [t], changedTouches: [t] }));
+      };
+      const rect = el.getBoundingClientRect();
+      const x0 = rect.right - 6;
+      const y0 = rect.top + rect.height / 2;
+      const sentNow = () => (window.__remoteSent ?? []).length;
+      const n0 = sentNow();
+      fire('touchstart', x0, y0);
+      for (let i = 1; i <= 8; i++) {
+        fire('touchmove', x0 - i * 7, y0);
+        await sleep(16);
+      }
+      fire('touchend', x0 - 56, y0, true);
+      await sleep(300);
+      const swipe = sentNow() - n0;
+      strip.scrollTo({ left: 0, behavior: 'instant' });
+      await sleep(2000);
+      const n1 = sentNow();
+      fire('touchstart', x0, y0);
+      strip.scrollBy({ left: 30, behavior: 'instant' });
+      await sleep(50);
+      fire('touchend', x0, y0, true);
+      await sleep(300);
+      const scrolled = sentNow() - n1;
+      strip.scrollTo({ left: 0, behavior: 'instant' });
+      await sleep(2000);
+      const n2 = sentNow();
+      fire('touchstart', x0, y0);
+      await sleep(60);
+      fire('touchend', x0, y0, true);
+      await sleep(300);
+      return { control: el.dataset.cockpitBtn, swipe, scrolled, tap: sentNow() - n2 };
+    });
+    if (r.missing) fail(tag, 'no tap control on the Cockpit page');
+    else if (r.swipe !== 0 || r.scrolled !== 0 || r.tap !== 1) fail(tag, `presses sent: ${JSON.stringify(r)}, not 0, 0 and 1`);
+    await ctx.close();
+  }
+
+  if (wanted('actions-grid')) {
+    const tag = 'actions-grid';
+    const ctx = await browser.newContext({ viewport: { width: 768, height: 1024 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true, colorScheme: 'dark', reducedMotion: 'reduce' });
+    const page = await ctx.newPage();
+    await page.goto(`${BASE}remote.html?backend=mock&state=ready&theme=dark&telemetry=triggers&actions=ready&view=actions`);
+    await page.locator('#td-panel-actions section[aria-label] button').first().waitFor();
+    await page.waitForTimeout(2200);
+    // No "?" and no guessed state anywhere: an unverified group's button (its title says the
+    // game does not report it) shows no state word, no lit edge and no "(on now)"; a
+    // segmented row says which is on with aria-pressed only where the state is verified.
+    const marks = await page.evaluate(() => {
+      const visible = (el) => {
+        const c = el.cloneNode(true);
+        c.querySelectorAll('.sr-only').forEach((x) => x.remove());
+        return c.textContent.replace(/\s+/g, ' ').trim();
+      };
+      const UNREP = /does not report/;
+      const btns = [...document.querySelectorAll('[data-action-btn], [data-cockpit-btn]')];
+      const unv = btns.filter((b) => UNREP.test(b.getAttribute('title') ?? '') || !!b.querySelector('.sr-only')?.textContent?.match(UNREP));
+      const groups = [...document.querySelectorAll('#td-panel-actions .ap-group')].map((g) => {
+        const t = [...g.querySelectorAll('[data-action-btn]')].map(visible);
+        return { name: g.getAttribute('aria-label'), dup: t.filter((x, i) => t.indexOf(x) !== i) };
+      });
+      return {
+        marked: btns.filter((b) => /\?/.test(visible(b))).map(visible),
+        captions: [...document.querySelectorAll('.ab-row > span')].filter((s) => /\?/.test(visible(s))).length,
+        unverified: unv.filter((b) => b.matches('[data-action-btn]')).length,
+        claims: unv
+          .filter((b) => b.matches('[data-action-btn]'))
+          .filter((b) => /\(on now\)/.test(b.textContent) || parseFloat(getComputedStyle(b).borderTopWidth) > 1.5 && !b.className.includes('destructive') && !b.className.includes('border-primary') || b.hasAttribute('aria-pressed'))
+          .map((b) => b.dataset.action),
+        rows: [...document.querySelectorAll('#td-panel-actions .ab-row')].map((r) => [...r.querySelectorAll('[data-action-btn]')].map((b) => ({ p: b.getAttribute('aria-pressed'), unv: UNREP.test(b.getAttribute('title') ?? '') }))),
+        onNow: document.querySelectorAll('#td-panel-actions .ab-row .sr-only').length,
+        dups: groups.filter((g) => g.dup.length).map((g) => `${g.name}: ${g.dup.join(', ')}`),
+      };
+    });
+    if (marks.marked.length || marks.captions) fail(tag, `"?" on screen: ${marks.marked.slice(0, 4).join('; ')}`);
+    if (!marks.unverified) fail(tag, 'no unverified button found: the "?" and claim checks saw nothing (the mock lists some)');
+    if (marks.claims.length) fail(tag, `unverified buttons claim a state (lit edge, "(on now)" or aria-pressed): ${marks.claims.slice(0, 6).join(', ')}`);
+    if (marks.dups.length) fail(tag, `buttons of one group read the same: ${marks.dups.slice(0, 4).join('; ')}`);
+    if (!marks.rows.length) fail(tag, 'no segmented row');
+    for (const r of marks.rows) for (const b of r) if (b.unv ? b.p !== null : b.p !== 'true' && b.p !== 'false') fail(tag, `a row button's aria-pressed is ${b.p} (${b.unv ? 'unverified' : 'verified'})`);
+    if (marks.onNow) fail(tag, 'a row says "(on now)" as well as aria-pressed');
+    // One grid: every cell of the page the same height, the segments of a set row on the
+    // page's columns (each as wide as one cell).
+    const grid = await page.evaluate(() => {
+      const pad = document.querySelector('#td-panel-actions .ap-pad');
+      const hs = new Set();
+      const off = [];
+      for (const cells of pad.querySelectorAll('.ap-cells')) {
+        const kids = [...cells.children].filter((c) => c.getBoundingClientRect().height > 0);
+        for (const k of kids) hs.add(Math.round(k.getBoundingClientRect().height * 2) / 2);
+        const one = kids.find((k) => !k.classList.contains('ab-row') && !k.className.includes('col-span'));
+        const cw = one ? one.getBoundingClientRect().width : null;
+        for (const r of kids.filter((k) => k.classList.contains('ab-row'))) {
+          const segs = [...r.querySelectorAll('[data-action-btn]')];
+          const span = Math.round((r.getBoundingClientRect().width + 8) / ((cw ?? 160) + 8));
+          if (segs.length === span && cw) for (const b of segs) if (Math.abs(b.getBoundingClientRect().width - cw) > 0.75) off.push(`${b.dataset.action} ${b.getBoundingClientRect().width.toFixed(1)} vs ${cw.toFixed(1)}`);
+        }
+      }
+      return { heights: [...hs], off };
+    });
+    if (grid.heights.length > 1) fail(tag, `Actions buttons of ${grid.heights.length} heights: ${grid.heights.join(', ')}`);
+    if (grid.off.length) fail(tag, `set-row segments off the columns: ${grid.off.slice(0, 4).join('; ')}`);
+    await page.screenshot({ path: `${OUT}/${tag}.png` });
+    await ctx.close();
+  }
+
+  // By name only (about 40 s): the mock's walk goes from on foot into a ship at 15 s; a touch on
+  // the quick bar every 3 s from 9 s to 27 s keeps "On foot", and it changes about 10 s after the last.
+  if (filter && 'quickbar-walk'.includes(filter)) {
+    const tag = 'quickbar-walk';
+    const ctx = await browser.newContext({ viewport: { width: 1024, height: 768 }, deviceScaleFactor: 2, hasTouch: true, isMobile: true, colorScheme: 'dark', reducedMotion: 'reduce' });
+    const page = await ctx.newPage();
+    await page.addInitScript(() => localStorage.removeItem('starorg.cockpit.doc'));
+    const start = Date.now();
+    await page.goto(`${BASE}remote.html?backend=mock&state=ready&telemetry=triggers&actions=ready&context=walk`);
+    const bar = page.locator('[role="toolbar"][data-quickbar="phone"]');
+    await bar.locator('[data-action-btn]').first().waitFor();
+    const at = async (sec) => {
+      const left = start + sec * 1000 - Date.now();
+      if (left > 0) await page.waitForTimeout(left);
+    };
+    const setWord = () => bar.evaluate((tb) => [...tb.querySelectorAll('span')].find((x) => x.textContent.trim().startsWith('Set:'))?.textContent.trim() ?? '');
+    await at(8);
+    const first = await setWord();
+    console.log(`${tag} 8s: ${first}`);
+    if (first !== 'Set: On foot') fail(tag, `on foot the bar shows ${first}`);
+    let last = 0;
+    for (let sec = 9; sec <= 27; sec += 3) {
+      await at(sec);
+      await bar.locator('span', { hasText: 'Set:' }).tap();
+      last = (Date.now() - start) / 1000;
+      const w = await setWord();
+      if (w !== 'Set: On foot') fail(tag, `at ${sec}s, touched ${Math.round(sec - 3)}s ago and again now, the set changed to ${w}`);
+    }
+    await at(last + 8);
+    const held = await setWord();
+    console.log(`${tag} ${Math.round(last + 8)}s: ${held}`);
+    if (held !== 'Set: On foot') fail(tag, `8 s after the last touch the set already changed to ${held}`);
+    await at(last + 11.5);
+    const moved = await setWord();
+    console.log(`${tag} ${Math.round(last + 11.5)}s: ${moved}`);
+    if (moved !== 'Set: Flight') fail(tag, `11.5 s after the last touch the set is ${moved}, not Flight`);
+    await page.screenshot({ path: `${OUT}/${tag}.png` });
+    await ctx.close();
   }
 
   // Two windows of one device (a PC with two monitors): each keeps its own page over a refresh.

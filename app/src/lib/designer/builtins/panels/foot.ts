@@ -128,7 +128,7 @@ const ACTIONS: readonly [string, string][] = [
   ['visor_wipe', 'Visor wipe'],
   ['pc_pit_inventory', 'Inventory'],
 ];
-const keys = (columns: 1 | 2 | 3 | 6): ButtonEl[] => {
+const keys = (columns: 1 | 2 | 3): ButtonEl[] => {
   const [w, h] = [24 / columns, (24 * columns) / ACTIONS.length];
   return ACTIONS.map(([action, label], i) => ({ kind: 'button', at: [(i % columns) * w, Math.floor(i / columns) * h, w, h], action, label }));
 };
@@ -441,6 +441,12 @@ export default panels({
       size: { default: [8, 4], min: [8, 3], max: [24, 8] },
       elements: SIGNALS_STACKED,
       shapes: { strip: { elements: SIGNALS_ROW }, wide: { elements: SIGNALS_WIDE }, column: { elements: SIGNALS_COLUMN } },
+    },
+    'builtin-emotes-all': {
+      name: 'All emotes',
+      title: 'All emotes',
+      size: { default: [12, 6], min: [8, 3], max: [24, 12] },
+      elements: [{ kind: 'emotes', at: [0, 0, 24, 24] }],
     },
     'builtin-emotes': {
       name: 'Emotes',

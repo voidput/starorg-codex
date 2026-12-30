@@ -2,7 +2,7 @@
 title: "Plugin sandbox (2.3): WebAssembly plugins, first for the relay"
 tags: [docs, plans, specs]
 status: active
-updated: 2026-12-28
+updated: 2026-12-29
 ---
 
 # Plugin sandbox (2.3): WebAssembly plugins, first for the relay
@@ -2772,13 +2772,16 @@ max_chars = 32                  # at most 48 (p)
   `plugin.` id, so a rule that got past the check would hold for nothing.
 - **(12-29, review) A button whose `state` is a plugin's value** always has the line "Press: <real
   action>" where its label says something else, whatever the value reads. The note "State unknown"
-  gives way to it. As for every key, a tile too small for the line keeps it for screen readers only.
+  gives way to it. As for every key, a tile too small for the line
+  shows the real action as the key's name instead (12-29).
 - **(12-29, review) The declarations are read again** when the installed package files change (the
   host's `plugins` event, compared by file hash and install time) or when the set of values in the
   signals answer does; a plugin's status alone asks for nothing. Asks within 300 ms are one read,
   and a later one never puts it off (`pluginFollow.ts`).
 - **(12-29, review)** A test refuses a call of `telemetry_signals()`, the one answer with the block,
   in the LAN view, both overlays, the bridge, the relay, the MCP server and the devices.
+  **(12-29)** The same test and its word list cover the answer's second block, `pc_values` (this PC's place,
+  destination and climb height: [panel designer](v2-panel-designer.md)).
 - The slot table refuses a row with `values` whose last id part cannot be a slug, or whose last id
   part another row has too, with or without values there.
 - The text rule of the packs moved to `starorg-plugin-host` (`text.rs`), one function for both.

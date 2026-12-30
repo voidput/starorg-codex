@@ -145,6 +145,9 @@ function probe() {
     return { pip: pip ? angleOf(pip) : null, arc: arc ? r3((100 - num(getComputedStyle(arc).strokeDashoffset)) / 100) : null };
   });
   if (gauges.length) out.gauges = gauges;
+  // The part a hit took ("Flash on a hit"), without its glow: how strongly each is drawn.
+  const lost = [...document.querySelectorAll('.cp-lost, .cp-lost-arc:not([data-glow])')].map((e) => Number(getComputedStyle(e).opacity));
+  if (lost.length) out.lost = lost;
   const needles = [...document.querySelectorAll('.cp-needle')].map(angleOf);
   if (needles.length) out.needles = needles;
   const j = document.querySelector<HTMLElement>('.cp-jump');

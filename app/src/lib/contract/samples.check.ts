@@ -296,6 +296,7 @@ interface Samples {
   telemetry_mission_cooldowns: T.MissionCooldowns | null;
   telemetry_control_states: T.TelemetryControlStates;
   telemetry_signals: T.TelemetrySignals;
+  telemetry_signals_own: T.TelemetrySignals;
   cockpit_layouts_get: T.CockpitLayoutsView;
   cockpit_layouts_save: T.CockpitLayoutsView;
   cockpit_layouts_event: string;

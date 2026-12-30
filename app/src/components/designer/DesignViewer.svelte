@@ -18,8 +18,10 @@
   import type { PageNav } from '@/lib/designer/keys';
   import { followStep, pickPage, resumeFollow, startFollow, type FollowState } from '@/lib/designer/pageLogic';
   import { signals } from '@/lib/stores/signals.svelte';
+  import { viewPlaces } from '@/lib/stores/viewPlaces.svelte';
   import DesignPage from './DesignPage.svelte';
-  import type { Design } from '@/lib/designer/designs';
+  import { pageWithout, type Design } from '@/lib/designer/designs';
+  import { isPcOnly } from '@/lib/designer/panel';
   import type { InputKind } from '@/lib/designer/shapes';
   import { nextMaker, pageLook, type MakerSeen, panelFor, stepPage, swipeStep, VIEW_PAGE_KEY } from '@/lib/designer/viewer';
   import { missingLabel } from '@/lib/designer/packItems';
@@ -30,6 +32,8 @@
   let { design, win, input, theme = null, context = null, bar = undefined, embedded = false }: { design: Design; win: string; input: InputKind; /** The theme picked for this place (lib/designer/viewer.ts `pageLook`); null: the design's own look. */ theme?: string | null; context?: FollowPage | null; bar?: Snippet; /** Inside a scrolling page: see above. */ embedded?: boolean } = $props();
 
   const uid = $props.id();
+  /** The window's own switch for place, destination and climb height: never the design's. */
+  const places = $derived(viewPlaces(win));
   function readPage(): number {
     try {
       const n = Number(localStorage.getItem(VIEW_PAGE_KEY(win, design.id)));
@@ -56,7 +60,6 @@
   });
   const following = $derived(!!design.logic?.on);
   const pi = $derived(Math.max(0, ids.indexOf(follow.shown)));
-  const page = $derived(design.pages[pi]!);
   // The maker of the ship being flown, for a design that follows it (kept on foot, forgotten with the stream).
   let maker = $state.raw<MakerSeen | null>(null);
   $effect(() => {
@@ -65,6 +68,12 @@
   });
   const look = $derived(pageLook(design, pi, designer.looks, maker, theme));
   const panelOf = (ref: string) => panelFor(ref, designer.panels);
+  /** A paired device is never sent place, destination and climb height: panels of nothing else are left out there. */
+  const pcOnly = (ref: string) => {
+    const p = panelOf(ref);
+    return !!p && isPcOnly(p);
+  };
+  const page = $derived(win === 'device' ? pageWithout(design.pages[pi]!, pcOnly) : design.pages[pi]!);
   const missing = (ref: string) => missingLabel(design, ref);
   const controls = $derived((input !== 'view' || embedded) && design.pages.length > 1);
   let tabs = $state<HTMLDivElement | null>(null);
@@ -129,7 +138,7 @@
   {#if controls || bar}
     <div class={cn('flex shrink-0 items-center gap-2 px-2 py-1.5', input === 'touch' && 'py-2')} style:background="color-mix(in srgb, {look.colour.surface.slice(0, 7)} 85%, transparent)" style:color={look.colour.text}>
       {#if controls}
-        <div bind:this={tabs} role="tablist" tabindex="-1" aria-label="Pages of {design.name}" class={cn('flex min-w-0 flex-1 gap-1', embedded ? 'flex-wrap' : 'overflow-x-auto')} onkeydown={tabKey}>
+        <div bind:this={tabs} role="tablist" tabindex="-1" aria-label="Pages of {design.name}" class={cn('flex min-w-0 flex-1', input === 'touch' ? 'gap-2' : 'gap-1', embedded ? 'flex-wrap' : 'overflow-x-auto')} onkeydown={tabKey}>
           {#each design.pages as p, i (p.id)}
             <button
               type="button"
@@ -163,7 +172,7 @@
     </div>
   {/if}
   <div id="{uid}-page" role={controls ? 'tabpanel' : 'region'} aria-label={page.name} aria-labelledby={controls ? `${uid}-tab-${pi}` : undefined} class="min-h-0 flex-1 p-1.5" style:touch-action={controls && input === 'touch' ? 'pan-y' : undefined} onpointerdown={down} onpointerup={up} onpointercancel={() => (start = null)}>
-    <DesignPage {page} {look} {panelOf} {input} {context} {missing} gap={input === 'touch' ? 8 : 6} bind:dropped />
+    <DesignPage {page} {look} {panelOf} {input} {context} {missing} gap={input === 'touch' ? 8 : 6} hidePc={!places.on} bind:dropped />
   </div>
   {#if dropped}
     <p class="shrink-0 px-2 pb-1.5 text-[12px]" style:color={look.colour.muted} role="status">{dropped} {dropped === 1 ? 'panel does' : 'panels do'} not fit this screen's shape. Arrange this shape in Overlays & screens > Designer > Screens.</p>

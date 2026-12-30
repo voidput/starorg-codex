@@ -881,6 +881,38 @@ struct Kept {
     raw: serde_json::Value,
     /// The replay session it came from; `None`: a live stream.
     replay: Option<u64>,
+    /// What it says of where the player is.
+    seen: Whereabouts,
+}
+
+/// Where the player is and goes, from the latest frame, for this PC's own windows alone
+/// ([`TelemetryHost::latest_whereabouts`]). Nothing here may put it in anything served or sent.
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Whereabouts {
+    /// The frame's place; `None` without one.
+    pub place: Option<starorg_telemetry::frames::Place>,
+    /// Game.log's line on it, only where the frame names no place.
+    pub log_line: Option<String>,
+    /// The quantum destination's name.
+    pub destination: Option<String>,
+    pub floor: Option<starorg_telemetry::qtfloor::QtFloor>,
+    /// The streamed build's game data is read (`!Frame::qt_no_data`); `None` without a frame.
+    pub data_read: Option<bool>,
+}
+
+impl Whereabouts {
+    fn of(f: &Frame) -> Self {
+        let ship = f.snapshot.ship.as_ref();
+        Self {
+            place: f.snapshot.place.clone(),
+            log_line: None,
+            destination: ship
+                .and_then(|s| s.quantum.as_ref())
+                .and_then(|q| q.destination.clone()),
+            floor: f.qt_floor.clone(),
+            data_read: Some(!f.qt_no_data),
+        }
+    }
 }
 
 /// The running stream, if any, the trigger gate, the graphs' history and the recorder.
@@ -904,6 +936,8 @@ pub struct TelemetryHost {
     /// The latest frame (live or replay), when it came and the replay session it came from
     /// (`None`: live), for the control states.
     latest: Arc<Mutex<Option<Kept>>>,
+    /// What [`Self::latest_whereabouts`] last said, and how often it changed.
+    whereabouts: Arc<Mutex<(u64, Whereabouts)>>,
     /// The telemetry relay's input (live game streams only).
     relay: Arc<Mutex<Option<RelayTap>>>,
     /// The telemetry bridge's latest state: every stream's frames and link changes, and the
@@ -1314,6 +1348,7 @@ impl TelemetryHost {
             log_tap: Arc::default(),
             mission_runs: Arc::new(Mutex::new(RunStore::new(missions))),
             latest: Arc::default(),
+            whereabouts: Arc::default(),
             relay: Arc::default(),
             signals: Arc::default(),
             bridge: crate::bridge::BridgeHost::new(hub.clone()),
@@ -1596,7 +1631,61 @@ impl TelemetryHost {
             at: Instant::now(),
             raw: f.raw.clone(),
             replay,
+            seen: Whereabouts::of(f),
         });
+    }
+
+    /// Tests: a frame as if it had come `age` ago.
+    #[cfg(test)]
+    pub(crate) fn keep_for_tests(&self, f: &Frame, age: Duration, replay: Option<u64>) {
+        self.keep_latest(f, replay);
+        if let Some(k) = lock(&self.latest).as_mut() {
+            k.at = k.at.checked_sub(age).unwrap();
+        }
+    }
+
+    /// Whether the kept frame came from the replay that still runs: it never goes stale.
+    fn still_playing(&self, replay: Option<u64>) -> bool {
+        replay.is_some_and(|s| {
+            let r = lock(&self.state);
+            r.session == s && r.replay.is_some()
+        })
+    }
+
+    /// Where the player is and goes, and a number that only grows, with every change of it. Empty
+    /// without a frame and once a live one is older than
+    /// [`starorg_telemetry::controls::STALE_S`]; the frame of a replay still running never is. For
+    /// this PC's own windows alone (the one caller: `TelemetryBackend::telemetry_signals`).
+    pub fn latest_whereabouts(&self) -> (u64, Whereabouts) {
+        let kept = lock(&self.latest)
+            .as_ref()
+            .map(|k| (k.at, k.replay, k.seen.clone()));
+        let mut now = kept
+            .filter(|(at, replay, _)| {
+                self.still_playing(*replay)
+                    || at.elapsed().as_secs_f64() <= starorg_telemetry::controls::STALE_S
+            })
+            .map(|(_, replay, mut w)| {
+                // A recording has no Game.log: the log being read is of another time.
+                if w.place.is_none() && replay.is_none() {
+                    w.log_line = self.gamelog_where();
+                }
+                w
+            })
+            .unwrap_or_default();
+        let mut last = lock(&self.whereabouts);
+        if last.1 != now {
+            std::mem::swap(&mut last.1, &mut now);
+            last.0 += 1;
+        }
+        last.clone()
+    }
+
+    fn gamelog_where(&self) -> Option<String> {
+        let r = lock(&self.state);
+        r.gamelog
+            .as_ref()
+            .and_then(|g| lock(&g.shared).log.where_line())
     }
 
     /// Every mapped action resolved against the latest frame (`NO DATA` once a live one is
@@ -1611,10 +1700,7 @@ impl TelemetryHost {
     ) -> starorg_telemetry::controls::ControlStatesView {
         use starorg_telemetry::controls;
         let latest = lock(&self.latest).clone();
-        let playing = latest.as_ref().and_then(|k| k.replay).is_some_and(|s| {
-            let r = lock(&self.state);
-            r.session == s && r.replay.is_some()
-        });
+        let playing = self.still_playing(latest.as_ref().and_then(|k| k.replay));
         let latest = latest.map(|k| {
             let age = if playing {
                 0.0
@@ -4313,6 +4399,7 @@ mod tests {
                 raw: serde_json::json!({"actor": {"state": {"tracked_contract": tc,
                     "player_name": "TestPilot_1"}}}),
                 replay,
+                seen: Whereabouts::default(),
             });
         };
         keep(None, 0);
@@ -4325,6 +4412,7 @@ mod tests {
             at: Instant::now(),
             raw: serde_json::json!({"actor": {"state": {}}}),
             replay: None,
+            seen: Whereabouts::default(),
         });
         assert_eq!(host.tracked_contract(), None, "none in the frame");
     }
@@ -4524,6 +4612,7 @@ mod tests {
             at: Instant::now(),
             raw: serde_json::json!({"actor": {"state": {}}}),
             replay: None,
+            seen: Whereabouts::default(),
         });
         let v = host.missions_view().unwrap();
         assert!(!v.active.is_empty());

@@ -632,6 +632,11 @@
 .cp-wheel-head .cp-wheel-hub-now[data-lit] {
   color: var(--look-accent);
 }
+.cp-wheel-hub-press {
+  color: var(--look-text);
+  font-weight: 600;
+  line-height: 1.15;
+}
 /* The unrolled form's header: the wheel's name, then what the hub would say. */
 .cp-wheel-head {
   position: absolute;
@@ -793,4 +798,59 @@
   stroke: var(--look-text);
   stroke-width: 2.5;
   stroke-dasharray: none;
+}
+/* Every emote as keys (EmotesElement): the keys 8 px apart whatever the look's gap, Previous and Next under them or beside. */
+.cp-el[data-kind='emotes'] {
+  padding: calc(var(--look-gap) / 2);
+}
+.cp-emotes {
+  display: grid;
+  gap: 8px;
+  height: 100%;
+  min-width: 0;
+  min-height: 0;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+}
+.cp-emotes[data-pager='under'] {
+  grid-template-rows: minmax(0, 1fr) 44px;
+}
+.cp-emotes[data-pager='beside'] {
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+.cp-emotes-keys {
+  display: grid;
+  grid-template-columns: repeat(var(--cols), minmax(0, 1fr));
+  grid-template-rows: repeat(var(--rows), minmax(0, 1fr));
+  gap: 8px;
+  min-width: 0;
+  min-height: 0;
+}
+.cp-emote {
+  display: grid;
+  min-width: 0;
+  min-height: 0;
+}
+.cp-emotes-pager {
+  display: grid;
+  grid-template-columns: minmax(44px, 1fr) 44px minmax(44px, 1fr);
+  gap: 8px;
+  min-height: 0;
+}
+.cp-emotes-count {
+  align-self: center;
+  text-align: center;
+  color: var(--look-text);
+  font-family: var(--look-value-face);
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.cp-emotes-wait {
+  align-self: center;
+  margin: 0;
+  text-align: center;
+  color: var(--look-muted);
+  font-size: max(12px, calc(var(--look-label-size) * 0.95));
+  line-height: 1.25;
 }

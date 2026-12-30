@@ -407,6 +407,10 @@ export interface HeroStep {
   state: 'done' | 'now' | 'todo' | 'problem';
 }
 
+/** The hero's titles for the two passphrase answers (the display window names them too, display.ts `displayWhy`). */
+export const PASSPHRASE_REFUSED = 'The game refused the passphrase';
+export const PASSPHRASE_NONE = 'The game has no passphrase yet';
+
 /** The cockpit hero while there is no frame: tone, title, one sentence, at most one button, the steps. */
 export interface StatusHero {
   tone: StatusTone;
@@ -468,9 +472,9 @@ export function statusHero(phase: PagePhase, lineState: CvarState | null, reason
     case 'connecting':
       return { tone: 'info', title: 'Looking for the game', detail: 'On this computer only.', action: null, steps };
     case 'refused':
-      return { tone: 'warning', title: 'The game refused the passphrase', detail: why, action: null, steps };
+      return { tone: 'warning', title: PASSPHRASE_REFUSED, detail: why, action: null, steps };
     case 'no_passphrase':
-      return { tone: 'warning', title: 'The game has no passphrase yet', detail: NO_PASSPHRASE_YET, action: null, steps };
+      return { tone: 'warning', title: PASSPHRASE_NONE, detail: NO_PASSPHRASE_YET, action: null, steps };
     case 'unreachable':
       return { tone: 'warning', title: 'Cannot reach the game', detail: why ? `${why}. Retrying.` : 'Retrying.', action: null, steps };
     case 'no_schema':

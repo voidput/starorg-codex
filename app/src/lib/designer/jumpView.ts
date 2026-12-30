@@ -15,7 +15,8 @@
  * Colours are the look's (jumpView.css). Pure: the phase, the shapes, the tunnel and the timeline of
  * the engage are worked out here, JumpViewElement.svelte only draws; tests/designerjumpview.test.ts.
  */
-import type { TelemetrySignals } from '../contract/telemetry.ts';
+import type { TelemetryQuantumState, TelemetrySignals } from '../contract/telemetry.ts';
+import { QtSpeedMeter, qtSpeedText, type QtSpeed } from '../cockpit/qtSpeed.ts';
 import type { Look } from './look.ts';
 import { FORMER_COLOURS, LOOK_MAKERS, LOOK_MAKER_IDS, type LookMakerId } from './makers.ts';
 import { distanceText, isMissing, readSignal, type MissingReading } from './values.ts';
@@ -152,6 +153,51 @@ export function spokenJump(p: JumpPhase): string {
 }
 
 /** The words under the picture: a large one (`head`) and a line under it; `tone` for the large one. */
+/** Readings with no new distance count again after this: the speed of a trip that stands still fades out. */
+const SAME_MS = 900;
+
+/** The jump's speed from the panel's signals: the cockpit's own meter (qtSpeed.ts), fed the fall of the distance. */
+export class JumpSpeed {
+  private meter = new QtSpeedMeter();
+  private seq = 0;
+  private prev: { d: number | null; at: number } | null = null;
+  private clock: () => number;
+  constructor(clock: () => number = Date.now) {
+    this.clock = clock;
+  }
+
+  push(values: TelemetrySignals | null): QtSpeed | null {
+    const p = phaseOf(values);
+    const at = this.clock();
+    const d = p.t === 'traveling' ? p.distance : null;
+    if (p.t !== 'traveling') this.prev = null;
+    else if (!this.prev || d !== this.prev.d || at - this.prev.at >= SAME_MS) {
+      this.seq++;
+      this.prev = { d, at };
+    }
+    const kind = readSignal(values, 'ship.quantum.destination_kind');
+    // The bus has the state `traveling` only for a jump under way: nothing else has a speed.
+    const state: TelemetryQuantumState | null = p.t === 'traveling' ? 'traveling' : null;
+    const v = this.meter.push({ t_ms: at, seq: this.seq, state, distance_m: d, eta_s: p.t === 'traveling' ? p.eta : null, destination: kind.t === 'state' ? kind.key : null, speed: null });
+    return v && v.mps >= 1 ? v : null;
+  }
+}
+
+/** "212K km/s est."; '' without one. */
+export function jumpSpeedText(v: QtSpeed | null): string {
+  if (!v) return '';
+  const t = qtSpeedText(v.mps);
+  return `${t.value} ${t.unit}${v.est ? ' est.' : ''}`;
+}
+
+/** The line under the time left with the speed first: the longest of these that has room (`max` characters), so the speed takes the place of a figure and never cuts one. */
+export function jumpNote(note: string, speed: string, max: number): string {
+  if (!speed) return note;
+  const parts = note ? note.split(' · ') : [];
+  const lines = [[speed, ...parts], [speed, ...parts.slice(0, 1)], [speed]].map((x) => x.join(' · '));
+  return lines.find((x) => x.length <= max) ?? note;
+}
+
 export interface JumpWords {
   head: string;
   /** What the large word is, for a time ("Arrival in"). */

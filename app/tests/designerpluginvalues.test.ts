@@ -221,8 +221,8 @@ test('a key with a plugin\'s value as its state always says what it presses, wha
     assert.equal(hint(at, s, 'Cabin lights'), `Press: ${real}`, why);
     assert.doesNotMatch(hint(at, s), /Press:/, `${why}: its own name says it`);
   }
-  // A game signal's note stays as it was.
-  assert.equal(hint('control.doors', sig(), 'Cabin lights'), 'State unknown');
+  // The same with a game signal's: the action goes before the note (owner, 2026-12-29).
+  assert.equal(hint('control.doors', sig(), 'Cabin lights'), `Press: ${real}`);
   assert.match(readFileSync(new URL('../src/components/designer/elements/ButtonElement.svelte', import.meta.url), 'utf8'), /const hint = \$derived\(buttonHint\(el, name, real, now\.face\)\);/);
 });
 

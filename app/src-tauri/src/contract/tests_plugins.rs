@@ -895,6 +895,70 @@ fn plugin_values_are_on_no_bus_and_in_no_other_answer() {
     }
 }
 
+/// The same for this PC's own place, destination and quantum floor (`super::pc_values`): in the
+/// answer for this PC's own windows alone.
+#[test]
+fn pc_values_are_on_no_bus_and_in_no_other_answer() {
+    use super::telemetry::TelemetryBackend;
+    const PLACE: &str = "Made-up Marker Station";
+    const DESTINATION: &str = "Made-up Marker Moon";
+    const FLOOR: f64 = 7_919_393.0;
+    let b = MockBackend::default();
+    let before = b.telemetry_signals().unwrap();
+    let none = before.pc_values.as_ref().unwrap();
+    assert!(!none.is_empty() && none.values().all(serde_json::Value::is_null));
+    let bus = b.telemetry_host().signal_bus().seq();
+    let frame = super::pc_values::test_frame(PLACE, DESTINATION, FLOOR);
+    b.telemetry_host()
+        .keep_for_tests(&frame, std::time::Duration::ZERO, None);
+
+    let own = b.telemetry_signals().unwrap();
+    let block = own.pc_values.as_ref().unwrap();
+    assert!(block["pc.place"].as_str().unwrap().contains(PLACE));
+    assert_eq!(block["pc.destination"], json!(DESTINATION));
+    assert_eq!(block["pc.qt.floor"], json!(FLOOR));
+    assert!(own.seq > before.seq, "the window sees that it changed");
+    assert!(own.values.keys().all(|k| !k.starts_with("pc.")));
+
+    let host = b.telemetry_host();
+    assert_eq!(host.signal_bus().seq(), bus);
+    for id in block.keys() {
+        assert!(starorg_signals::SignalId::of(id).is_none(), "{id}");
+    }
+    let device = b.telemetry_signals_device().unwrap();
+    let ask = json!({ "ids": ["pc.place", "ship.speed"] });
+    let lan = crate::lan::screens::signals(&device, &ask).unwrap();
+    // Not even from the one answer that has them.
+    let lan_own = crate::lan::screens::signals(&own, &ask).unwrap();
+    let served = b.telemetry_signals_served().unwrap();
+    let on_bus = super::signals::view(host.signal_bus(), None, 0);
+    for (who, text) in [
+        ("a device", json!(device).to_string()),
+        ("a device's own ask", lan.to_string()),
+        ("a device's ask of the wrong answer", lan_own.to_string()),
+        ("the overlays", json!(served).to_string()),
+        ("the bus", json!(on_bus).to_string()),
+        (
+            "the status",
+            json!(b.telemetry_status().unwrap()).to_string(),
+        ),
+    ] {
+        for marker in [PLACE, DESTINATION, "7919393"] {
+            assert!(!text.contains(marker), "{who}: a value");
+        }
+        assert!(!text.contains("\"pc."), "{who}: an id");
+        assert!(!text.contains("pc_values"), "{who}: the block");
+    }
+}
+
+/// The game overlay's window can be captured: it may not ask for the answer that has them.
+#[test]
+fn the_game_overlay_may_not_ask_for_the_signals() {
+    let list = include_str!("../../game-overlay-commands.json");
+    assert!(list.contains("game_overlay_ready"));
+    assert!(!list.contains("telemetry_signals"));
+}
+
 /// What serves, streams or sends has no name for them: nothing there can read the map, nor ask for
 /// the one answer that has them.
 #[test]
@@ -932,10 +996,19 @@ fn nothing_that_sends_names_the_plugin_values() {
     }
     assert!(files.len() > 40);
     for f in files {
-        // `plugin_values: None` in a test's made-up answer is no read.
+        // `plugin_values: None` (and `pc_values: None`) in a test's made-up answer is no read.
         let text = std::fs::read_to_string(&f).unwrap();
         let text = text.replace("plugin_values: None", "");
-        for word in ["plugin_values", "PluginValues", "sandbox::values"] {
+        let text = text.replace("pc_values: None", "");
+        for word in [
+            "plugin_values",
+            "PluginValues",
+            "sandbox::values",
+            // This PC's own place, destination and quantum floor (`super::pc_values`).
+            "pc_values",
+            "PcValues",
+            ".latest_whereabouts(",
+        ] {
             assert!(!text.contains(word), "{} names {word}", f.display());
         }
         // Tests may read the own windows' answer, to compare with what is sent.

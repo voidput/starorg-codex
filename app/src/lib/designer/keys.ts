@@ -10,10 +10,10 @@
  */
 import { evalRule, ruleSignals, type Rule, type RuleValues } from './rules.ts';
 import type { ButtonEl, ButtonState, Enabled, IconName, Tone } from './panel.ts';
-import { isPluginId } from './pluginValues.ts';
 import type { SignalDef } from './signals.ts';
 import { MISSING_WORD, defaultTone, keyWord, isMissing, readSignal, type MissingReading, type Reading } from './values.ts';
 import type { TelemetrySignals } from '../contract/telemetry.ts';
+import type { ButtonView } from '../cockpit/press.ts';
 
 /** How a key is drawn: lit, quiet, on its way, not known (no data, no ship, not confirmed), or without a state. */
 export type KeyLook = 'on' | 'off' | 'moving' | 'unknown' | 'plain';
@@ -164,16 +164,51 @@ export function saysIt(label: string, name: string): boolean {
   return l.length > 0 && l.every((w) => own.has(w));
 }
 
+const PRESS = 'Press: ';
+
+/**
+ * What a press really sends, where a key's own words (`label`) say something else than the action's
+ * name (`real`); '' where they say it. One rule for every key that sends a game action: a button, a
+ * switch, a choice and a wheel's slice, whoever made the panel.
+ */
+export const pressLine = (label: string, real: string): string => (label && !saysIt(label, real) ? `${PRESS}${real}` : '');
+
+/** The part of a key's line that stays while it cannot be pressed: what it would send, never a note. */
+export const pressOnly = (hint: string): string => (hint.startsWith(PRESS) ? hint : '');
+
+/** The line under a key's name, but for "Press: ...": an answer to a press, or a note. */
+export interface KeyLine {
+  answer: string;
+  note: string;
+  tone: 'ok' | 'warn' | 'danger' | null;
+}
+
+/**
+ * What a key says under its name now (its button's view `v`), beside what a press really sends, which
+ * `keyWords` never leaves out. `said`: its own word for a moment (the action had just changed); `off`:
+ * its panel says why it cannot be pressed; `asks`: a dangerous action asks here first. A caution
+ * colours the line; its words show where the key has no line of what is sent.
+ */
+export function keyLine(v: Pick<ButtonView, 'word' | 'phase' | 'disabled' | 'dangerous' | 'warns'>, o: { said: string; off: boolean; hint: string; asks: boolean }): KeyLine {
+  if (o.said) return { answer: o.said, note: '', tone: 'warn' };
+  if (v.word) return { answer: v.word.text, note: '', tone: v.word.ok ? 'ok' : 'warn' };
+  if (v.phase === 'sending') return { answer: 'Sending\u2026', note: '', tone: null };
+  if (v.phase === 'waiting') return { answer: 'Sent, waiting\u2026', note: '', tone: null };
+  // Why it cannot be pressed: in its tooltip and spoken name, and once in the panel's head; the face only dims.
+  if (o.off || v.disabled) return { answer: '', note: '', tone: null };
+  if (v.dangerous && o.asks) return { answer: '', note: 'Asks first', tone: 'danger' };
+  if (v.warns) return { answer: '', note: v.warns, tone: 'warn' };
+  return { answer: '', note: pressOnly(o.hint) ? '' : o.hint, tone: null };
+}
+
 /**
  * The line under a button: what a press really sends where the key's own words say something else,
- * or the note of its face. A plugin's value as the `state` never takes the first away, whatever it
- * reads: the plugin sets it, and may have brought the label too. The note then gives way, not the
- * action (a longer line is the first thing a small key drops).
+ * whatever its state reads (unknown, not verified, N/A, no ship): that is when a wrong label misleads
+ * most. The note of its face shows only where there is no such line.
  */
 export function buttonHint(el: Pick<ButtonEl, 'label' | 'state' | 'states'>, name: string, real: string, face: KeyFaceView): string {
-  const press = (el.states?.length || el.label) && !saysIt(name, real) ? `Press: ${real}` : '';
-  if (press && el.state && isPluginId(el.state)) return press;
-  return face.look === 'unknown' ? '' : face.note || press;
+  const press = el.states?.length || el.label ? pressLine(name, real) : '';
+  return press || (face.look === 'unknown' ? '' : (face.note ?? ''));
 }
 
 const quiet = (r: Reading) => r.t === 'state' && ['OFF', 'off', 'none', 'NONE', 'UP', 'STOWED', 'COUPLED', 'CLOSED', 'FREE', 'ARMED', 'NONE'].includes(r.key);
@@ -400,6 +435,43 @@ export function keyFit(i: { w: number; h: number; label: number; word: number; s
   if (icon < 15) icon = 0;
   const r = (x: number) => Math.round(x * 10) / 10;
   return { stack: true, icon: r(icon), label: r(label), word: r(word), sub: r(sub), ...(two ? { two } : {}) };
+}
+
+export interface KeyWords {
+  /** The name drawn: the key's own, or its action's where the line "Press: ..." is not drawn. */
+  label: string;
+  /** The line under it; left out (for screen readers) where `fit.sub` is 0. */
+  sub: string;
+  /** The key's own label gave way to the action's name. */
+  swapped: boolean;
+  fit: KeyFit;
+}
+
+/**
+ * What a key's face says in a tile of `w` by `h`. A key whose label says something else than its action
+ * (`press`, from `pressLine`) always shows the action: in the line "Press: ...", whole, or, in a tile
+ * too small for it and while an `answer` ("Sending...", "Hold to switch off") takes the line, as the
+ * name itself. So no size and no moment leaves only the misleading label. A `note` (a caution, "Asks
+ * first") gives way to the line.
+ */
+export function keyWords(i: { w: number; h: number; label: string; word: string; press: string; answer?: string; note?: string; icon: boolean; px: number; wide?: number; /** Sizes the name as if it were this text. */ like?: string }): KeyWords {
+  const answer = i.answer ?? '';
+  const other = answer || (i.note ?? '');
+  const longest = (s: string) => Math.max(...s.split(' ').map((x) => x.length));
+  const fit = (label: string, sub: string) => keyFit({ w: i.w, h: i.h, label: label.length, word: i.word.length, sub: sub.length, icon: i.icon, px: i.px, wide: i.wide, longest: longest(label) });
+  if (!i.press) return { label: i.label, sub: other, swapped: false, fit: fit(i.like ?? i.label, other) };
+  if (!answer) {
+    const f = fit(i.like ?? i.label, i.press);
+    if (f.sub && run(longest(i.press), i.wide ?? 1) * f.sub <= i.w) return { label: i.label, sub: i.press, swapped: false, fit: f };
+  }
+  const real = i.press.slice(PRESS.length);
+  return { label: real, sub: other, swapped: true, fit: fit(real, other) };
+}
+
+/** What sizes a wheel's slice: the longer of its label and, where that says something else, its action's name (`keyWords` may draw either). */
+export function sliceName(label: string, real: string): { label: string; must: boolean } {
+  const must = pressLine(label, real) !== '';
+  return { label: must && real.length > label.length ? real : label, must };
 }
 
 /** Columns and rows for `n` equal tiles in `w` by `h`: the split whose tiles are widest for their height without being slivers. */

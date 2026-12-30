@@ -3,6 +3,7 @@
  * for a touch panel such as the Corsair Xeneon Edge (2560x720, or 720x2560 upright). Pure
  * helpers, unit-tested in tests/display.test.ts.
  */
+import { PASSPHRASE_NONE, PASSPHRASE_REFUSED, type StatusHero } from './telemetry.ts';
 
 /** The first display's label (display.rs `DISPLAY_LABEL`, slot 1). */
 export const DISPLAY_LABEL = 'telemetry-display';
@@ -22,34 +23,14 @@ export const MAIN_LABEL = 'main';
 /** Event name of the display opening or closing (display.rs `DISPLAY_EVENT`). */
 export const DISPLAY_EVENT = 'telemetry-display';
 
-/** The display's telemetry pages, in order: always there (the LAN view's paired page has these). */
+/** The paired page's telemetry pages, in order (RemoteApp.svelte). A display window shows a cockpit instead. */
 export const DISPLAY_PAGES = ['cockpit', 'missions', 'session'] as const;
-/**
- * Every page the display window can show: the telemetry pages, then Actions (big buttons that
- * press game actions, ActionsPad.svelte), shown while "Actions page" is on ([`actionsPageOn`]).
- */
-export const ALL_DISPLAY_PAGES = [...DISPLAY_PAGES, 'actions'] as const;
-export type DisplayPage = (typeof ALL_DISPLAY_PAGES)[number];
-export const DISPLAY_PAGE_LABELS: Record<DisplayPage, string> = { cockpit: 'Cockpit', missions: 'Missions', session: 'Session', actions: 'Actions' };
+export type DisplayPage = (typeof DISPLAY_PAGES)[number];
+export const DISPLAY_PAGE_LABELS: Record<DisplayPage, string> = { cockpit: 'Cockpit', missions: 'Missions', session: 'Session' };
 
-/** The display window's pages in order: the telemetry pages, and Actions while it is shown. */
-export function pagesFor(actions: boolean): readonly DisplayPage[] {
-  return actions ? ALL_DISPLAY_PAGES : DISPLAY_PAGES;
-}
-
-/**
- * "Actions page" on Cockpits > Display settings (localStorage, '1' shown, '0' not; both windows).
- * Shown by default: see [`actionsPageOn`].
- */
-export const DISPLAY_ACTIONS_KEY = 'starorg.telemetry.display.actionsPage';
-
-/** The last page shown (localStorage). */
+/** The paired page's last page (its own localStorage; before 2.3 display 1's too). */
 export const DISPLAY_PAGE_KEY = 'starorg.telemetry.display.page';
-/**
- * The page the open display shows right now (localStorage, written by the display only), which
- * following can make differ from [`DISPLAY_PAGE_KEY`] (it does not save). Cockpits > Display
- * settings reads it while the display is open.
- */
+/** Set once a display was used (localStorage, written by the display only; before 2.3 the page it showed). */
 export const DISPLAY_SHOWN_KEY = 'starorg.telemetry.display.shown';
 /** The window's last size, position, fullscreen and monitor (localStorage, shared by both windows). */
 export const DISPLAY_GEOMETRY_KEY = 'starorg.telemetry.display.window';
@@ -70,16 +51,16 @@ export interface DisplayKeys {
   /** Size, place, fullscreen and monitor. */
   window: string;
   frame: string;
-  page: string;
+  /** It was used (displaySets.ts `usedBefore`). */
   shown: string;
   audio: string;
 }
 
 /** A display's own keys: slot 1 has the names from when there was one display, so nothing saved is lost. */
 export function displayKeys(slot: DisplaySlot): DisplayKeys {
-  if (slot === 1) return { window: DISPLAY_GEOMETRY_KEY, frame: DISPLAY_FRAME_KEY, page: DISPLAY_PAGE_KEY, shown: DISPLAY_SHOWN_KEY, audio: DISPLAY_AUDIO_KEY };
+  if (slot === 1) return { window: DISPLAY_GEOMETRY_KEY, frame: DISPLAY_FRAME_KEY, shown: DISPLAY_SHOWN_KEY, audio: DISPLAY_AUDIO_KEY };
   const k = `starorg.telemetry.display.${slot}`;
-  return { window: `${k}.window`, frame: `${k}.frame`, page: `${k}.page`, shown: `${k}.shown`, audio: `${k}.audio` };
+  return { window: `${k}.window`, frame: `${k}.frame`, shown: `${k}.shown`, audio: `${k}.audio` };
 }
 
 /** A display's audio as it last said: true runs, false not, null never said (storage blocked too). */
@@ -228,36 +209,16 @@ export function windowLabel(search: string): string {
   return isDisplayWindow(search) ? labelOf(displaySlot(search)) : MAIN_LABEL;
 }
 
-/** A remembered page, or the first one; `pages`: the pages shown now (Actions may be hidden). */
-export function parsePage(v: string | null | undefined, pages: readonly DisplayPage[] = ALL_DISPLAY_PAGES): DisplayPage {
+/** A remembered page, or the first one. */
+export function parsePage(v: string | null | undefined, pages: readonly DisplayPage[] = DISPLAY_PAGES): DisplayPage {
   return (pages as readonly string[]).includes(v ?? '') ? (v as DisplayPage) : 'cockpit';
 }
 
 /**
- * Whether the display shows its Actions page (`store` is localStorage). Saved: as saved. Nothing
- * saved: on, for everyone (the owner's call: the display should have its actions without a
- * switch to find first; presses still need "Allow game actions" and a running game). Only the
- * switch in Cockpits > Display settings writes the key.
- */
-export function actionsPageOn(store: Pick<Storage, 'getItem'>): boolean {
-  return store.getItem(DISPLAY_ACTIONS_KEY) !== '0';
-}
-
-/**
- * The page the display shows once "Actions page" changes: Actions turned off while shown goes
- * back to the Cockpit; every other page stays. The saved page is not touched, so a saved Actions
- * page opens again once Actions is back on.
- */
-export const pageWithActions = (page: DisplayPage, actionsOn: boolean): DisplayPage => parsePage(page, pagesFor(actionsOn));
-
-/** A saved "Actions page" choice, or null when none is saved yet (the `storage` event's value). */
-export const parseActionsPage = (v: string | null | undefined): boolean | null => (v === '1' ? true : v === '0' ? false : null);
-
-/**
  * "Cockpit buttons" on Cockpits > Display settings (localStorage, '1' on, '0' off): the cockpit's
  * lamps, gauges and pills press their game actions (docs/plans/specs/telemetry-interactive-cockpit.md,
- * stage 1.5). One switch for both PC windows (the display's Cockpit page and the Live telemetry
- * page); a paired device follows its own "Allow actions". See [`cockpitButtonsOn`].
+ * stage 1.5) on the Live telemetry page; the keys of a screen design are its own, and a paired device
+ * follows its own "Allow actions". See [`cockpitButtonsOn`].
  */
 export const DISPLAY_COCKPIT_BUTTONS_KEY = 'starorg.telemetry.display.cockpitButtons';
 
@@ -272,34 +233,6 @@ export function cockpitButtonsOn(store: Pick<Storage, 'getItem'>): boolean {
 
 /** A saved "Cockpit buttons" choice, or null when none is saved yet (the `storage` event's value). */
 export const parseCockpitButtons = (v: string | null | undefined): boolean | null => (v === '1' ? true : v === '0' ? false : null);
-
-/**
- * Cockpits > Display settings's "Page it shows": what the open display shows (following included),
- * else the saved page it opens on.
- */
-export const pageShownOf = (open: boolean, shown: DisplayPage | null, saved: DisplayPage): DisplayPage => (open && shown ? shown : saved);
-
-/**
- * Save a page picked in the main window so the open display switches to it. The display follows
- * the `storage` event, which does not fire for an unchanged value: when the saved page is already
- * `p` (following moved the display elsewhere without saving) it is cleared first, so the display
- * still hears of the pick. Throws when storage is blocked.
- */
-export function writePage(store: Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>, p: DisplayPage, slot: DisplaySlot = 1): void {
-  const k = displayKeys(slot).page;
-  if (store.getItem(k) === p) store.removeItem(k);
-  store.setItem(k, p);
-}
-
-/**
- * The page `step` away from `page` among `pages` (the ones shown), clamped to the ends
- * (Left/Right on the tabs, no wrap past Home/End).
- */
-export function stepPage(page: DisplayPage, step: number, pages: readonly DisplayPage[] = DISPLAY_PAGES): DisplayPage {
-  const i = Math.max(0, pages.indexOf(page));
-  const n = Math.min(pages.length - 1, Math.max(0, i + Math.trunc(step)));
-  return pages[n]!;
-}
 
 /** The page whose slot is nearest to a horizontal scroll position (the swipe strip of `pages`). */
 export function pageAt(scrollLeft: number, pageWidth: number, pages: readonly DisplayPage[] = DISPLAY_PAGES): DisplayPage {
@@ -329,6 +262,21 @@ export function telemetryToggle(o: { enabled: boolean; streaming: boolean; repla
 
 /** Why the bar's Start is disabled (shown and read out with it), or null. */
 export const toggleReason = (t: TelemetryToggle): string | null => (t && t.kind === 'start' && t.disabled && !t.busy ? 'No 5.0 channel to start' : null);
+
+/**
+ * One line over a display's cockpit while no stream can start from its bar: why, and that the step is
+ * in the main window (the display has no setup of its own). Null while it reads, waits for the game,
+ * replays, or its own Start would do.
+ */
+export function displayWhy(o: { loaded: boolean; enabled: boolean; offered: boolean; replay: boolean; hero: Pick<StatusHero, 'title' | 'action' | 'tone'> | null }): string | null {
+  if (!o.loaded || o.replay) return null;
+  if (!o.enabled) return 'Live telemetry is off. Open the main window to turn it on (Settings > Add-ons > Live telemetry).';
+  if (!o.offered) return 'None of your channels runs game version 5.0 or newer yet. Live telemetry needs one.';
+  const passphrase = o.hero?.title === PASSPHRASE_REFUSED || o.hero?.title === PASSPHRASE_NONE;
+  // Only what stops it: the optional displayinfo line has the Settings button too, in a muted tone.
+  if (passphrase || (o.hero?.action === 'settings' && o.hero.tone === 'warning')) return `${o.hero!.title}. Open Live telemetry in the main window.`;
+  return null;
+}
 
 /** The display window's remembered geometry: size in logical px, `x`/`y` (outer position) in physical px, null when unknown (Wayland). */
 export interface DisplayGeometry {

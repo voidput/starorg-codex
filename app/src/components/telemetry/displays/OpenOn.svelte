@@ -6,7 +6,6 @@
    *   asks which one to replace.
    * - "Open on…": this window, one of the three displays, a paired phone or tablet that can take it
    *   (`devicesFor`), then Edit and Duplicate where the page has them.
-   * `design.id` null: the classic pages, on displays only.
    */
   import { DropdownMenu } from 'bits-ui';
   import ChevronDown from '@lucide/svelte/icons/chevron-down';
@@ -23,14 +22,14 @@
   import { displays } from '@/lib/stores/displays.svelte';
   import { lan } from '@/lib/stores/lan.svelte';
 
-  let { design, theme = undefined, from = '', size = 'sm', disabled = false, onhere, onedit, onduplicate, full = false }: { design: { id: string | null; name: string }; /** The theme it opens in; undefined: the display keeps its own. */ theme?: string | null; /** The pack it is from, for the buttons' names. */ from?: string; size?: 'sm' | 'default'; disabled?: boolean; /** Shows it in this window. */ onhere?: () => void; onedit?: () => void; onduplicate?: () => void; /** No room for another design of your own. */ full?: boolean } = $props();
+  let { design, theme = undefined, from = '', size = 'sm', disabled = false, onhere, onedit, onduplicate, full = false }: { design: { id: string; name: string }; /** The theme it opens in; undefined: the display keeps its own. */ theme?: string | null; /** The pack it is from, for the buttons' names. */ from?: string; size?: 'sm' | 'default'; disabled?: boolean; /** Shows it in this window. */ onhere?: () => void; onedit?: () => void; onduplicate?: () => void; /** No room for another design of your own. */ full?: boolean } = $props();
 
   $effect(() => displayWin.watch());
   $effect(() => lan.watch());
   let menu = $state(false);
   const name = $derived(`${design.name}${from ? ` from ${from}` : ''}`);
   const on = $derived(displays.openWith(design.id));
-  const devices = $derived(menu && design.id ? devicesFor(design.id, lan.status, displays.screensNow) : []);
+  const devices = $derived(menu ? devicesFor(design.id, lan.status, displays.screensNow) : []);
   const off = $derived(disabled || displayWin.busy);
 
   function open() {
@@ -71,7 +70,7 @@
         <DropdownMenu.Group>
           <DropdownMenu.GroupHeading class={HEAD}>Phone or tablet</DropdownMenu.GroupHeading>
           {#each devices as d (d.id)}
-            <DropdownMenu.Item class={ITEM} onSelect={() => design.id && void displays.sendTo(d, { id: design.id, name: design.name })}>
+            <DropdownMenu.Item class={ITEM} onSelect={() => void displays.sendTo(d, { id: design.id, name: design.name })}>
               <Smartphone aria-hidden="true" /><span class="min-w-0 truncate">{d.name}</span>
               {#if !d.connected}<span class="text-muted-foreground shrink-0 text-[12px]">not connected</span>{/if}
             </DropdownMenu.Item>

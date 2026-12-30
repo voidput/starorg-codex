@@ -52,8 +52,8 @@ test('the spec example parses as written, with no issue, and a second parse chan
 const EVERY_KIND = [
   { kind: 'readout', at: [0, 0, 4, 2], signal: 'ship.speed', format: '1dp', unit: 'm/s', label: 'Speed', icon: 'gauge', align: 'end', map: { X: 'y' }, tones: [{ below: 10, tone: 'dim' }, { between: [800, 900], tone: 'warn' }, { is: 0, tone: 'ok' }] },
   { kind: 'text', at: [4, 0, 4, 2], text: 'Hello', role: 'title', align: 'center' },
-  { kind: 'bar', at: [8, 0, 4, 2], signal: 'ship.hull', label: 'Hull', dir: 'up', tones: [{ below: 0.25, tone: 'danger' }] },
-  { kind: 'gauge', at: [12, 0, 4, 2], signal: 'ship.fuel.quantum', label: 'QT', sweep: 240 },
+  { kind: 'bar', at: [8, 0, 4, 2], signal: 'ship.hull', label: 'Hull', dir: 'up', hit: true, tones: [{ below: 0.25, tone: 'danger' }] },
+  { kind: 'gauge', at: [12, 0, 4, 2], signal: 'ship.fuel.quantum', label: 'QT', sweep: 240, hit: true },
   { kind: 'tape', at: [16, 0, 4, 2], signal: 'ship.altitude', step: 10, span: 500 },
   { kind: 'compass', at: [20, 0, 4, 2], signal: 'ship.heading' },
   { kind: 'lamp', at: [0, 2, 4, 2], signal: 'control.gear', label: 'Gear', icon: 'arrow-down', map: { DOWN: 'Gear down', UP: 'Gear up' } },
@@ -65,12 +65,12 @@ const EVERY_KIND = [
   { kind: 'button', at: [0, 4, 4, 2], action: 'v_lights', label: 'Lights', icon: 'flashlight', state: 'control.lights' },
   { kind: 'stack', at: [4, 4, 8, 4], cases: [{ when: { signal: 'control.gear', is: 'DOWN' }, elements: [{ kind: 'text', at: [4, 4, 8, 4], text: 'Landing' }] }], else: [{ kind: 'readout', at: [4, 4, 8, 4], signal: 'ship.speed' }] },
   { kind: 'frame', at: [12, 4, 10, 4], edge: 'bottom' },
-  { kind: 'levels', at: [0, 8, 4, 4], items: [{ signal: 'ship.hull', label: 'Hull', tones: [{ below: 0.3, tone: 'danger' }] }, { signal: 'ship.boost' }], style: 'columns' },
+  { kind: 'levels', at: [0, 8, 4, 4], items: [{ signal: 'ship.hull', label: 'Hull', tones: [{ below: 0.3, tone: 'danger' }] }, { signal: 'ship.boost' }], style: 'columns', hit: true },
   { kind: 'dial', at: [4, 8, 4, 4], signal: 'ship.g', label: 'G', min: -2, max: 12, marks: [{ at: 6, tone: 'warn' }], peak: 'ship.g_peak' },
   { kind: 'steps', at: [8, 8, 4, 4], steps: [{ label: 'Up', when: { signal: 'control.gear', is: 'UP' } }, { label: 'Down', when: { signal: 'control.gear', is: 'DOWN' }, tone: 'ok' }], trail: true, label: 'Gear' },
   { kind: 'progress', at: [12, 8, 4, 4], signal: 'mission.tracked.objectives_done', goal_signal: 'mission.tracked.objectives_total', time: 'mission.tracked.ends_at', style: 'bar', label: 'Done', done_text: 'All' },
   { kind: 'chart', at: [16, 8, 4, 4], items: [{ signal: 'ship.shield', label: 'Shields' }], window_s: 120, area: true, limits: [{ at: 0.3, tone: 'danger' }] },
-  { kind: 'banner', at: [20, 8, 4, 4], items: [{ when: { signal: 'alert.missile_lock', is: true }, text: 'Lock', note: 'Turn', tone: 'warn' }], calm: 'Clear' },
+  { kind: 'banner', at: [20, 8, 2, 4], items: [{ when: { signal: 'alert.missile_lock', is: true }, text: 'Lock', note: 'Turn', tone: 'warn' }], calm: 'Clear' },
   { kind: 'clock', at: [0, 12, 4, 4], zone: 'utc', seconds: true, label: 'UTC' },
   { kind: 'ship', at: [4, 12, 4, 4], signal: 'ship.shield.faces', hull: 'ship.hull', marks: [{ signal: 'ship.lamp.prox', label: 'Near', icon: 'circle-dot' }] },
   { kind: 'toggle', at: [8, 12, 4, 4], when: { signal: 'control.lights', is: 'ON' }, on: 'v_lights_on', off: 'v_lights_off', label: 'Lights', icon: 'lightbulb', enabled: { when: { signal: 'game.in_ship', is: true }, reason: 'Only in a ship' } },
@@ -79,13 +79,15 @@ const EVERY_KIND = [
   { kind: 'page', at: [20, 12, 4, 4], go: 'named', page: 'Combat', label: 'Fight', icon: 'swords' },
   { kind: 'guns', at: [0, 16, 8, 4], rows: 4 },
   { kind: 'sounds', at: [8, 16, 8, 4], label: 'Alert sounds' },
-  { kind: 'map', at: [16, 16, 8, 4], label: 'Go there' },
+  { kind: 'map', at: [16, 16, 4, 4], label: 'Go there' },
+  { kind: 'emotes', at: [20, 16, 4, 4] },
   { kind: 'nav_strip', at: [0, 6, 2, 2], size: 'l' },
   { kind: 'nav_radar', at: [2, 6, 1, 2] },
   { kind: 'timers', at: [3, 6, 1, 1], rows: 3, started: true },
   { kind: 'daylight', at: [3, 7, 1, 1], size: 'l' },
   { kind: 'body', at: [22, 4, 2, 4], size: 'l' },
   { kind: 'jump_view', at: [22, 20, 2, 4], size: 'l', style: 'drake' },
+  { kind: 'qt_floor', at: [22, 8, 2, 4], size: 'l' },
   { kind: 'wheel', at: [16, 20, 6, 4], label: 'Ship', items: [{ label: 'Lights', action: 'v_lights', when: { signal: 'control.lights', is: 'ON' }, icon: 'flashlight' }, { label: 'Wave', action: 'emote_wave' }] },
   { kind: 'party', at: [0, 20, 4, 4], size: 'strip', max: 5, hide_empty: true, label: 'Wing' },
   { kind: 'fleet', at: [4, 20, 4, 4], size: 'compact', max: 12 },
@@ -94,8 +96,8 @@ const EVERY_KIND = [
   { kind: 'squad', at: [14, 20, 2, 4], hide_empty: true, label: 'Mine' },
 ];
 
-test('all 42 element kinds parse with all their own fields kept and nothing to report', () => {
-  assert.equal(ELEMENT_KINDS.length, 42);
+test('all 44 element kinds parse with all their own fields kept and nothing to report', () => {
+  assert.equal(ELEMENT_KINDS.length, 44);
   const r = ok(parsePanel(doc(EVERY_KIND)));
   assert.deepEqual(r.issues, []);
   assert.deepEqual(r.panel.elements, EVERY_KIND);

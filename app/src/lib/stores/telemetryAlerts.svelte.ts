@@ -231,7 +231,12 @@ class TelemetryAlertsState {
     this.inDisplay = true;
     void this.load();
     prepare();
-    const store = typeof localStorage === 'undefined' ? null : localStorage;
+    let store: Storage | null = null;
+    try {
+      store = localStorage;
+    } catch {
+      /* storage blocked: the main window plays the sounds */
+    }
     let told: boolean | null = null;
     const tell = (r: boolean) => {
       this.audioRunning = r;

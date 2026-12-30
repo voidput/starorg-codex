@@ -268,6 +268,7 @@ const FIELDS: &[&str] = &[
     "marks",
     "peak",
     "bipolar",
+    "hit",
     "steps",
     "trail",
     "goal",

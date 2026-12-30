@@ -29,6 +29,8 @@
   import LogWatchNotice from '@/components/telemetry/LogWatchNotice.svelte';
   import { shapeOf } from '@/lib/designer/shapes';
   import { VIEW_DESIGN_KEY, VIEW_INPUT_KEY, parseInputChoice, pickDesign, screenInput, panelFor, inTheme } from '@/lib/designer/viewer';
+  import SwitchRow from '@/components/common/SwitchRow.svelte';
+  import { viewPlaces } from '@/lib/stores/viewPlaces.svelte';
   import ThemePicker from '@/components/designer/ThemePicker.svelte';
   import { readTheme, writeTheme } from '@/lib/designer/themes';
   import OpenOn from '@/components/telemetry/displays/OpenOn.svelte';
@@ -149,6 +151,7 @@
     theme = v;
     writeTheme('main', v);
   }
+  const places = viewPlaces('main');
   function setInput(v: string) {
     inputChoice = v;
     write(VIEW_INPUT_KEY('main'), v === 'auto' ? null : v);
@@ -186,6 +189,8 @@
         <span class="text-[12px] font-medium">This window is</span>
         <Segmented ariaLabel="Input of this window" size="sm" value={inputChoice} onchange={setInput} options={[{ id: 'auto', label: `Automatic (${coarse ? 'touch' : 'pointer'})` }, { id: 'touch', label: 'Touch' }, { id: 'pointer', label: 'Pointer' }, { id: 'view', label: 'View only' }]} />
       </div>
+      <!-- One switch for this window's cockpits: here and on the Live telemetry page. -->
+      <SwitchRow id="{uid}-places" size="sm" label="Place and destination" hint="Only on this PC's own windows. Never on a stream, a phone or the relay." checked={places.on} onchange={(on) => void places.set(on)} />
       <Button variant="outline" bind:ref={fullBtn} disabled={!!gone} onclick={() => (full = true)}><Maximize aria-hidden="true" /> Full window</Button>
       <OpenOn {design} {theme} size="default" disabled={!!gone} />
       {#if readyMade}

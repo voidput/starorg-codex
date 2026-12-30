@@ -35,8 +35,8 @@
    * - Session (id `events`): this session, the server, Game.log events and People; Stats: Play
    *   time, Ships, Mission stats and Shard history;
    * - Recordings: recordings and the raw frame, then the endpoint and schema.
-   * "Follow what I'm doing" (lib/follow.ts; the switch is on Cockpits > Display settings and the
-   * display's bar): on Live telemetry, once the window has been left alone for 10 s, a change of
+   * "Follow what I'm doing" (lib/follow.ts; the switch is on Cockpits > Display settings and in
+   * Settings): on Live telemetry, once the window has been left alone for 10 s, a change of
    * what you do in game brings back Now with the Cockpit at the top. A tab you pick waits for
    * the next change; Missions & stats is never switched.
    * A link to a tab of the other page ("Open cockpit", "All runs in Stats") goes to that page.
@@ -141,6 +141,7 @@
   import { bridge } from '@/lib/stores/bridge.svelte';
   import { shipModelWhat } from '@/lib/shipmodel';
   import { arenaChip } from '@/lib/usage';
+  import { viewPlaces } from '@/lib/stores/viewPlaces.svelte';
   import { placeText, seatLine, seatView, shipLabel } from '@/lib/telemetry';
   import '@/components/designer/designer.css';
 
@@ -427,7 +428,10 @@
   const liveIn = $derived(liveInput({ buttons: cockpitButtons, replay: inReplay, coarse }));
   const liveContext = $derived(followPage(inReplay ? null : telemetry.context, frame?.snapshot));
   /** The lines the standby block's live body had over the figures: where, the match, a stale link. */
-  const livePlace = $derived(placeText(frame?.snapshot.place));
+  const places = viewPlaces(LIVE_WIN);
+  const livePlace = $derived(places.on ? placeText(frame?.snapshot.place) : null);
+  /** Game.log's line on it, where the frame names no place. */
+  const liveWhere = $derived(places.on ? where : null);
   const liveCrime = $derived(frame?.snapshot.actor?.crime_stat ?? null);
   const liveArena = $derived(arenaChip(arena));
   const liveModel = $derived(inShip ? shipModelWhat(frame?.snapshot.ship?.class_name, inReplay ? null : telemetry.context?.ship) : null);
@@ -586,12 +590,12 @@
             <Cockpit class={replay ? 'rounded-t-none' : ''} buttons={cockpitButtons} replay={inReplay} stale={linkStale} {frame} context={replay ? null : telemetry.context} {hero} {where} starting={telemetry.starting} canStart={!!target} onstart={() => void startFresh()} onsettings={openSettings} {away} {arena} onstats={() => showTab('stats')} injuries={gamelogOn && !inReplay ? (telemetry.gamelog?.signals?.injuries ?? null) : null} />
           {:else}
             <section aria-label="Cockpit" class={cn('bg-card grid gap-2 rounded-xl border p-2', replay && 'rounded-t-none')} data-live-cockpit={liveShown.id} data-stale={linkStale || undefined}>
-              {#if livePlace || where || liveArena || linkStale || liveViewWhy || liveSeat || liveBlind || (liveCrime !== null && liveCrime >= 1)}
+              {#if livePlace || liveWhere || liveArena || linkStale || liveViewWhy || liveSeat || liveBlind || (liveCrime !== null && liveCrime >= 1)}
                 <div class="flex flex-wrap items-baseline gap-x-3 gap-y-1 px-1 text-[12px]">
                   {#if linkStale}<span class="text-foreground inline-flex items-center gap-1.5 font-semibold" role="status"><TriangleAlert class="text-warning size-[1.05em] shrink-0" aria-hidden="true" />Link stale: no new data, the values are the last ones.</span>{/if}
                   {#if liveSeat}<span class="text-foreground font-medium">{liveSeat}</span>{/if}
                   {#if liveBlind}<span class="text-foreground">Not the pilot's seat: fuel reads 0 here and is unknown, and so are speed, heading, vertical speed and G while they read 0.</span>{/if}
-                  {#if livePlace}<span class="text-muted-foreground break-words"><span class="@max-[860px]/tele:hidden">{livePlace.full}</span><span class="@min-[860px]/tele:hidden">{livePlace.short}</span></span>{:else if where}<span class="text-muted-foreground break-words">{where}</span>{/if}
+                  {#if livePlace}<span class="text-muted-foreground break-words"><span class="@max-[860px]/tele:hidden">{livePlace.full}</span><span class="@min-[860px]/tele:hidden">{livePlace.short}</span></span>{:else if liveWhere}<span class="text-muted-foreground break-words">{liveWhere}</span>{/if}
                   {#if frame?.snapshot.place?.armistice === true}<span class="border-info/40 text-info rounded-md border px-1.5 py-px text-[11.5px]">Armistice zone</span>{/if}
                   {#if liveCrime !== null && liveCrime >= 1}<span class="border-warning/50 bg-warning/10 text-warning rounded-md border px-1.5 py-px text-[11.5px] font-semibold">CrimeStat {liveCrime}</span>{/if}
                   {#if liveArena}<span><span class="text-info font-medium">{liveArena.text}</span> <span class="text-muted-foreground">This match: {liveArena.counts}</span></span>{/if}

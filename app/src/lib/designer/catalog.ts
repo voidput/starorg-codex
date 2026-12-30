@@ -7,6 +7,7 @@
  */
 import { humanName } from '../telemetry.ts';
 import { validActionName } from './panel.ts';
+import { PC_GROUP, isPcId, pcLabel, pcOffered } from './pcValues.ts';
 import { isPluginId, pluginValueGroups } from './pluginValues.ts';
 import { SIGNALS, type Family, type SignalDef } from './signals.ts';
 import { neverShown } from './values.ts';
@@ -28,6 +29,7 @@ const WORD_FIX: Readonly<Record<string, string>> = { ifcs: 'IFCS', g: 'G', qt: '
 
 /** "ship.fuel.hydrogen" -> "Fuel hydrogen"; "control.ifcs.g_safe" -> "IFCS g safe"; "plugin.feed.queue" -> "Queue" (its group or its panel says whose). */
 export function signalWords(id: string): string {
+  if (isPcId(id)) return pcLabel(id);
   const parts = id.split('.').slice(isPluginId(id) ? 2 : 1).join(' ').split(/[_ ]+/).filter(Boolean);
   const words = parts.map((w) => WORD_FIX[w] ?? w);
   const s = words.join(' ');
@@ -64,7 +66,7 @@ export function kindWords(def: SignalDef): string {
 }
 
 export interface SignalGroup {
-  /** A family of the catalogue, or `plugin-<slug>`. */
+  /** A family of the catalogue, `pc` (this PC's own values) or `plugin-<slug>`. */
   family: string;
   label: string;
   signals: SignalDef[];
@@ -72,7 +74,8 @@ export interface SignalGroup {
 
 /**
  * Signals an element may bind, grouped by family, matching `query` (words or id, any order).
- * `plugins`: the installed plugins' live values after them, a group each. Never for a rule.
+ * `plugins`: what is no signal after them, this PC's own values and the installed plugins' live values, a
+ * group each. Never for a rule.
  */
 export function pickableSignals(filter: (d: SignalDef) => boolean = () => true, query = '', plugins = false): SignalGroup[] {
   const terms = query.toLowerCase().split(/\s+/).filter(Boolean);
@@ -86,8 +89,9 @@ export function pickableSignals(filter: (d: SignalDef) => boolean = () => true, 
     label: FAMILY_LABEL[family],
     signals: SIGNALS.filter((d) => d.family === family && !neverShown(d) && d.retired === null && filter(d) && hit(d)),
   }));
+  const here: SignalGroup[] = plugins ? [{ family: 'pc', label: PC_GROUP, signals: pcOffered().filter((d) => filter(d) && hit(d)) }] : [];
   const theirs = plugins ? pluginValueGroups().map((g) => ({ family: `plugin-${g.slug}`, label: `Plugin: ${g.name}`, signals: g.defs.filter((d) => filter(d) && hit(d)) })) : [];
-  return [...own, ...theirs].filter((g) => g.signals.length > 0);
+  return [...own, ...here, ...theirs].filter((g) => g.signals.length > 0);
 }
 
 // ---- Actions (a button's action picker) -----------------------------------------------------------

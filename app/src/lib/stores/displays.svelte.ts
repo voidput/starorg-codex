@@ -3,11 +3,11 @@
  * (docs/plans/specs/telemetry-interactive-cockpit.md section 7), for the main window. The rules
  * are lib/displaySets.ts; the windows themselves lib/stores/displayWin.svelte.ts.
  *
- * - `shows`: the screen design each display has (null: the classic pages), its own localStorage
- *   key, followed when the display changes it ("Classic pages").
+ * - `shows`: the cockpit stored for each display (null: none, and it shows Full dashboard:
+ *   `opensWith`), its own localStorage key, followed when the display changes it.
  * - `themes`: the theme each is drawn in (null: the cockpit's own look), kept beside the screen.
  * - A display nobody picked a screen for opens with Full dashboard, once (`firstOpen`); every
- *   choice after that is kept, Classic pages too (`VIEW_CHOSEN_KEY`, written with the screen).
+ *   choice after that is kept (`VIEW_CHOSEN_KEY`, written with the screen).
  * - Sets and what was opened last are this PC's (localStorage), never in the layouts file.
  * - A set's phones and tablets go through LAN view (`lan.deviceScreen`), as in the device's row.
  *   Nothing is turned on for them here: a line that cannot be carried out says why.
@@ -37,6 +37,7 @@ import {
   parseSets,
   placeEntry,
   putSet,
+  screenOf,
   sendDevices,
   setsJson,
   staysPut,
@@ -75,9 +76,9 @@ function put(key: string, v: string): boolean {
 const readShows = (): Record<DisplaySlot, string | null> => ({ 1: get(VIEW_DESIGN_KEY(viewWin(1))), 2: get(VIEW_DESIGN_KEY(viewWin(2))), 3: get(VIEW_DESIGN_KEY(viewWin(3))) });
 const readThemes = (): Record<DisplaySlot, string | null> => ({ 1: readTheme(viewWin(1)), 2: readTheme(viewWin(2)), 3: readTheme(viewWin(3)) });
 
-/** The displays a screen was picked for, or a set opened: they keep Classic pages too. */
+/** The displays a screen was picked for, or a set opened. */
 const readChosen = (): readonly DisplaySlot[] => DISPLAY_SLOTS.filter((s) => get(VIEW_DESIGN_KEY(viewWin(s))) !== null || get(VIEW_CHOSEN_KEY(viewWin(s))) !== null);
-const NOT_KEPT = 'This window cannot store settings, so the display would not know which cockpit to show.';
+const NOT_KEPT = 'This window cannot store settings, so the display cannot remember which cockpit you picked.';
 const THEME_NOT_KEPT = 'This window cannot store settings, so the display keeps the theme it had.';
 
 class Displays {
@@ -109,13 +110,13 @@ class Displays {
     this.#chosen = readChosen();
   }
 
-  /** What a display shows, or opens with while it is closed: Full dashboard where nobody picked one yet (`#firstScreen`). */
-  opensWith = (slot: DisplaySlot): string | null => this.shows[slot] ?? (displayWin.isOpen(slot) ? null : FIRST_SCREEN.id);
+  /** What a display shows, or opens with while it is closed: Full dashboard where none is stored (as DisplayApp.svelte does). */
+  opensWith = (slot: DisplaySlot): string => this.shows[slot] || FIRST_SCREEN.id;
 
-  /** The screen a display shows, by name: "Classic pages", "Flight", or "missing: ...". */
+  /** The screen a display shows, by name: "Flight", or "missing: ...". */
   screenName(slot: DisplaySlot): string {
-    const id = this.shows[slot];
-    return id ? (this.nameOf(id) ?? missingScreen(viewWin(slot), id) ?? 'Classic pages') : 'Classic pages';
+    const id = this.opensWith(slot);
+    return this.nameOf(id) ?? missingScreen(viewWin(slot), id) ?? 'a cockpit';
   }
   /** A design's name; null when it is not there (or your designs are still being read). */
   nameOf(id: string): string | null {
@@ -135,14 +136,14 @@ class Displays {
   }
 
   /** What a display shows from now on (an open one switches at once). `name`: for when it is gone. False when it was not kept (storage blocked). */
-  setScreen(slot: DisplaySlot, id: string | null, name: string | null = null): boolean {
+  setScreen(slot: DisplaySlot, id: string, name: string | null = null): boolean {
     writeScreen(viewWin(slot), id, name);
     this.#read();
     return this.shows[slot] === id && this.#chosen.includes(slot);
   }
 
   /** The same picked by hand: says so when it was not kept. */
-  pickScreen(slot: DisplaySlot, id: string | null, name: string | null = null): boolean {
+  pickScreen(slot: DisplaySlot, id: string, name: string | null = null): boolean {
     const ok = this.setScreen(slot, id, name);
     if (!ok) toast('error', `${displayName(slot)}: not changed`, NOT_KEPT);
     return ok;
@@ -168,7 +169,7 @@ class Displays {
     const what = firstOpen({ screen: get(VIEW_DESIGN_KEY(viewWin(slot))), chosen: get(VIEW_CHOSEN_KEY(viewWin(slot))) !== null, used: usedBefore({ getItem: get }, slot) });
     if (what === 'keep') return;
     const kept = this.setScreen(slot, FIRST_SCREEN.id, FIRST_SCREEN.name);
-    if (!kept) toast('warning', 'The display opens with Classic pages', NOT_KEPT);
+    if (!kept) toast('warning', `The display opens with ${FIRST_SCREEN.name}`, NOT_KEPT);
     // Said once, and perhaps behind the game (the open when it starts): it stays until dismissed.
     else if (what === 'upgrade') toast('info', `The display opens with ${FIRST_SCREEN.name} now`, 'Its own pages from before cockpits (Classic pages) are no longer offered.', undefined, null);
   }
@@ -208,9 +209,9 @@ class Displays {
     });
   }
 
-  /** The menu: a screen (null: the classic pages) on a display of its own, or to the front where it is already open. */
-  async openScreen(id: string | null, name: string | null = null, theme?: string | null): Promise<void> {
-    const there = displayWin.openSlots.find((s) => this.shows[s] === id);
+  /** The menu: a screen on a display of its own, or to the front where it is already open. */
+  async openScreen(id: string, name: string | null = null, theme?: string | null): Promise<void> {
+    const there = displayWin.openSlots.find((s) => this.opensWith(s) === id);
     const slot = there ?? this.free;
     if (!slot) return;
     // Only brought to the front: it keeps the theme it has.
@@ -218,14 +219,14 @@ class Displays {
   }
 
   /** A screen on this display, in place of what it shows; it comes to the front. `theme` undefined: the display keeps its own. */
-  async openOn(slot: DisplaySlot, id: string | null, name: string | null = null, theme?: string | null): Promise<void> {
+  async openOn(slot: DisplaySlot, id: string, name: string | null = null, theme?: string | null): Promise<void> {
     if (displayWin.busy || !this.pickScreen(slot, id, name)) return;
     if (theme !== undefined) this.pickTheme(slot, theme);
     await this.openSlot(slot);
   }
 
   /** The displays that are open with this screen. */
-  openWith = (id: string | null): DisplaySlot[] => displayWin.openSlots.filter((s) => this.shows[s] === id);
+  openWith = (id: string): DisplaySlot[] => displayWin.openSlots.filter((s) => this.opensWith(s) === id);
 
   /** The screen on a paired phone or tablet (`devicesFor` lists the ones that can take it). */
   async sendTo(d: { id: string; name: string }, screen: { id: string; name: string }): Promise<void> {
@@ -273,7 +274,7 @@ class Displays {
         const slot = DISPLAY_SLOTS[i];
         if (!slot) break;
         used.push(slot);
-        if (!this.setScreen(slot, e.screen ?? FIRST_SCREEN.id, e.screen ? e.screen_name : FIRST_SCREEN.name)) {
+        if (!this.setScreen(slot, screenOf(e).id, screenOf(e).name)) {
           failed++;
           notes.push(`${displayName(slot)}: ${NOT_KEPT}`);
           continue;
@@ -340,8 +341,7 @@ class Displays {
     const [windows, now] = await Promise.all([telemetryApi.displayWindows(), lan.refresh()]);
     return [
       ...entriesFromOpen(windows, (slot) => {
-        const id = this.shows[slot];
-        return id ? { id, name: this.screenName(slot).replace(/^missing: /, '') } : null;
+        return { id: this.opensWith(slot), name: this.screenName(slot).replace(/^missing: /, '') };
       }, (slot) => this.themes[slot]),
       ...entriesFromDevices(now, (id) => this.nameOf(id)),
     ];

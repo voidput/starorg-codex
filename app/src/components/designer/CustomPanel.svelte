@@ -16,12 +16,15 @@
   import type { Look } from '@/lib/designer/look';
   import type { InputKind } from '@/lib/designer/shapes';
   import { isStale, readSignal, toRuleValues } from '@/lib/designer/values';
+  import { withPcHidden } from '@/lib/designer/pcValues';
   import { signals } from '@/lib/stores/signals.svelte';
+  import { viewPlaces } from '@/lib/stores/viewPlaces.svelte';
   import { team } from '@/lib/stores/team.svelte';
   import { SAMPLE_TEAM, type TeamFeed } from '@/lib/designer/team';
   import PanelBody from './PanelBody.svelte';
   import ButtonElement from './elements/ButtonElement.svelte';
   import ControlsElement from './elements/ControlsElement.svelte';
+  import EmotesElement from './elements/EmotesElement.svelte';
   import SoundsElement from './elements/SoundsElement.svelte';
   import MapElement from './elements/MapElement.svelte';
   import SparkElement from './elements/SparkElement.svelte';
@@ -35,6 +38,7 @@
     preview = false,
     scale = 1,
     turn = 0,
+    hidePc = undefined,
     class: klass = '',
   }: {
     panel: Panel;
@@ -49,6 +53,8 @@
     scale?: number;
     /** The panel's place on its page: which accent of a look's palette it starts at. */
     turn?: number;
+    /** This window hides place, destination and climb height (viewer.ts `VIEW_PLACES_KEY`); left out (the designer's live previews): the main window's switch. */
+    hidePc?: boolean;
     class?: string;
   } = $props();
 
@@ -60,7 +66,9 @@
   });
 
   // Read signal by signal: an answer redraws only what changed (signals.svelte.ts `live`).
-  const values = $derived(live ? signals.live : (sample ?? null));
+  const given = $derived(live ? signals.live : (sample ?? null));
+  const mainPlaces = viewPlaces('main');
+  const values = $derived(live && (hidePc ?? !mainPlaces.on) ? withPcHidden(given) : given);
   const rule = $derived(live ? signals.liveRule : toRuleValues(sample ?? null));
   // The store's clock moves with every read (5 Hz); elements read it to the second only, so an
   // unchanged answer redraws a clock or a timer once a second and nothing else.
@@ -109,6 +117,8 @@
     <ButtonElement el={e} values={x.values} rule={x.rule} pressable={x.pressable} preview={x.preview} px={x.px} wide={x.wide} />
   {:else if e.kind === 'sounds'}
     <SoundsElement el={e} pressable={x.pressable} preview={x.preview} px={x.px} wide={x.wide} />
+  {:else if e.kind === 'emotes'}
+    <EmotesElement pressable={x.pressable} preview={x.preview} px={x.px} wide={x.wide} />
   {:else if e.kind === 'map'}
     <MapElement el={e} pressable={x.pressable} preview={x.preview} px={x.px} wide={x.wide} />
   {:else}

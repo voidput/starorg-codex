@@ -44,6 +44,7 @@ import { RULE_MAX_DEPTH, RULE_MAX_LEAVES, RULE_MAX_TEXT } from '../src/lib/desig
 import { INPUT_KINDS, SHAPES, SHAPE_RATIO, TOUCH_MIN_PX } from '../src/lib/designer/shapes.ts';
 import { FILE_MAX_BYTES, MAX_FILE_LOOKS, MAX_FILE_PANELS, SHARE_FORMAT, SHARE_VERSION, buildPreview, exportDesign, exportLook, exportOverlay, exportPanel, readShareText, type ShareFile } from '../src/lib/designer/share.ts';
 import { SIGNALS } from '../src/lib/designer/signals.ts';
+import { PC_GROUP, pcOffered } from '../src/lib/designer/pcValues.ts';
 import { neverShown } from '../src/lib/designer/values.ts';
 import { JUMP_STYLES } from '../src/lib/designer/jumpView.ts';
 import { ACTION_WORDS, humanName } from '../src/lib/telemetry.ts';
@@ -87,6 +88,7 @@ const list = (max: number, fields: Fields, about?: string, min?: number): Field 
 const req = (f: Field): Field => ({ ...f, req: true });
 
 const label = text(MAX_LABEL);
+const hit = bool('Flash on a hit, for ship.hull and ship.shield: what a fall of 3 points or more takes shows red and fades, and a hull under 25 % blinks 3 times. With no motion only the tone changes.');
 const map: Field = { t: 'map', max: MAX_MAP, about: 'Words for values: {"DOWN": "Gear down"}. Keys: a state\'s own keys, "true"/"false", or an alert\'s "active"/"clear".' };
 const tones = list(MAX_TONES, {
   tone: req(oneOf(TONES)),
@@ -104,8 +106,8 @@ const lamp: Fields = { signal: req(signal('lamp_item')), label, icon, map };
 export const ELEMENTS: Record<ElementKind, { about: string; fields: Fields }> = {
   readout: { about: 'A value as figures or words, with a label.', fields: { signal: req(signal('readout')), format, unit: text(MAX_UNIT), label, icon, map, tones, align: oneOf(ALIGNS) } },
   text: { about: 'Fixed words.', fields: { text: req(text(MAX_TEXT)), role: oneOf(TEXT_ROLES), align: oneOf(ALIGNS) } },
-  bar: { about: 'A level as a bar.', fields: { signal: req(signal('bar')), label, tones, dir: oneOf(BAR_DIRS), bipolar: bool('Fill outward from the middle (center zero).') } },
-  gauge: { about: 'A level as an arc.', fields: { signal: req(signal('gauge')), label, tones, sweep: oneOf(GAUGE_SWEEPS, 'Degrees.'), bipolar: bool('Fill outward from top center (center zero).') } },
+  bar: { about: 'A level as a bar.', fields: { signal: req(signal('bar')), label, tones, dir: oneOf(BAR_DIRS), bipolar: bool('Fill outward from the middle (center zero).'), hit } },
+  gauge: { about: 'A level as an arc.', fields: { signal: req(signal('gauge')), label, tones, sweep: oneOf(GAUGE_SWEEPS, 'Degrees.'), bipolar: bool('Fill outward from top center (center zero).'), hit } },
   tape: { about: 'A moving scale (heading, speed, height).', fields: { signal: req(signal('tape')), step: number(0.1, 10_000), span: number(1, 100_000, 'How much of the scale shows.') } },
   compass: { about: 'A compass rose.', fields: { signal: req(signal('compass')) } },
   lamp: { about: 'One state as a lamp.', fields: { ...lamp, signal: req(signal('lamp')) } },
@@ -124,7 +126,7 @@ export const ELEMENTS: Record<ElementKind, { about: string; fields: Fields }> = 
   },
   stack: { about: 'One place, different contents: the first case whose rule holds. Its elements use the panel\'s grid, inside the stack\'s own `at`.', fields: { cases: req(list(MAX_CASES, { when: req(rule()), elements: { t: 'elements' } }, undefined, 1)), else: { t: 'elements' } } },
   frame: { about: 'A line or box, to group.', fields: { edge: oneOf(FRAME_EDGES) } },
-  levels: { about: 'Two to six levels together.', fields: { items: req(list(MAX_LEVELS, { signal: req(signal('level_item')), label, tones }, undefined, 1)), style: oneOf(LEVEL_STYLES) } },
+  levels: { about: 'Two to six levels together.', fields: { items: req(list(MAX_LEVELS, { signal: req(signal('level_item')), label, tones }, undefined, 1)), style: oneOf(LEVEL_STYLES), hit } },
   dial: {
     about: 'A round instrument with a needle.',
     fields: { signal: req(signal('dial')), label, unit: text(MAX_UNIT), format, min: { ...number(-1e9, 1e9, 'Scale start; give both ends for a signal without a range.'), ex: 0 }, max: { ...number(-1e9, 1e9), ex: 100 }, tones, marks: marks('Limits on the scale.'), peak: signal('dial_peak', 'A second pointer, in the same unit.') },
@@ -143,6 +145,7 @@ export const ELEMENTS: Record<ElementKind, { about: string; fields: Fields }> = 
   stepper: { about: 'Minus and plus with the value between.', fields: { minus: req(action), plus: req(action), signal: signal('readout'), label, unit: text(MAX_UNIT), format, enabled } },
   wheel: { about: 'Two to twelve round keys on a ring, the first at the top, clockwise; each slice one action, lit while its rule holds (none for an emote). `label` is written in the hub.', fields: { items: req(list(MAX_SLICES, { label: req(label), action: req(action), when: rule('It is in force.'), icon }, undefined, MIN_SLICES)), label, enabled } },
   page: { about: 'Goes to another page of the design. Sends nothing to the game.', fields: { go: { ...req(oneOf(PAGE_GOES)), ex: 'named' }, page: text(MAX_NAME, 'The page\'s name, for `named`.'), label, icon } },
+  emotes: { about: 'Every emote the game lists (its own category of emotes), by name, as keys of at least 44 px: as many as fit, with Previous, Next and "2 / 5" where they do not all. One press sends one emote. While the list is not read it says what it waits for. Nothing over the game and on a stream. Binds no signal; for a few chosen ones use button or wheel.', fields: {} },
   sounds: { about: 'On, Critical only or Off for the alert sounds of the player\'s PC. Sends nothing to the game.', fields: { label } },
   map: { about: 'Opens the tracked contract\'s place on StarOrg Lab\'s map, in the browser of the player\'s PC. Never names the place; sends nothing to the game.', fields: { label } },
   party: { about: 'The members of the player\'s room on a relay, the urgent first: ship, hull, shield, health, who is down. Binds no signal; empty unless the player has "See my team" on. Give such a panel no `title`: the part has its own header.', fields: { size: oneOf(TEAM_SIZES, 'Two lines a member, one line, or a chip.'), max: int(1, MAX_TEAM_ROWS, 'Members at most; as many as fit without it.'), hide_empty: bool('Draw nothing while there is nothing to show. Over the game and on a stream an empty part (or one listing only the player) always draws nothing.'), hide_me: bool('Leave the player\'s own row out: only the teammates are listed. The head count still counts the player; alone, the part shows its empty line.'), squads: bool('Rows under a heading a squad (name, type, count) when the room has squads, those in none last. Default true; a strip has no headings, its chips go by squad.'), my_squad_first: bool('The player\'s squad first; when rows run short the other squads fold to one line each ("Bravo · flight 5: 1 down"), their down and dead members still listed. Default true.'), my_squad_only: bool('Only the player\'s squad. Default false; in no squad the part says so.'), label } },
@@ -156,6 +159,7 @@ export const ELEMENTS: Record<ElementKind, { about: string; fields: Fields }> = 
   daylight: { about: 'Light or night at the destination picked on the Navigation page ("Light, 36 min left", "Night, 1 h 12 min until sunrise") and the next hours as a bar. Needs no /showlocation, but where the player goes is their choice of place: hidden and shown like nav_strip; never on a stream.', fields: {} },
   timers: { about: 'The executive hangars and the timers the player started on the Timers page, the first to change first, each with its state and the time left. Runs with Live telemetry off. An own countdown reads "Own countdown, 45 min", never the name the player gave it. Over the game a part with nothing to show draws nothing.', fields: { rows: int(1, 7, 'Rows at most, the hangars counted; as many as fit without it.'), started: bool('Only the timers the player started: the hangars are left out.') } },
   body: { about: 'A plain body figure: each part Game.log last reported injured filled in its tone with its tier (T1 severe, T2 moderate, T3 minor), from `game.log.injuries`. Last reported, not live: no line says an injury was treated, so a part stays marked until 30 minutes after its notice. Says "Turn on Read Game.log events" while that is off. Binds no signal; put health, oxygen and alerts beside it.', fields: {} },
+  qt_floor: { about: 'How high to climb before quantum travel can start: in SCM a quiet line ("QT min 21 km est."), in NAV the climb left with a bar and why no jump starts ("Too low", "Blocked by atmosphere (est.)"), "QT clear est." above it. An estimate from the game data this PC read. This PC\'s own windows only: "Not shown here" on a paired device, over the game and on a stream, and "Hidden on this window" where the player turned places off. Binds no signal.', fields: {} },
   jump_view: { about: 'A quantum jump as a picture, from `ship.quantum.*` (binds no signal): while the drive calibrates a dot draws a portal\'s outline (the spool fills its faint track first); calibrated, it closes and flares once ("Ready to jump"); on engage it opens into a tunnel with the time left under it, and distance and progress where the build sends them; in the last 12 seconds a marker grows in the middle; in the cooldown it dims. Drive off or no data: the quiet face, no portal. Moves only while calibrating or in quantum, at most 30 frames a second, never over the game, on a stream, in a look without motion or under reduced motion: there it is a still picture with the same words.', fields: { style: oneOf(JUMP_STYLES, 'The portal\'s shape: `auto` (or absent) the maker\'s of a ship maker look and a neutral ring for any other look; `ring` or a maker id for that one always.') } },
 };
 
@@ -551,10 +555,10 @@ export function guide(): Record<string, unknown> {
       },
     },
     elements: Object.fromEntries(ELEMENT_KINDS.map((k) => [k, { about: ELEMENTS[k].about, ...(SIZED_KINDS.includes(k) ? { sized: true } : {}), fields: ELEMENTS[k].fields }])),
-    families: Object.fromEntries([...new Set(SIGNALS.map((s) => s.family))].filter((f) => f !== 'identity').map((f) => [f, FAMILY_LABEL[f]])),
-    signals: Object.fromEntries(usable.filter((s) => !neverShown(s)).map((s) => [s.id, `${signalWords(s.id)} (${kindWords(s)})`])),
+    families: Object.fromEntries([...new Set(SIGNALS.map((s) => s.family))].filter((f) => f !== 'identity').map((f): [string, string] => [f, FAMILY_LABEL[f]]).concat([['pc', `${PC_GROUP} ("Not shown here" on a phone, a stream and over the game; never in a rule)`]])),
+    signals: Object.fromEntries([...usable.filter((s) => !neverShown(s)), ...pcOffered()].map((s) => [s.id, `${signalWords(s.id)} (${kindWords(s)})`])),
     identity: SIGNALS.filter(neverShown).map((s) => s.id),
-    uses: Object.fromEntries(USES.map((u) => [u, usable.filter((s) => !neverShown(s) && accepts(u, s)).map((s) => s.id)])),
+    uses: Object.fromEntries(USES.map((u) => [u, [...usable.filter((s) => !neverShown(s)), ...pcOffered()].filter((s) => accepts(u, s)).map((s) => s.id)])),
     actions: Object.fromEntries(knownActions().map((a) => [a, humanName(a)])),
     dangerous: DANGEROUS_ACTIONS,
     icons: ICONS,

@@ -88,6 +88,8 @@
   import { exportPanel, type ShareFile } from '@/lib/designer/share';
   import { designer, DesignerConflict } from '@/lib/designer/store.svelte';
   import { signals } from '@/lib/stores/signals.svelte';
+  import { viewPlaces } from '@/lib/stores/viewPlaces.svelte';
+  import { withPcHidden } from '@/lib/designer/pcValues';
   import { app } from '@/lib/stores/app.svelte';
   import { toast } from '@/lib/stores/toast.svelte';
   import { toContractError } from '@/lib/contract/client';
@@ -181,7 +183,9 @@
     return signals.hold();
   });
   const sample = $derived(data === 'sample' ? sampleValues(context, t) : undefined);
-  const values = $derived(data === 'sample' ? (sample ?? null) : signals.latest);
+  /** The main window's "Place and destination" switch covers the inspector's live reading (the previews: CustomPanel.svelte). */
+  const places = viewPlaces('main');
+  const values = $derived(data === 'sample' ? (sample ?? null) : places.on ? signals.latest : withPcHidden(signals.latest));
 
   // ---- Issues ---------------------------------------------------------------------------------
   const issues = $derived(editorIssues(panel, { touchTile: input === 'touch' ? tile : null }));
