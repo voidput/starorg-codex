@@ -1,7 +1,7 @@
 ---
 title: User guide
 tags: [docs]
-updated: 2026-12-29
+updated: 2026-12-30
 ---
 
 # User guide
@@ -1402,6 +1402,16 @@ Each tab lists its own **Not active** rows. What the panels show:
     going under 25 % blinks its bar 3 times and keeps it red until it is back at 30 % (a hull
     hovering near 25 % blinks once, not again and again). Nothing flashes on the first frame, on another ship or seat,
     after a stale link or on a replay seek; with reduced motion only the colour changes;
+  - on a cockpit screen, the shield ring (the panels **Shields** and **Shields large**, and the Designer's shield
+    part) also says when a face that was hit starts to recharge: **8s** counts down, **19+** is at least that
+    long (a face shot down to nothing: a hit on it cannot be seen, and starts the wait over), **~19** is an
+    estimate because another shield than the ship's own seems to be fitted, and **...** waits for it to start.
+    Every face has its own. The time comes from this build's game data for the shield the ship is
+    sold with, and after your first recharge from what was measured, until you close the app; without either
+    there is no number. After you fit another shield, the first recharge that does not match takes the number
+    away and the second brings the new time. Shields switched off, power moved between the faces, another ship or seat and a
+    gap in the stream clear it, and in doubt nothing shows. A ring too small for the numbers leaves
+    them out; **Show when each face recharges** in the Designer switches them off;
   - the pilot's health and oxygen, food and drink, heart rate, body temperature and gravity;
   - the systems (lights, landing gear, landed, quantum spooled, boost engaged) as ON / OFF
     pills (the gear drawn with a dashed edge while it moves), with the **Decoys** and **Noise**

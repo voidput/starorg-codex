@@ -2,7 +2,7 @@
 title: "2.x panel designer: user-made panels, looks and overlays"
 tags: [docs, plans, specs]
 status: draft
-updated: 2026-12-29
+updated: 2026-12-30
 ---
 
 # 2.x panel designer: user-made panels, looks and overlays
@@ -121,7 +121,7 @@ by id) and exportable alone. Field names are this app's own.
 | `compass` | heading on a ring | heading | |
 | `lamp` | one state light | enum, bool, lamp level | `label`, `icon`, `map` |
 | `lamps` | a row or grid of lamps | several | `items[]`, `columns` |
-| `shield` | the shield diagram | shield faces | `total` |
+| `shield` | the shield diagram, with the seconds until a face that was hit starts to recharge (`8s`, `19+` at least, `~19` an estimate, `...` waiting) where the ring is large enough for 11 px type | shield faces; `ship.face1` to `ship.face6` (`.recharge`, `.recharge_in`) with it | `total`, `recharge` (`false` hides the seconds) |
 | `spark` | a short history line | a series the history has | `window_s` |
 | `timer` | a countdown or count-up | time, duration | `label`, `done_text` |
 | `list` | newest lines of a feed | alerts, events, objectives | `rows` |

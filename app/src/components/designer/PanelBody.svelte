@@ -336,7 +336,7 @@
           {:else if e.kind === 'lamps'}
             <LampsElement el={e} {values} wide={cellWide} />
           {:else if e.kind === 'shield'}
-            <ShieldElement el={e} r={b.r} def={b.def} wrong={b.wrong} />
+            <ShieldElement el={e} r={b.r} def={b.def} wrong={b.wrong} {values} />
           {:else if e.kind === 'spark'}
             {#if spark}{@render spark(e, b.wrong || !b.def)}{:else}<MissingFace r={{ t: 'na' }} />{/if}
           {:else if e.kind === 'timer'}

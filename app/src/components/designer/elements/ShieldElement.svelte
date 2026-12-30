@@ -3,8 +3,13 @@
    * `shield`: the shield faces seen from above, the stream overlay's diagram (lib/overlay/graphic:
    * `faceArcs`, `arcPath`, `dashMid`, `levelTone`) drawn in the look's colours: one arc per face,
    * on its own side of the ship (`faceArcs`), filled from its middle; `total` adds the average in the middle.
+   * A face that was hit shows how long until it recharges (`shieldRecharge.ts`) inside its arc; the ship
+   * then makes room for the numbers. A ring too small for them stays as it is.
    */
   import type { ShieldEl } from '@/lib/designer/panel';
+  import type { TelemetrySignals } from '@/lib/contract/telemetry';
+  import { FACE_STACK } from '@/lib/designer/look';
+  import { rechargeOf, rechargeSpots, showsRecharge } from '@/lib/designer/shieldRecharge';
   import type { SignalDef } from '@/lib/designer/signals';
   import { arcPath, dash, dashMid, faceArcs, levelTone } from '@/lib/overlay/graphic';
   import { LOW } from '@/lib/overlay/items';
@@ -13,7 +18,7 @@
   import { inUtc } from '@/lib/designer/zone';
   import MissingFace from './MissingFace.svelte';
 
-  let { el, r, def, wrong = false }: { el: ShieldEl; r: Reading; def: SignalDef | undefined; wrong?: boolean } = $props();
+  let { el, r, def, wrong = false, values = null }: { el: ShieldEl; r: Reading; def: SignalDef | undefined; wrong?: boolean; values?: TelemetrySignals | null } = $props();
   const utc = inUtc();
   const faces = $derived(r.t === 'ratios' && !wrong ? r.v : []);
   const slides = new Glide();
@@ -24,6 +29,11 @@
     const t = levelTone(v, LOW.shield);
     return { ...a, glide: slides.of(i, v), hit: hits.of(i, faces[i] ?? null), d: arcPath(50, 50, 40, a.start, a.end), wash: arcPath(50, 50, 33.5, a.start, a.end), dash: faces.length > 1 ? dashMid(v) : dash(v), tone: t === 'danger' ? 'danger' : t === 'warn' ? 'warn' : 'ok' };
   }));
+  let w = $state(0);
+  let h = $state(0);
+  const waits = $derived(showsRecharge(el) ? rechargeOf(values, faces.length) : []);
+  const spots = $derived(waits.some(Boolean) ? rechargeSpots(faces.length, arcs.map((a) => a.mid), Math.min(w, h)) : null);
+  const words = $derived(arcs.map((a, i) => `${a.label} ${Math.round((faces[i] ?? 0) * 100)}%${waits[i] ? ` ${waits[i].long}` : ''}`).join(', '));
 </script>
 
 <div class="cp-shield">
@@ -33,15 +43,18 @@
       <MissingFace r={isMissing(r) ? r : { t: 'bad' }} wrong={wrong || !isMissing(r)} />
     </span>
   {:else}
-    <svg viewBox="0 0 100 100" role="img" aria-label="Shield faces: {arcs.map((a, i) => `${a.label} ${Math.round((faces[i] ?? 0) * 100)}%`).join(', ')}">
+    <svg viewBox="0 0 100 100" role="img" bind:clientWidth={w} bind:clientHeight={h} aria-label="Shield faces: {words}">
       <circle class="cp-gauge-face" cx="50" cy="50" r="46" />
-      <path class="cp-ship-shape" d="M50 25 L54 35 L64 46 L64 51 L55.5 48.2 L54 57 L58 61 L42 61 L46 57 L44.5 48.2 L36 51 L36 46 L46 35 Z" />
+      {#if spots === null || faces.length > 1}<path class="cp-ship-shape" data-small={spots !== null || undefined} d="M50 25 L54 35 L64 46 L64 51 L55.5 48.2 L54 57 L58 61 L42 61 L46 57 L44.5 48.2 L36 51 L36 46 L46 35 Z" />{/if}
       {#each arcs as a (a.label)}
         <path class="cp-gauge-track" d={a.d} />
         {#if a.tone === 'danger'}<path class="cp-ring-wash" d={a.wash} stroke-width="2" />{/if}
         <path class="cp-gauge-fill" data-glide={a.glide} data-tone={a.tone} d={a.d} pathLength="100" stroke-dasharray={a.dash} />
         {#key a.hit}{#if a.hit > 0}<path class="cp-face-hit" d={arcPath(50, 50, 45, a.start, a.end)} stroke-width="1.6" />{/if}{/key}
       {/each}
+      {#if spots}
+        {#each waits as x, i (i)}{#if x}<text class="cp-face-wait" font-family={FACE_STACK.inter} x={spots.at[i]![0]} y={spots.at[i]![1]} font-size={spots.size} text-anchor="middle" dominant-baseline="central">{x.short}</text>{/if}{/each}
+      {/if}
     </svg>
     {#if el.total}<span class="cp-value cp-shield-total">{readingText(r, def, { utc })}</span>{/if}
   {/if}

@@ -39,6 +39,7 @@ import { defOf, isPluginId } from './pluginValues.ts';
 import { isPcId } from './pcValues.ts';
 import { isIdentitySignal, type SignalDef } from './signals.ts';
 import { GUN_SIGNALS } from './guns.ts';
+import { RECHARGE_SIGNALS, showsRecharge } from './shieldRecharge.ts';
 import { HIT_SIGNALS } from './hitPart.ts';
 import { BODY_SIGNALS } from './body.ts';
 import { JUMP_SIGNALS, JUMP_STYLES, type JumpStyle } from './jumpView.ts';
@@ -254,6 +255,8 @@ export interface ShieldEl extends Base {
   signal: string;
   /** Also show the total. */
   total?: boolean;
+  /** `false` hides when each face starts to recharge (shieldRecharge.ts); shown otherwise. */
+  recharge?: boolean;
 }
 export interface SparkEl extends Base {
   kind: 'spark';
@@ -1123,7 +1126,8 @@ function element(v: unknown, path: string, within: Rect, depth: number, ctx: Ctx
       const s = sig('shield');
       if (!s) return null;
       const total = own(o, 'total');
-      return set({ kind, ...base, signal: s } as ShieldEl, { total: typeof total === 'boolean' ? total : undefined });
+      const recharge = own(o, 'recharge');
+      return set({ kind, ...base, signal: s } as ShieldEl, { total: typeof total === 'boolean' ? total : undefined, recharge: typeof recharge === 'boolean' ? recharge : undefined });
     }
     case 'spark': {
       const s = sig('spark');
@@ -1679,6 +1683,10 @@ export function signalsOf(panel: Panel): string[] {
         break;
       case 'guns':
         GUN_SIGNALS.forEach(add);
+        break;
+      case 'shield':
+        add(e.signal);
+        if (showsRecharge(e)) RECHARGE_SIGNALS.forEach(add);
         break;
       case 'nav_strip':
         STRIP_SIGNALS.forEach(add);

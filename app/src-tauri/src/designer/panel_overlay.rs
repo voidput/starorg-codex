@@ -415,6 +415,8 @@ const SIZED: [&str; 27] = [
 /// The instruments' and controls' caps (panel.ts `MAX_*`).
 /// Guns with signals of their own (guns.ts `GUN_SLOTS`).
 const GUN_SLOTS: usize = 8;
+/// Shield faces with signals of their own (shieldRecharge.ts `FACE_SLOTS`).
+const FACE_SLOTS: usize = starorg_telemetry::shields::FACE_SLOTS;
 /// What the body figure reads (body.ts `BODY_SIGNALS`): the injuries Game.log reported.
 const BODY_SIGNALS: [&str; 2] = ["game.log.injuries", "game.log.injuries.count"];
 /// What a hit's flash reads beside its level (hitPart.ts `HIT_SIGNALS`).
@@ -1098,6 +1100,22 @@ fn element(o: &Map<String, Json>, at: [i64; 4], depth: usize, cx: &mut Ctx) -> O
                 "shield" => {
                     if let Some(Json::Bool(b)) = o.get("total") {
                         out.insert("total".into(), json!(b));
+                    }
+                    // When the faces recharge: shown unless the file says no (shieldRecharge.ts).
+                    let recharge = o.get("recharge").and_then(Json::as_bool);
+                    if let Some(b) = recharge {
+                        out.insert("recharge".into(), json!(b));
+                    }
+                    if recharge != Some(false)
+                        && out.get("signal").and_then(Json::as_str) == Some("ship.shield.faces")
+                    {
+                        for n in 1..=FACE_SLOTS {
+                            for part in ["recharge", "recharge_in"] {
+                                if let Some(id) = SignalId::of(&format!("ship.face{n}.{part}")) {
+                                    cx.reads(id.as_str());
+                                }
+                            }
+                        }
                     }
                 }
                 "spark" => {
@@ -2327,6 +2345,34 @@ mod tests {
             .collect();
         want.extend(["ship.guns.total".into(), "game.link".into()]);
         assert_eq!(served_ids(&p, PanelPrivacy::default()), want);
+    }
+
+    #[test]
+    fn the_shield_faces_are_served_with_their_recharge_unless_hidden() {
+        let served = |el: Json| {
+            let p = project_panel(&panel(json!([el]))).unwrap();
+            (
+                p.panel["elements"][0].clone(),
+                served_ids(&p, PanelPrivacy::default()),
+            )
+        };
+        let el = json!({"kind": "shield", "at": [0, 0, 12, 24], "signal": "ship.shield.faces"});
+        let base: BTreeSet<String> = ["ship.shield.faces".into(), "game.link".into()].into();
+        let mut want = base.clone();
+        want.extend((1..=6).flat_map(|n| {
+            [
+                format!("ship.face{n}.recharge"),
+                format!("ship.face{n}.recharge_in"),
+            ]
+        }));
+        assert_eq!(served(el.clone()), (el.clone(), want.clone()));
+        let mut hidden = el.clone();
+        hidden["recharge"] = json!(false);
+        assert_eq!(served(hidden.clone()), (hidden, base));
+        // On is what it is without the option.
+        let mut on = el;
+        on["recharge"] = json!(true);
+        assert_eq!(served(on.clone()), (on, want));
     }
 
     #[test]

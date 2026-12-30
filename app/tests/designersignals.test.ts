@@ -13,17 +13,18 @@ test('the checked-in mirror equals a fresh generation from the golden file', () 
   assert.equal(read(OUT), generate(read(GOLDEN)), 'run `node scripts/gen-signals.ts` in app/ and commit the result');
 });
 
-test('catalogue version 8: 151 signals of version 1, 36 of version 2, 81 of version 3, 18 of version 4 (2 alerts, 16 of the guns), 6 of version 5 (the injuries), 30 of version 6 (Navigation), 27 of version 7 (the light at the destination, the timers) and 1 of version 8 (the kind of destination), the families of the spec', () => {
-  assert.equal(CATALOGUE_VERSION, 8);
-  assert.equal(SIGNALS.length, 350);
+test('catalogue version 9: 151 signals of version 1, 36 of version 2, 81 of version 3, 18 of version 4 (2 alerts, 16 of the guns), 6 of version 5 (the injuries), 30 of version 6 (Navigation), 27 of version 7 (the light at the destination, the timers), 1 of version 8 (the kind of destination) and 12 of version 9 (when a shield face recharges), the families of the spec', () => {
+  assert.equal(CATALOGUE_VERSION, 9);
+  assert.equal(SIGNALS.length, 362);
   assert.equal(SIGNALS.filter((s) => s.since === 5).length, 6);
   assert.equal(SIGNALS.filter((s) => s.since === 6).length, 30);
   assert.equal(SIGNALS.filter((s) => s.since === 7).length, 27);
+  assert.equal(SIGNALS.filter((s) => s.since === 9).length, 12);
   assert.equal(SIGNALS.filter((s) => s.since === 1).length, 151);
   const count = (f: string) => SIGNALS.filter((s) => s.family === f).length;
   assert.deepEqual(
     { control: count('control'), ship: count('ship'), alert: count('alert'), mission: count('mission'), game: count('game'), identity: count('identity'), actor: count('actor'), nav: count('nav'), timers: count('timers') },
-    { control: 35, ship: 63, alert: 59, mission: 19, game: 99, identity: 7, actor: 11, nav: 34, timers: 23 },
+    { control: 35, ship: 75, alert: 59, mission: 19, game: 99, identity: 7, actor: 11, nav: 34, timers: 23 },
   );
   assert.equal(new Set(SIGNALS.map((s) => s.id)).size, SIGNALS.length);
 });
@@ -66,7 +67,7 @@ test('identity class: the seven identity.*, the two mission texts and where the 
 test('the generator refuses a golden row without verified / needs_ship, or with an unknown kind', () => {
   const golden = read(GOLDEN);
   const rows = JSON.parse(golden);
-  assert.equal(rows.signals.length, 350);
+  assert.equal(rows.signals.length, 362);
   delete rows.signals[3].verified;
   assert.throws(() => generate(JSON.stringify(rows)), /verified/);
   const ns = JSON.parse(golden);
