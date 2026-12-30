@@ -38,7 +38,7 @@ pub struct Export {
 pub fn decode(bytes: &[u8]) -> Result<std::borrow::Cow<'_, str>, String> {
     let utf16 = |rest: &[u8], le: bool| -> Result<String, String> {
         if !rest.len().is_multiple_of(2) {
-            return Err("not a Smart Citizen export (odd UTF-16 length)".into());
+            return Err("not a blueprint export this app reads (odd UTF-16 length)".into());
         }
         let units = rest.as_chunks::<2>().0.iter().map(|c| {
             if le {
@@ -49,7 +49,7 @@ pub fn decode(bytes: &[u8]) -> Result<std::borrow::Cow<'_, str>, String> {
         });
         char::decode_utf16(units)
             .collect::<Result<String, _>>()
-            .map_err(|e| format!("not a Smart Citizen export (bad UTF-16: {e})"))
+            .map_err(|e| format!("not a blueprint export this app reads (bad UTF-16: {e})"))
     };
     if let Some(rest) = bytes.strip_prefix(b"\xFF\xFE") {
         return utf16(rest, true).map(Into::into);
@@ -60,27 +60,27 @@ pub fn decode(bytes: &[u8]) -> Result<std::borrow::Cow<'_, str>, String> {
     let body = bytes.strip_prefix(crate::ini::BOM).unwrap_or(bytes);
     std::str::from_utf8(body)
         .map(Into::into)
-        .map_err(|e| format!("not a Smart Citizen export (not UTF-8 text: {e})"))
+        .map_err(|e| format!("not a blueprint export this app reads (not UTF-8 text: {e})"))
 }
 
 /// Parse an export. Refuses anything but version 1 with a clear message.
 pub fn parse_export(bytes: &[u8]) -> Result<Export, String> {
     let text = decode(bytes)?;
     let v: serde_json::Value = serde_json::from_str(&text)
-        .map_err(|e| format!("not a Smart Citizen export (invalid JSON: {e})"))?;
+        .map_err(|e| format!("not a blueprint export this app reads (invalid JSON: {e})"))?;
     match v.get("version").and_then(serde_json::Value::as_u64) {
         Some(1) => {}
         Some(n) => {
             return Err(format!(
-                "Smart Citizen export version {n} is not supported (only version 1)"
+                "blueprint export version {n} is not supported (only version 1)"
             ));
         }
-        None => return Err("not a Smart Citizen export (no \"version\" field)".into()),
+        None => return Err("not a blueprint export this app reads (no \"version\" field)".into()),
     }
     if !v.get("blueprints").is_some_and(serde_json::Value::is_array) {
-        return Err("not a Smart Citizen export (no \"blueprints\" list)".into());
+        return Err("not a blueprint export this app reads (no \"blueprints\" list)".into());
     }
-    serde_json::from_value(v).map_err(|e| format!("Smart Citizen export: {e}"))
+    serde_json::from_value(v).map_err(|e| format!("this blueprint export could not be read: {e}"))
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
