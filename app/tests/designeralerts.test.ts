@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { BUILTIN_PANELS } from '../src/lib/designer/builtins/index.ts';
-import { PARTLY_WORDS, bannerOf } from '../src/lib/designer/instruments.ts';
+import { PARTLY_WORDS, bannerOf, bannerSilent } from '../src/lib/designer/instruments.ts';
 import { buttonNow, keyFace } from '../src/lib/designer/keys.ts';
 import { elementsFor, walk, type BannerEl, type Panel } from '../src/lib/designer/panel.ts';
 import { PREVIEW_T, sampleValues } from '../src/lib/designer/viewer.ts';
@@ -132,4 +132,16 @@ test('the four elements take their words from one place', () => {
     assert.ok(!read(f).includes('Not on this ship'), f);
     assert.match(read(f), /whyMissing|whySilent/, f);
   }
+});
+
+test('a warning with nothing to say draws nothing, until it is needed', () => {
+  const threats = bannersOf(BUILTIN_PANELS['builtin-threats']!)[0]!;
+  const silent = (b: BannerEl, s: TelemetrySignals) => bannerSilent(b, toRuleValues(s), s);
+  assert.equal(threats.calm, undefined);
+  assert.equal(silent(threats, values()), true);
+  assert.equal(silent(threats, values({ 'alert.hit_warning': { active: true, value: null } })), false, 'needed: drawn');
+  // Nothing known is not quiet: the message says why it cannot tell.
+  assert.equal(silent(threats, { ...values(), values: {} }), false);
+  // Calm words a player gave their own message are kept and drawn.
+  assert.equal(silent({ ...threats, calm: 'No threats' }, values()), false);
 });

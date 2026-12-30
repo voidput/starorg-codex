@@ -37,6 +37,10 @@
 
   let { enabled, page = false }: { enabled: boolean; /** On its own page (Designer > Notifications): the rules open, with a search. */ page?: boolean } = $props();
   let find = $state('');
+  /** The rules list, open or folded. Kept here: a plain `open={page}` was written again on every
+   *  save (the summary's count changes), which folded the list under the switch just used. */
+  // svelte-ignore state_referenced_locally
+  let rulesOpen = $state(page);
 
   $effect(() => {
     if (!telemetryAlerts.view) void telemetryAlerts.load();
@@ -148,7 +152,7 @@
     <p class="text-[13px]">{s.notifications === 'off' ? 'Alerts are off.' : 'Alerts show without a sound.'} Choose <b class="font-medium">In app + sound</b> to pick what each one plays.</p>
   {/if}
   {#if v && s}
-    <details class="rounded-md border px-3 py-2 text-[12px]" open={page}>
+    <details class="rounded-md border px-3 py-2 text-[12px]" bind:open={rulesOpen}>
       <summary class="cursor-pointer font-medium">{page ? 'Alerts' : 'Rules'} ({v.rules.filter((r) => r.enabled).length} of {v.rules.length} on)</summary>
       <p class="text-muted-foreground mt-1.5">Each rule fires once when its condition starts, never on what holds when a stream starts or a ship appears, and again only after its cooldown. "Unverified" rules are reasonable guesses not yet seen in a recording.</p>
       {#if page}

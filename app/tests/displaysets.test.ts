@@ -288,14 +288,16 @@ test('a display nobody picked a screen for opens with Full dashboard once; every
   assert.equal(at({ 'starorg.telemetry.display.shown': 'cockpit' }), 'upgrade');
   assert.equal(at({ 'starorg.telemetry.display.shown': 'cockpit' }, 2), 'new', 'display 2 is its own');
   const used = { 'starorg.telemetry.display.shown': 'cockpit' };
-  assert.equal(at({ ...used, [VIEW_CHOSEN_KEY('display')]: '1' }), 'keep', 'chose Classic pages');
+  assert.equal(at({ ...used, [VIEW_CHOSEN_KEY('display')]: '1' }), 'upgrade', 'chose Classic pages, which are no longer offered');
+  assert.equal(at({ [VIEW_CHOSEN_KEY('display')]: '1' }), 'upgrade');
   assert.equal(at({ ...used, [VIEW_DESIGN_KEY('display')]: 'mine' }), 'keep', 'has a screen, picked before the marker was there');
   // The marker is written with every choice, the display's own Classic pages button and a set's line included.
   const read = (f: string) => readFileSync(new URL(`../src/${f}`, import.meta.url), 'utf8');
   assert.match(read('lib/designer/screenChoice.ts'), /localStorage\.setItem\(VIEW_CHOSEN_KEY\(win\), '1'\);/);
-  assert.match(read('DisplayApp.svelte'), /function classicPages\(\) \{\s*designId = null;\s*writeScreen\(win, null\);/);
+  assert.match(read('DisplayApp.svelte'), /function defaultCockpit\(\) \{\s*designId = FIRST_SCREEN\.id;\s*writeScreen\(win, FIRST_SCREEN\.id, FIRST_SCREEN\.name\);/);
+  assert.doesNotMatch(read('DisplayApp.svelte'), /writeScreen\(win, null\)/);
   const s = read('lib/stores/displays.svelte.ts');
-  assert.match(s, /this\.setScreen\(slot, e\.screen, e\.screen_name\)/);
+  assert.match(s, /this\.setScreen\(slot, e\.screen \?\? FIRST_SCREEN\.id, /);
   // Only an open display writes the shown page.
   assert.match(read('DisplayApp.svelte'), /\$effect\(\(\) => publishShown\(page\)\);/);
   assert.doesNotMatch(read('components/telemetry/displays/DisplaySettings.svelte'), /publishShown/);

@@ -284,6 +284,9 @@ data** button. A dataset that could not be read is named there and in Activity.
     it needs an owned set, so until one is known titles keep [BP] / [BP?]). A **[BP?]**
     contract also says why under its BLUEPRINTS list: "Not every offer with this title awards
     one" (only some variants award a blueprint) or "Awarded by chance: 25–50%".
+  - In titles, **[Ace]** when an ace pilot can join the contract's fight: its own switch
+    under In contract titles, off by default. The tag carries no number (the game does not
+    take a percent sign inside a title); the chance is the `Ace pilot chance` line under SPAWNS.
   - Which character counts is set on the Blueprints screen (below).
 - **Quest items:** two switches. *Add "Used in" to items missions use* adds
   `Used in: <contract> · <system>` to items the game data ties to a mission (ores, food, armour
@@ -539,6 +542,9 @@ window), the sheet also names the file each layer comes from.
   the game keeps in `logbackups`. If a log was deleted, for example by reinstalling the game, the
   blueprints received in it cannot be found there. Add them by hand (next point), or with an
   import from Smart Citizen or a pull from StarOrg Tools.
+- **Logs written while another text mod was installed** hold that mod's names. The app still finds
+  the blueprint for a size and grade before or after the name (`S1A Slipstream`,
+  `Slipstream [STH-S1-A]`), for a raw name key (`@item_Name_...`) and for `WhiteHot Racing Helmet` style names. No re-scan is needed.
 - **I own this:** open a blueprint (in any view) and press **I own this** at the top of its
   detail to mark it as owned by a character, on the channel picked at the top (HOTFIX shares LIVE's
   list). With several characters and none picked under Ownership, a menu asks which. Once one of
@@ -669,7 +675,7 @@ window), the sheet also names the file each layer comes from.
     post-exit hook does it after every session; the CLI with `starorg-codex blueprints scan`.
     On Windows, a scheduled task can scan and re-apply for you
     ([windows](windows.md#after-playing-blueprints-and-re-apply)).
-  - **Smart Citizen import.** **Import from Smart Citizen** reads its blueprint tracker export
+  - **Import from files.** **Import from files** reads Smart Citizen's blueprint tracker export
     (`owned-blueprints.json`) into the character you choose.
   - **StarOrg Tools** (optional, off by default, needs sign-in): pull your owned list into one
     character, push the characters you tick ([privacy](privacy.md#starorg-tools)). It covers
@@ -705,7 +711,7 @@ window), the sheet also names the file each layer comes from.
   and the apply says so. The CLI equivalent is
   `starorg-codex blueprints use`, or `apply --character` for one apply.
 - **Fix owned blueprints:** after a character reset or wipe, **Re-scan game logs** reads every log
-  again from the start and **Re-import from Smart Citizen** imports the last export again. Both
+  again from the start and **Re-import from files** imports the last export again. Both
   show what changes before writing. Re-apply afterwards so the markers update.
 - **Reset blueprints** (same card): for after a wipe, when the game took your blueprints but
   the app still lists them. Pick the character; the app removes every blueprint it has for that
@@ -1504,7 +1510,9 @@ or the line is missing.
 `server.game.telemetry.trigger.actions.enabled = 1`, and lets the Actions panel press inputs
 in the game for you: only the ones the game itself lists as triggerable (lights, landing
 gear, shield power, ping...), with **Hold** for the holdable ones. A press is sent at
-once; self destruct, eject, emergency exit and power off ask every time. The app
+once; self destruct, eject, emergency exit and power off ask every time. The game reads
+that line only when it starts: if it was running when you chose Metrics + actions, restart it,
+or the buttons do nothing and the lists stay empty. The app
 also refuses a second press of the same action within a second. With **Metrics** only, the list is
 shown but every button is disabled, and that line is taken out of every channel's
 `USER.cfg`.
@@ -2055,8 +2063,8 @@ What the pages of Live and Overlays & screens hold:
     a look of yours or a pack's. The pictures change at once, and what you open or duplicate takes it.
     Nothing is written into a cockpit. An open display has its own **Theme** under **Open now**, so two
     displays can differ; Cockpit view has one too, and a display set keeps each display's.
-  - The cockpits: yours, the ready-made ones (Full dashboard first), those from packs, and
-    **Classic pages** last. **Open** puts one in a window of its own. If it is open already, the
+  - The cockpits: yours, the ready-made ones (Full dashboard first), and those from packs.
+    **Open** puts one in a window of its own. If it is open already, the
     card says on which display and the button brings it to the front. With all three displays in
     use it asks which one to replace. **Open on…** picks the display, **This window** (full view;
     Escape leaves it, **Back to Cockpits** goes back) or a paired phone or tablet that has
@@ -2065,8 +2073,7 @@ What the pages of Live and Overlays & screens hold:
     **3** the **Monitor** it opens on (centred there at its last size; **Where the desktop puts it**
     forgets the place) with **Fullscreen when it opens**, the **Window mode** (Windowed, Borderless,
     and Fullscreen while it is open), the **Cockpit** it shows, whether it is a touch screen (**This
-    display is**), and with Classic pages the **Page it shows** (while the window is open it shows
-    the page it shows now, following included, and a pick switches it at once). The monitor is
+    display is**). The monitor is
     chosen while the window is closed (open, drag it there: its place is remembered), and not on
     Wayland, where the desktop places windows. Opening it when the game starts is there too.
 
@@ -2213,9 +2220,9 @@ On Windows a tap or click on the display does not make it the active window, so 
 mouse and keyboard. To use the display's own keys (Tab, F11, Esc), pick it in the taskbar first.
 
 The first time, **Open cockpit** opens **Full dashboard**. After that it opens what you opened last.
-If you used the display in 1.x, it opens Full dashboard once instead of the pages it had, and the
-app says so. Those pages are **Classic pages**, last in the menu beside the button and on Cockpits.
-What you pick stays, Classic pages too.
+If you used the display in 1.x, or picked **Classic pages** for it before 2.2, it opens Full
+dashboard instead of the pages it had, and the app says so once. Classic pages (the display's own
+pages from before cockpits) are no longer offered from 2.2. What you pick stays.
 
 A key on a cockpit that cannot be pressed now is drawn dimmed with a dashed edge. Its panel says
 why once, beside its title (*Not available now*, *On the PC only*...), and the key's tooltip says
@@ -2226,7 +2233,7 @@ quieter colours; its words and numbers stay as readable as before.
 
 Up to three displays can be open, each with its own cockpit, size, place and mode. The
 arrow beside **Open cockpit** lists **Close all**, your display sets, your own cockpits, the
-ready-made ones, those from packs, Classic pages, and **All cockpits…** for the page. The button
+ready-made ones, those from packs, and **All cockpits…** for the page. The button
 itself opens what you opened last (**Open** and the set's name for a set), or closes it.
 
 A **display set** is a named list of displays: which cockpit, on which monitor, windowed,

@@ -61,7 +61,6 @@ export const MISSILE_LAMP = {
 // ---- The warning line: every alert by name, as what to do about it.
 const on = (id: string): Rule => ({ signal: `alert.${id}`, is: true });
 const say = (ids: string[], text: string, tone: 'warn' | 'danger'): BannerItem => ({ when: ids.length === 1 ? on(ids[0]!) : { any: ids.map(on) }, text, tone });
-const CALM = 'All clear';
 /** The worst four by name, then any alert without words of its own (a Game.log event, a rule of a later build). */
 const TOP: BannerItem[] = [
   say(['missile_incoming'], 'Missile inbound: evade', 'danger'),
@@ -126,20 +125,32 @@ const anyOf = (items: BannerItem[]): Rule => ({ any: items.map((i) => i.when) })
  * ones are switched off: the top banner is the one shown while nothing holds).
  */
 export function warnings(at: Element['at'], size?: BannerEl['size']): StackEl {
-  const banner = (items: BannerItem[]): BannerEl => ({ kind: 'banner', at, ...(size ? { size } : {}), items, calm: CALM });
+  return warningsOver(at, at, [], null, size);
+}
+
+/**
+ * The same message with other elements under it (`rest`), which have the whole place to themselves
+ * while there is none (`quiet`): a message with nothing to say draws nothing, and its room is not
+ * left empty. `quiet` null: the message alone, which then draws nothing.
+ */
+export function warningsOver(at: Element['at'], line: Element['at'], rest: Element[], quiet: Element[] | null, size?: BannerEl['size']): StackEl {
+  const banner = (items: BannerItem[]): BannerEl => ({ kind: 'banner', at: line, ...(size ? { size } : {}), items });
   const top = banner(TOP);
   const [critA, critB, ...warn] = GROUPS as [BannerItem[], BannerItem[], ...BannerItem[][]];
+  const said = (b: BannerEl): Element[] => [b, ...rest];
   return {
     kind: 'stack',
     at,
     cases: [
-      { when: anyOf(TOP.slice(0, 4)), elements: [top] },
-      { when: anyOf(critA), elements: [banner(critA)] },
-      { when: anyOf(critB), elements: [banner(critB)] },
-      { when: { signal: 'alert.active.severity', is: 'critical' }, elements: [top] },
-      ...warn.map((items) => ({ when: anyOf(items), elements: [banner(items)] })),
+      { when: anyOf(TOP.slice(0, 4)), elements: said(top) },
+      { when: anyOf(critA), elements: said(banner(critA)) },
+      { when: anyOf(critB), elements: said(banner(critB)) },
+      // A stack holds eight cases. With lights under it the nameless alert of either weight comes last, in one case: the lights name it.
+      ...(quiet ? [] : [{ when: { signal: 'alert.active.severity', is: 'critical' } as Rule, elements: said(top) }]),
+      ...warn.map((items) => ({ when: anyOf(items), elements: said(banner(items)) })),
+      ...(quiet ? [{ when: { any: [{ signal: 'alert.active.severity', is: 'critical' }, { signal: 'alert.active.severity', is: 'warn' }] } as Rule, elements: said(top) }] : []),
     ],
-    else: [top],
+    else: quiet ?? [top],
   };
 }
 

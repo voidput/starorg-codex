@@ -1599,6 +1599,22 @@
 .cp[data-bare] > .cp-rail {
   display: none;
 }
+/*
+ * What comes and goes by a rule arrives softly, once, and then stands still: a warning panel back
+ * from quiet (PanelBody `messagesAway`), and an element a rule or a stack brings in. A value's and
+ * a state word's colour follows its tone the same way, so "warn" does not snap on. All of it rests
+ * on the panel's own times: none in a look without motion, in performance mode, with reduced motion.
+ */
+.cp[data-woke] {
+  animation: cp-in var(--panel-slow) var(--panel-ease);
+}
+.cp-el {
+  animation: cp-in var(--panel-slow) var(--panel-ease);
+}
+.cp-value,
+.cp-tone-word {
+  transition: color var(--panel-fast) var(--panel-ease);
+}
 @media (prefers-reduced-motion: reduce) {
   .cp *,
   .cp {

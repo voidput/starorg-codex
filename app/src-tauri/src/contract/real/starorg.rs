@@ -203,18 +203,17 @@ impl Lookup {
 }
 
 impl RealBackend {
-    /// Record names of the blueprints marked by hand in `entries`, by lower-case id: from
+    /// Record names of the blueprints matched by id in `entries`, by lower-case id: from
     /// `channel`'s build, else from the other build on its store. Game data as read before.
-    fn marked_records(
+    fn matched_records(
         &self,
         f: &Found,
         channel: &str,
         entries: &BTreeMap<String, blueprints::OwnedEntry>,
     ) -> HashMap<String, String> {
         let mut want: BTreeSet<String> = entries
-            .iter()
-            .filter(|(k, _)| k.starts_with(blueprints::MANUAL_KEY))
-            .flat_map(|(_, e)| e.ids.iter().map(|i| i.to_ascii_lowercase()))
+            .values()
+            .flat_map(|e| e.ids.iter().map(|i| i.to_ascii_lowercase()))
             .collect();
         let mut out = HashMap::new();
         let mut order = blueprints::store_channels(channel);
@@ -784,7 +783,7 @@ impl RealBackend {
         let mut unmatched = Vec::new();
         // Marked by hand and in the build, but no such record on the server.
         let mut unknown = BTreeSet::new();
-        let records = self.marked_records(&f, channel, &union);
+        let records = self.matched_records(&f, channel, &union);
         for (key, e) in &union {
             let by_hand = key.starts_with(blueprints::MANUAL_KEY);
             let record = e
@@ -795,7 +794,12 @@ impl RealBackend {
                 // A build whose names were never read leaves the id, which can be a record.
                 record.or(e.ids.first()).and_then(|r| lookup.find_record(r))
             } else {
-                lookup.find(e)
+                // The server knows records, not the game's ids: a name another text mod wrote
+                // is only found this way.
+                record
+                    .filter(|_| e.ids.len() == 1)
+                    .and_then(|r| lookup.find_record(r))
+                    .or_else(|| lookup.find(e))
             };
             match found {
                 Some(id) => {

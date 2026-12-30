@@ -292,6 +292,8 @@ test('Cockpits and the Designer list the packs’ screens with the same componen
   assert.ok(page.indexOf('id="screens-yours"') < page.indexOf('<PackScreens '));
   // Yours shows only when there are any; Classic pages come last, then the settings, closed.
   assert.match(page, /\{#if designer\.designs\.length\}\s*<section[^>]*aria-labelledby="screens-yours"/);
-  assert.ok(page.indexOf('<PackScreens ') < page.indexOf('id="screens-classic"') && page.indexOf('id="screens-classic"') < page.indexOf('<DisplaySettings />'));
+  assert.ok(page.indexOf('<PackScreens ') < page.indexOf('<DisplaySettings />'));
+  // Classic pages are no longer offered (2.2).
+  assert.doesNotMatch(page, /Classic pages|screens-classic/);
   assert.match(page, /let settings = \$state\(false\);/);
 });

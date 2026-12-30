@@ -2,7 +2,7 @@
 // injected clock, a manual pick pauses until the context changes, Follow again; the built-in list.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { FOLLOW_RULES, MAX_LOGIC_RULES, builtinLogic, dropPageRefs, followStep, matching, parseLogic, pickPage, resumeFollow, startFollow, wantedPage, type PageLogic } from '../src/lib/designer/pageLogic.ts';
+import { FOLLOW_RULES, MAX_LOGIC_RULES, builtinLogic, dropPageRefs, SEAT_SETTLE_MS, followStep, matching, parseLogic, pickPage, resumeFollow, startFollow, wantedPage, type PageLogic } from '../src/lib/designer/pageLogic.ts';
 import { followPage } from '../src/lib/followPage.ts';
 import { addPage, newDesign, parseDesign, removePage } from '../src/lib/designer/designs.ts';
 
@@ -43,6 +43,34 @@ test('a change waits wait_ms before it shows (no flicker); a short blip changes 
   assert.equal(s.shown, 'mining');
   assert.equal(s.pending, null);
   assert.equal(followStep(startFollow('flight'), { ...logic, wait_ms: 0 }, mine, pages, 0).shown, 'mining');
+});
+
+test('a new seat: the last ship\'s operator mode is not believed until the seat has settled', () => {
+  // On foot, then seated while the game still sends MINING from the last ship, then FLIGHT.
+  let s = followStep(startFollow('foot'), logic, foot, pages, 0);
+  assert.equal(s.seated, null);
+  s = followStep(s, logic, mine, pages, 100);
+  s = followStep(s, logic, mine, pages, 1200);
+  assert.equal(s.shown, 'flight', 'the ship page after the usual wait, never the mining page');
+  s = followStep(s, logic, ship, pages, 2500);
+  s = followStep(s, logic, ship, pages, 9000);
+  assert.equal(s.shown, 'flight');
+  // A mining mode that stays is real: it shows once the seat has settled and the wait has passed.
+  let m = followStep(startFollow('foot'), logic, foot, pages, 0);
+  for (const t of [100, 1200, 100 + SEAT_SETTLE_MS - 1]) m = followStep(m, logic, mine, pages, t);
+  assert.equal(m.shown, 'flight');
+  m = followStep(m, logic, mine, pages, 100 + SEAT_SETTLE_MS);
+  m = followStep(m, logic, mine, pages, 100 + SEAT_SETTLE_MS + 1000);
+  assert.equal(m.shown, 'mining');
+  // Seated already when the page opens: no wait beyond the usual one.
+  let o = followStep(startFollow('flight'), logic, mine, pages, 50);
+  o = followStep(o, logic, mine, pages, 1050);
+  assert.equal(o.shown, 'mining');
+  // Leaving the seat and sitting down again starts the settling again.
+  o = followStep(o, logic, foot, pages, 2000);
+  assert.equal(o.seated, null);
+  o = followStep(o, logic, mine, pages, 2100);
+  assert.equal(o.seated, 2100);
 });
 
 test('a manual pick pauses following until the context changes; Follow again resumes', () => {

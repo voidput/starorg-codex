@@ -21,6 +21,7 @@
   import { BAR_MAX, BAR_SETS, CONTEXT_WORD, SET_WORD, SET_WORD_OF, setGroupOf, setsOf, unknownCategories, type BarSetId, type ControlSetId } from '@/lib/cockpit/controlSets';
   import { addAction, barOf, hasOwnSet, moveDown, moveUp, removeAt, setOf, type BarSurface } from '@/lib/cockpit/store';
   import { CONTROL_GROUP_LABEL, humanName } from '@/lib/telemetry';
+  import { NO_ACTIONS_YET } from '@/lib/actionsPad';
   import { app } from '@/lib/stores/app.svelte';
   import { controls } from '@/lib/stores/controls.svelte';
   import { quickBars } from '@/lib/stores/quickbar.svelte';
@@ -190,7 +191,7 @@
       {#if !controls.list}
         <p class="text-muted-foreground">The game's actions show here once they can be read.</p>
       {:else if groups.length === 0}
-        <p class="text-muted-foreground">{controls.list.actions.length ? 'Nothing matches.' : 'The game lists its actions once you have spawned.'}</p>
+        <p class="text-muted-foreground">{controls.list.actions.length ? 'Nothing matches.' : NO_ACTIONS_YET}</p>
       {:else}
         {#each groups as g (g.set)}
           <div class="grid gap-1" role="group" aria-label={SET_WORD[g.set]}>

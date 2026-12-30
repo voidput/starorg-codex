@@ -99,19 +99,19 @@
   }
 
   const hasReport = $derived(mode === 'rescan' ? !!rescan : mode === 'reset' ? !!reset : !!reimport);
-  const TITLES: Record<Mode, string> = { rescan: 'Re-scan game logs', reimport: 'Re-import from Smart Citizen', reset: 'Reset blueprints' };
+  const TITLES: Record<Mode, string> = { rescan: 'Re-scan game logs', reimport: 'Re-import from files', reset: 'Reset blueprints' };
 </script>
 
 <Card.Root>
   <Card.Header>
     <Card.Title>Fix owned blueprints</Card.Title>
-    <Card.Description>Read the game logs again from the start, import the Smart Citizen export again, or empty a character's list after a wipe. You see what changes before anything is written.</Card.Description>
+    <Card.Description>Read the game logs again from the start, import the last export file again, or empty a character's list after a wipe. You see what changes before anything is written.</Card.Description>
   </Card.Header>
   <Card.Content class="grid gap-3">
     <!-- view.notice ("Two characters, one name") is shown by the host above every card. -->
     <div class="flex flex-wrap gap-2">
       <Button variant="outline" size="sm" onclick={() => start('rescan')}><RefreshCw aria-hidden="true" /> Re-scan game logs</Button>
-      <Button variant="outline" size="sm" disabled={!chars.length} onclick={() => start('reimport')}><FileInput aria-hidden="true" /> Re-import from Smart Citizen</Button>
+      <Button variant="outline" size="sm" disabled={!chars.length} onclick={() => start('reimport')}><FileInput aria-hidden="true" /> Re-import from files</Button>
       <Button variant="outline" size="sm" disabled={!chars.length} onclick={() => start('reset')}><Eraser aria-hidden="true" /> Reset blueprints</Button>
     </div>
     {#if view.last_import}<p class="text-muted-foreground text-[12px]">Last import: <span class="mono">{view.last_import}</span></p>{/if}
@@ -124,9 +124,9 @@
       <Dialog.Title>{mode ? TITLES[mode] : ''}</Dialog.Title>
       <Dialog.Description>
         {#if mode === 'rescan'}
-          Reads Game.log and every log backup of {target.channel}{view.shared_with ? ` and ${view.shared_with}` : ''} from the start and rebuilds the blueprints found there. Entries from Smart Citizen or StarOrg Tools stay unless you tick Replace; what you added by hand always stays. A blueprint whose log was deleted cannot be found.
+          Reads Game.log and every log backup of {target.channel}{view.shared_with ? ` and ${view.shared_with}` : ''} from the start and rebuilds the blueprints found there. Entries from imported files or StarOrg Tools stay unless you tick Replace; what you added by hand always stays. A blueprint whose log was deleted cannot be found.
         {:else if mode === 'reset'}
-          For after a wipe: removes the blueprints one character has received so far, from the game logs, Smart Citizen, StarOrg Tools and those you added by hand. They stay removed when the logs are read again. Blueprints you receive from now on are added as usual. A copy of the list is saved first.
+          For after a wipe: removes the blueprints one character has received so far, from the game logs, imported files, StarOrg Tools and those you added by hand. They stay removed when the logs are read again. Blueprints you receive from now on are added as usual. A copy of the list is saved first.
         {:else}
           {view.last_import ? `Reads ${view.last_import} again (the picker opens if it moved)` : 'Pick the owned-blueprints export file you saved (you pick it again to confirm)'} and adds it to one character. Blueprints from the game logs or StarOrg Tools, or added by hand, are never removed.
         {/if}
@@ -157,7 +157,7 @@
           <Label for="reimport-replace" class="grid gap-0.5 font-normal">
             <span>Replace</span>
             <span class="text-muted-foreground text-[12px]">
-              {mode === 'rescan' ? 'Start every character again: only what the logs show and what you added by hand is kept (imported and StarOrg entries go).' : 'Remove what an earlier Smart Citizen import added and this export no longer has.'}
+              {mode === 'rescan' ? 'Start every character again: only what the logs show and what you added by hand is kept (imported and StarOrg entries go).' : 'Remove what an earlier file import added and this export no longer has.'}
             </span>
           </Label>
         </div>
@@ -193,7 +193,7 @@
         <p><span class="mono">{reimport.file}</span> into {name(character)}: {reimport.imported.length} added, {reimport.known.length} already known, {reimport.removed.length} removed, {reimport.unmatched.length} unmatched.</p>
         {#if reimport.imported.length}<div class="text-muted-foreground">Added: {reimport.imported.join(', ')}</div>{/if}
         {#if reimport.removed.length}<div class="text-destructive">Removed: {reimport.removed.join(', ')}</div>{/if}
-        {#if reimport.before_reset}<p class="text-destructive">This export is older than the blueprint reset of {name(character)}: nothing is added. Export again from Smart Citizen.</p>{/if}
+        {#if reimport.before_reset}<p class="text-destructive">This export is older than the blueprint reset of {name(character)}: nothing is added. Export the file again, then import it.</p>{/if}
         {#if reimport.empty_catalog}<p class="text-destructive">Game data has not been read for this channel yet; apply once, then re-import.</p>{/if}
       </section>
     {/if}

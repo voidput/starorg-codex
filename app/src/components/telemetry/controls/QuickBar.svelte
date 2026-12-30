@@ -31,7 +31,7 @@
   import QuickBarEditor from './QuickBarEditor.svelte';
   import { untrack } from 'svelte';
   import { cellsOf, controlContext, CONTEXT_WORD, setSwitchWait, type BarSetId, type ControlContext } from '@/lib/cockpit/controlSets';
-  import { padReadyText } from '@/lib/actionsPad';
+  import { NO_ACTIONS_YET, padReadyText } from '@/lib/actionsPad';
   import { readyWord } from '@/lib/cockpit/press';
   import { barOf, setOf, type BarSurface } from '@/lib/cockpit/store';
   import { FOOT_ICON } from '@/lib/cockpit/footIcons';
@@ -161,7 +161,7 @@
   {:else if !controls.list}
     <p class="text-muted-foreground min-w-0 flex-1 truncate text-[14px]" role="status">Reading the game's actions…</p>
   {:else if !cells.length}
-    <p class="text-muted-foreground min-w-0 flex-1 truncate text-[14px]">{controls.list.actions.length ? 'None of this set is listed by the game now.' : 'The game lists its actions once you have spawned.'}</p>
+    <p class="text-muted-foreground line-clamp-2 min-w-0 flex-1 text-[14px] leading-snug" title={controls.list.actions.length ? undefined : NO_ACTIONS_YET}>{controls.list.actions.length ? 'None of this set is listed by the game now.' : NO_ACTIONS_YET}</p>
   {:else}
     <span class="text-muted-foreground hidden shrink-0 text-[12px] @min-[640px]/qb:inline">Set: {CONTEXT_WORD[setId]}</span>
     <div class="qb-scroll min-w-0 flex-1">

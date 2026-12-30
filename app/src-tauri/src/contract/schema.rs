@@ -81,6 +81,7 @@ pub fn preset_profile(p: Preset) -> Profile {
             title_bp_em: 4,
             title_rep_em: 4,
             title_owned: true,
+            title_ace: false,
             owned_em: 4,
             owned_line: false,
             missing_marker: false,

@@ -292,12 +292,25 @@ pub mod unix {
 
         const WAIT: Duration = Duration::from_secs(8);
 
+        /// The watch on a stand-in program written a moment ago. Another test's thread that forks
+        /// while the file is still open for writing holds it open in its child until that child
+        /// runs its own program, and starting ours fails meanwhile ("text file busy"): tried again.
+        fn started(paste: &OsString) -> Watch {
+            for _ in 0..100 {
+                if let Some(w) = Watch::start(paste) {
+                    return w;
+                }
+                std::thread::sleep(Duration::from_millis(20));
+            }
+            panic!("the stand-in program never started");
+        }
+
         #[test]
         fn wayland_gives_positions_only_and_nothing_from_before() {
             let dir = tempfile::tempdir().unwrap();
             let paste = wl_paste(dir.path());
             copy(dir.path(), 1, b"x:9 y:9 z:9");
-            let mut r = Watch::start(&paste).unwrap();
+            let mut r = started(&paste);
             copy(dir.path(), 2, b"hunter2");
             copy(dir.path(), 3, &[b'x'; 5_000]);
             copy(dir.path(), 4, &[0xff, 0, b'\n', b'x', b':', b'1']);

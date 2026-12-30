@@ -4729,6 +4729,9 @@ pub fn preview(p: &Profile) -> Vec<PreviewItem> {
             };
             tt.push_str(&wrap(m.title_rep_em, tag));
         }
+        if m.title_ace {
+            tt.push_str(&wrap(m.title_rep_em, "[Ace]"));
+        }
     }
     out.push(PreviewItem {
         key: "mission_TitleSYN_Recovery".into(),

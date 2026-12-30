@@ -176,6 +176,10 @@ pub struct Mission {
     /// `[BP Owned]` in place of `[BP]`/`[BP?]` when the active character owns every
     /// blueprint the contract can award.
     pub title_owned: bool,
+    /// `[Ace]` title tag when a contract of the title can bring an ace pilot
+    /// (`Contract::ace_chance`); coloured as `[N Rep]` (`title_rep_em`). Off by default.
+    #[serde(default)]
+    pub title_ace: bool,
     /// EM tag around `[Owned]` on owned bullets (0 = none, 1-5).
     pub owned_em: u8,
     /// Colour the whole owned bullet (tag, name and `[Owned]`) instead of only the marker.
@@ -263,6 +267,7 @@ impl Default for Mission {
             title_bp_em: 4,
             title_rep_em: 4,
             title_owned: true,
+            title_ace: false,
             owned_em: 4,
             owned_line: false,
             missing_marker: false,

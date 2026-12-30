@@ -43,11 +43,12 @@ export default builtinDesign({
     page({
       id: 'gunner',
       name: 'Gunner',
-      panels: { threats: 'builtin-threats', guns: 'builtin-guns', defence: 'builtin-defence', actions: 'builtin-gunner-actions', you: 'builtin-you', pages: 'builtin-page-keys' },
+      // Where the guns have a tall place, the lower half names them: four short words do not fill it.
+      panels: { threats: 'builtin-threats', guns: 'builtin-guns', defence: 'builtin-defence', actions: 'builtin-gunner-actions', you: 'builtin-you', gunlist: 'builtin-gun-list', pages: 'builtin-page-keys' },
       forms: {
-        strip: { threats: [0, 0, 9, 5], guns: [0, 5, 9, 7], defence: [9, 0, 7, 12], actions: [16, 0, 8, 12] },
-        wide: { threats: [0, 0, 13, 4], guns: [0, 4, 13, 8], defence: [13, 0, 11, 6], actions: [13, 6, 11, 6] },
-        desk: { threats: [0, 0, 13, 4], guns: [0, 4, 13, 8], defence: [13, 0, 11, 6], actions: [13, 6, 11, 6] },
+        strip: { threats: [0, 0, 9, 4], guns: [0, 4, 9, 3], gunlist: [0, 7, 9, 3], you: [0, 10, 9, 2], defence: [9, 0, 7, 12], actions: [16, 0, 8, 12] },
+        wide: { threats: [0, 0, 13, 4], guns: [0, 4, 13, 3], gunlist: [0, 7, 13, 3], you: [0, 10, 13, 2], defence: [13, 0, 11, 6], actions: [13, 6, 11, 6] },
+        desk: { threats: [0, 0, 13, 4], guns: [0, 4, 13, 3], gunlist: [0, 7, 13, 3], you: [0, 10, 13, 2], defence: [13, 0, 11, 6], actions: [13, 6, 11, 6] },
         tall: { threats: [0, 0, 24, 2], guns: [0, 2, 24, 2], defence: [0, 4, 24, 4], actions: [0, 8, 24, 3], pages: [0, 11, 24, 1] },
         column: { threats: [0, 0, 24, 1], guns: [0, 1, 24, 3], defence: [0, 4, 24, 3], actions: [0, 7, 24, 3], you: [0, 10, 24, 1], pages: [0, 11, 24, 1] },
       },
@@ -57,8 +58,9 @@ export default builtinDesign({
       name: 'Quantum',
       panels: { line: 'builtin-alert-line', jump: 'builtin-jump-large', check: 'builtin-jump-check', you: 'builtin-you', pages: 'builtin-page-keys' },
       forms: {
-        strip: { line: [0, 0, 24, 1], jump: [0, 1, 14, 11], check: [14, 1, 10, 11] },
-        wide: { line: [0, 0, 24, 1], jump: [0, 1, 14, 11], check: [14, 1, 10, 11] },
+        // The checks at seven rows keep their keys square; your vitals have the rest (eleven rows squeezed the keys to strips).
+        strip: { line: [0, 0, 24, 1], jump: [0, 1, 14, 11], check: [14, 1, 10, 7], you: [14, 8, 10, 4] },
+        wide: { line: [0, 0, 24, 1], jump: [0, 1, 14, 11], check: [14, 1, 10, 7], you: [14, 8, 10, 4] },
         desk: { line: [0, 0, 24, 1], jump: [0, 1, 24, 6], check: [0, 7, 24, 5] },
         tall: { line: [0, 0, 24, 1], jump: [0, 1, 24, 5], check: [0, 6, 24, 5], pages: [0, 11, 24, 1] },
         column: { line: [0, 0, 24, 1], jump: [0, 1, 24, 5], check: [0, 6, 24, 4], you: [0, 10, 24, 1], pages: [0, 11, 24, 1] },

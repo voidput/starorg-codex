@@ -121,7 +121,7 @@ export function sourceId(s: string): string {
   if (s.startsWith('starorg:')) return 'starorg';
   return s;
 }
-const SOURCE_LABELS: Record<string, string> = { log: 'Game log', 'smart-citizen': 'Smart Citizen', starorg: 'StarOrg', manual: 'Added by hand' };
+const SOURCE_LABELS: Record<string, string> = { log: 'Game log', 'smart-citizen': 'Imported file', starorg: 'StarOrg', manual: 'Added by hand' };
 const SOURCE_RANK = ['log', 'smart-citizen', 'starorg', 'manual'];
 export const sourceLabel = (id: string) => SOURCE_LABELS[id] ?? id;
 /** A stored source for display: `StarOrg (Org)` keeps the org name. */

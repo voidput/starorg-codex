@@ -26,6 +26,7 @@
   import { onDestroy, untrack } from 'svelte';
   import ChevronLeft from '@lucide/svelte/icons/chevron-left';
   import RemoteFullscreen from '@/components/remote/RemoteFullscreen.svelte';
+  import RemoteKeepAwake from '@/components/remote/RemoteKeepAwake.svelte';
   import DesignViewer from '@/components/designer/DesignViewer.svelte';
   import { BUILTIN_DESIGNS } from '@/lib/designer/builtins/designs';
   import { SHAPE_LABEL, parseDesign, type Design } from '@/lib/designer/designs';
@@ -154,6 +155,7 @@
 {#snippet viewerBar()}
   <span class="relative flex shrink-0 gap-2">
     <RemoteFullscreen class="hidden rounded-md border border-current/25 min-[600px]:inline-flex focus-visible:ring-current/70" word="hidden min-[900px]:inline" />
+    <RemoteKeepAwake class="rounded-md border border-current/25 focus-visible:ring-current/70" on="bg-white/15" />
     {@render back()}
   </span>
 {/snippet}

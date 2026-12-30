@@ -804,6 +804,9 @@ pub struct MissionSettings {
     pub title_rep_em: u8,
     /// `[BP Owned]` when the character owns every blueprint the contract can award.
     pub title_owned: bool,
+    /// `[Ace]` when a contract of the title can bring an ace pilot. Off by default.
+    #[serde(default)]
+    pub title_ace: bool,
     /// EM tag around `[Owned]`: 0 none, 1-5.
     pub owned_em: u8,
     /// Colour the whole owned line, not only `[Owned]`.

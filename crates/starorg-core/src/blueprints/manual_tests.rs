@@ -432,6 +432,7 @@ fn a_smart_citizen_replace_keeps_a_mark() {
         fn blueprints(&self) -> Vec<super::catalog::CatalogEntry> {
             vec![super::catalog::CatalogEntry {
                 id: "bp-h".into(),
+                record: "BP_CRAFT_Test_Helmet".into(),
                 name: "Test Helmet".into(),
             }]
         }

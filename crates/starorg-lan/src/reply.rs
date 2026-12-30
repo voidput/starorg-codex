@@ -15,13 +15,14 @@ pub struct Reply {
 pub(crate) const JSON: &str = "application/json";
 
 /// Sent on every answer, event streams included. The page may load only its own scripts,
-/// styles, fonts and images and talk only to this server; nothing may frame it; no
+/// styles, fonts and images, play only media written into its own script (the silent video
+/// of "Keep screen on") and talk only to this server; nothing may frame it; no
 /// referrer leaves it; no other site may read its resources.
 pub const SECURITY_HEADERS: [(&str, &str); 4] = [
     (
         "Content-Security-Policy",
         "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; \
-         font-src 'self'; img-src 'self';connect-src 'self'; base-uri 'none'; \
+         font-src 'self'; img-src 'self'; media-src data:; connect-src 'self'; base-uri 'none'; \
          form-action 'none'; frame-ancestors 'none'",
     ),
     ("X-Content-Type-Options", "nosniff"),
