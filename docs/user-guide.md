@@ -2944,7 +2944,8 @@ like, placed anywhere.
 4. A part can show **only while** something is so (fuel below a quarter, a quantum jump, an alert), and
    come with a fade, a slide or at once. An overlay can have up to 8 pages, picked by what you do in the game.
 5. **Picture behind** shows a screenshot of yours behind the canvas to line things up. It is never
-   saved and never on stream.
+   saved and never on stream. **Cockpit guides** marks where a ship's own instruments are (HUD strips,
+   screens, radar, crosshair), so you can keep your parts clear of them ([below](#cockpit-guides)).
 6. **Save**, then **Add to OBS**. Changes you save show in OBS within about two seconds.
 
 Buttons on a panel are lamps on a stream: nothing can be pressed. **CrimeStat** and **Play alert sounds**
@@ -2957,6 +2958,23 @@ working as they are; **Make a design from this** starts one from a panel overlay
 OBS draws the overlay into your stream or recording: anything you switch on is visible to
 everyone watching, and with alert sounds on, audible. The URL holds no password and no private
 settings, so showing it on stream is safe.
+
+#### Cockpit guides
+
+Over the game, an overlay can hide what the cockpit itself shows. Pick a ship under **Cockpit guides**
+above the canvas (**None** to start with) and faint yellow boxes mark its instruments, for 20 ships. A line under
+the canvas names the parts that lie over one; nothing stops you from placing them there. The boxes are
+a help while you edit: they are not saved with the overlay and never show in the game or on stream.
+**Build on screen** draws them too, for the ship you picked in the editor; pick **None** to leave them
+out. The choice is kept until you close the app.
+
+A cockpit looks larger or smaller with your **Field of View**, so the boxes follow it. The app reads that one
+number from the settings the game saved for the channel you chose. When there is none, or they cannot be read,
+type the number from the game's options. It is the number for the monitor your game overlay is set to (the main one
+unless you chose another). The canvas should have that monitor's shape: on a wider one the cockpit is in the middle,
+on a taller one (16:10, 4:3) its sides are cut off.
+The boxes were measured on pictures and are approximate: a patch or a moved seat can shift a cockpit. They
+are from Stay On Target by AdobeWan AVS (MIT).
 
 ### Game overlay (experimental)
 
@@ -3196,7 +3214,8 @@ gives it back.
 The game keeps your binds per joystick slot (js1, js2, and so on), not per stick. After a replug, a
 driver change or another start order, a stick can land in another slot. Its binds are then on the
 wrong stick. **Devices > Joysticks** shows which stick is in which slot, how many binds each slot
-has, and whether that is the order you saved as good.
+has, and whether that is the order you saved as good. Below that, **Flight controls** shows what
+moves your ship.
 
 - **Turn it on:** Settings > Add-ons > Plugins > **Joystick slots** (off by default; saved as
   `[experimental] joystick_slots` in `config.toml`). It does not need Live telemetry.
@@ -3247,6 +3266,24 @@ your keybinds instead: only one that has your saved order, with the binds in the
 is older than the last start of the game. It names the likely cause too, because the next start can
 mix the slots up again. The whole `actionmaps.xml` goes back, so binds you changed since that copy
 are lost; you see that and confirm it first. When there is no such copy, the page says so.
+
+**Flight controls.** A table of what moves your ship: pitch, yaw, roll, strafe left and right, strafe
+up and down, and throttle (forward and back). For each it shows:
+
+- the slot and the axis, button or hat; a move can have more than one;
+- **Inverted**, for an axis: whether the game turns it around;
+- **Full input at**, only when your controls file sets it (the game calls it saturation): at 85% the axis gives
+  everything it has from 85% of its travel on;
+- **From**: **Set by you**, or **Game default** for what you never changed. The defaults are those of
+  Alpha 5.0.0; a later patch can change them.
+
+The same control can be in the table twice. A default you never cleared still works when you put another move on its
+control, so that control then does both.
+
+**Not on a stick** means no joystick does that move; a key, the mouse or a gamepad may, and the table
+does not list those. The table shows what the game last saved, not how far a stick is pushed now, and it only
+covers flying a ship. You change the controls in the game. It is not there when the controls file is missing or
+cannot be read. The way of reading them is from Stay On Target by AdobeWan AVS (MIT).
 
 ## Navigation (experimental)
 

@@ -22,6 +22,7 @@
   import OverlayCanvas from './OverlayCanvas.svelte';
   import { getTransport } from '@/lib/contract/client';
   import { gameOverlayApi } from '@/lib/contract/gameOverlay';
+  import { cockpitZones } from '@/lib/designer/cockpitZones';
   import { sameJson } from '@/lib/designer/editor';
   import { inspectorStart } from '@/lib/designer/arrangeFloat';
   import type { ArrangeRefused } from '@/lib/designer/gameOverlayPage';
@@ -57,6 +58,8 @@
 
   const d = $derived(hist?.now ?? null);
   const parts = $derived(d?.pages[page]?.parts ?? []);
+  /** The cockpit guides picked in the editor, on this monitor. */
+  const zones = $derived(a?.cockpit && d ? cockpitZones(a.cockpit.ship, a.cockpit.fov, d) : []);
   const part = $derived(parts.find((p) => p.id === selected) ?? null);
   const names = (p: OverlayPart) => partName(p, (ref) => panelFor(ref, a!.panels));
   /** Whether each need is met now; null: every one (a sample). */
@@ -332,6 +335,7 @@
         sample={SAMPLE}
         hidden="faint"
         {selected}
+        {zones}
         maxHeight={winH}
         panels={a.panels}
         looks={a.looks}

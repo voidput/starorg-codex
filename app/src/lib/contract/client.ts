@@ -498,6 +498,7 @@ export const COMMANDS = [
   'game_overlay_arrange_beat',
   'game_overlay_arrange_save',
   'game_overlay_arrange_end',
+  'game_overlay_fov',
   'packs_list',
   'packs_preview_file',
   'packs_preview_folder',

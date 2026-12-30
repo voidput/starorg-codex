@@ -48,6 +48,32 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
+## Stay On Target
+
+What sort of place a quantum jump ends at (crates/starorg-telemetry/src/destination.rs), the colours of seven ship makers' looks (app/src/lib/designer/makers.ts), reading what moves the ship from the game's controls file (app/src-tauri/src/joysticks/flight.rs), where a ship's own instruments are on the screen and how the field of view moves them (app/src/lib/designer/cockpitZones.ts) and reading the field of view (crates/starorg-core/src/telemetry.rs) are adapted from Stay On Target (https://github.com/Adobe-Wan/stay-on-target), under the MIT License:
+
+```
+Copyright (c) 2026 Stay On Target contributors
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+```
+
 ## Bundled fonts
 
 Barlow Condensed (one weight, unmodified) in app/src/assets/fonts/, under the SIL Open Font License 1.1:

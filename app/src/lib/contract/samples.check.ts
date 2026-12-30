@@ -395,6 +395,7 @@ interface Samples {
   game_overlay_status: T.GameOverlayStatus;
   game_overlay_set: T.GameOverlayStatus;
   game_overlay_scenes: Record<string, T.GameOverlayStatus>;
+  game_overlay_fov: T.GameFov;
   game_overlay_event: string;
   game_overlay_page_event: string;
   nav_daylight: T.NavDaylight;

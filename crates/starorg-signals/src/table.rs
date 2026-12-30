@@ -1,4 +1,4 @@
-//! Catalogue version 7: 349 signals. Version 1 has 151 (control 35, ship 30, alert 54,
+//! Catalogue version 8: 350 signals. Version 1 has 151 (control 35, ship 30, alert 54,
 //! mission 10, game 15, identity 7); version 2 adds 36 (actor 11, ship 16, mission 9), all
 //! plain, from data the frames and the Game.log fold already carry; version 3 adds 81
 //! (`game.log.*`), all plain; version 4 adds 18, all plain: two alerts (pull up,
@@ -6,7 +6,8 @@
 //! plain: the three injury alerts and the injuries Game.log reported; version 6 adds 30 (`nav.*`),
 //! all identity class: they tell where the player is; version 7 adds 27: the light at the
 //! destination (`nav.sun*`, identity like the rest of `nav.*`) and the hangar and zone timers
-//! (`timers.*`, plain: built-in names and this PC's clock). Append only: a new signal goes
+//! (`timers.*`, plain: built-in names and this PC's clock); version 8 adds 1, plain: what sort of
+//! place a jump ends at. Append only: a new signal goes
 //! at the end with `since` set to the bumped [`CATALOGUE_VERSION`](crate::CATALOGUE_VERSION).
 //!
 //! The control rows follow the groups of `crates/starorg-telemetry/data/action_state_map.json`
@@ -748,4 +749,15 @@ pub(crate) static TABLE: &[SignalDef] = &[
     timer("timers.next6.name", text(48)),
     timer("timers.next6.state", TIMER_STATE),
     timer("timers.next6.at", Kind::TimeMs),
+    // ---- version 8 ----
+    // What sort of place the jump ends at. A word only: the name would tell where the player goes.
+    SignalDef {
+        since: 8,
+        ..unverified(ship(
+            "ship.quantum.destination_kind",
+            Kind::State {
+                keys: &["marker", "world", "station", "surface", "rocks"],
+            },
+        ))
+    },
 ];

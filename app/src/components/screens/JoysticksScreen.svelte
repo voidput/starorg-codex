@@ -22,7 +22,7 @@
   import TriangleAlert from '@lucide/svelte/icons/triangle-alert';
   import { toContractError } from '@/lib/contract/client';
   import { joysticksApi, type JoystickSlots } from '@/lib/contract/joysticks';
-  import { SETTLE_MS, SIMPLE_WAY, TEXT, bindsText, blockLines, headline, howTo, rowState, saveAction, sources, stickName } from '@/lib/joysticks';
+  import { SETTLE_MS, SIMPLE_WAY, TEXT, bindsText, blockLines, flightRows, headline, howTo, rowState, saveAction, sources, stickName } from '@/lib/joysticks';
   import { offersCopy } from '@/lib/settingsBackup';
   import JoystickCopyOffer from './JoystickCopyOffer.svelte';
   import { app } from '@/lib/stores/app.svelte';
@@ -38,6 +38,7 @@
   /** Goes up when Live telemetry's reader finds a new Game.log (only while that is on). */
   const newLogs = $derived(telemetry.gamelog?.rotations ?? 0);
   const rows = $derived(Array.isArray(view?.rows) ? view.rows : []);
+  const flight = $derived(view ? flightRows(view) : []);
   const head = $derived(view ? headline(view) : null);
   const blocks = $derived(view ? blockLines(view) : []);
   const from = $derived(view ? sources(view) : null);
@@ -192,6 +193,47 @@
       {/if}
       <p id="joystick-save-note" class="text-muted-foreground min-w-0 flex-1 basis-72 text-[12.5px]">{save.can ? TEXT.saveWhen : TEXT.cannotSave}</p>
     </div>
+
+    {#if flight.length}
+      <section class="grid gap-1.5" aria-labelledby="joystick-flight" data-joystick-flight>
+        <h2 id="joystick-flight" class="text-[13px] font-medium">Flight controls</h2>
+        <p class="text-muted-foreground max-w-[90ch] text-[12.5px]">{TEXT.flight}</p>
+        <div class="bg-card overflow-x-auto rounded-lg border">
+          <table class="w-full min-w-[40rem] text-left text-[13px]" aria-labelledby="joystick-flight">
+            <thead class="text-muted-foreground text-[12px]">
+              <tr class="border-b">
+                <th scope="col" class="px-3 py-2 font-medium">Move</th>
+                <th scope="col" class="w-16 px-3 py-2 font-medium">Slot</th>
+                <th scope="col" class="px-3 py-2 font-medium">Control</th>
+                <th scope="col" class="w-20 px-3 py-2 font-medium">Inverted</th>
+                <th scope="col" class="w-28 px-3 py-2 font-medium">Full input at</th>
+                <th scope="col" class="w-32 px-3 py-2 font-medium">From</th>
+              </tr>
+            </thead>
+            {#each flight as f (f.move)}
+              <tbody class="border-b last:border-b-0" data-move={f.move}>
+                {#each f.lines as l, i (i)}
+                  <tr>
+                    {#if i === 0}<th scope="rowgroup" rowspan={f.lines.length} class="px-3 py-2 align-top font-medium">{f.label}</th>{/if}
+                    <td class="mono px-3 py-2">{l.slot}</td>
+                    <td class="px-3 py-2 break-words">{l.control}</td>
+                    <td class="px-3 py-2">{l.inverted}</td>
+                    <td class="px-3 py-2 tabular-nums">{l.full}</td>
+                    <td class="text-muted-foreground px-3 py-2 whitespace-nowrap">{l.from}</td>
+                  </tr>
+                {:else}
+                  <tr>
+                    <th scope="row" class="px-3 py-2 font-medium">{f.label}</th>
+                    <td colspan="5" class="text-muted-foreground px-3 py-2">{TEXT.notOnStick}</td>
+                  </tr>
+                {/each}
+              </tbody>
+            {/each}
+          </table>
+        </div>
+        <p class="text-muted-foreground max-w-[90ch] text-[12.5px]">{TEXT.flightNote}</p>
+      </section>
+    {/if}
 
     <section class="text-muted-foreground grid gap-1 text-[12.5px]" aria-labelledby="joystick-sources">
       <h2 id="joystick-sources" class="text-foreground text-[13px] font-medium">What this is based on</h2>

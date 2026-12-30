@@ -913,6 +913,50 @@ fn passphrase_readings_of_user_cfg() {
 }
 
 #[test]
+fn the_field_of_view_is_a_number_that_can_be_one() {
+    let file = |rows: &str| format!("<Attributes Version=\"33\">\n{rows}\n</Attributes>");
+    let fov = |rows: &str| fov_attr(&file(rows));
+    assert_eq!(
+        fov(r#"<Attr name="FOVx" value="1"/><Attr name="FOV" value="54.5364"/>"#),
+        Some(54.5364)
+    );
+    assert_eq!(fov("<Attr value=' 60 ' name='FOV' />"), Some(60.0));
+    assert_eq!(fov(r#"<Attr name="FOV" value="20"/>"#), Some(20.0));
+    assert_eq!(fov(r#"<Attr name="FOV" value="150"/>"#), Some(150.0));
+    for bad in ["wide", "", "0", "19.9", "150.1", "-60", "NaN", "inf", "1e9"] {
+        assert_eq!(
+            fov(&format!(r#"<Attr name="FOV" value="{bad}"/>"#)),
+            None,
+            "{bad}"
+        );
+    }
+    assert_eq!(fov(r#"<Attr name="FOV"/>"#), None);
+    assert_eq!(fov(""), None);
+    // Half written: no end of the element yet.
+    assert_eq!(fov_attr(r#"<Attributes><Attr name="FOV" value="5"#), None);
+}
+
+/// Only the number leaves the file that also holds the passphrase, and the file stays as it was.
+#[test]
+fn the_field_of_view_reader_gives_nothing_else() {
+    let tmp = tempfile::tempdir().unwrap();
+    assert_eq!(field_of_view(tmp.path()), None, "no file");
+    // As the game may spell it on a case-sensitive disk.
+    let prof = tmp.path().join("USER/Client/0/profiles/default");
+    std::fs::create_dir_all(&prof).unwrap();
+    let file = prof.join("attributes.xml");
+    let secret = r#"<Attr name="GameTelemetryPassphrase" value="77"/>"#;
+    std::fs::write(&file, secret).unwrap();
+    assert_eq!(field_of_view(tmp.path()), None, "never another setting");
+    let text = format!(r#"{secret}<Attr name="FOV" value="83.98"/>"#);
+    std::fs::write(&file, &text).unwrap();
+    assert_eq!(field_of_view(tmp.path()), Some(83.98));
+    assert_eq!(std::fs::read_to_string(&file).unwrap(), text);
+    std::fs::write(&file, vec![b' '; (1 << 20) + 1]).unwrap();
+    assert_eq!(field_of_view(tmp.path()), None, "too large");
+}
+
+#[test]
 fn passphrase_candidates_in_order() {
     let tmp = tempfile::tempdir().unwrap();
     let ch = Channel {

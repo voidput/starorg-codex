@@ -3,6 +3,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use super::actionmaps::{self, TableError};
+use super::flight::{Input, Move, Way};
 use super::gamelog::{self, Session};
 use super::order::*;
 use super::*;
@@ -254,6 +255,244 @@ fn a_deep_or_wide_file_is_answered() {
     assert!(actionmaps::parse(deep.as_bytes()).is_err());
     let wide = format!("<ActionMaps>{}</ActionMaps>", "<a/>".repeat(500_000));
     assert!(actionmaps::parse(wide.as_bytes()).is_err());
+}
+
+// --------------------------------------------------------------------------------------
+// What moves the ship
+// --------------------------------------------------------------------------------------
+
+/// The controls on sticks per move, of a file with `sticks` in slots 1, 2, ..., `extra` beside
+/// them and `binds` (action, input) in the map of flying.
+fn fly(sticks: &[usize], extra: &str, binds: &[(&str, &str)]) -> Vec<(Move, Vec<Input>)> {
+    let mut s = String::from("<ActionMaps><ActionProfiles profileName=\"default\">");
+    for (i, n) in sticks.iter().enumerate() {
+        s += &format!(
+            "<options type=\"joystick\" instance=\"{}\" Product=\"{}\"/>",
+            i + 1,
+            product(*n)
+        );
+    }
+    s += extra;
+    s += "<actionmap name=\"spaceship_movement\">";
+    for (action, input) in binds {
+        s += &format!("<action name=\"{action}\"><rebind input=\"{input}\"/></action>");
+    }
+    s += "</actionmap></ActionProfiles></ActionMaps>";
+    flight_of(&s)
+}
+
+fn flight_of(xml: &str) -> Vec<(Move, Vec<Input>)> {
+    let t = actionmaps::parse(xml.as_bytes()).unwrap();
+    assert_eq!(t.flight.len(), 6);
+    t.flight.into_iter().map(|r| (r.mv, r.inputs)).collect()
+}
+
+fn on(slot: u32, input: &str, way: Option<Way>, game_default: bool) -> Input {
+    Input {
+        slot,
+        input: input.into(),
+        way,
+        inverted: false,
+        saturation: None,
+        game_default,
+    }
+}
+
+fn of(all: &[(Move, Vec<Input>)], mv: Move) -> &[Input] {
+    &all.iter().find(|(m, _)| *m == mv).unwrap().1
+}
+
+#[test]
+fn a_file_without_the_flight_map_has_the_games_defaults() {
+    let all = flight_of(&xml(&[Some(0), Some(1)], &[binds(0, 2)]));
+    assert_eq!(
+        all,
+        [
+            (Move::Pitch, vec![on(1, "y", None, true)]),
+            (Move::Yaw, vec![on(1, "x", None, true)]),
+            (Move::Roll, vec![on(1, "rotz", None, true)]),
+            (
+                Move::StrafeLateral,
+                vec![
+                    on(1, "hat1_left", Some(Way::Low), true),
+                    on(1, "hat1_right", Some(Way::High), true)
+                ]
+            ),
+            (
+                Move::StrafeVertical,
+                vec![
+                    on(1, "button10", Some(Way::Low), true),
+                    on(1, "button9", Some(Way::High), true)
+                ]
+            ),
+            (Move::Throttle, vec![]),
+        ]
+    );
+}
+
+#[test]
+fn a_player_without_a_stick_has_none_of_them() {
+    for (_, inputs) in fly(
+        &[],
+        "",
+        &[("v_pitch_up", "kb1_i"), ("v_yaw", "gp1_thumblx")],
+    ) {
+        assert!(inputs.is_empty(), "{inputs:?}");
+    }
+    // Slots without a stick, as the game writes them.
+    for (_, inputs) in flight_of(&xml(&[None, None], &[])) {
+        assert!(inputs.is_empty(), "{inputs:?}");
+    }
+}
+
+#[test]
+fn rebinds_on_several_sticks_replace_the_defaults() {
+    let all = fly(
+        &[0, 1, 2],
+        "",
+        &[
+            ("v_pitch", "js2_y"),
+            ("v_yaw", "js3_RotZ"),
+            ("v_roll", "js1_ "),
+            ("v_strafe_lateral", "js2_x"),
+            ("v_strafe_left", "js2_ "),
+            ("v_strafe_right", "js2_ "),
+            ("v_strafe_vertical", "js3_slider2"),
+            ("v_strafe_longitudinal", "js2_button3+z"),
+            ("v_strafe_forward", "js3_button4"),
+            // Not a stick: the game's own default stays beside it.
+            ("v_strafe_up", "kb1_r"),
+        ],
+    );
+    assert_eq!(of(&all, Move::Pitch), [on(2, "y", None, false)]);
+    assert_eq!(of(&all, Move::Yaw), [on(3, "rotz", None, false)]);
+    assert_eq!(of(&all, Move::Roll), [], "cleared, not the default");
+    assert_eq!(of(&all, Move::StrafeLateral), [on(2, "x", None, false)]);
+    assert_eq!(
+        of(&all, Move::StrafeVertical),
+        [
+            on(3, "slider2", None, false),
+            on(1, "button10", Some(Way::Low), true),
+            on(1, "button9", Some(Way::High), true)
+        ]
+    );
+    assert_eq!(
+        of(&all, Move::Throttle),
+        [
+            on(2, "button3+z", None, false),
+            on(3, "button4", Some(Way::High), false)
+        ]
+    );
+}
+
+#[test]
+fn a_default_stays_beside_another_move_on_its_control() {
+    let all = fly(
+        &[0, 1],
+        "",
+        &[
+            ("v_strafe_lateral", "js1_x"),
+            ("v_afterburner", "js1_button9"),
+        ],
+    );
+    assert_eq!(of(&all, Move::Yaw), [on(1, "x", None, true)]);
+    assert_eq!(of(&all, Move::StrafeLateral)[0], on(1, "x", None, false));
+    assert_eq!(
+        of(&all, Move::StrafeVertical),
+        [
+            on(1, "button10", Some(Way::Low), true),
+            on(1, "button9", Some(Way::High), true)
+        ]
+    );
+    // Gone only when the game wrote down that it was cleared.
+    let all = fly(
+        &[0, 1],
+        "",
+        &[("v_strafe_lateral", "js1_x"), ("v_yaw", "js1_ ")],
+    );
+    assert_eq!(of(&all, Move::Yaw), []);
+}
+
+#[test]
+fn an_axis_is_inverted_for_its_own_slot_and_move() {
+    let xml = format!(
+        "<ActionMaps><ActionProfiles>\
+         <options type=\"joystick\" instance=\"1\" Product=\"{}\"><flight_move_yaw invert=\"1\"/>\
+         <flight_move_roll invert=\"0\"/><flight_move_strafe_lateral invert=\"1\"/></options>\
+         <options type=\"joystick\" instance=\"2\" Product=\"{}\"><flight_move_pitch exponent=\"2\" invert=\"1\"/>\
+         <flight_strafe_longitudinal invert=\"1\"/></options>\
+         <options type=\"gamepad\" instance=\"1\"><flight_move_roll invert=\"1\"/></options>\
+         <actionmap name=\"spaceship_movement\"><action name=\"v_strafe_longitudinal\">\
+         <rebind input=\"js2_y\"/></action></actionmap></ActionProfiles></ActionMaps>",
+        product(0),
+        product(1)
+    );
+    let all = flight_of(&xml);
+    assert!(of(&all, Move::Yaw)[0].inverted);
+    assert!(of(&all, Move::Throttle)[0].inverted);
+    assert!(!of(&all, Move::Pitch)[0].inverted, "that is slot 2's");
+    assert!(!of(&all, Move::Roll)[0].inverted, "0, and the gamepad's");
+    assert!(
+        of(&all, Move::StrafeLateral).iter().all(|i| !i.inverted),
+        "a hat is no axis"
+    );
+}
+
+#[test]
+fn saturation_goes_with_the_axis_of_that_very_stick() {
+    let block = |n: usize, s: &str| {
+        format!(
+            "<deviceoptions name=\"{}\"><option input=\"y\" deadzone=\"0.1\"/>\
+             <option input=\"X\" saturation=\"{s}\"/></deviceoptions>",
+            product(n)
+        )
+    };
+    let yaw = |extra: &str| of(&fly(&[0, 1], extra, &[]), Move::Yaw)[0].saturation;
+    assert_eq!(yaw(&block(0, "0.85000002")), Some(85));
+    let pitch = fly(&[0, 1], &block(0, "0.85"), &[]);
+    assert_eq!(of(&pitch, Move::Pitch)[0].saturation, None);
+    assert_eq!(yaw(&block(1, "0.5")), None, "another stick's");
+    // A rebound axis has that of the stick in its own slot, also with a button held.
+    for bind in ["js2_x", "js2_button3+x"] {
+        let on2 =
+            |extra: &str| of(&fly(&[0, 1], extra, &[("v_yaw", bind)]), Move::Yaw)[0].saturation;
+        assert_eq!(on2(&block(1, "0.5")), Some(50), "{bind}");
+        assert_eq!(on2(&block(0, "0.5")), None, "{bind}: another stick's");
+    }
+    // All of the travel, or nothing that makes sense.
+    for s in ["1", "0", "-0.5", "NaN", "inf", "1e300", "", "half"] {
+        assert_eq!(yaw(&block(0, s)), None, "{s}");
+    }
+    assert_eq!(
+        yaw(
+            "<deviceoptions/><deviceoptions name=\"Mouse\"><option input=\"x\" saturation=\"0.5\"/></deviceoptions>"
+        ),
+        None
+    );
+}
+
+#[test]
+fn odd_flight_binds_are_left_out_and_never_too_many() {
+    let mut binds: Vec<(&str, &str)> = vec![
+        ("v_pitch", "js99_x"),
+        ("v_pitch", "js"),
+        ("v_pitch", ""),
+        ("", "js1_z"),
+        ("v_yaw", "js1_+"),
+    ];
+    let many: Vec<String> = (0..500).map(|i| format!("js2_button{i}")).collect();
+    binds.extend(many.iter().map(|m| ("v_roll", m.as_str())));
+    let long = format!("js2_{}", "Ü".repeat(3000));
+    binds.push(("v_strafe_longitudinal", &long));
+    binds.push(("v_strafe_lateral", "js2_x"));
+    binds.push(("v_strafe_lateral", "js2_x"));
+    let all = fly(&[0, 1], "", &binds);
+    assert_eq!(of(&all, Move::Pitch), [on(1, "y", None, true)]);
+    assert_eq!(of(&all, Move::Yaw), [on(1, "+", None, false)]);
+    assert_eq!(of(&all, Move::Roll).len(), 12);
+    assert_eq!(of(&all, Move::Throttle)[0].input.chars().count(), 40);
+    assert_eq!(of(&all, Move::StrafeLateral)[0], on(2, "x", None, false));
+    assert!(!of(&all, Move::StrafeLateral)[1..].contains(&on(2, "x", None, false)));
 }
 
 fn log_line(sec: u32, text: &str) -> String {

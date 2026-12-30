@@ -225,6 +225,9 @@ fn reads_saves_per_channel_and_never_changes_the_game_folder() {
         v.rows.iter().map(|r| (r.slot, r.binds)).collect::<Vec<_>>(),
         [(1, Some(9)), (2, Some(5))]
     );
+    assert_eq!(v.flight.len(), 6);
+    let pitch = &v.flight[0].inputs;
+    assert!(pitch.len() == 1 && pitch[0].input == "y" && pitch[0].game_default);
     let v = f
         .backend
         .joystick_slots_save(JoystickSaveRequest {
@@ -312,6 +315,9 @@ fn reads_a_real_install() {
             r.now.is_some(),
             r.binds
         );
+    }
+    for r in &v.flight {
+        println!("{:?}: {:?}", r.mv, r.inputs);
     }
     assert_eq!(v.gap, None);
 }

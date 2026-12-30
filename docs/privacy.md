@@ -237,7 +237,7 @@ nothing else; Activity does not name the place.
 ## Joystick slots (experimental, off by default)
 
 **Nothing leaves this PC.** Devices > Joysticks ([user guide](user-guide.md#joysticks-experimental))
-reads the names and product ids of your joysticks and the binds per slot from `Game.log` and
+reads the names and product ids of your joysticks, the binds per slot and what moves your ship from `Game.log` and
 `actionmaps.xml`, only while its plugin is on and the page is used. It writes nothing in the game
 folder. When you save an order, the app keeps each slot's stick name, product id and a 32-bit mark
 per bind (not the bind itself) in `<data>/channels/<install>/<CHANNEL>/joystick-slots.json`. None of
@@ -770,7 +770,10 @@ off until you turn it on; the switch, the port and each overlay's settings are s
   address) follow the same rules, one CrimeStat switch and one sound switch per overlay, both off by default
   and left off by an import or an assistant's draft. A page gets only what the parts that show right now
   read, never the rules that pick them, and never your relay's teammates. **Picture behind** in the editor is read into the
-  window's memory only: it is not saved, not shared and not served.
+  window's memory only: it is not saved, not shared and not served. **Cockpit guides** in the editor
+  reads one number, the field of view, from the settings file the game saved
+  (`user/client/0/Profiles/default/attributes.xml`), only once you picked a ship there. It stays in memory, and
+  nothing else of that file is used for it, shown or logged.
 - **Alert sounds** (per overlay, off by default): with **Play alert sounds in the overlay** on,
   an alert card the overlay shows also carries which tone or recorded voice line to play (ids
   of the app's own sounds). The words of a spoken alert, the names of your own sound files and

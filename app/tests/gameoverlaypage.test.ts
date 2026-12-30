@@ -7,7 +7,7 @@ import { test } from 'node:test';
 import type { GameOverlayMessage, GameOverlayPatch, GameOverlayPlace, GameOverlayPrefs, GameOverlayStatus } from '../src/lib/contract/gameOverlay.ts';
 import { EMPTY_GAME_OVERLAY, gameOverlayPage, holdsTeam, nextLook, placedParts, readPlace, readsTeam, showsLive, type GameOverlayView } from '../src/lib/designer/gameOverlayPage.ts';
 import { EMPTY_DESIGN, designPage } from '../src/lib/designer/designOverlay.ts';
-import { chosenMonitor, desktopLine, gameOverlayLine, monitorOptions, pickMonitor, sameShape, screenPicture } from '../src/lib/gameOverlayCard.ts';
+import { chosenMonitor, desktopLine, gameOverlayLine, gameScreen, monitorOptions, pickMonitor, sameShape, screenPicture } from '../src/lib/gameOverlayCard.ts';
 import type { Card } from '../src/lib/overlay/cards.ts';
 import { showInGameWith } from '../src/lib/showInGame.ts';
 
@@ -201,6 +201,8 @@ test('the monitor list keeps one that is not connected, and finds one that moved
   assert.equal(chosenMonitor(p('B', 3840), list), 2);
   assert.equal(chosenMonitor(p('B', 99), list), null, 'two of one model');
   assert.equal(chosenMonitor(p('A', 99), list), 0, 'the only one of its name');
+  const px = (q: GameOverlayPrefs | null, l = list) => gameScreen(q, l.map((x, i) => ({ ...x, pixel_width: 1000 + i, pixel_height: 500 })))?.w;
+  assert.deepEqual([px(p('B', 3840)), px(p('C', 0)), px(p(null, null)), px(null), px(null, [])], [1002, 1000, 1000, 1000, undefined], 'the chosen one, else the main one');
   const gone = monitorOptions(p('C', 0), list);
   assert.equal(gone.options.at(-1)?.label, 'C (not connected)');
   assert.equal(gone.value, gone.options.at(-1)?.id);

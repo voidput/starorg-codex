@@ -7,6 +7,7 @@
  * its switch is off); `&answer=conflict|full|error`: what a save is answered; `&idle=<s>`: the
  * time without input; `&nokeys`; `&draft`: something was kept; `&unmet`: the drawer offers none of
  * the parts that need something (lib/designer/partConditions.ts), as with no relay room and Navigation off.
+ * `&cockpit=<ship>`: that ship's cockpit guides (lib/designer/cockpitZones.ts).
  * `&live`: first the live overlay as the host sends it (fixtures/game-overlay-page.json), and arranging
  * only when `__arrangeNow()` is called, with the host's `gone` before it; after its end a round as ever.
  */
@@ -57,7 +58,7 @@ async function start(which: string, params: URLSearchParams): Promise<ArrangeSta
   const rects = Object.fromEntries(d.pages.map((p) => [p.id, Object.fromEntries(p.parts.map((x) => [x.id, [left + x.x * d.w * k, top + x.y * d.h * k, x.w * d.w * k, x.h * d.h * k] as [number, number, number, number]]))]));
   // Every part is offered, as in a picture; `unmet`: none of the parts that need something is.
   const { NO_FACTS } = await import('../designer/partConditions');
-  const kit = arrangeKit(d, { own: {}, panels: {}, looks: {}, packs: [] }, !params.has('obs') ? null : params.get('obs') === 'off' ? 'off' : 'on', params.has('unmet') ? NO_FACTS : undefined);
+  const kit = arrangeKit(d, { own: {}, panels: {}, looks: {}, packs: [] }, !params.has('obs') ? null : params.get('obs') === 'off' ? 'off' : 'on', params.has('unmet') ? NO_FACTS : undefined, params.get('cockpit') ? { ship: params.get('cockpit')!, fov: null } : null);
   const draft = params.has('draft') ? toScreen({ ...d, pages: d.pages.map((p, i) => (i ? p : { ...p, parts: p.parts.slice(1) })) }, { monitor, k, rects }) : null;
   return { session: 7, slot: 'overlay-2', monitor, k, page: d.pages[0]!.id, rects, keys: !params.has('nokeys'), idle_s: 120, kit, draft };
 }

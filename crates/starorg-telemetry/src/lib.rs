@@ -33,6 +33,7 @@ pub mod client;
 pub mod codec;
 pub mod context;
 pub mod controls;
+pub mod destination;
 pub mod frames;
 pub mod gamelog;
 pub mod guns;

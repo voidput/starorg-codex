@@ -22182,6 +22182,9 @@
     "warnings": []
   },
   "game_overlay_event": "game-overlay-status",
+  "game_overlay_fov": {
+    "vertical": 72.49
+  },
   "game_overlay_page_event": "game-overlay-page",
   "game_overlay_scenes": {
     "arrange": {
@@ -23029,6 +23032,85 @@
       "pp_resortdevices joystick 1 2"
     ],
     "controls_at": "2026-11-14T20:20:00Z",
+    "flight": [
+      {
+        "inputs": [
+          {
+            "game_default": true,
+            "input": "y",
+            "inverted": false,
+            "saturation": null,
+            "slot": 1,
+            "way": null
+          }
+        ],
+        "move": "pitch"
+      },
+      {
+        "inputs": [
+          {
+            "game_default": true,
+            "input": "x",
+            "inverted": false,
+            "saturation": 85,
+            "slot": 1,
+            "way": null
+          }
+        ],
+        "move": "yaw"
+      },
+      {
+        "inputs": [
+          {
+            "game_default": false,
+            "input": "x",
+            "inverted": false,
+            "saturation": null,
+            "slot": 2,
+            "way": null
+          }
+        ],
+        "move": "roll"
+      },
+      {
+        "inputs": [
+          {
+            "game_default": true,
+            "input": "hat1_left",
+            "inverted": false,
+            "saturation": null,
+            "slot": 1,
+            "way": "low"
+          },
+          {
+            "game_default": true,
+            "input": "hat1_right",
+            "inverted": false,
+            "saturation": null,
+            "slot": 1,
+            "way": "high"
+          }
+        ],
+        "move": "strafe_lateral"
+      },
+      {
+        "inputs": [
+          {
+            "game_default": false,
+            "input": "rotz",
+            "inverted": true,
+            "saturation": null,
+            "slot": 2,
+            "way": null
+          }
+        ],
+        "move": "strafe_vertical"
+      },
+      {
+        "inputs": [],
+        "move": "throttle"
+      }
+    ],
     "game_running": true,
     "gap": null,
     "missing": [],
@@ -23106,6 +23188,85 @@
     },
     "commands": [],
     "controls_at": "2026-11-14T20:20:00Z",
+    "flight": [
+      {
+        "inputs": [
+          {
+            "game_default": true,
+            "input": "y",
+            "inverted": false,
+            "saturation": null,
+            "slot": 1,
+            "way": null
+          }
+        ],
+        "move": "pitch"
+      },
+      {
+        "inputs": [
+          {
+            "game_default": true,
+            "input": "x",
+            "inverted": false,
+            "saturation": 85,
+            "slot": 1,
+            "way": null
+          }
+        ],
+        "move": "yaw"
+      },
+      {
+        "inputs": [
+          {
+            "game_default": false,
+            "input": "x",
+            "inverted": false,
+            "saturation": null,
+            "slot": 2,
+            "way": null
+          }
+        ],
+        "move": "roll"
+      },
+      {
+        "inputs": [
+          {
+            "game_default": true,
+            "input": "hat1_left",
+            "inverted": false,
+            "saturation": null,
+            "slot": 1,
+            "way": "low"
+          },
+          {
+            "game_default": true,
+            "input": "hat1_right",
+            "inverted": false,
+            "saturation": null,
+            "slot": 1,
+            "way": "high"
+          }
+        ],
+        "move": "strafe_lateral"
+      },
+      {
+        "inputs": [
+          {
+            "game_default": false,
+            "input": "rotz",
+            "inverted": true,
+            "saturation": null,
+            "slot": 2,
+            "way": null
+          }
+        ],
+        "move": "strafe_vertical"
+      },
+      {
+        "inputs": [],
+        "move": "throttle"
+      }
+    ],
     "game_running": true,
     "gap": null,
     "missing": [],
@@ -23184,6 +23345,7 @@
       },
       "commands": [],
       "controls_at": "2026-11-14T20:20:00Z",
+      "flight": [],
       "game_running": true,
       "gap": "controls_unreadable",
       "missing": [],
@@ -23261,6 +23423,85 @@
       },
       "commands": [],
       "controls_at": "2026-11-14T20:20:00Z",
+      "flight": [
+        {
+          "inputs": [
+            {
+              "game_default": true,
+              "input": "y",
+              "inverted": false,
+              "saturation": null,
+              "slot": 1,
+              "way": null
+            }
+          ],
+          "move": "pitch"
+        },
+        {
+          "inputs": [
+            {
+              "game_default": true,
+              "input": "x",
+              "inverted": false,
+              "saturation": 85,
+              "slot": 1,
+              "way": null
+            }
+          ],
+          "move": "yaw"
+        },
+        {
+          "inputs": [
+            {
+              "game_default": false,
+              "input": "x",
+              "inverted": false,
+              "saturation": null,
+              "slot": 2,
+              "way": null
+            }
+          ],
+          "move": "roll"
+        },
+        {
+          "inputs": [
+            {
+              "game_default": true,
+              "input": "hat1_left",
+              "inverted": false,
+              "saturation": null,
+              "slot": 1,
+              "way": "low"
+            },
+            {
+              "game_default": true,
+              "input": "hat1_right",
+              "inverted": false,
+              "saturation": null,
+              "slot": 1,
+              "way": "high"
+            }
+          ],
+          "move": "strafe_lateral"
+        },
+        {
+          "inputs": [
+            {
+              "game_default": false,
+              "input": "rotz",
+              "inverted": true,
+              "saturation": null,
+              "slot": 2,
+              "way": null
+            }
+          ],
+          "move": "strafe_vertical"
+        },
+        {
+          "inputs": [],
+          "move": "throttle"
+        }
+      ],
       "game_running": true,
       "gap": null,
       "missing": [],
@@ -23340,6 +23581,85 @@
       },
       "commands": [],
       "controls_at": "2026-11-14T20:20:00Z",
+      "flight": [
+        {
+          "inputs": [
+            {
+              "game_default": true,
+              "input": "y",
+              "inverted": false,
+              "saturation": null,
+              "slot": 1,
+              "way": null
+            }
+          ],
+          "move": "pitch"
+        },
+        {
+          "inputs": [
+            {
+              "game_default": true,
+              "input": "x",
+              "inverted": false,
+              "saturation": 85,
+              "slot": 1,
+              "way": null
+            }
+          ],
+          "move": "yaw"
+        },
+        {
+          "inputs": [
+            {
+              "game_default": false,
+              "input": "x",
+              "inverted": false,
+              "saturation": null,
+              "slot": 2,
+              "way": null
+            }
+          ],
+          "move": "roll"
+        },
+        {
+          "inputs": [
+            {
+              "game_default": true,
+              "input": "hat1_left",
+              "inverted": false,
+              "saturation": null,
+              "slot": 1,
+              "way": "low"
+            },
+            {
+              "game_default": true,
+              "input": "hat1_right",
+              "inverted": false,
+              "saturation": null,
+              "slot": 1,
+              "way": "high"
+            }
+          ],
+          "move": "strafe_lateral"
+        },
+        {
+          "inputs": [
+            {
+              "game_default": false,
+              "input": "rotz",
+              "inverted": true,
+              "saturation": null,
+              "slot": 2,
+              "way": null
+            }
+          ],
+          "move": "strafe_vertical"
+        },
+        {
+          "inputs": [],
+          "move": "throttle"
+        }
+      ],
       "game_running": false,
       "gap": null,
       "missing": [],
@@ -23417,6 +23737,85 @@
       },
       "commands": [],
       "controls_at": "2026-11-14T20:20:00Z",
+      "flight": [
+        {
+          "inputs": [
+            {
+              "game_default": true,
+              "input": "y",
+              "inverted": false,
+              "saturation": null,
+              "slot": 1,
+              "way": null
+            }
+          ],
+          "move": "pitch"
+        },
+        {
+          "inputs": [
+            {
+              "game_default": true,
+              "input": "x",
+              "inverted": false,
+              "saturation": 85,
+              "slot": 1,
+              "way": null
+            }
+          ],
+          "move": "yaw"
+        },
+        {
+          "inputs": [
+            {
+              "game_default": false,
+              "input": "x",
+              "inverted": false,
+              "saturation": null,
+              "slot": 2,
+              "way": null
+            }
+          ],
+          "move": "roll"
+        },
+        {
+          "inputs": [
+            {
+              "game_default": true,
+              "input": "hat1_left",
+              "inverted": false,
+              "saturation": null,
+              "slot": 1,
+              "way": "low"
+            },
+            {
+              "game_default": true,
+              "input": "hat1_right",
+              "inverted": false,
+              "saturation": null,
+              "slot": 1,
+              "way": "high"
+            }
+          ],
+          "move": "strafe_lateral"
+        },
+        {
+          "inputs": [
+            {
+              "game_default": false,
+              "input": "rotz",
+              "inverted": true,
+              "saturation": null,
+              "slot": 2,
+              "way": null
+            }
+          ],
+          "move": "strafe_vertical"
+        },
+        {
+          "inputs": [],
+          "move": "throttle"
+        }
+      ],
       "game_running": true,
       "gap": null,
       "missing": [],
@@ -23529,6 +23928,85 @@
       },
       "commands": [],
       "controls_at": "2026-11-14T20:20:00Z",
+      "flight": [
+        {
+          "inputs": [
+            {
+              "game_default": true,
+              "input": "y",
+              "inverted": false,
+              "saturation": null,
+              "slot": 1,
+              "way": null
+            }
+          ],
+          "move": "pitch"
+        },
+        {
+          "inputs": [
+            {
+              "game_default": true,
+              "input": "x",
+              "inverted": false,
+              "saturation": 85,
+              "slot": 1,
+              "way": null
+            }
+          ],
+          "move": "yaw"
+        },
+        {
+          "inputs": [
+            {
+              "game_default": false,
+              "input": "x",
+              "inverted": false,
+              "saturation": null,
+              "slot": 2,
+              "way": null
+            }
+          ],
+          "move": "roll"
+        },
+        {
+          "inputs": [
+            {
+              "game_default": true,
+              "input": "hat1_left",
+              "inverted": false,
+              "saturation": null,
+              "slot": 1,
+              "way": "low"
+            },
+            {
+              "game_default": true,
+              "input": "hat1_right",
+              "inverted": false,
+              "saturation": null,
+              "slot": 1,
+              "way": "high"
+            }
+          ],
+          "move": "strafe_lateral"
+        },
+        {
+          "inputs": [
+            {
+              "game_default": false,
+              "input": "rotz",
+              "inverted": true,
+              "saturation": null,
+              "slot": 2,
+              "way": null
+            }
+          ],
+          "move": "strafe_vertical"
+        },
+        {
+          "inputs": [],
+          "move": "throttle"
+        }
+      ],
       "game_running": true,
       "gap": null,
       "missing": [],
@@ -23606,6 +24084,85 @@
       },
       "commands": [],
       "controls_at": "2026-11-14T20:20:00Z",
+      "flight": [
+        {
+          "inputs": [
+            {
+              "game_default": true,
+              "input": "y",
+              "inverted": false,
+              "saturation": null,
+              "slot": 1,
+              "way": null
+            }
+          ],
+          "move": "pitch"
+        },
+        {
+          "inputs": [
+            {
+              "game_default": true,
+              "input": "x",
+              "inverted": false,
+              "saturation": 85,
+              "slot": 1,
+              "way": null
+            }
+          ],
+          "move": "yaw"
+        },
+        {
+          "inputs": [
+            {
+              "game_default": false,
+              "input": "x",
+              "inverted": false,
+              "saturation": null,
+              "slot": 2,
+              "way": null
+            }
+          ],
+          "move": "roll"
+        },
+        {
+          "inputs": [
+            {
+              "game_default": true,
+              "input": "hat1_left",
+              "inverted": false,
+              "saturation": null,
+              "slot": 1,
+              "way": "low"
+            },
+            {
+              "game_default": true,
+              "input": "hat1_right",
+              "inverted": false,
+              "saturation": null,
+              "slot": 1,
+              "way": "high"
+            }
+          ],
+          "move": "strafe_lateral"
+        },
+        {
+          "inputs": [
+            {
+              "game_default": false,
+              "input": "rotz",
+              "inverted": true,
+              "saturation": null,
+              "slot": 2,
+              "way": null
+            }
+          ],
+          "move": "strafe_vertical"
+        },
+        {
+          "inputs": [],
+          "move": "throttle"
+        }
+      ],
       "game_running": true,
       "gap": null,
       "missing": [],
@@ -23686,6 +24243,85 @@
       },
       "commands": [],
       "controls_at": "2026-11-13T20:10:00Z",
+      "flight": [
+        {
+          "inputs": [
+            {
+              "game_default": true,
+              "input": "y",
+              "inverted": false,
+              "saturation": null,
+              "slot": 1,
+              "way": null
+            }
+          ],
+          "move": "pitch"
+        },
+        {
+          "inputs": [
+            {
+              "game_default": true,
+              "input": "x",
+              "inverted": false,
+              "saturation": 85,
+              "slot": 1,
+              "way": null
+            }
+          ],
+          "move": "yaw"
+        },
+        {
+          "inputs": [
+            {
+              "game_default": false,
+              "input": "x",
+              "inverted": false,
+              "saturation": null,
+              "slot": 2,
+              "way": null
+            }
+          ],
+          "move": "roll"
+        },
+        {
+          "inputs": [
+            {
+              "game_default": true,
+              "input": "hat1_left",
+              "inverted": false,
+              "saturation": null,
+              "slot": 1,
+              "way": "low"
+            },
+            {
+              "game_default": true,
+              "input": "hat1_right",
+              "inverted": false,
+              "saturation": null,
+              "slot": 1,
+              "way": "high"
+            }
+          ],
+          "move": "strafe_lateral"
+        },
+        {
+          "inputs": [
+            {
+              "game_default": false,
+              "input": "rotz",
+              "inverted": true,
+              "saturation": null,
+              "slot": 2,
+              "way": null
+            }
+          ],
+          "move": "strafe_vertical"
+        },
+        {
+          "inputs": [],
+          "move": "throttle"
+        }
+      ],
       "game_running": true,
       "gap": null,
       "missing": [],
@@ -23763,6 +24399,85 @@
       },
       "commands": [],
       "controls_at": "2026-11-14T20:20:00Z",
+      "flight": [
+        {
+          "inputs": [
+            {
+              "game_default": true,
+              "input": "y",
+              "inverted": false,
+              "saturation": null,
+              "slot": 1,
+              "way": null
+            }
+          ],
+          "move": "pitch"
+        },
+        {
+          "inputs": [
+            {
+              "game_default": true,
+              "input": "x",
+              "inverted": false,
+              "saturation": 85,
+              "slot": 1,
+              "way": null
+            }
+          ],
+          "move": "yaw"
+        },
+        {
+          "inputs": [
+            {
+              "game_default": false,
+              "input": "x",
+              "inverted": false,
+              "saturation": null,
+              "slot": 2,
+              "way": null
+            }
+          ],
+          "move": "roll"
+        },
+        {
+          "inputs": [
+            {
+              "game_default": true,
+              "input": "hat1_left",
+              "inverted": false,
+              "saturation": null,
+              "slot": 1,
+              "way": "low"
+            },
+            {
+              "game_default": true,
+              "input": "hat1_right",
+              "inverted": false,
+              "saturation": null,
+              "slot": 1,
+              "way": "high"
+            }
+          ],
+          "move": "strafe_lateral"
+        },
+        {
+          "inputs": [
+            {
+              "game_default": false,
+              "input": "rotz",
+              "inverted": true,
+              "saturation": null,
+              "slot": 2,
+              "way": null
+            }
+          ],
+          "move": "strafe_vertical"
+        },
+        {
+          "inputs": [],
+          "move": "throttle"
+        }
+      ],
       "game_running": true,
       "gap": null,
       "missing": [
@@ -23847,6 +24562,85 @@
         "pp_resortdevices joystick 1 2"
       ],
       "controls_at": "2026-11-14T20:20:00Z",
+      "flight": [
+        {
+          "inputs": [
+            {
+              "game_default": true,
+              "input": "y",
+              "inverted": false,
+              "saturation": null,
+              "slot": 1,
+              "way": null
+            }
+          ],
+          "move": "pitch"
+        },
+        {
+          "inputs": [
+            {
+              "game_default": true,
+              "input": "x",
+              "inverted": false,
+              "saturation": 85,
+              "slot": 1,
+              "way": null
+            }
+          ],
+          "move": "yaw"
+        },
+        {
+          "inputs": [
+            {
+              "game_default": false,
+              "input": "x",
+              "inverted": false,
+              "saturation": null,
+              "slot": 2,
+              "way": null
+            }
+          ],
+          "move": "roll"
+        },
+        {
+          "inputs": [
+            {
+              "game_default": true,
+              "input": "hat1_left",
+              "inverted": false,
+              "saturation": null,
+              "slot": 1,
+              "way": "low"
+            },
+            {
+              "game_default": true,
+              "input": "hat1_right",
+              "inverted": false,
+              "saturation": null,
+              "slot": 1,
+              "way": "high"
+            }
+          ],
+          "move": "strafe_lateral"
+        },
+        {
+          "inputs": [
+            {
+              "game_default": false,
+              "input": "rotz",
+              "inverted": true,
+              "saturation": null,
+              "slot": 2,
+              "way": null
+            }
+          ],
+          "move": "strafe_vertical"
+        },
+        {
+          "inputs": [],
+          "move": "throttle"
+        }
+      ],
       "game_running": true,
       "gap": null,
       "missing": [],
@@ -23924,6 +24718,85 @@
       },
       "commands": [],
       "controls_at": "2026-11-14T20:20:00Z",
+      "flight": [
+        {
+          "inputs": [
+            {
+              "game_default": true,
+              "input": "y",
+              "inverted": false,
+              "saturation": null,
+              "slot": 1,
+              "way": null
+            }
+          ],
+          "move": "pitch"
+        },
+        {
+          "inputs": [
+            {
+              "game_default": true,
+              "input": "x",
+              "inverted": false,
+              "saturation": 85,
+              "slot": 1,
+              "way": null
+            }
+          ],
+          "move": "yaw"
+        },
+        {
+          "inputs": [
+            {
+              "game_default": false,
+              "input": "x",
+              "inverted": false,
+              "saturation": null,
+              "slot": 2,
+              "way": null
+            }
+          ],
+          "move": "roll"
+        },
+        {
+          "inputs": [
+            {
+              "game_default": true,
+              "input": "hat1_left",
+              "inverted": false,
+              "saturation": null,
+              "slot": 1,
+              "way": "low"
+            },
+            {
+              "game_default": true,
+              "input": "hat1_right",
+              "inverted": false,
+              "saturation": null,
+              "slot": 1,
+              "way": "high"
+            }
+          ],
+          "move": "strafe_lateral"
+        },
+        {
+          "inputs": [
+            {
+              "game_default": false,
+              "input": "rotz",
+              "inverted": true,
+              "saturation": null,
+              "slot": 2,
+              "way": null
+            }
+          ],
+          "move": "strafe_vertical"
+        },
+        {
+          "inputs": [],
+          "move": "throttle"
+        }
+      ],
       "game_running": true,
       "gap": null,
       "missing": [],
@@ -24012,6 +24885,7 @@
       },
       "commands": [],
       "controls_at": null,
+      "flight": [],
       "game_running": true,
       "gap": "no_controls_file",
       "missing": [],
@@ -24089,6 +24963,85 @@
       },
       "commands": [],
       "controls_at": "2026-11-14T20:20:00Z",
+      "flight": [
+        {
+          "inputs": [
+            {
+              "game_default": true,
+              "input": "y",
+              "inverted": false,
+              "saturation": null,
+              "slot": 1,
+              "way": null
+            }
+          ],
+          "move": "pitch"
+        },
+        {
+          "inputs": [
+            {
+              "game_default": true,
+              "input": "x",
+              "inverted": false,
+              "saturation": 85,
+              "slot": 1,
+              "way": null
+            }
+          ],
+          "move": "yaw"
+        },
+        {
+          "inputs": [
+            {
+              "game_default": false,
+              "input": "x",
+              "inverted": false,
+              "saturation": null,
+              "slot": 2,
+              "way": null
+            }
+          ],
+          "move": "roll"
+        },
+        {
+          "inputs": [
+            {
+              "game_default": true,
+              "input": "hat1_left",
+              "inverted": false,
+              "saturation": null,
+              "slot": 1,
+              "way": "low"
+            },
+            {
+              "game_default": true,
+              "input": "hat1_right",
+              "inverted": false,
+              "saturation": null,
+              "slot": 1,
+              "way": "high"
+            }
+          ],
+          "move": "strafe_lateral"
+        },
+        {
+          "inputs": [
+            {
+              "game_default": false,
+              "input": "rotz",
+              "inverted": true,
+              "saturation": null,
+              "slot": 2,
+              "way": null
+            }
+          ],
+          "move": "strafe_vertical"
+        },
+        {
+          "inputs": [],
+          "move": "throttle"
+        }
+      ],
       "game_running": false,
       "gap": "no_session",
       "missing": [],
@@ -24166,6 +25119,85 @@
       },
       "commands": [],
       "controls_at": "2026-11-14T20:20:00Z",
+      "flight": [
+        {
+          "inputs": [
+            {
+              "game_default": true,
+              "input": "y",
+              "inverted": false,
+              "saturation": null,
+              "slot": 1,
+              "way": null
+            }
+          ],
+          "move": "pitch"
+        },
+        {
+          "inputs": [
+            {
+              "game_default": true,
+              "input": "x",
+              "inverted": false,
+              "saturation": 85,
+              "slot": 1,
+              "way": null
+            }
+          ],
+          "move": "yaw"
+        },
+        {
+          "inputs": [
+            {
+              "game_default": false,
+              "input": "x",
+              "inverted": false,
+              "saturation": null,
+              "slot": 2,
+              "way": null
+            }
+          ],
+          "move": "roll"
+        },
+        {
+          "inputs": [
+            {
+              "game_default": true,
+              "input": "hat1_left",
+              "inverted": false,
+              "saturation": null,
+              "slot": 1,
+              "way": "low"
+            },
+            {
+              "game_default": true,
+              "input": "hat1_right",
+              "inverted": false,
+              "saturation": null,
+              "slot": 1,
+              "way": "high"
+            }
+          ],
+          "move": "strafe_lateral"
+        },
+        {
+          "inputs": [
+            {
+              "game_default": false,
+              "input": "rotz",
+              "inverted": true,
+              "saturation": null,
+              "slot": 2,
+              "way": null
+            }
+          ],
+          "move": "strafe_vertical"
+        },
+        {
+          "inputs": [],
+          "move": "throttle"
+        }
+      ],
       "game_running": true,
       "gap": null,
       "missing": [],
@@ -24231,6 +25263,85 @@
       },
       "commands": [],
       "controls_at": "2026-11-14T20:20:00Z",
+      "flight": [
+        {
+          "inputs": [
+            {
+              "game_default": true,
+              "input": "y",
+              "inverted": false,
+              "saturation": null,
+              "slot": 1,
+              "way": null
+            }
+          ],
+          "move": "pitch"
+        },
+        {
+          "inputs": [
+            {
+              "game_default": true,
+              "input": "x",
+              "inverted": false,
+              "saturation": 85,
+              "slot": 1,
+              "way": null
+            }
+          ],
+          "move": "yaw"
+        },
+        {
+          "inputs": [
+            {
+              "game_default": false,
+              "input": "x",
+              "inverted": false,
+              "saturation": null,
+              "slot": 2,
+              "way": null
+            }
+          ],
+          "move": "roll"
+        },
+        {
+          "inputs": [
+            {
+              "game_default": true,
+              "input": "hat1_left",
+              "inverted": false,
+              "saturation": null,
+              "slot": 1,
+              "way": "low"
+            },
+            {
+              "game_default": true,
+              "input": "hat1_right",
+              "inverted": false,
+              "saturation": null,
+              "slot": 1,
+              "way": "high"
+            }
+          ],
+          "move": "strafe_lateral"
+        },
+        {
+          "inputs": [
+            {
+              "game_default": false,
+              "input": "rotz",
+              "inverted": true,
+              "saturation": null,
+              "slot": 2,
+              "way": null
+            }
+          ],
+          "move": "strafe_vertical"
+        },
+        {
+          "inputs": [],
+          "move": "throttle"
+        }
+      ],
       "game_running": false,
       "gap": "no_sticks",
       "missing": [],
@@ -24308,6 +25419,85 @@
       },
       "commands": [],
       "controls_at": "2026-11-15T20:10:00Z",
+      "flight": [
+        {
+          "inputs": [
+            {
+              "game_default": true,
+              "input": "y",
+              "inverted": false,
+              "saturation": null,
+              "slot": 1,
+              "way": null
+            }
+          ],
+          "move": "pitch"
+        },
+        {
+          "inputs": [
+            {
+              "game_default": true,
+              "input": "x",
+              "inverted": false,
+              "saturation": 85,
+              "slot": 1,
+              "way": null
+            }
+          ],
+          "move": "yaw"
+        },
+        {
+          "inputs": [
+            {
+              "game_default": false,
+              "input": "x",
+              "inverted": false,
+              "saturation": null,
+              "slot": 2,
+              "way": null
+            }
+          ],
+          "move": "roll"
+        },
+        {
+          "inputs": [
+            {
+              "game_default": true,
+              "input": "hat1_left",
+              "inverted": false,
+              "saturation": null,
+              "slot": 1,
+              "way": "low"
+            },
+            {
+              "game_default": true,
+              "input": "hat1_right",
+              "inverted": false,
+              "saturation": null,
+              "slot": 1,
+              "way": "high"
+            }
+          ],
+          "move": "strafe_lateral"
+        },
+        {
+          "inputs": [
+            {
+              "game_default": false,
+              "input": "rotz",
+              "inverted": true,
+              "saturation": null,
+              "slot": 2,
+              "way": null
+            }
+          ],
+          "move": "strafe_vertical"
+        },
+        {
+          "inputs": [],
+          "move": "throttle"
+        }
+      ],
       "game_running": false,
       "gap": "log_older",
       "missing": [],
@@ -24385,6 +25575,7 @@
       },
       "commands": [],
       "controls_at": "2026-11-14T20:20:00Z",
+      "flight": [],
       "game_running": true,
       "gap": "controls_profiles",
       "missing": [],
@@ -24465,6 +25656,85 @@
         "pp_resortdevices joystick 1 4"
       ],
       "controls_at": "2026-11-14T20:20:00Z",
+      "flight": [
+        {
+          "inputs": [
+            {
+              "game_default": true,
+              "input": "y",
+              "inverted": false,
+              "saturation": null,
+              "slot": 1,
+              "way": null
+            }
+          ],
+          "move": "pitch"
+        },
+        {
+          "inputs": [
+            {
+              "game_default": true,
+              "input": "x",
+              "inverted": false,
+              "saturation": 85,
+              "slot": 1,
+              "way": null
+            }
+          ],
+          "move": "yaw"
+        },
+        {
+          "inputs": [
+            {
+              "game_default": false,
+              "input": "x",
+              "inverted": false,
+              "saturation": null,
+              "slot": 2,
+              "way": null
+            }
+          ],
+          "move": "roll"
+        },
+        {
+          "inputs": [
+            {
+              "game_default": true,
+              "input": "hat1_left",
+              "inverted": false,
+              "saturation": null,
+              "slot": 1,
+              "way": "low"
+            },
+            {
+              "game_default": true,
+              "input": "hat1_right",
+              "inverted": false,
+              "saturation": null,
+              "slot": 1,
+              "way": "high"
+            }
+          ],
+          "move": "strafe_lateral"
+        },
+        {
+          "inputs": [
+            {
+              "game_default": false,
+              "input": "rotz",
+              "inverted": true,
+              "saturation": null,
+              "slot": 2,
+              "way": null
+            }
+          ],
+          "move": "strafe_vertical"
+        },
+        {
+          "inputs": [],
+          "move": "throttle"
+        }
+      ],
       "game_running": true,
       "gap": null,
       "missing": [],
@@ -24542,6 +25812,85 @@
       },
       "commands": [],
       "controls_at": "2026-11-14T20:20:00Z",
+      "flight": [
+        {
+          "inputs": [
+            {
+              "game_default": true,
+              "input": "y",
+              "inverted": false,
+              "saturation": null,
+              "slot": 1,
+              "way": null
+            }
+          ],
+          "move": "pitch"
+        },
+        {
+          "inputs": [
+            {
+              "game_default": true,
+              "input": "x",
+              "inverted": false,
+              "saturation": 85,
+              "slot": 1,
+              "way": null
+            }
+          ],
+          "move": "yaw"
+        },
+        {
+          "inputs": [
+            {
+              "game_default": false,
+              "input": "x",
+              "inverted": false,
+              "saturation": null,
+              "slot": 2,
+              "way": null
+            }
+          ],
+          "move": "roll"
+        },
+        {
+          "inputs": [
+            {
+              "game_default": true,
+              "input": "hat1_left",
+              "inverted": false,
+              "saturation": null,
+              "slot": 1,
+              "way": "low"
+            },
+            {
+              "game_default": true,
+              "input": "hat1_right",
+              "inverted": false,
+              "saturation": null,
+              "slot": 1,
+              "way": "high"
+            }
+          ],
+          "move": "strafe_lateral"
+        },
+        {
+          "inputs": [
+            {
+              "game_default": false,
+              "input": "rotz",
+              "inverted": true,
+              "saturation": null,
+              "slot": 2,
+              "way": null
+            }
+          ],
+          "move": "strafe_vertical"
+        },
+        {
+          "inputs": [],
+          "move": "throttle"
+        }
+      ],
       "game_running": true,
       "gap": null,
       "missing": [],
@@ -24619,6 +25968,85 @@
       },
       "commands": [],
       "controls_at": "2026-11-14T20:20:00Z",
+      "flight": [
+        {
+          "inputs": [
+            {
+              "game_default": true,
+              "input": "y",
+              "inverted": false,
+              "saturation": null,
+              "slot": 1,
+              "way": null
+            }
+          ],
+          "move": "pitch"
+        },
+        {
+          "inputs": [
+            {
+              "game_default": true,
+              "input": "x",
+              "inverted": false,
+              "saturation": 85,
+              "slot": 1,
+              "way": null
+            }
+          ],
+          "move": "yaw"
+        },
+        {
+          "inputs": [
+            {
+              "game_default": false,
+              "input": "x",
+              "inverted": false,
+              "saturation": null,
+              "slot": 2,
+              "way": null
+            }
+          ],
+          "move": "roll"
+        },
+        {
+          "inputs": [
+            {
+              "game_default": true,
+              "input": "hat1_left",
+              "inverted": false,
+              "saturation": null,
+              "slot": 1,
+              "way": "low"
+            },
+            {
+              "game_default": true,
+              "input": "hat1_right",
+              "inverted": false,
+              "saturation": null,
+              "slot": 1,
+              "way": "high"
+            }
+          ],
+          "move": "strafe_lateral"
+        },
+        {
+          "inputs": [
+            {
+              "game_default": false,
+              "input": "rotz",
+              "inverted": true,
+              "saturation": null,
+              "slot": 2,
+              "way": null
+            }
+          ],
+          "move": "strafe_vertical"
+        },
+        {
+          "inputs": [],
+          "move": "throttle"
+        }
+      ],
       "game_running": true,
       "gap": null,
       "missing": [],
@@ -24706,6 +26134,85 @@
       },
       "commands": [],
       "controls_at": "2026-11-14T20:20:00Z",
+      "flight": [
+        {
+          "inputs": [
+            {
+              "game_default": true,
+              "input": "y",
+              "inverted": false,
+              "saturation": null,
+              "slot": 1,
+              "way": null
+            }
+          ],
+          "move": "pitch"
+        },
+        {
+          "inputs": [
+            {
+              "game_default": true,
+              "input": "x",
+              "inverted": false,
+              "saturation": 85,
+              "slot": 1,
+              "way": null
+            }
+          ],
+          "move": "yaw"
+        },
+        {
+          "inputs": [
+            {
+              "game_default": false,
+              "input": "x",
+              "inverted": false,
+              "saturation": null,
+              "slot": 2,
+              "way": null
+            }
+          ],
+          "move": "roll"
+        },
+        {
+          "inputs": [
+            {
+              "game_default": true,
+              "input": "hat1_left",
+              "inverted": false,
+              "saturation": null,
+              "slot": 1,
+              "way": "low"
+            },
+            {
+              "game_default": true,
+              "input": "hat1_right",
+              "inverted": false,
+              "saturation": null,
+              "slot": 1,
+              "way": "high"
+            }
+          ],
+          "move": "strafe_lateral"
+        },
+        {
+          "inputs": [
+            {
+              "game_default": false,
+              "input": "rotz",
+              "inverted": true,
+              "saturation": null,
+              "slot": 2,
+              "way": null
+            }
+          ],
+          "move": "strafe_vertical"
+        },
+        {
+          "inputs": [],
+          "move": "throttle"
+        }
+      ],
       "game_running": true,
       "gap": null,
       "missing": [],
@@ -24771,6 +26278,85 @@
       },
       "commands": [],
       "controls_at": "2026-11-14T20:20:00Z",
+      "flight": [
+        {
+          "inputs": [
+            {
+              "game_default": true,
+              "input": "y",
+              "inverted": false,
+              "saturation": null,
+              "slot": 1,
+              "way": null
+            }
+          ],
+          "move": "pitch"
+        },
+        {
+          "inputs": [
+            {
+              "game_default": true,
+              "input": "x",
+              "inverted": false,
+              "saturation": 85,
+              "slot": 1,
+              "way": null
+            }
+          ],
+          "move": "yaw"
+        },
+        {
+          "inputs": [
+            {
+              "game_default": false,
+              "input": "x",
+              "inverted": false,
+              "saturation": null,
+              "slot": 2,
+              "way": null
+            }
+          ],
+          "move": "roll"
+        },
+        {
+          "inputs": [
+            {
+              "game_default": true,
+              "input": "hat1_left",
+              "inverted": false,
+              "saturation": null,
+              "slot": 1,
+              "way": "low"
+            },
+            {
+              "game_default": true,
+              "input": "hat1_right",
+              "inverted": false,
+              "saturation": null,
+              "slot": 1,
+              "way": "high"
+            }
+          ],
+          "move": "strafe_lateral"
+        },
+        {
+          "inputs": [
+            {
+              "game_default": false,
+              "input": "rotz",
+              "inverted": true,
+              "saturation": null,
+              "slot": 2,
+              "way": null
+            }
+          ],
+          "move": "strafe_vertical"
+        },
+        {
+          "inputs": [],
+          "move": "throttle"
+        }
+      ],
       "game_running": true,
       "gap": null,
       "missing": [],
@@ -24848,6 +26434,85 @@
       },
       "commands": [],
       "controls_at": "2026-11-14T20:20:00Z",
+      "flight": [
+        {
+          "inputs": [
+            {
+              "game_default": true,
+              "input": "y",
+              "inverted": false,
+              "saturation": null,
+              "slot": 1,
+              "way": null
+            }
+          ],
+          "move": "pitch"
+        },
+        {
+          "inputs": [
+            {
+              "game_default": true,
+              "input": "x",
+              "inverted": false,
+              "saturation": 85,
+              "slot": 1,
+              "way": null
+            }
+          ],
+          "move": "yaw"
+        },
+        {
+          "inputs": [
+            {
+              "game_default": false,
+              "input": "x",
+              "inverted": false,
+              "saturation": null,
+              "slot": 2,
+              "way": null
+            }
+          ],
+          "move": "roll"
+        },
+        {
+          "inputs": [
+            {
+              "game_default": true,
+              "input": "hat1_left",
+              "inverted": false,
+              "saturation": null,
+              "slot": 1,
+              "way": "low"
+            },
+            {
+              "game_default": true,
+              "input": "hat1_right",
+              "inverted": false,
+              "saturation": null,
+              "slot": 1,
+              "way": "high"
+            }
+          ],
+          "move": "strafe_lateral"
+        },
+        {
+          "inputs": [
+            {
+              "game_default": false,
+              "input": "rotz",
+              "inverted": true,
+              "saturation": null,
+              "slot": 2,
+              "way": null
+            }
+          ],
+          "move": "strafe_vertical"
+        },
+        {
+          "inputs": [],
+          "move": "throttle"
+        }
+      ],
       "game_running": true,
       "gap": null,
       "missing": [
@@ -56026,9 +57691,27 @@
         "states": [],
         "unit": null,
         "verified": true
+      },
+      {
+        "bindable": true,
+        "class": "plain",
+        "family": "ship",
+        "id": "ship.quantum.destination_kind",
+        "kind": "state",
+        "needs_ship": true,
+        "severity": null,
+        "states": [
+          "marker",
+          "world",
+          "station",
+          "surface",
+          "rocks"
+        ],
+        "unit": null,
+        "verified": false
       }
     ],
-    "version": 7
+    "version": 8
   },
   "starorg_pull": {
     "added": [
@@ -67740,6 +69423,7 @@
       "ship.power.sensors": null,
       "ship.power.shield_emitters": null,
       "ship.quantum.calibration": null,
+      "ship.quantum.destination_kind": null,
       "ship.quantum.distance": null,
       "ship.quantum.eta": null,
       "ship.quantum.floor": null,
@@ -67778,7 +69462,7 @@
       "timers.vault": null,
       "timers.vault.at": null
     },
-    "version": 7
+    "version": 8
   },
   "telemetry_sound_data": {
     "data": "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",

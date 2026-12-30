@@ -4,6 +4,7 @@
  * a transparent window of its own. Off by default. Re-exported by types.ts.
  */
 import { call } from './client';
+import type { ChannelRef } from './types';
 
 /** Event name of [`GameOverlayStatus`], to every window on each change. */
 export const GAME_OVERLAY_EVENT = 'game-overlay-status';
@@ -77,8 +78,10 @@ export interface GameOverlayArrange { session: number; slot: string; phase: 'sta
 /**
  * `needs` of a row: what it needs before it is offered (lib/designer/partConditions.ts); absent:
  * nothing. `facts`: whether each need was met when it started; absent: every need is met.
+ * `cockpit`: the ship whose cockpit guides are drawn (lib/designer/cockpitZones.ts) and the field of
+ * view for them (vertical degrees; null: not known); absent: none.
  */
-export interface ArrangeKit { v: 1; design: unknown; panels: Record<string, unknown>; looks: Record<string, unknown>; catalogue: { ref: string | null; name: string; from: string; cells: [number, number]; needs?: string[] }[]; in_obs: 'on' | 'off' | null; facts?: { relay_plugin: boolean; relay_room: boolean; navigation: boolean } }
+export interface ArrangeKit { v: 1; design: unknown; panels: Record<string, unknown>; looks: Record<string, unknown>; catalogue: { ref: string | null; name: string; from: string; cells: [number, number]; needs?: string[] }[]; in_obs: 'on' | 'off' | null; facts?: { relay_plugin: boolean; relay_room: boolean; navigation: boolean }; cockpit?: { ship: string; fov: number | null } }
 export type ArrangeOutcome = { ok: true; slot: string } | { ok: false; why: 'conflict' | 'full' | 'error'; message: string };
 /** `arrange` to the window. Logical px of the monitor, counted from its corner. */
 export interface ArrangeStart { session: number; slot: string; monitor: { name: string | null; w: number; h: number }; k: number; page: string; rects: Record<string, Record<string, [number, number, number, number]>>; keys: boolean; idle_s: number; kit: ArrangeKit; draft: unknown | null }
@@ -112,6 +115,11 @@ export type GameOverlayMessage =
   | { kind: 'arrange-saved'; data: { ok: false; why: 'conflict' | 'full' | 'error' | 'no-answer'; message: string } }
   | { kind: 'arrange-end'; data: { why: ArrangeEnd } };
 
+/** The field of view the game saved: degrees from the top of the view to its bottom, 20 to 150; null: its file says none. */
+export interface GameFov {
+  vertical: number | null;
+}
+
 /** `null` puts a setting back to its default. */
 export type GameOverlayPatch = { [K in keyof GameOverlayPrefs]?: GameOverlayPrefs[K] | null };
 
@@ -130,6 +138,7 @@ export interface GameOverlayCommandMap {
   game_overlay_arrange_beat: [{ req: { session: number; active: boolean; draft: unknown | null } }, null];
   game_overlay_arrange_save: [{ req: { session: number; design: unknown; copy: boolean; force: boolean; open: boolean } }, null];
   game_overlay_arrange_end: [{ req: { session: number; why: 'cancel' | 'esc' | 'editor' } }, null];
+  game_overlay_fov: [{ req: { channel: ChannelRef } }, GameFov];
 }
 
 /** Same order as `GAME_OVERLAY_COMMAND_NAMES` in contract/game_overlay.rs. */
@@ -147,6 +156,7 @@ export const GAME_OVERLAY_COMMANDS = [
   'game_overlay_arrange_beat',
   'game_overlay_arrange_save',
   'game_overlay_arrange_end',
+  'game_overlay_fov',
 ] as const satisfies readonly (keyof GameOverlayCommandMap)[];
 
 export const gameOverlayApi = {
@@ -172,4 +182,6 @@ export const gameOverlayApi = {
   arrangeBeat: (session: number, active: boolean, draft: unknown | null) => call('game_overlay_arrange_beat', { req: { session, active, draft } }),
   arrangeSave: (session: number, design: unknown, copy: boolean, force: boolean, open = false) => call('game_overlay_arrange_save', { req: { session, design, copy, force, open } }),
   arrangeEnd: (session: number, why: 'cancel' | 'esc' | 'editor') => call('game_overlay_arrange_end', { req: { session, why } }),
+  /** For the editor's cockpit guides: this number of the game's settings file, and nothing else of it. */
+  fov: (channel: ChannelRef) => call('game_overlay_fov', { req: { channel } }),
 };

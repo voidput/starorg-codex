@@ -162,7 +162,7 @@ fn controls(batch: &mut Batch, index: &Index, raw: Option<&Json>) {
 
 // ---- ship ---------------------------------------------------------------------------------
 
-const SHIP_SIGNALS: [&str; 62] = [
+const SHIP_SIGNALS: [&str; 63] = [
     "ship.speed",
     "ship.vertical_speed",
     "ship.heading",
@@ -225,6 +225,7 @@ const SHIP_SIGNALS: [&str; 62] = [
     "ship.gun7.state",
     "ship.gun8.name",
     "ship.gun8.state",
+    "ship.quantum.destination_kind",
 ];
 
 /// Guns with signals of their own.
@@ -365,13 +366,28 @@ fn ship_more(batch: &mut Batch, frame: &Frame, jump: Option<f64>) {
         };
         set(id.as_str(), value);
     }
-    let distance = frame
+    let quantum = frame
         .snapshot
         .ship
         .as_ref()
-        .and_then(|s| s.quantum.as_ref())
-        .and_then(|q| q.distance_m);
-    set("ship.quantum.distance", number(distance));
+        .and_then(|s| s.quantum.as_ref());
+    set(
+        "ship.quantum.distance",
+        number(quantum.and_then(|q| q.distance_m)),
+    );
+    set(
+        "ship.quantum.destination_kind",
+        match quantum.and_then(|q| q.destination.as_deref()) {
+            Some(name) => state_value(
+                sig("ship.quantum.destination_kind"),
+                crate::destination::kind_of(name),
+                None,
+                false,
+                false,
+            ),
+            None => Value::NotAvailable,
+        },
+    );
     set("ship.quantum.progress", number(jump));
     set(
         "ship.quantum.floor",

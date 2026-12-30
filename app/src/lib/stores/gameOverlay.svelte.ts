@@ -19,6 +19,7 @@ import { MAX_OVERLAYS, freeOverlaySlot, isOverlaySlot, newOnScreen, type Overlay
 import { designer } from '@/lib/designer/store.svelte';
 import { arrangeEnded } from '@/lib/gameOverlayCard';
 import { app } from '@/lib/stores/app.svelte';
+import { cockpitGuide } from '@/lib/stores/cockpitGuide.svelte';
 import { partNeeds } from '@/lib/stores/partNeeds.svelte';
 import { toast } from '@/lib/stores/toast.svelte';
 
@@ -108,7 +109,8 @@ class GameOverlayState {
       const resume = this.status?.arrange_draft === slot;
       // What the parts need, as it is now: the overlay's window follows the changes itself.
       await partNeeds.ensure();
-      const kit = arrangeKit(d, { own: designer.data.panels, panels: designer.panels, looks: designer.looks, packs: designer.packItems }, inObs, partNeeds.facts);
+      await cockpitGuide.read();
+      const kit = arrangeKit(d, { own: designer.data.panels, panels: designer.panels, looks: designer.looks, packs: designer.packItems }, inObs, partNeeds.facts, cockpitGuide.guide);
       const s = await gameOverlayApi.arrange(slot, kit, resume);
       if (s.arrange) this.#track.begin(s.arrange.session, slot, d, resume);
       this.#take(s);

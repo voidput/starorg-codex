@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import type { SignalWire } from '../src/lib/contract/telemetry.ts';
-import { ARRIVE_S, ENGAGE_MS, JUMP_SIGNALS, JUMP_STYLES, JumpClock, PORTALS, engageFrame, follow, hotRun, hotShare, jumpWords, moves, pathOf, phaseOf, pointAt, portalOf, shares, spokenDuration, spokenJump, streaksOf, tunnelRings, type JumpPhase } from '../src/lib/designer/jumpView.ts';
+import { ARRIVE_S, DESTINATIONS, ENGAGE_MS, JUMP_SIGNALS, JUMP_STYLES, JumpClock, PORTALS, destinationOf, engageFrame, follow, hotRun, hotShare, jumpWords, moves, pathOf, phaseOf, pointAt, portalOf, shares, spokenDuration, spokenJump, streaksOf, tunnelRings, type JumpPhase } from '../src/lib/designer/jumpView.ts';
 import { BEFORE_JUMP, CALIBRATED, SPOOLED } from '../src/lib/designer/builtins/_panels.ts';
 import { LOOK_FILES as BUILTIN_LOOK_LIST } from '../src/lib/designer/builtins/looks.gen.ts';
 import { LOOK_MAKER_IDS } from '../src/lib/designer/makers.ts';
@@ -183,6 +183,26 @@ test('the element: its fixed source, its style, and the ready-made panel on the 
   assert.equal(q.pages[0]!.panels.find((x) => x.id === 'jump')?.panel, 'builtin-jump-view');
   // The panel it took the place of is still a built-in, unchanged in id.
   assert.ok(BUILTIN_PANELS['builtin-jump-large']);
+});
+
+test('an edited copy of a maker look from before its colour was measured keeps its portal', () => {
+  const copy = (accent: string) => portalOf('auto', { name: 'Mine', colour: { accent } } as never);
+  assert.equal(copy('#2fc7c0'), 'aopoa');
+  assert.equal(copy('#b4d95f'), 'aopoa');
+  assert.equal(copy('#010203'), 'ring');
+});
+
+test('the destination: its kind from the drive, the plain marker without one, every drawing small enough', () => {
+  assert.equal(destinationOf(drive('traveling')), null);
+  assert.equal(destinationOf(drive('traveling', { 'ship.quantum.destination_kind': { special: 'na' } as SignalWire })), null);
+  assert.equal(destinationOf(drive('traveling', { 'ship.quantum.destination_kind': state('toString') })), null);
+  const kinds = signalDef('ship.quantum.destination_kind')!.kind;
+  assert.ok(kinds.t === 'state');
+  assert.deepEqual(Object.keys(DESTINATIONS), kinds.t === 'state' ? [...kinds.keys] : []);
+  for (const k of Object.keys(DESTINATIONS) as (keyof typeof DESTINATIONS)[]) {
+    assert.equal(destinationOf(drive('traveling', { 'ship.quantum.destination_kind': state(k) })), k);
+    for (const [x, y] of [...DESTINATIONS[k].mark, ...DESTINATIONS[k].fine].flat()) assert.ok(Math.hypot(x, y) <= 21, `${k}: ${x}, ${y}`);
+  }
 });
 
 test('the renderer only draws, and moves only with motion, on screen, in a visible window, at 30 frames', () => {

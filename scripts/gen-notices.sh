@@ -48,6 +48,14 @@ HEAD
   cat scripts/notices/xyxyll-MIT.txt
   echo '```'
   echo
+  echo "## Stay On Target"
+  echo
+  echo "What sort of place a quantum jump ends at (crates/starorg-telemetry/src/destination.rs), the colours of seven ship makers' looks (app/src/lib/designer/makers.ts), reading what moves the ship from the game's controls file (app/src-tauri/src/joysticks/flight.rs), where a ship's own instruments are on the screen and how the field of view moves them (app/src/lib/designer/cockpitZones.ts) and reading the field of view (crates/starorg-core/src/telemetry.rs) are adapted from Stay On Target (https://github.com/Adobe-Wan/stay-on-target), under the MIT License:"
+  echo
+  echo '```'
+  cat scripts/notices/stay-on-target-MIT.txt
+  echo '```'
+  echo
   echo "## Bundled fonts"
   echo
   echo "Barlow Condensed (one weight, unmodified) in app/src/assets/fonts/, under the SIL Open Font License 1.1:"

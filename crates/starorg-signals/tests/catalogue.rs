@@ -283,6 +283,15 @@ fn version_7_adds_the_light_at_the_destination_and_the_timers() {
 }
 
 #[test]
+fn version_8_adds_the_kind_of_destination_as_a_plain_word() {
+    let added: Vec<_> = signals().iter().filter(|d| d.since == 8).collect();
+    assert_eq!(added.len(), 1);
+    assert_eq!(added[0].id, "ship.quantum.destination_kind");
+    assert_eq!(added[0].class, Class::Plain);
+    assert!(matches!(added[0].kind, Kind::State { .. }));
+}
+
+#[test]
 fn version_4_adds_two_plain_alerts() {
     let added: Vec<_> = signals()
         .iter()

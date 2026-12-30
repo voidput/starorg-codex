@@ -3,7 +3,7 @@
 //! `app/src/lib/contract/mock-game-overlay.ts`.
 
 use super::mock::MockBackend;
-use crate::contract::game_overlay::GameOverlayBackend;
+use crate::contract::game_overlay::{GameFov, GameFovRequest, GameOverlayBackend};
 use crate::contract::types::{CmdResult, LogLevel};
 use starorg_core::config::GameOverlayPrefs;
 
@@ -31,6 +31,13 @@ impl GameOverlayBackend for MockBackend {
     fn game_overlay_activity(&self, line: &str, warn: bool) {
         let level = if warn { LogLevel::Warn } else { LogLevel::Info };
         self.log(level, None, None, line);
+    }
+
+    fn game_overlay_fov(&self, _req: GameFovRequest) -> CmdResult<GameFov> {
+        // 105 in the game's options on a 16:9 screen.
+        Ok(GameFov {
+            vertical: Some(72.49),
+        })
     }
 
     fn game_overlay_command(&self) -> String {

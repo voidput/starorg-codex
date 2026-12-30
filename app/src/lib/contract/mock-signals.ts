@@ -210,6 +210,7 @@ export function mockSignals(i: MockSignalsInput): L.TelemetrySignals {
     'ship.power.gravity_generators': onOff(false),
     'ship.quantum.distance': quantum ? Math.round(2.4e7 * (1 - jump)) * 1000 : NA,
     'ship.quantum.progress': quantum ? r2(jump) : NA,
+    'ship.quantum.destination_kind': quantum ? state('station') : NA,
     'ship.quantum.floor': quantum || ground ? NA : state(sin(11) > 0 ? 'clear' : 'low', { caution: sin(11) <= 0 }),
     'ship.quantum.eta': quantum ? r0(64 * (1 - jump)) : NA,
     'control.lights': onOff(i.lights),
