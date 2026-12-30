@@ -176,7 +176,7 @@ OTHER DEALINGS IN THE FONT SOFTWARE.
 
 ## Rust crates
 
-- MIT License: 484 crate(s)
+- MIT License: 489 crate(s)
 - ISC License: 25 crate(s)
 - Unicode License v3: 19 crate(s)
 - Apache License 2.0: 16 crate(s)
@@ -7100,10 +7100,10 @@ SOFTWARE.
 ### MIT License
 
 Used by:
-- zbus 5.19.0
-- zbus_macros 5.19.0
+- zbus 5.19.2
+- zbus_macros 5.19.2
 - zbus_names 4.3.5
-- zvariant 5.15.1
+- zvariant 5.15.2
 - zvariant_derive 5.15.1
 
 ```text
@@ -8808,13 +8808,18 @@ Used by:
 - windows-registry 0.6.1
 - windows-result 0.4.1
 - windows-strings 0.5.1
+- windows-sys 0.52.0
+- windows-sys 0.59.0
 - windows-sys 0.60.2
 - windows-sys 0.61.2
+- windows-targets 0.52.6
 - windows-targets 0.53.5
 - windows-threading 0.2.1
 - windows-version 0.1.7
 - windows 0.62.2
+- windows_x86_64_gnu 0.52.6
 - windows_x86_64_gnu 0.53.1
+- windows_x86_64_msvc 0.52.6
 - windows_x86_64_msvc 0.53.1
 - zune-inflate 0.2.54
 
@@ -9208,7 +9213,7 @@ Used by:
 - x11-dl 2.21.0
 - x11 2.21.0
 - zmij 1.0.23
-- zvariant_utils 4.2.0
+- zvariant_utils 4.2.1
 
 ```text
 Permission is hereby granted, free of charge, to any
