@@ -2,7 +2,7 @@
 //! ([`crate::game_overlay::Host`]) does the work over `config.toml` `[game_overlay]`.
 
 use super::RealBackend;
-use crate::contract::game_overlay::GameOverlayBackend;
+use crate::contract::game_overlay::{GameFov, GameFovRequest, GameOverlayBackend};
 use crate::contract::types::{CmdResult, LogLevel};
 use starorg_core::config::{Config, GameOverlayPrefs};
 
@@ -29,5 +29,13 @@ impl GameOverlayBackend for RealBackend {
     fn game_overlay_activity(&self, line: &str, warn: bool) {
         let level = if warn { LogLevel::Warn } else { LogLevel::Info };
         self.log(level, None, None, line);
+    }
+
+    fn game_overlay_fov(&self, req: GameFovRequest) -> CmdResult<GameFov> {
+        let f = self.resolve(&req.channel)?;
+        let c = f.channel(&req.channel.channel)?;
+        Ok(GameFov {
+            vertical: starorg_core::telemetry::field_of_view(&c.dir),
+        })
     }
 }

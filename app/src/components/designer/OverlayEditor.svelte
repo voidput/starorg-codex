@@ -26,6 +26,7 @@
   import Segmented from '@/components/common/Segmented.svelte';
   import ArrangeButton from './ArrangeButton.svelte';
   import CanvasSize from './CanvasSize.svelte';
+  import CockpitPicker from './CockpitPicker.svelte';
   import LookOptions from './LookOptions.svelte';
   import OverlayCanvas from './OverlayCanvas.svelte';
   import OverlayDesignObs from './OverlayDesignObs.svelte';
@@ -60,6 +61,8 @@
   } from '@/lib/designer/overlayDesigns';
   import { addOffer, panelOffers, placePart, sizePart, takeOffPart, type PartOffer } from '@/lib/designer/overlayEdit';
   import { gate, panelNeeds } from '@/lib/designer/partConditions';
+  import { cockpitZones, coversZone } from '@/lib/designer/cockpitZones';
+  import { cockpitGuide } from '@/lib/stores/cockpitGuide.svelte';
   import { partNeeds } from '@/lib/stores/partNeeds.svelte';
   import { otherSounds, overlaySample, partShows, sampleRules, withOwnItems } from '@/lib/designer/overlayUse';
   import { shareOverlay, type DesignShare } from '@/lib/designer/packItems';
@@ -111,6 +114,9 @@
   const dirty = $derived(saved === null || !sameJson(d, origin));
   const panelOf = (ref: string) => panelFor(ref, designer.panels);
   const names = (p: OverlayPart) => partName(p, panelOf);
+  /** The cockpit guides: drawn on this canvas only, never in the design. */
+  const zones = $derived(cockpitGuide.guide ? cockpitZones(cockpitGuide.guide.ship, cockpitGuide.guide.fov, d) : []);
+  const covering = $derived(zones.length ? page.parts.filter((p) => coversZone(p, zones)).map(names) : []);
   const others = $derived(otherSounds(saved, designer.overlays, status?.views ?? []));
   const DRAFT = 'This overlay';
   const sel = 'border-input bg-background h-8 w-full rounded-md border px-2 text-[12.5px] outline-none focus-visible:ring-2 focus-visible:ring-ring/50';
@@ -387,6 +393,7 @@
           <Button size="sm" variant="outline" title="Only here, to line things up: never saved, never on stream" onclick={() => pictureInput?.click()}><Image aria-hidden="true" /> Picture behind…</Button>
         {/if}
       </div>
+      <CockpitPicker canvas={d} class={cn(sel, 'w-auto')} />
       <OverlayCanvas
         bind:this={canvas}
         design={d}
@@ -397,11 +404,13 @@
         {selected}
         {picture}
         {backdrop}
+        {zones}
         maxHeight={Math.max(260, Math.min(720, Math.round(winH * 0.58)))}
         onselect={(s) => (selected = s)}
         onplace={place}
         onremove={takeOff}
       />
+      {#if covering.length}<p class="text-muted-foreground text-[12px]" role="status" data-cockpit-covered>Over the cockpit's own instruments: {covering.join(', ')}.</p>{/if}
       <p class="sr-only" aria-live="polite">{say}</p>
       <p class="text-muted-foreground min-h-[1.2em] text-[12px]" aria-hidden="true">{say || `${d.w} x ${d.h}, drawn with made-up values. The backdrop is not part of the overlay: that area is see-through on stream and over the game.`}</p>
 

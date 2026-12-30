@@ -20,6 +20,6 @@ export const LOCAL_FILES_NOTE =
 /** Credits for what others worked out (About -> Credits; docs/user-guide.md names them too). */
 export const CREDITS: readonly string[] = [
   "Ship maker themes (each maker's HUD colour, border shape and weight, Drake's amber glass): pulled from the game by AdobeWan AVS.",
-  "Colours of the Aopoa, Argo, Banu, Consolidated Outland, Crusader, Greycat and Grey's Market looks, and telling what sort of place a quantum jump ends at: from Stay On Target by AdobeWan AVS (MIT).",
+  "Colours of the Aopoa, Argo, Banu, Consolidated Outland, Crusader, Greycat and Grey's Market looks, telling what sort of place a quantum jump ends at, reading the flight controls from the game's controls file, and the overlay editor's cockpit guides with the field of view they are drawn for: from Stay On Target by AdobeWan AVS (MIT).",
   `Voice callouts (Settings > Add-ons > Live telemetry > Sounds): voice lines generated with ElevenLabs voices (${voiceCredits()}) by the StarOrg Codex owner.`,
 ];

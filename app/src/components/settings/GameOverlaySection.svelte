@@ -33,9 +33,8 @@
   import { putOverlayDesign } from '@/lib/designer/layouts';
   import { MAX_OVERLAYS, freeOverlaySlot, type OverlayDesign, type OverlaySlot } from '@/lib/designer/overlayDesigns';
   import { designer } from '@/lib/designer/store.svelte';
-  import { monitorPixels } from '@/lib/display';
   import { toast } from '@/lib/stores/toast.svelte';
-  import { chosenMonitor, desktopLine, gameOverlayLine, monitorOptions, pickMonitor, type StatusStep } from '@/lib/gameOverlayCard';
+  import { chosenMonitor, desktopLine, gameOverlayLine, gameScreen, monitorOptions, pickMonitor, type StatusStep } from '@/lib/gameOverlayCard';
   import { onWindows } from '@/lib/platform';
   import { app } from '@/lib/stores/app.svelte';
   import { gameOverlay } from '@/lib/stores/gameOverlay.svelte';
@@ -74,10 +73,7 @@
     return m ? { w: m.width, h: m.height } : null;
   });
   /** The monitor it shows on in its own pixels: a new overlay's canvas. */
-  const screenPixels = $derived.by(() => {
-    const m = at !== null ? monitors[at] : monitors.find((x) => x.primary);
-    return m ? monitorPixels(m) : null;
-  });
+  const screenPixels = $derived(gameScreen(p, monitors));
   let making = $state(false);
   /** New overlay on screen: an empty one, built over the game at once. */
   async function buildNew() {

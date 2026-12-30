@@ -134,6 +134,14 @@ export function chosenMonitor(p: GameOverlayPrefs, list: readonly MonitorInfo[])
   return named.length === 1 ? named[0]! : null;
 }
 
+/** The pixels of the monitor the overlay shows on: the main one while none is chosen, or the chosen one is not connected. */
+export function gameScreen(p: GameOverlayPrefs | null, list: readonly MonitorInfo[]): { w: number; h: number } | null {
+  const at = p ? chosenMonitor(p, list) : null;
+  const m = at !== null ? list[at] : list.find((x) => x.primary);
+  const px = m ? monitorPixels(m) : null;
+  return px && px.w > 0 && px.h > 0 ? px : null;
+}
+
 /** The settings of a pick from [`monitorOptions`]; null: nothing changes. */
 export function pickMonitor(id: string, list: readonly MonitorInfo[]): Pick<GameOverlayPrefs, 'monitor_name' | 'monitor_x' | 'monitor_y'> | null {
   if (id === MAIN) return { monitor_name: null, monitor_x: null, monitor_y: null };

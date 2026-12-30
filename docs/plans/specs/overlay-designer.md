@@ -210,12 +210,18 @@ well); a ready-made overlay what its panels need (`overlayNeeds`).
 - **Server and page**: `app/src-tauri/src/overlay/designs.rs` (`/d/<slot>`), `app/design-overlay.html`,
   `app/src/DesignOverlayApp.svelte`. Add to OBS takes a design as it takes a preset.
 - **Editor**: Designer > Overlays (`OverlaysTab.svelte`, `OverlayEditor.svelte`, `OverlayCanvas.svelte`).
+- **Cockpit guides** (2026-12-29): `CockpitPicker.svelte` over the canvas picks one of 20 ships;
+  `app/src/lib/designer/cockpitZones.ts` (pure, zones and math from Stay On Target, MIT) places the ship's
+  instruments on the canvas for the player's field of view, `OverlayCanvas.svelte` draws them, also in Build
+  on screen (`cockpit` in the kit). They are in window memory (`stores/cockpitGuide.svelte.ts`): never in a design,
+  the drawn overlay or OBS. `game_overlay_fov` gives the field of view (vertical degrees) and nothing else of the
+  game's `attributes.xml`; without one the player types it.
 - **Game.log events**: no part of their own; a panel of yours with a readout of the last Game.log event.
 - **Ready-made**: the six named above, `app/src/lib/designer/builtins/overlays.ts`.
 - **Sharing**: Share kind `overlay`, pack kind `overlay` (folder `overlays/`).
 - **Assistant**: kind `overlay` in the six design tools, the draft card and the pictures; `design_guide`
   has the topic `overlays`.
 
-Tests: `overlaydesigns`, `designoverlaypage`, `overlaybuiltins`, `overlayuse`, `designerdrafts` and
+Tests: `overlaydesigns`, `cockpitzones`, `designoverlaypage`, `overlaybuiltins`, `overlayuse`, `designerdrafts` and
 `designguide` in `app/tests`; `overlay::designs_tests`, `designer::overlay_design` and the pack tests in the
 app crate; `crates/starorg-mcp/tests/designs.rs`.

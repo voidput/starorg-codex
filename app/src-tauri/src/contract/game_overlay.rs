@@ -110,6 +110,20 @@ pub struct GameOverlayHideRequest {
     pub hidden: bool,
 }
 
+/// `game_overlay_fov`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct GameFovRequest {
+    pub channel: ChannelRef,
+}
+
+/// The field of view the game saved, for the cockpit guides of the overlay editor. This number and
+/// nothing else of the game's settings file.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize)]
+pub struct GameFov {
+    /// Degrees from the top of the view to its bottom, 20 to 150; `None`: the game's file says none.
+    pub vertical: Option<f64>,
+}
+
 /// `game_overlay_rule`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct GameOverlayRuleRequest {
@@ -371,6 +385,8 @@ pub trait GameOverlayBackend {
     fn game_overlay_telemetry_on(&self) -> bool;
     /// One Activity line: a state or an error, never a value.
     fn game_overlay_activity(&self, _line: &str, _warn: bool) {}
+    /// Read from the game's own file, which is only ever read. Unreadable counts as `None`.
+    fn game_overlay_fov(&self, req: GameFovRequest) -> CmdResult<GameFov>;
     /// [`GameOverlayStatus::command`].
     fn game_overlay_command(&self) -> String {
         toggle_command()
@@ -481,6 +497,7 @@ game_overlay_commands! {
     game_overlay_hide(req: GameOverlayHideRequest) -> GameOverlayStatus;
     game_overlay_retry() -> GameOverlayStatus;
     game_overlay_rule(req: GameOverlayRuleRequest) -> GameOverlayStatus;
+    game_overlay_fov(req: GameFovRequest) -> GameFov;
 }
 
 /// The overlay's page listens now: the host answers with `hello` and `place`. Of no use to any
@@ -547,4 +564,5 @@ pub const GAME_OVERLAY_COMMAND_NAMES: &[&str] = &[
     "game_overlay_arrange_beat",
     "game_overlay_arrange_save",
     "game_overlay_arrange_end",
+    "game_overlay_fov",
 ];

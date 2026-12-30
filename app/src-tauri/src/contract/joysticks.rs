@@ -11,6 +11,7 @@
 
 use super::types::*;
 use super::{BackendState, run};
+use crate::joysticks::flight;
 use crate::joysticks::order::{self, Block, Facts, Gap, RowState, State};
 use crate::joysticks::{Stick, order::Report};
 use serde::{Deserialize, Serialize};
@@ -73,6 +74,9 @@ pub struct JoystickSlots {
     pub game_running: bool,
     pub rows: Vec<JoystickSlotRow>,
     pub missing: Vec<JoystickMissing>,
+    /// What moves the ship, as the game last saved its controls: six rows, or none when the
+    /// controls file does not say.
+    pub flight: Vec<flight::Row>,
     /// Console lines, in the order to type them. Only with `moved` and no `blocks`.
     pub commands: Vec<String>,
     /// `moved`: why there are no lines.
@@ -128,6 +132,10 @@ pub fn view(channel: ChannelRef, f: &Facts, saved_unreadable: bool) -> JoystickS
                 stick: s.into(),
             })
             .collect(),
+        flight: match &f.table {
+            Some(Ok(t)) => t.flight.clone(),
+            _ => Vec::new(),
+        },
         commands: swaps.into_iter().map(order::command).collect(),
         blocks,
         agree,

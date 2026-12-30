@@ -47,6 +47,7 @@
  * `&devices=off|unavailable|store|waiting|telemetryoff|empty|live|readonly|busy|error` (mock-devices.ts).
  * Navigation (off by default): `&nav=on` (mock-nav.ts).
  * Game overlay (off by default): `&gameoverlay=<state>` starts it in that state (mock-game-overlay.ts).
+ * `&fov=none`: the game's settings file says no field of view (the overlay editor's cockpit guides).
  * Joystick slots (off by default): `&joysticks=<state>` turns it on in that state (mock-joysticks.ts).
  * Settings backup (off by default): `&settingsbackup=on|empty|running|folder` (mock-settingsbackup.ts).
  * Content packs (none by default): `&packs=demo` (an installed pack, a local folder and one
@@ -228,6 +229,7 @@ const SAMPLES = samples as unknown as {
   joystick_slots_scenes?: Record<string, T.JoystickSlots>;
   /** Absent from samples written before the game overlay. */
   game_overlay_status?: T.GameOverlayStatus;
+  game_overlay_fov?: T.GameFov;
   game_overlay_scenes?: Record<string, T.GameOverlayStatus>;
   nav_daylight?: T.NavDaylight;
   nav_daylight_places?: T.NavDaylight;
@@ -1324,7 +1326,7 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
   // it with a demo panel, look and two-page design of the user's own (synthetic, for renders).
   const designerParam = params.get('designer');
   const cockpit = createCockpitMock((c, m) => fail(c, m), designerParam === 'demo' ? demoCockpitDoc() : null, designerParam === 'damaged' || designerParam === 'newer' ? designerParam : null);
-  const gameOverlayMock = createGameOverlayMock(SAMPLES, params.get('gameoverlay'), (c, m) => fail(c, m), (slot) => !!cockpit.handlers.cockpit_layouts_get().doc.overlay_designs?.[slot], mockArrangePage(params));
+  const gameOverlayMock = createGameOverlayMock(params.get('fov') === 'none' ? { ...SAMPLES, game_overlay_fov: { vertical: null } } : SAMPLES, params.get('gameoverlay'), (c, m) => fail(c, m), (slot) => !!cockpit.handlers.cockpit_layouts_get().doc.overlay_designs?.[slot], mockArrangePage(params));
   // For the page's own check (scripts/render-arrange.cjs): what it asked of the app.
   if (params.has('arrange')) {
     const asked: unknown[] = [];

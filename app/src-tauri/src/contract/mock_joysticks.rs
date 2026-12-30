@@ -8,6 +8,7 @@ use super::joysticks::{JoystickBackend, JoystickRead};
 use super::mock::MockBackend;
 use super::types::*;
 use crate::joysticks::actionmaps::{Table, TableError};
+use crate::joysticks::flight::{Input, Move, Row, Way};
 use crate::joysticks::gamelog::Session;
 use crate::joysticks::order::{self, Facts, Saved};
 use crate::joysticks::{Stick, mark};
@@ -82,7 +83,48 @@ fn table(sticks: &[usize], held: &[usize]) -> Table {
                 )
             })
             .collect(),
+        flight: flight(),
     }
+}
+
+/// Pitch and yaw as the game has them, roll and up/down made on js2, left/right on the game's
+/// own hat, and nothing on a stick for the throttle.
+fn flight() -> Vec<Row> {
+    let on = |slot: u32, input: &str, way: Option<Way>, game_default: bool| Input {
+        slot,
+        input: input.into(),
+        way,
+        inverted: false,
+        saturation: None,
+        game_default,
+    };
+    let row = |mv: Move, inputs: Vec<Input>| Row { mv, inputs };
+    vec![
+        row(Move::Pitch, vec![on(1, "y", None, true)]),
+        row(
+            Move::Yaw,
+            vec![Input {
+                saturation: Some(85),
+                ..on(1, "x", None, true)
+            }],
+        ),
+        row(Move::Roll, vec![on(2, "x", None, false)]),
+        row(
+            Move::StrafeLateral,
+            vec![
+                on(1, "hat1_left", Some(Way::Low), true),
+                on(1, "hat1_right", Some(Way::High), true),
+            ],
+        ),
+        row(
+            Move::StrafeVertical,
+            vec![Input {
+                inverted: true,
+                ..on(2, "rotz", None, false)
+            }],
+        ),
+        row(Move::Throttle, vec![]),
+    ]
 }
 
 fn session(sticks: &[usize]) -> Session {

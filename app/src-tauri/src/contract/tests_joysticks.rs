@@ -7,6 +7,7 @@ use super::mock::MockBackend;
 use super::mock_joysticks::SCENES;
 use super::tests::{app_src, names, ts_union};
 use super::types::{ChannelRef, ErrorCode};
+use crate::joysticks::flight::{Move, Way};
 use crate::joysticks::order::{Block, Gap, RowState, State};
 use serde_json::{Value, json};
 
@@ -112,6 +113,29 @@ const ALL_ROWS: [RowState; 9] = [
     RowState::BindsOnly,
 ];
 
+const ALL_MOVES: [Move; 6] = [
+    Move::Pitch,
+    Move::Yaw,
+    Move::Roll,
+    Move::StrafeLateral,
+    Move::StrafeVertical,
+    Move::Throttle,
+];
+
+#[test]
+fn six_moves_or_none_without_a_controls_file() {
+    for s in SCENES {
+        let v = at(s).1;
+        let moves: Vec<Move> = v.flight.iter().map(|r| r.mv).collect();
+        match v.gap {
+            Some(Gap::NoControlsFile | Gap::ControlsUnreadable | Gap::ControlsProfiles) => {
+                assert!(moves.is_empty(), "{s}")
+            }
+            _ => assert_eq!(moves, ALL_MOVES, "{s}"),
+        }
+    }
+}
+
 #[test]
 fn off_reads_and_saves_nothing() {
     let b = MockBackend::default();
@@ -169,6 +193,8 @@ fn ts_mirror_lists_every_variant_and_command() {
     assert_eq!(ts_union(&ts, "JoystickGap"), names(&ALL_GAPS));
     assert_eq!(ts_union(&ts, "JoystickBlock"), names(&ALL_BLOCKS));
     assert_eq!(ts_union(&ts, "JoystickRowState"), names(&ALL_ROWS));
+    assert_eq!(ts_union(&ts, "JoystickMove"), names(&ALL_MOVES));
+    assert_eq!(ts_union(&ts, "JoystickWay"), names(&[Way::Low, Way::High]));
     for n in JOYSTICK_COMMAND_NAMES {
         assert!(super::COMMAND_NAMES.contains(n), "{n}");
         assert!(ts.contains(&format!("'{n}'")), "{n}");
