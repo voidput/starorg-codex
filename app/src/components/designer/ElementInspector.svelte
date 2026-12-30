@@ -28,6 +28,8 @@
   import { DANGEROUS_ACTIONS, SEATS } from '@/lib/designer/panel';
   import { SEAT_WORDS, outsideWords, withContext, withEmpty, withSeat } from '@/lib/designer/seat';
   import type { Rule } from '@/lib/designer/rules';
+  import { TEAM_ABSENT } from '@/lib/designer/team';
+  import { partNeeds } from '@/lib/stores/partNeeds.svelte';
   import { humanName } from '@/lib/telemetry';
   import { JUMP_STYLES } from '@/lib/designer/jumpView';
   import { LOOK_MAKERS, type LookMakerId } from '@/lib/designer/makers';
@@ -63,6 +65,10 @@
     onduplicate: () => void;
     readonly?: boolean;
   } = $props();
+
+  void partNeeds.ensure();
+  /** This version has no relay: the team parts can be placed and stay empty. */
+  const relayGone = $derived(!!partNeeds.met.absent?.includes('relay'));
 
   const uid = $props.id();
   const sel = 'border-input bg-background h-8 w-full rounded-md border px-2 text-[12.5px] outline-none focus-visible:ring-2 focus-visible:ring-ring/50 disabled:opacity-60';
@@ -343,7 +349,7 @@
             <p id="{uid}-mine-only" class="text-muted-foreground pl-6 text-[11.5px]">Only your squad's members. In no squad, the part says so.</p>
           </fieldset>
         {/if}
-        <p class="text-muted-foreground text-[11.5px]">Shows your room while "See my team" is on (Live telemetry, Relay settings). Never on a paired device; on a stream only with that source's Teammates switch on.{#if el.kind === 'help'} The key sends the name of your place to the room, only when you press it.{/if}</p>
+        {#if relayGone}<p class="text-muted-foreground text-[11.5px]">{TEAM_ABSENT}. The part stays in your design and says so. Drawn here with a made-up team.</p>{:else}<p class="text-muted-foreground text-[11.5px]">Shows your room while "See my team" is on (Live telemetry, Relay settings). Never on a paired device; on a stream only with that source's Teammates switch on.{#if el.kind === 'help'} The key sends the name of your place to the room, only when you press it.{/if}</p>{/if}
       {:else if el.kind !== 'frame' && el.kind !== 'compass'}
         <InstrumentFields {el} {values} {onpatch} {readonly} />
       {:else if el.kind === 'frame'}

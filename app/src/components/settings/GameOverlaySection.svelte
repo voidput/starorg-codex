@@ -322,7 +322,7 @@
       {:else}
         <p class="text-muted-foreground">Cannot tell on this desktop which window is in front; the overlay stays visible while the game runs.</p>
       {/if}
-      <p class="text-muted-foreground">Party, fleet, target and help parts show your teammates here, as this is your own screen. They never go to OBS, a phone or a file from this window.</p>
+      {#if !partNeeds.met.absent?.includes('relay')}<p class="text-muted-foreground">Party, fleet, target and help parts show your teammates here, as this is your own screen. They never go to OBS, a phone or a file from this window.</p>{/if}
     </Card.Content>
   </Card.Root>
 

@@ -1230,7 +1230,8 @@ export function createMockTransport(opts: { delay?: number; ready?: boolean } = 
   // `&relay=<state>` each other state (RELAY_DEMO_STATES; with `&telemetry=on` for the card).
   // Without `relay=` (or with `&relay=off`) the relay plugin is off, as in a new install;
   // `&relay=on`: on, nothing set up.
-  // `&relay=unavailable`: a build without the relay (no relay control anywhere).
+  // `&relay=unavailable`: a build without the relay, as every shipped one since 2.3 (no row in the
+  // Plugins list, no relay control anywhere).
   const relay = createRelayMock(
     { status: SAMPLES.relay_status, team: SAMPLES.relay_team, sharing: SAMPLES.relay_status_sharing, unavailable: SAMPLES.relay_status_unavailable, demo: params.get('relay'), pluginOff: !params.get('relay') || params.get('relay') === 'off', pendingLink: params.get('relaylink') === '1' ? DEMO_JOIN_LINK : null },
     {

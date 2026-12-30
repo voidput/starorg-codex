@@ -15,12 +15,19 @@
   import { BUILTIN_DESIGNS } from '@/lib/designer/builtins/designs';
   import { SHAPE_LABEL, SHAPE_SIZE, type Design } from '@/lib/designer/designs';
   import { BUILTIN_LOOKS } from '@/lib/designer/look';
+  import { designNeeds } from '@/lib/designer/partConditions';
+  import { TEAM_ABSENT } from '@/lib/designer/team';
+  import { partNeeds } from '@/lib/stores/partNeeds.svelte';
   import { SHAPES, type Shape } from '@/lib/designer/shapes';
   import { themeName } from '@/lib/designer/themes';
   import { designer } from '@/lib/designer/store.svelte';
   import { PREVIEW_T, SAMPLE_MAKER, pageLook, panelFor, sampleValues, themeThere } from '@/lib/designer/viewer';
 
   let { onopen, onduplicate, actions, full = false, level = 2, theme = null }: { onopen?: (d: Design) => void; onduplicate?: (d: Design) => void; /** Its buttons in place of Open and Duplicate (Cockpits). */ actions?: Snippet<[Design]>; /** No room for another design of your own. */ full?: boolean; level?: 2 | 3; /** Drawn in this theme (a look's id, or `maker`); null: each its own look. */ theme?: string | null } = $props();
+
+  void partNeeds.ensure();
+  /** Made of parts that this version cannot fill (the Team cockpit without the relay): the card says so. */
+  const emptyHere = (d: Design) => !!partNeeds.met.absent?.includes('relay') && designNeeds(d, (r) => panelFor(r, {})).includes('relay');
 
   const uid = $props.id();
   let shape = $state<Shape>('wide');
@@ -68,6 +75,7 @@
         <div class="min-w-0">
           <svelte:element this={`h${level + 1}`} class="truncate text-[13.5px] font-semibold">{d.name}</svelte:element>
           <p class="text-[12.5px]">{b.about}</p>
+          {#if emptyHere(d)}<p class="text-warning text-[12.5px]" data-relay-absent>{TEAM_ABSENT}. Its team parts stay empty.</p>{/if}
           <!-- UI redesign: the facts as small chips, not one grey line. -->
           <ul class="mt-1.5 flex flex-wrap gap-1" aria-label="About {d.name}">
             <li><Badge variant="muted">Made for {d.made_for ?? 'pointer'}</Badge></li>

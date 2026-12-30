@@ -276,6 +276,55 @@ fn no_command_signs_in_reads_the_keyring_or_changes_anything_without_the_relay()
     assert_eq!(o.kept_marks.load().unwrap(), vec!["wss://old.example.org"]);
 }
 
+/// What `crate::run` does with the relay at start, in its order, and what a window, the Plugins
+/// list or the game may ask for later: over a setup left on (plugin, sharing, See my team, the
+/// consent) nothing is read, sent or changed.
+#[test]
+fn the_start_and_every_later_step_do_nothing_without_the_relay() {
+    let o = off_over_a_ready_setup();
+    let before = RelayPrefs {
+        plugin: true,
+        team: true,
+        ..o.kept_config.load().unwrap()
+    };
+    assert!(before.sharing(), "left on, with the consent");
+    o.kept_config.save(&before).unwrap();
+    let h = &o.host;
+    h.settle_launch();
+    h.sync_telemetry_on(|| true);
+    h.settle_update();
+    h.settle_left_on();
+    h.feed(RelayFeed::Link(true));
+    h.join_starts();
+    assert!(!h.on() && !h.is_running());
+    let facts = h.facts();
+    assert!(!facts.plugin && facts.host.is_none() && facts.blocked_by.is_empty());
+    assert_eq!(h.team(), RelayTeam::default());
+    for e in [
+        h.set_plugin(true).unwrap_err(),
+        h.set_plugin(false).unwrap_err(),
+        h.team_for_window().unwrap_err(),
+        h.need_help(true).unwrap_err(),
+        h.answer(RelayAnswer::Reconnect).unwrap_err(),
+        h.answer(RelayAnswer::TryAgain).unwrap_err(),
+    ] {
+        assert_eq!(e.code, ErrorCode::NotImplemented);
+    }
+    assert_eq!(h.status(), RelayStatus::unavailable());
+    h.set_telemetry_on(false);
+    h.shutdown();
+    assert_eq!(
+        o.calls(),
+        NONE,
+        "(spawned, keyring, config, marks, auth, browser, renew threads)"
+    );
+    assert!(h.take_log().is_empty(), "nothing to say about it");
+    assert_eq!(o.kept_config.load().unwrap(), before);
+    assert_eq!(o.kept_marks.load().unwrap(), vec!["wss://old.example.org"]);
+    assert!(o.kept_tokens.get(Slot::RelayToken).unwrap().is_some());
+    assert!(o.kept_tokens.get(Slot::RelayDoor).unwrap().is_some());
+}
+
 #[test]
 fn the_secret_helpers_refuse_without_the_relay() {
     let o = off_over_a_ready_setup();

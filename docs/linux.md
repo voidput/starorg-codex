@@ -346,8 +346,8 @@ The app takes five kinds of `starorg-codex://` link:
   ([user guide](user-guide.md#a-place-from-a-website)). It only navigates.
 - `starorg-codex://fleet/import?ships=...` puts a ship list, for example from RSI+, into the paste box of
   the Ships screen's import ([user guide](user-guide.md#a-ship-list-from-a-link)). It imports nothing.
-- The relay's **Open in Star Org Codex** button opens a `starorg-codex://relay/join?...` link. It
-  only fills in a dialog that you confirm ([user guide](user-guide.md#share-with-a-relay)).
+- The relay's **Open in Star Org Codex** button opens a `starorg-codex://relay/join?...` link. This
+  version has no relay: the link only adds a line to Activity ([user guide](user-guide.md#share-with-a-relay)).
 - `starorg-codex://overlay/sample`, `overlay/sample-off` and `overlay/test-alert` press the stream
   overlay's **Sample data** and **Test alert**, only while the overlay is on
   ([stream overlay](telemetry-overlay.md#links-from-another-program)).
