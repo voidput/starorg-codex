@@ -6,10 +6,13 @@
   import { TONE_WORD, isMissing, levelOf, readingText, type Reading } from '@/lib/designer/values';
   import { Glide } from '@/lib/designer/glide';
   import { inUtc } from '@/lib/designer/zone';
+  import type { TelemetrySignals } from '@/lib/contract/telemetry';
+  import { HitPart, NO_HIT, hitBlink, hitTone } from '@/lib/designer/hitPart';
+  import HitArc from './HitArc.svelte';
   import MissingFace from './MissingFace.svelte';
   import FigureText from './FigureText.svelte';
 
-  let { el, r, def, tone, wrong = false, variant }: { el: GaugeEl; r: Reading; def: SignalDef | undefined; tone: Tone | null; wrong?: boolean; variant: string } = $props();
+  let { el, r, def, tone: given, wrong = false, variant, values = null, now = 0, stale = false }: { el: GaugeEl; r: Reading; def: SignalDef | undefined; tone: Tone | null; wrong?: boolean; variant: string; values?: TelemetrySignals | null; now?: number; stale?: boolean } = $props();
   const utc = inUtc();
   const SEGS = 12;
   const level = $derived(wrong ? null : levelOf(r, def));
@@ -18,6 +21,9 @@
   const sweep = $derived(variant === 'ring' ? 359.99 : (el.sweep ?? 240));
   const start = $derived(-sweep / 2);
   const bipolar = $derived(!!el.bipolar && variant !== 'ring');
+  const hits = new HitPart();
+  const hit = $derived(el.hit && !bipolar ? hits.of(0, { signal: el.signal, level, values, stale, now }) : NO_HIT);
+  const tone = $derived(hitTone(hit, given));
   const track = $derived(arcPath(50, 50, 40, start, start + sweep));
   const calRing = $derived(arcPath(50, 50, 46.5, start, start + sweep));
   /** Active arc end angle: from start for unipolar, or outward from 0 deg (top center) for bipolar. */
@@ -47,7 +53,7 @@
 </script>
 
 <div class="cp-gauge" data-bipolar={bipolar || undefined} data-tone={tone ?? undefined}>
-  <svg viewBox="0 0 100 100" aria-hidden="true">
+  <svg viewBox="0 0 100 100" aria-hidden="true" data-blink={hitBlink(hit)}>
     <!-- The face: a recessed well inside the arc (as the dial's), and the calibration hair-ring outside it. -->
     <circle class="cp-gauge-face" cx="50" cy="50" r="35.5" />
     <path class="cp-gauge-cal" d={calRing} />
@@ -64,6 +70,7 @@
         <path class="cp-gauge-fill" data-glide={glide} d={track} pathLength="100" stroke-dasharray="100 100" stroke-dashoffset={(100 - level * 100).toFixed(1)} />
       {/if}
     {/if}
+    <HitArc {hit} c={50} r={40} {start} {sweep} width={8} />
     {#if bipolar}<line class="cp-gauge-zero" x1="50" y1="3" x2="50" y2="17" />{/if}
     <!-- The tip of the level: turned to it as one layer, stepping with the arc; at empty (the start, or the middle when bipolar) it fades out there. -->
     {#if tipAngle !== null && !segments.length}

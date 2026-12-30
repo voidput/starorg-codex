@@ -10,11 +10,13 @@
  * `alert_off` (an alert the user switched off), `hidden` (`nav.*`: where the player is, in an answer
  * only where the player shows it), `needs_log` and `needs_missions` (values of a switch
  * that is off: "Read Game.log events", "Missions"), `bad` (a value of a shape the encoding does not have),
- * and for a plugin's live value (pluginValues.ts) `no_plugin` (no installed plugin declares it) and
- * `not_here` (an answer that is not for this PC's own windows).
+ * for a plugin's live value (pluginValues.ts) `no_plugin` (no installed plugin declares it), for one
+ * and for this PC's own (`pc.*`, pcValues.ts) `not_here` (an answer that is not for this PC's own
+ * windows), and for the latter `hidden_here` (this window's switch hides them).
  */
 import type { SignalWire, TelemetrySignals } from '../contract/telemetry';
 import type { RuleValues } from './rules.ts';
+import { isPcHidden, isPcId } from './pcValues.ts';
 import { defOf, isPluginId, pluginSourcesKnown } from './pluginValues.ts';
 import { signalDef, type SignalDef } from './signals.ts';
 import type { Format, Tone, ToneRule } from './panel.ts';
@@ -33,6 +35,7 @@ export type Reading =
   | { t: 'bad' }
   | { t: 'no_plugin' }
   | { t: 'not_here' }
+  | { t: 'hidden_here' }
   | { t: 'bool'; v: boolean }
   /** `approx`: worked out since the last reading of the position, drawn with "≈". */
   | { t: 'number'; v: number; approx?: true }
@@ -43,7 +46,7 @@ export type Reading =
   | { t: 'pulse'; count: number };
 
 /** The readings with no value to draw. */
-export type MissingReading = Extract<Reading, { t: 'no_data' | 'no_ship' | 'na' | 'unknown_signal' | 'no_watch' | 'alert_off' | 'needs_log' | 'needs_missions' | 'identity' | 'hidden' | 'bad' | 'no_plugin' | 'not_here' }>;
+export type MissingReading = Extract<Reading, { t: 'no_data' | 'no_ship' | 'na' | 'unknown_signal' | 'no_watch' | 'alert_off' | 'needs_log' | 'needs_missions' | 'identity' | 'hidden' | 'bad' | 'no_plugin' | 'not_here' | 'hidden_here' }>;
 
 export function isMissing(r: Reading): r is MissingReading {
   return Object.prototype.hasOwnProperty.call(MISSING_WORD, r.t);
@@ -64,6 +67,7 @@ export const MISSING_WORD: Readonly<Record<MissingReading['t'], string>> = {
   bad: 'N/A',
   no_plugin: 'Plugin not installed',
   not_here: 'Not shown here',
+  hidden_here: 'Hidden on this window',
 };
 
 const SHIPS_OWN = /^(ship|control)\./;
@@ -86,7 +90,7 @@ export function whyMissing(r: MissingReading, id?: string): string {
 }
 
 /** A key's state word has room for one short word; the reason beside it says the rest. */
-export const keyWord = (r: MissingReading): string => (r.t === 'alert_off' || r.t === 'no_plugin' || r.t === 'not_here' ? MISSING_WORD.na : r.t === 'needs_log' || r.t === 'needs_missions' ? MISSING_WORD.no_data : MISSING_WORD[r.t]);
+export const keyWord = (r: MissingReading): string => (r.t === 'alert_off' || r.t === 'no_plugin' || r.t === 'not_here' || r.t === 'hidden_here' ? MISSING_WORD.na : r.t === 'needs_log' || r.t === 'needs_missions' ? MISSING_WORD.no_data : MISSING_WORD[r.t]);
 
 /** Where the player is (`nav.*`, crates/starorg-signals): identity class, yet a panel may show it. */
 export const isPositionSignal = (id: string): boolean => id.startsWith('nav.');
@@ -137,9 +141,24 @@ function readPluginValue(sig: TelemetrySignals | null, id: string): Reading {
   return fits ? r : { t: 'na' };
 }
 
+/** One of this PC's own values: `null` is no data; a value of another kind than its own is never drawn. */
+function readPcValue(sig: TelemetrySignals | null, id: string): Reading {
+  if (!sig) return { t: 'no_data' };
+  const kind = defOf(id)?.kind;
+  if (!kind) return { t: 'unknown_signal' };
+  const block = sig.pc_values;
+  if (!block || typeof block !== 'object') return { t: 'not_here' };
+  if (isPcHidden(block)) return { t: 'hidden_here' };
+  const r = decodeWire(own(block, id) ? block[id] : undefined);
+  if (isMissing(r)) return r.t === 'no_data' ? r : { t: 'na' };
+  const fits = r.t === kind.t && (r.t !== 'number' || r.v >= 0) && (r.t !== 'text' || (kind.t === 'text' && r.v.length <= kind.maxChars));
+  return fits ? r : { t: 'na' };
+}
+
 /** The reading of `id` in an answer (null answer: nothing read yet, NO DATA). */
 export function readSignal(sig: TelemetrySignals | null, id: string): Reading {
   if (isPluginId(id)) return readPluginValue(sig, id);
+  if (isPcId(id)) return readPcValue(sig, id);
   const def = signalDef(id);
   if (!def) return { t: 'unknown_signal' };
   if (neverShown(def)) return { t: 'identity' };
@@ -165,7 +184,7 @@ export function readSignal(sig: TelemetrySignals | null, id: string): Reading {
 export function whySilent(ids: readonly string[], drawn: readonly string[], sig: TelemetrySignals | null): string | null {
   for (const id of drawn) {
     const r = readSignal(sig, id);
-    if (r.t === 'needs_log' || r.t === 'needs_missions') return whyMissing(r);
+    if (r.t === 'needs_log' || r.t === 'needs_missions' || r.t === 'hidden_here') return whyMissing(r);
   }
   const gone: { id: string; r: MissingReading }[] = [];
   for (const id of ids) {
@@ -194,6 +213,7 @@ export const SILENT_SHORT: Readonly<Record<string, string>> = {
   'Not available now': 'Not now',
   [MISSING_WORD.alert_off]: 'Alert off',
   [MISSING_WORD.hidden]: 'Hidden',
+  [MISSING_WORD.hidden_here]: 'Hidden here',
   [MISSING_WORD.needs_log]: 'Game.log is off',
   [MISSING_WORD.needs_missions]: 'Missions is off',
 };
@@ -216,7 +236,7 @@ function switchOf(id: string, sig: TelemetrySignals): MissingReading | null {
  * The rule view of an answer: a number, a word (a state's key, a text) or true/false (a bool, an
  * alert level's `active`), a pulse its count. Missing values and ratio lists are left out, so a
  * rule on them never holds (rules.ts). Identity signals are never in an answer, so never here;
- * `nav.*` is where the player shows it. Nor is a plugin's live value ever here: it is in no rule.
+ * `nav.*` is where the player shows it. Nor is a plugin's live value ever here, nor one of this PC's own: they are in no rule.
  */
 export function toRuleValues(sig: TelemetrySignals | null): RuleValues {
   const out: Record<string, string | number | boolean> = Object.create(null);

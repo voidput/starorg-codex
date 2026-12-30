@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import type { SignalWire } from '../src/lib/contract/telemetry.ts';
-import { ARRIVE_S, DESTINATIONS, ENGAGE_MS, JUMP_SIGNALS, JUMP_STYLES, JumpClock, PORTALS, destinationOf, engageFrame, follow, hotRun, hotShare, jumpWords, moves, pathOf, phaseOf, pointAt, portalOf, shares, spokenDuration, spokenJump, streaksOf, tunnelRings, type JumpPhase } from '../src/lib/designer/jumpView.ts';
+import { ARRIVE_S, DESTINATIONS, ENGAGE_MS, JUMP_SIGNALS, JUMP_STYLES, JumpClock, JumpSpeed, PORTALS, destinationOf, engageFrame, follow, hotRun, hotShare, jumpNote, jumpSpeedText, jumpWords, moves, pathOf, phaseOf, pointAt, portalOf, shares, spokenDuration, spokenJump, streaksOf, tunnelRings, type JumpPhase } from '../src/lib/designer/jumpView.ts';
 import { BEFORE_JUMP, CALIBRATED, SPOOLED } from '../src/lib/designer/builtins/_panels.ts';
 import { LOOK_FILES as BUILTIN_LOOK_LIST } from '../src/lib/designer/builtins/looks.gen.ts';
 import { LOOK_MAKER_IDS } from '../src/lib/designer/makers.ts';
@@ -216,4 +216,39 @@ test('the renderer only draws, and moves only with motion, on screen, in a visib
   const body = readFileSync(new URL('../src/components/designer/PanelBody.svelte', import.meta.url), 'utf8');
   assert.match(body, /const stillParts = \$derived\(vars\['--look-motion'\] === 'none' \|\| game !== null \|\| !!team\.quiet\);/);
   assert.match(body, /<JumpViewElement [^>]*still=\{stillParts\}/);
+});
+
+test('the speed of a jump from the signals: the cockpit\'s meter, marked est.', () => {
+  let t = 10_000;
+  const m = new JumpSpeed(() => t);
+  const far = (d: number, eta: number | null = null) => drive('traveling', { 'ship.quantum.distance': d, ...(eta === null ? {} : { 'ship.quantum.eta': eta }) });
+  assert.equal(m.push(drive('idle')), null);
+  // Before two readings: the distance over the time left.
+  assert.equal(jumpSpeedText(m.push(far(2.12e9, 10))), '212K km/s est.');
+  for (let i = 1; i <= 10; i++) {
+    t += 200;
+    m.push(far(2.12e9 - i * 200 * 2.12e5, 10));
+  }
+  const v = m.push(far(2.12e9 - 10 * 200 * 2.12e5, 10));
+  assert.ok(v && v.est && Math.abs(v.mps - 2.12e8) < 1e6, JSON.stringify(v));
+  // The distance stands still: no speed, not an old one.
+  for (let i = 0; i < 8; i++) {
+    t += 1000;
+    m.push(far(1e9));
+  }
+  assert.equal(jumpSpeedText(m.push(far(1e9))), '');
+  t += 1000;
+  assert.equal(m.push(drive('cooldown')), null);
+  assert.equal(m.push(null), null);
+});
+
+test('the speed takes the place of a figure where the line is short, and never cuts one', () => {
+  const note = '2.4 Gm · 30% done';
+  const s = '212K km/s est.';
+  assert.equal(jumpNote(note, s, 40), `${s} · ${note}`);
+  assert.equal(jumpNote(note, s, 24), `${s} · 2.4 Gm`);
+  assert.equal(jumpNote(note, s, 16), s);
+  assert.equal(jumpNote(note, s, 10), note);
+  assert.equal(jumpNote(note, '', 40), note);
+  assert.equal(jumpNote('', s, 40), s);
 });

@@ -18,7 +18,7 @@
    * - Telemetry display: Open / Close it (`displayWin`, the strip button's store), "Open the
    *   display when the game starts" (`autoOpenSetting`, as Cockpits > Display settings) and its
    *   window mode (DisplayModeSetting, the same component as Settings and Cockpits > Display
-   *   settings); a link to Cockpits > Display settings for its monitor and page.
+   *   settings); a link to Cockpits > Display settings for its monitor and cockpit.
    * - Bridge: serve telemetry to programs on this PC, and allow key presses from it, each with
    *   its warning; the dangerous actions are chosen in Settings.
    * The Live telemetry mode and channel are not here: they change USER.cfg and ask first, so they

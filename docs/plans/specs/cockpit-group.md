@@ -2,7 +2,7 @@
 title: Cockpit group in the sidebar
 tags: [docs, plans, specs]
 status: done
-updated: 2026-12-25
+updated: 2026-12-29
 ---
 
 # Cockpit group in the sidebar
@@ -85,7 +85,7 @@ Where a section below differs, this one is right.
   - `OpenNow.svelte`: the open displays (screen picker, mode, monitor, Close), Close all, Save as a
     set, the sets as buttons.
   - The gallery: yours, `ReadyMade.svelte`, `PackScreens.svelte` (both take the card's buttons as
-    a snippet), Classic pages last. `OpenOn.svelte` is a card's **Open** (own display, or to the
+    a snippet). `OpenOn.svelte` is a card's **Open** (own display, or to the
     front; all in use: the menu asks which to replace) and **Open on…** (display 1 to 3, this
     window, `devicesFor` phones and tablets, Edit, Duplicate).
   - `DisplaySettings.svelte` (the former Display window page), closed by default.
@@ -94,12 +94,13 @@ Where a section below differs, this one is right.
   - `landingOf` maps the older id `tele-display` to Cockpits with Display settings open, for
     `?screen=` and `app.go`.
 - **What a display opens with** (`firstOpen` in `lib/displaySets.ts`, asked by the button, the menu
-  and the open with the game): a stored screen, or `starorg.cockpit.<window>.chosen` = `1` (written
-  with every choice, also Classic pages and a set's line), stays. Neither: Full dashboard, stored
-  like a pick; when the display was open before (it wrote `starorg.telemetry.display.shown`, which only an open
-  display does, from 1.12), a toast says so, once, and stays until dismissed. Display settings shows
-  what a display opens with (`opensWith`), so Classic pages is a pick there. A
-  stored nothing still means the classic pages for a chosen display, a set and a device.
+  and the open with the game): a stored screen stays. None stored: Full dashboard, stored like a pick.
+  When the display was used before (it wrote `starorg.telemetry.display.shown`, which only an open
+  display does, from 1.12, or `starorg.cockpit.<window>.chosen` = `1` with no screen, which was
+  Classic pages), a toast says so, once, and stays until dismissed. Corrected 2026-12-29 (Classic pages
+  are gone): no screen stored, or storage blocked, is Full dashboard in the window, the lists, the menus and
+  Display settings (`opensWith`); a set's line saved with none is read so (`screenOf`) and stored so when
+  the set is saved.
 - Every older id, `?screen=` value and open link still names its page (`tests/nav.test.ts`). The
   palette names the parent ("Sharing: Team relay", `fullLabel`).
 
@@ -173,12 +174,10 @@ and `app.settingsSection` deep links land where they did.
   under Wayland.
 - **Fullscreen when it opens** sets the saved `fullscreen` flag (Rust honours it only on a
   uniquely named monitor and off Wayland, as before).
-- **Page it shows** writes `starorg.telemetry.display.page` (`writePage`: cleared first when it
-  already holds that page, so the `storage` event still fires after following moved the
-  display without saving); DisplayApp's `storage` listener switches an open display. While the
-  display is open the control shows what it shows now (`starorg.telemetry.display.shown`,
-  written by the display, following included), closed the page it opens on; both keys are read
-  again on every `storage` event (`pageShownOf`).
+- **Page it shows** and **Actions page** went with the display's own pages (2026-12-29); what they stored
+  (`starorg.telemetry.display.page`, `.actionsPage`) is read by nothing and left where it is. The display still
+  writes `starorg.telemetry.display.shown` when it opens (`publishUsed`): `usedBefore` reads it.
+- **Place and destination**: this display's own switch (`starorg.cockpit.<window>.places`, on by default).
 
 ## Sharing page (`SharingScreen.svelte`)
 

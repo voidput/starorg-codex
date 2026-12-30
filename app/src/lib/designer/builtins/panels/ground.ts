@@ -25,7 +25,7 @@ const starmap = { kind: 'button', action: 'v_starmap', label: 'Starmap', icon: '
 
 // The limits of the alert rules for a vehicle (alerts.default.json), so a colour and an alert agree:
 // the rules say "at or below", a tone "below", and levels move in steps of 0.01, so one step above.
-const hull = { kind: 'gauge', signal: 'ship.hull', label: 'Hull', sweep: 270, tones: [{ below: 0.26, tone: 'danger' }, { below: 0.51, tone: 'warn' }] } satisfies Omit<GaugeEl, 'at'>;
+const hull = { kind: 'gauge', signal: 'ship.hull', label: 'Hull', sweep: 270, tones: [{ below: 0.26, tone: 'danger' }, { below: 0.51, tone: 'warn' }], hit: true } satisfies Omit<GaugeEl, 'at'>;
 const fuel = { kind: 'gauge', signal: 'ship.fuel.hydrogen', label: 'Fuel', sweep: 270, tones: [{ below: 0.11, tone: 'danger' }, { below: 0.21, tone: 'warn' }] } satisfies Omit<GaugeEl, 'at'>;
 const boost = { kind: 'gauge', signal: 'ship.boost', label: 'Boost', sweep: 270, tones: [{ below: 0.26, tone: 'warn' }] } satisfies Omit<GaugeEl, 'at'>;
 

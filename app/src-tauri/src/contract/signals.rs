@@ -58,6 +58,12 @@ pub struct TelemetrySignals {
     /// bus and never in `values` (docs/plans/specs/plugin-sandbox.md 22.11).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub plugin_values: Option<BTreeMap<String, Json>>,
+    /// Where the player is and goes and the quantum floor there, by `pc.*` (`super::pc_values`),
+    /// encoded as above. Only in the answer for this PC's own windows (always there, `null` where
+    /// there is nothing); absent in every other, where a part on one reads "Not shown here". They
+    /// are never on the bus and never in `values` (docs/plans/specs/v2-panel-designer.md).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pc_values: Option<BTreeMap<String, Json>>,
 }
 
 /// One bus value as JSON (the table in the module comment).
@@ -181,6 +187,7 @@ pub fn view(bus: &Bus, own: Option<OwnScreens<'_>>, at_ms: u64) -> TelemetrySign
         at_ms,
         values,
         plugin_values: None,
+        pc_values: None,
     }
 }
 

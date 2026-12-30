@@ -18,11 +18,13 @@ const QUANTUM: GaugeEl['tones'] = [{ is: 0, tone: 'dim' }, { below: 0.21, tone: 
 const BOOST: GaugeEl['tones'] = [{ below: 0.26, tone: 'warn' }];
 
 const hull = { signal: 'ship.hull', label: 'Hull', tones: HULL };
+/** The hull and the shields flash on a hit; not in a chart, which has no such field. */
+const hullHit = { ...hull, hit: true };
 const shield = { signal: 'ship.shield', label: 'Shields', tones: SHIELD };
 const hydrogen = { signal: 'ship.fuel.hydrogen', label: 'Hydrogen', tones: HYDROGEN };
 const quantum = { signal: 'ship.fuel.quantum', label: 'Quantum', tones: QUANTUM };
 const boost = { signal: 'ship.boost', label: 'Boost', tones: BOOST };
-type Level = { signal: string; label: string; tones: GaugeEl['tones'] };
+type Level = { signal: string; label: string; tones: GaugeEl['tones']; hit?: boolean };
 
 const ring = (l: Level, at: Rect, size: TextSize = 'l'): GaugeEl => ({ kind: 'gauge', ...l, at, size, sweep: 270 });
 const bar = (l: Level, at: Rect, size: TextSize = 'l'): BarEl => ({ kind: 'bar', ...l, at, size });
@@ -33,7 +35,7 @@ const SHIELDS_OFF: Rule = { signal: 'control.power.shields', is: 'OFF' };
 /** The shields' ring; it stays while their generators are off, and says so (muted in NAV, which rests them by design). */
 const shieldRing = (at: Rect): StackEl => {
   const off = (tone: 'dim' | 'danger'): GaugeEl => ring({ ...shield, label: 'Shields off', tones: [{ below: 2, tone }] }, at);
-  return { kind: 'stack', at, cases: [{ when: { all: [SHIELDS_OFF, NAV] }, elements: [off('dim')] }, { when: SHIELDS_OFF, elements: [off('danger')] }], else: [ring(shield, at)] };
+  return { kind: 'stack', at, cases: [{ when: { all: [SHIELDS_OFF, NAV] }, elements: [off('dim')] }, { when: SHIELDS_OFF, elements: [off('danger')] }], else: [ring({ ...shield, hit: true }, at)] };
 };
 
 /** Hydrogen reads 0 with the engines off: muted then, as the alert keeps quiet. */
@@ -159,19 +161,19 @@ export default panels({
       name: 'Hull',
       size: { default: [4, 5], min: [4, 4], max: [8, 10] },
       needs: inShip,
-      elements: [{ kind: 'gauge', at: [0, 0, 24, 24], size: 'l', signal: 'ship.hull', sweep: 270, tones: HULL }],
-      shapes: { strip: { elements: [{ kind: 'bar', at: [0, 0, 24, 24], size: 'xl', signal: 'ship.hull', tones: HULL }] } },
+      elements: [{ kind: 'gauge', at: [0, 0, 24, 24], size: 'l', signal: 'ship.hull', sweep: 270, tones: HULL, hit: true }],
+      shapes: { strip: { elements: [{ kind: 'bar', at: [0, 0, 24, 24], size: 'xl', signal: 'ship.hull', tones: HULL, hit: true }] } },
     },
     'builtin-reserves-large': {
       name: 'Reserves, large',
       title: 'Reserves',
       size: { default: [14, 6], min: [12, 5], max: [24, 12] },
       needs: inShip,
-      elements: [ring(hull, [0, 0, 9, 24], 'xl'), shieldRing([9, 0, 7, 12]), tank(ring, [16, 0, 8, 12]), ring(boost, [9, 12, 7, 12]), ring(quantum, [16, 12, 8, 12])],
+      elements: [ring(hullHit, [0, 0, 9, 24], 'xl'), shieldRing([9, 0, 7, 12]), tank(ring, [16, 0, 8, 12]), ring(boost, [9, 12, 7, 12]), ring(quantum, [16, 12, 8, 12])],
       shapes: {
-        strip: { elements: [ring(hull, [0, 0, 6, 18]), shieldRing([6, 0, 6, 18]), tank(ring, [12, 0, 6, 18]), ring(quantum, [18, 0, 6, 18]), bar(boost, [0, 18, 24, 6])] },
-        tall: { elements: [ring(hull, [0, 0, 24, 10], 'xl'), shieldRing([0, 10, 12, 7]), tank(ring, [12, 10, 12, 7]), ring(boost, [0, 17, 12, 7]), ring(quantum, [12, 17, 12, 7])] },
-        column: { elements: [ring(hull, [0, 0, 24, 8], 'xl'), shieldRing([0, 8, 24, 4]), tank(ring, [0, 12, 24, 4]), ring(boost, [0, 16, 24, 4]), ring(quantum, [0, 20, 24, 4])] },
+        strip: { elements: [ring(hullHit, [0, 0, 6, 18]), shieldRing([6, 0, 6, 18]), tank(ring, [12, 0, 6, 18]), ring(quantum, [18, 0, 6, 18]), bar(boost, [0, 18, 24, 6])] },
+        tall: { elements: [ring(hullHit, [0, 0, 24, 10], 'xl'), shieldRing([0, 10, 12, 7]), tank(ring, [12, 10, 12, 7]), ring(boost, [0, 17, 12, 7]), ring(quantum, [12, 17, 12, 7])] },
+        column: { elements: [ring(hullHit, [0, 0, 24, 8], 'xl'), shieldRing([0, 8, 24, 4]), tank(ring, [0, 12, 24, 4]), ring(boost, [0, 16, 24, 4]), ring(quantum, [0, 20, 24, 4])] },
       },
     },
     'builtin-lamps': {

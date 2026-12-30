@@ -575,6 +575,23 @@ pub(super) fn telemetry_samples() -> Vec<(&'static str, Value)> {
                 1_795_000_000_200
             )),
         ),
+        // As this PC's own windows get it: the two blocks no other answer has.
+        (
+            "telemetry_signals_own",
+            json!(super::signals::TelemetrySignals {
+                version: starorg_signals::CATALOGUE_VERSION,
+                seq: 3,
+                at_ms: 1_795_000_000_200,
+                values: Default::default(),
+                plugin_values: Some(Default::default()),
+                pc_values: Some({
+                    let host = crate::telemetry::TelemetryHost::default();
+                    let f = super::pc_values::test_frame("Mock Station", "Mock Moon", 3200.0);
+                    host.keep_for_tests(&f, std::time::Duration::ZERO, None);
+                    super::pc_values::block(&host.latest_whereabouts().1)
+                }),
+            }),
+        ),
         ("telemetry_sessions", json!(sessions)),
         ("telemetry_sessions_clear", json!(sessions_cleared)),
         ("telemetry_usage", json!(usage)),

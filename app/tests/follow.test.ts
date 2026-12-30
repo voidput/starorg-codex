@@ -4,9 +4,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { DISPLAY_FOLLOW, FOLLOW_IDLE_MS, LIVE_FOLLOW, followShown, followStep, followTurnedOn, parseFollow, type FollowInput } from '../src/lib/follow.ts';
+import { FOLLOW_IDLE_MS, LIVE_FOLLOW, followShown, followStep, followTurnedOn, parseFollow, type FollowInput } from '../src/lib/follow.ts';
 import { followPage, type FollowPage } from '../src/lib/followPage.ts';
-import { DISPLAY_PAGES } from '../src/lib/display.ts';
 import { PAGE_TABS } from '../src/lib/telemetry.ts';
 import { CONTEXT_DEMO_STATES, CONTEXT_WALK, CONTEXT_WALK_S, applyContextDemo, contextStepAt, mockFrame } from '../src/lib/contract/mock-telemetry.ts';
 import type { TelemetryEvent } from '../src/lib/contract/telemetry.ts';
@@ -25,12 +24,10 @@ test('the switch is off unless saved on', () => {
   assert.equal(parseFollow('1'), true);
 });
 
-test('every context has a page on the display and a tab on Live telemetry', () => {
+test('every context has a tab on Live telemetry', () => {
   for (const c of ALL) {
-    assert.ok(DISPLAY_PAGES.includes(DISPLAY_FOLLOW[c]), c);
     assert.ok(PAGE_TABS.live.includes(LIVE_FOLLOW[c]), c);
   }
-  assert.equal(DISPLAY_FOLLOW.foot, 'cockpit');
   assert.equal(LIVE_FOLLOW.quantum, 'now');
 });
 

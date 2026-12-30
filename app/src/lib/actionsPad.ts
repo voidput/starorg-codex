@@ -1,9 +1,9 @@
 /**
- * The Actions page shared by the PC's telemetry display window and the LAN view's paired page
- * (ActionsPad.svelte; docs/plans/specs/telemetry-display-window.md, telemetry-lan-view.md). Pure
+ * The presses of the PC's telemetry display window (a cockpit's keys) and of the LAN view's paired
+ * page (its Actions page, ActionsPad.svelte; docs/plans/specs/telemetry-display-window.md, telemetry-lan-view.md). Pure
  * helpers and the page's way to the game, so node tests can run them (tests/actionspad.test.ts).
  *
- * - Two transports, one page: `local` (the display window) calls the app's own commands
+ * - Two transports: `local` (the display window) calls the app's own commands
  *   through `telemetryApi` (`actions`, `trigger`), handed in by the display window only;
  *   `remote` (a paired device) the PC's signed LAN API (lib/remote/transport.ts `actions`).
  * - The gate: on the PC "Allow game actions" (`gameActionsOn`, the same function the Live
@@ -57,7 +57,7 @@ export interface ActionsTransport {
 export const NO_ACTIONS_YET = 'The game lists its actions once you have spawned. If you turned game actions on while the game was running, restart the game.';
 
 /** "Allow game actions": Live telemetry on and "Metrics + actions" chosen. The Live telemetry
- *  screen's Actions tab and the display window's Actions page both read this. */
+ *  screen's Actions tab and the display window both read this. */
 export function gameActionsOn(s: Pick<TelemetrySettings, 'enabled' | 'triggers'> | null | undefined): boolean {
   return !!s?.enabled && !!s.triggers;
 }

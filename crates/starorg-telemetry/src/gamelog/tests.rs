@@ -1200,3 +1200,19 @@ fn the_mock_session_has_its_injuries() {
         ]
     );
 }
+
+#[test]
+fn the_where_line_is_the_views_place() {
+    let mut log = GameLog::new(false);
+    assert_eq!(log.where_line(), None, "nothing read yet");
+    let pipe = "[ItemNavigation][CL][1] | NOT AUTH | AEGS_Gladius_000000000001[000000000001]";
+    log.fold_line(&at(T0, &format!("[Notice] <Calculate Route> {pipe}|CSCItemNavigation::CalculateRoute|Projected Start Location is Mock Moon for route to destination Mock_Dest_1 [Team_X]")));
+    assert_eq!(log.where_line().as_deref(), Some("Mock Moon"));
+    log.fold_line(&at(T0 + 10, &atc("AImodule_ATC_MockHaven_000000000001")));
+    let v = log.view("game_log", true, 0);
+    assert!(v.signals.atc.is_some());
+    assert_eq!(
+        log.where_line().as_deref(),
+        Some("Mock Moon \u{b7} near Mock Haven (ATC, from Game.log)")
+    );
+}

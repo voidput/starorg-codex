@@ -218,7 +218,7 @@ test('six places around the pilot; the PC drops both parts from a stream', () =>
   assert.equal(SIGNALS.filter((s) => /^nav\.near\d\.name$/.test(s.id)).length, 6);
   // The Rust side drops both parts from a stream overlay.
   const rs = readFileSync(new URL('../src-tauri/src/designer/panel_overlay.rs', import.meta.url), 'utf8');
-  assert.match(rs, /"map" \| "nav_strip" \| "nav_radar" \| "daylight" => return None/);
+  assert.match(rs, /"map" \| "nav_strip" \| "nav_radar" \| "daylight" => \{?\s*return None/);
 });
 
 test('the way to a place, words only: no fix, an old fix, on the way, arrived, hidden', () => {

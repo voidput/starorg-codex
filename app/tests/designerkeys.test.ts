@@ -5,7 +5,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { TEMPLATES } from '../src/lib/designer/editor.ts';
-import { SETTLE_MS, aboutAction, blockedBy, buttonNow, controlName, guardAction, guardClick, guardDown, guardStart, guardUp, gridFor, keyFace, keyFit, keyName, pageTarget, saysIt, setsTo, stateIndex, unreadable, type PageNav } from '../src/lib/designer/keys.ts';
+import { SETTLE_MS, aboutAction, blockedBy, buttonHint, buttonNow, controlName, guardAction, guardClick, guardDown, guardStart, guardUp, gridFor, keyFace, keyFit, keyLine, keyName, keyWords, pageTarget, pressLine, pressOnly, saysIt, setsTo, sliceName, stateIndex, unreadable, type PageNav } from '../src/lib/designer/keys.ts';
 import { DANGEROUS_ACTIONS, MAX_CHOICES, MAX_STATES, PANEL_FORMAT, buttonsOf, parsePanel, signalsOf, walk, type ButtonEl, type Panel, type PanelParse } from '../src/lib/designer/panel.ts';
 import { BUILTIN_PANELS } from '../src/lib/designer/builtins/index.ts';
 import { FULL_ACTIONS } from '../src/lib/contract/mock-actions.ts';
@@ -243,4 +243,116 @@ test('a lit key can be read: dark or light words on the accent in every look and
     // Lit and quiet tiles are told apart by lightness too.
     assert.ok(contrastRatio(l.colour.accent, l.colour.surface, '#000000') >= 3, `${l.name}: lit against quiet`);
   }
+});
+
+// ---- "Press: <real action>" on every key (owner, 2026-12-29) ----------------------------------------
+
+test('a label that says something else gets the action, whatever the state reads', () => {
+  const action = 'v_toggle_all_doors';
+  const real = humanName(action);
+  const v = (values: Record<string, unknown>) => ({ version: 1, seq: 1, at_ms: 1, values }) as unknown as Parameters<typeof readSignal>[0];
+  const id = 'control.doors';
+  const cases: [string, Parameters<typeof readSignal>[0]][] = [
+    ['nothing read', null], ['no data', v({ [id]: null })], ['not verified or known', v({ [id]: { key: 'OPEN', on: true, pending: false, caution: false } })],
+    ['N/A', v({ [id]: { special: 'na' } })], ['no ship', v({ [id]: { special: 'no_ship' } })], ['missing', v({})],
+  ];
+  for (const [why, s] of cases) {
+    const at = (label?: string) => {
+      const face = keyFace({ label: label ?? real, action, r: readSignal(s, id), def: signalDef(id) });
+      return buttonHint({ state: id, ...(label && { label }) }, label ?? real, real, face);
+    };
+    assert.equal(at('Cabin lights'), `Press: ${real}`, why);
+    assert.doesNotMatch(at(real), /Press:/, why);
+    assert.doesNotMatch(at(), /Press:/, why);
+  }
+  // An alert switched off, and a key with no state at all.
+  const off = { look: 'plain' as const, tone: null, label: 'x', word: '', note: 'Alert switched off' };
+  assert.equal(buttonHint({ label: 'Cabin lights' }, 'Cabin lights', real, off), `Press: ${real}`);
+  assert.equal(buttonHint({}, real, real, off), 'Alert switched off');
+  assert.equal(buttonHint({}, real, real, { ...off, look: 'unknown' }), '');
+});
+
+test('a button with states names the action it would send now', () => {
+  const el = { action: 'v_toggle_landing_system', label: 'Gear', states: [{ when: { signal: 'ship.speed', above: 100 }, label: 'FAST', action: 'v_lights' }] } as unknown as ButtonEl;
+  const hint = (speed: number | null) => {
+    const sig = { version: 1, seq: 1, at_ms: 1, values: { 'ship.speed': speed } } as unknown as Parameters<typeof buttonNow>[2];
+    const now = buttonNow(el, 'Gear', sig, toRuleValues(sig));
+    return buttonHint(el, 'Gear', humanName(now.action), now.face);
+  };
+  assert.equal(hint(200), `Press: ${humanName('v_lights')}`);
+  assert.equal(hint(5), pressLine('Gear', humanName('v_toggle_landing_system')));
+});
+
+test('one rule for a switch, a choice and a slice; a blocked key keeps the line and drops a note', () => {
+  assert.equal(pressLine('Cabin lights', humanName('v_flightready')), `Press: ${humanName('v_flightready')}`);
+  assert.equal(pressLine(humanName('v_flightready'), humanName('v_flightready')), '');
+  assert.equal(pressLine('', 'Gear down'), '');
+  assert.equal(pressOnly('Press: Gear down'), 'Press: Gear down');
+  assert.equal(pressOnly('State unknown'), '');
+  const el = (f: string) => readFileSync(new URL(`../src/components/designer/elements/${f}.svelte`, import.meta.url), 'utf8');
+  const controls = el('ControlsElement');
+  assert.match(controls, /pressLine\(el\.label, humanName\(on \? el\.off : el\.on\)\)/, 'a switch, against what it sends now');
+  assert.equal(controls.match(/pressLine\(c\.label, humanName\(c\.action\)\)/g)?.length, 2, 'a choice and a slice');
+  assert.doesNotMatch(controls, /hubShown \? ''/, 'a slice keeps its line beside the hub');
+  assert.match(el('ControlKey'), /keyLine\(/);
+  assert.match(el('KeyStill'), /press=\{pressOnly\(hint\)\}/);
+  assert.match(el('KeyFace'), /keyWords\(/);
+});
+
+test('no key shows a misleading label alone: the line "Press: ..." whole, or the real action as its name', () => {
+  const real = humanName('v_toggle_landing_system');
+  const press = pressLine('Cabin lights', real);
+  assert.ok(press);
+  let [lines, names] = [0, 0];
+  for (let w = 40; w <= 260; w += 10) for (let h = 24; h <= 160; h += 8) for (const word of ['', 'ON', 'NOT CONFIRMED']) for (const icon of [false, true]) for (const wide of [1, 1.22]) for (const answer of ['', 'Sending\u2026']) for (const note of ['', 'Asks first']) {
+    const k = keyWords({ w, h, label: 'Cabin lights', word, press, answer, note, icon, px: 14, wide });
+    const at = `${w}x${h} ${word} ${icon} ${wide} ${answer} ${note}`;
+    assert.ok(k.fit.label > 0, at);
+    if (k.swapped) {
+      assert.equal(k.label, real, at);
+      names++;
+    } else {
+      assert.equal(k.sub, press, at);
+      assert.ok(k.fit.sub > 0, at);
+      lines++;
+    }
+    if (answer) assert.equal(k.sub, answer, at);
+  }
+  assert.ok(lines > 0 && names > 0);
+  const plain = keyWords({ w: 60, h: 30, label: 'Lights', word: '', press: '', icon: false, px: 14 });
+  assert.deepEqual([plain.label, plain.swapped], ['Lights', false]);
+});
+
+test('a caution colours the line of a key, and never takes it', () => {
+  const calm = { word: null, phase: 'idle', disabled: false, dangerous: false, warns: '' } as unknown as Parameters<typeof keyLine>[0];
+  const o = { said: '', off: false, hint: 'Press: Gear down', asks: true };
+  assert.deepEqual(keyLine(calm, o), { answer: '', note: '', tone: null });
+  assert.deepEqual(keyLine({ ...calm, warns: 'Shields drop' }, o), { answer: '', note: 'Shields drop', tone: 'warn' });
+  assert.deepEqual(keyLine({ ...calm, dangerous: true }, o), { answer: '', note: 'Asks first', tone: 'danger' });
+  assert.equal(keyLine(calm, { ...o, hint: 'State unknown' }).note, 'State unknown');
+  // With room, the line of what is sent stands, not the caution.
+  const k = keyWords({ w: 220, h: 120, label: 'Gear', word: '', press: 'Press: Gear down', note: 'Shields drop', icon: false, px: 14 });
+  assert.deepEqual([k.sub, k.swapped], ['Press: Gear down', false]);
+});
+
+test("a wheel's slice is sized for either name, and says when it must show one", () => {
+  assert.deepEqual(sliceName('Gear', 'Gear'), { label: 'Gear', must: false });
+  assert.deepEqual(sliceName('Radio', 'Flight ready'), { label: 'Flight ready', must: true });
+  assert.deepEqual(sliceName('A very long wrong label', 'Lights'), { label: 'A very long wrong label', must: true });
+});
+
+test('an imported panel with a misleading label gets the line on every key', () => {
+  const when = { signal: 'control.lights', is: 'ON' };
+  const panel = ok(parsePanel(doc([
+    { id: 'b', kind: 'button', at: [0, 0, 4, 2], action: 'v_flightready', label: 'Cabin lights' },
+    { id: 't', kind: 'toggle', at: [4, 0, 4, 2], on: 'v_flightready', off: 'v_lights', when, label: 'Radio' },
+    { id: 's', kind: 'selector', at: [0, 2, 4, 2], items: [{ label: 'Radio', action: 'v_flightready' }, { label: 'Music', action: 'v_lights' }] },
+  ]))).panel;
+  const found = panel.elements.flatMap((e) => {
+    if (e.kind === 'button') return [buttonHint(e, e.label!, humanName(e.action), keyFace({ label: e.label!, action: e.action, r: null, def: undefined }))];
+    if (e.kind === 'toggle') return [pressLine(e.label!, humanName(e.on)), pressLine(e.label!, humanName(e.off))];
+    return e.kind === 'selector' ? e.items.map((c) => pressLine(c.label, humanName(c.action))) : [];
+  });
+  assert.equal(found.length, 5);
+  for (const f of found) assert.match(f, /^Press: \S/);
 });

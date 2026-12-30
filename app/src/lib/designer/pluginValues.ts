@@ -12,6 +12,7 @@
  */
 import type { PluginValueKind, PluginValueSource } from '../contract/plugins.ts';
 import type { SignalWire } from '../contract/telemetry.ts';
+import { isPcId, pcDef } from './pcValues.ts';
 import { signalDef, type Family, type SignalDef, type SignalKind, type Unit } from './signals.ts';
 
 const PREFIX = 'plugin.';
@@ -56,9 +57,9 @@ function pluginDef(id: string): SignalDef | undefined {
   return s && v ? defOfDecl(s.slug, v.name, v.kind) : undefined;
 }
 
-/** What an id is: the catalogue's entry, or an installed plugin's declaration. Undefined: neither. */
+/** What an id is: the catalogue's entry, an installed plugin's declaration or one of this PC's own values. Undefined: none. */
 export function defOf(id: string): SignalDef | undefined {
-  return isPluginId(id) ? pluginDef(id) : signalDef(id);
+  return isPluginId(id) ? pluginDef(id) : isPcId(id) ? pcDef(id) : signalDef(id);
 }
 
 export interface PluginValueGroup {

@@ -29,6 +29,7 @@
     dropped = $bindable(0),
     preview = false,
     missing = (ref) => missingLabel(null, ref),
+    hidePc = undefined,
   }: {
     page: DesignPage;
     look: Look;
@@ -45,6 +46,8 @@
     preview?: boolean;
     /** What to call a panel that is not there (a design knows its packs' items by name). */
     missing?: (ref: string) => string;
+    /** This window hides place, destination and climb height (CustomPanel.svelte). */
+    hidePc?: boolean;
   } = $props();
 
   let w = $state(0);
@@ -114,7 +117,7 @@
 
 {#snippet tile(id: string)}
   {#if panelOf(refOf(id))}
-    <CustomPanel panel={panelOf(refOf(id))!} {look} {input} {sample} {context} {preview} scale={surfaceScale(w, tall)} turn={turnOf.get(id) ?? 0} />
+    <CustomPanel panel={panelOf(refOf(id))!} {look} {input} {sample} {context} {preview} scale={surfaceScale(w, tall)} turn={turnOf.get(id) ?? 0} {hidePc} />
   {:else}
     <div class="dz-missing"><span><strong class="font-semibold">{missing(refOf(id))}</strong><br />It was deleted, its pack was removed or switched off, or it needs a newer version.</span></div>
   {/if}

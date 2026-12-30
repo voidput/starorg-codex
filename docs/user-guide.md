@@ -1,7 +1,7 @@
 ---
 title: User guide
 tags: [docs]
-updated: 2026-12-27
+updated: 2026-12-29
 ---
 
 # User guide
@@ -1430,7 +1430,7 @@ Each tab lists its own **Not active** rows. What the panels show:
   whether or not the cockpit buttons are on.
 
   **Cockpit buttons** (on by default; the switch is under Cockpits > Display settings and covers
-  this page and the cockpit display): the cockpit's lamps, the Shields gauge and the pills
+  this page; the keys of a cockpit on a display are its own): the cockpit's lamps, the Shields gauge and the pills
   press their game action directly, as the Actions tab does, with "Allow game actions" on:
   - the **SHLD** and **WPN** lamps switch shields and weapons power; **THR** and **PWR**
     switch thrusters and power; **QDRV** engages the quantum drive; **RADR** pings; **PROX**
@@ -1538,18 +1538,17 @@ only*, *Not available now*; the Actions tab says game actions are off once, at i
 global shortcuts press actions: arrow keys move along the quick bar, and Enter or Space presses
 the focused button, once (holding the key does not repeat it).
 
-**Quick bar**: a row of buttons under the Live telemetry tabs, along the bottom of the
-telemetry display, and on a paired phone or tablet (one row; two on a tall upright screen; it
+**Quick bar**: a row of buttons under the Live telemetry tabs and on a paired phone or tablet (one row; two on a tall upright screen; it
 scrolls sideways). It shows the set for what you are doing (**Default**, or the set for on
 foot, flight, combat, ground, mining or salvage: it changes once the bar has been left alone
 for 10 s, counted again from every touch, so it never changes under your finger). The bar is
-hidden on the display's and a phone's Actions page, which has every button already. **Edit bar** opens a sheet: pick a set, then Move up, Move down, Remove,
+hidden on a phone's Actions page, which has every button already. **Edit bar** opens a sheet: pick a set, then Move up, Move down, Remove,
 **Add action** (search, grouped Flight / Combat / Ship / All; up to 16), **Copy from default**
 and **Reset to built-in** (both with **Undo** while the sheet is open). With the keyboard, focus
-stays on the row you move, and after a Remove goes to the next row. Bars are saved on each screen separately (this PC's main window, the
-display, each phone) and never leave that device. No built-in set holds a dangerous action;
+stays on the row you move, and after a Remove goes to the next row. Bars are saved on each screen separately (this PC's main window,
+each phone) and never leave that device. No built-in set holds a dangerous action;
 one you add still asks first on the PC and stays greyed on a phone. While game actions are off
-the bar says so instead of showing buttons (on the display and a phone in two words, *Game
+the bar says so instead of showing buttons (on a phone in two words, *Game
 actions off*; the Actions page says how to turn them on).
 
 **Record sessions and replay**: a switch of its own under Settings > Add-ons > Live telemetry > Data and
@@ -2221,8 +2220,38 @@ mouse and keyboard. To use the display's own keys (Tab, F11, Esc), pick it in th
 
 The first time, **Open cockpit** opens **Full dashboard**. After that it opens what you opened last.
 If you used the display in 1.x, or picked **Classic pages** for it before 2.2, it opens Full
-dashboard instead of the pages it had, and the app says so once. Classic pages (the display's own
-pages from before cockpits) are no longer offered from 2.2. What you pick stays.
+dashboard instead of the pages it had, and the app says so once. What you pick stays.
+
+The display always shows a cockpit. Its own pages from before cockpits (Cockpit, Missions, Session
+and Actions, with the quick bar under them) are gone from it. What was on them is on the **Live telemetry** page (missions,
+session, every action, the quick bar), on **Missions & stats**, and on a paired phone, whose own tabs
+did not change. If the app cannot store settings, the display shows Full dashboard each time it
+opens and the app says why. A cockpit you deleted, or whose pack is gone, reads **missing** and its
+name, with a button for Full dashboard.
+
+**Place and destination.** A cockpit can show where you are (a place and its places around it), your
+quantum destination and *how far to climb for quantum travel* near a planet or moon. The ready-made cockpits
+have them where they help, and the Designer has the panels **Place** and **Climb height** for yours. They show only in the
+app's own windows on this PC: the displays, Cockpit view and the cockpit on Live telemetry. On a stream, a
+phone or tablet, through the relay and in other programs the same place reads **Not shown here**.
+They are on by default. To hide them on one display, turn off **Place and destination** in Cockpits >
+Display settings (**What it shows**); each display has its own switch, and Cockpit view has one above the
+open cockpit.
+
+**All emotes.** The **All emotes** panel has every emote the game lists, as large keys in pages:
+the arrows go to the next and the last page. **On foot** and **Controls pad** use it. The smaller **Emotes**
+panel keeps its eight.
+
+**A hit and a jump.** When your hull or shields lose strength, the bar or ring on a cockpit shows for a moment how
+much was lost, and flashes; the first reading, another ship and a reading after a pause are never shown as a hit. During a jump the jump view
+shows how fast you travel beside the time left (*212K km/s est.*: worked out from the distance, the game does not send it).
+With reduced motion on in your system, or a look without motion, nothing flashes or moves: the lost part
+stands there in its colour for about a second and goes, and the jump view stands still.
+
+**What a key really presses.** You can give a key any label in the Designer. When a label says something
+else than the action, a small line under it says it: *Press:* and the action's name. A key too small for
+that line shows the action's name in place of your label, and so does any key while it says *Sending...*
+A key with a warning turns its line to the warning's colour.
 
 A key on a cockpit that cannot be pressed now is drawn dimmed with a dashed edge. Its panel says
 why once, beside its title (*Not available now*, *On the PC only*...), and the key's tooltip says
@@ -2272,10 +2301,8 @@ and press **Save as a set** at the top of Cockpits, or make one in Display setti
   5.0 channel Start is greyed out and says why next to it (on a wide bar; the reason is its
   name for screen readers on a narrow one). Closing it
   keeps the stream running in the main window, and closing the Live page keeps it running for
-  the display. While it waits for data, a small **PC app — Game** drawing under the standby's
-  sentence shows the link: a filled dot for an end that is there, the line solid (up), dashed
-  (being made) or broken with a small × (not there, for example with the USER.cfg line
-  missing). Alerts toast in the main window only; their sounds play here instead with
+  the display.
+  Alerts toast in the main window only; their sounds play here instead with
   **Play sounds in the display** on (Settings, Sounds). With In app + sound the bar
   has **Mute sounds** (it mutes both windows), or **Tap to turn on sound** while this window
   should play the sounds and its sound has not started (the main window plays them meanwhile).
@@ -2289,45 +2316,29 @@ and press **Save as a set** at the top of Cockpits, or make one in Display setti
   or 3 seconds (critical, warning, info). Tap its X to close it; a tap anywhere else goes to the key under it. A newer or more
   severe alert takes its place. It follows the same choices as the edge. A cockpit screen open on
   a phone and Cockpit view in full window show it too.
-- **Pages.** **Cockpit**, **Missions** and **Session**, and **Actions** while it is on: tap a
-  tab, or swipe left and right.
-  On a wide window the cockpit is four columns (status, flight, ship, pilot and systems) and
-  fits 2560x720 without scrolling; upright it is one column with large numbers. Missions and
-  Session show the same panels as the Live page (the balance is never shown, only gains and
-  spends). Alerts, History, Events, People, Stats and Recordings stay in the main window.
+- **Pages.** A cockpit has pages of its own, such as **Flight** and **On foot**: tap a tab, or swipe
+  left and right; it also goes to the page that fits what you do by itself, by the page rules in
+  its design. Alerts, History, Events, People, Stats and Recordings stay in the main window.
 - **Helmet where there is no air.** When the last reading says the air is not breathable, the
   **Helmet on / off** button reads **No air here** (**Open space** while you float outside without
   a reading) and a tap asks first; **Press anyway** sends it. The game does not say whether your
   helmet is on, so it asks either way. It is a warning, not a promise: with good air, or no
   reading at all, the button works as always and nothing says the air is safe. The same goes for
   the quick bar, your own panels and a paired phone.
-- **Actions.** Buttons that press game actions (lights, landing gear, shields...), all one
-  size and on one grid, in groups that sit side by side across the whole width (up to ten
-  buttons across on the Edge) so most of them fit without scrolling. On foot the
-  **On foot** group comes first (Mobiglas, Flashlight, Helmet on / off, Starmap, Visor wipe,
-  Inventory, each with its icon); in a ship the same group follows the ship's groups; big groups such as **Emotes** start folded behind one button (tap it to open);
-  groups that cannot work where you are (the ship's lights, flight, mining... on foot) are
-  folded into one muted **Not available now** line at the end. Every button has a readable
-  name (an emote reads *At ease*); the game's own name is its tooltip. One tap is one press, and the button says
-  **Sent** or **Not sent** for a moment, with the reason below. They work while **Allow game
-  actions** is on (Settings > Add-ons > Live telemetry, "Metrics + actions") and the stream is connected
-  to the game (stricter than the Actions tab, which only needs the switch); otherwise the page
-  says which one is missing and shows no button. With the keyboard, focus stays on the button
-  you pressed. On a short window (1280x360) the page drops its heading to fit more buttons.
-  Each button shows its state (**Lights · ON**) and what happens after a tap (see **Quick bar**
-  under Game actions). Dangerous
-  actions (self destruct, eject, power off...) are red and ask first, every time, with the same
-  dialog as the Actions tab. Turn the page on or off with **Actions page** in Cockpits >
-  Display settings (**What it shows**), where it can also be the page it shows. It is on by
-  default. A paired phone or tablet (LAN view) has its own Actions tab, where dangerous
-  actions are pressed on the PC only.
+- **Actions.** The keys on a cockpit press game actions while **Allow game actions** is on (Settings >
+  Add-ons > Live telemetry, "Metrics + actions") and the stream is connected to the game. One tap is
+  one press; dangerous actions (self destruct, eject, power off...) ask first, every time. Every
+  action the game lists is on the **Actions** tab of the Live telemetry page. A paired phone or
+  tablet (LAN view) has its own Actions tab: big buttons in groups on one grid, the **On foot** group first while you
+  are on foot, big groups such as **Emotes** folded behind one button, and groups that cannot work where you are
+  in one muted **Not available now** line at the end. There dangerous actions are pressed on the PC only.
 - **Signals on foot.** The ready-made screen **On foot** has a **Signals** panel in every shape,
   with large keys for the emotes that tell your squad something: **Point** across the top,
   **Come** and **Wait** under it, **Agree** and **Disagree** at the bottom (in a low, wide place
   one row with Wait in the middle; in a narrow, tall one a column). The game lists no forward,
   left, right or stop signal, so the panel has none. It shows on foot only, and you can add it to
   a screen of your own from the Designer's **On foot** group. The **Emotes** panel keeps its eight
-  emotes.
+  emotes; **All emotes** has every one, in pages.
 - **Panels for a seat.** On a screen (this PC, the display, a phone or tablet) some panels are
   for one seat: the flight keys only for the pilot, the gun and mining keys for a pilot or a
   gunner. In another seat, as a passenger, or walking about the ship, such a panel keeps its
@@ -2340,32 +2351,24 @@ and press **Save as a set** at the top of Cockpits, or make one in Display setti
   and hull, fuel, threats, the contract, you), as they send a gunner to the **Gunner** page; the
   screens made for the pilot alone (Flight, Landing, Navigation, Controls pad) show a gunner or a
   passenger an **Aboard** page. No ready-made page shows another seat more than one such line.
-- **Cockpit buttons.** On the **Cockpit** page the lamps, the Shields gauge, NAV / SCM, Gear,
-  Lights, Reset and the Weapons chip press their game action, and on foot six lenses under the
-  vitals (Mobiglas, Flashlight, Helmet on / off, Starmap, Visor wipe, Inventory), as on the Live telemetry page
-  (see **Cockpit buttons** there: tap, hold, hold 1 second to arm a dangerous one). The lamps
-  are ten equal lenses, five by two, 44 px tall, and the cockpit still fits 2560x720 without
-  scrolling (the warning band then leaves out the lit lamps, which the lenses show). One line
-  over the lamps says why none can press (*Replay*, *Link stale*, *Away*, *Game actions off*).
-  Turn them on or off with **Cockpit buttons** in Cockpits > Display settings: one switch for
-  the display and the Live telemetry page, on by default. A paired phone or tablet shows them
+- **Cockpit buttons.** The lamps, gauges and pills of the cockpit on the **Live telemetry** page press
+  their game action (see **Cockpit buttons** there: tap, hold, hold 1 second to arm a dangerous
+  one). Turn them on or off with **Cockpit buttons** in Cockpits > Display settings, on by default. The
+  keys of a cockpit on a display are its own and do not follow this switch. A paired phone or tablet shows them
   while the PC lets it press (its **Allow actions**): there a tap is always a tap (no hold is
   sent from a device), the Shields gauge, the SHLD lamp and the G-SAFE cell still switch off
   with a 0.6 second hold (the switch-off itself is a plain press), and the dangerous lamps
   (PWR, THR, QDRV) read *On the PC only*. With the switch off, or on a device
   not allowed to press, the cockpit looks as before.
-- **Follow what I'm doing.** Off by default. Turn it on with **Follow** in its bar or on
-  Cockpits > Display settings or Settings > Add-ons > Live telemetry (one switch for both windows). When what you do in game changes (going on
+- **Follow what I'm doing.** Off by default. Turn it on in Cockpits > Display settings or
+  Settings > Add-ons > Live telemetry. It is for the main window's Live telemetry page. When what you do in game changes (going on
   foot, taking a seat in a ship or a ground vehicle, quantum travel, the mining or salvage
-  mode), the display goes back to its **Cockpit** page, and the Live telemetry page to **Now**
-  with the cockpit on top; the cockpit itself shows what fits each one. It never moves a page
+  mode), the Live telemetry page goes back to **Now** with the cockpit on top. It never moves a page
   you are using: it waits until the window has been left alone for 10 seconds. A page you pick
-  yourself stays until the next change, and a window or page you open (Live telemetry after
-  Missions & stats too) stays on its page until then. Turned on, it follows at once in the
-  window you turned it on in; the other window still waits until it has been left alone.
-  The menu, loading screens and replays switch nothing, and Missions & stats is never switched.
-  On the display's **Actions** page following waits until you leave that page: it never takes
-  the buttons away while you press them.
+  yourself stays until the next change, and a page you open (Live telemetry after
+  Missions & stats too) stays until then. The menu, loading screens and replays switch nothing, and
+  Missions & stats is never switched. A cockpit on a display turns its pages by its own page rules,
+  whether this is on or off.
 - **Open the display when the game starts.** Off by default; the switch is on Cockpits > Display
   settings. With it and Live telemetry on, the display or display set you opened last opens once per game (also when the app
   starts while the game already runs), where and how it was, without taking the focus
@@ -2387,13 +2390,16 @@ and press **Save as a set** at the top of Cockpits, or make one in Display setti
   you hold (arm, hold for off, a held key) never turns into a scroll, so a finger that drifts a
   little still completes the hold; a tap is counted once however the screen reports it.
 - **The bar.** One slim row: the link as a dot and a word, the channel, what you are doing and
-  where on one line that shortens to fit, the page tabs, **Follow**, **Stop** (or **Start**)
-  **telemetry**, away from the page tabs, and one **window mode** button naming the mode
-  (tap it for Windowed, Borderless and Fullscreen). On a narrower bar Follow, Start / Stop, the
+  where on one line that shortens to fit, **Stop** (or **Start**)
+  **telemetry**, and one **window mode** button naming the mode
+  (tap it for Windowed, Borderless and Fullscreen). On a narrower bar Start / Stop, the
   mode and Close keep their icon only; they keep their full names for the keyboard and screen
   readers.
+- **When it shows nothing.** If live telemetry is off, none of your channels runs game version 5.0 or newer,
+  or the game's passphrase is missing or wrong, one line at the bottom of the display says so and that
+  you change it in the main window.
 - **What it can do.** The display window can call only the app commands it needs (live
-  telemetry, the Actions page, Mute, its own mode); anything else, such as LAN devices or
+  telemetry, a cockpit's keys, Mute, its own mode); anything else, such as LAN devices or
   settings, is refused for it and stays in the main window.
 - **Windowed, Borderless or Fullscreen.** Pick one with the mode button in its bar, in Cockpits > Display settings,
   or in Settings > Add-ons > Live telemetry > Cockpit display. **Windowed** has the usual
@@ -2408,7 +2414,7 @@ and press **Save as a set** at the top of Cockpits, or make one in Display setti
 - **Size.** Text scales with the window's short side (1.5 times at 720 px tall), so a 2560x720
   panel reads like a desktop window at arm's length. Settings > Interface size does not apply
   to it. It follows the app's theme, accent and reduced motion.
-- **Remembered.** Its size, place, mode and last page are kept for next time. Fullscreen
+- **Remembered.** Its size, place, mode and cockpit are kept for next time. Fullscreen
   comes back only on the same screen it was on, and only when the app can tell that screen
   apart (on Linux not when two screens are the same model); otherwise it
   opens in its frame, centred. The first time it opens at 1920x540 (smaller on a small screen).

@@ -1,7 +1,7 @@
 /**
  * Game controls for one window (docs/plans/specs/telemetry-interactive-cockpit.md, 2.1 and 9):
  * the action list, the control states and the presses, shared by every button the window shows
- * (the main window's Actions tab and quick bar, the display window's Actions page and quick bar,
+ * (the main window's Actions tab and quick bar, the keys of a cockpit,
  * a paired device's Actions page and quick bar). One list, one poller, one press book per window.
  *
  * - The window's root calls `configure` once with its transport (lib/actionsPad.ts: the app's

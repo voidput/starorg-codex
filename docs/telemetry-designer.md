@@ -1,7 +1,7 @@
 ---
 title: "Designer: your own panels, looks and screens for Live telemetry"
 tags: [docs]
-updated: 2026-12-27
+updated: 2026-12-29
 ---
 
 # Designer: your own panels, looks and screens for Live telemetry
@@ -294,8 +294,9 @@ app window; Escape leaves it.
 
 **Open** puts it in a display window of its own, and **Open on…** on a display you pick, in place of
 what that shows, or on a paired phone or tablet. How a display is used (touch, pointer, view only)
-is **This display is** in Cockpits > Display settings. **Classic pages** on the display, or in the
-menu beside **Open cockpit**, goes back to the display's own pages. The choice is kept on this PC only.
+is **This display is** in Cockpits > Display settings. A display
+always shows a cockpit: with none picked, or when settings cannot be stored, Full dashboard. The
+choice is kept on this PC only.
 
 ## Sharing
 

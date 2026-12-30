@@ -42,7 +42,7 @@ const PARKED: Rule = { all: [{ signal: 'control.power.main', is: 'OFF' }, { sign
 const reserveLevels = (style: LevelsEl['style'], more: LevelsEl['items'] = []): StackEl => {
   const at: [number, number, number, number] = [0, 0, 24, 24];
   const parked = reserves.map((r) => (r.signal === 'ship.fuel.hydrogen' ? { ...r, tones: [{ is: 0, tone: 'dim' as const }] } : r));
-  return { kind: 'stack', at, cases: [{ when: PARKED, elements: [{ kind: 'levels', at, items: [...parked, ...more], style }] }], else: [{ kind: 'levels', at, items: [...reserves, ...more], style }] };
+  return { kind: 'stack', at, cases: [{ when: PARKED, elements: [{ kind: 'levels', at, items: [...parked, ...more], style, hit: true }] }], else: [{ kind: 'levels', at, items: [...reserves, ...more], style, hit: true }] };
 };
 
 /** The same keys under each other, for a tall tile and a column. */

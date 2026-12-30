@@ -13,7 +13,7 @@
   import { untrack } from 'svelte';
   import ActionButton from '@/components/telemetry/controls/ActionButton.svelte';
   import { controls } from '@/lib/stores/controls.svelte';
-  import { CHANGED_WORDS, guardAction, guardClick, guardDown, guardStart, guardUp, type GuardState, type KeyFaceView } from '@/lib/designer/keys';
+  import { CHANGED_WORDS, guardAction, guardClick, guardDown, guardStart, guardUp, keyLine, pressOnly, type GuardState, type KeyFaceView } from '@/lib/designer/keys';
   import type { ButtonView } from '@/lib/cockpit/press';
   import KeyFace from './KeyFace.svelte';
   import { reportKeyOff } from '@/lib/designer/keysOff.svelte';
@@ -69,18 +69,8 @@
     e.preventDefault();
   }
 
-  type Sub = { text: string; tone: 'ok' | 'warn' | 'danger' | null };
-  function subOf(v: ButtonView): Sub {
-    if (note) return { text: note, tone: 'warn' };
-    if (v.word) return { text: v.word.text, tone: v.word.ok ? 'ok' : 'warn' };
-    if (v.phase === 'sending') return { text: 'Sending\u2026', tone: null };
-    if (v.phase === 'waiting') return { text: 'Sent, waiting\u2026', tone: null };
-    // Why it cannot be pressed: in its tooltip and spoken name, and once in the panel's head; the face only dims.
-    if (reason !== null || v.disabled) return { text: '', tone: null };
-    if (v.dangerous && controls.kind === 'local') return { text: 'Asks first', tone: 'danger' };
-    if (v.warns) return { text: v.warns, tone: 'warn' };
-    return { text: hint, tone: null };
-  }
+  const press = $derived(pressOnly(hint));
+  const subOf = (v: ButtonView) => keyLine(v, { said: note, off: reason !== null, hint, asks: controls.kind === 'local' });
   const now = $derived(controls.view(sends));
   // (`face` is ActionButton's snippet below.)
   const drawn = $derived(now.warns && face.tone !== 'danger' ? { ...face, tone: 'warn' as const } : face);
@@ -88,7 +78,8 @@
   /** Why it cannot be pressed now, if so. */
   const off = $derived(reason ?? now.disabled ?? null);
   reportKeyOff(() => off);
-  const spoken = $derived(off ? `${name ?? [face.label, face.word].filter(Boolean).join(' ')}, ${off}` : name);
+  /** A spoken name of its own replaces the face's words, so it carries the line of what a press sends too. */
+  const spoken = $derived(off || name !== null || (press && now.warns) ? [name ?? [face.label, face.word].filter(Boolean).join(' '), press, off ?? now.warns].filter(Boolean).join(', ') : null);
 </script>
 
 <svelte:window onpointerup={up} onpointercancel={up} onkeyup={up} />
@@ -107,7 +98,7 @@
   <ActionButton cell={{ kind: 'one', action: sends }} size="bar" blocked={reason} guard={settled} name={spoken} tip={off} class="cp-ab">
     {#snippet face(v)}
       {@const s = subOf(v)}
-      <KeyFace face={drawn} sub={s.text} subTone={s.tone} cool={v.word?.ok === true} {knob} {like} {px} {wide} />
+      <KeyFace face={drawn} {press} answer={s.answer} note={s.note} subTone={s.tone} cool={v.word?.ok === true} {knob} {like} {px} {wide} />
     {/snippet}
   </ActionButton>
 </span>

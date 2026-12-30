@@ -61,6 +61,7 @@ pub mod nav;
 pub mod open;
 pub mod overlay;
 pub mod packs;
+mod pc_values;
 pub mod plugin_packages;
 pub mod plugins;
 pub mod real;

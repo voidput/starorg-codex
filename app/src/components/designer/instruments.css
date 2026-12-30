@@ -144,7 +144,7 @@
   overflow: hidden;
 }
 /* Slid in from the start, not scaled: its leading cap (customPanel.css) keeps its shape. */
-.cp-row-track > span {
+.cp-row-track > span:not([class]) {
   position: absolute;
   inset: 0;
   display: block;
@@ -152,10 +152,10 @@
   transform: translateX(calc((var(--cp-level) - 1) * 100%));
   box-shadow: inset -2px 0 0 var(--cp-hot-core);
 }
-.cp-level-row[data-tone='warn'] .cp-row-track > span {
+.cp-level-row[data-tone='warn'] .cp-row-track > span:not([class]) {
   background: linear-gradient(90deg, color-mix(in srgb, var(--look-warn) 72%, var(--cp-well)), var(--look-warn));
 }
-.cp-level-row[data-tone='danger'] .cp-row-track > span {
+.cp-level-row[data-tone='danger'] .cp-row-track > span:not([class]) {
   background: linear-gradient(90deg, color-mix(in srgb, var(--look-danger) 72%, var(--cp-well)), var(--look-danger));
 }
 .cp-swatch {
@@ -222,7 +222,7 @@
   transform: translateY(calc((1 - var(--cp-level)) * 100%));
   box-shadow: inset 0 2.5px 0 var(--cp-hot-core);
 }
-.cp-row-track > span[data-glide],
+.cp-row-track > span:not([class])[data-glide],
 .cp-col-fill[data-glide] {
   transition: transform var(--panel-base) var(--panel-follow);
   will-change: transform;
@@ -1007,4 +1007,102 @@
 }
 .cp-doll-word[data-tone='minor'] {
   color: var(--look-text);
+}
+/*
+ * "Flash on a hit" (hitPart.ts): the part a level just lost in red with a glow on its track, half a
+ * second, opacity only. The hull under 25 % blinks 3 times in 170 ms steps (under 3 flashes a second,
+ * WCAG 2.3.1); `a` and `b` are the same blink, so the next one starts over. Without motion the lost part
+ * stands in its colour while it is mounted (hitPart.ts `HIT_SHOWN_MS`): no fade, no glow, no blink.
+ */
+.cp-lost,
+.cp-lost-glow {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  pointer-events: none;
+  z-index: 3;
+  animation: cp-lost 500ms linear both;
+}
+.cp-lost {
+  background: var(--look-danger);
+  left: min(calc(var(--to) * 100%), calc(100% - 6px));
+  right: auto;
+  width: max(calc(var(--lost) * 100%), 6px);
+}
+.cp-bar[data-dir='up'] .cp-lost,
+.cp-col-track .cp-lost {
+  inset: auto 0 min(calc(var(--to) * 100%), calc(100% - 6px));
+  width: auto;
+  height: max(calc(var(--lost) * 100%), 6px);
+}
+.cp-lost-glow {
+  border-radius: inherit;
+  box-shadow: inset 0 0 0 2px var(--look-danger), inset 0 0 10px var(--look-danger);
+}
+/* The halo is wider than the outer ring, which touches the drawing's edge. */
+.cp-rings > svg:has(.cp-lost-arc) {
+  overflow: visible;
+}
+.cp-lost-arc {
+  fill: none;
+  stroke: var(--look-danger);
+  stroke-linecap: butt;
+  opacity: 0;
+  pointer-events: none;
+  animation: cp-lost 500ms linear both;
+}
+.cp-lost-arc[data-glow] {
+  animation-name: cp-lost-glow;
+}
+@keyframes cp-lost {
+  from {
+    opacity: 1;
+  }
+  to {
+    opacity: 0;
+  }
+}
+@keyframes cp-lost-glow {
+  from {
+    opacity: 0.4;
+  }
+  to {
+    opacity: 0;
+  }
+}
+[data-blink='a'] {
+  animation: cp-blink-a 340ms step-end 3;
+}
+[data-blink='b'] {
+  animation: cp-blink-b 340ms step-end 3;
+}
+@keyframes cp-blink-a {
+  0% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.35;
+  }
+}
+@keyframes cp-blink-b {
+  0% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.35;
+  }
+}
+.cp[data-motion='none'] :is(.cp-lost, .cp-lost-glow, .cp-lost-arc, [data-blink]) {
+  animation: none;
+}
+.cp[data-motion='none'] :is(.cp-lost, .cp-lost-arc:not([data-glow])) {
+  opacity: 1;
+}
+@media (prefers-reduced-motion: reduce) {
+  .cp :is(.cp-lost, .cp-lost-glow, .cp-lost-arc, [data-blink]) {
+    animation: none;
+  }
+  .cp :is(.cp-lost, .cp-lost-arc:not([data-glow])) {
+    opacity: 1;
+  }
 }

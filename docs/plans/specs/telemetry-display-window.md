@@ -2,7 +2,7 @@
 title: "Telemetry display: a second window for the Corsair Xeneon Edge"
 tags: [docs, plans, specs]
 status: active
-updated: 2026-12-26
+updated: 2026-12-29
 ---
 
 # Telemetry display: a second window for the Corsair Xeneon Edge
@@ -13,6 +13,14 @@ Tracking issue: [#104](https://github.com/voidput/starorg-codex/issues/104). Bra
 A second app window, **Telemetry display**, made for the Corsair Xeneon Edge: a 14.5" touch
 panel of 2560x720 (also usable upright at 720x2560). It shows the Live telemetry page's content
 in a wide, short layout and is driven by touch. The main window stays as it is.
+
+> **2026-12-29: the display window shows a cockpit, always.** Its own pages (Cockpit, Missions, Session, Actions),
+> their tabs, the quick bar under them, "Page it shows" and "Actions page" are gone from the window; see
+> [v2-panel-designer](v2-panel-designer.md). [Pages](#pages), the display part of
+> [Follow what I'm doing](#follow-what-im-doing) and the page choice under
+> [Actions page and quick buttons](#actions-page-and-quick-buttons) say how it was, and still describe the paired
+> page (`RemoteApp.svelte`), which keeps its tabs over the same components. The bar, window modes, touch rules,
+> zoom, shared stream, place and size below hold as they are.
 
 ## Scope
 
@@ -134,6 +142,8 @@ The frame is set from Rust only: the display's capability gains just
 
 ## Pages
 
+(The paired page's since 2026-12-29; the display window shows a cockpit.)
+
 Three pages in a horizontal scroll-snap strip: swipe, or tap the tabs. A page contains only its
 vertical overscroll (`overscroll-behavior-y: contain`, x `auto`): contained on both axes, it kept
 every sideways finger drag from reaching the strip, so a swipe never changed the page.
@@ -159,6 +169,9 @@ Alerts, History, Events and People, Stats and Recordings stay in the main window
 fourth page while it is on: see [Actions page and quick buttons](#actions-page-and-quick-buttons).
 
 ## Follow what I'm doing
+
+(Since 2026-12-29 the switch moves the Live telemetry page only and is not in the display's bar any more; `DISPLAY_FOLLOW` and `followActive` are gone. A cockpit on
+a display turns its pages by its own rules.)
 
 One switch, **off by default**, stored with the display's settings (localStorage
 `starorg.telemetry.display.follow`, `'1'` on; both windows follow it through the `storage`
@@ -379,7 +392,9 @@ they change in play; checked only on the mock's context walk.
 ## Actions page and quick buttons
 
 Owner ask 2026-12-21: "telemetry display also needs buttons for actions and such". Built on
-`feat/lan-actions` with LAN view stage 5, local, uncommitted.
+`feat/lan-actions` with LAN view stage 5, local, uncommitted. Since 2026-12-29 `ActionsPad.svelte` is the paired
+page's Actions tab only: the display has the keys of its cockpit, and "Page choice" and "Follow" below are gone. The
+quick buttons in the bar stay.
 
 - **One Actions page for both places.** `ActionsPad.svelte` (components/telemetry/display) is
   the display window's Actions page and the LAN view paired page's Actions tab (it replaces

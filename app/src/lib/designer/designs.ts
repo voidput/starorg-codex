@@ -289,6 +289,58 @@ export function rangesFor(p: DesignPage, sizeOf: (ref: string) => PanelSize | nu
   return out;
 }
 
+type Cells = Pick<GridItem, 'x' | 'y' | 'w' | 'h'>;
+/** Two places that make one larger one, side by side or one on the other. */
+function joined(a: Cells, b: Cells): Cells | null {
+  if (a.y === b.y && a.h === b.h && (a.x + a.w === b.x || b.x + b.w === a.x)) return { x: Math.min(a.x, b.x), y: a.y, w: a.w + b.w, h: a.h };
+  if (a.x === b.x && a.w === b.w && (a.y + a.h === b.y || b.y + b.h === a.y)) return { x: a.x, y: Math.min(a.y, b.y), w: a.w, h: a.h + b.h };
+  return null;
+}
+
+/** An arrangement without the panels `gone`: their room goes to the neighbours that fill a whole side of it, beside it first. */
+export function closeUp(items: readonly GridItem[], gone: ReadonlySet<string>): GridItem[] {
+  const kept = items.filter((i) => !gone.has(i.p)).map((i) => ({ ...i }));
+  const holes: Cells[] = items.filter((i) => gone.has(i.p)).map(({ x, y, w, h }) => ({ x, y, w, h }));
+  for (let i = 0; i < holes.length; i++) {
+    for (let j = i + 1; j < holes.length; j++) {
+      const one = joined(holes[i]!, holes[j]!);
+      if (!one) continue;
+      holes[i] = one;
+      holes.splice(j, 1);
+      j = i;
+    }
+  }
+  for (const o of holes) {
+    const beside = (i: Cells) => i.y >= o.y && i.y + i.h <= o.y + o.h;
+    const stacked = (i: Cells) => i.x >= o.x && i.x + i.w <= o.x + o.w;
+    const sides: [GridItem[], number, 'w' | 'h', (i: GridItem) => void][] = [
+      [kept.filter((i) => i.x + i.w === o.x && beside(i)), o.h, 'h', (i) => (i.w += o.w)],
+      [kept.filter((i) => i.x === o.x + o.w && beside(i)), o.h, 'h', (i) => ((i.x = o.x), (i.w += o.w))],
+      [kept.filter((i) => i.y + i.h === o.y && stacked(i)), o.w, 'w', (i) => (i.h += o.h)],
+      [kept.filter((i) => i.y === o.y + o.h && stacked(i)), o.w, 'w', (i) => ((i.y = o.y), (i.h += o.h))],
+    ];
+    const side = sides.find(([near, room, along]) => near.length > 0 && near.reduce((n, i) => n + i[along], 0) === room);
+    side?.[0].forEach(side[3]);
+  }
+  return kept;
+}
+
+/**
+ * The page for a screen that is never sent this PC's own values (a paired phone or tablet): without
+ * the panels that show nothing else (`own`, panel.ts `isPcOnly`), whatever the shape. A page of
+ * nothing but those stays, and they say "Not shown here".
+ */
+export function pageWithout(p: DesignPage, own: (ref: string) => boolean): DesignPage {
+  const gone = new Set(p.panels.filter((x) => own(x.panel)).map((x) => x.id));
+  if (!gone.size || gone.size === p.panels.length) return p;
+  const forms: DesignPage['forms'] = {};
+  for (const s of SHAPES) {
+    const items = p.forms[s];
+    if (items) forms[s] = items.every((i) => gone.has(i.p)) ? items : closeUp(items, gone);
+  }
+  return { ...p, forms };
+}
+
 /** The arrangement a page shows on a screen `w` by `h` (its shape's own, or reflowed and marked automatic). */
 export function pageArrangement(p: DesignPage, w: number, h: number, ranges: Record<string, SizeRange> = {}): Arrangement | null {
   return arrangementFor(p.forms, w, h, { ...PAGE_GRID, ranges });

@@ -59,10 +59,10 @@ export const FULL: Rect = [0, 0, PANEL_GRID, PANEL_GRID];
 /** Kinds the palette offers, by group, in its order (every kind). */
 export const PALETTE_GROUPS: readonly { label: string; kinds: readonly ElementKind[] }[] = [
   { label: 'Values', kinds: ['readout', 'bar', 'gauge', 'tape', 'compass', 'lamp', 'lamps', 'timer', 'list', 'guns'] },
-  { label: 'Instruments', kinds: ['levels', 'dial', 'steps', 'progress', 'chart', 'spark', 'banner', 'ship', 'body', 'jump_view', 'shield', 'clock'] },
+  { label: 'Instruments', kinds: ['levels', 'dial', 'steps', 'progress', 'chart', 'spark', 'banner', 'ship', 'body', 'jump_view', 'qt_floor', 'shield', 'clock'] },
   { label: 'Navigation', kinds: ['nav_strip', 'nav_radar', 'daylight'] },
   { label: 'Timers', kinds: ['timers'] },
-  { label: 'Controls', kinds: ['button', 'toggle', 'selector', 'stepper', 'wheel', 'page', 'sounds', 'map'] },
+  { label: 'Controls', kinds: ['button', 'toggle', 'selector', 'stepper', 'wheel', 'emotes', 'page', 'sounds', 'map'] },
   { label: 'Team', kinds: ['party', 'squad', 'fleet', 'target', 'help'] },
   { label: 'Words and logic', kinds: ['text', 'frame', 'stack'] },
 ];
@@ -95,10 +95,12 @@ export const KIND_LABEL: Readonly<Record<ElementKind | 'placeholder', string>> =
   ship: 'Ship diagram',
   body: 'Body figure',
   jump_view: 'Jump view',
+  qt_floor: 'Climb height',
   toggle: 'Switch',
   selector: 'Mode selector',
   stepper: 'Less and more',
   page: 'Page button',
+  emotes: 'All emotes',
   sounds: 'Alert sounds',
   map: 'Contract on the map',
   wheel: 'Wheel',
@@ -141,10 +143,12 @@ export const KIND_HINT: Readonly<Record<ElementKind, string>> = {
   ship: 'Shield faces, hull and warnings round the ship',
   body: 'The parts Game.log last reported injured, with their tier',
   jump_view: 'A quantum jump as a picture: the portal drawn as the drive calibrates, the tunnel, the arrival',
+  qt_floor: 'How high to climb before quantum travel, an estimate; on this PC\'s windows only',
   toggle: 'On and off, drawn as a switch',
   selector: 'Up to eight choices, the one in force lit',
   stepper: 'Minus and plus round a value',
   page: 'Goes to a page of your design; nothing goes to the game',
+  emotes: 'Every emote the game lists, as keys, with pages where they do not fit',
   sounds: 'On, Critical only or Off for the alert sounds',
   map: 'Opens the tracked contract\'s place on StarOrg Lab\'s map',
   wheel: 'Two to twelve actions round a ring: emotes, ship keys',
@@ -187,10 +191,11 @@ export const DEFAULT_SIZE: Readonly<Record<ElementKind, [number, number]>> = {
   ship: [16, 16],
   body: [10, 20],
   jump_view: [16, 16],
+  qt_floor: [16, 8],
   toggle: [8, 8],
   selector: [24, 10],
   stepper: [16, 7],
-  page: [8, 6], sounds: [24, 8], map: [12, 8],
+  emotes: [24, 16], page: [8, 6], sounds: [24, 8], map: [12, 8],
   wheel: [12, 24],
   nav_strip: [24, 12],
   nav_radar: [16, 24],
@@ -303,6 +308,7 @@ export function newElement(kind: ElementKind, at: Rect, signal?: string): Elemen
     case 'daylight':
     case 'body':
     case 'jump_view':
+    case 'qt_floor':
       return { kind, at };
     case 'button':
       return { kind, at, action: '' };
@@ -338,6 +344,7 @@ export function newElement(kind: ElementKind, at: Rect, signal?: string): Elemen
     case 'sounds':
       return { kind, at, label: 'Alert sounds' };
     case 'map':
+    case 'emotes':
     case 'party':
     case 'fleet':
     case 'target':

@@ -233,7 +233,7 @@ fn the_guide_is_complete_and_each_answer_small() {
         topic("overview")
     );
     let kinds = topic("elements")["kinds"].as_object().unwrap().clone();
-    assert_eq!(kinds.len(), 42);
+    assert_eq!(kinds.len(), 44);
     for k in kinds.keys() {
         let v = call(
             &ask,
@@ -665,6 +665,22 @@ fn drafts_over_a_cap_are_refused_before_they_are_read() {
     starorg_mcp::stdio::serve(&p.server(), raw.as_bytes(), &mut out, |_| {}).unwrap();
     assert!(String::from_utf8(out).unwrap().contains("-32700"));
     assert!(call(&ask, "designs_list", json!({})).is_ok());
+}
+
+/// The names of places are drawn on the player's own PC alone: a draft may show one, no rule may ask.
+#[test]
+fn a_value_of_this_pc_is_drawn_and_in_no_rule() {
+    let p = Player::new(true);
+    let ask = stdio(&p);
+    let mut doc = guide::ready_made(Kind::Panel)["builtin-place"]["document"].clone();
+    let draft = |d: &Value| call(&ask, "design_draft", json!({"document": d})).unwrap();
+    assert_eq!(draft(&doc)["found"], json!([]));
+    doc["panels"][0]["elements"][0]["show"] = json!({"signal": "pc.place", "is": "Mock Station"});
+    let found = draft(&doc)["found"].clone();
+    let f = &found[0];
+    assert_eq!(found.as_array().unwrap().len(), 1, "{found}");
+    assert_eq!(f["what"], "bad_rule");
+    assert_eq!(f["path"], "panels.0.elements.0.show.signal");
 }
 
 #[test]

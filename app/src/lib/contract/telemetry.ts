@@ -1512,6 +1512,11 @@ export interface TelemetrySignals {
    * `null` not set yet, `{special: 'na'}` not available. Only this PC's own windows get the block; no signals.
    */
   plugin_values?: Record<string, SignalWire>;
+  /**
+   * This PC's own values by id (`pc.*`, lib/designer/pcValues.ts): where the player is and goes and the
+   * quantum floor there; `null` no data. Only this PC's own windows get the block; no signals.
+   */
+  pc_values?: Record<string, SignalWire>;
 }
 
 /** `telemetry_bridge_configure`: the telemetry bridge's switch and port (saved). */

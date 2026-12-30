@@ -15,7 +15,7 @@
   import ScreenSelect from './ScreenSelect.svelte';
   import type { DisplayMonitors } from '@/lib/contract/telemetry';
   import { DISPLAY_MODES, DISPLAY_MODE_LABELS, monitorLabel, type DisplayMode } from '@/lib/display';
-  import { MAX_SET_DEVICES, MAX_SET_NAME, MAX_SET_WINDOWS, deviceName, deviceStop, devicesOf, findMonitor, newEntry, pairedDevice, refOf, setProblem, windowsOf, type DeviceEntry, type DisplaySet, type SetEntry, type WindowEntry } from '@/lib/displaySets';
+  import { MAX_SET_DEVICES, MAX_SET_NAME, MAX_SET_WINDOWS, deviceName, deviceStop, devicesOf, findMonitor, newEntry, pairedDevice, refOf, screenOf, setProblem, windowsOf, type DeviceEntry, type DisplaySet, type SetEntry, type WindowEntry } from '@/lib/displaySets';
   import type { LanDevice } from '@/lib/contract/lan';
   import { displays } from '@/lib/stores/displays.svelte';
   import { lan } from '@/lib/stores/lan.svelte';
@@ -71,6 +71,8 @@
     e.preventDefault();
     tried = true;
     if (problem) return;
+    // A line saved before 2.3 with no cockpit is stored with the one it opens.
+    for (const e of windows) if (!e.screen) [e.screen, e.screen_name] = [screenOf(e).id, screenOf(e).name];
     failed = !displays.saveSet($state.snapshot(draft));
     if (!failed) onclose();
   }
@@ -93,7 +95,7 @@
           <legend class="px-1 text-[12.5px] font-medium">Display {i + 1}</legend>
           <div class="grid items-end gap-2 sm:grid-cols-[minmax(0,1.2fr)_minmax(0,1.2fr)_minmax(0,0.8fr)_auto]">
             <div class="grid gap-1 text-[12px]"><span class="text-muted-foreground">Cockpit</span>
-              <ScreenSelect ariaLabel="Cockpit of display {i + 1}" class="w-full" value={e.screen} name={e.screen_name} onchange={(id, name) => ((e.screen = id), (e.screen_name = name))} />
+              <ScreenSelect ariaLabel="Cockpit of display {i + 1}" class="w-full" value={screenOf(e).id} name={screenOf(e).name} onchange={(id, name) => ((e.screen = id), (e.screen_name = name))} />
             </div>
             <label class="grid gap-1 text-[12px]"><span class="text-muted-foreground">Monitor</span>
               <select class={SELECT} aria-label="Monitor of display {i + 1}" value={monitorValue(e)} onchange={(ev) => pickMonitor(e, ev.currentTarget.value)}>

@@ -4,8 +4,7 @@
    * screen design shown live) and to set up where it opens.
    * 1. Open now (OpenNow.svelte): the open displays and the saved sets; then what the player's
    *    assistant drafted, when something waits (AssistantDrafts.svelte).
-   * 2. The gallery: yours, ready-made (ReadyMade.svelte), from packs (PackScreens.svelte), and the
-   *    classic pages last. Each card has Open (a display of its own, or that one to the front) and
+   * 2. The gallery: yours, ready-made (ReadyMade.svelte), from packs (PackScreens.svelte). Each card has Open (a display of its own, or that one to the front) and
    *    "Open on…" (OpenOn.svelte), with Edit or Duplicate in it.
    * 3. Display settings (DisplaySettings.svelte), closed by default; a link to the older "Display
    *    window" page opens it.

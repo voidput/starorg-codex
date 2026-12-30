@@ -10,6 +10,7 @@ import f_ground from './panels/ground.ts';
 import f_mining from './panels/mining.ts';
 import f_missions from './panels/missions.ts';
 import f_nav from './panels/nav.ts';
+import f_pc from './panels/pc.ts';
 import f_quantum from './panels/quantum.ts';
 import f_showcase from './panels/showcase.ts';
 import f_status from './panels/status.ts';
@@ -29,6 +30,7 @@ export const PANEL_FILES: readonly PanelGroup[] = [
   f_mining,
   f_missions,
   f_nav,
+  f_pc,
   f_quantum,
   f_showcase,
   f_status,

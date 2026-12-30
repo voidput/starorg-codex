@@ -689,6 +689,14 @@ impl GameLog {
         self.usage.drain()
     }
 
+    /// One line on where the player is, as the app's `whereText` (app/src/lib/telemetry.ts) words
+    /// it from the whole view: system, the route's start, the ATC last hailed, zone. `None` when
+    /// the log told nothing yet. Reads a few fields, builds no view.
+    pub fn where_line(&self) -> Option<String> {
+        self.signals
+            .where_line(self.session.brief().system.as_deref())
+    }
+
     pub fn view(&self, source: &str, found: bool, rotations: u32) -> GameLogView {
         GameLogView {
             source: source.into(),

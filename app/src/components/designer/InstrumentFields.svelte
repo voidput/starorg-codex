@@ -122,7 +122,9 @@
 {#if el.kind === 'levels' || el.kind === 'chart'}
   {@const max = el.kind === 'levels' ? MAX_LEVELS : MAX_CHART_LINES}
   {@const use = el.kind === 'levels' ? 'level_item' : 'chart_item'}
-  {#if el.kind === 'levels'}{@render choose(`${uid}-style`, 'Drawn as', el.style, LEVEL_STYLES, (v) => onpatch({ style: v }), { nested: 'Rings inside each other', row: 'Rings side by side', columns: 'Upright bars' })}{/if}
+  {#if el.kind === 'levels'}{@render choose(`${uid}-style`, 'Drawn as', el.style, LEVEL_STYLES, (v) => onpatch({ style: v }), { nested: 'Rings inside each other', row: 'Rings side by side', columns: 'Upright bars' })}
+    <label class="flex items-center gap-2 text-[12.5px]"><input type="checkbox" class="size-4" disabled={readonly} checked={!!el.hit} onchange={(e) => onpatch({ hit: e.currentTarget.checked || undefined })} /> Flash on a hit (hull and shields)</label>
+  {/if}
   {#each el.items as it, i (i)}
     <div class="grid gap-1.5 rounded-md border p-2">
       {@render head('items', el.items, i, it.label ?? signalWords(it.signal))}
@@ -263,6 +265,8 @@
   {@render words(`${uid}-label`, 'Label', el.label, MAX_LABEL, (v) => onpatch({ label: v }, 'label'))}
   {@render choose(`${uid}-icon`, 'Icon', el.icon, ICONS, (v) => onpatch({ icon: v }), {}, 'Default')}
   <p class="text-muted-foreground text-[11.5px]">Moves between the pages of the design it is on. Nothing goes to the game.</p>
+{:else if el.kind === 'emotes'}
+  <p class="text-muted-foreground text-[11.5px]">Every emote the game lists, as keys. As many as fit are shown at once; Previous and Next turn the page. One press sends one emote. The list comes from the game once you have spawned, with "Allow game actions" on. A stream and the game overlay leave it out.</p>
 {:else if el.kind === 'sounds'}
   {@render words(`${uid}-label`, 'Label', el.label, MAX_LABEL, (v) => onpatch({ label: v }, 'label'))}
   <p class="text-muted-foreground text-[11.5px]">On, Critical only or Off for the alert sounds of this PC. On and Critical only also turn on In app + sound. Alerts still show while it is off. A paired device shows it but cannot change it.</p>

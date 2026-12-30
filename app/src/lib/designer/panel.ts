@@ -36,13 +36,16 @@ import { evalRule, ruleSignals, validSignalId, validateRule, type Rule, type Rul
 import { SHAPES, isShape, type Shape } from './shapes.ts';
 import { isEstimated, isPositionSignal } from './values.ts';
 import { defOf, isPluginId } from './pluginValues.ts';
+import { isPcId } from './pcValues.ts';
 import { isIdentitySignal, type SignalDef } from './signals.ts';
 import { GUN_SIGNALS } from './guns.ts';
+import { HIT_SIGNALS } from './hitPart.ts';
 import { BODY_SIGNALS } from './body.ts';
 import { JUMP_SIGNALS, JUMP_STYLES, type JumpStyle } from './jumpView.ts';
 import { RADAR_SIGNALS, STRIP_SIGNALS } from './nav.ts';
 import { MAX_TIMER_ROWS, TIMERS_SIGNALS } from './timersPart.ts';
 import { DAYLIGHT_SIGNALS } from './daylightPart.ts';
+import { QT_FLOOR_PC, QT_FLOOR_SIGNALS } from './qtFloorPart.ts';
 import { cleanText } from './text.ts';
 
 export const PANEL_FORMAT = 'starorg-codex-panel';
@@ -70,7 +73,7 @@ export const MAX_REPORT = 200;
 /** Longest JSON text of one panel document (the file cap of cockpit 8.2). */
 export const PANEL_MAX_TEXT = 256 * 1024;
 
-export const ELEMENT_KINDS = ['readout', 'text', 'bar', 'gauge', 'tape', 'compass', 'lamp', 'lamps', 'shield', 'spark', 'timer', 'list', 'button', 'stack', 'frame', 'levels', 'dial', 'steps', 'progress', 'chart', 'banner', 'clock', 'ship', 'toggle', 'selector', 'stepper', 'page', 'guns', 'sounds', 'map', 'wheel', 'party', 'fleet', 'target', 'help', 'squad', 'nav_strip', 'nav_radar', 'timers', 'daylight', 'body', 'jump_view'] as const;
+export const ELEMENT_KINDS = ['readout', 'text', 'bar', 'gauge', 'tape', 'compass', 'lamp', 'lamps', 'shield', 'spark', 'timer', 'list', 'button', 'stack', 'frame', 'levels', 'dial', 'steps', 'progress', 'chart', 'banner', 'clock', 'ship', 'toggle', 'selector', 'stepper', 'page', 'guns', 'sounds', 'map', 'wheel', 'party', 'fleet', 'target', 'help', 'squad', 'nav_strip', 'nav_radar', 'timers', 'daylight', 'body', 'jump_view', 'qt_floor', 'emotes'] as const;
 export type ElementKind = (typeof ELEMENT_KINDS)[number];
 
 export const FORMATS = ['int', '1dp', 'percent', 'distance', 'speed', 'heading', 'duration', 'clock', 'credits_delta', 'text'] as const;
@@ -91,7 +94,7 @@ export type TeamSize = (typeof TEAM_SIZES)[number];
 /** Members one part shows at most: what the relay client hands on. */
 export const MAX_TEAM_ROWS = 12;
 /** The kinds with a text size (`size`): those that draw words or figures. */
-export const SIZED_KINDS: readonly ElementKind[] = ['readout', 'text', 'bar', 'gauge', 'tape', 'compass', 'lamp', 'lamps', 'shield', 'timer', 'list', 'levels', 'dial', 'steps', 'progress', 'chart', 'banner', 'clock', 'ship', 'guns', 'nav_strip', 'nav_radar', 'timers', 'daylight', 'body', 'jump_view'];
+export const SIZED_KINDS: readonly ElementKind[] = ['readout', 'text', 'bar', 'gauge', 'tape', 'compass', 'lamp', 'lamps', 'shield', 'timer', 'list', 'levels', 'dial', 'steps', 'progress', 'chart', 'banner', 'clock', 'ship', 'guns', 'nav_strip', 'nav_radar', 'timers', 'daylight', 'body', 'jump_view', 'qt_floor'];
 /** Text sizes: the look's own (`m`), or larger for the value a panel is about (fit.ts `SIZE_FACTOR`). */
 export const SIZES = ['m', 'l', 'xl'] as const;
 export type TextSize = (typeof SIZES)[number];
@@ -208,6 +211,8 @@ export interface BarEl extends Base {
   dir?: (typeof BAR_DIRS)[number];
   /** Fill outward from the middle (center zero), for signed or balanced readings. */
   bipolar?: boolean;
+  /** "Flash on a hit": the part a fall of 3 points or more takes shows red and fades; a hull under 25 % blinks (hitPart.ts). */
+  hit?: boolean;
 }
 export interface GaugeEl extends Base {
   kind: 'gauge';
@@ -217,6 +222,8 @@ export interface GaugeEl extends Base {
   sweep?: (typeof GAUGE_SWEEPS)[number];
   /** Fill outward from top center (center zero), e.g. roll or trim arcs. */
   bipolar?: boolean;
+  /** "Flash on a hit": the part a fall of 3 points or more takes shows red and fades; a hull under 25 % blinks (hitPart.ts). */
+  hit?: boolean;
 }
 export interface TapeEl extends Base {
   kind: 'tape';
@@ -280,6 +287,10 @@ export interface BodyEl extends Base {
 export interface JumpViewEl extends Base {
   kind: 'jump_view';
   style?: JumpStyle;
+}
+/** How high to climb before quantum travel (qtFloorPart.ts), a fixed source with no fields of its own. This PC's own windows only. */
+export interface QtFloorEl extends Base {
+  kind: 'qt_floor';
 }
 /** The way to the destination (nav.ts), a fixed source: turn, distance, time and height under a heading scale. */
 export interface NavStripEl extends Base {
@@ -394,8 +405,15 @@ export interface WheelEl extends Base {
   label?: string;
   enabled?: Enabled;
 }
+/**
+ * Every emote the game lists, as keys, with pages where they do not fit (emotesPart.ts): the
+ * window's own list of game actions, no fields of its own.
+ */
+export interface EmotesEl extends Base {
+  kind: 'emotes';
+}
 /** The elements a player presses. */
-export type ControlEl = ButtonEl | ToggleEl | SelectorEl | StepperEl | PageEl | SoundsEl | MapEl | WheelEl;
+export type ControlEl = ButtonEl | ToggleEl | SelectorEl | StepperEl | PageEl | SoundsEl | MapEl | WheelEl | EmotesEl;
 export interface StackCase {
   when: Rule;
   elements: Element[];
@@ -420,6 +438,8 @@ export interface LevelsEl extends Base {
   kind: 'levels';
   items: LevelItem[];
   style?: (typeof LEVEL_STYLES)[number];
+  /** "Flash on a hit": the part a fall of 3 points or more takes shows red and fades; a hull under 25 % blinks (hitPart.ts). */
+  hit?: boolean;
 }
 /** A limit drawn on a scale: a thick mark, in a tone when it has one. */
 export interface Mark {
@@ -555,7 +575,7 @@ export interface PlaceholderEl {
   raw?: Record<string, unknown>;
 }
 
-export type Element = ReadoutEl | TextEl | BarEl | GaugeEl | TapeEl | CompassEl | LampEl | LampsEl | ShieldEl | SparkEl | TimerEl | ListEl | GunsEl | ButtonEl | StackEl | FrameEl | LevelsEl | DialEl | StepsEl | ProgressEl | ChartEl | BannerEl | ClockEl | ShipEl | ToggleEl | SelectorEl | StepperEl | PageEl | SoundsEl | MapEl | WheelEl | PartyEl | FleetEl | TargetEl | HelpEl | SquadEl | NavStripEl | NavRadarEl | TimersEl | DaylightEl | PlaceholderEl | BodyEl | JumpViewEl;
+export type Element = ReadoutEl | TextEl | BarEl | GaugeEl | TapeEl | CompassEl | LampEl | LampsEl | ShieldEl | SparkEl | TimerEl | ListEl | GunsEl | ButtonEl | StackEl | FrameEl | LevelsEl | DialEl | StepsEl | ProgressEl | ChartEl | BannerEl | ClockEl | ShipEl | ToggleEl | SelectorEl | StepperEl | PageEl | SoundsEl | MapEl | WheelEl | PartyEl | FleetEl | TargetEl | HelpEl | SquadEl | NavStripEl | NavRadarEl | TimersEl | DaylightEl | PlaceholderEl | BodyEl | JumpViewEl | QtFloorEl | EmotesEl;
 
 export interface PanelSize {
   default: [number, number];
@@ -1062,7 +1082,7 @@ function element(v: unknown, path: string, within: Rect, depth: number, ctx: Ctx
     case 'gauge': {
       const s = sig(kind);
       if (!s) return null;
-      const el = set({ kind, ...base, signal: s } as BarEl | GaugeEl, { label: label(), tones: tones(o, path, ctx), bipolar: flag(o, 'bipolar', path, ctx) });
+      const el = set({ kind, ...base, signal: s } as BarEl | GaugeEl, { label: label(), tones: tones(o, path, ctx), bipolar: flag(o, 'bipolar', path, ctx), hit: flag(o, 'hit', path, ctx) });
       if (kind === 'bar') return set(el, { dir: pick(o, 'dir', BAR_DIRS, path, ctx) });
       return set(el, { sweep: pick(o, 'sweep', GAUGE_SWEEPS, path, ctx) });
     }
@@ -1132,6 +1152,10 @@ function element(v: unknown, path: string, within: Rect, depth: number, ctx: Ctx
       return set({ kind, ...base } as DaylightEl, {});
     case 'body':
       return set({ kind, ...base } as BodyEl, {});
+    case 'qt_floor':
+      return set({ kind, ...base } as QtFloorEl, {});
+    case 'emotes':
+      return set({ kind, ...base } as EmotesEl, {});
     case 'jump_view':
       return set({ kind, ...base } as JumpViewEl, { style: pick(o, 'style', JUMP_STYLES, path, ctx) });
     case 'button': {
@@ -1266,7 +1290,7 @@ function element(v: unknown, path: string, within: Rect, depth: number, ctx: Ctx
         return s ? set({ signal: s } as LevelItem, { label: text(io, 'label', MAX_LABEL, p, ctx), tones: tones(io, p, ctx) }) : null;
       });
       if (!list.length) return none(ctx, `${path}.items`);
-      return set({ kind, ...base, items: list } as LevelsEl, { style: pick(o, 'style', LEVEL_STYLES, path, ctx) });
+      return set({ kind, ...base, items: list } as LevelsEl, { style: pick(o, 'style', LEVEL_STYLES, path, ctx), hit: flag(o, 'hit', path, ctx) });
     }
     case 'dial': {
       const s = sig('dial');
@@ -1582,10 +1606,29 @@ export function isMessageLine(p: Pick<Panel, 'elements'>): boolean {
   return p.elements.length > 0 && onlyBanners(p.elements);
 }
 
-/** Drawn without its title and plate: page keys alone, or a message line or team parts (they have their own plates) given no title. */
-export function isBare(p: Pick<Panel, 'elements' | 'title'>): boolean {
+/** Only this PC's own values (pcValues.ts), as figures or words. */
+function onlyPcWords(els: readonly Element[]): boolean {
+  return els.every((e) => (e.kind === 'readout' && isPcId(e.signal)) || (e.kind === 'stack' && e.cases.every((c) => onlyPcWords(c.elements)) && onlyPcWords(e.else ?? [])));
+}
+
+/**
+ * Drawn without its title and plate: page keys alone, or a message line or team parts (they have their
+ * own plates) given no title, or a line of this PC's own values one row high given none (the place
+ * beside the warning line): a head would take the whole row.
+ */
+export function isBare(p: Pick<Panel, 'elements' | 'title'> & Partial<Pick<Panel, 'size'>>): boolean {
   if (!p.elements.length) return false;
+  if (!p.title && p.size?.default[1] === 1 && onlyPcWords(p.elements)) return true;
   return p.elements.every((e) => e.kind === 'page') || (!p.title && (isMessageLine(p) || p.elements.every((e) => TEAM_KINDS.includes(e.kind as ElementKind))));
+}
+
+/**
+ * A panel that shows nothing but this PC's own values (`pc.*`: place, destination, climb height), in
+ * every arrangement: where they are never sent it would be a tile of "Not shown here".
+ */
+export function isPcOnly(p: Panel): boolean {
+  const only = (els: readonly Element[]): boolean => els.every((e) => e.kind === 'qt_floor' || (e.kind === 'readout' && isPcId(e.signal)) || (e.kind === 'stack' && [...e.cases.map((c) => c.elements), e.else ?? []].every(only)));
+  return arrangements(p).every(([els]) => els.length > 0 && only(els));
 }
 
 /** Every signal id the panel reads (bindings, button states, rules), once each, in order of first use. */
@@ -1618,6 +1661,7 @@ export function signalsOf(panel: Panel): string[] {
       case 'page':
       case 'sounds':
       case 'map':
+      case 'emotes':
         break;
       case 'lamps':
         e.items.forEach((i) => add(i.signal));
@@ -1628,6 +1672,7 @@ export function signalsOf(panel: Panel): string[] {
       case 'levels':
       case 'chart':
         e.items.forEach((i) => add(i.signal));
+        if (e.kind === 'levels' && e.hit) HIT_SIGNALS.forEach(add);
         break;
       case 'steps':
         e.steps.forEach((x) => ruleSignals(x.when).forEach(add));
@@ -1652,6 +1697,9 @@ export function signalsOf(panel: Panel): string[] {
         break;
       case 'jump_view':
         JUMP_SIGNALS.forEach(add);
+        break;
+      case 'qt_floor':
+        [...QT_FLOOR_SIGNALS, ...QT_FLOOR_PC].forEach(add);
         break;
       case 'banner':
         e.items.forEach((x) => ruleSignals(x.when).forEach(add));
@@ -1679,6 +1727,11 @@ export function signalsOf(panel: Panel): string[] {
       case 'help':
       case 'squad':
       case 'placeholder':
+        break;
+      case 'bar':
+      case 'gauge':
+        add(e.signal);
+        if (e.hit) HIT_SIGNALS.forEach(add);
         break;
       default:
         add(e.signal);

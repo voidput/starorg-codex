@@ -5,15 +5,21 @@
   import { TONE_WORD, isMissing, levelOf, readingText, type Reading } from '@/lib/designer/values';
   import { MIN_WORD_PX, barFit } from '@/lib/designer/fit';
   import { Glide } from '@/lib/designer/glide';
+  import type { TelemetrySignals } from '@/lib/contract/telemetry';
+  import { HitPart, NO_HIT, hitBlink, hitTone } from '@/lib/designer/hitPart';
+  import HitMark from './HitMark.svelte';
   import ToneMark from './ToneMark.svelte';
   import { inUtc } from '@/lib/designer/zone';
   import MissingFace from './MissingFace.svelte';
 
-  let { el, r, def, tone, wrong = false, labelPx = 14, wide = 1 }: { el: BarEl; r: Reading; def: SignalDef | undefined; tone: Tone | null; wrong?: boolean; labelPx?: number; wide?: number } = $props();
+  let { el, r, def, tone: given, wrong = false, labelPx = 14, wide = 1, values = null, now = 0, stale = false }: { el: BarEl; r: Reading; def: SignalDef | undefined; tone: Tone | null; wrong?: boolean; labelPx?: number; wide?: number; values?: TelemetrySignals | null; now?: number; stale?: boolean } = $props();
   const utc = inUtc();
   const missing = $derived(wrong || isMissing(r));
   const level = $derived(wrong ? null : levelOf(r, def));
   const bipolar = $derived(!!el.bipolar);
+  const hits = new HitPart();
+  const hit = $derived(el.hit && !bipolar ? hits.of(0, { signal: el.signal, level, values, stale, now }) : NO_HIT);
+  const tone = $derived(hitTone(hit, given));
   /** Signed deflection (-1..+1) from center 0.5 when bipolar is on. */
   const signed = $derived(level === null ? 0 : (level - 0.5) * 2);
   const posFill = $derived(Math.max(0, signed));
@@ -40,7 +46,7 @@
       <span class="cp-value cp-value-sm">{text}{#if word && fit.tone} <span class="cp-tone-word">{word}</span>{:else if word}<ToneMark {tone} /><span class="cp-sr"> {word}</span>{/if}</span>
     {/if}
   </span>
-  <span class="cp-track" role="meter" aria-label={el.label ?? def?.id ?? 'Level'} aria-valuemin={bipolar ? -100 : 0} aria-valuemax={100} aria-valuenow={level === null ? undefined : Math.round(bipolar ? signed * 100 : level * 100)} aria-valuetext={text}>
+  <span class="cp-track" data-blink={hitBlink(hit)} role="meter" aria-label={el.label ?? def?.id ?? 'Level'} aria-valuemin={bipolar ? -100 : 0} aria-valuemax={100} aria-valuenow={level === null ? undefined : Math.round(bipolar ? signed * 100 : level * 100)} aria-valuetext={text}>
     {#if bipolar}
       <span class="cp-bar-zero" aria-hidden="true"></span>
       {#if level !== null}
@@ -49,6 +55,7 @@
       {/if}
     {:else if level !== null}
       <span class="cp-fill" data-glide={glide} style:--cp-level={level.toFixed(3)}></span>
+      <HitMark {hit} />
     {/if}
   </span>
 </div>

@@ -20,7 +20,8 @@
  * Input kind: `touch`, `pointer` or `view`, found by itself (a coarse pointer means touch; an
  * overlay is always view) or set by hand per screen. Stored with the screen, never in a design.
  */
-import { aboutAction, gridFor } from './keys.ts';
+import { aboutAction, gridFor, sliceName } from './keys.ts';
+import { humanName } from '../telemetry.ts';
 import { wheelForm, wheelTouch, type WheelName } from './wheel.ts';
 import { reflow, type GridItem, type GridOpts } from '../cockpit/grid.ts';
 
@@ -129,7 +130,7 @@ const INNER = 24;
 
 /** The parts of a panel document the touch check reads (lib/designer/panel.ts `Panel` fits it). */
 /** The kinds with keys to press. */
-const PRESSED = ['button', 'toggle', 'selector', 'stepper', 'page', 'sounds', 'map', 'wheel', 'help'];
+const PRESSED = ['button', 'toggle', 'selector', 'stepper', 'page', 'sounds', 'map', 'wheel', 'emotes', 'help'];
 
 export interface TouchElement {
   kind: string;
@@ -205,7 +206,7 @@ export function keyCells<E extends TouchElement>(panel: { elements: readonly E[]
           // room (wheel.ts wheelForm): what it measures is the touch circle at the key's centroid,
           // as drawn. At the usual face width: a wider face may unroll where this keeps the ring.
           const items = (e.items ?? [{}]).map((c) => (c && typeof c === 'object' ? (c as WheelName & { action?: unknown }) : {}));
-          const named = items.map((c) => ({ label: c.label, when: c.when, icon: c.icon ?? (typeof c.action === 'string' ? aboutAction(c.action).icon : undefined) }));
+          const named = items.map((c) => ({ ...(typeof c.label === 'string' && typeof c.action === 'string' ? sliceName(c.label, humanName(c.action)) : { label: c.label }), when: c.when, icon: c.icon ?? (typeof c.action === 'string' ? aboutAction(c.action).icon : undefined) }));
           const label = (e as { label?: unknown }).label;
           const f = wheelForm(named, cw, ch, 1, typeof label === 'string' && label !== '');
           cw = ch = wheelTouch(f);

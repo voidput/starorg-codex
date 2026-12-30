@@ -1513,10 +1513,13 @@ pub trait TelemetryBackend {
     /// `nav.*` while Navigation is shown on the cockpit. Reading only.
     fn telemetry_signals(&self) -> CmdResult<TelemetrySignals> {
         let mut s = self.telemetry_signals_own(crate::navlive::Show::Screens)?;
-        // The only answer with plugins' own values. Both numbers only grow.
+        // The only answer with plugins' own values and this PC's own. The numbers only grow.
         let (revision, values) = self.telemetry_plugin_values();
         s.seq += revision;
         s.plugin_values = Some(values);
+        let (revision, seen) = self.telemetry_host().latest_whereabouts();
+        s.seq += revision;
+        s.pc_values = Some(super::pc_values::block(&seen));
         Ok(s)
     }
     /// The live values of the sandboxed plugins that run, and a number that grows with every

@@ -31,6 +31,7 @@ import {
   placeEntry,
   putSet,
   refOf,
+  screenOf,
   sendDevices,
   setProblem,
   setsJson,
@@ -234,7 +235,7 @@ test('an open display that is already right is not opened again', () => {
 test('"Save what is open now as a set": the open displays in order, with their screens', () => {
   const got = entriesFromOpen(
     [{ slot: 3, mode: 'fullscreen', monitor: null }, { slot: 1, mode: 'borderless', monitor: EDGE }],
-    (s) => (s === 1 ? { id: 'd1', name: 'Flight' } : null),
+    (s) => (s === 1 ? { id: 'd1', name: 'Flight' } : FIRST_SCREEN),
   );
   assert.deepEqual(got, [line({ screen: 'd1', screen_name: 'Flight', monitor: refOf(EDGE), mode: 'borderless' }), line()]);
   assert.deepEqual(parseSets(setsJson([set('a', 'a', got)])).sets[0]!.entries, got);
@@ -288,24 +289,41 @@ test('a display nobody picked a screen for opens with Full dashboard once; every
   assert.equal(at({ 'starorg.telemetry.display.shown': 'cockpit' }), 'upgrade');
   assert.equal(at({ 'starorg.telemetry.display.shown': 'cockpit' }, 2), 'new', 'display 2 is its own');
   const used = { 'starorg.telemetry.display.shown': 'cockpit' };
-  assert.equal(at({ ...used, [VIEW_CHOSEN_KEY('display')]: '1' }), 'upgrade', 'chose Classic pages, which are no longer offered');
+  assert.equal(at({ ...used, [VIEW_CHOSEN_KEY('display')]: '1' }), 'upgrade', 'chose Classic pages, which are gone');
   assert.equal(at({ [VIEW_CHOSEN_KEY('display')]: '1' }), 'upgrade');
   assert.equal(at({ ...used, [VIEW_DESIGN_KEY('display')]: 'mine' }), 'keep', 'has a screen, picked before the marker was there');
-  // The marker is written with every choice, the display's own Classic pages button and a set's line included.
+  // The marker is written with every choice, a set's line included.
   const read = (f: string) => readFileSync(new URL(`../src/${f}`, import.meta.url), 'utf8');
   assert.match(read('lib/designer/screenChoice.ts'), /localStorage\.setItem\(VIEW_CHOSEN_KEY\(win\), '1'\);/);
   assert.match(read('DisplayApp.svelte'), /function defaultCockpit\(\) \{\s*designId = FIRST_SCREEN\.id;\s*writeScreen\(win, FIRST_SCREEN\.id, FIRST_SCREEN\.name\);/);
-  assert.doesNotMatch(read('DisplayApp.svelte'), /writeScreen\(win, null\)/);
+  // Nothing stored, or storage blocked: Full dashboard in memory, never the pages of before.
+  assert.match(read('DisplayApp.svelte'), /let designId = \$state<string>\(readKey\(VIEW_DESIGN_KEY\(win\)\) \|\| FIRST_SCREEN\.id\);/);
+  assert.match(read('DisplayApp.svelte'), /designId = e\.newValue \|\| FIRST_SCREEN\.id;/);
   const s = read('lib/stores/displays.svelte.ts');
-  assert.match(s, /this\.setScreen\(slot, e\.screen \?\? FIRST_SCREEN\.id, /);
-  // Only an open display writes the shown page.
-  assert.match(read('DisplayApp.svelte'), /\$effect\(\(\) => publishShown\(page\)\);/);
-  assert.doesNotMatch(read('components/telemetry/displays/DisplaySettings.svelte'), /publishShown/);
-  // Display settings shows what a display opens with, so Classic pages is a pick that is kept.
+  assert.match(s, /this\.setScreen\(slot, screenOf\(e\)\.id, screenOf\(e\)\.name\)/);
+  assert.match(s, /toast\('warning', `The display opens with \$\{FIRST_SCREEN\.name\}`, NOT_KEPT\)/);
+  assert.match(s, /opensWith = \(slot: DisplaySlot\): string => this\.shows\[slot\] \|\| FIRST_SCREEN\.id;/);
+  // Only an open display says it was used.
+  assert.match(read('DisplayApp.svelte'), /^  publishUsed\(\);$/m);
+  assert.doesNotMatch(read('components/telemetry/displays/DisplaySettings.svelte'), /publishUsed/);
+  // Display settings shows what a display opens with.
   assert.match(read('components/telemetry/displays/DisplaySettings.svelte'), /<ScreenSelect [^\n]*value=\{opensWith\}[^\n]*pickScreen\(slot, id, name\)/);
   // The button, a menu pick and the open when the game starts all ask first.
   assert.match(s, /this\.#firstScreen\(slot\);\s*await displayWin\.openSlot\(slot\);/);
   assert.match(s, /this\.#firstScreen\(b\.slot\);\s*await displayWin\.openSlot\(b\.slot, false\);/);
+});
+
+test('a set line with no cockpit (saved before 2.3): Full dashboard where it is listed and opened, stored as it was', () => {
+  assert.deepEqual([newEntry().screen, newEntry().screen_name], [FIRST_SCREEN.id, FIRST_SCREEN.name], 'a new line starts with it');
+  const old = line({ screen: null, screen_name: null });
+  assert.deepEqual(screenOf(old), FIRST_SCREEN);
+  assert.deepEqual(screenOf(line({ screen: 'mine', screen_name: 'Mine' })), { id: 'mine', name: 'Mine' });
+  const kept = parseSets(setsJson([set('a', 'a', [old])])).sets[0]!.entries[0] as WindowEntry;
+  assert.equal(kept.screen, null, 'reading never rewrites it');
+  const read = (f: string) => readFileSync(new URL(`../src/${f}`, import.meta.url), 'utf8');
+  assert.match(read('components/telemetry/displays/DisplaySetsCard.svelte'), /displays\.nameOf\(screenOf\(e\)\.id\)/);
+  assert.match(read('components/telemetry/displays/DisplaySetDialog.svelte'), /value=\{screenOf\(e\)\.id\}/);
+  for (const f of ['ScreenSelect', 'DisplaySetsCard', 'DisplayButton', 'OpenOn', 'DisplaySettings', 'OpenNow']) assert.doesNotMatch(read(`components/telemetry/displays/${f}.svelte`), /classic pages/i, f);
 });
 
 test('a cockpit goes to a phone or tablet only where it can', () => {

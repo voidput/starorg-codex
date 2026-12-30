@@ -63,7 +63,7 @@
       toast('error', 'Not read', toContractError(e).message);
     }
   }
-  const nameNow = (s: DisplaySlot) => displays.nameOf(displays.shows[s] ?? '') ?? displays.screenName(s).replace(/^missing: /, '');
+  const nameNow = (s: DisplaySlot) => displays.nameOf(displays.opensWith(s)) ?? displays.screenName(s).replace(/^missing: /, '');
 </script>
 
 <svelte:window onfocus={() => void loadWindows()} />
@@ -81,8 +81,8 @@
         {const mode = $derived(displayWin.modeOf(s))}
         <li class="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-md border px-3 py-1.5 text-[13px]">
           <span class="shrink-0 font-medium">{displayName(s)}</span>
-          <ScreenSelect ariaLabel="Cockpit on display {s}" class="w-64 max-w-full pointer-coarse:h-11" value={displays.shows[s]} name={nameNow(s)} onchange={(id, name) => displays.pickScreen(s, id, name)} />
-          {#if displays.shows[s]}<ThemePicker label="Theme on display {s}" own="Its own look" value={displays.themes[s]} onchange={(t) => displays.pickTheme(s, t)} />{/if}
+          <ScreenSelect ariaLabel="Cockpit on display {s}" class="w-64 max-w-full pointer-coarse:h-11" value={displays.opensWith(s)} name={nameNow(s)} onchange={(id, name) => displays.pickScreen(s, id, name)} />
+          <ThemePicker label="Theme on display {s}" own="Its own look" value={displays.themes[s]} onchange={(t) => displays.pickTheme(s, t)} />
           <span class="text-muted-foreground min-w-0 flex-1 truncate text-[12px]">{[mode && DISPLAY_MODE_LABELS[mode], whereIs(s)].filter(Boolean).join(', ')}</span>
           <Button size="sm" variant="ghost" class="pointer-coarse:min-h-11" aria-label="Close display {s}" disabled={displayWin.busy} onclick={() => void displays.close([s])}>Close</Button>
         </li>

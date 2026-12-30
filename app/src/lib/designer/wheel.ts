@@ -82,6 +82,8 @@ export interface WheelName {
   label?: string;
   when?: unknown;
   icon?: unknown;
+  /** Its label says something else than its action (keys.ts `sliceName`): it is never an icon alone. */
+  must?: boolean;
 }
 
 /** The angle of key `i` of `n`, radians, 0 at the top, clockwise. */
@@ -420,14 +422,14 @@ function roomHolds(items: readonly WheelName[], room: WheelRect, wide: number, n
 /**
  * The form a wheel takes in `w` by `h` px: its ring while every key there has a 44 px touch and
  * room for its name and state; a ring of 9 to 12 keys that all have icons may leave the names to
- * the hub. Else (a small, low or narrow box) the unrolled form, whenever its keys are larger than
+ * the hub, unless one must say what it sends (`must`). Else (a small, low or narrow box) the unrolled form, whenever its keys are larger than
  * the ring's. The same keys and actions either way: only the arrangement changes.
  */
 export function wheelForm(items: readonly WheelName[], w: number, h: number, wide = 1, label = false): WheelForm {
   const ring = wheelRing(items, w, h, wide, true);
   const touch = wheelTouch(ring);
   if (touch >= KEY_TOUCH && roomHolds(items, ring.sectors[0]!.room, wide, true)) return ring;
-  if (items.length >= 9 && items.every((c) => c.icon)) {
+  if (items.length >= 9 && items.every((c) => c.icon && !c.must)) {
     const quiet = wheelRing(items, w, h, wide, false);
     if (touch >= KEY_TOUCH && roomHolds(items, quiet.sectors[0]!.room, wide, false)) return quiet;
   }

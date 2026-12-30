@@ -2,7 +2,7 @@
 title: "Interactive cockpit: stateful controls, panels, layouts, windows and sharing"
 tags: [docs, plans, specs]
 status: active
-updated: 2026-12-22
+updated: 2026-12-29
 ---
 
 # Interactive cockpit: stateful controls, panels, layouts, windows and sharing
@@ -18,6 +18,10 @@ and look are this app's own.
 
 Surfaces: Cockpit > Live telemetry (main window), the telemetry display window(s), pop-out panel
 windows, and the LAN paired page (phone or tablet).
+
+> **2026-12-29:** the display window has no pages of its own any more: it shows a cockpit (a screen design,
+> [v2-panel-designer](v2-panel-designer.md)). Where this note gives the display a quick bar, an Actions page,
+> cockpit buttons on its Cockpit page or "Classic", that now holds for the Live telemetry page and a paired phone only.
 
 ## 0. Rules this keeps
 

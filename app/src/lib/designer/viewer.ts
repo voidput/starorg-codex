@@ -14,6 +14,7 @@
  */
 import type { TelemetrySignals } from '../contract/telemetry.ts';
 import { mockSignals, type MockSignalStep } from '../contract/mock-signals.ts';
+import { samplePcValues } from './pcValues.ts';
 import { samplePluginValues } from './pluginValues.ts';
 import { builtinDesignOf } from './builtins/designs.ts';
 import { BUILTIN_PANELS } from './builtins/index.ts';
@@ -102,6 +103,7 @@ export const CONTEXT_LABEL: Readonly<Record<MockSignalStep, string>> = { ship: '
 /** Sample values at `t` seconds for a context (synthetic, moving on slow waves). */
 export function sampleValues(step: MockSignalStep, t: number, now = 1_767_000_000_000): TelemetrySignals {
   const s = mockSignals({ streaming: true, replay: false, t, step, lights: true, gear: step === 'ground', shields: true, now, seq: Math.floor(t * 5), position: true });
+  s.pc_values = samplePcValues();
   // Read when drawn: what the plugins declare may come in after the sample was made.
   return Object.defineProperty(s, 'plugin_values', { enumerable: true, get: samplePluginValues });
 }
@@ -118,10 +120,18 @@ export const viewWin = (slot: DisplaySlot): string => (slot === 1 ? 'display' : 
 export const VIEW_DESIGN_KEY = (win: string) => `starorg.cockpit.${win}.design`;
 /** "<pack>: <screen>" of a pack's screen chosen for the window: what is missing once the pack is gone. */
 export const VIEW_NAME_KEY = (win: string) => `starorg.cockpit.${win}.design.name`;
-/** '1' once a screen was picked for that window, Classic pages included (which stores no design). */
+/** '1' once a screen was picked for that window (before 2.2 also for a display's own pages, which stored no design). */
 export const VIEW_CHOSEN_KEY = (win: string) => `starorg.cockpit.${win}.chosen`;
 /** The theme picked for that window (`pageLook`); absent: each cockpit's own look. Beside the screen, never in a design. */
 export const VIEW_THEME_KEY = (win: string) => `starorg.cockpit.${win}.theme`;
+/**
+ * '0': the parts for place, destination and climb height are hidden on that window ("Hidden on this
+ * window"); absent or '1': shown. Per window, never in a design, a set or a pack. The main window has
+ * one for both its cockpits (`main` and `live`).
+ */
+export const VIEW_PLACES_KEY = (win: string) => `starorg.cockpit.${win === 'live' ? 'main' : win}.places`;
+/** Whether a kept `VIEW_PLACES_KEY` shows them; nothing kept (or no storage): shown. */
+export const placesShown = (kept: string | null): boolean => kept !== '0';
 /** The theme picked above the gallery on Cockpits, which what is opened there starts with. */
 export const GALLERY_THEME_KEY = 'starorg.cockpit.gallery.theme';
 export const VIEW_INPUT_KEY = (win: string) => `starorg.cockpit.${win}.input`;

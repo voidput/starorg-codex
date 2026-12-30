@@ -43,7 +43,7 @@ export interface MonitorRef {
 /** A display window on this PC. */
 export interface WindowEntry {
   kind: 'window';
-  /** A screen design: yours, a ready-made one or a pack's; null for the classic pages. */
+  /** A screen design: yours, a ready-made one or a pack's. Null in a set saved before 2.3 with the display's own pages: read as Full dashboard (`screenOf`), stored so until the set is saved again. */
   screen: string | null;
   /** Its name when it was picked: what is missing once it is gone. */
   screen_name: string | null;
@@ -80,7 +80,13 @@ export interface DisplaySets {
   sets: DisplaySet[];
 }
 
-export const newEntry = (): WindowEntry => ({ kind: 'window', screen: null, screen_name: null, monitor: null, mode: 'windowed' });
+/** What a display with no screen picked opens with (lib/designer/builtins/designs/dashboard.ts). */
+export const FIRST_SCREEN = { id: 'builtin-design-dashboard', name: 'Full dashboard' } as const;
+
+/** The cockpit a window line opens: its own, or Full dashboard for a line saved with none. */
+export const screenOf = (e: Pick<WindowEntry, 'screen' | 'screen_name'>): { id: string; name: string | null } => (e.screen ? { id: e.screen, name: e.screen_name } : { ...FIRST_SCREEN });
+
+export const newEntry = (): WindowEntry => ({ kind: 'window', screen: FIRST_SCREEN.id, screen_name: FIRST_SCREEN.name, monitor: null, mode: 'windowed' });
 
 type Lines = { entries: readonly SetEntry[] };
 /** The display windows of a set, in order: the n-th is display n. */
@@ -249,14 +255,14 @@ export function staysPut(w: Pick<DisplayWindow, 'mode' | 'monitor'>, p: Placed, 
 }
 
 /** "Save what is open now as a set": the open displays in order, with what each shows. */
-export function entriesFromOpen(open: readonly DisplayWindow[], shows: (slot: DisplaySlot) => { id: string; name: string } | null, themeOf?: (slot: DisplaySlot) => string | null): WindowEntry[] {
+export function entriesFromOpen(open: readonly DisplayWindow[], shows: (slot: DisplaySlot) => { id: string; name: string }, themeOf?: (slot: DisplaySlot) => string | null): WindowEntry[] {
   return [...open]
     .sort((a, b) => a.slot - b.slot)
     .slice(0, MAX_SET_WINDOWS)
     .map((w) => {
       const s = shows(w.slot);
       const monitor = w.monitor ? refOf(w.monitor) : null;
-      return { kind: 'window', screen: s?.id ?? null, screen_name: s?.name ?? null, monitor, mode: w.mode === 'fullscreen' && !monitor ? 'windowed' : w.mode, ...(themeOf ? { theme: themeOf(w.slot) } : {}) };
+      return { kind: 'window', screen: s.id, screen_name: s.name, monitor, mode: w.mode === 'fullscreen' && !monitor ? 'windowed' : w.mode, ...(themeOf ? { theme: themeOf(w.slot) } : {}) };
     });
 }
 
@@ -346,20 +352,17 @@ export function parseLast(v: string | null | undefined): LastOpened {
 }
 export const lastValue = (l: LastOpened): string => ('set' in l ? `set:${l.set}` : `slot:${l.slot}`);
 
-/** What a display with no screen picked opens with (lib/designer/builtins/designs/dashboard.ts). */
-export const FIRST_SCREEN = { id: 'builtin-design-dashboard', name: 'Full dashboard' } as const;
-
 /**
  * What opening a display does about its screen. A stored screen is kept. None: Full dashboard,
- * once ('new'), and said ('upgrade') when that display was used before or was told to show the
- * classic pages, which are no longer offered (2.2; the pages themselves stay as the fallback of
- * a display whose choice cannot be stored).
+ * once ('new'), and said ('upgrade') when that display was used before 2.2 or was told to show its
+ * own pages ("Classic pages"), which are gone (2.3). A choice that cannot be stored: the display
+ * shows Full dashboard all the same, from memory (DisplayApp.svelte).
  */
 export const firstOpen = (d: { screen: string | null; chosen: boolean; used: boolean }): 'keep' | 'new' | 'upgrade' => (d.screen !== null ? 'keep' : d.used || d.chosen ? 'upgrade' : 'new');
 
 /**
- * The display was open before: it says which page it shows as it opens, and nothing but an open
- * display writes that (its place, frame and page are written by the settings too). Every version
+ * The display was open before: it says so as it opens (before 2.3 with the page it showed), and nothing but an
+ * open display writes that (its place and frame are written by the settings too). Every version
  * with the display did, from 1.12, for display 1.
  */
 export const usedBefore = (store: Pick<Storage, 'getItem'>, slot: DisplaySlot): boolean => store.getItem(displayKeys(slot).shown) !== null;

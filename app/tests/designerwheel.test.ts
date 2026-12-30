@@ -188,3 +188,15 @@ test('face: a wide face where its names hold 11 px, else the plain one (a staror
   // A plain look is never touched.
   assert.equal(wheelFace(ship, 136, 262, 1, true), 1);
 });
+
+test('a ring of icons alone is not used where a slice must say what it sends', () => {
+  const twelve = Array.from({ length: 12 }, (_, i) => ({ label: `Emote number ${i}`, icon: 'x' }));
+  let quiet = 0;
+  for (let s = 200; s <= 520; s += 10) {
+    const f = wheelForm(twelve, s, s);
+    const must = wheelForm(twelve.map((c, i) => ({ ...c, must: i === 3 })), s, s);
+    if (f.names === false) quiet++;
+    assert.notEqual(must.names, false, `${s}`);
+  }
+  assert.ok(quiet > 0, 'the icons alone are used at some size');
+});

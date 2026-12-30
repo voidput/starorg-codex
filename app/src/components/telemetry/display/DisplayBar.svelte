@@ -7,27 +7,23 @@
    *   "Now" word and the short place on one line that truncates. Borderless (no title
    *   bar) it is the drag handle: a press moves the window (`startDragging`, also for a touch).
    *   Windowed the OS title bar moves it; fullscreen nothing does, and it says so;
-   * - the page tabs as one segmented control (WAI-ARIA tabs: Left, Right, Home, End move and select);
-   * - Follow ("Follow what I'm doing", a switch: the Cockpit page comes back by itself when what
-   *   you do in game changes; lib/follow.ts), Mute for alert sounds (only with "In app + sound"),
+   * - Mute for alert sounds (only with "In app + sound"),
    *   Start / Stop telemetry (`toggle`, the cockpit's choice: Start whenever the cockpit offers
-   *   it, else Stop for both windows; none in a replay or while Live telemetry is off; kept away
-   *   from the page tabs, and a disabled Start says why next to it),
+   *   it, else Stop for both windows; none in a replay or while Live telemetry is off; a
+   *   disabled Start says why next to it),
    *   the mode as one button naming it that opens the three choices (Windowed, Borderless,
    *   Fullscreen: a radio group, Left and Right move and pick, a tap picks and closes, Escape or
    *   a press elsewhere closes), and Close (not windowed: the title bar has one).
-   * Every control has an icon and a short word; on a narrower bar the words go (Follow, the mode
+   * Every control has an icon and a short word; on a narrower bar the words go (the mode
    * and Close under 1400 px, Start / Stop under 1100 px, Mute under 560 px) and the full name
    * stays for keyboard and screen reader users; nothing depends on hover. The display window only: the LAN view's
    * paired page has its own bar (RemoteBar.svelte) without these.
-   * Motion (spec 3.4, app.css): every key gives under a finger (`press`, 120 ms, transform), the
-   * chosen tab's fill fades over (`tab-fill`, opacity) and a new link state rises in (lib/motion.ts);
+   * Motion (spec 3.4, app.css): every key gives under a finger (`press`, 120 ms, transform) and a new link state rises in (lib/motion.ts);
    * none under reduce motion.
    */
   import { tick } from 'svelte';
   import AppWindow from '@lucide/svelte/icons/app-window';
   import Frame from '@lucide/svelte/icons/frame';
-  import LocateFixed from '@lucide/svelte/icons/locate-fixed';
   import GripVertical from '@lucide/svelte/icons/grip-vertical';
   import Maximize from '@lucide/svelte/icons/maximize';
   import Play from '@lucide/svelte/icons/play';
@@ -37,28 +33,22 @@
   import ChevronDown from '@lucide/svelte/icons/chevron-down';
   import SoundMuteButton from '@/components/telemetry/SoundMuteButton.svelte';
   import type { StatusTone } from '@/lib/format';
-  import { DISPLAY_MODES, DISPLAY_MODE_LABELS, DISPLAY_PAGES, DISPLAY_PAGE_LABELS, barFor, stepPage, toggleReason, type DisplayMode, type DisplayPage, type TelemetryToggle } from '@/lib/display';
+  import { DISPLAY_MODES, DISPLAY_MODE_LABELS, barFor, toggleReason, type DisplayMode, type TelemetryToggle } from '@/lib/display';
   import { cn } from '@/lib/utils';
   import { rise } from '@/lib/motion';
 
   let {
-    page,
     link,
     channel,
     now,
     place,
     mode,
-    pages = DISPLAY_PAGES,
     toggle = null,
     ontoggle = () => {},
-    follow,
-    onfollow,
-    onpage,
     onmode,
     onclose,
     ondrag,
   }: {
-    page: DisplayPage;
     /** The link badge (or Replay). */
     link: { tone: StatusTone; label: string } | null;
     channel: string | null;
@@ -67,21 +57,14 @@
     /** The short place (the last two parts of the frame's place, or Game.log's). */
     place: string | null;
     mode: DisplayMode;
-    /** The pages shown, in order (Actions while it is on). */
-    pages?: readonly DisplayPage[];
     /** Start / Stop telemetry, or null for none. */
     toggle?: TelemetryToggle;
     ontoggle?: () => void;
-    /** "Follow what I'm doing" is on. */
-    follow: boolean;
-    onfollow: (on: boolean) => void;
-    onpage: (p: DisplayPage) => void;
     onmode: (m: DisplayMode) => void;
     onclose: () => void;
     ondrag: () => void;
   } = $props();
 
-  let list = $state<HTMLDivElement | null>(null);
   let modes = $state<HTMLDivElement | null>(null);
   const shows = $derived(barFor(mode));
   /** Why Start is disabled: next to it, and read out with it (no hover on a touch panel). */
@@ -143,18 +126,6 @@
     pickMode(DISPLAY_MODES[(i + step + DISPLAY_MODES.length) % DISPLAY_MODES.length]!);
   }
 
-  function go(p: DisplayPage) {
-    onpage(p);
-    list?.querySelector<HTMLButtonElement>(`#td-tab-${p}`)?.focus();
-  }
-
-  function onKey(e: KeyboardEvent) {
-    const next = e.key === 'ArrowRight' ? stepPage(page, 1, pages) : e.key === 'ArrowLeft' ? stepPage(page, -1, pages) : e.key === 'Home' ? pages[0] : e.key === 'End' ? pages[pages.length - 1] : null;
-    if (!next) return;
-    e.preventDefault();
-    go(next);
-  }
-
   /** A press on the handle moves the borderless window (mouse, pen or touch); windowed the title bar does, fullscreen nothing. */
   function onDown(e: PointerEvent) {
     if (!shows.drag || (e.pointerType === 'mouse' && e.button !== 0)) return;
@@ -172,8 +143,8 @@
 
 <svelte:window onpointerdown={outside} onkeydowncapture={menuEscape} />
 
-<!-- One slim row that never wraps: the status line truncates first, then the words of Follow and
-     Start / Stop go (icon only, full name kept), the tabs shrink last. -->
+<!-- One slim row that never wraps: the status line truncates first, then the word of
+     Start / Stop goes (icon only, full name kept). -->
 <header class="td-bar @container/bar bg-card/80 flex h-12 shrink-0 flex-nowrap items-center gap-2 px-2 py-0.5 shadow-[inset_0_-1px_0_var(--color-border)]">
   <div
     class={cn('td-handle flex min-h-11 min-w-0 flex-1 flex-nowrap items-center gap-x-2.5 rounded-lg px-1.5', shows.drag ? 'cursor-grab active:cursor-grabbing' : 'cursor-default')}
@@ -199,40 +170,10 @@
     </span>
   </div>
 
-  <div bind:this={list} role="tablist" aria-label="Pages" tabindex="-1" class="td-tabs bg-muted/40 flex shrink-0 items-center gap-2 rounded-lg" onkeydown={onKey}>
-    {#each pages as p (p)}
-      <button
-        id="td-tab-{p}"
-        type="button"
-        role="tab"
-        aria-selected={page === p}
-        aria-controls="td-panel-{p}"
-        tabindex={page === p ? 0 : -1}
-        class={cn(
-          'tab-fill press focus-visible:ring-ring/60 relative isolate inline-flex h-11 min-w-11 items-center justify-center rounded-md px-3 text-[13px] font-medium outline-none focus-visible:ring-2 @max-[900px]/bar:px-2',
-          page === p ? 'text-foreground' : 'text-muted-foreground bg-transparent',
-        )}
-        onclick={() => go(p)}>{DISPLAY_PAGE_LABELS[p]}</button
-      >
-    {/each}
-  </div>
-
   <div class="flex shrink-0 flex-nowrap items-center gap-2">
-    <button
-      type="button"
-      role="switch"
-      aria-checked={follow}
-      aria-label="Follow what I'm doing"
-      title="Follow what I'm doing: the Cockpit page comes back by itself when what you do in game changes, once the window is left alone for 10 seconds"
-      class={cn(
-        'press focus-visible:ring-ring/60 inline-flex h-11 min-w-11 items-center justify-center gap-1.5 rounded-lg border px-2.5 text-[13px] font-medium outline-none focus-visible:ring-2',
-        follow ? 'border-primary/60 bg-primary/15 text-foreground' : 'text-muted-foreground bg-transparent',
-      )}
-      onclick={() => onfollow(!follow)}><LocateFixed class="size-5" aria-hidden="true" /><span class="@max-[1400px]/bar:hidden" aria-hidden="true">Follow</span></button
-    >
     <SoundMuteButton touch compact />
     {#if toggle}
-      <!-- Away from the page tabs (a mis-tap there stops both windows): after Follow and Mute. -->
+      <!-- A mis-tap stops both windows: after Mute. -->
       <button
         type="button"
         aria-label={toggle.label}

@@ -36,6 +36,7 @@
   import { accepts, elementsFor, type ControlEl, type DrawElement, type Panel, type SparkEl, type TextSize, SESSION_SIGNAL, signalsOf, isBare } from '@/lib/designer/panel';
   import { BODY_SIGNALS } from '@/lib/designer/body';
   import { JUMP_SIGNALS } from '@/lib/designer/jumpView';
+  import { QT_FLOOR_PC } from '@/lib/designer/qtFloorPart';
   import { FACE_STACK, lookToCssVars, sureColours, type Look } from '@/lib/designer/look';
   import { elementTurn, elementVars, rowVars, turnLook } from '@/lib/designer/palette';
   import { pressable as canPress, shapeOf, type InputKind } from '@/lib/designer/shapes';
@@ -83,6 +84,7 @@
   import ShipElement from './elements/ShipElement.svelte';
   import BodyElement from './elements/BodyElement.svelte';
   import JumpViewElement from './elements/JumpViewElement.svelte';
+  import QtFloorElement from './elements/QtFloorElement.svelte';
   import { provideKeysOff } from '@/lib/designer/keysOff.svelte';
   import { outsideOf, outsideWords, seatNow } from '@/lib/designer/seat';
   import './customPanel.css';
@@ -219,7 +221,7 @@
     if (outside) return null;
     const ids = signalsOf({ ...panel, elements: shown as Panel['elements'], shapes: undefined });
     // What the panel draws, without what only its rules look at.
-    const drawn = shown.flatMap((e) => (e.kind === 'clock' && e.zone === 'session' ? [SESSION_SIGNAL] : e.kind === 'body' ? [...BODY_SIGNALS] : e.kind === 'jump_view' ? [...JUMP_SIGNALS] : 'signal' in e && e.signal ? [e.signal] : 'items' in e ? (e.items as readonly object[]).flatMap((x) => ('signal' in x ? [x.signal as string] : [])) : []));
+    const drawn = shown.flatMap((e) => (e.kind === 'clock' && e.zone === 'session' ? [SESSION_SIGNAL] : e.kind === 'body' ? [...BODY_SIGNALS] : e.kind === 'jump_view' ? [...JUMP_SIGNALS] : e.kind === 'qt_floor' ? [...QT_FLOOR_PC] : 'signal' in e && e.signal ? [e.signal] : 'items' in e ? (e.items as readonly object[]).flatMap((x) => ('signal' in x ? [x.signal as string] : [])) : []));
     return whySilent(ids, drawn, values);
   });
   /** That line as far as it fits beside the title: whole, short, or for screen readers only. */
@@ -322,9 +324,9 @@
           {:else if e.kind === 'text'}
             <TextElement el={e} />
           {:else if e.kind === 'bar'}
-            <BarElement el={e} r={b.r} def={b.def} tone={toneFor(b.r, e.tones, b.def)} wrong={b.wrong} labelPx={typeOf(e).label} wide={cellWide} />
+            <BarElement el={e} r={b.r} def={b.def} tone={toneFor(b.r, e.tones, b.def)} wrong={b.wrong} {values} {now} {stale} labelPx={typeOf(e).label} wide={cellWide} />
           {:else if e.kind === 'gauge'}
-            <GaugeElement el={e} r={b.r} def={b.def} tone={toneFor(b.r, e.tones, b.def)} wrong={b.wrong} variant={vars['--look-gauge-variant'] ?? 'arc'} />
+            <GaugeElement el={e} r={b.r} def={b.def} tone={toneFor(b.r, e.tones, b.def)} wrong={b.wrong} {values} {now} {stale} variant={vars['--look-gauge-variant'] ?? 'arc'} />
           {:else if e.kind === 'tape'}
             <TapeElement el={e} r={b.r} def={b.def} wrong={b.wrong} variant={vars['--look-tape-variant'] ?? 'ticks'} labelPx={typeOf(e).label} />
           {:else if e.kind === 'compass'}
@@ -361,10 +363,10 @@
             <HelpElement el={e} feed={team} now={teamNow ?? now} host={help} pressable={pressable && !preview} {preview} labelPx={typeOf(e).label} />
           {:else if e.kind === 'button'}
             {#if button}{@render button(e, { values, rule, now, pressable: pressable && !preview, preview, px: labelPx * 1.05, wide: cellWide })}{:else}<LampFace label={e.label ?? 'Button'} icon={e.icon} r={e.state ? readSignal(values, e.state) : { t: 'na' }} def={e.state ? defOf(e.state) : undefined} tone={null} />{/if}
-          {:else if e.kind === 'toggle' || e.kind === 'selector' || e.kind === 'stepper' || e.kind === 'page' || e.kind === 'sounds' || e.kind === 'map' || e.kind === 'wheel'}
-            {#if button}{@render button(e, { values, rule, now, pressable: pressable && !preview, preview, px: labelPx * 1.05, wide: cellWide })}{:else}<TextElement el={{ kind: 'text', at: e.at, text: e.label ?? 'Control' }} />{/if}
+          {:else if e.kind === 'toggle' || e.kind === 'selector' || e.kind === 'stepper' || e.kind === 'page' || e.kind === 'sounds' || e.kind === 'map' || e.kind === 'wheel' || e.kind === 'emotes'}
+            {#if button}{@render button(e, { values, rule, now, pressable: pressable && !preview, preview, px: labelPx * 1.05, wide: cellWide })}{:else}<TextElement el={{ kind: 'text', at: e.at, text: 'label' in e && e.label ? e.label : 'Control' }} />{/if}
           {:else if e.kind === 'levels'}
-            <LevelsElement el={e} {values} variant={vars['--look-gauge-variant'] ?? 'arc'} labelPx={typeOf(e).label} wide={cellWide} />
+            <LevelsElement el={e} {values} {now} {stale} variant={vars['--look-gauge-variant'] ?? 'arc'} labelPx={typeOf(e).label} wide={cellWide} />
           {:else if e.kind === 'dial'}
             <DialElement el={e} r={b.r} def={b.def} tone={toneFor(b.r, e.tones, b.def)} wrong={b.wrong} {values} {now} labelPx={typeOf(e).label} valuePx={typeOf(e).value} wide={cellWide} />
           {:else if e.kind === 'steps'}
@@ -382,7 +384,9 @@
           {:else if e.kind === 'body'}
             <BodyElement el={e} {values} labelPx={typeOf(e).label} />
           {:else if e.kind === 'jump_view'}
-            <JumpViewElement el={e} {values} {look} still={stillParts} labelPx={typeOf(e).label} valuePx={typeOf(e).value} wide={cellWide} />
+            <JumpViewElement el={e} {values} {now} {look} still={stillParts} labelPx={typeOf(e).label} valuePx={typeOf(e).value} wide={cellWide} />
+          {:else if e.kind === 'qt_floor'}
+            <QtFloorElement {values} labelPx={typeOf(e).label} valuePx={typeOf(e).value} wide={cellWide} />
           {:else if e.kind === 'frame'}
             <FrameElement el={e} />
           {:else}

@@ -15,15 +15,19 @@
   import { signalWords } from '@/lib/designer/catalog';
   import { Glide } from '@/lib/designer/glide';
   import { inUtc } from '@/lib/designer/zone';
+  import { HitPart, NO_HIT, hitBlink, hitTone } from '@/lib/designer/hitPart';
+  import HitArc from './HitArc.svelte';
+  import HitMark from './HitMark.svelte';
   import ToneMark from './ToneMark.svelte';
   import FigureText from './FigureText.svelte';
   import GaugeElement from './GaugeElement.svelte';
 
-  let { el, values, variant, labelPx = 14, wide = 1 }: { el: LevelsEl; values: TelemetrySignals | null; variant: string; labelPx?: number; wide?: number } = $props();
+  let { el, values, variant, labelPx = 14, wide = 1, now = 0, stale = false }: { el: LevelsEl; values: TelemetrySignals | null; variant: string; labelPx?: number; wide?: number; now?: number; stale?: boolean } = $props();
   const utc = inUtc();
   let w = $state(0);
   let h = $state(0);
   const slides = new Glide();
+  const hits = new HitPart();
   const items = $derived(
     el.items.map((it, i) => {
       const def = defOf(it.signal);
@@ -31,7 +35,8 @@
       const wrong = !!def && !neverShown(def) && !accepts('level_item', def);
       const level = wrong ? null : levelOf(r, def);
       const missing = wrong || isMissing(r) || level === null;
-      return { i, it, def, r, wrong, level, missing, glide: slides.of(i, level), tone: toneFor(r, it.tones, def), label: it.label ?? signalWords(it.signal), text: missing ? '\u2013' : readingText(r, def, { utc }) };
+      const hit = el.hit ? hits.of(i, { signal: it.signal, level, values, stale, now }) : NO_HIT;
+      return { i, it, hit, def, r, wrong, level, missing, glide: slides.of(i, level), tone: hitTone(hit, toneFor(r, it.tones, def)), label: it.label ?? signalWords(it.signal), text: missing ? '\u2013' : readingText(r, def, { utc }) };
     }),
   );
   const longest = $derived(Math.max(...items.map((x) => x.label.length)));
@@ -51,7 +56,8 @@
           {@const path = arcPath(lay.d / 2, lay.d / 2, r, 0, 270)}
           <path class="cp-ring-track" d={path} stroke-width={lay.stroke} />
           <path class="cp-ring-start" d="M{lay.d / 2} {lay.d / 2 - r - lay.stroke / 2} V{lay.d / 2 - r + lay.stroke / 2}" />
-          {#if x.level !== null}<path class="cp-ring-fill" data-glide={x.glide} data-tone={x.tone ?? undefined} data-depth={x.i} d={path} stroke-width={lay.stroke} pathLength="100" stroke-dasharray="100 100" stroke-dashoffset={(100 - x.level * 100).toFixed(1)} />{/if}
+          {#if x.level !== null}<path class="cp-ring-fill" data-glide={x.glide} data-tone={x.tone ?? undefined} data-depth={x.i} d={path} stroke-width={lay.stroke} pathLength="100" stroke-dasharray="100 100" stroke-dashoffset={(100 - x.level * 100).toFixed(1)} data-blink={hitBlink(x.hit)} />{/if}
+          <HitArc hit={x.hit} c={lay.d / 2} {r} start={0} sweep={270} width={lay.stroke} />
           {#if variant === 'segments'}
             {#each Array.from({ length: 11 }, (_, k) => k + 1) as k (k)}
               {@const a = ((k * 270) / 12 - 90) * (Math.PI / 180)}
@@ -70,13 +76,13 @@
   {#if lay.mode === 'legend' || lay.mode === 'list'}
     <span class="cp-level-list" data-bars={(lay.mode === 'list' && lay.bars) || undefined} aria-hidden="true" style:font-size="{lay.px}px">
       {#each items as x (x.i)}
-        <span class="cp-level-row" data-tone={x.tone ?? undefined}>{#if lay.mode === 'legend'}<span class="cp-swatch" data-tone={x.tone ?? undefined} data-depth={x.i}></span>{/if}<span class="cp-label">{x.label}</span><b class="cp-value"><ToneMark tone={x.tone} /><FigureText text={x.text} /></b>{#if lay.mode === 'list' && lay.bars}<span class="cp-row-track"><span data-glide={x.glide} style:--cp-level={(x.level ?? 0).toFixed(3)}></span></span>{/if}</span>
+        <span class="cp-level-row" data-tone={x.tone ?? undefined}>{#if lay.mode === 'legend'}<span class="cp-swatch" data-tone={x.tone ?? undefined} data-depth={x.i}></span>{/if}<span class="cp-label">{x.label}</span><b class="cp-value"><ToneMark tone={x.tone} /><FigureText text={x.text} /></b>{#if lay.mode === 'list' && lay.bars}<span class="cp-row-track" data-blink={hitBlink(x.hit)}><span data-glide={x.glide} style:--cp-level={(x.level ?? 0).toFixed(3)}></span><HitMark hit={x.hit} /></span>{/if}</span>
       {/each}
     </span>
   {:else if lay.mode === 'row'}
     <span class="cp-level-gauges" aria-hidden="true" style:--cols={lay.cols} style:--rows={lay.rows}>
       {#each items as x (x.i)}
-        <span class="cp-level-gauge"><GaugeElement el={{ kind: 'gauge', at: [0, 0, 1, 1], signal: x.it.signal, label: x.label, sweep: 270 }} r={x.r} def={x.def} tone={x.tone} wrong={x.wrong} {variant} /></span>
+        <span class="cp-level-gauge"><GaugeElement el={{ kind: 'gauge', at: [0, 0, 1, 1], signal: x.it.signal, label: x.label, sweep: 270, hit: el.hit }} {values} {now} {stale} r={x.r} def={x.def} tone={x.tone} wrong={x.wrong} {variant} /></span>
       {/each}
     </span>
   {:else if lay.mode === 'columns'}
@@ -84,7 +90,7 @@
       {#each items as x (x.i)}
         <span class="cp-level-col" data-tone={x.tone ?? undefined}>
           <b class="cp-value"><ToneMark tone={x.tone} /><FigureText text={x.text} /></b>
-          <span class="cp-col-track"><span class="cp-col-fill" data-glide={x.glide} style:--cp-level={(x.level ?? 0).toFixed(3)}></span></span>
+          <span class="cp-col-track" data-blink={hitBlink(x.hit)}><span class="cp-col-fill" data-glide={x.glide} style:--cp-level={(x.level ?? 0).toFixed(3)}></span><HitMark hit={x.hit} /></span>
           <span class="cp-label">{x.label}</span>
         </span>
       {/each}

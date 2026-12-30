@@ -15,11 +15,11 @@
   import type { JumpViewEl } from '@/lib/designer/panel';
   import type { TelemetrySignals } from '@/lib/contract/telemetry';
   import type { Look } from '@/lib/designer/look';
-  import { DESTINATIONS, ENGAGE_MS, FRAME_MS, JumpClock, PORTALS, destinationOf, engageFrame, follow, hotRun, jumpWords, moves, pathOf, phaseOf, pointAt, portalOf, scanLines, shares, spokenJump, streaksOf, tunnelRings, type DestinationKind } from '@/lib/designer/jumpView';
+  import { DESTINATIONS, ENGAGE_MS, FRAME_MS, JumpClock, JumpSpeed, PORTALS, destinationOf, engageFrame, follow, hotRun, jumpNote, jumpSpeedText, jumpWords, moves, pathOf, phaseOf, pointAt, portalOf, scanLines, shares, spokenJump, streaksOf, tunnelRings, type DestinationKind } from '@/lib/designer/jumpView';
   import { MIN_WORD_PX, textWidth } from '@/lib/designer/fit';
   import MissingFace from './MissingFace.svelte';
 
-  let { el, values, look, still = false, labelPx = 14, valuePx = 18, wide = 1 }: { el: JumpViewEl; values: TelemetrySignals | null; look: Look; still?: boolean; labelPx?: number; valuePx?: number; wide?: number } = $props();
+  let { el, values, look, now = 0, still = false, labelPx = 14, valuePx = 18, wide = 1 }: { el: JumpViewEl; values: TelemetrySignals | null; look: Look; now?: number; still?: boolean; labelPx?: number; valuePx?: number; wide?: number } = $props();
 
   let w = $state(0);
   let h = $state(0);
@@ -43,12 +43,20 @@
   });
   const place = $derived(phase.t === 'cooldown' ? lastPlace : (destinationOf(values) ?? 'marker'));
   const dest = $derived({ mark: pathOf(DESTINATIONS[place].mark), fine: pathOf(DESTINATIONS[place].fine), dot: DESTINATIONS[place].dot });
-  const words = $derived(jumpWords(phase));
-  const said = $derived(spokenJump(phase));
+  const meter = new JumpSpeed();
+  // The clock too: a distance that no longer falls has no speed.
+  const speed = $derived(jumpSpeedText((void now, meter.push(values))));
+  const said = $derived([spokenJump(phase), speed.replace('est.', 'estimated')].filter(Boolean).join(', '));
 
   // ---- Room: the picture, and the words under it or beside it.
   const side = $derived(w > h * 1.3);
   const fit = (len: number, room: number, want: number) => Math.round(Math.max(MIN_WORD_PX, Math.min(want, room / (textWidth(Math.max(1, len), 1) * wide))) * 10) / 10;
+  /** The words' room as `box` gives it. */
+  const words = $derived.by(() => {
+    const all = jumpWords(phase);
+    const room = side ? w - Math.min(h, w * 0.52) - Math.max(4, Math.min(w, h) * 0.04) : w;
+    return { ...all, note: jumpNote(all.note === 'No arrival time from the game' && speed ? '' : all.note, speed, Math.floor(room / (textWidth(1, MIN_WORD_PX) * wide))) };
+  });
   const box = $derived.by(() => {
     const gap = Math.max(4, Math.min(w, h) * 0.04);
     if (side) {

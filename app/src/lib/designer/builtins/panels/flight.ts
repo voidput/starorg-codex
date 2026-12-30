@@ -115,9 +115,9 @@ const FLIGHT: Body = {
     { ...altitude, size: 'xl', at: [7, 6, 6, 7] },
     ground([7, 13, 6, 6], 'l'),
     climb([13, 6, 5, 7], 'l'),
-    { ...boost, size: 'l', at: [18, 0, 6, 13] },
+    { ...boost, size: 'l', at: [18, 0, 6, 15] },
     { ...g, size: 'l', at: [13, 13, 5, 6] },
-    { ...peak, size: 'l', at: [19, 13, 5, 6] },
+    { ...peak, size: 'l', at: [19, 15, 5, 4] },
     assistRow([7, 19, 17, 5]),
   ],
   desk: [

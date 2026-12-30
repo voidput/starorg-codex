@@ -15,7 +15,7 @@ const hasKey = (p: Panel) => {
   return n > 0;
 };
 /** Key panels without needs, for a reason: on foot (the emotes, mobiGlas, helmet), nothing in a vehicle. */
-const KEYS_ANYWHERE = new Set(['builtin-foot-actions', 'builtin-emotes', 'builtin-emote-wheel']);
+const KEYS_ANYWHERE = new Set(['builtin-foot-actions', 'builtin-emotes', 'builtin-emotes-all', 'builtin-emote-wheel']);
 
 test('every built-in key panel shown in a vehicle is for a seat', () => {
   const keyed = all.filter((x) => hasKey(x.p));

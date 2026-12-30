@@ -11,7 +11,7 @@
  * a dial's needle, the jump view's phase and drawing, the running animations, and every
  * requestAnimationFrame callback of the app with what it cost.
  *
- *   node scripts/render-motion.cjs --out <folder> [--only jump,levels,radar,hit,team,alerts,overlay,wheel,jump-drake,jump-greys]
+ *   node scripts/render-motion.cjs --out <folder> [--only jump,levels,radar,hit,hit-bars,team,alerts,overlay,wheel,jump-drake,jump-greys]
  *        [--modes on,reduced,look,still] [--every 80]
  *
  * Modes: `on` motion on; `reduced` the system's reduced motion; `look` a look with motion none
@@ -231,6 +231,8 @@ const SCENARIOS = {
   'jump-greys': { crop: [0, 110, 470, 300], spec: { kind: 'panel', panel: 'builtin-jump-view', look: 'maker-greys', lookMotion: 'fade', w: 720, h: 420 }, sample: 'qoff', make: trip, windows: [['engage', 7900, 9600, 50], ['tunnel', 10000, 11000, 66]] },
   levels: { spec: { kind: 'panel', panel: LEVELS, look: 'hud', w: 900, h: 560 }, sample: 'ship', make: () => levelSteps('ship.hull', (x) => ({ 'ship.fuel.hydrogen': 1 - x })), windows: [['up', 1200, 2000, 40], ['danger', 2500, 3400, 60], ['ends', 3900, 5400, 60], ['quick', 7000, 10200, 60]] },
   hit: { spec: { kind: 'panel', panel: panelOf([{ kind: 'shield', at: [0, 0, 12, 24], signal: 'ship.shield.faces', total: true }, { kind: 'ship', at: [12, 0, 12, 24], signal: 'ship.shield.faces' }]), look: 'hud', w: 640, h: 360 }, sample: 'ship', make: hitSteps, windows: [['hit', 1150, 1750, 50], ['burst', 2550, 3250, 50]] },
+  // "Flash on a hit" of a bar, an arc and levels: the hull loses a third, then goes critical.
+  'hit-bars': { spec: { kind: 'panel', panel: panelOf([{ kind: 'gauge', at: [0, 0, 12, 24], signal: 'ship.hull', label: 'Hull', sweep: 240, tones, hit: true }, { kind: 'bar', at: [12, 0, 12, 8], signal: 'ship.hull', label: 'Hull', tones, hit: true }, { kind: 'levels', at: [12, 8, 12, 16], style: 'nested', items: [{ signal: 'ship.hull', label: 'Hull', tones }], hit: true }]), look: 'hud', w: 640, h: 360 }, sample: 'ship', make: () => ({ steps: [[400, 0.9, 'full'], [1200, 0.6, 'hit'], [2600, 0.2, 'critical'], [4200, 0.9, 'repaired']].map(([at, v, mark]) => ({ at, set: { 'ship.hull': v }, mark })), until: 5600 }), windows: [['hit', 1150, 1950, 50], ['critical', 2550, 3350, 50]] },
   radar: { spec: { kind: 'panel', panel: 'builtin-nav-radar', look: 'hud', w: 480, h: 480 }, sample: 'ship', make: radarSteps, windows: [['turn', 1250, 2250, 40], ['hair', 3500, 4300, 100]] },
   rows: { spec: { kind: 'panel', panel: ROWS, look: 'hud', w: 300, h: 160 }, sample: 'ship', make: () => levelSteps('ship.hull', (x) => ({ 'ship.fuel.hydrogen': 1 - x, 'ship.fuel.quantum': x / 2 })), windows: [['steps', 1200, 5400, 100]] },
   team: { spec: { kind: 'panel', panel: panelOf([{ kind: 'party', at: [0, 0, 24, 24], size: 'full' }]), look: 'hud', w: 520, h: 520 }, sample: 'ship', team: true, make: () => { const l = levelSteps('x'); return { steps: l.steps.map((s) => ({ at: s.at, member: ['Test Pilot', { hull: s.set.x, health: s.set.x, shield: 1 - s.set.x }], mark: s.mark })), until: l.until }; }, windows: [['steps', 1200, 5400, 100], ['quick', 7000, 10200, 60]] },
@@ -262,6 +264,15 @@ function analyse(name, mode, r) {
   lines.push(`     animations seen (frames running): ${[...seen].map(([a, n]) => `${a} ${n}`).join(', ') || 'none'}`);
   // Over the game (`still`) only what moves on its own stands still (the app shell stops the rest, GameOverlayApp.svelte); without motion nothing of the panel's own moves (the harness's stage excepted).
   if (mode === 'reduced' || mode === 'look') bad([...seen.keys()].some((a) => !(a.startsWith('js@') || a.endsWith('@DIV'))), `motion off: no CSS animation or transition runs`);
+
+  // "Flash on a hit": the part just lost is seen in every mode (one each on the arc, the bar and the ring), and goes again.
+  if (name === 'hit-bars') {
+    const t = at('hit');
+    const drawn = between(frames, t, t + 1000).map((f) => (f.lost ?? []).filter((o) => o > 0.3).length);
+    bad(Math.max(0, ...drawn) < 3, `the lost part is drawn on ${Math.max(0, ...drawn)} of 3 levels`);
+    if (!moving) bad(between(frames, t + 300, t + 900).some((f) => (f.lost ?? []).some((o) => o !== 1)), 'motion off: the lost part stands, it does not fade');
+    bad(between(frames, t + 1330, at('critical') - 50).some((f) => f.lost), 'the lost part goes again');
+  }
 
   if (frames.some((f) => f.jump)) {
     const ph = (p) => frames.filter((f) => f.jump?.phase === p);

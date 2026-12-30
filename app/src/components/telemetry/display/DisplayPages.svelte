@@ -1,6 +1,6 @@
 <script lang="ts">
   /**
-   * The telemetry display's pages side by side in one horizontal scroll-snap strip: a swipe moves
+   * The paired page's pages side by side in one horizontal scroll-snap strip: a swipe moves
    * to the next page with the browser's own touch scrolling (no gesture code), and the tabs in
    * the bar jump there (instantly under reduced motion). The page shown follows the scroll
    * position; the others are `inert`, so Tab and screen readers stay on the shown one. Each page
