@@ -482,6 +482,25 @@ fn nothing_to_show_hides_it_after_the_fade() {
     assert_eq!(r.done(), ["hide"]);
 }
 
+/// The page drops its cards with `gone`: back within a card's time there is nothing left to show.
+#[test]
+fn a_card_does_not_outlive_a_short_hide() {
+    let mut r = Rig::shown();
+    r.world().values.insert("ship.g".into(), json!(-1.0));
+    r.world().alerts.push(card(5));
+    r.go(1_000);
+    assert!(r.visible() && r.reason().is_none(), "the card shows");
+    r.ask(Ask::Switch(Switch::Hide)).unwrap();
+    r.go(500);
+    r.ask(Ask::Switch(Switch::Show)).unwrap();
+    r.go(500);
+    assert_eq!(r.reason(), Some(NotShown::NothingToShow));
+    assert!(!r.visible(), "no empty window");
+    r.world().alerts.push(card(6));
+    r.go(250);
+    assert!(r.visible(), "the next card shows");
+}
+
 #[test]
 fn a_part_that_goes_has_time_to_fade() {
     let mut r = Rig::shown();
@@ -1269,6 +1288,36 @@ fn the_thread_answers_ends_and_answers_no_more() {
     host.shutdown(Duration::from_secs(5));
     assert!(!host.wants_stream());
     assert!(host.ask(Ask::Status).unwrap().is_err());
+}
+
+/// A window that asks first after the fault heard no status event.
+#[test]
+fn a_window_that_asks_after_a_fault_is_told_it_stopped() {
+    let r = Rig::on();
+    r.world().game = vec![7];
+    let host = Host::default();
+    let w = r.w.clone();
+    let (ready, listens) = channel();
+    host.start(
+        move |back| {
+            ready.send(back).unwrap();
+            Fake(w)
+        },
+        Fake(r.w.clone()),
+    );
+    let back = listens.recv().unwrap();
+    assert!(host.ask(Ask::Status).unwrap().is_ok());
+    r.world().fault = true;
+    back.send(Msg::Ready).unwrap();
+    let done = lock(&host.0.done).take().unwrap();
+    let end = done.recv_timeout(Duration::from_secs(5));
+    assert_eq!(end, Err(RecvTimeoutError::Disconnected));
+    for _ in 0..2 {
+        let st = host.ask(Ask::Status).unwrap().unwrap();
+        assert_eq!(st.reason, Some(NotShown::Stopped));
+    }
+    // What would have to do something still says that nothing can.
+    assert!(host.ask(Ask::Preview).unwrap().is_err());
 }
 
 /// One message of each kind, read by `app/tests/gameoverlaypage.test.ts` through the page's own

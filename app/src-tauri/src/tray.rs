@@ -81,14 +81,19 @@ pub struct OverlayItem {
 /// [`OverlayItem`] of a status of the game overlay.
 pub fn overlay_item(st: &crate::contract::game_overlay::GameOverlayStatus) -> OverlayItem {
     use crate::game_overlay::plan::NotShown;
-    let (text, enabled) = if !st.prefs.enabled {
-        ("Game overlay (off in the app)", false)
-    } else if st.reason == Some(NotShown::Stopped) {
-        ("Game overlay (stopped, restart the app)", false)
-    } else if st.reason == Some(NotShown::GameNotRunning) {
-        ("Game overlay (waiting for the game)", false)
-    } else {
-        ("Game overlay", true)
+    let (text, enabled) = match st.reason {
+        _ if !st.prefs.enabled => ("Game overlay (off in the app)", false),
+        Some(NotShown::Stopped) => ("Game overlay (stopped, restart the app)", false),
+        Some(NotShown::GameNotRunning) => ("Game overlay (waiting for the game)", false),
+        Some(NotShown::TelemetryOff) => ("Game overlay (Live telemetry is off)", false),
+        Some(NotShown::NoDesign) => ("Game overlay (no overlay chosen)", false),
+        Some(NotShown::LibraryMissing) => ("Game overlay (needs gtk-layer-shell)", false),
+        Some(NotShown::LibraryTooOld) => ("Game overlay (gtk-layer-shell is too old)", false),
+        Some(NotShown::DesktopCannot) => ("Game overlay (not on this desktop)", false),
+        Some(NotShown::PageFailed | NotShown::Error) => {
+            ("Game overlay (failed, try again in the app)", false)
+        }
+        _ => ("Game overlay", true),
     };
     OverlayItem {
         text,
@@ -812,12 +817,22 @@ mod tests {
             it("Game overlay", true, false),
             "hidden by you"
         );
-        for r in [
-            N::GameNotInFront,
-            N::NothingToShow,
-            N::Opening,
-            N::TelemetryOff,
+        // Nothing a click could show or hide: grey, with the reason.
+        for (r, text) in [
+            (N::TelemetryOff, "Game overlay (Live telemetry is off)"),
+            (N::NoDesign, "Game overlay (no overlay chosen)"),
+            (N::LibraryMissing, "Game overlay (needs gtk-layer-shell)"),
+            (
+                N::LibraryTooOld,
+                "Game overlay (gtk-layer-shell is too old)",
+            ),
+            (N::DesktopCannot, "Game overlay (not on this desktop)"),
+            (N::PageFailed, "Game overlay (failed, try again in the app)"),
+            (N::Error, "Game overlay (failed, try again in the app)"),
         ] {
+            assert_eq!(item(true, Some(r)), it(text, false, false), "{r:?}");
+        }
+        for r in [N::GameNotInFront, N::NothingToShow, N::Opening] {
             assert_eq!(
                 item(true, Some(r)),
                 it("Game overlay", true, true),
