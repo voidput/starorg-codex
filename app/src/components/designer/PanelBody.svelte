@@ -103,7 +103,7 @@
     stale,
     input = 'pointer',
     context = null,
-    preview = false, overlay = false,
+    preview = false, overlay = false, nobox = false,
     performance = false,
     scale = 1,
     own = 1,
@@ -129,6 +129,8 @@
     input?: InputKind;
     context?: FollowPage | null;
     /** Drawn as on a stream or over the game: nothing under a bare panel. */ overlay?: boolean; preview?: boolean;
+    /** An overlay part's "No box" (overlayDesigns.ts `bare`): no title, plate or frame, everything outlined in the look's own ground. */
+    nobox?: boolean;
     /** The overlay's performance mode: effects and backdrops off. */
     performance?: boolean;
     /** How much larger the look's type is drawn (lib/designer/fit.ts `surfaceScale`): the screen's, not the panel's. */
@@ -270,7 +272,7 @@
     wasAway = away;
   });
   /** Page keys, and a message line without a title, say what they are: no title and no plate. So does such a Navigation part, and a quiet message panel. */
-  const bare = $derived(isBare(panel) || (navAway && !ownNavTitle(panel.title)) || (partsAway && !ownTitle) || messagesAway || (row && !panel.title));
+  const bare = $derived(nobox || isBare(panel) || (navAway && !ownNavTitle(panel.title)) || (partsAway && !ownTitle) || messagesAway || (row && !panel.title));
   // Keyed by place, kind and signal: another element at the same place (a tile that changed shape, a
   // stack that turned over) is drawn anew. By place alone the old drawing was fed the new element's
   // fields on its way out, and Svelte's list update threw ("reading 'e'").
@@ -313,6 +315,8 @@
   data-input={input}
   data-stale={stale || undefined}
   data-bare={bare || undefined}
+  data-nobox={nobox || undefined}
+  style:--cp-halo={nobox ? sureColours(look).plate : undefined}
   data-ground={(bare && !overlay && game === null && !team.quiet && (parseColour(look.colour.bg)?.[3] ?? 1) < 1) || undefined}
   data-black={/^#000000(ff)?$/i.test(look.colour.surface) || undefined}
   data-woke={woke || undefined}

@@ -35,7 +35,7 @@ export const MIXED: TopicId = 'mixed';
 export const OTHER: TopicId = 'other';
 
 /** Built-in groups that say how a panel is made, not what it shows: a player's panel is never put there. */
-export const FORM_GROUPS: readonly string[] = ['dash', 'showcase', 'everywhere'];
+export const FORM_GROUPS: readonly string[] = ['dash', 'showcase', 'everywhere', 'overlay'];
 
 /** The share of the count one subject needs. */
 export const TOPIC_SHARE = 2 / 3;

@@ -262,3 +262,13 @@ test('Team: its parts say they show over the game, and on a stream only from a p
   assert.match(rust, /teammates: false,/);
   assert.match(readFileSync(new URL('../src/components/designer/PanelOverlayDialog.svelte', import.meta.url), 'utf8'), /Show teammates on stream/);
 });
+
+test('No box: kept on a panel, never on the alerts, and taken off again', () => {
+  const read = (x: object) => parseOverlay({ kind: 'overlay', id: 'overlay-1', name: 'A', w: 1920, h: 1080, look: 'hud', pages: [{ id: 'p', name: 'P', parts: [{ id: 'a', x: 0.1, y: 0.1, w: 0.2, h: 0.2, effect: 'fade', ...x }] }] })!.design;
+  const d = read({ panel: 'builtin-speed', bare: true });
+  assert.equal(d.pages[0]!.parts[0]!.bare, true);
+  assert.ok(!('bare' in read({ alerts: true, bare: true }).pages[0]!.parts[0]!));
+  assert.ok(!('bare' in read({ panel: 'builtin-speed', bare: 'yes' }).pages[0]!.parts[0]!));
+  assert.ok(!('bare' in patchPart(d, 0, 'a', { bare: false }).pages[0]!.parts[0]!));
+  assert.equal(patchPart(d, 0, 'a', { effect: 'slide' }).pages[0]!.parts[0]!.bare, true);
+});

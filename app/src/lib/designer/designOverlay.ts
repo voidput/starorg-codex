@@ -25,6 +25,8 @@ export interface PagePart extends PartRect {
   effect: Effect;
   /** Its own size (overlayDesigns.ts `scale`); absent: 1. */
   scale?: number;
+  /** Drawn without its box (overlayDesigns.ts `bare`). */
+  bare?: true;
 }
 
 export interface DesignPageDoc {
@@ -88,7 +90,7 @@ export function readDesignPage(v: unknown): DesignPageDoc | null {
     const scale = partScaleOf(p.scale);
     // A part's own party options are put on its panel here: the panel is shared by number.
     const party = panel ? partyOf(p.party) : null;
-    return [{ id: p.id, panel: panel && party ? withParty(panel, party) : panel, effect, ...(scale !== 1 ? { scale } : {}), ...fitRect({ x: rect[0]!, y: rect[1]!, w: rect[2]!, h: rect[3]! }) }];
+    return [{ id: p.id, panel: panel && party ? withParty(panel, party) : panel, effect, ...(scale !== 1 ? { scale } : {}), ...(panel && p.bare === true ? { bare: true as const } : {}), ...fitRect({ x: rect[0]!, y: rect[1]!, w: rect[2]!, h: rect[3]! }) }];
   };
   return {
     id: o.id,
