@@ -1278,7 +1278,7 @@ fn every_id_of_this_app_is_reserved() {
         Bus::new(),
     );
     let ids = builtin_registry(&link, &devices).ids();
-    assert_eq!(ids.len(), 10);
+    assert_eq!(ids.len(), 10 + usize::from(cfg!(feature = "relay")));
     for id in ids
         .iter()
         .map(|i| i.as_str())
