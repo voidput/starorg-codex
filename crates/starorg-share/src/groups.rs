@@ -15,16 +15,20 @@ pub enum Group {
     Crime,
     /// Named in the spec; the relay's web UI reads nothing for it yet, so it sends nothing.
     Contract,
+    /// The shard you are on, and how its server does. Apart from location: it says which copy
+    /// of the world, not where in it.
+    Shard,
 }
 
 impl Group {
-    pub const ALL: [Group; 6] = [
+    pub const ALL: [Group; 7] = [
         Group::Ship,
         Group::Pilot,
         Group::Flight,
         Group::Location,
         Group::Crime,
         Group::Contract,
+        Group::Shard,
     ];
 
     /// The name used in settings and in the frame's `shared` marker.
@@ -36,6 +40,7 @@ impl Group {
             Group::Location => "location",
             Group::Crime => "crime",
             Group::Contract => "contract",
+            Group::Shard => "shard",
         }
     }
 
@@ -74,6 +79,7 @@ pub struct Selection {
     pub location: bool,
     pub crime: bool,
     pub contract: bool,
+    pub shard: bool,
 }
 
 impl Selection {
@@ -90,6 +96,7 @@ impl Selection {
             Group::Location => self.location,
             Group::Crime => self.crime,
             Group::Contract => self.contract,
+            Group::Shard => self.shard,
         }
     }
 
@@ -101,6 +108,7 @@ impl Selection {
             Group::Location => &mut self.location,
             Group::Crime => &mut self.crime,
             Group::Contract => &mut self.contract,
+            Group::Shard => &mut self.shard,
         };
         *slot = on;
     }

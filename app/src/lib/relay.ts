@@ -18,7 +18,7 @@ export function relayAvailable(s: Pick<RelayStatus, 'available'> | null | undefi
 /** The Settings card's anchor (Settings → Advanced → Experimental → Share with a relay). */
 export const RELAY_SECTION = 'telemetry-relay';
 
-export const RELAY_GROUPS: RelayGroup[] = ['ship', 'pilot', 'flight', 'location', 'crime', 'contract'];
+export const RELAY_GROUPS: RelayGroup[] = ['ship', 'pilot', 'flight', 'location', 'crime', 'contract', 'shard'];
 
 export const GROUP_LABEL: Record<RelayGroup, string> = {
   ship: 'Ship',
@@ -27,15 +27,17 @@ export const GROUP_LABEL: Record<RelayGroup, string> = {
   location: 'Location',
   crime: 'CrimeStat',
   contract: 'Tracked contract',
+  shard: 'Shard',
 };
 
 export const GROUP_HINT: Record<RelayGroup, string> = {
   ship: 'Your ship type and name, hull, shields, power and fuel.',
   pilot: 'Your health, oxygen, heart rate and seat. While See my team is on, also whether you are incapacitated or dead.',
-  flight: 'Speed, boost, master mode, landed and landing gear.',
-  location: 'The star system and the zone you are in. Needs "Read Game.log events" on.',
+  flight: 'Speed, boost, master mode, landed, landing gear, and a quantum jump: its state, time to arrival and distance left.',
+  location: 'The star system and the zone you are in. Needs "Read Game.log events" on. With Flight on, also where a quantum jump goes.',
   crime: 'Your CrimeStat.',
   contract: 'The name of the contract you track.',
+  shard: 'The shard you are on, its region and since when. Needs "Read Game.log events" on. Also ping, packet loss and server fps when the game gives them.',
 };
 
 /** Sentence for a group that sends nothing in this version. */

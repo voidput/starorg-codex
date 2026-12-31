@@ -526,10 +526,11 @@ pub struct RelayGroupPrefs {
     pub location: bool,
     pub crime: bool,
     pub contract: bool,
+    pub shard: bool,
 }
 
 impl RelayGroupPrefs {
-    fn keys(&self) -> [(&'static str, bool); 6] {
+    fn keys(&self) -> [(&'static str, bool); 7] {
         [
             ("ship", self.ship),
             ("pilot", self.pilot),
@@ -537,6 +538,7 @@ impl RelayGroupPrefs {
             ("location", self.location),
             ("crime", self.crime),
             ("contract", self.contract),
+            ("shard", self.shard),
         ]
     }
 }
@@ -728,6 +730,7 @@ pub fn relay_prefs(cfg: &Config) -> RelayPrefs {
             location: on("location"),
             crime: on("crime"),
             contract: on("contract"),
+            shard: on("shard"),
         },
     }
 }

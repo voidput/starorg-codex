@@ -79,8 +79,10 @@ relay code in this repository.
   - location: system and place ids (needs Game.log on)
   - crime: CrimeStat
   - contract: tracked contract name (once the app reads it)
+  - shard (added 2026-12-30): shard, region, joined when, ping, packet loss, server fps. On the
+    same day flight got the quantum jump, and location its destination (sent with flight only)
 - **Never sent, no switch for it**: other players' handles (People, and the handles the
-  `signals` kind carries), wallet balance, entity ids, server address, shard and session
+  `signals` kind carries), wallet balance, entity ids, server address, session
   ids, the raw frame, and anything from `TriggerGameAction` (list after sc-telemetry's
   own masking, `scripts/gen_api_spec.py` `SENSITIVE`). The relay's
   per-reporter sightings (`"own":true`) are out of scope.
@@ -129,7 +131,8 @@ draw.
 - Kind `signals`: `own_ship.display`, `zone.text`, `armistice` (nothing else; never other
   players' handles). Kind `session`: `system`, `shard_short`.
 - So the groups map as: ship and flight = `frame.vehicle.state`, pilot = `frame.actor`,
-  location = `signals.zone.text` + `session.system`. The web UI reads nothing for crime
+  location = `signals.zone.text` + `session.system`, shard = `session.{shard, shard_short,
+  region_name, joined_at}` + `frame.game.debug`. The web UI reads nothing for crime
   or contract yet: not sent until it does.
 - Marker (agreed 2026-12-18): the frame's `data` carries `"shared": [...]` at the top
   level with the groups that are on (`ship`, `pilot`, `flight`, `location`, `crime`,

@@ -3,8 +3,9 @@
 //! Each builder walks a fixed table of field paths (the spec's "Data contract", the fields
 //! the relay's web UI reads in `renderCard`) and copies a value only when its group is on and
 //! the value has the expected shape. Nothing is copied by default, nothing is passed
-//! through: the player's handle, wallet balance (`uec_balance`), entity ids, server, shard
-//! and session ids and unknown fields cannot get out because no table names them.
+//! through: the player's handle, wallet balance (`uec_balance`), entity ids, the server address,
+//! session ids and unknown fields cannot get out because no table names them. The shard is
+//! named by its own group only.
 
 use crate::groups::{Group, Selection};
 use serde_json::{Map, Value};
@@ -22,15 +23,22 @@ enum Shape {
 
 struct Field {
     group: Group,
+    /// Sent only while this group sends too.
+    with: Option<Group>,
     path: &'static [&'static str],
     shape: Shape,
 }
 
 const fn f(group: Group, path: &'static [&'static str], shape: Shape) -> Field {
-    Field { group, path, shape }
+    Field {
+        group,
+        with: None,
+        path,
+        shape,
+    }
 }
 
-use Group::{Flight, Location, Pilot, Ship};
+use Group::{Flight, Location, Pilot, Shard, Ship};
 use Shape::{Bool, Enum, Num, Text};
 
 /// Kind `frame` (the game's telemetry frame).
@@ -96,6 +104,54 @@ const FRAME: &[Field] = &[
         &["vehicle", "state", "flight", "state", "gear"],
         Enum,
     ),
+    // flight: the quantum jump. Where it goes says where you are, so that needs location on
+    // too, and flight: alone it would make a `vehicle` that draws as a ship with empty bars.
+    f(
+        Flight,
+        &["vehicle", "state", "quantum_travel", "state"],
+        Enum,
+    ),
+    f(
+        Flight,
+        &["vehicle", "state", "quantum_travel", "spool_ratio"],
+        Num,
+    ),
+    f(
+        Flight,
+        &["vehicle", "state", "quantum_travel", "calibration_ratio"],
+        Num,
+    ),
+    f(
+        Flight,
+        &["vehicle", "state", "quantum_travel", "eta_seconds"],
+        Num,
+    ),
+    f(
+        Flight,
+        &["vehicle", "state", "quantum_travel", "remaining_distance_m"],
+        Num,
+    ),
+    Field {
+        group: Location,
+        with: Some(Flight),
+        path: &[
+            "vehicle",
+            "state",
+            "quantum_travel",
+            "destination",
+            "display_name",
+        ],
+        shape: Text,
+    },
+    // shard: in the frame only with the game's own displayinfo setting
+    f(Shard, &["game", "debug", "shard_id"], Enum),
+    f(Shard, &["game", "debug", "network", "ping_ms"], Num),
+    f(
+        Shard,
+        &["game", "debug", "network", "packet_loss_percent"],
+        Num,
+    ),
+    f(Shard, &["game", "debug", "server", "fps"], Num),
     // pilot: health, oxygen, vitals
     f(Pilot, &["actor", "vitals", "health", "current"], Num),
     f(Pilot, &["actor", "vitals", "health", "max"], Num),
@@ -122,9 +178,15 @@ const SIGNALS: &[Field] = &[
     f(Location, &["armistice"], Bool),
 ];
 
-/// Kind `session` (from Game.log). Only the star system: `shard_short` is a shard id, which
-/// the spec lists under "never sent".
-const SESSION: &[Field] = &[f(Location, &["system"], Text)];
+/// Kind `session` (from Game.log): the star system, and with the shard group the shard, its
+/// region and since when. Never the server's address.
+const SESSION: &[Field] = &[
+    f(Location, &["system"], Text),
+    f(Shard, &["shard"], Enum),
+    f(Shard, &["shard_short"], Text),
+    f(Shard, &["region_name"], Text),
+    f(Shard, &["joined_at"], Text),
+];
 
 const MAX_ABS: f64 = 1e30;
 
@@ -184,7 +246,11 @@ fn put(out: &mut Map<String, Value>, path: &[&str], value: Value) {
 fn pick(src: &Value, table: &[Field], sel: &Selection) -> Map<String, Value> {
     let sending = sel.sending();
     let mut out = Map::new();
-    for field in table.iter().filter(|f| sending.contains(&f.group)) {
+    let on = |g: &Group| sending.contains(g);
+    for field in table
+        .iter()
+        .filter(|f| on(&f.group) && f.with.as_ref().is_none_or(on))
+    {
         if let Some(v) = get(src, field.path).and_then(|v| clean(v, field.shape)) {
             put(&mut out, field.path, v);
         }
@@ -220,8 +286,8 @@ pub fn signals_data(signals: &Value, sel: &Selection) -> Option<Value> {
     (!out.is_empty()).then_some(Value::Object(out))
 }
 
-/// The `data` of a `session` state message: `system` (location). `None` when location is
-/// off or the system is not known.
+/// The `data` of a `session` state message: `system` (location) and the shard (shard). `None`
+/// when nothing of it is on or known.
 pub fn session_data(session: &Value, sel: &Selection) -> Option<Value> {
     let out = pick(session, SESSION, sel);
     (!out.is_empty()).then_some(Value::Object(out))
@@ -308,6 +374,12 @@ pub mod tests {
                     "shields": {"level": 0.5, "faces": [1, 2, 3, 4]},
                     "power": {"shield_generators": true, "powerplants": false, "weapons": true},
                     "master_mode": {"mode": "VEHICLE_MASTER_MODE_SCM", "spooled": true},
+                    "quantum_travel": {
+                        "state": "QUANTUM_TRAVEL_STATE_TRAVELING", "spool_ratio": 1.0,
+                        "calibration_ratio": 0.5, "eta_seconds": 42.5,
+                        "remaining_distance_m": 8.0e9, "leak": "LEAK-qt",
+                        "destination": {"id": "LEAK-dest-id", "display_name": "Demo Station"}
+                    },
                     "flight": {
                         "state": {"is_landed": false, "gear": "VEHICLE_COMPONENT_DEPLOYMENT_STATE_DEPLOYED", "vtol": "LEAK_VTOL"},
                         "instruments": {
@@ -321,6 +393,12 @@ pub mod tests {
                     }
                 }
             },
+            "game": {"state": "LEAK-state", "debug": {
+                "fps": 61.5, "universe_time_unix_ms": "LEAK-time",
+                "shard_id": "pub_use1b_0_020", "shard_name": "LEAK-shard-name",
+                "network": {"ping_ms": 31.0, "packet_loss_percent": 0.5, "bits_per_second_in": 777777},
+                "server": {"fps": 21.0, "hitch_count": 888888}
+            }},
             "weapons": {"settings": {"precision_lines": true}}
         })
     }
@@ -345,6 +423,9 @@ pub mod tests {
         "altitude",
         "g_meter",
         "weapons\":{\"settings",
+        "61.5",
+        "777777",
+        "888888",
     ];
 
     fn assert_clean(text: &str) {
@@ -367,7 +448,12 @@ pub mod tests {
         assert_eq!(
             out,
             json!({
-                "shared": ["ship", "pilot", "flight", "location"],
+                "shared": ["ship", "pilot", "flight", "location", "shard"],
+                "game": {"debug": {
+                    "shard_id": "pub_use1b_0_020",
+                    "network": {"ping_ms": 31.0, "packet_loss_percent": 0.5},
+                    "server": {"fps": 21.0}
+                }},
                 "actor": {
                     "vitals": {
                         "health": {"current": 80.5, "max": 100.0},
@@ -386,6 +472,12 @@ pub mod tests {
                     "shields": {"level": 0.5},
                     "power": {"shield_generators": true, "powerplants": false},
                     "master_mode": {"mode": "VEHICLE_MASTER_MODE_SCM"},
+                    "quantum_travel": {
+                        "state": "QUANTUM_TRAVEL_STATE_TRAVELING", "spool_ratio": 1.0,
+                        "calibration_ratio": 0.5, "eta_seconds": 42.5,
+                        "remaining_distance_m": 8.0e9,
+                        "destination": {"display_name": "Demo Station"}
+                    },
                     "flight": {
                         "state": {"is_landed": false, "gear": "VEHICLE_COMPONENT_DEPLOYMENT_STATE_DEPLOYED"},
                         "instruments": {
@@ -437,6 +529,58 @@ pub mod tests {
                 assert_clean(&serde_json::to_string(&out).unwrap());
             }
         }
+    }
+
+    /// The jump goes with flight; where it goes needs location as well, and never makes a
+    /// vehicle of its own.
+    #[test]
+    fn a_jump_names_its_destination_only_with_flight_and_location() {
+        let jump = |sel: Selection| {
+            frame_data(&stuffed_frame(), &sel).unwrap()["vehicle"]["state"]["quantum_travel"]
+                .clone()
+        };
+        let flight = Selection::none().with(Group::Ship).with(Group::Flight);
+        assert_eq!(jump(flight)["eta_seconds"], json!(42.5));
+        assert!(jump(flight).get("destination").is_none());
+        assert_eq!(
+            jump(flight.with(Group::Location))["destination"],
+            json!({"display_name": "Demo Station"})
+        );
+        let no_flight = Selection::none().with(Group::Ship).with(Group::Location);
+        assert!(jump(no_flight).is_null());
+        // Flight on without ship does not send, so it does not carry the destination either.
+        let no_ship = Selection::none().with(Group::Flight).with(Group::Location);
+        let out = frame_data(&stuffed_frame(), &no_ship).unwrap();
+        assert_eq!(out, json!({"shared": ["location"]}));
+    }
+
+    #[test]
+    fn the_shard_is_sent_only_with_its_own_group() {
+        let session = json!({"system": "Stanton", "shard": "pub_use1b_0_020",
+            "shard_short": "USE1B · 020", "region_name": "US East", "region_code": "LEAK",
+            "joined_at": "2026-01-01T00:00:00.000Z", "server_address": "10.9.8.7"});
+        let rest = Group::ALL
+            .into_iter()
+            .filter(|g| *g != Group::Shard)
+            .fold(Selection::none(), |s, g| s.with(g));
+        let text = json!([
+            frame_data(&stuffed_frame(), &rest),
+            session_data(&session, &rest)
+        ])
+        .to_string();
+        for bad in ["use1b", "USE1B", "US East", "2026-01-01", "debug", "ping"] {
+            assert!(!text.contains(bad), "{bad} in {text}");
+        }
+        let shard = Selection::none().with(Group::Shard);
+        assert_eq!(
+            session_data(&session, &shard).unwrap(),
+            json!({"shard": "pub_use1b_0_020", "shard_short": "USE1B · 020",
+                "region_name": "US East", "joined_at": "2026-01-01T00:00:00.000Z"})
+        );
+        let frame = frame_data(&stuffed_frame(), &shard).unwrap();
+        assert!(frame.get("vehicle").is_none() && frame.get("actor").is_none());
+        assert_eq!(frame["shared"], json!(["shard"]));
+        assert_clean(&frame.to_string());
     }
 
     #[test]
@@ -619,7 +763,12 @@ pub mod tests {
         assert!(group_fields(Group::Ship).contains(&"signals:own_ship.display".to_string()));
         assert_eq!(
             group_fields(Group::Location),
-            vec!["signals:zone.text", "signals:armistice", "session:system"]
+            vec![
+                "frame:vehicle.state.quantum_travel.destination.display_name",
+                "signals:zone.text",
+                "signals:armistice",
+                "session:system"
+            ]
         );
         assert!(group_fields(Group::Crime).is_empty());
     }

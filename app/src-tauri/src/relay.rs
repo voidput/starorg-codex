@@ -102,7 +102,7 @@ pub const NEVER_SENT: &[&str] = &[
     "Other players' handles (People, and the names nearby)",
     "Your wallet balance",
     "Entity ids",
-    "The server address, shard and session ids",
+    "The server address and session ids",
     "The raw frame: only the listed fields are copied",
     "Game actions",
 ];
@@ -122,7 +122,7 @@ fn err(code: ErrorCode, msg: impl Into<String>) -> AppError {
 }
 
 /// The few Game.log values the relay's filter reads (`own_ship.display`, `zone.text`,
-/// `armistice`; `system`), built from the reader's view. Nothing else leaves this function.
+/// `armistice`; `system` and the shard with its region and join time), built from the reader's view. Nothing else leaves this function.
 pub fn gamelog_feed(view: &starorg_telemetry::gamelog::GameLogView) -> (Value, Value) {
     let s = &view.signals;
     let mut signals = serde_json::Map::new();
@@ -136,6 +136,25 @@ pub fn gamelog_feed(view: &starorg_telemetry::gamelog::GameLogView) -> (Value, V
     let mut session = serde_json::Map::new();
     if let Some(sys) = &view.session.system {
         session.insert("system".into(), Value::String(sys.clone()));
+    }
+    let s = &view.session;
+    for (key, v) in [
+        ("shard", &s.shard),
+        ("shard_short", &s.shard_short),
+        ("region_name", &s.region_name),
+    ] {
+        if let Some(v) = v {
+            session.insert(key.into(), Value::String(v.clone()));
+        }
+    }
+    if let Some(ms) = s
+        .shard
+        .as_ref()
+        .and(s.joined_ms)
+        .and_then(|ms| u64::try_from(ms).ok())
+    {
+        let at = starorg_net::uex::iso_millis(ms);
+        session.insert("joined_at".into(), Value::String(at));
     }
     (Value::Object(signals), Value::Object(session))
 }
@@ -941,6 +960,7 @@ pub fn selection_of(p: &RelayPrefs) -> Selection {
         location: g.location,
         crime: g.crime,
         contract: g.contract,
+        shard: g.shard,
     }
 }
 

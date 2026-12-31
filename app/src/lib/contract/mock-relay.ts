@@ -195,7 +195,7 @@ export interface RelayHandlers {
   relay_answer: H<{ req: { answer: R.RelayAnswer } }, R.RelayStatus>;
 }
 
-const GROUPS: R.RelayGroup[] = ['ship', 'pilot', 'flight', 'location', 'crime', 'contract'];
+const GROUPS: R.RelayGroup[] = ['ship', 'pilot', 'flight', 'location', 'crime', 'contract', 'shard'];
 const HIDDEN = new RegExp('[\\u00AD\\u0600-\\u0605\\u061C\\u06DD\\u070F\\u180E\\u200B-\\u200F\\u2028-\\u202E\\u2060-\\u206F\\uFEFF]');
 // eslint-disable-next-line no-control-regex
 const CONTROL = /[\u0000-\u001F\u007F-\u009F]/;

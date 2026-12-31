@@ -41,7 +41,7 @@ function mock(telemetry = false) {
 }
 
 const none = {} as Record<string, never>;
-const groups = (on: string[]) => Object.fromEntries(['ship', 'pilot', 'flight', 'location', 'crime', 'contract'].map((g) => [g, on.includes(g)])) as RelayStatus['settings']['groups'];
+const groups = (on: string[]) => Object.fromEntries(['ship', 'pilot', 'flight', 'location', 'crime', 'contract', 'shard'].map((g) => [g, on.includes(g)])) as RelayStatus['settings']['groups'];
 
 test('off by default, as the Rust mock', async () => {
   const { h } = mock();

@@ -139,6 +139,7 @@ impl RelaySettings {
                 location: g.location,
                 crime: g.crime,
                 contract: g.contract,
+                shard: g.shard,
             },
         }
     }
@@ -157,6 +158,7 @@ impl RelaySettings {
                 location: g.location,
                 crime: g.crime,
                 contract: g.contract,
+                shard: g.shard,
             },
             plugin: true,
             on_start: self.on_start.into(),

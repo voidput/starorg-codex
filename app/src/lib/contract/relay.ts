@@ -29,7 +29,7 @@ export const RELAY_ASK_EVENT = 'relay-ask';
  *  `relayApi.team()`. */
 export const RELAY_TEAM_EVENT = 'relay-team';
 
-export type RelayGroup = 'ship' | 'pilot' | 'flight' | 'location' | 'crime' | 'contract';
+export type RelayGroup = 'ship' | 'pilot' | 'flight' | 'location' | 'crime' | 'contract' | 'shard';
 
 /** The data group switches (every one off by default). */
 export interface RelayGroups {
@@ -39,6 +39,7 @@ export interface RelayGroups {
   location: boolean;
   crime: boolean;
   contract: boolean;
+  shard: boolean;
 }
 
 /** `config.toml` `[relay]`. */

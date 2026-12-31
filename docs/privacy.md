@@ -922,8 +922,9 @@ leave the PC):
 |---|---|
 | Ship | ship class, hull, shield level, shield generators and power plants on, hydrogen and quantum fuel, the ship's display name from Game.log |
 | Pilot | health, oxygen, heart rate, crew role, operator mode, breathable atmosphere; while [See my team](#see-my-team-its-own-switch-off-by-default) is on also whether you are incapacitated, down or dead, and for how long |
-| Flight (with Ship only) | speed, boost, master mode, landed, gear |
-| Location (needs Game.log events) | the zone text and armistice from Game.log, the star system |
+| Flight (with Ship only) | speed, boost, master mode, landed, gear; a quantum jump: its state, spool, calibration, time to arrival and distance left |
+| Location (needs Game.log events) | the zone text and armistice from Game.log, the star system; with Flight on too, the name of the place a quantum jump goes to |
+| Shard | the shard's id and short name, its region and when you joined it (from Game.log); ping, packet loss, server fps and the shard id from the frame, only when the game's displayinfo setting puts them there |
 | Crime, Contract | nothing yet: the relay's page reads neither, so they send nothing even when on |
 
 With each message go the relay protocol's own parts: the room name, the name you show in the
@@ -931,7 +932,8 @@ room (your sign-in's name unless you set one), the list of groups shared and you
 to that relay only, to sign in).
 
 **Never sent, whatever is on**: other players' handles (People, the names nearby), your wallet
-balance, entity ids, the server address, shard and session ids, the raw frame, game actions.
+balance, entity ids, the server address, session ids, the raw frame, game actions. The shard goes out
+only with the Shard group, off by default like every group.
 
 **Where the secrets are**: the relay's token and the room password or invite live in the OS
 keyring (or, when there is none, files only your user can read in the app's config folder),

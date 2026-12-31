@@ -31,7 +31,7 @@ import type { RelayGroups, RelayStatus } from '../src/lib/contract/relay.ts';
 const samples = JSON.parse(readFileSync(new URL('../src/lib/contract/samples.gen.json', import.meta.url), 'utf8'));
 const off = samples.relay_status as RelayStatus;
 const sharing = samples.relay_status_sharing as RelayStatus;
-const groups = (on: string[]) => Object.fromEntries(['ship', 'pilot', 'flight', 'location', 'crime', 'contract'].map((g) => [g, on.includes(g)])) as unknown as RelayGroups;
+const groups = (on: string[]) => Object.fromEntries(['ship', 'pilot', 'flight', 'location', 'crime', 'contract', 'shard'].map((g) => [g, on.includes(g)])) as unknown as RelayGroups;
 
 function mock() {
   const m = createRelayMock(

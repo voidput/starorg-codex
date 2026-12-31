@@ -4830,6 +4830,8 @@ fn json<T: serde::Serialize>(v: T) -> serde_json::Value {
 fn what_the_user_has(f: &Fake) -> serde_json::Value {
     let cfg = starorg_core::config::Config::load(&f.dirs).unwrap();
     let relay = starorg_core::config::relay_prefs(&cfg);
+    // Newer than the snapshot: an old profile never comes up with it on.
+    assert!(!relay.groups.shard);
     let lan = starorg_core::config::lan_prefs(&cfg);
     let overlay = starorg_core::config::overlay_prefs(&cfg);
     let bridge = starorg_core::config::bridge_prefs(&cfg);

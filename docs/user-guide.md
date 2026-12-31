@@ -2601,11 +2601,12 @@ still stops it). Everything stays editable in the section itself.
 
 The section says which of these is missing. The groups, all off at first, each list the exact
 fields they send: **Ship** (class, hull, shields, fuel, the ship's name), **Pilot** (health,
-oxygen, heart rate, role, and while See my team is on whether you are incapacitated or dead), **Flight** (speed, boost, mode, gear; only together with Ship),
-**Location** (zone, armistice, star system; needs Read Game.log events) and **Crime** and
+oxygen, heart rate, role, and while See my team is on whether you are incapacitated or dead), **Flight** (speed, boost, mode, gear, a quantum jump's state and time to arrival; only together with Ship),
+**Location** (zone, armistice, star system, and with Flight where a jump goes; needs Read Game.log
+events), **Shard** (shard, region, since when, ping and server fps) and **Crime** and
 **Contract** (they send nothing yet). A preview shows the next message as it would leave the
-PC, and a counter the frames sent. Other players' names, your wallet, ids, the server and
-shard, and game actions are never sent.
+PC, and a counter the frames sent. Other players' names, your wallet, ids, the server's
+address, and game actions are never sent.
 
 The token and the room password stay in your system's keyring, tied to that relay and room.
 **Sign out** forgets the token; **Stop sharing** keeps it. A short loss of the game's

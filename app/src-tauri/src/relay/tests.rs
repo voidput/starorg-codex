@@ -99,7 +99,7 @@ fn everything_off_by_default() {
             RelayBlock::NoGroups,
         ]
     );
-    assert_eq!(s.groups.len(), 6);
+    assert_eq!(s.groups.len(), 7);
     assert!(s.groups.iter().all(|g| !g.on && !g.sends));
     h.reconcile();
     assert!(!h.is_running());
@@ -2202,7 +2202,13 @@ fn gamelog_feed_carries_only_what_the_filter_reads() {
             "{k}"
         );
     }
-    assert!(keys(&session).iter().all(|k| k == "system"));
+    for k in keys(&session) {
+        assert!(
+            ["system", "shard", "shard_short", "region_name", "joined_at"].contains(&k.as_str()),
+            "{k}"
+        );
+    }
+    assert!(session["shard"].is_string() && session["joined_at"].is_string());
     if let Some(o) = signals.get("own_ship") {
         assert_eq!(keys(o), ["display"]);
     }

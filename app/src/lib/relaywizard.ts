@@ -37,7 +37,7 @@ export interface WizardDraft {
 /** The parts of the relay status the step logic reads. */
 export type WizardStatus = Pick<RelayStatus, 'settings' | 'origin' | 'host' | 'address_error' | 'door' | 'sign_in' | 'groups'> & Partial<Pick<RelayStatus, 'publisher'>>;
 
-const ALL_OFF: RelayGroups = { ship: false, pilot: false, flight: false, location: false, crime: false, contract: false };
+const ALL_OFF: RelayGroups = { ship: false, pilot: false, flight: false, location: false, crime: false, contract: false, shard: false };
 
 /** The draft as the wizard opens: what is saved (every group off unless the user turned it on before), no password. */
 export function initialDraft(s: Pick<RelayStatus, 'settings'> | null): WizardDraft {
