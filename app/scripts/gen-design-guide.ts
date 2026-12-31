@@ -287,8 +287,8 @@ export const OVERLAY: Fields = {
       h: req(fraction('Height as a fraction.', 0.2)),
       show: rule('Shown only while it holds. A part whose rule cannot be read is left out.'),
       effect: oneOf(EFFECTS, 'How it comes and goes; fade unless given.'),
-      scale: number(PART_SCALE[0], PART_SCALE[1], 'The part\'s own size: its panel\'s type, bars, icons and gaps drawn this much larger, on top of the canvas\'s type size. 1 unless given; 0.85 is 85 %. Make the box larger or smaller by the same factor with it, so the panel keeps its layout. Older builds draw it at 1.'),
-      bare: bool('true: no box. Its panel without title, background and frame, outlined so it reads over the game. For small parts near the middle of the view. Not on the alerts part.'),
+      scale: number(PART_SCALE[0], PART_SCALE[1], 'The part\'s own size: its panel\'s type, bars, icons and gaps drawn this much larger, on top of the canvas\'s type size. 1 unless given. Size the box by the same factor, so the panel keeps its layout.'),
+      bare: bool('No title, background or frame; text outlined. For small panels near the middle.'),
       party: object({
         hide_me: bool('Your own row is not listed.'),
         squads: bool('Rows under their squad\'s name; true unless given.'),
